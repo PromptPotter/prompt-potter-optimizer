@@ -298,7 +298,7 @@ implicit_reexport = true
 
 [tool.ruff]
 target-version = "py313"
-line-length = 100
+line-length = 120
 # The peers' Colab notebooks run promptolution and DSPy on Colab, never this repo; the potter
 # runner runs against `promptpotter==0.8.20`, whose modules this checkout no longer holds.
 extend-exclude = [
@@ -329,6 +329,12 @@ ignore = [
     "RUF002", # ambiguous unicode in docstrings
     "ASYNC109", # `docker()` owns its deadline: it kills its child and names the command on expiry
 ]
+
+[tool.ruff.format]
+skip-magic-trailing-comma = true
+
+[tool.ruff.lint.isort]
+split-on-trailing-comma = false
 
 [tool.ruff.lint.mccabe]
 # A ceiling on package code: lowered as complexity falls, never raised.

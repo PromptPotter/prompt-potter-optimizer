@@ -20,27 +20,11 @@ from promptpotter.infrastructure.llm.base import hold_ceiling, send_bound
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import ReportedUsage
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.llm.send_failure import (
-    NOT_THE_PROMPT,
-    FailedSendError,
-    failed_send,
-)
+from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import drawn_budget
-from promptpotter.infrastructure.llm.spend_book import (
-    Admission,
-    Billed,
-    CallLabel,
-    ReportedSpend,
-    admitted,
-    answered,
-)
+from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, ReportedSpend, admitted, answered
 from promptpotter.infrastructure.llm.wallet import sending_key
-from promptpotter.shared.errors import (
-    CellHaltedError,
-    CellUnscoreableError,
-    SendRefusedError,
-    cell_failure,
-)
+from promptpotter.shared.errors import CellHaltedError, CellUnscoreableError, SendRefusedError, cell_failure
 from promptpotter.shared.extras import Extra
 
 PROGRAM_NODE = "program"
@@ -74,9 +58,7 @@ def dspy_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict[s
     return payload
 
 
-def _configured(
-    student: Any, prompt: str | None, lm_kwargs: dict[str, Any], sends: _ProgramCalls
-) -> Any:
+def _configured(student: Any, prompt: str | None, lm_kwargs: dict[str, Any], sends: _ProgramCalls) -> Any:
     import dspy
 
     # Never `save`/`load_state`: it zips fields back positionally, `strict=False`, silently.
@@ -156,9 +138,7 @@ class _ProgramCalls:
         hold = contextlib.ExitStack()
         try:
             bound = send_bound(
-                await hold_ceiling(model, provider) if model and provider else None,
-                sent=sent,
-                max_tokens=max_tokens,
+                await hold_ceiling(model, provider) if model and provider else None, sent=sent, max_tokens=max_tokens
             )
             admission = hold.enter_context(
                 admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by)
@@ -177,9 +157,7 @@ class _ProgramCalls:
         """A failed send returns only to go again; otherwise it raises as its close decided."""
         bill = None
         if totals:
-            usage = sum(
-                (ReportedUsage.model_validate(u).tokens for u in totals.values()), TokenAccount()
-            )
+            usage = sum((ReportedUsage.model_validate(u).tokens for u in totals.values()), TokenAccount())
             self.used += usage
             bill = Billed(usage, None)
         with hold:
@@ -197,11 +175,7 @@ class _ProgramCalls:
             return
         if outcome.failure in NOT_THE_PROMPT:
             raise self.end(
-                cell_failure(
-                    f"{self.what}: {outcome.detail[:300]}",
-                    outcome.failure,
-                    spent=self.step_tokens(),
-                )
+                cell_failure(f"{self.what}: {outcome.detail[:300]}", outcome.failure, spent=self.step_tokens())
             ) from failure
         raise FailedSendError(outcome) from failure
 
@@ -209,11 +183,7 @@ class _ProgramCalls:
         return asyncio.run_coroutine_threadsafe(step, self.loop).result()
 
     async def asend(
-        self,
-        lm: _Metered,
-        call: Callable[[], Awaitable[Any]],
-        args: tuple[Any, ...],
-        kwargs: dict[str, Any],
+        self, lm: _Metered, call: Callable[[], Awaitable[Any]], args: tuple[Any, ...], kwargs: dict[str, Any]
     ) -> Any:
         from dspy.utils.usage_tracker import track_usage
 
@@ -233,9 +203,7 @@ class _ProgramCalls:
                 await self._settle(hold, admission, used.get_total_tokens(), None)
                 return reply
 
-    def send(
-        self, lm: _Metered, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any]
-    ) -> Any:
+    def send(self, lm: _Metered, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any]) -> Any:
         from dspy.utils.usage_tracker import track_usage
 
         with contextlib.suppress(RuntimeError):
@@ -301,18 +269,11 @@ def _metered(lm: Any, sends: _ProgramCalls, changed: dict[str, Any]) -> Any:
     return own
 
 
-def _sent_spend_bound(
-    node: str, cfg: NodeCall, pair: PricedPair, _experiment: object
-) -> LLMSpendBound | None:
+def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, _experiment: object) -> LLMSpendBound | None:
     # `max_calls` is the program's opt-in ceiling: without it each call is admitted on its own.
     if node != PROGRAM_NODE or (calls := (cfg.model_extra or {}).get("max_calls")) is None:
         return None
-    return sent_llm_bound(
-        f"dspy connector: `nodes.{PROGRAM_NODE}.config`",
-        pair,
-        cfg.max_tokens,
-        attempts=int(calls),
-    )
+    return sent_llm_bound(f"dspy connector: `nodes.{PROGRAM_NODE}.config`", pair, cfg.max_tokens, attempts=int(calls))
 
 
 async def _acall(student: Any, example: Any) -> Any:
@@ -326,10 +287,7 @@ async def _acall(student: Any, example: Any) -> Any:
 
 
 async def _in_process_run(
-    workload: InProcessWorkload,
-    sample: Sample,
-    payload: dict[str, Any],
-    pairs: Mapping[str, PricedPair],
+    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], pairs: Mapping[str, PricedPair]
 ) -> dict[str, Any]:
     program = workload.program
     if not isinstance(program, DspyProgram) or sample.id >= len(program.examples):
@@ -346,11 +304,7 @@ async def _in_process_run(
     cfg = NodeCall.model_validate(params)
     calls = (cfg.model_extra or {}).get("max_calls")
     lm_kwargs = {k: v for k, v in params.items() if k in _LM_KEYS}
-    sends = _ProgramCalls(
-        sample.id,
-        None if calls is None else int(calls),
-        pairs[PROGRAM_NODE],
-    )
+    sends = _ProgramCalls(sample.id, None if calls is None else int(calls), pairs[PROGRAM_NODE])
     student = _configured(program.student, payload.get("prompt"), lm_kwargs, sends)
     # Metered too, so a call naming no LM runs the model the cell is priced as.
     default = dspy.settings.lm
@@ -381,44 +335,25 @@ async def _in_process_run(
 
 
 # The program node's own prompt fields, in the order it declares them.
-_PROGRAM_FIELDS = (
-    "persona",
-    "task_intent",
-    "problem_description",
-    "instruction",
-    "thinking_style",
-    "answer_format",
-)
+_PROGRAM_FIELDS = ("persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format")
 
 
 def dataset_pipeline(
-    *,
-    model: str,
-    temperature: float,
-    extra: dict[str, Any],
-    tune: tuple[str, ...],
-    allowed: dict[str, list[str]],
+    *, model: str, temperature: float, extra: dict[str, Any], tune: tuple[str, ...], allowed: dict[str, list[str]]
 ) -> dict[str, Any]:
     node = {
         "type": "llm",
         "runtime": "in_process",
         "node_role": "ranker",
         "description": "The caller's dspy.Module, scored by the caller's metric.",
-        "prompt_info": {
-            "template_variables": [],
-            "fields": list(_PROGRAM_FIELDS),
-            "rewrite_field": "instruction",
-        },
+        "prompt_info": {"template_variables": [], "fields": list(_PROGRAM_FIELDS), "rewrite_field": "instruction"},
         "config": {"model": model, "temperature": temperature, **extra},
         "optimizer": {
             "param_keys": list(tune),
             "param_allowed_values": dict(allowed),
             "observation_name": PROGRAM_NODE,
             # `is_llm` makes a per-node `model` REQUIRED.
-            "observation_mappings": [
-                {"pipeline_key": RESULT_KEY, "is_llm": True},
-                {"pipeline_key": SCORE_KEY},
-            ],
+            "observation_mappings": [{"pipeline_key": RESULT_KEY, "is_llm": True}, {"pipeline_key": SCORE_KEY}],
         },
     }
     return {

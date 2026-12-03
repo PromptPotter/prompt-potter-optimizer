@@ -25,11 +25,7 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
-from promptpotter.domain.records.llm_calls import (
-    LLMCallProgressRecord,
-    LLMCallRecord,
-    LLMCallStartRecord,
-)
+from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
@@ -71,8 +67,7 @@ NarratedRecord = (
 # The look-ahead worded, the panel's and the readout's; `{name}` is `SampleLookahead`'s field.
 LOOKAHEAD_WORDS: Worded[str, str] = Worded(
     {
-        "one_at_a_time": "This backend runs one sample at a time — a single call has no latency to "
-        "overlap.",
+        "one_at_a_time": "This backend runs one sample at a time — a single call has no latency to overlap.",
         "settled": "This cycle has settled: no walk is left to hold calls ahead for.",
         "followed": "This run follows its enclosing run's Max speed; switch it off there.",
         "no_run": LOOKAHEAD_NO_RUN,
@@ -250,9 +245,7 @@ class Narration:
         (a fork's branch round): the round it restates, never a round of its own."""
         return record.round in closes or record.round != live
 
-    def read(
-        self, sequence: int, record: NarratedRecord, closes: Closes, live: int | None
-    ) -> Narrated | None:
+    def read(self, sequence: int, record: NarratedRecord, closes: Closes, live: int | None) -> Narrated | None:
         key = f"{record.record_type}-{sequence}"
         if (line := self._line(key, record, closes, live)) is None:
             return None
@@ -260,9 +253,7 @@ class Narration:
         said = Said(key=key, tone=tone, label=label, detail=detail)
         return Narrated(said, lifetime, at, arm, self._declared, self._launched, self._entered)
 
-    def _line(
-        self, key: str, record: NarratedRecord, closes: Closes, live: int | None
-    ) -> _Line | None:
+    def _line(self, key: str, record: NarratedRecord, closes: Closes, live: int | None) -> _Line | None:
         """The table: one row per record kind."""
         match record:
             case LLMCallStartRecord():
@@ -270,9 +261,7 @@ class Narration:
             case LLMCallRecord():
                 return self._call(record)
             case LLMCallProgressRecord():
-                return self._progress(
-                    record.call_id, record, _node_label(record.node, record.round)
-                )
+                return self._progress(record.call_id, record, _node_label(record.node, record.round))
             case CellBeatRecord():
                 who = None if record.arm is None else self._labels.get(record.arm)
                 wait = (record.round, record.arm, record.position)
@@ -299,9 +288,7 @@ class Narration:
                 if not record.submitted:
                     return None
                 said = f"{len(record.proposals)} arm(s) answered the hold"
-                return _Line(
-                    "success", f"Round {record.round} · your arms", said, round=record.round
-                )
+                return _Line("success", f"Round {record.round} · your arms", said, round=record.round)
             case RoundWarningRecord():
                 tone: Tone = "danger" if record.severity == "error" else "warn"
                 label = record.message or "round degraded"
@@ -374,15 +361,11 @@ class Narration:
     def close(self, record: RoundClosedRecord, keys: Iterable[ArmKey]) -> None:
         """The statement is each arm's last record: its fold covers the reference reads too."""
         for key in keys:
-            if (walked := self._arms.get((record.round, key))) is not None and (
-                rows := walked.rows
-            ):
+            if (walked := self._arms.get((record.round, key))) is not None and (rows := walked.rows):
                 self.outer[record.round, key] = outer_cells(rows.cells)
             # No basis: the statement's fold stands, an arm it folds none for included.
             fold, caught = record.folds.get(key), tuple(record.caught.get(key, ()))
-            self._arms[record.round, key] = _Announced(
-                record.arms[key], NO_CELLS, NO_CELLS, None, fold, caught, ()
-            )
+            self._arms[record.round, key] = _Announced(record.arms[key], NO_CELLS, NO_CELLS, None, fold, caught, ())
 
     def enter(self, round_num: int, live: int | None) -> None:
         """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
@@ -444,8 +427,7 @@ class Narration:
         # The arms gate's row, said while it holds: each draft it offers, or that no proposer ran.
         held = "The round" if live is None else f"Round {live}"
         drafts = "; ".join(
-            f"draft {idx}: {d.individual.lineage.changes_description or '-'}"
-            for idx, d in enumerate(gate.drafts)
+            f"draft {idx}: {d.individual.lineage.changes_description or '-'}" for idx, d in enumerate(gate.drafts)
         )
         detail = drafts or "no proposer ran: every arm this round measures is yours"
         return _Line("warn", f"{held} holds for your arms", detail, round=live)
@@ -491,13 +473,9 @@ class Narration:
         if payload.get("finish_reason") == "length":
             flags.append("TRUNCATED at max_tokens")
         label = _node_label(record.node, record.round)
-        return _Line(
-            "warn" if flags else "success", label, _joined([*bits, *flags]), round=record.round
-        )
+        return _Line("warn" if flags else "success", label, _joined([*bits, *flags]), round=record.round)
 
-    def _progress(
-        self, wait: _Wait, record: LLMCallProgressRecord | CellBeatRecord, who: str
-    ) -> _Line | None:
+    def _progress(self, wait: _Wait, record: LLMCallProgressRecord | CellBeatRecord, who: str) -> _Line | None:
         """A wait is a state with a start: said at its first beat, and again only where what it
         says moves (``detail`` VERBATIM, its inner campaign); its reader ages it off the start."""
         inner, says = record.inner, (record.detail, record.inner)
@@ -507,9 +485,7 @@ class Narration:
         inner_at = None if inner is None else f"inner {inner.campaign_id}/{inner.cycle_id}"
         start = datetime.fromisoformat(record.timestamp) - timedelta(seconds=record.elapsed_s)
         since = f"since {start.astimezone(UTC):%H:%M:%S}Z"
-        return _Line(
-            "quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round
-        )
+        return _Line("quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round)
 
     def _hold(self, key: str, record: ProviderHoldRecord) -> _Line | None:
         sender, held = record.sender, record.reading
@@ -524,9 +500,7 @@ class Narration:
         if held.at_once is not None:
             bits.append(f"{held.at_once} at once")
         if held.since is not None:
-            bits.append(
-                f"the run stops if throttled past {duration_words(record.gives_up_at - held.since)}"
-            )
+            bits.append(f"the run stops if throttled past {duration_words(record.gives_up_at - held.since)}")
         label = f"{'still ' if going else ''}rate-limited · {sender}"
         return _Line("warn", label, _joined(bits), "hold")
 
@@ -536,8 +510,7 @@ class Narration:
         match arm:
             case Proposed():
                 detail = " → ".join(
-                    f"{v.node} ({v.mode}): {', '.join(v.loci) or 'nothing'}"
-                    for v in arm.individual.lineage.variations
+                    f"{v.node} ({v.mode}): {', '.join(v.loci) or 'nothing'}" for v in arm.individual.lineage.variations
                 )
             case Cut() | Measured():
                 fold = self.fold(record.round, record.arm)
@@ -581,8 +554,7 @@ class Narration:
             f"a {record.role.value} pass runs at Max speed; no press reaches it"
             if armed and PASSES[record.role].max_speed
             else (
-                f"{total} samples run one at a time; `set-sample-lookahead N|max --abreast N|all` "
-                "overlaps them"
+                f"{total} samples run one at a time; `set-sample-lookahead N|max --abreast N|all` overlaps them"
                 if total > 1
                 else None
             )

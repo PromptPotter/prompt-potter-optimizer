@@ -22,20 +22,10 @@ from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing_key import landing_key
-from promptpotter.application.maintenance.reset import (
-    ResetPlan,
-    holder_in_reach,
-    live_jobs,
-    plan_reset,
-    resetting,
-)
+from promptpotter.application.maintenance.reset import ResetPlan, holder_in_reach, live_jobs, plan_reset, resetting
 from promptpotter.application.notices import tell_landed
 from promptpotter.application.optimizer_contract import MANIFESTS, NODE_MEMBERS
-from promptpotter.application.optimizer_manifest import (
-    bench_choice,
-    checkin_manifest,
-    select_optimizer,
-)
+from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
 from promptpotter.application.optimizers import builtin_members
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.evaluators import connector_name_refusals
@@ -233,13 +223,9 @@ class Landing(NamedTuple):
         if self.newer is not None:
             return LandingRefusal(f"v{self.newer} landed it, and this code is v{APP_VERSION}", ())
         survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
-        if unread := tuple(
-            one.path for one in survivors if one.found.kind.shape is not JOB_ADAPTER
-        ):
+        if unread := tuple(one.path for one in survivors if one.found.kind.shape is not JOB_ADAPTER):
             return LandingRefusal(
-                "a survivor does not load",
-                unread,
-                "run the release that wrote it, or restore it from a backup",
+                "a survivor does not load", unread, "run the release that wrote it, or restore it from a backup"
             )
         if survivors:
             # The code that wrote a job file is the code its run ends on.
@@ -254,14 +240,11 @@ class Landing(NamedTuple):
             return LandingRefusal(
                 "a file no row names is in the way",
                 self.unknown,
-                "move it out of the data root; one this code writes owes a row in "
-                "`data_root.py::KINDS`",
+                "move it out of the data root; one this code writes owes a row in `data_root.py::KINDS`",
             )
         if self.unloadable:
             return LandingRefusal(
-                "a live run's file does not load",
-                tuple(one.path for one in self.unloadable),
-                "pause or stop it first",
+                "a live run's file does not load", tuple(one.path for one in self.unloadable), "pause or stop it first"
             )
         return None
 
@@ -349,9 +332,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     # A survivor that does not load refuses the landing whole; a reset is planned over survivors
     # that load.
     survivor_refuses = any(
-        why is not None
-        and (found := found_at[path]) is not None
-        and found.kind.fate is Fate.SURVIVOR
+        why is not None and (found := found_at[path]) is not None and found.kind.fate is Fate.SURVIVOR
         for path, why in why_at.items()
     )
     swept = plan_reset(projects_root, tenant_id=None) if reset and not survivor_refuses else None
@@ -370,9 +351,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         found = found_at[path]
         if why is None or found is None or found.kind.fate is not Fate.RUN:
             continue
-        unit = data_root / run_unit(
-            PurePosixPath(path.relative_to(data_root).as_posix()), found.kind
-        )
+        unit = data_root / run_unit(PurePosixPath(path.relative_to(data_root).as_posix()), found.kind)
         if holding(unit) is not None:
             unloadable.append(Unloadable(path, found, why))
         else:
@@ -404,11 +383,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     # By ancestry, never by pairing each file with each dropped unit: a landing that drops every
     # run over a real root otherwise holds every other entry for minutes.
     dropped = {*runs, *(one.path for one in torn)}
-    books = [
-        path
-        for path, found in found_at.items()
-        if found is not None and found.kind is CHARGES and not found.lock
-    ]
+    books = [path for path, found in found_at.items() if found is not None and found.kind is CHARGES and not found.lock]
     for path, found in found_at.items():
         if path in gone or path in dropped or not dropped.isdisjoint(path.parents):
             continue
@@ -430,9 +405,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         tuple(unknown),
         tuple(unloadable),
         kept=(),
-        refunds=_refunds(
-            [p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]
-        ),
+        refunds=_refunds([p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]),
         swaps=tuple(sorted({p.parent for p in found_at if p.parent.name == DEFINITION_SWAP_DIR})),
         newer=_newer(projects_root),
     )
@@ -492,8 +465,7 @@ def _refusal(data_root: Path, refused: LandingRefusal) -> ConflictError:
     said = f" ({', '.join(named)}{f', and {more} more' if more else ''})" if named else ""
     remedy = f": {refused.remedy}" if refused.remedy else ""
     return ConflictError(
-        f"refusing to land the data root {data_root}, having written nothing: {refused.why}"
-        f"{said}{remedy}.",
+        f"refusing to land the data root {data_root}, having written nothing: {refused.why}{said}{remedy}.",
         code="data_root_unlanded",
         details={"paths": named, "count": len(refused.paths)},
         next_acts=(NextAct(field="dry_run", value="every path it refuses, listed"),),
@@ -531,15 +503,11 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
         for cache in landing.caches:
             unlink_robust(cache.path)
         rows = [
-            one._replace(why=whys)
-            for one in landing.rows
-            if (whys := drop_unloadable_rows(one.path, one.found.kind))
+            one._replace(why=whys) for one in landing.rows if (whys := drop_unloadable_rows(one.path, one.found.kind))
         ]
         jobs = live_jobs(registry)
         for run in landing.runs:
-            if (
-                held := holder_in_reach(jobs, (run.path,), _locks(data_root, run.path))
-            ) is not None:
+            if (held := holder_in_reach(jobs, (run.path,), _locks(data_root, run.path))) is not None:
                 kept.append(run._replace(why=f"{run.path}: {held} holds it"))
                 continue
             if run.path.is_dir():
@@ -565,15 +533,8 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
         refunds = tuple(refund for refund in landing.refunds if refund.unit in gone)
         for refund in refunds:
             refund.book.refund(refund.unit, refund.refunded)
-    applied = landing._replace(
-        rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds
-    )
-    stamp = LandedStamp(
-        key=None if kept else landing_key(),
-        version=APP_VERSION,
-        at=utcnow_iso(),
-        said=applied.said,
-    )
+    applied = landing._replace(rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
+    stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
     write_text(_stamp(projects_root), stamp.model_dump_json())
     return applied
 
@@ -605,11 +566,7 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
     setup's stderr) and waits for it, never a write lock's traceback."""
     gate = _stamp(projects_root).with_name(write_lock_name(LANDED_SCHEMA_FILE))
     if (lock := take_lock(gate, wait_s=0)) is None:
-        print(
-            f"waiting on the data root landing in flight over {projects_root.parent} …",
-            file=sys.stderr,
-            flush=True,
-        )
+        print(f"waiting on the data root landing in flight over {projects_root.parent} …", file=sys.stderr, flush=True)
         # Unbounded: the kernel drops an OS lock with its holder, so only a live landing holds it.
         lock = take_lock(gate, wait_s=math.inf)
     assert lock is not None, "an unbounded wait ends holding"

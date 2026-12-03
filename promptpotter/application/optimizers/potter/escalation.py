@@ -14,24 +14,10 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     StandingForkProposal,
     TerminateProposal,
 )
-from promptpotter.application.optimizers.potter.knobs import (
-    EscalationLadder,
-    L1GenerateKnobs,
-)
-from promptpotter.application.optimizers.potter.records import (
-    L1Layout,
-    Ladder,
-    LayerCounters,
-    Recombination,
-)
+from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
+from promptpotter.application.optimizers.potter.records import L1Layout, Ladder, LayerCounters, Recombination
 from promptpotter.domain.arms import ArmState, Cut
-from promptpotter.domain.fork import (
-    ConfigOverrides,
-    Declined,
-    ForkDecline,
-    ForkTrigger,
-    RebaseRequest,
-)
+from promptpotter.domain.fork import ConfigOverrides, Declined, ForkDecline, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.origin_panel import Reelection, StallEffect
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
@@ -52,9 +38,7 @@ class NextAction(enum.StrEnum):
     STOP_L3_PATIENCE = "stop_l3_patience"
 
 
-NEXT_ACTION_STOP: dict[NextAction, StopReason] = {
-    NextAction.STOP_L3_PATIENCE: StopReason.OPTIMIZER_EXHAUSTED,
-}
+NEXT_ACTION_STOP: dict[NextAction, StopReason] = {NextAction.STOP_L3_PATIENCE: StopReason.OPTIMIZER_EXHAUSTED}
 
 
 @dataclass(frozen=True)
@@ -103,11 +87,7 @@ def decide_escalation(s: EscalationInputs) -> EscalationEvent:
 
 
 def decide_climb(
-    ladder: EscalationLadder,
-    l2_stall: int,
-    l2_patience: int,
-    l3_stall: int,
-    l3_patience: int | Unbounded,
+    ladder: EscalationLadder, l2_stall: int, l2_patience: int, l3_stall: int, l3_patience: int | Unbounded
 ) -> EscalationEvent:
     if not ladder.fires_l3 or l2_stall < l2_patience:
         return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L2_WITHIN_PATIENCE)
@@ -134,11 +114,7 @@ class LayerReading:
     entered_round: int | None
 
     def onto(self, held: LayerCounters, *, fired: bool = False) -> LayerCounters:
-        return LayerCounters(
-            fires=held.fires + fired,
-            stall_count=self.stall_count,
-            entered_round=self.entered_round,
-        )
+        return LayerCounters(fires=held.fires + fired, stall_count=self.stall_count, entered_round=self.entered_round)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -176,9 +152,7 @@ def _read_layer(layer: LayerCounters, rounds: Sequence[Round]) -> LayerReading:
     entered = layer.entered_round
     if entered is None:
         return LayerReading(layer.stall_count, now)
-    if any(
-        rr.round > entered and rr.origin_panel.reading.stall is StallEffect.RESETS for rr in rounds
-    ):
+    if any(rr.round > entered and rr.origin_panel.reading.stall is StallEffect.RESETS for rr in rounds):
         return LayerReading(0, now)
     return LayerReading(layer.stall_count + 1, entered)
 
@@ -194,9 +168,7 @@ def ask_l2_escalation(
     """A fire that never parsed leaves the counters where the ledger has them."""
     l2 = _read_layer(ladder.l2, rounds)
     l3 = _read_layer(ladder.l3, rounds)
-    climb = decide_climb(
-        escalation_ladder, l2.stall_count, l2_patience, l3.stall_count, l3_patience
-    )
+    climb = decide_climb(escalation_ladder, l2.stall_count, l2_patience, l3.stall_count, l3_patience)
     return LadderAsk(next_action=climb.next_action, l2=l2, l3=l3)
 
 
@@ -208,9 +180,7 @@ def as_read_by(ladder: Ladder, ask: LadderAsk) -> Ladder:
 
 
 def l2_fired(ladder: Ladder, reading: LayerReading) -> Ladder:
-    return ladder.model_copy(
-        update={"l1_stall_count": 0, "l2": reading.onto(ladder.l2, fired=True)}
-    )
+    return ladder.model_copy(update={"l1_stall_count": 0, "l2": reading.onto(ladder.l2, fired=True)})
 
 
 def l3_fired(ladder: Ladder, reading: LayerReading) -> Ladder:
@@ -266,9 +236,7 @@ def rebase_request(
     lineage = ctx.read(Lineage)
     # The round it fired off, closed before the opening it fires in.
     round_num = lineage.rounds[-1].round
-    unlock = proposal.unlock_schema_field_rename and not (
-        ctx.knobs(L1GenerateKnobs).schema_field_rename
-    )
+    unlock = proposal.unlock_schema_field_rename and not (ctx.knobs(L1GenerateKnobs).schema_field_rename)
     reason = proposal.reason or f"{layer_id} fork_proposal"
     issued_by = Principal(f"{layer_id}/round_{round_num}", layer_id)
     hangs_from: RoundClosedRecord | None = None
@@ -284,9 +252,7 @@ def rebase_request(
             if (declined := stand_decline(held.arms[at.arm], reading)) is not None:
                 return declined
             assert isinstance(reading, ReadPair), "a declined reading never re-elects"
-            stated = Reelection(
-                by=issued_by, reason=reason, displaced=held.election.selector_ending
-            )
+            stated = Reelection(by=issued_by, reason=reason, displaced=held.election.selector_ending)
             hangs_from = lineage.reelected(at, stated, reading)
     else:
         branch = lineage.branch_round(changing=unlock)
@@ -299,9 +265,7 @@ def rebase_request(
         reason=reason,
         issued_by=issued_by,
         config_overrides=(
-            ConfigOverrides(
-                nodes={"l1_generate": ManifestNodeOverlay(config={"schema_field_rename": True})}
-            )
+            ConfigOverrides(nodes={"l1_generate": ManifestNodeOverlay(config={"schema_field_rename": True})})
             if unlock
             else None
         ),
@@ -317,9 +281,7 @@ class EscalationReading(FrozenModel):
     rule: str
 
     @classmethod
-    def read(
-        cls, reading: LayerReading, *, patience: int | Unbounded, fires: int, rule: str
-    ) -> Self:
+    def read(cls, reading: LayerReading, *, patience: int | Unbounded, fires: int, rule: str) -> Self:
         return cls(
             patience=patience,
             fires=fires,

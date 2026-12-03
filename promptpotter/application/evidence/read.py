@@ -40,12 +40,7 @@ from promptpotter.application.evidence.grid import (
     grid_reading,
     levels_by_subject,
 )
-from promptpotter.application.evidence.head_to_head import (
-    HeadToHead,
-    HeadToHeadEntry,
-    comparison_grader,
-    head_to_head,
-)
+from promptpotter.application.evidence.head_to_head import HeadToHead, HeadToHeadEntry, comparison_grader, head_to_head
 from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
@@ -68,31 +63,15 @@ from promptpotter.application.hierarchy_listing import campaign_short_label
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
-from promptpotter.application.scoring.closed_rounds import (
-    LineCells,
-    cycle_bank,
-)
+from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
-from promptpotter.domain.candidate_diff import (
-    loci_text,
-)
+from promptpotter.domain.candidate_diff import loci_text
 from promptpotter.domain.cycle_index import CycleIndex
-from promptpotter.domain.cycle_paths import (
-    CycleHop,
-    CyclePath,
-    Subject,
-    parse_pool,
-    validate_path_component,
-)
-from promptpotter.domain.cycle_state import (
-    LEDGER_SPEND,
-    STANDING_ROUNDS,
-    StandingArm,
-    StandingRounds,
-)
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
+from promptpotter.domain.cycle_state import LEDGER_SPEND, STANDING_ROUNDS, StandingArm, StandingRounds
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
@@ -105,16 +84,10 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import (
-    NO_CELLS,
-    CellSheet,
-    ScoringFormulaError,
-)
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, ScoringFormulaError
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.layout import (
-    campaign_cycles_dir,
-)
+from promptpotter.infrastructure.store.layout import campaign_cycles_dir
 from promptpotter.infrastructure.store.read_model import derived, line_walks
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.shared.errors import BadRequestError, NotFoundError
@@ -157,7 +130,7 @@ class RankedEdit(StrictModel):
     reading: PairedReading = Field(
         description="The searchpoint over its campaign's origin under the selected metric, on the "
         "cells both scored. Its headline's `family` is Holm across the edits ranked here. An "
-        "edit whose reading is not `read` is listed after them, unranked.",
+        "edit whose reading is not `read` is listed after them, unranked."
     )
 
 
@@ -203,16 +176,13 @@ class Evidence(StrictModel):
 
     scorer_id: str
     subjects: list[SubjectReading]
-    subjects_read: int = Field(
-        description="How many of `subjects` the selected metric reads on at least one cell."
-    )
+    subjects_read: int = Field(description="How many of `subjects` the selected metric reads on at least one cell.")
     branch_subjects: int = Field(
         description="How many of `subjects` a winner chain stands behind: every one that is not "
         "a campaign, which is its own origin."
     )
     chain_points: int | None = Field(
-        description="Points across every subject's `winner_chain`; null where no chain was "
-        "asked for."
+        description="Points across every subject's `winner_chain`; null where no chain was asked for."
     )
     comparability: Comparability
     head_to_head: HeadToHead | None = None
@@ -269,9 +239,7 @@ def select_evidence(
         leaf = descend_store(stores, inside)
         named = {s.key for s in specs}
         specs += [
-            spec
-            for cid in campaigns_on_dataset(leaf, name)
-            if (spec := Subject(cid, inside=inside)).key not in named
+            spec for cid in campaigns_on_dataset(leaf, name) if (spec := Subject(cid, inside=inside)).key not in named
         ]
     axes = [a.strip() for a in grid.split(",") if a.strip()]
     if grid and len(axes) != 2:
@@ -382,9 +350,7 @@ def subject_evidence(
         key: at
         for key, at in located.items()
         if derived(
-            ("evidence_answers", at.campaign_dir, key),
-            sig=_files_read(at),
-            compute=partial(_answers, at, wanted[key]),
+            ("evidence_answers", at.campaign_dir, key), sig=_files_read(at), compute=partial(_answers, at, wanted[key])
         )
     }
     owners: dict[tuple[tuple[tuple[str, str], ...], str], tuple[Stores, Campaign]] = {}
@@ -392,11 +358,7 @@ def subject_evidence(
         spec = wanted[key]
         inside = tuple((h.campaign_id, h.cycle_id) for h in spec.inside)
         owners.setdefault((inside, spec.campaign_id), (at.stores, at.campaign))
-    grader = (
-        comparison_grader(sorted(owners.values(), key=lambda o: o[1].created_at))
-        if owners
-        else None
-    )
+    grader = comparison_grader(sorted(owners.values(), key=lambda o: o[1].created_at)) if owners else None
     reads: dict[str, _SubjectRead] = {}
     leaves: dict[str, Stores] = {}
     for key, at in answering.items():
@@ -406,9 +368,7 @@ def subject_evidence(
         found = (
             read()
             if spec.lens
-            else derived(
-                ("evidence_subject", at.campaign_dir, spec.key), sig=_files_read(at), compute=read
-            )
+            else derived(("evidence_subject", at.campaign_dir, spec.key), sig=_files_read(at), compute=read)
         )
         if found is None:
             continue
@@ -462,9 +422,7 @@ def subject_evidence(
     held_out = {r.key: r.bench_values for r in rows if r.bench_values}
     decomposition = variance(scored)
     direction = spec_metric.higher_is_better
-    reading = metric_reading(
-        spec_metric, rows, available, members=members, measurand=measurand, scorer=grader.scorer
-    )
+    reading = metric_reading(spec_metric, rows, available, members=members, measurand=measurand, scorer=grader.scorer)
     return Evidence(
         scorer_id=grader.scorer.id,
         subjects=rows,
@@ -477,11 +435,7 @@ def subject_evidence(
         ),
         metric=reading,
         unread_subjects=sorted(set(wanted) - set(heads)),
-        config_keys=(
-            ConfigKeys.of([r.config for r in rows if r.config is not None])
-            if include_config
-            else None
-        ),
+        config_keys=(ConfigKeys.of([r.config for r in rows if r.config is not None]) if include_config else None),
         factors=factors(rows, levels, spec_metric),
         grid=grid_reading(rows, levels, spec_metric, grid) if grid else None,
         replicates=replicates(rows),
@@ -523,9 +477,7 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
     """An address that names nothing answers `None`; a manifest that will not read refuses."""
     try:
         leaf = descend_store(stores, spec.inside)
-        campaign_dir = next(
-            (d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None
-        )
+        campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
         if campaign_dir is None:
             return None
         campaign = leaf.campaigns.load_campaign(spec.campaign_id)
@@ -578,8 +530,7 @@ def _member(spec: Subject, head: _Head, cycle: SubjectCycle) -> SubjectMember:
     point = head.point
     arm = ArmName(key=ArmKey(point.candidate_id), round=point.round, label=point.label)
     return SubjectMember(
-        _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id),
-        masked=spec.samples is not None,
+        _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id), masked=spec.samples is not None
     )
 
 
@@ -607,9 +558,7 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     elif spec.kind == "cycle":
         stands = cycle.walked.standing
         picked = None if stands is None else stands.selection
-        point = (
-            cycle.point(0) if picked is None else cycle.point(picked.round, candidate_id=picked.key)
-        )
+        point = cycle.point(0) if picked is None else cycle.point(picked.round, candidate_id=picked.key)
     else:
         point = cycle.point(spec.round, candidate_id=spec.candidate_id)
     if point is None:
@@ -618,11 +567,7 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     origin = spec.kind == "campaign"
     return _Head(
         cycle_dir=cycle_dir,
-        label=campaign_short_label(at.campaign)
-        if origin
-        else spec.cycle_id
-        if spec.kind == "cycle"
-        else point.label,
+        label=campaign_short_label(at.campaign) if origin else spec.cycle_id if spec.kind == "cycle" else point.label,
         created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=_authorship(masked, index),
@@ -634,23 +579,18 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
 
 def _authorship(point: _ChainPoint, index: CycleIndex | None) -> str:
     fork = None if index is None else index.fork
-    return authorship_of(
-        point.arm.state.individual.lineage.source, None if fork is None else fork.issued_by
-    )
+    return authorship_of(point.arm.state.individual.lineage.source, None if fork is None else fork.issued_by)
 
 
 def _masked(point: _ChainPoint, keys: frozenset[str] | None) -> _ChainPoint:
     if keys is None:
         return point
     return point._replace(
-        sheet=point.sheet.where(lambda cell: cell.key in keys),
-        bench=point.bench.where(lambda cell: cell.key in keys),
+        sheet=point.sheet.where(lambda cell: cell.key in keys), bench=point.bench.where(lambda cell: cell.key in keys)
     )
 
 
-def _scenario(
-    stores: Stores, spec: Subject, cycle: _Cycle
-) -> tuple[Said, list[_ChainPoint]] | None:
+def _scenario(stores: Stores, spec: Subject, cycle: _Cycle) -> tuple[Said, list[_ChainPoint]] | None:
     record = load_mask_record(stores, spec.campaign_id, spec.samples, lens=spec.lens)
     recorded = next((c for c in record.cycles if c.cycle_id == spec.cycle_id), None)
     if recorded is None:
@@ -687,9 +627,7 @@ def _winner_chain(
 ) -> list[WinnerChainPoint]:
     """Each point reads its OWN cells: subsets move between rounds, so the head's would redraw earlier ones."""
     if head.chain is not None:
-        return [
-            _winner_chain_point(p, cell_channels(p.sheet), compiled, metric) for p in head.chain
-        ]
+        return [_winner_chain_point(p, cell_channels(p.sheet), compiled, metric) for p in head.chain]
     cycle = _graded_cycle(stores, spec.campaign_id, head.cycle_dir)
     crowns = cycle.walked.crowns if cycle is not None else {}
     at = head.point.round
@@ -710,10 +648,7 @@ def _config_of(point: _ChainPoint) -> dict[str, str]:
 
 
 def _winner_chain_point(
-    point: _ChainPoint,
-    channels: dict[str, dict[str, float]],
-    compiled: CompiledExpression,
-    metric: MetricSpec,
+    point: _ChainPoint, channels: dict[str, dict[str, float]], compiled: CompiledExpression, metric: MetricSpec
 ) -> WinnerChainPoint:
     values, _ = _score_cells(compiled, channels)
     estimate = merge_cells(values, metric, cell_scales(point.sheet))
@@ -763,17 +698,12 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
         if carried:
             mean = sum(carried) / len(carried)
             text = f"{round(mean):,} chars" if side.unit is None else level_text(mean, side.unit)
-            means.append(
-                CellMean(key=channel, label=side.label, value=mean, text=text, lead=side.lead)
-            )
+            means.append(CellMean(key=channel, label=side.label, value=mean, text=text, lead=side.lead))
     return means
 
 
 def _spend_to_round(by_round: Mapping[int, SpendRollup]) -> dict[str, float]:
-    spent = (
-        by_round[r].total_used_usd if r in by_round else 0.0
-        for r in range(max(by_round, default=-1) + 1)
-    )
+    spent = (by_round[r].total_used_usd if r in by_round else 0.0 for r in range(max(by_round, default=-1) + 1))
     return {str(rnd): round(total, 6) for rnd, total in enumerate(accumulate(spent))}
 
 
@@ -785,15 +715,7 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, Judgi
     spend_by_round = spent.by_round
     drawn = drawn_partition(stores.campaigns, hop)
     opt = cycle_config(stores, at).config.optimization
-    scale = (
-        None
-        if series is None
-        else restamped(
-            stores.ruler,
-            series.stamp,
-            n_min=opt.elimination_n_min,
-        )
-    )
+    scale = None if series is None else restamped(stores.ruler, series.stamp, n_min=opt.elimination_n_min)
     cycle = SubjectCycle(
         arm_id=campaign.treatment.digest,
         dataset_hash=drawn.dataset_hash,
@@ -839,8 +761,7 @@ def _reading_row(
         comparable_note="",
         mask=(
             SubjectMask(
-                lens=spec.lens.spelling if spec.lens else None,
-                samples=sorted(spec.samples) if spec.samples else None,
+                lens=spec.lens.spelling if spec.lens else None, samples=sorted(spec.samples) if spec.samples else None
             )
             if spec.lens or spec.samples
             else None
@@ -856,9 +777,7 @@ def _reading_row(
         human_intervened=head.human_intervened,
         status=state.state,
         expected_samples=None if isinstance(state, Proposed) else state.expected_samples,
-        cached_samples=None
-        if report is None or (fold := head.point.arm.fold) is None
-        else fold.cached,
+        cached_samples=None if report is None or (fold := head.point.arm.fold) is None else fold.cached,
         ability=None if read.scale is None else read.scale.frontier(head.point.sheet),
         round=head.point.round,
         cell_means=_cell_means(channels),
@@ -889,19 +808,11 @@ def _ranked(edits: list[RankedEdit], family_id: str) -> list[RankedEdit]:
 
     ordered = sorted(edits, key=rank)
     stamped = as_family([r.reading for r in ordered], family_id)
-    return [
-        r.model_copy(update={"reading": reading})
-        for r, reading in zip(ordered, stamped, strict=True)
-    ]
+    return [r.model_copy(update={"reading": reading}) for r, reading in zip(ordered, stamped, strict=True)]
 
 
 def _campaign_edits(
-    cycle: _Cycle,
-    origin: SubjectMember,
-    measurand: Measurand,
-    *,
-    anchor_hash: str,
-    campaign_label: str,
+    cycle: _Cycle, origin: SubjectMember, measurand: Measurand, *, anchor_hash: str, campaign_label: str
 ) -> list[RankedEdit]:
     address = origin.rows.address
     hop = address.path[-1]
@@ -914,12 +825,7 @@ def _campaign_edits(
         sp_hash = state.sp_hash
         acc = accums.setdefault(sp_hash, _Accum(arm_name(cand_id, state, round_num)))
         acc.provenance.append(
-            EffectProvenance(
-                campaign_id=hop.campaign_id,
-                cycle_id=hop.cycle_id,
-                round=round_num,
-                candidate_id=cand_id,
-            )
+            EffectProvenance(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, candidate_id=cand_id)
         )
         if cand_id in pooled:
             continue
@@ -934,15 +840,7 @@ def _campaign_edits(
             provenance=acc.provenance,
             reading=pair_subjects(
                 origin,
-                SubjectMember(
-                    _member_rows(
-                        address.path,
-                        acc.arm,
-                        acc.sheet,
-                        origin.rows.instrument_id,
-                    ),
-                    masked=False,
-                ),
+                SubjectMember(_member_rows(address.path, acc.arm, acc.sheet, origin.rows.instrument_id), masked=False),
                 measurand,
             ),
         )

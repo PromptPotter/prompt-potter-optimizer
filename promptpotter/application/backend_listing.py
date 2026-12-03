@@ -4,26 +4,18 @@ from pydantic import Field
 
 from promptpotter import connectors
 from promptpotter.application.preflight import probe_backend
-from promptpotter.domain.connector import (
-    BackendReachability,
-    ConnectorExecution,
-    backend_reachability,
-)
+from promptpotter.domain.connector import BackendReachability, ConnectorExecution, backend_reachability
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import NotFoundError
 
 
 class BackendResponse(StrictModel):
-    id: str = Field(
-        description="The connector's name, as `dataset.yaml::pipeline.connector` names it"
-    )
+    id: str = Field(description="The connector's name, as `dataset.yaml::pipeline.connector` names it")
     execution: ConnectorExecution = Field(
         description="Its wire kind: only a `remote_http` one has a connection to secure"
     )
-    configured: bool = Field(
-        description="False where a `remote_http` one names no address, so every call refuses"
-    )
+    configured: bool = Field(description="False where a `remote_http` one names no address, so every call refuses")
     endpoints: dict[str, str] = Field(
         description="Each address the operator configured, by the name a dataset's "
         "`pipeline.endpoint` gives; empty where none is"
@@ -35,13 +27,9 @@ class BackendResponse(StrictModel):
 
 
 class BackendHealthResponse(StrictModel):
-    status: BackendReachability = Field(
-        description="Reachability, worded by `BACKEND_REACHABILITY_INFO`"
-    )
+    status: BackendReachability = Field(description="Reachability, worded by `BACKEND_REACHABILITY_INFO`")
     checked_at: str = Field(description="ISO 8601 probe timestamp")
-    detail: str | None = Field(
-        default=None, description="The refusal a launch would get when not 'live'"
-    )
+    detail: str | None = Field(default=None, description="The refusal a launch would get when not 'live'")
 
 
 def list_backends() -> list[BackendResponse]:
@@ -66,7 +54,5 @@ async def backend_health(backend_id: str) -> BackendHealthResponse:
     downs = [await probe_backend(connector, e) for e in connector.probed_endpoints()]
     down = next((d for d in downs if d is not None), None)
     return BackendHealthResponse(
-        status=backend_reachability(down),
-        checked_at=utcnow_iso(),
-        detail=None if down is None else str(down),
+        status=backend_reachability(down), checked_at=utcnow_iso(), detail=None if down is None else str(down)
     )

@@ -20,12 +20,7 @@ from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import (
-    PIPELINE_ROW,
-    UNREAD_PIPELINE_KEYS,
-    MeasuredCell,
-    PipelineData,
-)
+from promptpotter.domain.scoring import PIPELINE_ROW, UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
     ABSENT,
@@ -42,12 +37,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_pair,
     write_json,
 )
-from promptpotter.infrastructure.store.read_model import (
-    Signature,
-    file_sig,
-    read_file,
-    read_rows_past,
-)
+from promptpotter.infrastructure.store.read_model import Signature, file_sig, read_file, read_rows_past
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -97,8 +87,7 @@ class ArchiveFile(Enum):
 
 
 assert all(
-    (other.key_of(kind.file_name("0" * ADDRESS_HEX if kind.keyed else "")) is None)
-    == (other is not kind)
+    (other.key_of(kind.file_name("0" * ADDRESS_HEX if kind.keyed else "")) is None) == (other is not kind)
     for kind in ArchiveFile
     for other in ArchiveFile
     if other.folder == kind.folder
@@ -110,10 +99,9 @@ assert all(
 ), "an archive kind names a file it does not enumerate, or a key holding a separator names one"
 
 
-assert (
-    config_key([("solve", NodeCall.model_validate(CANONICAL_PIN))])
-    == "f50c75d3792a48e09028a5e79dacd742"
-), "a moved configuration key strands every banked cell filed under the old one"
+assert config_key([("solve", NodeCall.model_validate(CANONICAL_PIN))]) == "f50c75d3792a48e09028a5e79dacd742", (
+    "a moved configuration key strands every banked cell filed under the old one"
+)
 
 
 def _cell_key(node_configs: NodeChain, sample_key: str) -> str:
@@ -144,10 +132,7 @@ def _file_of(entry: ArchiveEntry, cell: MeasuredCell) -> str:
     return entry.config_key
 
 
-def _matches_subset(
-    node_configs: NodeChain,
-    predicate: dict[str, dict[str, Any]],
-) -> bool:
+def _matches_subset(node_configs: NodeChain, predicate: dict[str, dict[str, Any]]) -> bool:
     if not predicate:
         return False
     by_name = dict(laid_chain(node_configs))
@@ -229,9 +214,7 @@ COLD_ROW = typed_record(
 def _encode_cold(moved: list[MovedFields]) -> bytes | None:
     if not moved:
         return None
-    blob = "\n".join(
-        json.dumps({"k": m.answer, "pd": m.pipeline.wire()}, separators=(",", ":")) for m in moved
-    )
+    blob = "\n".join(json.dumps({"k": m.answer, "pd": m.pipeline.wire()}, separators=(",", ":")) for m in moved)
     return gzip.compress(blob.encode("utf-8"), 6)
 
 
@@ -439,9 +422,7 @@ class MeasurementArchive:
     def _register(self, entry: ArchiveEntry) -> None:
         config_path = self.path(ArchiveFile.CONFIG, entry.config_key)
         if not config_path.exists():
-            write_json(
-                config_path, entry.model_dump(mode="json", include=set(ArchiveConfig.model_fields))
-            )
+            write_json(config_path, entry.model_dump(mode="json", include=set(ArchiveConfig.model_fields)))
         fold_key = _fold_key(entry.config_key, entry.dataset_hash)
         row = {_INDEX_FOLD_KEY: fold_key, **entry.model_dump(mode="json")}
         # Asked and appended under the index's write lock: two processes never both land one key.
@@ -504,9 +485,7 @@ class MeasurementArchive:
         return out
 
     def signature(
-        self,
-        entry: ArchiveEntry | None = None,
-        sigs: dict[str, Signature] | None = None,
+        self, entry: ArchiveEntry | None = None, sigs: dict[str, Signature] | None = None
     ) -> tuple[tuple[str, int, int, int], ...] | None:
         sigs = self.cell_signatures() if sigs is None else sigs
         keys = sorted(sigs) if entry is None else file_keys(entry)
@@ -523,9 +502,7 @@ class MeasurementArchive:
         return read_lines(self.cell_path(file_key))
 
     def rewrite_cell_file[T](
-        self,
-        file_key: str,
-        transform: Callable[[list[str], list[MovedFields]], tuple[CellRewrite | None, T]],
+        self, file_key: str, transform: Callable[[list[str], list[MovedFields]], tuple[CellRewrite | None, T]]
     ) -> T:
         """*transform* takes RAW detail lines and the cold payload and must hand back every line it keeps.
         The cold file bridges through the union of both payloads: it grows before the lines swap and
@@ -581,18 +558,13 @@ class MeasurementArchive:
                 )
         indexed = sorted(first.items(), key=lambda held: (held[1].created_at, held[0]))
         lines = [
-            json.dumps({_INDEX_FOLD_KEY: k, **entry.model_dump(mode="json")}, ensure_ascii=False)
-            + "\n"
+            json.dumps({_INDEX_FOLD_KEY: k, **entry.model_dump(mode="json")}, ensure_ascii=False) + "\n"
             for k, entry in indexed
         ]
         return lines, {"indexed": len(indexed), "undescribed": undescribed}
 
     def measurements_for_config(
-        self,
-        predicate: dict[str, dict[str, Any]],
-        *,
-        dataset_hash: str | None = None,
-        newest: int | None = None,
+        self, predicate: dict[str, dict[str, Any]], *, dataset_hash: str | None = None, newest: int | None = None
     ) -> Iterator[FiledAnswer]:
         matching = [
             entry
@@ -609,11 +581,7 @@ class MeasurementArchive:
 class ReplayFeed:
     """Drawn from EVERY dataset: a cell is the sample's content under a configuration, never its panel."""
 
-    def __init__(
-        self,
-        archive: MeasurementArchive,
-        node_configs: NodeChain,
-    ) -> None:
+    def __init__(self, archive: MeasurementArchive, node_configs: NodeChain) -> None:
         self._archive = archive
         self._node_configs = node_configs
         self._file_keys = chain_keys(node_configs)
@@ -625,9 +593,7 @@ class ReplayFeed:
         B, then the oldest, so a later diagnostic rescore never displaces what a run measured."""
         banked: list[FiledAnswer] = []
         for file_key in self._file_keys:
-            read = read_rows_past(
-                self._archive.cell_path(file_key), answer_of, self._marks.get(file_key, ABSENT)
-            )
+            read = read_rows_past(self._archive.cell_path(file_key), answer_of, self._marks.get(file_key, ABSENT))
             banked.extend(read.rows)
             self._marks[file_key] = read.mark
         fresh: dict[str, FiledAnswer] = {}

@@ -121,8 +121,7 @@ ALLOWANCE_STATE_INFO: dict[AllowanceState, AllowanceStateInfo] = {
     AllowanceState.UNMETERED: AllowanceStateInfo(
         "Allowance",
         "unmetered",
-        "Nothing meters this account's sends on the host's keys: it runs the box, or its "
-        "allowance bounds no unit.",
+        "Nothing meters this account's sends on the host's keys: it runs the box, or its allowance bounds no unit.",
         tone="quiet",
     ),
     AllowanceState.USED_UP: AllowanceStateInfo(
@@ -135,8 +134,7 @@ ALLOWANCE_STATE_INFO: dict[AllowanceState, AllowanceStateInfo] = {
     AllowanceState.HELD: AllowanceStateInfo(
         "Allowance held",
         "held by your running campaigns",
-        "Held: your running campaigns hold what is left, so a new one drawing it starts once one "
-        "ends.",
+        "Held: your running campaigns hold what is left, so a new one drawing it starts once one ends.",
         tone="warn",
     ),
     AllowanceState.OPEN: AllowanceStateInfo(
@@ -191,9 +189,7 @@ class AccountWallet(NamedTuple):
             return AllowanceState.HELD
         return AllowanceState.OPEN
 
-    def refused(
-        self, drawing: Send, *, what: str, declares: Budget | None = None
-    ) -> HostAllowanceExhaustedError:
+    def refused(self, drawing: Send, *, what: str, declares: Budget | None = None) -> HostAllowanceExhaustedError:
         """THE allowance's refusal, in the terms ``headroom`` is computed from, so the sentence
         cannot disagree with the arithmetic: what *what* declares against the face, what is drawn
         and held, the unpriced grace, what is left, and the send that draws it."""
@@ -203,8 +199,7 @@ class AccountWallet(NamedTuple):
             terms.append(f"{budget_text(self.held, on=face)} held by your running campaigns")
         if bill_is_floor(spent.unpriced_tokens) and face.usd is not None:
             terms.append(
-                f"{spent.unpriced_tokens:,} tokens no rate prices, so at most "
-                f"{usd_text(self.grace_usd)} more is lent"
+                f"{spent.unpriced_tokens:,} tokens no rate prices, so at most {usd_text(self.grace_usd)} more is lent"
             )
         named: str | None = None
         match drawing:
@@ -246,19 +241,11 @@ _ADMISSION_WINDOW_S = 1.0
 def admitting_before(other: Job, mine: Job | None) -> bool:
     """*other* is still at its gate, its hold unwritten: only one EARLIER than *mine* blocks, or two
     simultaneous launches refuse each other."""
-    return not other.admitted and (
-        mine is None or (other.created_at, other.job_id) < (mine.created_at, mine.job_id)
-    )
+    return not other.admitted and (mine is None or (other.created_at, other.job_id) < (mine.created_at, mine.job_id))
 
 
 def held_wallet(
-    money: Money,
-    coupon: Coupon,
-    running: Sequence[Job],
-    *,
-    excluding: str | None,
-    history: UserSpend,
-    grace_usd: float,
+    money: Money, coupon: Coupon, running: Sequence[Job], *, excluding: str | None, history: UserSpend, grace_usd: float
 ) -> AccountWallet:
     """What the coupon has left past every bill, less what each run in flight may still draw, as
     *money* stands: a dead producer's hold holds nothing from its death on, swept or not. A job of
@@ -278,9 +265,7 @@ def held_wallet(
         usd = min(usd, grace_usd)
     headroom = Budget(
         usd=None if usd is None else usd + history.at_most_usd,
-        tokens=None
-        if left.tokens is None
-        else max(0, left.tokens - held.token_amount) + history.used_tokens,
+        tokens=None if left.tokens is None else max(0, left.tokens - held.token_amount) + history.used_tokens,
     )
     return AccountWallet(coupon, headroom, grace_usd=grace_usd, history=history, held=held)
 
@@ -308,19 +293,12 @@ def _unenforceable(
             continue
         allowance = tiered or (draws_coupon(send.payer) and room.usd is not None)
         if allowance or usd is not None:
-            return BudgetUnenforceableError(
-                backend=send.backend, binds="allowance" if allowance else "run"
-            )
+            return BudgetUnenforceableError(backend=send.backend, binds="allowance" if allowance else "run")
     return None
 
 
 def launch_refusal(
-    wallet: AccountWallet,
-    declared: Budget,
-    sends: tuple[Send, ...],
-    *,
-    tier: float | None,
-    refusing: Job | None,
+    wallet: AccountWallet, declared: Budget, sends: tuple[Send, ...], *, tier: float | None, refusing: Job | None
 ) -> SendRefusedError | None:
     """THE answer to a launch declaring *declared* and sending *sends*: `admit` raises it and a
     check-in serves it. A provider no key pays, then cells no rate bounds under a dollar ceiling,
@@ -348,12 +326,7 @@ def launch_refusal(
 
 
 def launch_admitted(
-    wallet: AccountWallet,
-    declared: Budget,
-    sends: tuple[Send, ...],
-    *,
-    tier: float | None,
-    refusing: Job | None,
+    wallet: AccountWallet, declared: Budget, sends: tuple[Send, ...], *, tier: float | None, refusing: Job | None
 ) -> tuple[Budget, Budget]:
     """Refused WHOLE, never clamped. The admitted budget, then what the coupon reserves for it.
 
@@ -380,9 +353,7 @@ def clamped(
         raise launch_contended("this campaign's ceiling")
     bound, room = capped(Budget(), sends, tier).usd, wallet.headroom
     # A dollar ceiling its cells cannot be held to is refused as a launch under it is.
-    if requested.usd is not None and (
-        unpriced := _unenforceable(sends, usd=requested.usd, room=room, tier=tier)
-    ):
+    if requested.usd is not None and (unpriced := _unenforceable(sends, usd=requested.usd, room=room, tier=tier)):
         raise unpriced
     # A campaign ceiling is the operator's: past the coupon only where none of its sends draws it.
     draws = sends_draw_coupon(sends)
@@ -391,9 +362,7 @@ def clamped(
     change = requested.over(
         Budget.model_validate(
             {
-                axis: UNBOUNDED
-                if (v := getattr(requested, axis)) is None
-                else _lowest(v, getattr(clamp, axis))
+                axis: UNBOUNDED if (v := getattr(requested, axis)) is None else _lowest(v, getattr(clamp, axis))
                 for axis in moved
             }
         )
@@ -422,9 +391,7 @@ def _reserve(budget: Budget, headroom: Budget) -> Budget:
 
 def _nothing_on(face: Budget) -> Budget:
     """Zero on each unit *face* bounds, unbounded on the rest."""
-    return Budget(
-        usd=UNBOUNDED if face.usd is None else 0.0, tokens=UNBOUNDED if face.tokens is None else 0
-    )
+    return Budget(usd=UNBOUNDED if face.usd is None else 0.0, tokens=UNBOUNDED if face.tokens is None else 0)
 
 
 def _lowest(*values: float | None) -> float | None:
@@ -468,9 +435,7 @@ def _claimed(money: Money, landed: Landed) -> Hold:
     """A live job's claim of the cycle it landed on: admission files it with the job's hold."""
     claim = money.holds.get(claim_id(landed.job.job_id, landed.ledger))
     if claim is None:
-        raise RuntimeError(
-            f"job {landed.job.job_id} holds spend on {landed.hop} with no claim of it filed"
-        )
+        raise RuntimeError(f"job {landed.job.job_id} holds spend on {landed.hop} with no claim of it filed")
     return claim
 
 
@@ -480,9 +445,7 @@ def _held(share: Budget, own: Budget) -> Budget:
     return Budget.amount(max(0.0, left.usd or 0.0), max(0, left.tokens or 0))
 
 
-def _share(
-    ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on: Landed | None
-) -> Budget:
+def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on: Landed | None) -> Budget:
     """THE share of the campaign's *ceiling* a claim of *on*'s cycle is admitted at, read off the
     hold tree: the ceiling less the campaign's metered spend and what each other live cycle's claim
     still holds (a fork's parent holds its share until its line ends), past this cycle's own
@@ -516,8 +479,7 @@ def _share(
     left = ceiling.less(campaign.spent, beside)
     if left.run_out:
         held_beside = (
-            f" and {budget_text(beside, on=ceiling)} held by its other live cycles. Pause one, "
-            "or raise"
+            f" and {budget_text(beside, on=ceiling)} held by its other live cycles. Pause one, or raise"
             if beside != NOTHING_METERED
             else ". Raise"
         )
@@ -534,12 +496,7 @@ def _share(
 
 
 def reshare(
-    money: Money,
-    campaign: CampaignShare,
-    moved: Budget,
-    *,
-    asked: Budget,
-    pending: tuple[Hold, Landed] | None = None,
+    money: Money, campaign: CampaignShare, moved: Budget, *, asked: Budget, pending: tuple[Hold, Landed] | None = None
 ) -> list[Hold]:
     """THE move of a campaign's ceiling as *money* stands, as the lines its door files in one write
     under the gate it holds: the ceiling restated as armed (``None`` lifts), carrying what was
@@ -556,23 +513,15 @@ def reshare(
         return []
     lines = [Hold.ceiling(campaign.ceiling, ceiling, now_asked)]
     # Read before any moves.
-    held = {
-        on.job.job_id: (_claimed(money, on), on.metered)
-        for on in campaign.landed
-        if _live(money, on)
-    }
+    held = {on.job.job_id: (_claimed(money, on), on.metered) for on in campaign.landed if _live(money, on)}
     if pending is not None:
         claimed, on = pending
         held[on.job.job_id] = (claimed, on.metered)
     for job_id, (claim, own) in held.items():
         beside = reduce(
-            Budget.plus,
-            (_held(c.bound, metered) for o, (c, metered) in held.items() if o != job_id),
-            NOTHING_METERED,
+            Budget.plus, (_held(c.bound, metered) for o, (c, metered) in held.items() if o != job_id), NOTHING_METERED
         )
-        share = claim.bound.over(
-            moved.less(campaign.spent, beside).bound_over(own).only(moved.named)
-        )
+        share = claim.bound.over(moved.less(campaign.spent, beside).bound_over(own).only(moved.named))
         if share != claim.bound:
             lines.append(claim.restated(share))
     return lines
@@ -617,9 +566,7 @@ def admit(money: Money, ask: MoneyAsk) -> tuple[list[Hold], HeldBudget]:
     has left, whose hold binds its sends, refused where that book let it go."""
     job, declared, campaign, drawn = ask.job, ask.declared, ask.campaign, ask.drawn
     if isinstance(drawn, Launching):
-        admitted, reserve = launch_admitted(
-            drawn.wallet, declared, ask.sends, tier=drawn.tier, refusing=job
-        )
+        admitted, reserve = launch_admitted(drawn.wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
         # The campaign's ceiling as composed, never as a delegate's claim clamped it: the
         # account binds through the reservation.
         ceiling = admitted.over(Budget(usd=admitted.usd if declared.usd is None else declared.usd))
@@ -646,11 +593,7 @@ def admit(money: Money, ask: MoneyAsk) -> tuple[list[Hold], HeldBudget]:
     if campaign is not None:
         lines += reshare(money, campaign, ask.asked, asked=ask.asked, pending=pending)
     return lines, HeldBudget(
-        admitted=admitted,
-        standing=ask.asked,
-        job_id=job.job_id,
-        share=share,
-        step_rounds=ask.step_rounds,
+        admitted=admitted, standing=ask.asked, job_id=job.job_id, share=share, step_rounds=ask.step_rounds
     )
 
 

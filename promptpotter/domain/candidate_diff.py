@@ -112,9 +112,7 @@ def candidate_idea(child: OptSearchPoint, parent: OptSearchPoint) -> frozenset[s
     """The parent is subtracted WHOLE: the task's vocabulary in unchanged fields convicts unrelated rewrites."""
     delta, held = candidate_delta(child, parent), parent.loci()
     params = delta.params
-    written = idea_fingerprint(
-        [*delta.prompt.values(), *(str(v) for v in params.values() if v is not None)]
-    )
+    written = idea_fingerprint([*delta.prompt.values(), *(str(v) for v in params.values() if v is not None)])
     carried = idea_fingerprint(
         [text for prompt in parent.prompts.values() for text in prompt.fields.values()]
         + [str(held[locus]) for locus in params if locus in held]
@@ -135,10 +133,7 @@ def _text(value: object) -> str:
     return str(value)
 
 
-def group_diff_keys(
-    diff_keys: list[str],
-    node_param_keys: dict[str, list[str]] | None,
-) -> list[tuple[str, list[str]]]:
+def group_diff_keys(diff_keys: list[str], node_param_keys: dict[str, list[str]] | None) -> list[tuple[str, list[str]]]:
     """A key whose node prefix is not among *node_param_keys* lands in the ``""`` group."""
     if not node_param_keys:
         return [("", diff_keys)]

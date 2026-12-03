@@ -91,15 +91,9 @@ class LastGreen:
 
     def key(self, prefixes: Sequence[str], without: Sequence[str] = ()) -> str:
         skipped = tuple(without)
-        sources = (
-            rel for rel in self._files if reads(rel, prefixes) and not rel.startswith(skipped)
-        )
+        sources = (rel for rel in self._files if reads(rel, prefixes) and not rel.startswith(skipped))
         return digest(
-            self._tools,
-            *(
-                rel.encode() + b"\0" + file_digest(REPO / rel)
-                for rel in (*self._INSTALLED, *sources)
-            ),
+            self._tools, *(rel.encode() + b"\0" + file_digest(REPO / rel) for rel in (*self._INSTALLED, *sources))
         ).hex()
 
     def _load(self) -> dict[str, list[str]]:

@@ -5,20 +5,11 @@ from __future__ import annotations
 import ssl
 
 from promptpotter.infrastructure.llm.spend_book import SendOutcome, replied
-from promptpotter.shared.errors import (
-    ErrorCategory,
-    SendRefusedError,
-    UngeneratedRequestError,
-)
+from promptpotter.shared.errors import ErrorCategory, SendRefusedError, UngeneratedRequestError
 
 # What a cell's send ends it on, never a score: the program never saw the provider answer.
 NOT_THE_PROMPT = frozenset(
-    {
-        ErrorCategory.PROVIDER_THROTTLED,
-        ErrorCategory.PROVIDER_CREDIT,
-        ErrorCategory.CONNECTION,
-        ErrorCategory.SERVER,
-    }
+    {ErrorCategory.PROVIDER_THROTTLED, ErrorCategory.PROVIDER_CREDIT, ErrorCategory.CONNECTION, ErrorCategory.SERVER}
 )
 
 
@@ -38,9 +29,7 @@ def failed_send(exc: BaseException) -> SendOutcome:
         return SendOutcome(sent=False, may_have_billed=False, failure=exc.category, detail=str(exc))
     if isinstance(exc, UngeneratedRequestError):
         # It carries the provider's refusal as its cause.
-        return SendOutcome(
-            sent=True, may_have_billed=False, failure=ErrorCategory.CLIENT, detail=str(exc)
-        )
+        return SendOutcome(sent=True, may_have_billed=False, failure=ErrorCategory.CLIENT, detail=str(exc))
     if (carried := _failed_status(exc)) is not None:
         status, carrier = carried
         resp = getattr(carrier, "response", None)
@@ -83,12 +72,7 @@ def _connection_broke(exc: BaseException) -> bool:
         if isinstance(seen, httpx.TimeoutException | TimeoutError):
             return False
         if isinstance(
-            seen,
-            httpx.ReadError
-            | httpx.WriteError
-            | httpx.RemoteProtocolError
-            | ssl.SSLError
-            | ConnectionError,
+            seen, httpx.ReadError | httpx.WriteError | httpx.RemoteProtocolError | ssl.SSLError | ConnectionError
         ):
             return True
         seen = seen.__cause__ or seen.__context__
@@ -102,9 +86,7 @@ def _names_no_reply(exc: BaseException) -> bool:
     """Read by class name through the bases: no such client library is a dependency here."""
     import httpx
 
-    return isinstance(exc, httpx.TransportError) or any(
-        base.__name__ in _NO_REPLY_ERRORS for base in type(exc).__mro__
-    )
+    return isinstance(exc, httpx.TransportError) or any(base.__name__ in _NO_REPLY_ERRORS for base in type(exc).__mro__)
 
 
 def _failed_status(exc: BaseException) -> tuple[int, BaseException] | None:

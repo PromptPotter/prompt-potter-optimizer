@@ -33,11 +33,4 @@ class ErrorRecord(CycleRecord):
         round: int | None = None,
     ) -> ErrorRecord:
         message, detail = fault_said(exc)
-        return cls(
-            kind=kind,
-            message=message,
-            detail=detail,
-            traceback=traceback,
-            stop_reason=stop_reason,
-            round=round,
-        )
+        return cls(kind=kind, message=message, detail=detail, traceback=traceback, stop_reason=stop_reason, round=round)

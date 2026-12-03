@@ -53,11 +53,7 @@ class _CallbackPathOnly(logging.Filter):
         return True
 
 
-def setup_logging(
-    level: int = logging.INFO,
-    *,
-    style: Literal["full", "cli"] = "full",
-) -> None:
+def setup_logging(level: int = logging.INFO, *, style: Literal["full", "cli"] = "full") -> None:
     root = logging.getLogger()
     if root.handlers:
         return
@@ -85,12 +81,8 @@ def setup_logging(
     access.addFilter(_QuietPolls())
     access.addFilter(_CallbackPathOnly())
     callback = ("127.0.0.1:1", "GET", "/api/v1/auth/callback/google?code=c", "1.1", 303)
-    line = logging.LogRecord(
-        "uvicorn.access", logging.INFO, "", 0, "%s %s %s %s %d", callback, None
-    )
-    assert access.filter(line) and "code=" not in line.getMessage(), (
-        "the access log keeps a sign-in's one-time code"
-    )
+    line = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, "%s %s %s %s %d", callback, None)
+    assert access.filter(line) and "code=" not in line.getMessage(), "the access log keeps a sign-in's one-time code"
 
 
 def silence_proactor_disconnect_noise() -> None:
@@ -100,9 +92,7 @@ def silence_proactor_disconnect_noise() -> None:
 
     def handler(loop: asyncio.AbstractEventLoop, context: dict[str, Any]) -> None:
         exc = context.get("exception")
-        if isinstance(exc, ConnectionResetError) and "_call_connection_lost" in repr(
-            context.get("handle")
-        ):
+        if isinstance(exc, ConnectionResetError) and "_call_connection_lost" in repr(context.get("handle")):
             return
         if prior is not None:
             prior(loop, context)

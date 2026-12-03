@@ -9,11 +9,7 @@ from typing import Annotated, Any
 
 from pydantic import Field, PrivateAttr, model_validator
 
-from promptpotter.application.datasets.authored import (
-    RunnableDefinition,
-    dataset_campaign_block,
-    runnable_definition,
-)
+from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -27,12 +23,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.pipeline_schema import (
-    ManifestNodeOverlay,
-    NodeKind,
-    NodeSearchNarrowing,
-    PipelineNode,
-)
+from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, NodeSearchNarrowing, PipelineNode
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
@@ -53,9 +44,7 @@ def panel_cell(sample: Sample, seats: Sequence[Seat]) -> PinnedCell:
     try:
         return PinnedCell.from_pin(sample.source_pin or {}, seats)
     except ValueError as exc:
-        raise CellUnscoreableError(
-            f"{sample.query!r} is no cell of an inner panel: {exc}", spent={}
-        ) from exc
+        raise CellUnscoreableError(f"{sample.query!r} is no cell of an inner panel: {exc}", spent={}) from exc
 
 
 def _level_slug(value: object) -> str:
@@ -107,11 +96,7 @@ class InnerTasks(FrozenModel):
                 )
         keys = list(axes)
         raw["tasks"] = [
-            {
-                "kind": "seat",
-                "id": "__".join(_level_slug(v) for v in combo),
-                **dict(zip(keys, combo, strict=True)),
-            }
+            {"kind": "seat", "id": "__".join(_level_slug(v) for v in combo), **dict(zip(keys, combo, strict=True))}
             for combo in itertools.product(*(axes[k] for k in keys))
         ]
         return raw
@@ -158,13 +143,10 @@ class InnerTasks(FrozenModel):
                     "inner_benchmark on another backend",
                     code="pipeline_config_invalid",
                 )
-            laid = self._laid(
-                CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root
-            )
+            laid = self._laid(CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root)
             if (refused := _unreadable_geometry(laid)) is not None:
                 raise OperatorInputError(
-                    f"the panel's `inner_campaign` over {name!r} {refused}",
-                    code="pipeline_config_invalid",
+                    f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                 )
             selected = select_optimizer(laid.optimization, stores.root)
             by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
@@ -187,16 +169,13 @@ class InnerTasks(FrozenModel):
         own_nodes = self.inner_nodes.get(selected.name, {}).items()
         nodes = {n: o.model_dump(mode="json", exclude_unset=True) for n, o in own_nodes}
         return laid.overlaid(
-            Layer("seat", {"optimization": {"nodes": ladders}}),
-            Layer("panel", {"optimization": {"nodes": nodes}}),
+            Layer("seat", {"optimization": {"nodes": ladders}}), Layer("panel", {"optimization": {"nodes": nodes}})
         )
 
     @model_validator(mode="after")
     def _nodes_ride_their_optimizer(self) -> InnerTasks:
         if "nodes" in self.inner_campaign.get("optimization", {}):
-            raise ValueError(
-                "`inner_campaign.optimization.nodes` is one optimizer's: use `inner_nodes`"
-            )
+            raise ValueError("`inner_campaign.optimization.nodes` is one optimizer's: use `inner_nodes`")
         return self
 
     @model_validator(mode="after")
@@ -294,9 +273,7 @@ def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
 def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dict[str, Any]:
     """What an arm's edit to *node* lands on, beside what makes two cells' measurands one: the
     measurement node's scoring and the controller's ladder (`InnerCells.owners` refuses a split)."""
-    declared = inner.manifest.nodes[node.name].model_dump(
-        mode="json", exclude_unset=True, exclude={"config"}
-    )
+    declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude_unset=True, exclude={"config"})
     lever = {**declared, "config": inner.call_settings(node.name)}
     if node.name == inner.plan.measurement:
         lever["scoring"] = scoring
@@ -305,18 +282,11 @@ def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dic
     return lever
 
 
-def inner_instrument_config(
-    cell: Seat,
-    base: CampaignConfig,
-    *,
-    solver: Sequence[PipelineNode],
-) -> CampaignConfig:
+def inner_instrument_config(cell: Seat, base: CampaignConfig, *, solver: Sequence[PipelineNode]) -> CampaignConfig:
     """*base* is the seat's laid campaign (`InnerCell.campaign`). Caps are LIFTED: one tripping on
     measured tokens truncates nondeterministically; the outer book admits every send."""
     opt_update: dict[str, Any] = {
-        "budget": Budget(
-            usd=None, tokens=None, rounds=base.optimization.budget.rounds, wall_clock_s=None
-        ),
+        "budget": Budget(usd=None, tokens=None, rounds=base.optimization.budget.rounds, wall_clock_s=None),
         # No lives: the round budget is the width of the area its lift is read over.
         "lives": None,
         # Each gate's await is unbounded (*base* lays the arm gate's, `InnerTasks._laid`).
@@ -350,9 +320,7 @@ def inner_instrument_config(
     )
 
 
-def enter_inner_cell(
-    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str
-) -> tuple[ArmOf, Spawner]:
+def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str) -> tuple[ArmOf, Spawner]:
     """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it
     returns, beside its spawner, taken before the cell's run binds its own round: the root's."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.

@@ -40,16 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from gate import _EXAMPLE_PLUGIN_DIR, SURFACE_LEDGER_READS, ladder, ladder_knots
-from processes import (
-    REPO,
-    branch_base,
-    clone_cache,
-    clone_root,
-    exclusive,
-    git,
-    replace_changed,
-    run,
-)
+from processes import REPO, branch_base, clone_cache, clone_root, exclusive, git, replace_changed, run
 
 from promptpotter.shared.import_walk import import_statements
 
@@ -57,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 112802,
+    "package_lines": 104248,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 138,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -128,8 +119,7 @@ _CONTRACT = "docs/specs/openapi.generated.json"
 # The terminal's readers: the CLI, and the view builders that render only its lines.
 _CLI = f"{_PACKAGE}presentation/cli/"
 _TERMINAL_VIEWS = tuple(
-    f"{_PACKAGE}application/views/render/{name}.py"
-    for name in ("answers", "evidence", "maintenance")
+    f"{_PACKAGE}application/views/render/{name}.py" for name in ("answers", "evidence", "maintenance")
 )
 
 
@@ -331,10 +321,7 @@ def _enumerated(text: str, roster: list[_Spelling]) -> list[int]:
         return [1, 0]
     return [
         1,
-        sum(
-            not (hit or (s.literal in text and s.quoted.search(text)))
-            for hit, s in zip(named, roster, strict=True)
-        ),
+        sum(not (hit or (s.literal in text and s.quoted.search(text))) for hit, s in zip(named, roster, strict=True)),
     ]
 
 
@@ -435,10 +422,7 @@ def _count_handed(files: _Facts, cls: type) -> int:
     """*cls*'s public surface, and the public surface of each package class a public property or
     annotated attribute exposes — a member reaches through one as it reaches the context itself."""
     module = _module_classes(files, cls)
-    names = {
-        bound: getattr(importlib.import_module(source), name)
-        for bound, source, name in module["imported"]
-    }
+    names = {bound: getattr(importlib.import_module(source), name) for bound, source, name in module["imported"]}
     handed = set(_public_surface(files, cls))
     for attr, spelled in module["classes"][cls.__qualname__][1]:
         for ref in spelled:
@@ -452,8 +436,7 @@ def _count_handed(files: _Facts, cls: type) -> int:
 # `=`, `<`, `{` or `extends`: an import's `type X,` specifier is no declaration, and read as one
 # it swallows the code after it up to the next `;` at depth zero.
 _TYPE_DECLARATION = re.compile(
-    r"^[ \t]*(?:export\s+)?(?:declare\s+)?(interface|type)\s+\w+(?=\s*(?:[=<{]|extends\b))",
-    re.MULTILINE,
+    r"^[ \t]*(?:export\s+)?(?:declare\s+)?(interface|type)\s+\w+(?=\s*(?:[=<{]|extends\b))", re.MULTILINE
 )
 # A property read, never one assigned; then destructured: a binding's pattern, or a parameter's.
 _READ = re.compile(r"\.(\w+)\b(?!\s*=(?![=>]))|\[[\"'](\w+)[\"']\](?!\s*=(?![=>]))")
@@ -494,9 +477,7 @@ def _reads(rel: str, text: str) -> dict[str, list[str]]:
     return {
         "reads": sorted({name for match in _READ.findall(code) for name in match if name}),
         "destructured": sorted({m[1] for e in destructured if (m := re.match(r"\s*(\w+)", e))}),
-        "keywords": sorted(
-            {key for line in _PATTERN_KEYWORD.findall(text) for key in re.findall(r"(\w+)=", line)}
-        ),
+        "keywords": sorted({key for line in _PATTERN_KEYWORD.findall(text) for key in re.findall(r"(\w+)=", line)}),
     }
 
 
@@ -589,9 +570,7 @@ def _declared_fields(schemas: dict[str, list[str]], recorded: list[object]) -> s
     """Every field of a served model (a contract schema) or a recorded one (a ledger arm and
     every model nested in it), as (model, field)."""
     declared = {(name, prop) for name, props in schemas.items() for prop in props}
-    return declared | {
-        (m.__name__, name) for m in _models_within(recorded) for name in m.model_fields
-    }
+    return declared | {(m.__name__, name) for m in _models_within(recorded) for name in m.model_fields}
 
 
 def _recorded_models() -> list[object]:
@@ -619,14 +598,8 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("ErrorRecord", "traceback"): "the operator, reading the ledger line",
     ("MemberAddress", "pass_role"): "`scoring/paired.py::RoundPairs.read`'s address equality",
     ("PromptExport", "artifact_version"): "`export.py::parse_prompt_export`, by `raw.get`",
-    (
-        "LineageEntity",
-        "was_derived_from",
-    ): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
-    (
-        "LineageEntity",
-        "was_generated_by",
-    ): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",
+    ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
+    ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",
     ("PipelineViewEdge", "from_"): "the browser, as its alias `from` (`PipelineFlow.tsx`)",
     **{
         ("OptimizerPromptTemplate", f): "`optimizer_template.py::prompt_fields`, by its roster"
@@ -641,12 +614,7 @@ def _unread_fields(
     """A declared field no production code reads by name (`.field`, `["field"]`, a destructured
     binding, a class pattern's keyword), no stamp and no `_READ_UNSEEN` door: written and never
     read."""
-    read = {
-        name
-        for facts in sites.values()
-        for way in ("reads", "destructured", "keywords")
-        for name in facts[way]
-    }
+    read = {name for facts in sites.values() for way in ("reads", "destructured", "keywords") for name in facts[way]}
     return sorted(
         (model, name)
         for model, name in _declared_fields(schemas, recorded)
@@ -694,11 +662,7 @@ def _declared_extra(model: ast.ClassDef) -> str | None:
         if isinstance(value, ast.Call):
             keys = {kw.arg: kw.value for kw in value.keywords if kw.arg}
         elif isinstance(value, ast.Dict):
-            keys = {
-                k.value: v
-                for k, v in zip(value.keys, value.values, strict=True)
-                if isinstance(k, ast.Constant)
-            }
+            keys = {k.value: v for k, v in zip(value.keys, value.values, strict=True) if isinstance(k, ast.Constant)}
         node_extra = keys.get("extra")
         if isinstance(node_extra, ast.Constant):
             extra = str(node_extra.value)
@@ -728,11 +692,7 @@ def _count_lax_models(bases: dict[str, list[str]], declared: dict[str, str | Non
                 return found
         return None
 
-    return sum(
-        1
-        for name in bases
-        if name != "BaseModel" and is_model(name) and effective_extra(name) != "forbid"
-    )
+    return sum(1 for name in bases if name != "BaseModel" and is_model(name) and effective_extra(name) != "forbid")
 
 
 # A function-local import of our OWN package, `importlib.import_module` included unless its
@@ -944,18 +904,14 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
     schemas = contract["schemas"]
     arms = RECORDS.registered()
     # A module declaring arms is the roster itself, never a site the next arm must reach.
-    declaring = {
-        files.rel(Path(sys.modules[arm.__module__].__file__ or "")) for arm in arms.values()
-    }
+    declaring = {files.rel(Path(sys.modules[arm.__module__].__file__ or "")) for arm in arms.values()}
     records, records_left_out = _enumerations(
         files,
         [rel for rel in sites if rel not in declaring],
         [_spelled(kind, arm.__name__) for kind, arm in arms.items()],
     )
     commands, commands_left_out = _enumerations(
-        files,
-        list(sites),
-        [_spelled(k.value, f"CommandKind.{k.name}", m.__name__) for k, m in PAYLOAD_MODELS.items()],
+        files, list(sites), [_spelled(k.value, f"CommandKind.{k.name}", m.__name__) for k, m in PAYLOAD_MODELS.items()]
     )
     priced: collections.Counter[str] = collections.Counter()
     for member in NODE_MEMBERS.table.values():
@@ -1019,10 +975,7 @@ def _counted_at(sha: str) -> dict[str, int]:
         counts: dict[str, int] = json.loads(kept.read_text(encoding="utf-8"))
         return counts
     archive = subprocess.run(
-        ["git", "archive", sha, "--", *SURFACE_LEDGER_READS],
-        cwd=REPO,
-        capture_output=True,
-        check=True,
+        ["git", "archive", sha, "--", *SURFACE_LEDGER_READS], cwd=REPO, capture_output=True, check=True
     )
     with tempfile.TemporaryDirectory(prefix="pp-ledger-", ignore_cleanup_errors=True) as tree:
         with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
@@ -1034,9 +987,7 @@ def _counted_at(sha: str) -> dict[str, int]:
         seeded.parent.mkdir(parents=True)
         with contextlib.suppress(FileNotFoundError, PermissionError):
             shutil.copyfile(clone_cache() / _FACTS, seeded)
-        code, out = run(
-            [sys.executable, "scripts/complexity_ledger.py"], Path(tree), PYTHONPATH=tree
-        )
+        code, out = run([sys.executable, "scripts/complexity_ledger.py"], Path(tree), PYTHONPATH=tree)
     if code:
         raise SystemExit(f"surface-ledger: the ledger at {sha[:12]} did not count:\n{out}")
     counts = {name: int(n) for name, n in _ROW.findall(out)}
@@ -1050,8 +1001,7 @@ def _baseline_at(sha: str) -> dict[str, int]:
     (value,) = (
         stmt.value
         for stmt in tree.body
-        if isinstance(stmt, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "BASELINE" for t in stmt.targets)
+        if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "BASELINE" for t in stmt.targets)
     )
     ceilings: dict[str, int] = ast.literal_eval(value)
     return ceilings
@@ -1095,10 +1045,7 @@ if __name__ == "__main__":
             + f"\nMeasured against {line}, merge-base {merge_base[:12]}; BASELINE lives in scripts/complexity_ledger.py."
         )
         # A stale ref reads red only, for growth its line itself made: so a red, never a green, asks origin.
-        tip, held = (
-            _git("rev-parse", line),
-            _git("ls-remote", "origin", line.removeprefix("origin/")),
-        )
+        tip, held = (_git("rev-parse", line), _git("ls-remote", "origin", line.removeprefix("origin/")))
         if held and held.split()[0] != tip:
             raise SystemExit(f"surface-ledger: {line} is stale, origin holds {held[:12]}: fetch.")
     raise SystemExit(bool(risen))

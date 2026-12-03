@@ -63,9 +63,7 @@ def mask_reading(sheet: CellSheet, scorer: Scorer) -> MaskReading | None:
     if folded.composite_fitness is None:
         return None
     return MaskReading(
-        composite_fitness=folded.composite_fitness,
-        fitness=folded.fitness,
-        n_scored=len(measured_cells(graded)),
+        composite_fitness=folded.composite_fitness, fitness=folded.fitness, n_scored=len(measured_cells(graded))
     )
 
 
@@ -88,9 +86,7 @@ def load_lineage_spine(difficulty: DifficultyView) -> list[SpineCycle]:
         edges.append((hop.cycle_id, index, own))
         lines.append(rounds)
     cycles: list[SpineCycle] = []
-    for (cid, index, own), rounds, series in zip(
-        edges, lines, difficulty.level_series(lines), strict=True
-    ):
+    for (cid, index, own), rounds, series in zip(edges, lines, difficulty.level_series(lines), strict=True):
         cycles.append(
             SpineCycle(
                 cycle_id=cid,
@@ -120,9 +116,7 @@ def _masked(sheet: CellSheet, samples: frozenset[str]) -> CellSheet:
     return sheet.where(lambda cell: cell.key in samples)
 
 
-def _arm_rows(
-    closed: Round, samples: frozenset[str] | None
-) -> list[tuple[ArmKey, ArmState, CellSheet]]:
+def _arm_rows(closed: Round, samples: frozenset[str] | None) -> list[tuple[ArmKey, ArmState, CellSheet]]:
     out: list[tuple[ArmKey, ArmState, CellSheet]] = []
     # A round that proposed none (round 0, on its origin) races its reference alone.
     for key, arm in (closed.proposed or closed.arms).items():
@@ -131,11 +125,7 @@ def _arm_rows(
     return out
 
 
-def _parent(
-    closed: Round,
-    samples: frozenset[str] | None,
-    carried: CellSheet | None,
-) -> CellSheet | None:
+def _parent(closed: Round, samples: frozenset[str] | None, carried: CellSheet | None) -> CellSheet | None:
     """Under a sample-set mask a carried full-set bar flips rounds on the mask's asymmetry alone."""
     if samples is None or carried is None:
         return carried
@@ -184,18 +174,14 @@ def load_mask_record(
         indexes[cid] = index
         lines[cid] = stores.campaigns.standing_rounds(hop, moment=None)
         own = resolved(stores, CampaignCycle(campaign, hop.cycle_id)).scorer
-        files[cid] = {
-            closed.round: closed for closed in closed_rounds(stores, hop, own, moment=None)
-        }
+        files[cid] = {closed.round: closed for closed in closed_rounds(stores, hop, own, moment=None)}
 
     formula = lens.body if lens is not None and lens.kind == "score" else None
     if lens is not None and lens.kind == "dials":
         root = next((cid for cid in files if indexes[cid].parent_cycle_id not in files), None)
         origin_file = files[root].get(0) if root is not None else None
         origin_rows = [
-            cell
-            for sheet in (origin_file.held_rows.cells if origin_file else {}).values()
-            for cell in sheet
+            cell for sheet in (origin_file.held_rows.cells if origin_file else {}).values() for cell in sheet
         ]
         terms = campaign_terms(CONNECTORS.get(campaign.connector))
         formula = realize_dials(
@@ -217,9 +203,7 @@ def load_mask_record(
         keys = (
             None
             if samples is None
-            else frozenset(
-                k for k, slot in cycle_bank(stores, hop).position_of.items() if slot in samples
-            )
+            else frozenset(k for k, slot in cycle_bank(stores, hop).position_of.items() if slot in samples)
         )
         rounds: list[MaskRound] = []
         for rn in sorted(files[cid]):
@@ -248,10 +232,7 @@ def load_mask_record(
                 carried = won
         cycles.append(
             MaskCycle(
-                cycle_id=cid,
-                parent_cycle_id=index.parent_cycle_id,
-                branch_round=_branch_round(index),
-                rounds=rounds,
+                cycle_id=cid, parent_cycle_id=index.parent_cycle_id, branch_round=_branch_round(index), rounds=rounds
             )
         )
     return MaskRecord(cycles=cycles, criterion=formula)

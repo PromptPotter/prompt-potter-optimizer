@@ -103,15 +103,11 @@ def account_tokens(path: Path, user_id: str) -> list[ApiToken]:
     )
 
 
-def mint_token(
-    path: Path, *, user_id: str, name: str, scopes: frozenset[str]
-) -> tuple[str, ApiToken]:
+def mint_token(path: Path, *, user_id: str, name: str, scopes: frozenset[str]) -> tuple[str, ApiToken]:
     """The plaintext, returned here once and never again, beside the row its hash files; refused
     past `MAX_LIVE_TOKENS` live ones of *user_id*'s."""
     plaintext = TOKEN_PREFIX + secrets.token_urlsafe(_TOKEN_BYTES)
-    token = ApiToken(
-        id=secrets.token_hex(8), user_id=user_id, name=name, scopes=scopes, created_at=utcnow_iso()
-    )
+    token = ApiToken(id=secrets.token_hex(8), user_id=user_id, name=name, scopes=scopes, created_at=utcnow_iso())
     with write_lock(path):
         held = _tokens(path)
         live = sum(t.user_id == user_id and t.revoked_at is None for t in held.tokens.values())

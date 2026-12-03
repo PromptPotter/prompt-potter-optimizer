@@ -3,35 +3,19 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple, cast
 
-from promptpotter.application.optimizer_contract import (
-    Bounds,
-    Lineage,
-    MeasuredRound,
-    NodeContext,
-    Replay,
-    Selection,
-)
+from promptpotter.application.optimizer_contract import Bounds, Lineage, MeasuredRound, NodeContext, Replay, Selection
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.domain.arms import ArmState, Concluded, arm_name
 from promptpotter.domain.crowning_bar import BarSubject, CrowningBar, NextParent, Vote
 from promptpotter.domain.origin_panel import Decided, RoundEnding, panel_trigger
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    ArmName,
-    CellSetName,
-    PairedReading,
-    ReadingState,
-    ReadPair,
-)
+from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet
 
 
-def crowning_cells(
-    rounds: Sequence[Round], parent: str, key_of: Mapping[int, str]
-) -> frozenset[str]:
+def crowning_cells(rounds: Sequence[Round], parent: str, key_of: Mapping[int, str]) -> frozenset[str]:
     """The cells *parent*'s crown was won on: those its fitness rose on over the arm the round's
     deciding pair read it against, on the cells that pair read (the measurand the crown is decided
     on), a race drawn onto them replaying the luck that crowned it. A leader the line moved on to
@@ -67,17 +51,13 @@ def crowning_cells(
     return frozenset(crowned)
 
 
-def ranked_first(
-    bar: CrowningBar, subjects: Mapping[ArmKey, BarSubject], cells: Mapping[ArmKey, int]
-) -> ArmKey | None:
+def ranked_first(bar: CrowningBar, subjects: Mapping[ArmKey, BarSubject], cells: Mapping[ArmKey, int]) -> ArmKey | None:
     """The subject *bar* ranks first (`CrowningBar.rank`), more cells read holding a tie, then the
     first walked: the crown among the arms that clear, the lead among all."""
     return max(subjects, key=lambda k: (bar.rank(subjects[k]), cells[k]), default=None)
 
 
-def crowned(
-    bar: CrowningBar, subjects: Mapping[ArmKey, BarSubject], cells: Mapping[ArmKey, int]
-) -> ArmKey | None:
+def crowned(bar: CrowningBar, subjects: Mapping[ArmKey, BarSubject], cells: Mapping[ArmKey, int]) -> ArmKey | None:
     """The arm *bar* ranks first among those it clears, read over every readable arm at once."""
     clears = bar.clears(subjects)
     return ranked_first(bar, {k: s for k, s in subjects.items() if clears[k]}, cells)
@@ -119,16 +99,12 @@ class RoundWinner(Replayed, kind="round_winner"):
         self, raced: Mapping[ArmKey, CellSheet], names: Mapping[ArmKey, ArmName]
     ) -> dict[ArmKey, PairedReading]:
         """Each arm (`b`) over the parent (`a`) on its fitness verdicts alone, on the vote's cells."""
-        against = self.pairs.member(
-            self.parent, raced[self.parent], name=names.get(self.parent), role=None, cut=False
-        )
+        against = self.pairs.member(self.parent, raced[self.parent], name=names.get(self.parent), role=None, cut=False)
         return {
             key: self.pairs.read(
                 against,
                 self.pairs.member(key, raced[key], name=names.get(key), role=None, cut=False),
-                cell_set=CellSetName.MEASURED_BY_BOTH
-                if self.cells is None
-                else CellSetName.ORIGIN_PANEL,
+                cell_set=CellSetName.MEASURED_BY_BOTH if self.cells is None else CellSetName.ORIGIN_PANEL,
                 cells=self.cells,
                 measurands=self.pairs.measurands[:1],
             )
@@ -190,13 +166,7 @@ def _names(arms: Mapping[ArmKey, ArmState], round_num: int) -> dict[ArmKey, ArmN
 
 def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
     knobs = ctx.knobs(ElectionKnobs)
-    electable = seated(
-        knobs.vote,
-        measured.electable,
-        measured.arms,
-        measured.rows,
-        ctx.read(Bounds).elimination_n_min,
-    )
+    electable = seated(knobs.vote, measured.electable, measured.arms, measured.rows, ctx.read(Bounds).elimination_n_min)
     bar = CrowningBar(statistic=knobs.crown, admission=knobs.admission)
     inputs = RoundWinner(
         arms=electable,
@@ -225,7 +195,5 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
             else ctx.read(Lineage).parent
         ],
         # A crown is decided on a read pair: a leader its pairing never read was decided on none.
-        deciding_pair=pair
-        if leading is not None and isinstance(pair := pairings[leading], ReadPair)
-        else None,
+        deciding_pair=pair if leading is not None and isinstance(pair := pairings[leading], ReadPair) else None,
     )

@@ -8,12 +8,7 @@ from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.projection_envelope import ProjectionEnvelope
-from promptpotter.infrastructure.store.io import (
-    complete_lines,
-    file_stat,
-    open_bytes_robust,
-    read_bytes_optional,
-)
+from promptpotter.infrastructure.store.io import complete_lines, file_stat, open_bytes_robust, read_bytes_optional
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, ledger_record, line_dict
 
@@ -71,8 +66,7 @@ class CycleLedgerTail:
             return []
         activity = feed.read_by(self._kinds)
         return [
-            ProjectionEnvelope(kind=kind, cycle_id=self._cycle_id, sequence=at, activity=activity)
-            for at, kind in read
+            ProjectionEnvelope(kind=kind, cycle_id=self._cycle_id, sequence=at, activity=activity) for at, kind in read
         ]
 
     def _park(self, line: int | None) -> int:

@@ -16,10 +16,7 @@ from promptpotter.application.bench.children import (
     skill_body_failures,
 )
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
-from promptpotter.application.intelligence.earned_blocks import (
-    answer_space_signature,
-    earned_blocks_for,
-)
+from promptpotter.application.intelligence.earned_blocks import answer_space_signature, earned_blocks_for
 from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.load import load_lineage_spine
 from promptpotter.application.optimizer_contract import (
@@ -69,14 +66,7 @@ from promptpotter.domain.opt_search_point import (
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.origin_panel import Reelection, RoundEnding
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    CellSetName,
-    PairedReading,
-    ReadingState,
-    ReadPair,
-    RoundArm,
-)
+from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
@@ -85,12 +75,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionInputs, decision
 from promptpotter.domain.records.level_series import LevelSeriesRecord
 from promptpotter.domain.records.passes import RaceStandingRecord
-from promptpotter.domain.records.rounds import (
-    ArmRecord,
-    RoundClosedRecord,
-    RoundProposedRecord,
-    WalkRead,
-)
+from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundProposedRecord, WalkRead
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Round, round_document_digest
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
@@ -107,12 +92,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle, RoundContext
     from promptpotter.application.bench.difficulty import DifficultyView
-    from promptpotter.application.optimizer_contract import (
-        Controller,
-        NodeMember,
-        Proposer,
-        RaceSnapshot,
-    )
+    from promptpotter.application.optimizer_contract import Controller, NodeMember, Proposer, RaceSnapshot
 
 
 def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
@@ -123,9 +103,7 @@ def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
     return rows
 
 
-def line_series(
-    closing: Round, prior: Sequence[Round], difficulty: DifficultyView
-) -> LevelSeriesRecord:
+def line_series(closing: Round, prior: Sequence[Round], difficulty: DifficultyView) -> LevelSeriesRecord:
     """*closing*'s line read on the δ scale at its close, banked beside the close."""
     line = [*(rr for rr in prior if rr.round < closing.round), closing]
     [series] = difficulty.level_series([line])
@@ -145,9 +123,7 @@ def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submi
             walked=cycle.round_state(rnd),
             reads=[
                 WalkRead(
-                    individual_id=arm.state.individual.id,
-                    cells=[key_of[sid] for sid in arm.asked],
-                    role=arm.state.role,
+                    individual_id=arm.state.individual.id, cells=[key_of[sid] for sid in arm.asked], role=arm.state.role
                 )
                 for (at, _), arm in standing.arms.items()
                 if at == rnd
@@ -165,18 +141,11 @@ async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
     for read in reads:
         arm = cycle.measured(read.individual_id)
         cells = [pool[key] for key in read.cells]
-        await measure_as_parent(
-            round_, arm.individual, cycle.points.measured(arm), cells, role=read.role
-        )
+        await measure_as_parent(round_, arm.individual, cycle.points.measured(arm), cells, role=read.role)
 
 
 async def measure_as_parent(
-    round_: RoundContext,
-    individual: OptSearchPoint,
-    sp: JobSearchPoint,
-    cells: list[Sample],
-    *,
-    role: ArmRole,
+    round_: RoundContext, individual: OptSearchPoint, sp: JobSearchPoint, cells: list[Sample], *, role: ArmRole
 ) -> ReadArm:
     """A reference read is an arm of the round whoever asked; a re-read continues that arm's walk."""
     cycle, rnd = round_.cycle, round_.round_num
@@ -278,11 +247,7 @@ class BenchLineage(_BenchRead, Lineage):
             rr = next(rr for rr in reversed(rounds) if key in rr.arms)
             arm = rr.arms[key]
             return pairs.member(
-                key,
-                own_rows(rounds, key),
-                name=arm_name(key, arm, rr.round),
-                role=None,
-                cut=walked_short(arm),
+                key, own_rows(rounds, key), name=arm_name(key, arm, rr.round), role=None, cut=walked_short(arm)
             )
 
         return pairs.read(
@@ -293,9 +258,7 @@ class BenchLineage(_BenchRead, Lineage):
             measurands=pairs.measurands[:1],
         )
 
-    def reelected(
-        self, at: RoundArm, reelection: Reelection, reading: ReadPair
-    ) -> RoundClosedRecord:
+    def reelected(self, at: RoundArm, reelection: Reelection, reading: ReadPair) -> RoundClosedRecord:
         cycle = self._cycle
         session = cycle.session
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
@@ -324,17 +287,11 @@ class BenchLineage(_BenchRead, Lineage):
                 "election": stated.election,
                 "health": stated.health,
                 "origin_panel": held.origin_panel.with_reading(stated.origin_panel.reading),
-                "optimizer_state": held.closed_state.model_copy(
-                    update={"population": [held.arms[at.arm].individual]}
-                ),
+                "optimizer_state": held.closed_state.model_copy(update={"population": [held.arms[at.arm].individual]}),
             }
         )
         standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-        return RoundClosedRecord.of(
-            rr,
-            position_of=session.bank.position_of,
-            outlay=standing.rounds[at.round].outlay,
-        )
+        return RoundClosedRecord.of(rr, position_of=session.bank.position_of, outlay=standing.rounds[at.round].outlay)
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
         return select_branch_round(
@@ -363,11 +320,7 @@ class BenchParent(_BenchRead, Parent):
     async def measure(self, individual_id: str, cells: list[Sample]) -> CellSheet:
         arm = self._cycle.measured(individual_id)
         read = await measure_as_parent(
-            self._round,
-            arm.individual,
-            self._cycle.points.measured(arm),
-            cells,
-            role=MeasurementRole.PARENT,
+            self._round, arm.individual, self._cycle.points.measured(arm), cells, role=MeasurementRole.PARENT
         )
         return read.rows
 
@@ -487,8 +440,7 @@ class BenchTarget(_BenchRead, Target):
     def earned_blocks(self) -> Mapping[str, tuple[str, ...]]:
         session = self._cycle.session
         signature = answer_space_signature(
-            (cell.facts.ground_truth for cell in self._cycle.rounds[0].results),
-            dataset=session.measured_dataset,
+            (cell.facts.ground_truth for cell in self._cycle.rounds[0].results), dataset=session.measured_dataset
         )
         return earned_blocks_for(session.store, self._cycle.survey, signature)
 
@@ -517,10 +469,7 @@ class BenchCalls(_BenchRead, Calls):
         session, node, round_num = self._cycle.session, self._member.name, self._round.round_num
         return LLMCallContext(
             node=node,
-            config=routed(
-                self._round.optimizer.node_config(node),
-                session.bound_resolution.schema.default_routes,
-            ),
+            config=routed(self._round.optimizer.node_config(node), session.bound_resolution.schema.default_routes),
             template=self.prompt(),
             round_num=round_num,
             candidate_idx=idx,
@@ -535,15 +484,9 @@ class BenchCalls(_BenchRead, Calls):
         return response.content
 
     async def answer[M: BaseModel](
-        self,
-        reply: type[M],
-        filled: FilledPrompt,
-        *,
-        response_schema: dict[str, Any] | None = None,
+        self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
     ) -> M:
-        bound, _repairs = await answer(
-            self._context(None), reply, filled, response_schema=response_schema
-        )
+        bound, _repairs = await answer(self._context(None), reply, filled, response_schema=response_schema)
         return bound
 
     async def ask_each(self, prompts: Mapping[int, str]) -> list[str]:
@@ -579,9 +522,7 @@ class BenchChildren(_BenchRead, Children):
         variation = (
             self._variation
             if hosted_by is None
-            else Variation(
-                node=node_source(self._cycle.session.optimizer.name, hosted_by), mode="llm"
-            )
+            else Variation(node=node_source(self._cycle.session.optimizer.name, hosted_by), mode="llm")
         )
         asked = overlay or {}
         prompts, config, carried = carried_writes(
@@ -606,11 +547,7 @@ class BenchChildren(_BenchRead, Children):
             *skill_body_failures(individual, schema, self._delivery(individual)),
         ]
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
-        return Proposal(
-            individual=individual,
-            overlay=config,
-            validation_failures=[*bounded, *failures, *admitted],
-        )
+        return Proposal(individual=individual, overlay=config, validation_failures=[*bounded, *failures, *admitted])
 
     def edit(
         self,
@@ -652,15 +589,9 @@ class BenchChildren(_BenchRead, Children):
         ]
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
-            body = skill_body_failures(
-                proposal.individual, schema, self._delivery(proposal.individual)
-            )
+            body = skill_body_failures(proposal.individual, schema, self._delivery(proposal.individual))
             failures = [
-                *(
-                    f
-                    for f in failures
-                    if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER and f not in body
-                ),
+                *(f for f in failures if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER and f not in body),
                 *placeholder_failures(individual, schema),
                 *skill_body_failures(individual, schema, self._delivery(individual)),
             ]
@@ -678,13 +609,9 @@ class BenchChildren(_BenchRead, Children):
 
     def _delivery(self, individual: OptSearchPoint) -> Delivery:
         """Read off the child's own params: they choose whether its body ships as a `SKILL.md`."""
-        return self._cycle.session.backend_client.connector.prompt_delivery(
-            individual.pipeline_params
-        )
+        return self._cycle.session.backend_client.connector.prompt_delivery(individual.pipeline_params)
 
-    def _demo_keys(
-        self, loci: Mapping[Locus, Any], parents: Callable[[], Sequence[OptSearchPoint]]
-    ) -> frozenset[str]:
+    def _demo_keys(self, loci: Mapping[Locus, Any], parents: Callable[[], Sequence[OptSearchPoint]]) -> frozenset[str]:
         """The shots this member may write, asked only where *loci* write one: what it draws of
         the demo pool, else what its child's *parents* hold there (a recombination, read through
         the `Lineage` a member drawing no pool sees: `optimizer_contract.py::_validate`)."""
@@ -722,9 +649,7 @@ class BenchReplay(_BenchRead, Replay):
 class BenchProgress(_BenchRead, Progress):
     """What the operator watches it do: its phases and its race's standing."""
 
-    def phase(
-        self, phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed
-    ) -> None:
+    def phase(self, phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed) -> None:
         append_record(PhaseRecord(phase=phase, step=step, round=self._round.round_num, act=act))
 
     def race_standing(self, snapshot: RaceSnapshot) -> None:

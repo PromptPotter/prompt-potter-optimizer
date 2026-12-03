@@ -15,17 +15,7 @@ import sys
 from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from pathlib import Path
 from types import UnionType
-from typing import (
-    Annotated,
-    Any,
-    Literal,
-    NamedTuple,
-    TypeAliasType,
-    Union,
-    cast,
-    get_args,
-    get_origin,
-)
+from typing import Annotated, Any, Literal, NamedTuple, TypeAliasType, Union, cast, get_args, get_origin
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
@@ -192,12 +182,7 @@ GLOBAL_ARGS = (
             "'default'. Pass a slug to override."
         ),
     ),
-    Arg(
-        "-v",
-        "--verbose",
-        action="store_true",
-        help="Verbose logs (timestamps, module tags, every INFO line)",
-    ),
+    Arg("-v", "--verbose", action="store_true", help="Verbose logs (timestamps, module tags, every INFO line)"),
     Arg(
         "--json",
         action="store_true",
@@ -207,9 +192,7 @@ GLOBAL_ARGS = (
 )
 
 NO_WAIT = Arg(
-    "--no-wait",
-    action="store_true",
-    help="Refuse instead of waiting when every run slot on the machine is taken.",
+    "--no-wait", action="store_true", help="Refuse instead of waiting when every run slot on the machine is taken."
 )
 
 STEP_ROUNDS = Arg(
@@ -311,9 +294,7 @@ def lookahead_from_args(args: argparse.Namespace) -> LookaheadPress | None:
     """The launch's look-ahead as its payload carries it, refused as every door refuses one."""
     if args.lookahead is None:
         if args.every_round or args.abreast is not None:
-            raise OperatorInputError(
-                "--abreast and --every-round ride a depth: name it with --lookahead N|max."
-            )
+            raise OperatorInputError("--abreast and --every-round ride a depth: name it with --lookahead N|max.")
         return None
     press = {"cells": args.lookahead, "auto": args.every_round}
     return OperatorInputError.validating(
@@ -327,9 +308,7 @@ ACTIVE_CAMPAIGN = Arg(
     default="",
     help="Campaign id, 6-hex suffix, or unambiguous prefix (default: the active one).",
 )
-ACTIVE_CYCLE = Arg(
-    CycleAddressed.cli_spelling("cycle_id"), default="", help="Cycle id (default: the active one)."
-)
+ACTIVE_CYCLE = Arg(CycleAddressed.cli_spelling("cycle_id"), default="", help="Cycle id (default: the active one).")
 
 
 def _declare(parser: argparse.ArgumentParser, args: Iterable[Arg]) -> None:
@@ -348,9 +327,7 @@ def build_parser(verbs: Iterable[Verb]) -> argparse.ArgumentParser:
     )
     _declare(parser, GLOBAL_ARGS)
     # A global reads after the verb too; unsaid there, it leaves the one said before it.
-    after = tuple(
-        Arg(*arg.flags, **{**arg.spec, "default": argparse.SUPPRESS}) for arg in GLOBAL_ARGS
-    )
+    after = tuple(Arg(*arg.flags, **{**arg.spec, "default": argparse.SUPPRESS}) for arg in GLOBAL_ARGS)
     sub = parser.add_subparsers(dest="command", required=False)
     for verb in verbs:
         verb_parser = sub.add_parser(verb.name, help=verb.help, description=verb.help)
@@ -402,9 +379,7 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
         spec |= {"type": _switch_arg, "metavar": "on|off"}
     else:
         # An optional value is spelled as the value, an `Annotated` one as what it annotates.
-        while get_origin(annotation) in (Union, UnionType, Annotated) or isinstance(
-            annotation, TypeAliasType
-        ):
+        while get_origin(annotation) in (Union, UnionType, Annotated) or isinstance(annotation, TypeAliasType):
             if isinstance(annotation, TypeAliasType):
                 annotation = annotation.__value__
             else:
@@ -437,10 +412,7 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
 def _model_args(model: type[CliSpelled], *skip: str) -> tuple[Arg, ...]:
     """The arguments spelling *model*'s fields but *skip*, each said by its description."""
     return tuple(
-        arg
-        for name, field in model.model_fields.items()
-        if name not in skip
-        for arg in _field_args(model, name, field)
+        arg for name, field in model.model_fields.items() if name not in skip for arg in _field_args(model, name, field)
     )
 
 
@@ -482,9 +454,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "ingested → origin-resolved → committed as a tenant dataset → run.",
             ),
             Arg(
-                "--config",
-                default=None,
-                help="A definition file whose `campaign` section replaces the dataset's own.",
+                "--config", default=None, help="A definition file whose `campaign` section replaces the dataset's own."
             ),
             Arg(
                 StartCheckinPayload.cli_spelling("draft_id"),
@@ -498,8 +468,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             Arg(
                 "--slug",
                 default=None,
-                help="(file form) Dataset slug under projects/{tenant}/datasets/ "
-                "(default: derived from the filename).",
+                help="(file form) Dataset slug under projects/{tenant}/datasets/ (default: derived from the filename).",
             ),
             Arg(
                 "--set",
@@ -524,10 +493,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     Verb(
         "head-to-head",
         "cli.commands.launch:cmd_head_to_head",
-        unspelled={
-            "campaign_config": "a terminal's arms run their dataset's own declaration; a host's "
-            "state theirs",
-        },
+        unspelled={"campaign_config": "a terminal's arms run their dataset's own declaration; a host's state theirs"},
         help="Mint the arms of one controlled head-to-head on a dataset NAME in one act, each a "
         "campaign on the same origin and bench set that searches prompts alone, and run them side "
         "by side, each in its own process, until every arm ends. Every arm is planned, priced on "
@@ -669,9 +635,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "own run data (default: only the tenant named by --tenant and its sandboxes).",
             ),
             Arg(
-                "--yes",
-                action="store_true",
-                help="Skip the y/N confirmation prompt. Required for non-interactive use.",
+                "--yes", action="store_true", help="Skip the y/N confirmation prompt. Required for non-interactive use."
             ),
             Arg(
                 "--dry-run",
@@ -685,9 +649,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "verify",
         "cli.commands.measure:cmd_verify",
         welcome=True,
-        unspelled={
-            "candidate_id": "the SUBJECT positional's last part, beside its campaign and cycle",
-        },
+        unspelled={"candidate_id": "the SUBJECT positional's last part, beside its campaign and cycle"},
         help="Re-score one campaign candidate on search cells it has never met. It banks "
         "the pass on its cycle's ledger. Use to doublecheck whether a confidence-locked "
         "candidate's verdict generalises beyond the round's leader-locked sample budget. "
@@ -715,8 +677,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     Verb(
         "compact-archive",
         "cli.commands.writes:cmd_compact_archive",
-        terminal_only="`inventory` reads the archive's disk across every tenant, which no kind's "
-        "mode carries",
+        terminal_only="`inventory` reads the archive's disk across every tenant, which no kind's mode carries",
         help="Count what the archive holds (`inventory`), move the fields nothing reads out of "
         "candidate measurement rows into a gzip cold store beside them (`compact`), put them back "
         "(`restore`), delete the store (`purge-cold`), or delete one dataset's answers "
@@ -734,11 +695,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "`purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, "
         "zero spend.",
         args=(
-            Arg(
-                "mode",
-                choices=["inventory", *get_args(ArchiveMode.__value__)],
-                help="Which step to run.",
-            ),
+            Arg("mode", choices=["inventory", *get_args(ArchiveMode.__value__)], help="Which step to run."),
             *_model_args(CompactArchivePayload, "mode"),
         ),
     ),
@@ -896,9 +853,7 @@ def _unsaid(verb: Verb) -> list[str]:
     unsaid = [
         f"`{verb.name}` spells no `{name}`"
         for name in sorted(fields.keys() - budgets - holders - spelled)
-        if not any(
-            ".".join(name.split(".")[:n]) in verb.unspelled for n in range(1, name.count(".") + 2)
-        )
+        if not any(".".join(name.split(".")[:n]) in verb.unspelled for n in range(1, name.count(".") + 2))
     ]
     if budgets and not set(BUDGET_AXES) <= set(verb.args):
         unsaid.append(f"`{verb.name}` takes a budget without `BUDGET_AXES`")
@@ -935,8 +890,7 @@ _PARSER = build_parser(VERBS)
 
 def verb_handler(verb: str) -> Callable[[argparse.Namespace], Coroutine[Any, Any, CommandResult]]:
     return cast(
-        "Callable[[argparse.Namespace], Coroutine[Any, Any, CommandResult]]",
-        imported(VERB_PACKAGE, COMMANDS[verb]),
+        "Callable[[argparse.Namespace], Coroutine[Any, Any, CommandResult]]", imported(VERB_PACKAGE, COMMANDS[verb])
     )
 
 
@@ -972,9 +926,7 @@ def main() -> None:
         # Every verb but the few a deploy runs beside the landing lands, and is handed the root it
         # landed (`args.root`); its refusal is this one catch's to say, as a verb's is.
         args.root = (
-            landing.land_at_entry(every_treatment=False)
-            if args.command in _LANDS_AT_ENTRY
-            else landing.entry_root()
+            landing.land_at_entry(every_treatment=False) if args.command in _LANDS_AT_ENTRY else landing.entry_root()
         )
         # A launch verb's handler runs its preamble and THEN answers the coroutine: a preamble's
         # refusal is this one catch's to say, as the run's is.
@@ -995,8 +947,7 @@ def main() -> None:
             print("\n\n".join(said), file=sys.stderr)
         # A pause that reached a paid pass banked its cells, so it exits paused, as a run's does.
         stopped = cast(
-            "type[PotterError]",
-            imported("promptpotter.application.jobs.launcher", "admission:PassStoppedError"),
+            "type[PotterError]", imported("promptpotter.application.jobs.launcher", "admission:PassStoppedError")
         )
         sys.exit(StopOutcome.PAUSED.exit_code if isinstance(exc, stopped) else 1)
     except (KeyboardInterrupt, asyncio.CancelledError) as exc:
@@ -1006,8 +957,7 @@ def main() -> None:
         reason = f" — {exc}" if str(exc) else ""
         print(f"\nPaused{reason}. Completed work is saved.", file=sys.stderr)
         lines = cast(
-            "Callable[[str], list[str]]",
-            imported("promptpotter.application.commands", "dispatcher:interrupted_lines"),
+            "Callable[[str], list[str]]", imported("promptpotter.application.commands", "dispatcher:interrupted_lines")
         )
         print("\n".join(lines(args.command)), file=sys.stderr)
         sys.exit(StopOutcome.PAUSED.exit_code)

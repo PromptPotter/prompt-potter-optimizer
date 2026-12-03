@@ -3,12 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from promptpotter.application.optimizers.fence import (
-    FENCE_CLOSE,
-    FENCE_OVERHEAD,
-    UntrustedText,
-    fence_untrusted,
-)
+from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OVERHEAD, UntrustedText, fence_untrusted
 
 if TYPE_CHECKING:
     from promptpotter.application.optimizers.potter.dispatch.bundle import Item
@@ -36,8 +31,7 @@ def _fence_runs(items: list[Item]) -> int:
     return sum(
         1
         for i, it in enumerate(items)
-        if isinstance(it.text, UntrustedText)
-        and (i == 0 or not isinstance(items[i - 1].text, UntrustedText))
+        if isinstance(it.text, UntrustedText) and (i == 0 or not isinstance(items[i - 1].text, UntrustedText))
     )
 
 
@@ -129,20 +123,11 @@ def select(
     serve([n for n in order if n not in mandatory], bounded=True)
 
     # Charged at the long form above, so a substitution only ever frees budget.
-    quoted = frozenset(
-        i.row for items in taken.values() for i in items if i.whole and i.row is not None
-    )
+    quoted = frozenset(i.row for items in taken.values() for i in items if i.whole and i.row is not None)
     # EVERY name in the layout gets an entry, silent ones as "": the caller indexes by placeholder.
-    out = {
-        name: _emit(taken.get(name, []), produced=len(pools.get(name, [])), quoted=quoted)
-        for name in order
-    }
+    out = {name: _emit(taken.get(name, []), produced=len(pools.get(name, [])), quoted=quoted) for name in order}
     coverage = {
-        name: PanelPlacement(
-            produced=len(pools.get(name, [])),
-            placed=len(taken.get(name, [])),
-            chars=len(out[name]),
-        )
+        name: PanelPlacement(produced=len(pools.get(name, [])), placed=len(taken.get(name, [])), chars=len(out[name]))
         for name in order
     }
     rows: dict[int, dict[str, str]] = {}

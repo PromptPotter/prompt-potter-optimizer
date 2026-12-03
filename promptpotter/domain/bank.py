@@ -37,10 +37,7 @@ class Sample(StrictModel):
 
     def model_post_init(self, _ctx: object) -> None:
         self._key = sample_key(
-            query=self.query,
-            ground_truth=self.ground_truth,
-            question=self.question,
-            source_pin=self.source_pin,
+            query=self.query, ground_truth=self.ground_truth, question=self.question, source_pin=self.source_pin
         )
 
     @property
@@ -67,10 +64,7 @@ class Bank:
 
     @classmethod
     def of(cls, rows: Iterable[Sample]) -> Bank:
-        samples = tuple(
-            row if row.id == slot else row.model_copy(update={"id": slot})
-            for slot, row in enumerate(rows)
-        )
+        samples = tuple(row if row.id == slot else row.model_copy(update={"id": slot}) for slot, row in enumerate(rows))
         return cls(samples, dataset_hash(samples), {s.key: s.id for s in samples})
 
     @classmethod
@@ -91,8 +85,7 @@ def banked_row(slot: int, row: Mapping[str, object]) -> Sample:
     ignored; the store names the bank it read it from."""
     if undeclared := sorted(row.keys() - Sample.model_fields.keys()):
         raise ValueError(
-            f"row {slot} carries {', '.join(undeclared)}: a build whose rows declared other "
-            "fields wrote it"
+            f"row {slot} carries {', '.join(undeclared)}: a build whose rows declared other fields wrote it"
         )
     return Sample.model_validate({**row, "id": slot})
 
@@ -107,18 +100,9 @@ def sample_tag(position: int) -> str:
 
 
 def sample_key(
-    *,
-    query: str,
-    ground_truth: str | None,
-    question: str | None,
-    source_pin: dict[str, JsonValue] | None,
+    *, query: str, ground_truth: str | None, question: str | None, source_pin: dict[str, JsonValue] | None
 ) -> str:
     """Position and dataset name are not in it; normalized as a measured row stores these fields, so the two agree."""
     return stable_hash(
-        {
-            "query": query,
-            "ground_truth": ground_truth or "",
-            "question": question or None,
-            "source_pin": source_pin,
-        }
+        {"query": query, "ground_truth": ground_truth or "", "question": question or None, "source_pin": source_pin}
     )

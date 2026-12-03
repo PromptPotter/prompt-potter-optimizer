@@ -53,9 +53,7 @@ class DatasetSplit(StrictModel):
 
 
 def bench_split(sample_keys: Iterable[str]) -> CellSet:
-    return CellSet.of(
-        CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys), dataset_hash=None
-    )
+    return CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys), dataset_hash=None)
 
 
 @dataclass(frozen=True)
@@ -88,9 +86,7 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
     cell, never its rank), so every copy lands on its sample's side."""
     declared = {s.key for s in bank if s.held_out}
     content = {s.key: s.model_dump(include={"query", "ground_truth", "question"}) for s in bank}
-    rank = {
-        k: (stable_hash([seed, sample_key(**c, source_pin=None)]), k) for k, c in content.items()
-    }
+    rank = {k: (stable_hash([seed, sample_key(**c, source_pin=None)]), k) for k, c in content.items()}
 
     def ordered(rows: Iterable[Sample]) -> tuple[Sample, ...]:
         return tuple(sorted(rows, key=lambda s: rank[s.key]))
@@ -137,17 +133,12 @@ class PassStop(FrozenModel):
         description="The walk's own end, or the run stop that cut the pass: a pause mid-walk, a "
         "spent budget before it was sent."
     )
-    warning: str | None = Field(
-        description="The backend's dominant warning, where errors ended the pass."
-    )
+    warning: str | None = Field(description="The backend's dominant warning, where errors ended the pass.")
 
     @property
     def state(self) -> ReadingState:
         """A pause leaves the pass owed, never faulted: a `start-run` sends it again."""
-        paused = (
-            isinstance(self.cause, StopReason)
-            and stop_reason_outcome(self.cause) is StopOutcome.PAUSED
-        )
+        paused = isinstance(self.cause, StopReason) and stop_reason_outcome(self.cause) is StopOutcome.PAUSED
         return ReadingState.PENDING if paused else ReadingState.PASS_STOPPED
 
 
@@ -196,13 +187,7 @@ class BenchReading(OwnLevel):
 
     @classmethod
     def read(
-        cls,
-        own: OwnLevel,
-        *,
-        arm: ArmName,
-        reelection: Reelection | None,
-        sp_hash: str,
-        headline: BenchColumn,
+        cls, own: OwnLevel, *, arm: ArmName, reelection: Reelection | None, sp_hash: str, headline: BenchColumn
     ) -> Self:
         return cls(
             arm=arm,
@@ -283,8 +268,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
             "campaign's result. Ask for that cycle."
         ),
         PassRefusal.NOT_ACTIVE: (
-            "An archived or deleted campaign scores nothing more; restore an archived one to "
-            "grade its line."
+            "An archived or deleted campaign scores nothing more; restore an archived one to grade its line."
         ),
         PassRefusal.DEFINITION_UNREAD: (
             "This campaign's dataset no longer reads as a definition naming a connector, so "
@@ -297,9 +281,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
         PassRefusal.NO_HOLDOUT: READING_STATE_INFO[ReadingState.NO_HOLDOUT].sentence,
         PassRefusal.IN_FLIGHT: "A pass is scoring this cycle now; its reading lands when it ends.",
         PassRefusal.SELECTING: "The run is still selecting. Pause it or let it end first.",
-        PassRefusal.ORIGIN_UNSCORED: (
-            "The origin has not been scored, so there is no reference to grade against."
-        ),
+        PassRefusal.ORIGIN_UNSCORED: ("The origin has not been scored, so there is no reference to grade against."),
         PassRefusal.GRADED: "The line's selection is already graded.",
         PassRefusal.NO_SELECTION: "No round closed past the origin, so there is no selection to grade.",
         PassRefusal.READ_ONLY: "You read this run; asking for its passes is not yours.",
@@ -311,9 +293,7 @@ assert PASS_REFUSAL_INFO.keys() == set(PassRefusal) <= SERVED_STATUS.keys()
 class PassAdmission(FrozenModel):
     """Whether asking for a pass on the cycle would be admitted now: a verify's answer whole."""
 
-    can_run: bool = Field(
-        description="Whether the pass is admitted now. Every entry point reads this one answer."
-    )
+    can_run: bool = Field(description="Whether the pass is admitted now. Every entry point reads this one answer.")
     refusal: PassRefusal | None = Field(description="Why not, exactly where `can_run` is false.")
 
     @model_validator(mode="after")
@@ -323,13 +303,7 @@ class PassAdmission(FrozenModel):
         return self
 
 
-def verify_admission(
-    *,
-    inner: bool,
-    refused: PassRefusal | None,
-    run: LiveCycleRun,
-    files: bool,
-) -> PassAdmission:
+def verify_admission(*, inner: bool, refused: PassRefusal | None, run: LiveCycleRun, files: bool) -> PassAdmission:
     """Read before the verify's own pass holds the cycle, so any pass's lock is one in flight;
     *files* is whether its reader may file a verify (`command_kinds.py::filable`)."""
     refusal = (
@@ -355,12 +329,8 @@ class _BenchStanding(PassAdmission):
         description="Whether the grade control shows: admitted, or a pass still waited on. "
         "Never on an inner run, whose line no command grades."
     )
-    subject: BenchSubject | None = Field(
-        description="Whose pass `state` names, where one pass decides it."
-    )
-    held_by: str | None = Field(
-        description="The cycle holding the campaign's line, where that is another one."
-    )
+    subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
+    held_by: str | None = Field(description="The cycle holding the campaign's line, where that is another one.")
     stop: PassStop | None
     scored: int | None
     expected: int | None
@@ -527,13 +497,9 @@ class BenchScore(FrozenModel):
         description="The grader every number here was read under. A stored copy is a cache of that "
         "reading: a reader under another grader reads the passes again, never this."
     )
-    headline: BenchColumn = Field(
-        description="Which column the headline reads; `vs_origin.headline` is its lift."
-    )
+    headline: BenchColumn = Field(description="Which column the headline reads; `vs_origin.headline` is its lift.")
     status: BenchStatus
-    origin: BenchReading | None = Field(
-        description="The origin's own level; `None` where its pass read nothing."
-    )
+    origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")
     selected: BenchReading | None = Field(
         description="The selection's own level — the headline. `None` where its pass read nothing."
     )
@@ -545,9 +511,7 @@ class BenchScore(FrozenModel):
 
     @model_validator(mode="after")
     def _read_holds_both(self) -> Self:
-        if self.status.state is ReadingState.READ and (
-            self.origin is None or self.selected is None
-        ):
+        if self.status.state is ReadingState.READ and (self.origin is None or self.selected is None):
             raise ValueError("a bench that reads holds the origin's level and the selection's")
         return self
 
@@ -593,9 +557,7 @@ class BenchCurve(FrozenModel):
         description="`read`, or why the area reads nothing: the first unread pass of the origin "
         "and each standing selection, in the order they stood."
     )
-    origin: float | None = Field(
-        description="The origin's headline on its pass; null where it read nothing."
-    )
+    origin: float | None = Field(description="The origin's headline on its pass; null where it read nothing.")
     levels: list[float | None] = Field(
         description="Per round of the line's round budget, the standing selection's headline, "
         "the last held forward; null where its pass read nothing or was never sent."

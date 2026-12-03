@@ -55,10 +55,7 @@ def _aggregate_value(agg: _ShortAggregate, evaluators: dict[str, float]) -> floa
     return sum(vals) / len(vals) if vals else None
 
 
-def inline_short_formula_values(
-    formula_short: str | None,
-    evaluators: dict[str, float] | None,
-) -> str | None:
+def inline_short_formula_values(formula_short: str | None, evaluators: dict[str, float] | None) -> str | None:
     if formula_short is None:
         return None
     if not evaluators:
@@ -117,23 +114,14 @@ def extract_evaluator_names(formula: str, available: set[str]) -> list[str]:
     return out
 
 
-def render_composite_fitness_oneliner(
-    composite_fitness: float, reference: float | None = None
-) -> str:
+def render_composite_fitness_oneliner(composite_fitness: float, reference: float | None = None) -> str:
     if reference is None:
         return f"composite_fitness={composite_fitness:.4f}"
     delta = composite_fitness - reference
-    return (
-        f"composite_fitness={composite_fitness:.4f}  (Δ{delta:+.4f} vs reference {reference:.4f})"
-    )
+    return f"composite_fitness={composite_fitness:.4f}  (Δ{delta:+.4f} vs reference {reference:.4f})"
 
 
-def _pairs_line(
-    names: list[str],
-    evaluators: dict[str, float],
-    *,
-    use_short_names: bool,
-) -> str:
+def _pairs_line(names: list[str], evaluators: dict[str, float], *, use_short_names: bool) -> str:
     if use_short_names:
         return "  ".join(f"{SHORT_NAMES.get(n, n)}={evaluators[n]:.3f}" for n in names)
     return "  ".join(f"{n}={evaluators[n]:.3f}" for n in names)
@@ -164,10 +152,7 @@ def render_composite_fitness_block(
     if not evaluators:
         return [line1, line2]
 
-    if use_short_names:
-        names = list(evaluators.keys())
-    else:
-        names = extract_evaluator_names(formula, set(evaluators))
+    names = list(evaluators.keys()) if use_short_names else extract_evaluator_names(formula, set(evaluators))
 
     if not names:
         return [line1, line2]

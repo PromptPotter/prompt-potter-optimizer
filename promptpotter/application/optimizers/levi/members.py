@@ -97,9 +97,7 @@ def _score(score: float) -> str:
     return f"{score:.4f}"
 
 
-def paradigm_shift_prompt(
-    ctx: NodeContext, shown: Sequence[tuple[OptSearchPoint, float | None]]
-) -> str:
+def paradigm_shift_prompt(ctx: NodeContext, shown: Sequence[tuple[OptSearchPoint, float | None]]) -> str:
     """E.7; a calibration-round seed is shown unscored, none being measured."""
     blocks = [
         f"### Representative {n}"
@@ -111,8 +109,7 @@ def paradigm_shift_prompt(
         ctx.read(Calls)
         .prompt()
         .compile_prompt(
-            problem_description=task_description(ctx, ctx.read(Target).prompt_node),
-            representatives="\n\n".join(blocks),
+            problem_description=task_description(ctx, ctx.read(Target).prompt_node), representatives="\n\n".join(blocks)
         )
     )
 
@@ -124,8 +121,7 @@ def _failures(rows: Sequence[GradedCell], knobs: LeviRefineKnobs, rng: random.Ra
     if not picked:
         return ""
     traces = "\n\n".join(
-        f"### Failure {i}\nInput: {facts.query}\nExpected: {facts.ground_truth}\n"
-        f"Got: {facts.predicted}"
+        f"### Failure {i}\nInput: {facts.query}\nExpected: {facts.ground_truth}\nGot: {facts.predicted}"
         for i, facts in enumerate(picked, start=1)
     )
     return f"## Failures\n{fence_untrusted(UntrustedText(traces))}\n\n"
@@ -133,8 +129,7 @@ def _failures(rows: Sequence[GradedCell], knobs: LeviRefineKnobs, rng: random.Ra
 
 def _inspirations(ctx: NodeContext, inspirations: Sequence[tuple[OptSearchPoint, float]]) -> str:
     return "".join(
-        f"## Inspiration\nScore: {_score(score)}\n{_prompt(ctx, individual)}\n\n"
-        for individual, score in inspirations
+        f"## Inspiration\nScore: {_score(score)}\n{_prompt(ctx, individual)}\n\n" for individual, score in inspirations
     )
 
 
@@ -160,9 +155,7 @@ class ProxyCssKnobs(StrictModel):
         "spread on the chosen cells.",
     )
     redundancy_weight: Annotated[float, Knob(Estimand.SELECTION)] = Field(
-        ge=0.0,
-        description="c: the penalty on redundancy — a cell's mean |Pearson r| with the cells "
-        "already chosen.",
+        ge=0.0, description="c: the penalty on redundancy — a cell's mean |Pearson r| with the cells already chosen."
     )
 
     @model_validator(mode="after")
@@ -172,9 +165,7 @@ class ProxyCssKnobs(StrictModel):
         return self
 
 
-def choose_proxy(
-    knobs: ProxyCssKnobs, rows_by_arm: Mapping[ArmKey, CellSheet], order: list[str]
-) -> list[str]:
+def choose_proxy(knobs: ProxyCssKnobs, rows_by_arm: Mapping[ArmKey, CellSheet], order: list[str]) -> list[str]:
     graded = [cell_objectives(rows) for rows in rows_by_arm.values()]
     cells = [key for key in order if all(key in g for g in graded)]
     if not cells:
@@ -211,9 +202,7 @@ class ProxyCss(optimizer_contract.Sampler):
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration})
     size_knob: ClassVar[str | None] = None
 
-    def drawn(
-        self, knobs: ProxyCssKnobs, search: int, pipeline: str
-    ) -> optimizer_contract.DrawSize:
+    def drawn(self, knobs: ProxyCssKnobs, search: int, pipeline: str) -> optimizer_contract.DrawSize:
         # The proxy is chosen among the discovery set, which the search split must hold whole.
         if knobs.discovery > search:
             return optimizer_contract.DrawSize(cells=0, block_size=0)
@@ -236,9 +225,7 @@ class ProxyCss(optimizer_contract.Sampler):
         return round_samples([by_key[key] for key in calibration.proxy], len(calibration.proxy))
 
 
-def _lloyd(
-    points: np.ndarray, k: int, rng: np.random.Generator, iterations: int
-) -> tuple[np.ndarray, np.ndarray]:
+def _lloyd(points: np.ndarray, k: int, rng: np.random.Generator, iterations: int) -> tuple[np.ndarray, np.ndarray]:
     """A cluster left empty keeps its centre."""
     centres = points[rng.choice(len(points), size=k, replace=False)].copy()
     labels = np.full(len(points), -1)
@@ -312,24 +299,14 @@ class MapElitesKnobs(StrictModel):
 
 
 def _calibrate(
-    ctx: NodeContext,
-    offered: list[tuple[ArmKey, OptSearchPoint, CellSheet]],
-    order: list[str],
+    ctx: NodeContext, offered: list[tuple[ArmKey, OptSearchPoint, CellSheet]], order: list[str]
 ) -> LeviCalibration:
     """Alg. 1 lines 8-14."""
     knobs = ctx.knobs(MapElitesKnobs)
     rows_by_arm = {key: rows for key, _, rows in offered}
-    inputs = ProxySelected(
-        calibration_ids=list(rows_by_arm),
-        order=order,
-        **ctx.knobs(ProxyCssKnobs).model_dump(),
-    )
+    inputs = ProxySelected(calibration_ids=list(rows_by_arm), order=order, **ctx.knobs(ProxyCssKnobs).model_dump())
     proxy = ctx.read(Replay).decide(inputs, inputs.choose(rows_by_arm))
-    placed = [
-        d
-        for _, _, rows in offered
-        if (d := behaviour_descriptor(rows, proxy, knobs.descriptors)) is not None
-    ]
+    placed = [d for _, _, rows in offered if (d := behaviour_descriptor(rows, proxy, knobs.descriptors)) is not None]
     if not placed:
         raise ValueError("LEVI's calibration round placed no calibration prompt on the proxy")
     stats = DescriptorStats(count=0, mean=[0.0] * len(placed[0]), m2=[0.0] * len(placed[0]))
@@ -364,17 +341,13 @@ class MapElites(optimizer_contract.RankingSelector):
             return []
         elites, k = len(state.slice(EliteArchive).elites), len(calibration.proxy)
         return [
-            stat_fact(
-                "archive", "Archive", f"{elites} of {len(calibration.centroids)} cells", elites
-            ),
+            stat_fact("archive", "Archive", f"{elites} of {len(calibration.centroids)} cells", elites),
             stat_fact("proxy", "Proxy K", str(k), k),
         ]
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
         knobs = ctx.knobs(MapElitesKnobs)
-        offered = [
-            (key, measured.arms[key].individual, measured.rows[key]) for key in measured.electable
-        ]
+        offered = [(key, measured.arms[key].individual, measured.rows[key]) for key in measured.electable]
         calibration = ctx.slice(DescriptorCalibration).calibration
         if calibration is None:
             # The origin is the fifth calibration prompt (App. A).
@@ -401,9 +374,7 @@ class MapElites(optimizer_contract.RankingSelector):
                 placed_scores[key] = score
             if cell not in elites or score > elites[cell].score:
                 kept += 1
-                elites[cell] = LeviElite(
-                    cell=cell, score=score, round=ctx.round_num, individual_id=ind.id
-                )
+                elites[cell] = LeviElite(cell=cell, score=score, round=ctx.round_num, individual_id=ind.id)
         calibration = calibration.model_copy(update={"stats": stats})
         archive = sorted(elites.values(), key=lambda e: e.cell)
         lineage = ctx.read(Lineage)
@@ -415,11 +386,7 @@ class MapElites(optimizer_contract.RankingSelector):
             standing[at] = max(e.score, standing.get(at, e.score))
         ctx.put(DescriptorCalibration(calibration=calibration))
         ctx.put(EliteArchive(elites=archive))
-        return Ranking(
-            standing=standing,
-            arms=placed_scores,
-            ranked=[held[cid] for cid in standing],
-        )
+        return Ranking(standing=standing, arms=placed_scores, ranked=[held[cid] for cid in standing])
 
 
 class LeviParadigmShiftKnobs(RewriteKnobs):
@@ -437,8 +404,7 @@ class LeviParadigmShiftKnobs(RewriteKnobs):
 
 class LeviSeedKnobs(RewriteKnobs):
     n_diverse_seeds: Annotated[int, Knob(Estimand.SEARCH)] = Field(
-        ge=1,
-        description="The seeds the calibration round asks for, each shown every prompt before it.",
+        ge=1, description="The seeds the calibration round asks for, each shown every prompt before it."
     )
 
 
@@ -480,9 +446,7 @@ class LeviParadigmShift(optimizer_contract.Proposer):
     variation_mode: ClassVar[VariationMode] = "llm"
     knobs: ClassVar[type[StrictModel]] = LeviParadigmShiftKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset(
-        {Calls, Children, Lineage, Replay, Target}
-    )
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
     consults: ClassVar[frozenset[type]] = frozenset({MapElites})
 
     def arms(self, _selected: SelectedOptimizer) -> int:
@@ -503,9 +467,7 @@ class LeviParadigmShift(optimizer_contract.Proposer):
     async def _shift(self, ctx: NodeContext, n_clusters: int, idx: int) -> Proposal:
         calibration = ctx.slice(DescriptorCalibration).calibration
         if calibration is None:
-            raise ValueError(
-                "levi_paradigm_shift: no calibration stands, so no elite to shift from"
-            )
+            raise ValueError("levi_paradigm_shift: no calibration stands, so no elite to shift from")
         elites = ctx.slice(EliteArchive).elites
         centroids = np.asarray(calibration.centroids)
         occupied = np.asarray([centroids[e.cell] for e in elites])
@@ -515,14 +477,11 @@ class LeviParadigmShift(optimizer_contract.Proposer):
         for elite, label in zip(elites, labels.tolist(), strict=True):
             clusters.setdefault(label, []).append(elite)
         representatives = sorted(
-            (max(members, key=lambda e: e.score) for members in clusters.values()),
-            key=lambda e: -e.score,
+            (max(members, key=lambda e: e.score) for members in clusters.values()), key=lambda e: -e.score
         )
         held = {ind.id: ind for ind in ctx.read(Lineage).population}
         regions = [held[e.individual_id] for e in representatives]
-        prompt = paradigm_shift_prompt(
-            ctx, [(ind, e.score) for ind, e in zip(regions, representatives, strict=True)]
-        )
+        prompt = paradigm_shift_prompt(ctx, [(ind, e.score) for ind, e in zip(regions, representatives, strict=True)])
         return child(
             ctx,
             ctx.read(Target).prompt_node,
@@ -545,14 +504,12 @@ class LeviRefineKnobs(RewriteKnobs):
         ge=0.0, le=1.0, description="How often a refinement is shown no inspiration at all."
     )
     feedback_failures: Annotated[int, Knob(Estimand.SEARCH)] = Field(
-        ge=0,
-        description="The parent's failed proxy cells a refinement is shown, drawn at random.",
+        ge=0, description="The parent's failed proxy cells a refinement is shown, drawn at random."
     )
     failure_below: Annotated[float, Knob(Estimand.SEARCH)] = Field(
         gt=0.0,
         le=1.0,
-        description="A proxy cell the parent scored under this fitness is a failure a "
-        "refinement may be shown.",
+        description="A proxy cell the parent scored under this fitness is a failure a refinement may be shown.",
     )
 
 
@@ -572,9 +529,7 @@ class LeviRefine(optimizer_contract.Proposer):
     variation_mode: ClassVar[VariationMode] = "llm"
     knobs: ClassVar[type[StrictModel]] = LeviRefineKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset(
-        {Calls, Children, Lineage, Replay, Target}
-    )
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
     consults: ClassVar[frozenset[type]] = frozenset({LeviParadigmShift})
 
     def arms(self, selected: SelectedOptimizer) -> int:
@@ -596,20 +551,14 @@ class LeviRefine(optimizer_contract.Proposer):
         )
 
     def _refinement(
-        self,
-        ctx: NodeContext,
-        proxy: set[str],
-        elites: Sequence[LeviElite],
-        idx: int,
+        self, ctx: NodeContext, proxy: set[str], elites: Sequence[LeviElite], idx: int
     ) -> tuple[OptSearchPoint, str]:
         knobs = ctx.knobs(LeviRefineKnobs)
         rng = ctx.read(Replay).rng(f":{idx}")
         parent = _softmax_pick(elites, rng.choice(knobs.sampler_temperatures), rng)
         others = [e for e in elites if e is not parent]
         inspirations = (
-            []
-            if rng.random() < knobs.inspiration_drop
-            else rng.sample(others, min(knobs.n_inspirations, len(others)))
+            [] if rng.random() < knobs.inspiration_drop else rng.sample(others, min(knobs.n_inspirations, len(others)))
         )
         lineage = ctx.read(Lineage)
         measured_in = next(rr for rr in lineage.rounds if rr.round == parent.round)
@@ -624,12 +573,8 @@ class LeviRefine(optimizer_contract.Proposer):
                 problem_description=task_description(ctx, node),
                 parent_score=_score(parent.score),
                 parent_prompt=shown(ctx, held[parent.individual_id], node),
-                feedback_section=_failures(
-                    [cell for cell in rows if cell.facts.sample_key in proxy], knobs, rng
-                ),
-                inspirations_section=_inspirations(
-                    ctx, [(held[e.individual_id], e.score) for e in inspirations]
-                ),
+                feedback_section=_failures([cell for cell in rows if cell.facts.sample_key in proxy], knobs, rng),
+                inspirations_section=_inspirations(ctx, [(held[e.individual_id], e.score) for e in inspirations]),
             )
         )
         return held[parent.individual_id], prompt

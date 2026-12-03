@@ -32,14 +32,7 @@ from typing import Any, Literal
 from urllib.request import url2pathname
 
 import yaml
-from last_green import (
-    ENGINE_RUNTIME,
-    OFFLINE_RUN,
-    OFFLINE_RUN_READS,
-    LastGreen,
-    digest,
-    reads,
-)
+from last_green import ENGINE_RUNTIME, OFFLINE_RUN, OFFLINE_RUN_READS, LastGreen, digest, reads
 from processes import (
     OFFLINE_RUN_CAP_MB,
     OFFLINE_RUN_WIDEST,
@@ -109,9 +102,7 @@ class Selection:
                 # A clean tree changed nothing since HEAD, so a committed link is read against
                 # where its branch left the line it was cut from.
                 ref, base = branch_base()
-                note = (
-                    f"gate --changed: tree clean, reading against merge-base {base[:9]} with {ref}"
-                )
+                note = f"gate --changed: tree clean, reading against merge-base {base[:9]} with {ref}"
                 moved = [path for row in _name_status(base) for path in row[1:]]
             return cls((*moved, *fresh), note=note)
         if not staged:
@@ -146,11 +137,7 @@ def _rewrote(out: str) -> Outcome:
     if not any(line.startswith(("wrote ", "unchanged ")) for line in lines):
         return 1, "named no output on a `wrote|unchanged` line, so nothing judged what it wrote."
     stale = [line[len("wrote ") :] for line in lines if line.startswith("wrote ")]
-    return (
-        (1, f"{', '.join(stale)} stale — regenerated in {REPO}; re-run to confirm.")
-        if stale
-        else (0, "")
-    )
+    return (1, f"{', '.join(stale)} stale — regenerated in {REPO}; re-run to confirm.") if stale else (0, "")
 
 
 def _scan(files: Sequence[Path], needle: re.Pattern[str]) -> list[str]:
@@ -172,19 +159,11 @@ _OPTIMIZERS = REPO / "promptpotter/application/optimizers"
 # Every package under `optimizers/`: one reached from outside binds the bench to an optimizer.
 _IMPORTS_OPTIMIZER = (
     "",
-    tuple(
-        f"application/optimizers/{p.name}/"
-        for p in sorted(_OPTIMIZERS.iterdir())
-        if (p / "__init__.py").is_file()
-    ),
+    tuple(f"application/optimizers/{p.name}/" for p in sorted(_OPTIMIZERS.iterdir()) if (p / "__init__.py").is_file()),
     "application/optimizers/",
 )
 # `auth.py` is exempt: the Identity adapter, whose subject is the infrastructure it wraps.
-_ROUTER_IMPORTS_INFRASTRUCTURE = (
-    "presentation/api/routers/",
-    ("infrastructure/",),
-    "presentation/api/routers/auth.py",
-)
+_ROUTER_IMPORTS_INFRASTRUCTURE = ("presentation/api/routers/", ("infrastructure/",), "presentation/api/routers/auth.py")
 # `api/` is held by the router rule alone: its deps and middleware are the Identity adapter's seam;
 # the admin bot rings the operator's channel itself (`infrastructure/outbound.py::notify_operator`).
 _PRESENTATION_IMPORTS_INFRASTRUCTURE = (
@@ -241,10 +220,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
     (
         "A1 resolution",
         (
-            *(
-                f"{_APP}{m}.py"
-                for m in ("pipeline_resolve", "optimizer_manifest", "config_map", "free_tier")
-            ),
+            *(f"{_APP}{m}.py" for m in ("pipeline_resolve", "optimizer_manifest", "config_map", "free_tier")),
             *(
                 f"{_APP}datasets/{m}.py"
                 for m in (
@@ -261,23 +237,11 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     # May it start; how it stops.
-    (
-        "A2 admission",
-        (
-            f"{_APP}jobs/",
-            *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "account")),
-        ),
-    ),
+    ("A2 admission", (f"{_APP}jobs/", *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "account")))),
     ("A3 session", (f"{_APP}session.py",)),
     ("A4 measuring", (f"{_APP}scoring/", f"{_APP}intelligence/", f"{_APP}mask/")),
     ("A5 bench", (f"{_APP}bench/",)),
-    (
-        "A6 INIT",
-        (
-            f"{_APP}initialization/",
-            *(f"{_APP}{m}.py" for m in ("origin", "preflight")),
-        ),
-    ),
+    ("A6 INIT", (f"{_APP}initialization/", *(f"{_APP}{m}.py" for m in ("origin", "preflight")))),
     ("A7 loop", (f"{_APP}runner/",)),
     # The doors, and beside them what sits outside the backbone: views, evidence, the served shapes,
     # the dataset EDITORS and the reads only a door or presentation imports. Members sit here too,
@@ -287,15 +251,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         (
             *(
                 f"{_APP}{p}/"
-                for p in (
-                    "commands",
-                    "inner",
-                    "optimizers",
-                    "maintenance",
-                    "views",
-                    "evidence",
-                    "datasets",
-                )
+                for p in ("commands", "inner", "optimizers", "maintenance", "views", "evidence", "datasets")
             ),
             *(
                 f"{_APP}{m}.py"
@@ -359,11 +315,7 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (f"{_APP}bench/held_out.py",),
         (f"{_APP}initialization/scoring_scope.py",),
     ),
-    (
-        "the store writes the dashboard",
-        ("infrastructure/store/",),
-        ("infrastructure/projections/live_dashboard.py",),
-    ),
+    ("the store writes the dashboard", ("infrastructure/store/",), ("infrastructure/projections/live_dashboard.py",)),
     ("`datasets/` on two ranks", (f"{_APP}datasets/",), ("",)),
 )
 
@@ -392,16 +344,12 @@ def _package_imports() -> dict[str, set[str]]:
 
     package = REPO / "promptpotter"
     return {
-        path.relative_to(package).as_posix(): {
-            target.removeprefix("promptpotter/") for target in imported_files(path)
-        }
+        path.relative_to(package).as_posix(): {target.removeprefix("promptpotter/") for target in imported_files(path)}
         for path in _sources(package, "*.py")
     }
 
 
-def ladder(
-    imports: dict[str, set[str]] | None = None,
-) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+def ladder(imports: dict[str, set[str]] | None = None) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     """The package's modules `_LADDER` does not place; the imports leaving their layer; and the
     imports against the ladder (each file pair once), a member's being each one `_MEMBER_FENCE`
     bars. A package `__init__` holding no code is no end of an import: naming a submodule names it
@@ -410,9 +358,7 @@ def ladder(
 
     walked = _package_imports() if imports is None else imports
     counted = {
-        rel
-        for rel in walked
-        if not (rel.endswith("__init__.py") and _without_code(REPO / "promptpotter" / rel))
+        rel for rel in walked if not (rel.endswith("__init__.py") and _without_code(REPO / "promptpotter" / rel))
     }
     rank = {rel: at for rel in counted if (at := _placed(rel)) is not None}
     edges = {rel: walked[rel] & counted for rel in counted}
@@ -434,11 +380,7 @@ def ladder(
         return rank[target] > rank[source]
 
     pairs = sorted(
-        (s, t)
-        for s, targets in edges.items()
-        if s in rank or s.startswith("examples/")
-        for t in targets
-        if t in rank
+        (s, t) for s, targets in edges.items() if s in rank or s.startswith("examples/") for t in targets if t in rank
     )
     crossings = [
         f"{s} imports {t}: {_LADDER[rank[s]][0]} may not import {_LADDER[rank[t]][0]}"
@@ -492,9 +434,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/evidence/read.py::_at::(BadRequestError, NotFoundError, ValueError)": (
         "an address that names nothing answers None, by contract"
     ),
-    "application/jobs/launcher/opening.py::deletable_stubs::CycleBusyError": (
-        "a held stub is no deletable one"
-    ),
+    "application/jobs/launcher/opening.py::deletable_stubs::CycleBusyError": ("a held stub is no deletable one"),
     "application/jobs/reaper.py::_reap::NotFoundError": (
         "a cycle deleted under the sweep has no producer to declare ended; its sandbox is an orphan's"
     ),
@@ -530,9 +470,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
 
 def _quiet(stmt: ast.stmt) -> bool:
     if isinstance(stmt, ast.Return):
-        return stmt.value is None or (
-            isinstance(stmt.value, ast.Constant) and stmt.value.value is None
-        )
+        return stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None)
     return isinstance(stmt, ast.Pass | ast.Continue | ast.Break)
 
 
@@ -545,9 +483,7 @@ def _swallows(handler: ast.ExceptHandler) -> bool:
     return all(_quiet(stmt) for stmt in handler.body)
 
 
-def _handlers(
-    node: ast.AST, scope: tuple[str, ...] = ()
-) -> Iterator[tuple[str, ast.ExceptHandler]]:
+def _handlers(node: ast.AST, scope: tuple[str, ...] = ()) -> Iterator[tuple[str, ast.ExceptHandler]]:
     for child in ast.iter_child_nodes(node):
         if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
             yield from _handlers(child, (*scope, child.name))
@@ -579,11 +515,7 @@ def _faults(_: Selection) -> Outcome:
                 swallowed.add(key)
                 if key not in _DECLARED_SWALLOWS:
                     hits.append(f"{rel}:{handler.lineno} swallows {caught}: undeclared ({key})")
-    hits += [
-        f"{key} is declared but swallows nothing"
-        for key in _DECLARED_SWALLOWS
-        if key not in swallowed
-    ]
+    hits += [f"{key} is declared but swallows nothing" for key in _DECLARED_SWALLOWS if key not in swallowed]
     return (1, "\n".join(hits)) if hits else (0, "")
 
 
@@ -776,11 +708,7 @@ def _undiffable(_: Selection) -> Outcome:
         *_sources(REPO / "promptpotter", "*.py"),
         *_sources(REPO / "scripts", "*.py"),
         *_sources(REPO / "tests", "*.py"),
-        *(
-            p
-            for root in ("components", "lib", "app")
-            for p in _sources(_WEBAPP / root, "*.ts", "*.tsx", "*.css")
-        ),
+        *(p for root in ("components", "lib", "app") for p in _sources(_WEBAPP / root, "*.ts", "*.tsx", "*.css")),
     ]
     hits = _scan(files, _CONTROL_CHAR)
     return (
@@ -866,11 +794,7 @@ def _size_tokens(_: Selection) -> Outcome:
                 line = text.count("\n", 0, m.start()) + 1
                 rel = path.relative_to(REPO).as_posix()
                 hits.append(f"{rel}:{line}: {prop}:{size}px reads {' or '.join(tokens)}")
-    return (
-        (1, "a literal size a token names — read the token:\n" + "\n".join(hits))
-        if hits
-        else (0, "")
-    )
+    return (1, "a literal size a token names — read the token:\n" + "\n".join(hits)) if hits else (0, "")
 
 
 _INSTRUCTION_MAX_WORDS = 7000
@@ -890,11 +814,7 @@ def _path_claims(text: str) -> set[str]:
     prose = _FENCE.sub("", text)
     spans = _BACKTICKED.findall(prose) + _LINK_TARGET.findall(prose)
     claims = {_PATH_TAIL.sub("", span) for span in spans}
-    return {
-        c
-        for c in claims
-        if "/" in c and _PATH_CLAIM.fullmatch(c) and not _NUMBER_PLACEHOLDER.search(c)
-    }
+    return {c for c in claims if "/" in c and _PATH_CLAIM.fullmatch(c) and not _NUMBER_PLACEHOLDER.search(c)}
 
 
 def _instruction_files(_: Selection) -> Outcome:
@@ -938,16 +858,11 @@ def _instruction_files(_: Selection) -> Outcome:
             return code, answer
         # `--verbose` for the PATTERN: git on Windows reports a missing directory as matched by an empty one.
         fields = answer.split("\0")  # source, line, pattern, path — per path
-        ignored = {
-            path for pattern, path in zip(fields[2::4], fields[3::4], strict=False) if pattern
-        }
+        ignored = {path for pattern, path in zip(fields[2::4], fields[3::4], strict=False) if pattern}
         unresolved = {key: paths for key, paths in unresolved.items() if not paths & ignored}
     # A directory's chain is every CLAUDE.md from the root down to its own — what auto-loads there.
     chains = sorted(
-        (
-            (sum(size for page, size in pages.items() if page in (here, *here.parents)), here)
-            for here in pages
-        ),
+        ((sum(size for page, size in pages.items() if page in (here, *here.parents)), here) for here in pages),
         reverse=True,
     )
     code, hook = run([sys.executable, ".claude/hooks/shell_file_io.py", "--selftest"], REPO)
@@ -955,9 +870,7 @@ def _instruction_files(_: Selection) -> Outcome:
     if over:
         failures.append(f"over {_INSTRUCTION_MAX_WORDS} words:\n" + "\n".join(over))
     if heavy := [f"  {d.as_posix()}: {b} B" for b, d in chains if b > _INSTRUCTION_CHAIN_MAX_BYTES]:
-        failures.append(
-            f"a CLAUDE.md chain over {_INSTRUCTION_CHAIN_MAX_BYTES} bytes:\n" + "\n".join(heavy)
-        )
+        failures.append(f"a CLAUDE.md chain over {_INSTRUCTION_CHAIN_MAX_BYTES} bytes:\n" + "\n".join(heavy))
     if unresolved:
         failures.append(
             "names a path that resolves nowhere in the repo:\n"
@@ -1001,9 +914,7 @@ def _defined(path: Path) -> frozenset[str]:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                 names.add(prefix + node.name)
                 if isinstance(node, ast.ClassDef):
-                    heirs[prefix + node.name] = {
-                        b.id for b in node.bases if isinstance(b, ast.Name)
-                    }
+                    heirs[prefix + node.name] = {b.id for b in node.bases if isinstance(b, ast.Name)}
                     scope(node.body, f"{prefix}{node.name}.")
                     names.update(
                         f"{prefix}{node.name}.{sub.attr}"
@@ -1019,14 +930,10 @@ def _defined(path: Path) -> frozenset[str]:
                     if isinstance(node, ast.Assign)
                     else [node.target if isinstance(node, ast.AnnAssign) else node.name]
                 )
-                names.update(
-                    prefix + n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)
-                )
+                names.update(prefix + n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name))
                 if not prefix and isinstance(node.value, ast.BinOp) and len(targets) == 1:
                     members = {n.id for n in ast.walk(node.value) if isinstance(n, ast.Name)}
-                    heirs.update(
-                        (n.id, members) for n in ast.walk(targets[0]) if isinstance(n, ast.Name)
-                    )
+                    heirs.update((n.id, members) for n in ast.walk(targets[0]) if isinstance(n, ast.Name))
             elif isinstance(node, ast.If | ast.Try):
                 scope(node.body, prefix)
 
@@ -1068,9 +975,7 @@ def _schema_admits(node: dict[str, Any], keys: Sequence[str], schemas: dict[str,
 
 @cache
 def _dataset_shape() -> tuple[Any, dict[str, Any]]:
-    defaults = yaml.safe_load(
-        (REPO / "promptpotter/assets/datasets/defaults.yaml").read_text(encoding="utf-8")
-    )
+    defaults = yaml.safe_load((REPO / "promptpotter/assets/datasets/defaults.yaml").read_text(encoding="utf-8"))
     spec = json.loads((REPO / "docs/specs/openapi.generated.json").read_text(encoding="utf-8"))
     return defaults, spec["components"]["schemas"]
 
@@ -1201,9 +1106,7 @@ def _on_disk(*pathspec: str) -> tuple[int, list[str]]:
 
 # A link, then `§ Name`: the name runs to the first punctuation (`0.5` keeps its dot) and may
 # wrap a line; the prose it runs into is cut by the longest-prefix match below.
-_SECTION_CLAIM = re.compile(
-    r"\]\(([^)\s]+)\)\s*§[ \t]*((?:[^.,;()\[\]|·*<\s]|\.(?=\w))(?:[^.,;()\[\]|·*<]|\.(?=\w))*)"
-)
+_SECTION_CLAIM = re.compile(r"\]\(([^)\s]+)\)\s*§[ \t]*((?:[^.,;()\[\]|·*<\s]|\.(?=\w))(?:[^.,;()\[\]|·*<]|\.(?=\w))*)")
 _HEADING = re.compile(r"(?m)^#{1,6}[ \t]+(.+?)[ \t#]*$")
 
 
@@ -1234,9 +1137,7 @@ def _heading_claim(claim: str, path: Path, name: str) -> str | None:
     for cut in reversed([m.start() for m in re.finditer(r"(?<=\w)(?!\w)", words)]):
         hit = re.compile(rf"(?<![\w-]){re.escape(words[:cut])}(?![\w-]|\.\w)")
         if matched := [h for h in headings if hit.search(h)]:
-            return (
-                f"{claim}: matches {len(matched)} headings: {matched}" if len(matched) > 1 else None
-            )
+            return f"{claim}: matches {len(matched)} headings: {matched}" if len(matched) > 1 else None
     return f"{claim}: matches no heading"
 
 
@@ -1431,13 +1332,8 @@ def _doc_claims(_: Selection) -> Outcome:
                 "the invariant again and the entry leaves `_KNOWN_FALSE` and the tracker"
             )
         elif not holds and not tracked:
-            failures.append(
-                f"  {rel}: `{probe}` counts {count}, so the sentence beside it is false"
-            )
-    failures += [
-        f"  `_KNOWN_FALSE` names a probe no doc carries: `{p}`"
-        for p in _KNOWN_FALSE.keys() - probed
-    ]
+            failures.append(f"  {rel}: `{probe}` counts {count}, so the sentence beside it is false")
+    failures += [f"  `_KNOWN_FALSE` names a probe no doc carries: `{p}`" for p in _KNOWN_FALSE.keys() - probed]
     if failures:
         return 1, "a doc claim the tree does not keep:\n" + "\n".join(failures)
     return 0, ""
@@ -1517,9 +1413,7 @@ def _e2e_served() -> bool:
 
 def _playwright(sel: Selection) -> Outcome:
     # `walk` serves a copy of the walk world, in this gate's own home; `spend` costs real money.
-    tiers = _node(
-        "npx", "playwright", "test", "--project=cold", "--project=walk", "--project=touch"
-    )
+    tiers = _node("npx", "playwright", "test", "--project=cold", "--project=walk", "--project=touch")
     walk_home = str(Path(os.environ["PROMPTPOTTER_HOME"]) / "e2e-walk")
     world = {"PP_E2E_WALK_WORLD": str(sel.world), "PP_E2E_WALK_HOME": walk_home}
     rc, out = run(tiers, _WEBAPP, **world, **_e2e_ports())
@@ -1574,8 +1468,7 @@ def _lockfile(_: Selection) -> Outcome:
     if unsatisfied:
         return 1, (
             "package-lock.json carries requirements no package satisfies — regenerate it on "
-            "LINUX (`cd webapp && npm install --package-lock-only`), never on Windows:\n"
-            + "\n".join(unsatisfied)
+            "LINUX (`cd webapp && npm install --package-lock-only`), never on Windows:\n" + "\n".join(unsatisfied)
         )
     return 0, ""
 
@@ -1627,24 +1520,14 @@ def _advisories(_: Selection) -> Outcome:
             "repository's Security tab before cutting the release."
         )
     rc, out = run(
-        [
-            gh,
-            "api",
-            "repos/{owner}/{repo}/dependabot/alerts?state=open",
-            "--paginate",
-            "-q",
-            _ALERT_FIELDS,
-        ],
-        REPO,
+        [gh, "api", "repos/{owner}/{repo}/dependabot/alerts?state=open", "--paginate", "-q", _ALERT_FIELDS], REPO
     )
     if rc:
         return rc, out or "gh could not read this repository's Dependabot alerts."
     alerts = sorted(
         (line for line in out.splitlines() if line.strip()),
         key=lambda line: (
-            _SEVERITY_ORDER.index(sev)
-            if (sev := line.split("\t")[0]) in _SEVERITY_ORDER
-            else len(_SEVERITY_ORDER)
+            _SEVERITY_ORDER.index(sev) if (sev := line.split("\t")[0]) in _SEVERITY_ORDER else len(_SEVERITY_ORDER)
         ),
     )
     if not alerts:
@@ -1655,10 +1538,7 @@ def _advisories(_: Selection) -> Outcome:
     return 1, (
         f"{len(alerts)} open Dependabot alert(s) — fix or dismiss each before cutting a "
         "release:\n"
-        + "\n".join(
-            "  " + "  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True))
-            for row in rows
-        )
+        + "\n".join("  " + "  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)) for row in rows)
     )
 
 
@@ -1763,18 +1643,12 @@ def _builders(check: Check, among: Sequence[Check]) -> tuple[Check, ...]:
 
 def _producers(check: Check, among: Sequence[Check]) -> tuple[Check, ...]:
     inputs = check.inputs() or ()
-    rewriting = [
-        other
-        for other in among
-        if other is not check and any(reads(path, inputs) for path in other.writes)
-    ]
+    rewriting = [other for other in among if other is not check and any(reads(path, inputs) for path in other.writes)]
     return tuple(dict.fromkeys((*rewriting, *_builders(check, among))))
 
 
 def _web_modules(changed: Sequence[str]) -> tuple[str, ...] | None:
-    if not all(
-        path.startswith(_WEB_MODULES) and path.endswith((".ts", ".tsx")) for path in changed
-    ):
+    if not all(path.startswith(_WEB_MODULES) and path.endswith((".ts", ".tsx")) for path in changed):
         return None
     return tuple(path[len("webapp/") :] for path in changed if (REPO / path).is_file())
 
@@ -1879,10 +1753,7 @@ def _optimizer_plugin(_: Selection) -> Outcome:
         if code:
             return code, read
         if _PLUGIN_SOURCE not in (sources := set(read.split())):
-            return (
-                1,
-                f"no arm carries source {_PLUGIN_SOURCE!r}; arms carry {sorted(sources)}\n{out}",
-            )
+            return (1, f"no arm carries source {_PLUGIN_SOURCE!r}; arms carry {sorted(sources)}\n{out}")
     return 0, out
 
 
@@ -1938,11 +1809,7 @@ def _equals_main(sel: Selection) -> Outcome:
     argv = [sys.executable, "scripts/offline_run.py", f"--against={sel.against}"]
     code, out = run(argv, REPO, PROMPTPOTTER_HOME=str(_OFFLINE_HOME))
     # A leg's line reads `<leg>: against <home>: <decisions>; derived <files>`.
-    compared = [
-        line.rpartition(": ")[2].split("; derived ")
-        for line in out.splitlines()
-        if ": against " in line
-    ]
+    compared = [line.rpartition(": ")[2].split("; derived ") for line in out.splitlines() if ": against " in line]
     judged = [v for verdicts in compared for v in verdicts[: 1 + sel.derived]]
     if code or not compared or any(v != "UNMOVED" for v in judged):
         return code or 1, out
@@ -1957,15 +1824,8 @@ _EXTRA_ENUM = REPO / "promptpotter" / "shared" / "extras.py"
 def _extras(_: Selection) -> Outcome:
     declared = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))
     known = set(declared["project"]["optional-dependencies"])
-    callers = [
-        *(REPO / ".github" / "workflows").glob("*.yml"),
-        *(REPO / "deploy-linux").glob("*.sh"),
-    ]
-    asked = {
-        (path.name, name)
-        for path in callers
-        for name in _EXTRA_ARG.findall(path.read_text(encoding="utf-8"))
-    }
+    callers = [*(REPO / ".github" / "workflows").glob("*.yml"), *(REPO / "deploy-linux").glob("*.sh")]
+    asked = {(path.name, name) for path in callers for name in _EXTRA_ARG.findall(path.read_text(encoding="utf-8"))}
     asked |= {("gate.py", name) for name in _PINNED_EXTRAS}
     asked |= {
         ("extras.py::Extra", member.value.value)
@@ -1985,8 +1845,7 @@ _CORES = os.cpu_count() or 1
 # What each file's lint reads beside the file: moved, the whole tree is linted again.
 _PY_FILES = _own_files("", (".py", ".ipynb"), ("pyproject.toml",))
 _ESLINT_CONFIG = tuple(
-    f"webapp/{name}"
-    for name in ("eslint.config.mjs", "package.json", "package-lock.json", "tsconfig.json")
+    f"webapp/{name}" for name in ("eslint.config.mjs", "package.json", "package-lock.json", "tsconfig.json")
 )
 
 # Each `mb` is the job peak measured on a cold cache (after `#`) plus about a quarter; a check
@@ -2018,13 +1877,7 @@ CHECKS: tuple[Check, ...] = (
         _extras,
         mb=0,
         tier="commit",
-        reads=(
-            "pyproject.toml",
-            ".github/workflows/",
-            "deploy-linux/",
-            "promptpotter/shared/extras.py",
-            *_GATE,
-        ),
+        reads=("pyproject.toml", ".github/workflows/", "deploy-linux/", "promptpotter/shared/extras.py", *_GATE),
     ),
     Check("layering", "py", _layering, mb=0, tier="commit", reads=("promptpotter/", *_GATE)),
     Check("faults", "py", _faults, mb=0, tier="commit", reads=("promptpotter/", *_GATE)),
@@ -2061,14 +1914,7 @@ CHECKS: tuple[Check, ...] = (
     ),
     # "py" so it runs without `webapp/node_modules`, which is routinely absent.
     Check("undiffable", "py", _undiffable, mb=0, tier="commit", reads=_TREE),
-    Check(
-        "size-tokens",
-        "py",
-        _size_tokens,
-        mb=0,
-        tier="commit",
-        reads=("webapp/app/", "webapp/components/", *_GATE),
-    ),
+    Check("size-tokens", "py", _size_tokens, mb=0, tier="commit", reads=("webapp/app/", "webapp/components/", *_GATE)),
     # A regenerator reads what it imports and its own output. `ts-types` also writes the engine's
     # served contract, so every engine reader runs after it, and it runs after `optimizer-schemas`.
     Check(
@@ -2103,11 +1949,7 @@ CHECKS: tuple[Check, ...] = (
         mb=80,  # 65
         tier="commit",
         # Its imports stay below presentation, so `ts-types`' served contract is no input of its.
-        reads=(
-            *_BELOW_PRESENTATION,
-            "scripts/build_optimizer_schemas.py",
-            f"{_EXAMPLE_PLUGIN_DIR}/",
-        ),
+        reads=(*_BELOW_PRESENTATION, "scripts/build_optimizer_schemas.py", f"{_EXAMPLE_PLUGIN_DIR}/"),
         writes=(
             "promptpotter/assets/optimizers/",
             "promptpotter/assets/checkin/",
@@ -2308,13 +2150,9 @@ def _verdict(check: Check, sel: Selection, store: LastGreen | None) -> Result:
         narrowed = sel.narrowed is not None
         # The world stands under the key the gate began on; a tree a generator edited since asks
         # another, so what was built is for no tree anyone can name.
-        elsewhere = (
-            check.builds == (_WALK_WORLD,) and Path(_WALK_WORLD.format(key=key)) != sel.walk_world
-        )
+        elsewhere = check.builds == (_WALK_WORLD,) and Path(_WALK_WORLD.format(key=key)) != sel.walk_world
         if narrowed or elsewhere or (store is not None and check.key(store) != key):
-            key = (
-                None  # narrowed, or edited while it ran: the verdict is for no tree anyone can name
-            )
+            key = None  # narrowed, or edited while it ran: the verdict is for no tree anyone can name
         for path in check.builds if not rc and key is not None else ():
             (REPO / path.format(key=key)).touch()
     except Exception as exc:  # a broken check is a red check, never a silent skip
@@ -2371,9 +2209,7 @@ def _schedule(checks: Sequence[Check], sel: Selection, store: LastGreen | None) 
                 secs, cpu = result.secs, result.cpu_secs
                 cores = "-" if cpu is None or not secs else f"{cpu / secs:.2f}"
                 print(
-                    f"{check.name:<24}{check.kind:<8}{verdict:>5}{secs:>8.1f}s{peak:>16}"
-                    f"{cores:>6} cpu/wall",
-                    flush=True,
+                    f"{check.name:<24}{check.kind:<8}{verdict:>5}{secs:>8.1f}s{peak:>16}{cores:>6} cpu/wall", flush=True
                 )
             running.discard(check)
             done[check] = result
@@ -2390,9 +2226,7 @@ def _schedule(checks: Sequence[Check], sel: Selection, store: LastGreen | None) 
     with moved:
         while len(done) < len(checks):
             ready = [
-                c
-                for c in checks
-                if c not in done and c not in running and done.keys() >= set(_producers(c, checks))
+                c for c in checks if c not in done and c not in running and done.keys() >= set(_producers(c, checks))
             ]
             held, short = holding(), False
             for check in sorted(ready, key=lambda c: (-waiting[c], -cores(c), -c.mb)):
@@ -2409,9 +2243,7 @@ def _schedule(checks: Sequence[Check], sel: Selection, store: LastGreen | None) 
                 # Daemons, so Ctrl+C ends the gate rather than waiting out each check.
                 threading.Thread(target=execute, args=(check,), daemon=True).start()
                 if check.started is not None:
-                    threading.Thread(
-                        target=watch_start, args=(check, check.started), daemon=True
-                    ).start()
+                    threading.Thread(target=watch_start, args=(check, check.started), daemon=True).start()
             # Held on memory, it is asked again as the box frees some, not only as a check ends.
             moved.wait(_MEMORY_BEAT_S if short else None)
     return [done[check] for check in checks]
@@ -2574,9 +2406,7 @@ def _install_digest(uv: str, extras: list[str]) -> str:
 def _editable_target() -> Path | None:
     # The tree `_PINNED`'s editable `promptpotter` imports from, read off its install record.
     sites = (*_PINNED.glob("Lib/site-packages"), *_PINNED.glob("lib/python*/site-packages"))
-    dist = next(
-        iter(metadata.distributions(name="promptpotter", path=[str(p) for p in sites])), None
-    )
+    dist = next(iter(metadata.distributions(name="promptpotter", path=[str(p) for p in sites])), None)
     record = dist.read_text("direct_url.json") if dist else None
     if not record:
         return None
@@ -2623,12 +2453,7 @@ if not any(c.pinned for c in _with_builders([_NAMED["playwright"]])):
 
 
 def _kinds(args: argparse.Namespace) -> set[str]:
-    selected = (
-        ("py", args.py),
-        ("web", args.web),
-        ("release", args.release),
-        ("parity", args.against is not None),
-    )
+    selected = (("py", args.py), ("web", args.web), ("release", args.release), ("parity", args.against is not None))
     return {kind for kind, on in selected if on} or {"py", "web"}
 
 
@@ -2643,9 +2468,7 @@ def _query(args: argparse.Namespace, sel: Selection) -> list[Check]:
         if asked
         else [c for c in CHECKS if c.platform_bound]
         if args.platform_bound
-        else [
-            c for c in CHECKS if c.kind in _kinds(args) and (c.tier == "commit" or not args.staged)
-        ]
+        else [c for c in CHECKS if c.kind in _kinds(args) and (c.tier == "commit" or not args.staged)]
     )
     if sel.changed is not None and not asked:
         # A landing check is left to the landing, unless what changed is a script it reads that the
@@ -2673,9 +2496,7 @@ def _reexec_pinned() -> None:
     exact = f"uv sync --frozen {' '.join(extras)}"
     uv = shutil.which("uv")
     if not uv:
-        raise SystemExit(
-            f"gate: `uv` is not on PATH, so the locked env is unreachable.\nRun: {exact}"
-        )
+        raise SystemExit(f"gate: `uv` is not on PATH, so the locked env is unreachable.\nRun: {exact}")
     locked = _install_digest(uv, extras)
     bindir = _PINNED / ("Scripts" if sys.platform == "win32" else "bin")
     python = bindir / ("python.exe" if sys.platform == "win32" else "python")
@@ -2724,18 +2545,14 @@ def _reexec_pinned() -> None:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run every check CI runs.")
     parser.add_argument("--py", action="store_true", help="only the Python half (CI's `check` job)")
-    parser.add_argument(
-        "--web", action="store_true", help="only the webapp half (CI's `webapp` job)"
-    )
+    parser.add_argument("--web", action="store_true", help="only the webapp half (CI's `webapp` job)")
     parser.add_argument(
         "--release",
         action="store_true",
         help="the pre-release advisory checks (network-bound; never in the default run)",
     )
     scope = parser.add_mutually_exclusive_group()
-    scope.add_argument(
-        "--staged", action="store_true", help="the pre-commit fast set, scoped to staged files"
-    )
+    scope.add_argument("--staged", action="store_true", help="the pre-commit fast set, scoped to staged files")
     scope.add_argument(
         "--push",
         action="store_true",
@@ -2749,9 +2566,7 @@ def _parser() -> argparse.ArgumentParser:
         "and inside ruff, eslint and vitest only what owns one",
     )
     scope.add_argument(
-        "--platform-bound",
-        action="store_true",
-        help="the checks whose verdict is the platform's (CI's `windows` job)",
+        "--platform-bound", action="store_true", help="the checks whose verdict is the platform's (CI's `windows` job)"
     )
     parser.add_argument(
         "--only",
@@ -2767,20 +2582,14 @@ def _parser() -> argparse.ArgumentParser:
         help="a landing's parity (`equals-main`): the offline run's traces against this home's",
     )
     parser.add_argument(
-        "--derived",
-        action="store_true",
-        help="under --against: `equals-main` fails on a moved derived file too",
+        "--derived", action="store_true", help="under --against: `equals-main` fails on a moved derived file too"
     )
     parser.add_argument(
         "--walk-world",
         action="store_true",
         help="answer this tree's walk world on stdout, building it when absent (`npm run e2e` asks)",
     )
-    parser.add_argument(
-        "--commit-msg",
-        metavar="FILE",
-        help="the commit-msg hook: a subject opening on ASCII",
-    )
+    parser.add_argument("--commit-msg", metavar="FILE", help="the commit-msg hook: a subject opening on ASCII")
     return parser
 
 
@@ -2826,11 +2635,7 @@ def main() -> int:
         return _prove_index()
     kinds = "+".join(sorted(_kinds(args)))
     label = (
-        "staged"
-        if args.staged
-        else "platform-bound"
-        if args.platform_bound
-        else kinds + ("/changed" * args.changed)
+        "staged" if args.staged else "platform-bound" if args.platform_bound else kinds + ("/changed" * args.changed)
     )
     # A CI runner has no sibling to queue behind, so it takes the lock like a desk does.
     unqueued = all(c.tier == "commit" for c in checks)

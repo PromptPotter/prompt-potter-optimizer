@@ -183,14 +183,11 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
 _missing_caveat_info = set(ThetaCaveat) - set(THETA_CAVEAT_INFO)
 if _missing_caveat_info:
     raise RuntimeError(
-        f"THETA_CAVEAT_INFO is missing rows for {sorted(c.value for c in _missing_caveat_info)} "
-        "(domain/ruler.py)."
+        f"THETA_CAVEAT_INFO is missing rows for {sorted(c.value for c in _missing_caveat_info)} (domain/ruler.py)."
     )
 
 
-def theta_caveat(
-    ruler: DeltaRuler | None, cells: Collection[str], *, prior_dominated: bool
-) -> ThetaCaveat | None:
+def theta_caveat(ruler: DeltaRuler | None, cells: Collection[str], *, prior_dominated: bool) -> ThetaCaveat | None:
     """The one deriver, over the cells a θ was read on; the order is severity."""
     if prior_dominated:
         return ThetaCaveat.PRIOR_DOMINATED
@@ -223,20 +220,10 @@ def ruler_entry(value: RulerEntry) -> tuple[float, float]:
 
 
 def anchor_id_of(
-    delta: Mapping[str, float],
-    mu_delta: float,
-    sigma_delta: float,
-    calibration_model: CalibrationModel,
+    delta: Mapping[str, float], mu_delta: float, sigma_delta: float, calibration_model: CalibrationModel
 ) -> str:
     """A hash of the δ themselves: two versions that fit one scale are one id, and comparable."""
-    return stable_hash(
-        [
-            [[key, delta[key]] for key in sorted(delta)],
-            mu_delta,
-            sigma_delta,
-            calibration_model,
-        ]
-    )
+    return stable_hash([[[key, delta[key]] for key in sorted(delta)], mu_delta, sigma_delta, calibration_model])
 
 
 class DeltaRuler(FrozenModel):
@@ -297,8 +284,7 @@ DELTA_STATE_LABEL: dict[DeltaState, str | None] = {
 _missing_delta_labels = set(DeltaState) - set(DELTA_STATE_LABEL)
 if _missing_delta_labels:
     raise RuntimeError(
-        f"DELTA_STATE_LABEL is missing rows for {sorted(s.value for s in _missing_delta_labels)} "
-        "(domain/ruler.py)."
+        f"DELTA_STATE_LABEL is missing rows for {sorted(s.value for s in _missing_delta_labels)} (domain/ruler.py)."
     )
 
 
@@ -330,9 +316,7 @@ _POWER_Z = NormalDist().inv_cdf(0.8)
 
 def theta_lift(theta: float, se: float, bar_theta: float, bar_se: float) -> Estimate:
     """θ over a bar's θ, and the noise of the DIFFERENCE, never either side's own SE."""
-    return Estimate.normal(
-        theta - bar_theta, math.hypot(se, bar_se), unit="theta", form="lift", n=None
-    )
+    return Estimate.normal(theta - bar_theta, math.hypot(se, bar_se), unit="theta", form="lift", n=None)
 
 
 def detectable(se: float, admission: float) -> float:

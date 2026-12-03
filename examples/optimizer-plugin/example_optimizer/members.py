@@ -66,15 +66,11 @@ class RandomDraw(optimizer_contract.Sampler):
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
         cells = ctx.read(Replay).rng().sample(pool, min(ctx.knobs(DrawKnobs).size, len(pool)))
-        return optimizer_contract.RoundSamples(
-            cells=cells, order=list(cells), block_size=len(cells)
-        )
+        return optimizer_contract.RoundSamples(cells=cells, order=list(cells), block_size=len(cells))
 
 
 class ProposeKnobs(RewriteKnobs):
-    variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(
-        ge=1, description="Arms a round proposes."
-    )
+    variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Arms a round proposes.")
 
 
 class Propose(optimizer_contract.Proposer):
@@ -111,11 +107,7 @@ class Keep(optimizer_contract.RankingSelector):
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
         folds = measured.folds
         # An arm with no composite is unread, never ranked; a parent with none sets no bar.
-        fitness = {
-            key: value
-            for key in measured.electable
-            if (value := folds[key].composite_fitness) is not None
-        }
+        fitness = {key: value for key in measured.electable if (value := folds[key].composite_fitness) is not None}
         ranked = sorted(fitness, key=lambda key: -fitness[key])
         ctx.read(Replay).decide(ExampleKept(ranked=ranked), ranked)
         bar = folds[measured.parent.key].composite_fitness

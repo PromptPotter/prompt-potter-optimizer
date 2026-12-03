@@ -6,10 +6,7 @@ from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from promptpotter.application.scoring.formula.compiler import (
-    EVAL_BUILTIN_NAMES,
-    PIPELINE_BOUND_NAMES,
-)
+from promptpotter.application.scoring.formula.compiler import EVAL_BUILTIN_NAMES, PIPELINE_BOUND_NAMES
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.cell_terms import CELL_BOUND_NAMES, CELL_TERMS, CellTerm
 from promptpotter.domain.fitness_fold import (
@@ -21,12 +18,7 @@ from promptpotter.domain.fitness_fold import (
     limit_nodes,
 )
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.scoring import (
-    TURN_SCALAR_KEYS,
-    TURN_STEP_SUFFIX,
-    JudgeReading,
-    MeasuredCell,
-)
+from promptpotter.domain.scoring import TURN_SCALAR_KEYS, TURN_STEP_SUFFIX, JudgeReading, MeasuredCell
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.worded import Worded
 
@@ -113,16 +105,11 @@ def cell_name_owners() -> tuple[NameOwner, ...]:
         # `{step}_step_turns` names a step the backend's turns carry, unknown before a cell lands.
         NameOwner("a turn scalar", TURN_SCALAR_KEYS, suffix=TURN_STEP_SUFFIX),
         NameOwner("a builtin every formula may call", EVAL_BUILTIN_NAMES),
-        NameOwner(
-            _PACKAGE_EVALUATOR,
-            frozenset(ev.name for ev in _SAMPLE_EVALUATORS),
-        ),
+        NameOwner(_PACKAGE_EVALUATOR, frozenset(ev.name for ev in _SAMPLE_EVALUATORS)),
     )
 
 
-def bound_by(
-    name: str, *, feeds: str | None = None, beside: Sequence[NameOwner] = ()
-) -> str | None:
+def bound_by(name: str, *, feeds: str | None = None, beside: Sequence[NameOwner] = ()) -> str | None:
     """Which owner other than ``feeds`` binds ``name``, or ``None``; ``beside`` adds a campaign's own owners."""
     holders = (o.what for o in (*cell_name_owners(), *beside) if o.holds(name))
     return next((what for what in holders if what != feeds), None)
@@ -151,11 +138,7 @@ _validate_registry()
 def connector_name_refusals(terms: Iterable[CellTerm], reported: Iterable[str]) -> list[str]:
     """Each name a connector declares that another owner binds, as one sentence; a reported key may name a core cell term."""
     out = [f"cell term {t.name!r} is {owner}" for t in terms if (owner := bound_by(t.name))]
-    out += [
-        f"reported key {key!r} is {owner}"
-        for key in reported
-        if (owner := bound_by(key, feeds=_CORE_TERM))
-    ]
+    out += [f"reported key {key!r} is {owner}" for key in reported if (owner := bound_by(key, feeds=_CORE_TERM))]
     return out
 
 
@@ -190,9 +173,7 @@ def observation_key_refusals(keys: Iterable[str], report: NameOwner) -> list[str
     ]
 
 
-def validate_campaign_evaluator(
-    ev: SampleEvaluator, origin: str, beside: Sequence[NameOwner]
-) -> None:
+def validate_campaign_evaluator(ev: SampleEvaluator, origin: str, beside: Sequence[NameOwner]) -> None:
     """A campaign judge: every owner's name is refused, the package evaluators' and the campaign's included."""
     if owner := bound_by(ev.name, beside=beside):
         said = f"evaluator {ev.name!r} ({origin}): the name is {owner}"
@@ -213,9 +194,7 @@ CELL_TERM_META: Worded[str, CellTerm] = Worded(
 
 
 async def materialize_sample_values(
-    schema: PipelineSchema,
-    result: MeasuredCell,
-    extra: Sequence[SampleEvaluator] = (),
+    schema: PipelineSchema, result: MeasuredCell, extra: Sequence[SampleEvaluator] = ()
 ) -> SampleTerms:
     """``extra`` is never appended to ``_SAMPLE_EVALUATORS``: those are process-global, a campaign's judges are not."""
     terms = SampleTerms({}, {})

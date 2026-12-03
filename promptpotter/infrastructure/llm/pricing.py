@@ -21,12 +21,7 @@ from pydantic import Field, TypeAdapter, ValidationError
 from promptpotter.config.paths import home_from_env
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_sig
-from promptpotter.infrastructure.store.io import (
-    read_bytes_optional,
-    unlink_robust,
-    write_bytes,
-    write_text,
-)
+from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_bytes, write_text
 from promptpotter.infrastructure.store.read_model import derived, file_sig
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, fault_said
 from promptpotter.shared.hashing import stable_hash
@@ -68,17 +63,14 @@ class RateCeiling:
 
     def at(self, input_tokens: int) -> PriceTier:
         reached = [t for t in self.tiers if t.from_input_tokens <= input_tokens]
-        return PriceTier(
-            input_tokens, max(t.input for t in reached), max(t.output for t in reached)
-        )
+        return PriceTier(input_tokens, max(t.input for t in reached), max(t.output for t in reached))
 
     def dearest(self) -> PriceTier:
         return self.at(max(t.from_input_tokens for t in self.tiers))
 
 
 UPSTREAM_URL = (
-    "https://raw.githubusercontent.com/BerriAI/litellm/main/"
-    "litellm/model_prices_and_context_window_backup.json"
+    "https://raw.githubusercontent.com/BerriAI/litellm/main/litellm/model_prices_and_context_window_backup.json"
 )
 BUNDLED_PATH = Path(__file__).parent / "data" / "rates.json"
 _FETCH_TIMEOUT_S = 30.0
@@ -228,9 +220,7 @@ def _floor() -> dict[str, RateBody]:
     return RatesFile.model_validate_json(BUNDLED_PATH.read_bytes()).models
 
 
-def _apart_from(
-    floor: Mapping[str, RateBody], models: Mapping[str, RateBody]
-) -> dict[str, RateBody]:
+def _apart_from(floor: Mapping[str, RateBody], models: Mapping[str, RateBody]) -> dict[str, RateBody]:
     """The rows of *models* the floor does not price as they stand."""
     return {name: body for name, body in models.items() if floor.get(name) != body}
 
@@ -242,9 +232,7 @@ def lookup_rate(model: str | None, provider: str | None) -> Rate | None:
     return load_rates().rates.get((provider.lower().strip(), model.lower().strip()))
 
 
-def priced_pair(
-    model: str | None, provider: str | None, *, names_provider: bool
-) -> tuple[str | None, str | None]:
+def priced_pair(model: str | None, provider: str | None, *, names_provider: bool) -> tuple[str | None, str | None]:
     """The ``(model, provider)`` a node's sends are priced as; a connector whose model strings
     name their provider has one with no ``provider`` split here, off the rate table alone: no
     operator-typed string reaches a library's provider resolution."""
@@ -344,9 +332,7 @@ class PriceListUnreachableError(SendRefusedError):
         super().__init__(message, category=ErrorCategory.PRICE_LIST_UNREACHABLE)
 
 
-async def rate_ceiling(
-    model: str, provider: str, *, hosts: tuple[str, ...] | None = None
-) -> RateCeiling | None:
+async def rate_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
     """Off the event loop only where a gateway's price list must be FETCHED."""
     key = _route_model(model) if provider.lower() == "openrouter" else None
     if key is None:
@@ -356,9 +342,7 @@ async def rate_ceiling(
     return await asyncio.to_thread(route_ceiling, model, provider, hosts=hosts)
 
 
-def route_ceiling(
-    model: str, provider: str, *, hosts: tuple[str, ...] | None = None
-) -> RateCeiling | None:
+def route_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
     """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold."""
     if provider.lower() == "openrouter":
         return _openrouter_ceiling(model, hosts)
@@ -366,8 +350,7 @@ def route_ceiling(
     if rate is None:
         return None
     return RateCeiling(
-        tiers=(PriceTier(0, max(rate.input, rate.cache_write or 0.0), rate.output),),
-        max_output=rate.max_output,
+        tiers=(PriceTier(0, max(rate.input, rate.cache_write or 0.0), rate.output),), max_output=rate.max_output
     )
 
 
@@ -486,9 +469,7 @@ def _openrouter_answer(route: str) -> RouteAnswer:
     return answer
 
 
-def listed_price(
-    model: str, served_by: str, *, input_tokens: int, output_tokens: int
-) -> tuple[float, str] | None:
+def listed_price(model: str, served_by: str, *, input_tokens: int, output_tokens: int) -> tuple[float, str] | None:
     """What *served_by*'s row on *model*'s last fetched OpenRouter listing prices a send at, and
     the row's tag, never a fetch; a host listing several rows reads its dearest. ``None`` where no
     listing stands, it names no such host, or one of the host's rows prices nothing. An estimate:
@@ -499,10 +480,7 @@ def listed_price(
     if not rows or any(h.tiers is None for h in rows):
         return None
     tiers = [(h, _host_at(h.tiers or (), input_tokens)) for h in rows]
-    return max(
-        (h.per_request + input_tokens * tier.input + output_tokens * tier.output, h.tag)
-        for h, tier in tiers
-    )
+    return max((h.per_request + input_tokens * tier.input + output_tokens * tier.output, h.tag) for h, tier in tiers)
 
 
 def _either(own: float | None, base: float | None) -> float | None:
@@ -528,14 +506,8 @@ class _Price(StrictModel):
         """Its prices from *start* input tokens on; a price it leaves unlisted is *base*'s."""
         return PriceTier(
             start,
-            _rate(
-                _either(self.prompt, base.prompt),
-                _either(self.input_cache_write, base.input_cache_write),
-            ),
-            _rate(
-                _either(self.completion, base.completion),
-                _either(self.internal_reasoning, base.internal_reasoning),
-            ),
+            _rate(_either(self.prompt, base.prompt), _either(self.input_cache_write, base.input_cache_write)),
+            _rate(_either(self.completion, base.completion), _either(self.internal_reasoning, base.internal_reasoning)),
         )
 
 
@@ -564,9 +536,7 @@ class _Endpoint(StrictModel):
             return ListedHost(self.tag, self.provider_name, None, 0.0, reply)
         # A negative price is OpenRouter's "decided per request" — a router, which no list bounds.
         bounded = all(v >= 0 for tier in tiers for v in (tier.input, tier.output))
-        return ListedHost(
-            self.tag, self.provider_name, tuple(tiers) if bounded else None, request, reply
-        )
+        return ListedHost(self.tag, self.provider_name, tuple(tiers) if bounded else None, request, reply)
 
 
 class _Hosts(StrictModel):
@@ -607,9 +577,7 @@ def _fetch_listing(model: str) -> tuple[ListedHost, ...] | None:
     return rows
 
 
-def _ceiling_of(
-    listed: tuple[ListedHost, ...], pinned: tuple[str, ...] | None
-) -> RateCeiling | None:
+def _ceiling_of(listed: tuple[ListedHost, ...], pinned: tuple[str, ...] | None) -> RateCeiling | None:
     """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold;
     none where no host is eligible, or one's price bounds nothing."""
     eligible = [h for h in listed if not pinned or h.serves(pinned)]
@@ -637,16 +605,9 @@ def _host_tiers(pricing: _Pricing) -> tuple[list[PriceTier], float]:
     # A time-of-day override (`utc_start`/`utc_end`) prices from token 0, so the dearest is the base.
     base = [p.tier(0, pricing) for p in (pricing, *by_time)]
     tiers = [PriceTier(0, max(t.input for t in base), max(t.output for t in base))]
-    tiers += [
-        o.tier(o.min_prompt_tokens, pricing)
-        for o in pricing.overrides
-        if o.min_prompt_tokens is not None
-    ]
+    tiers += [o.tier(o.min_prompt_tokens, pricing) for o in pricing.overrides if o.min_prompt_tokens is not None]
     return tiers, pricing.request
 
 
 def _host_at(tiers: Sequence[PriceTier], input_tokens: int) -> PriceTier:
-    return max(
-        (t for t in tiers if t.from_input_tokens <= input_tokens),
-        key=lambda t: t.from_input_tokens,
-    )
+    return max((t for t in tiers if t.from_input_tokens <= input_tokens), key=lambda t: t.from_input_tokens)

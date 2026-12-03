@@ -11,26 +11,13 @@ from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
 from promptpotter.config.paths import home_from_env
 from promptpotter.domain.pipeline_overlay import normalize_model_id
-from promptpotter.domain.pipeline_schema import (
-    CapabilityMenu,
-    LLMSpendBound,
-    ModelCapability,
-    PipelineSchema,
-)
+from promptpotter.domain.pipeline_schema import CapabilityMenu, LLMSpendBound, ModelCapability, PipelineSchema
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.llm.model_catalogue import (
-    CATALOGUE_FILE,
-    CatalogueRow,
-    catalogue,
-    model_row,
-)
+from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CatalogueRow, catalogue, model_row
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import lookup_rate
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.store.io import (
-    read_bytes_optional,
-    write_bytes,
-)
+from promptpotter.infrastructure.store.io import read_bytes_optional, write_bytes
 from promptpotter.infrastructure.store.read_model import derived, file_sig
 from promptpotter.shared.tls import tls_context
 
@@ -212,9 +199,7 @@ def sent_llm_bound(
             else f"{where}: no catalogue card gives {model!r} on {provider!r} a context window, "
             "so its sends have no bound"
         )
-    return LLMSpendBound(
-        kind="llm", attempts=attempts, input_tokens=window, max_tokens=max_tokens, hosts=hosts
-    )
+    return LLMSpendBound(kind="llm", attempts=attempts, input_tokens=window, max_tokens=max_tokens, hosts=hosts)
 
 
 def resolve_menu(routes: Iterable[tuple[str, str]]) -> CapabilityMenu:
@@ -255,8 +240,7 @@ async def refresh_model_capabilities() -> int:
     if not catalogue.data:
         return 0
     cache = CapabilitiesCache(
-        fetched_at=datetime.now(UTC),
-        models={normalize_model_id(entry.id): entry for entry in catalogue.data},
+        fetched_at=datetime.now(UTC), models={normalize_model_id(entry.id): entry for entry in catalogue.data}
     )
     write_bytes(snapshot_path(), CACHE_SHAPE.dump_json(cache))
     return len(cache.models)

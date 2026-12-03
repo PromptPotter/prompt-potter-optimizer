@@ -31,9 +31,7 @@ def render_round_review(checks: Sequence[CheckResult], repairs: int) -> list[str
     return [_node_line(line) for line in lines]
 
 
-def render_cycle_review(
-    review: ReviewReading | None, audits: Sequence[RoundAudit | None], optimizer: str
-) -> list[str]:
+def render_cycle_review(review: ReviewReading | None, audits: Sequence[RoundAudit | None], optimizer: str) -> list[str]:
     """The cycle's review at a stop: the optimizer's verdict and stats, each check's pass count
     over the rounds, and the share of optimizer calls a schema repair paid twice."""
     if review is None:

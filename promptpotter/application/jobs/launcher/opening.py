@@ -64,12 +64,7 @@ class Opening:
         self._entered = True
         return self
 
-    def __exit__(
-        self,
-        _type: type[BaseException] | None,
-        exc: BaseException | None,
-        _tb: TracebackType | None,
-    ) -> None:
+    def __exit__(self, _type: type[BaseException] | None, exc: BaseException | None, _tb: TracebackType | None) -> None:
         if self._handed:
             return
         release_run(self.stores, self.job_id)
@@ -89,10 +84,7 @@ class Opening:
         return self.__enter__()
 
     async def __aexit__(
-        self,
-        _type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
+        self, _type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
     ) -> None:
         """Off the loop: the release waits on the admission gate."""
         await asyncio.to_thread(self.__exit__, _type, exc, tb)
@@ -140,9 +132,7 @@ class Opening:
         # A stamp fault never masks *exc*, which its caller re-raises: it rides it as a note.
         try:
             self.stores.campaigns.declare_stop(
-                stamps,
-                RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail),
-                error=end.error,
+                stamps, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
             )
         except Exception as fault:  # noqa: BLE001
             exc.add_note(f"cycle {stamps.cycle_id}'s stop was not declared ({fault!r})")
@@ -156,10 +146,7 @@ def release_run(stores: Stores, hold_id: str) -> None:
 
 
 def slotless_opening(
-    stores: Stores,
-    job_registry: JobRegistry,
-    holder: EmbeddedRun | InnerRun | PaidCall,
-    hop: CycleHop | None,
+    stores: Stores, job_registry: JobRegistry, holder: EmbeddedRun | InnerRun | PaidCall, hop: CycleHop | None
 ) -> Opening:
     """THE door with no slot, the declared exemption (an embedded host's run, an inner seat, a
     paid call): its job ASKED and entered, claiming *hop*'s cycle where it names one. Its
@@ -180,9 +167,7 @@ def slotless_opening(
     return opening
 
 
-def land_job(
-    stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget
-) -> None:
+def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget) -> None:
     """THE LAND of a launch onto a cycle it did not open on (a mint's, a fork's cut, a running one
     onto its fork): its job's hop, its hold of the cycle and its claim of it at its *share* under
     the gate its caller holds, so no sibling reads the job on its campaign unshared."""
@@ -192,13 +177,7 @@ def land_job(
 
 
 def open_spend_book(
-    held: HeldBudget,
-    *,
-    stores: Stores,
-    hop: CycleHop | None,
-    meters: CeilingMeter,
-    opened: float,
-    live: bool,
+    held: HeldBudget, *, stores: Stores, hop: CycleHop | None, meters: CeilingMeter, opened: float, live: bool
 ) -> SpendBook:
     """On a cycle its share is read live off the cycle's claim, which a reshare moves, and meters
     the cycle's ledger; off one, as admitted, metering its job's hold. Its reserve is its hold's on
@@ -227,9 +206,7 @@ def destroying(
     cycle of *campaign_id*, listed under the gate."""
     with job_registry.admission_gate():
         cycle_ids = (
-            [d.name for d in stores.campaigns.campaign_cycle_dirs(campaign_id)]
-            if cycle_id is None
-            else [cycle_id]
+            [d.name for d in stores.campaigns.campaign_cycle_dirs(campaign_id)] if cycle_id is None else [cycle_id]
         )
         for one in cycle_ids:
             refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=one))
@@ -293,6 +270,4 @@ class ForkCut:
             with destroying(stores, job_registry, child.campaign_id, cycle_id=child.cycle_id):
                 stores.campaigns.cleanup_stub_fork_if_empty(child)
         except Exception as fault:  # noqa: BLE001
-            refusal.add_note(
-                f"the fork's stub cycle {child.cycle_id} was kept: its withdrawal failed ({fault!r})"
-            )
+            refusal.add_note(f"the fork's stub cycle {child.cycle_id} was kept: its withdrawal failed ({fault!r})")

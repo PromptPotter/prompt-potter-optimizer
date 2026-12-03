@@ -6,12 +6,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from promptpotter.application.intelligence.adaptive_queue_mechanism import pick_value
 from promptpotter.application.intelligence.rasch import Observation
-from promptpotter.domain.cell_rows import (
-    HardSampleCell,
-    HardSampleOrder,
-    HardSamples,
-    SampleDifficulty,
-)
+from promptpotter.domain.cell_rows import HardSampleCell, HardSampleOrder, HardSamples, SampleDifficulty
 from promptpotter.domain.ruler import DeltaRuler, RulerStanding
 from promptpotter.shared.clock import utcnow_iso
 
@@ -27,9 +22,7 @@ def build_hard_samples(
     """*slots* places each ``Sample.key`` at its row in the dataset served: a cell no row holds is not drawn."""
     standing = RulerStanding.of(ruler)
     carried = (
-        {key: (d, ruler.delta_se[key]) for key, d in ruler.delta.items() if key in slots}
-        if ruler is not None
-        else {}
+        {key: (d, ruler.delta_se[key]) for key, d in ruler.delta.items() if key in slots} if ruler is not None else {}
     )
     measured = {o.key for o in observations if o.key in slots}
 
@@ -66,11 +59,7 @@ def build_hard_samples(
 
 
 def rank_hard_samples(
-    view: HardSamples,
-    rows: Mapping[str, int],
-    *,
-    measured: Collection[str],
-    order: HardSampleOrder,
+    view: HardSamples, rows: Mapping[str, int], *, measured: Collection[str], order: HardSampleOrder
 ) -> tuple[HardSampleOrder, list[str]]:
     """*rows* places each sample key to rank at its row, which breaks every tie."""
     picks = {k: on.pick_score for k, on in view.samples.items() if on.pick_score is not None}

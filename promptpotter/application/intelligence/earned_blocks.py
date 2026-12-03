@@ -14,12 +14,7 @@ from promptpotter.domain.paired_reading import MemberAddress, ReadingState, Read
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.scoring import ANSWER_SPACE_CAP
-from promptpotter.infrastructure.store.archive_queries import (
-    ArmOf,
-    OpenAt,
-    memory_scope,
-    walked_answers,
-)
+from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope, walked_answers
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import FileUnreadableError
@@ -85,8 +80,7 @@ def answer_space_signature(labels: Iterable[Any], *, dataset: str) -> str:
 def _answer_space_signature(stores: Stores, closed: RoundClosedRecord, dataset: str) -> str:
     walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells}
     return answer_space_signature(
-        (cell.ground_truth for cell in walked_answers(stores, walked.values())),
-        dataset=dataset,
+        (cell.ground_truth for cell in walked_answers(stores, walked.values())), dataset=dataset
     )
 
 
@@ -109,11 +103,7 @@ def _accumulate(
     earned: list[tuple[OptSearchPoint, str, float]] = []
     for key, arm in closed.proposed.items():
         reading = closed.vs_reference(key)
-        if (
-            reading is None
-            or reading.state is not ReadingState.READ
-            or (lift := _credible_lift(reading)) is None
-        ):
+        if reading is None or reading.state is not ReadingState.READ or (lift := _credible_lift(reading)) is None:
             continue
         # A reading is its address: a fork's chain and a repair's re-close each carry it again.
         if reading.b.address not in counted:
@@ -149,9 +139,7 @@ def mine_earned_blocks(stores: Stores, survey: CampaignSurvey) -> dict[str, list
     for campaign in survey.campaigns:
         for standing in survey.cycles(campaign):
             individuals = {
-                arm.individual.id: arm.individual
-                for held in standing.rounds.values()
-                for arm in held.arms.values()
+                arm.individual.id: arm.individual for held in standing.rounds.values() for arm in held.arms.values()
             }
             for held in standing.rounds.values():
                 _accumulate(stores, held, campaign.dataset_name, acc, individuals, counted)

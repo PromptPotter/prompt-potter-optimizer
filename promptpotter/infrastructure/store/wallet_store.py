@@ -15,15 +15,7 @@ from pydantic import Field, SecretStr
 
 from promptpotter.config.paths import jobs_dir, short_form
 from promptpotter.domain.money_fold import Money
-from promptpotter.domain.records.money import (
-    BankedSpend,
-    Bill,
-    CallPrice,
-    ChargeLine,
-    Hold,
-    Refund,
-    Release,
-)
+from promptpotter.domain.records.money import BankedSpend, Bill, CallPrice, ChargeLine, Hold, Refund, Release
 from promptpotter.domain.spend import Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.holders import hold_released
@@ -43,9 +35,7 @@ class CouponGrant(FrozenModel):
     """The host's coupon for one account (`account.py::set_coupon`), replacing the box's default
     face in both units."""
 
-    face: Budget = Field(
-        description="The coupon's face per unit; an axis left unset is unbounded on the box's keys."
-    )
+    face: Budget = Field(description="The coupon's face per unit; an axis left unset is unbounded on the box's keys.")
     granted_at: str = Field(
         description="Where the coupon draws from: each charge at or after it counts against the "
         "face (`account_spend.py::account_bill`)."
@@ -104,8 +94,7 @@ def _mapped(tenant: str, keys: Mapping[str, SealedKey]) -> list[str]:
 def sealed_keys(key: bytes, tenant: str, held: Mapping[str, HeldKey]) -> SealedKeys:
     keys = {
         p: SealedKey(
-            sealed=sealing.seal(key, k.secret.get_secret_value(), bound=(tenant, p, k.added_at)),
-            added_at=k.added_at,
+            sealed=sealing.seal(key, k.secret.get_secret_value(), bound=(tenant, p, k.added_at)), added_at=k.added_at
         )
         for p, k in held.items()
     }
@@ -115,10 +104,7 @@ def sealed_keys(key: bytes, tenant: str, held: Mapping[str, HeldKey]) -> SealedK
 def opened_keys(key: bytes, tenant: str, file: SealedKeys) -> dict[str, HeldKey]:
     sealing.check_file_tag(key, _mapped(tenant, file.keys), file.tag)
     return {
-        p: HeldKey(
-            secret=SecretStr(sealing.unseal(key, k.sealed, bound=(tenant, p, k.added_at))),
-            added_at=k.added_at,
-        )
+        p: HeldKey(secret=SecretStr(sealing.unseal(key, k.sealed, bound=(tenant, p, k.added_at))), added_at=k.added_at)
         for p, k in file.keys.items()
     }
 
@@ -216,14 +202,11 @@ class ChargeBook:
         if holds:
             self._log.append(*holds)
 
-    def settle(
-        self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]
-    ) -> list[Bill]:
+    def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where
         nothing billed."""
         bills = [
-            Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t)
-            for n, (p, t) in enumerate(priced)
+            Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t) for n, (p, t) in enumerate(priced)
         ]
         closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id)]
         self._log.append(*closing)

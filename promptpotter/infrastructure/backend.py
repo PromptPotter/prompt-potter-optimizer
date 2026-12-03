@@ -179,14 +179,7 @@ _SENDING: dict[tuple[str, str], _Sending] = {}
 
 
 class BackendClient[C: CellConnector]:
-    def __init__(
-        self,
-        connector: C,
-        *,
-        endpoint: str | None,
-        workload: InProcessWorkload,
-        jobs_dir: Path,
-    ) -> None:
+    def __init__(self, connector: C, *, endpoint: str | None, workload: InProcessWorkload, jobs_dir: Path) -> None:
         if (unset := connector.unconfigured(endpoint)) is not None:
             raise BackendUnreachableError(connector.name, "", unset)
         self._connector = connector
@@ -212,11 +205,7 @@ class BackendClient[C: CellConnector]:
         )
         # A machine-held cell is counted once, by the pool every process shares: arming counts this
         # client's phases alone and each cell waits on its slot (`MachineSlots.hold`).
-        self._phases = (
-            _Sending()
-            if self._machine_slots is not None
-            else _SENDING.setdefault(self._machine, _Sending())
-        )
+        self._phases = _Sending() if self._machine_slots is not None else _SENDING.setdefault(self._machine, _Sending())
         # Rung where a phase's calls out drop; every phase held on this machine's room reads it.
         self.freed = self._phases.freed
 
@@ -242,9 +231,7 @@ class BackendClient[C: CellConnector]:
         """The cells *phase* may still send: the ceiling past every phase's calls out, less one for
         each other phase holding none while *phase* holds some, or the first to send starves it."""
         waiting = sum(1 for other in self._phases if other is not phase and not other.out())
-        return (
-            self._connector.max_cells_in_flight - self.cells_out() - (waiting if phase.out() else 0)
-        )
+        return self._connector.max_cells_in_flight - self.cells_out() - (waiting if phase.out() else 0)
 
     def node_spend_bound(self, node: PipelineNode, cfg: NodeCall) -> NodeSpendBound | None:
         if (sent := self._connector.sent_spend_bound) is not None:
@@ -341,26 +328,14 @@ class BackendClient[C: CellConnector]:
     ) -> tuple[dict[str, Any], S]:
         run = self._connector.in_process_run
         if run is None:
-            raise RuntimeError(
-                f"execution={self._connector.execution!r} but no in_process_run wired"
-            )
+            raise RuntimeError(f"execution={self._connector.execution!r} but no in_process_run wired")
         while True:
             # Backpressure before the slot: a cell held by a cooldown must hold no machine slot.
-            machine = (
-                self._machine_slots.hold()
-                if self._machine_slots is not None
-                else contextlib.nullcontext()
-            )
+            machine = self._machine_slots.hold() if self._machine_slots is not None else contextlib.nullcontext()
             async with self.backpressure.send() as ticket, machine:
                 try:
                     result = await self._in_process_cell(
-                        run,
-                        sample,
-                        payload,
-                        bound=bound,
-                        pairs=pairs,
-                        billed=billed,
-                        paid_by=paid_by,
+                        run, sample, payload, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
                     )
                 except CellThrottledError as exc:
                     self.backpressure.throttled(ticket, headers=None, body=str(exc))
@@ -369,13 +344,7 @@ class BackendClient[C: CellConnector]:
                 return result
 
     async def _post_until_answered[S](
-        self,
-        query: str,
-        payload: dict[str, Any],
-        *,
-        bound: SendBound,
-        billed: CellBilling[S],
-        paid_by: KeySource,
+        self, query: str, payload: dict[str, Any], *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
     ) -> tuple[SendOutcome, dict[str, Any] | None, S]:
         client = self.http
         sends = CellSends(query, drawn_budget())
@@ -388,9 +357,7 @@ class BackendClient[C: CellConnector]:
                     try:
                         # The cell's envelope and the run's wall clock end the wait, as a HALTED cut.
                         resp = await client.post(
-                            f"{self.base_url}{self._connector.cell_path}",
-                            json=payload,
-                            timeout=None,
+                            f"{self.base_url}{self._connector.cell_path}", json=payload, timeout=None
                         )
                     except httpx.TransportError as exc:
                         outcome = failed_send(exc)
@@ -412,10 +379,7 @@ class BackendClient[C: CellConnector]:
                     else:
                         sends.down_since = None
                         outcome = replied(
-                            resp.status_code,
-                            headers=resp.headers,
-                            said=resp.text,
-                            answered_on=_ANSWERED_STATUSES,
+                            resp.status_code, headers=resp.headers, said=resp.text, answered_on=_ANSWERED_STATUSES
                         )
                         data = _reply_data(resp, self._connector.read_reply)
                         if self._connector.round_trip_is_latency and data and resp.is_success:
@@ -424,9 +388,7 @@ class BackendClient[C: CellConnector]:
                         outcome = outcome._replace(reported=reported)
                         admission.close(outcome)
                         if outcome.failure is ErrorCategory.PROVIDER_THROTTLED:
-                            self.backpressure.throttled(
-                                ticket, headers=outcome.headers, body=outcome.detail
-                            )
+                            self.backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
                             continue
                         if outcome.failure is None:
                             self.backpressure.eased(ticket)
@@ -440,11 +402,7 @@ class BackendClient[C: CellConnector]:
                 await send_pacing.held_wait(wait, "backend")
 
     async def _resend_wait(
-        self,
-        client: httpx.AsyncClient,
-        resp: httpx.Response,
-        outcome: SendOutcome,
-        sends: CellSends,
+        self, client: httpx.AsyncClient, resp: httpx.Response, outcome: SendOutcome, sends: CellSends
     ) -> float | None:
         code = resp.status_code
         if outcome.resendable and (refused := self._guard.resend_refused(resp)) is not None:
@@ -452,25 +410,17 @@ class BackendClient[C: CellConnector]:
             raise cell_failure(f"HTTP {code} {refused}", ErrorCategory.SERVER, spent={})
         if (wait := sends.wait_after(outcome, f"HTTP {code}")) is not None:
             sends.warn("server_error", wait_s=wait, resending=True, status_code=code)
-        elif (
-            code == 400
-            and not sends.recovered
-            and await self._guard.recover(client, self.base_url, resp)
-        ):
+        elif code == 400 and not sends.recovered and await self._guard.recover(client, self.base_url, resp):
             sends.recovered = True
             wait = 0.0
         return wait
 
-    async def _wait_out_outage(
-        self, unreachable: httpx.TransportError, outcome: SendOutcome, sends: CellSends
-    ) -> None:
+    async def _wait_out_outage(self, unreachable: httpx.TransportError, outcome: SendOutcome, sends: CellSends) -> None:
         error_class = unreachable.__class__.__name__
         if sends.down_since is None:
             sends.down_since = loop_now()
             logger.warning(
-                "Backend unreachable (%s); waiting up to %.0fs for it to answer",
-                error_class,
-                _OUTAGE_WAIT_S,
+                "Backend unreachable (%s); waiting up to %.0fs for it to answer", error_class, _OUTAGE_WAIT_S
             )
             sends.warn("transport_error", wait_s=_OUTAGE_WAIT_S, error_class=error_class)
         if not await self._reachable_within(sends.down_since):
@@ -493,9 +443,7 @@ class BackendClient[C: CellConnector]:
             if bound is not None and self._connector.holds_own_sends:
                 hold.enter_context(reserved(CELL, bound, paid_by=paid_by))
             elif bound is not None:
-                admission = hold.enter_context(
-                    admitted(CELL, bound, model=None, provider=None, paid_by=paid_by)
-                )
+                admission = hold.enter_context(admitted(CELL, bound, model=None, provider=None, paid_by=paid_by))
             started = time.monotonic()
             try:
                 result = await run(self.workload, sample, payload, pairs)
@@ -508,9 +456,7 @@ class BackendClient[C: CellConnector]:
                         paid = {"step_tokens": dict(exc.spent), "step_timings": timings}
                         reported, _ = billed(paid)
                     admission.close(
-                        SendOutcome(
-                            sent=True, may_have_billed=True, reported=reported, failure=exc.category
-                        )
+                        SendOutcome(sent=True, may_have_billed=True, reported=reported, failure=exc.category)
                     )
                 raise
             data: dict[str, Any] = result["data"]

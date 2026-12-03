@@ -35,13 +35,7 @@ def account_bulletins(stores: Stores) -> AccountBulletins:
     dismissed = set(board.dismissed.get(str(stores.identity.user_id), ()))
     return AccountBulletins(
         bulletins=[
-            ServedBulletin(
-                id=b.id,
-                posted_at=b.posted_at,
-                text=b.text,
-                pops_up=b.pops_up,
-                dismissed=b.id in dismissed,
-            )
+            ServedBulletin(id=b.id, posted_at=b.posted_at, text=b.text, pops_up=b.pops_up, dismissed=b.id in dismissed)
             for b in reversed(board.bulletins)
         ]
     )
@@ -50,8 +44,7 @@ def account_bulletins(stores: Stores) -> AccountBulletins:
 def _require_host(stores: Stores) -> None:
     if not stores.identity.host:
         raise OperatorInputError(
-            "Only whoever runs this box posts or withdraws a bulletin.",
-            code="bulletin_posted_by_host",
+            "Only whoever runs this box posts or withdraws a bulletin.", code="bulletin_posted_by_host"
         )
 
 

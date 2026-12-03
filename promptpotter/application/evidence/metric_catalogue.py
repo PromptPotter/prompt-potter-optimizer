@@ -5,10 +5,7 @@ from collections.abc import Iterable, Mapping
 
 from pydantic import Field, computed_field
 
-from promptpotter.application.scoring.formula.compiler import (
-    CompiledExpression,
-    compile_expression,
-)
+from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression
 from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of
 from promptpotter.domain.l4.proxies import THETA_TERMS, inner_facts_of
 from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
@@ -62,19 +59,13 @@ def cell_channels(rows: Iterable[GradedCell]) -> dict[str, dict[str, float]]:
         per_cell = sums.setdefault(row.facts.query, {})
         for channel, value in answered.items():
             per_cell.setdefault(channel, []).append(value)
-    return {
-        cell: {channel: sum(vs) / len(vs) for channel, vs in channels.items()}
-        for cell, channels in sums.items()
-    }
+    return {cell: {channel: sum(vs) / len(vs) for channel, vs in channels.items()} for cell, channels in sums.items()}
 
 
-def available_channels(
-    channels_by_campaign: Mapping[str, dict[str, dict[str, float]]],
-) -> frozenset[str]:
+def available_channels(channels_by_campaign: Mapping[str, dict[str, dict[str, float]]]) -> frozenset[str]:
     """Intersected, not unioned: a channel only one campaign carries compares it against nothing."""
     per_campaign = [
-        frozenset(channel for cell in cells.values() for channel in cell)
-        for cells in channels_by_campaign.values()
+        frozenset(channel for cell in cells.values() for channel in cell) for cells in channels_by_campaign.values()
     ]
     return frozenset.intersection(*per_campaign) if per_campaign else frozenset()
 
@@ -117,9 +108,7 @@ def merge_cells(
         return None
     # Unbounded: a merged metric may be a lift.
     value, lo, hi, _, se = paired_mean_t(ordered, [0.0] * len(ordered))
-    return Estimate(
-        value=value, ci_lo=lo, ci_hi=hi, n=len(ordered), se=se, unit=metric.unit, form=metric.form
-    )
+    return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(ordered), se=se, unit=metric.unit, form=metric.form)
 
 
 _ENTRIES: tuple[MetricSpec, ...] = (
@@ -237,9 +226,7 @@ _ENTRIES: tuple[MetricSpec, ...] = (
         description="Where the true answer landed in the pipeline's ranking. Lower is better.",
     ),
 )
-assert {m.expression for m in _ENTRIES if m.unit == "theta"} == THETA_TERMS, (
-    "one spelling of a θ-unit term"
-)
+assert {m.expression for m in _ENTRIES if m.unit == "theta"} == THETA_TERMS, "one spelling of a θ-unit term"
 
 
 def catalogue_for(available: frozenset[str]) -> tuple[MetricSpec, ...]:
@@ -275,9 +262,7 @@ def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpres
     return compiled
 
 
-def resolve_metric(
-    selector: str, available: frozenset[str]
-) -> tuple[MetricSpec, CompiledExpression]:
+def resolve_metric(selector: str, available: frozenset[str]) -> tuple[MetricSpec, CompiledExpression]:
     if selector.startswith(CUSTOM_METRIC_PREFIX):
         expression = selector[len(CUSTOM_METRIC_PREFIX) :].strip()
         if not expression:

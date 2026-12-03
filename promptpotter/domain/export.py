@@ -38,9 +38,7 @@ EXPORT_TIER_INFO: Worded[ExportTier, ExportTierInfo] = Worded(
     {
         "chat": ExportTierInfo("Chat — the candidates as compact text", pasted=True),
         "report": ExportTierInfo("Report — that text under its provenance header", pasted=True),
-        "notebook": ExportTierInfo(
-            "Notebook — candidates.jsonl and its dataset card", pasted=False
-        ),
+        "notebook": ExportTierInfo("Notebook — candidates.jsonl and its dataset card", pasted=False),
         "deploy": ExportTierInfo("Deploy — export.json", pasted=False),
         "package": ExportTierInfo("Package — a skill folder for another agent", pasted=False),
     }
@@ -57,9 +55,7 @@ PROV_CONTEXT: dict[str, Any] = {
 
 
 class _ProvModel(FrozenModel):
-    model_config = ConfigDict(
-        validate_by_name=True, validate_by_alias=True, serialize_by_alias=True
-    )
+    model_config = ConfigDict(validate_by_name=True, validate_by_alias=True, serialize_by_alias=True)
 
 
 class ExportVersionError(ValueError):
@@ -99,13 +95,11 @@ class ExportMeasurement(FrozenModel):
     round: int
     # ``None`` when the cycle resolved no round formula; never ``""``, which reads as a formula called "".
     formula: str | None
-    own: OwnLevel = Field(
-        description="The winner's level on the rows its round read it on, in both columns."
-    )
+    own: OwnLevel = Field(description="The winner's level on the rows its round read it on, in both columns.")
     # ``None`` on a round that crowned nobody and on the origin round: "not asked" is not "zero".
     vs_reference: PairedReading | None = Field(
         description="The winner over its reference, paired per cell both scored: fitness as "
-        "the headline, the composite beside it.",
+        "the headline, the composite beside it."
     )
     vs_origin: PairedReading = Field(
         description="The winner over the origin on the origin panel (the round's overlap lead), "
@@ -156,9 +150,7 @@ def parse_prompt_export(text: str) -> PromptExport:
         raise ExportVersionError(f"not a PromptPotter export: top level is {type(raw).__name__}")
     found = raw.get("artifact_version")
     if found != EXPORT_ARTIFACT_VERSION:
-        raise ExportVersionError(
-            f"export artifact_version {found!r}, this build reads {EXPORT_ARTIFACT_VERSION}"
-        )
+        raise ExportVersionError(f"export artifact_version {found!r}, this build reads {EXPORT_ARTIFACT_VERSION}")
     return PromptExport.model_validate(raw)
 
 
@@ -185,11 +177,7 @@ def build_prompt_export(
 ) -> PromptExport:
     """*winner* may be the origin round: a campaign that never selected past it exports round 0."""
     election, head = winner.election, winner.head
-    selected = (
-        None
-        if election is None or election.selected is None
-        else winner.vs_reference(election.selected)
-    )
+    selected = None if election is None or election.selected is None else winner.vs_reference(election.selected)
     # Framing splices in at render: the stored fields alone re-render a prompt nothing was scored on.
     individual = None if head is None else head.individual
     prompts = {} if individual is None else individual.scored_prompts(schema, framing, demo=demo)

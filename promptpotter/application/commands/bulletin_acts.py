@@ -2,19 +2,13 @@ from __future__ import annotations
 
 from promptpotter.application import bulletins
 from promptpotter.application.commands.dispatcher import Applier, Dispatched
-from promptpotter.domain.command_payloads import (
-    DismissBulletinPayload,
-    PostBulletinPayload,
-    WithdrawBulletinPayload,
-)
+from promptpotter.domain.command_payloads import DismissBulletinPayload, PostBulletinPayload, WithdrawBulletinPayload
 
 
 async def post_bulletin(dispatched: Dispatched[PostBulletinPayload]) -> Applier[object]:
     stores, payload = dispatched.dispatcher.stores, dispatched.payload
 
-    return Applier.blocking(
-        lambda: bulletins.post_bulletin(stores, text=payload.text, pops_up=payload.pops_up)
-    )
+    return Applier.blocking(lambda: bulletins.post_bulletin(stores, text=payload.text, pops_up=payload.pops_up))
 
 
 async def withdraw_bulletin(dispatched: Dispatched[WithdrawBulletinPayload]) -> Applier[object]:

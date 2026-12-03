@@ -98,14 +98,11 @@ class BankLoader:
         if self.bench_tail is None:
             return samples
         return samples + [
-            row.model_copy(update={"id": len(samples) + row.id, "held_out": True})
-            for row in self.bench_tail.load()
+            row.model_copy(update={"id": len(samples) + row.id, "held_out": True}) for row in self.bench_tail.load()
         ]
 
 
-def _bank(
-    src: Source, rows: Callable[[], list[Row]], draw: Callable[[Row], Drawn] = _query_and_truth
-) -> BankLoader:
+def _bank(src: Source, rows: Callable[[], list[Row]], draw: Callable[[Row], Drawn] = _query_and_truth) -> BankLoader:
     return BankLoader(src.kind, rows, bool(src["shuffled"]), draw, cap=src.get("cap"))
 
 
@@ -168,9 +165,7 @@ def _columns(src: Source) -> BankLoader:
             lists = row[paragraphs["column"]]
             joined = "\n\n".join(
                 f"{title}: {''.join(text)}"
-                for title, text in zip(
-                    lists[paragraphs["title"]], lists[paragraphs["text"]], strict=True
-                )
+                for title, text in zip(lists[paragraphs["title"]], lists[paragraphs["text"]], strict=True)
             )
             row = {**row, paragraphs["column"]: joined}
         return str(query).format_map(row) if "{" in str(query) else str(row[query])
@@ -181,9 +176,7 @@ def _columns(src: Source) -> BankLoader:
     if "stratum" not in src.params:
         return _bank(src, rows, draw)
     tail = (
-        BankLoader(
-            src.kind, lambda: _stratified(rows(), src, held=True), bool(src["shuffled"]), draw
-        )
+        BankLoader(src.kind, lambda: _stratified(rows(), src, held=True), bool(src["shuffled"]), draw)
         if "held_per_stratum" in src.params
         else None
     )
@@ -196,11 +189,7 @@ def _table(src: Source) -> BankLoader:
     path = Path(src.repo)
 
     def rows() -> list[Row]:
-        samples = materialize_samples(
-            read_kept_table(path),
-            query_col=src["query"],
-            ground_truth_col=src["truth"],
-        )
+        samples = materialize_samples(read_kept_table(path), query_col=src["query"], ground_truth_col=src["truth"])
         return [{"query": s.query, "ground_truth": s.ground_truth} for s in samples]
 
     return BankLoader(src.kind, rows, False)
@@ -219,8 +208,7 @@ BANK_RECIPES: dict[str, Callable[[Source], BankLoader]] = {
 def cut_identity(src: Source) -> str:
     """A new ``rev``, cut parameter or edit to its recipe's code cuts a bank of its own."""
     return stable_hash(
-        [recipe_code(src.recipe), src.recipe, src.kind.value, src.repo, src.rev, dict(src.params)],
-        length=ADDRESS_HEX,
+        [recipe_code(src.recipe), src.recipe, src.kind.value, src.repo, src.rev, dict(src.params)], length=ADDRESS_HEX
     )
 
 
@@ -338,9 +326,7 @@ def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     except OSError as fault:
         # The source's door: a hub or a repo this box cannot reach refuses by where it asked.
         asked = f"{src.kind.value} {src.repo}@{src.rev} ({type(fault).__name__})"
-        raise DatasetUnstartableError(
-            dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked
-        ) from fault
+        raise DatasetUnstartableError(dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
     return bank
 

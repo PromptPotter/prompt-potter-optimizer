@@ -100,9 +100,7 @@ class Folded[N: str]:
         return out
 
 
-def laid_by[N: str](
-    rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple[str, ...]
-) -> N | None:
+def laid_by[N: str](rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple[str, ...]) -> N | None:
     """The layer that laid *path*'s value: its own stamp, or the stamp of the ancestor a layer laid
     whole over it; ``None`` where no layer laid it (a mapping laid key by key stamps each key)."""
     for end in range(len(path), 0, -1):
@@ -112,9 +110,7 @@ def laid_by[N: str](
     return None
 
 
-def fold_layers[N: str](
-    rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None
-) -> Folded[N]:
+def fold_layers[N: str](rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None) -> Folded[N]:
     document = copy.deepcopy(under.document) if under is not None else {}
     stamps = dict(under.stamps) if under is not None else {}
     for layer in layers:
@@ -183,17 +179,13 @@ def _only_clears(patch: Mapping[str, object]) -> bool:
     return all(v is None or (isinstance(v, Mapping) and _only_clears(v)) for v in patch.values())
 
 
-def patch_between(
-    rule: Rule, under: Mapping[str, object], over: Mapping[str, object], *at: str
-) -> dict[str, object]:
+def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, object], *at: str) -> dict[str, object]:
     """The patch (``null`` clears) *rule* lays over *under* to make
     *over*: what *over* states beyond *under*, and nothing *under* already holds. A list no
     patch lays (a subset that widens, a union that is not *under*'s plus extras) is refused."""
     out: dict[str, object] = {}
     rescoped = {
-        k
-        for k in under
-        if (scope := rule((*at, k)).scope) is not None and over.get(scope[0]) != under.get(scope[0])
+        k for k in under if (scope := rule((*at, k)).scope) is not None and over.get(scope[0]) != under.get(scope[0])
     }
     for key in under.keys() - over.keys() - rescoped:
         out[key] = None
@@ -214,8 +206,7 @@ def patch_between(
                 and _list_laid(lay, held, value) != value
             ):
                 raise OperatorInputError(
-                    f"`{'.'.join(path)}` lays as a {lay.value} over {held!r}, so no patch "
-                    f"makes it {value!r}",
+                    f"`{'.'.join(path)}` lays as a {lay.value} over {held!r}, so no patch makes it {value!r}",
                     code="fold_unexpressible",
                 )
             out[key] = value

@@ -7,12 +7,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import NamedTuple
 
-from promptpotter.application.account import (
-    AccountCeilingError,
-    Arrival,
-    SignInRefusal,
-    sign_in,
-)
+from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal, sign_in
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
@@ -45,9 +40,7 @@ def claim_box(root: Path, *, user_id: str, email: str | None) -> str | None:
                 gated.enter_context(destroying(terminal, registry, campaign_id))
             return accounts.claim_default(projects_root=root, user_id=user_id, email=email)
     except CycleBusyError:
-        return (
-            f"a run holds a cycle under {terminal.base_dir}: pause it or let it end, then sign in"
-        )
+        return f"a run holds a cycle under {terminal.base_dir}: pause it or let it end, then sign in"
 
 
 class SignedIn(NamedTuple):
@@ -135,8 +128,7 @@ def ring(signed: SignedIn | SignInRefused, bundle: IdentityBundle, root: Root) -
         f"New PromptPotter account: {email or f'(no email) {user_id}'}\n"
         f"Accounts now: {total}\n"
         f"Access: {signed.identity.access_state}\n"
-        f"Device: {signed.device or 'unknown'}"
-        + (f"\nRevoke it with:  /block-email {email}" if email else ""),
+        f"Device: {signed.device or 'unknown'}" + (f"\nRevoke it with:  /block-email {email}" if email else ""),
         # A stranger's arrival is the one decision this channel offers: /block-email it now, or not.
         ring=True,
         root=root,
@@ -144,9 +136,5 @@ def ring(signed: SignedIn | SignInRefused, bundle: IdentityBundle, root: Root) -
     )
     # Fires regardless of access: a blocked account is still a contact worth keeping.
     forward_new_account_to_crm(
-        email=email,
-        name=display_name(email),
-        user_id=user_id,
-        account_count=total,
-        device=signed.device,
+        email=email, name=display_name(email), user_id=user_id, account_count=total, device=signed.device
     )

@@ -10,12 +10,7 @@ from pathlib import Path
 
 from promptpotter.config.paths import ADMISSION_LOCK, LANDING_FILE
 from promptpotter.config.settings import CODE_REVISION, LOCK_TIMEOUT
-from promptpotter.infrastructure.store.io import (
-    read_text_optional,
-    refuse_on_event_loop,
-    take_lock,
-    write_text,
-)
+from promptpotter.infrastructure.store.io import read_text_optional, refuse_on_event_loop, take_lock, write_text
 from promptpotter.shared.errors import ServiceUnavailableError
 
 

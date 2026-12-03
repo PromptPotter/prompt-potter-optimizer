@@ -12,11 +12,7 @@ from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.optimizer_contract import RoundSamples, Steer
-from promptpotter.application.optimizer_manifest import (
-    ManifestSelection,
-    RoundPlan,
-    steered_selection,
-)
+from promptpotter.application.optimizer_manifest import ManifestSelection, RoundPlan, steered_selection
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
@@ -64,9 +60,7 @@ def _sibling_runtime_failures(session: Session) -> list[RuntimeFailure]:
 
 def _cut_failures(rr: Round) -> list[RuntimeFailure]:
     return [
-        arm.reason.failure
-        for arm in rr.proposed.values()
-        if isinstance(arm, Cut) and isinstance(arm.reason, Broken)
+        arm.reason.failure for arm in rr.proposed.values() if isinstance(arm, Cut) and isinstance(arm.reason, Broken)
     ]
 
 
@@ -119,27 +113,14 @@ class Cycle:
     in_run_cells: InRunCells = field(default_factory=lambda: InRunCells(()))
 
     @classmethod
-    def start(
-        cls,
-        arm: Concluded,
-        *,
-        framing: TaskDecomposition,
-        session: Session,
-        survey: CampaignSurvey,
-    ) -> Cycle:
+    def start(cls, arm: Concluded, *, framing: TaskDecomposition, session: Session, survey: CampaignSurvey) -> Cycle:
         sp = session.points(framing).job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
         key, rows = ArmKey(arm.individual.id), NO_CELLS
         scorer, schema = session.scoring.scorer, session.bound_resolution.chain
         seated = ended_on(
-            Election(
-                leading=key,
-                ending=RoundEnding.ADOPTED,
-                parent=None,
-                electable=0,
-                elects_on=selected.elects_on,
-            ),
+            Election(leading=key, ending=RoundEnding.ADOPTED, parent=None, electable=0, elects_on=selected.elects_on),
             round=0,
             arms={key: arm},
             folds=arm_folds({key: arm}, {key: rows}, scorer, schema),

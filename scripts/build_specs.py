@@ -99,17 +99,12 @@ def openapi() -> dict[str, Any]:
 
 def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
     roots, defs = TypeAdapter.json_schemas(
-        [("frame", "serialization", TypeAdapter(StampedEnvelope))],
-        ref_template="#/components/schemas/{model}",
+        [("frame", "serialization", TypeAdapter(StampedEnvelope))], ref_template="#/components/schemas/{model}"
     )
     schemas: dict[str, Any] = defs["$defs"]
     return {
         "asyncapi": "3.0.0",
-        "info": {
-            "title": "Cycle event stream",
-            "version": "generated",
-            "description": _ASYNCAPI_DESCRIPTION,
-        },
+        "info": {"title": "Cycle event stream", "version": "generated", "description": _ASYNCAPI_DESCRIPTION},
         "channels": {
             "cycleEvents": {
                 "address": next(path for path in paths if path.endswith("/events:subscribe")),
@@ -125,10 +120,7 @@ def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
         },
         "components": {
             "messages": {
-                "ProjectionFrame": {
-                    "contentType": "application/json",
-                    "payload": roots[("frame", "serialization")],
-                }
+                "ProjectionFrame": {"contentType": "application/json", "payload": roots[("frame", "serialization")]}
             },
             "schemas": schemas,
         },

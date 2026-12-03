@@ -45,8 +45,7 @@ class L2Memory(StateSlice, kind="l2_memory"):
         description="The children L2's last fire named for ``l1_generate`` to add in ``for_round``.",
     )
     for_round: int | None = Field(
-        default=None,
-        description="The round those children join; any other round's L1 adds none of them.",
+        default=None, description="The round those children join; any other round's L1 adds none of them."
     )
     guard_breaches: list[ValidatorOutcome] = Field(
         default_factory=list,
@@ -67,8 +66,7 @@ class L3Memory(StateSlice, kind="l3_memory"):
     )
     note: str = Field(default="", description="L3's sticky note to the layers below it.")
     guard_breaches: list[ValidatorOutcome] = Field(
-        default_factory=list,
-        description="What the post-parse guards caught on L3's last output.",
+        default_factory=list, description="What the post-parse guards caught on L3's last output."
     )
 
 

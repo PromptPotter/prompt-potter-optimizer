@@ -105,9 +105,7 @@ def _head(hop: CycleHop, stop: StopReason, facts: InnerCellFacts, *, floored: bo
     return head
 
 
-def inner_transcript(
-    sandbox: Stores | None, hop: CycleHop | None, facts: InnerCellFacts, *, floored: bool
-) -> str:
+def inner_transcript(sandbox: Stores | None, hop: CycleHop | None, facts: InnerCellFacts, *, floored: bool) -> str:
     """Every round the inner run closed, read where it ran (*hop* in *sandbox*, this cycle's):
     what it was told, what each arm tried and how it measured."""
     unread = "inner run: UNREADABLE — no campaign of this cycle's sandbox ran it; only this cell's numbers remain."
@@ -129,9 +127,7 @@ def inner_transcript(
     lines = [f"{head}; {len(closes) - 1} rounds closed past its origin"]
     series = scanned.series[closes[-1].round]
     for close, audit in zip(closes[1:], audits[1:], strict=True):
-        lines.append(
-            f"R{close.round} {_level(series, close.round)}; {_elected(close)}; {_fired(audit)}"
-        )
+        lines.append(f"R{close.round} {_level(series, close.round)}; {_elected(close)}; {_fired(audit)}")
         # The critique its opening wrote, which its generator acted on.
         lines.extend(_steer(close.closed_state.feedback()))
         lines.extend(_arm_line(close, key) for key in close.proposed)

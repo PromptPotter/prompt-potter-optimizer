@@ -24,9 +24,7 @@ async def delete_cycle(dispatched: DispatchedToCycle[DeleteCyclePayload]) -> App
     return Applier.blocking(_apply)
 
 
-async def cleanup_empty_cycles(
-    dispatched: DispatchedToCycle[CleanupEmptyCyclesPayload],
-) -> Applier[object]:
+async def cleanup_empty_cycles(dispatched: DispatchedToCycle[CleanupEmptyCyclesPayload]) -> Applier[object]:
     dispatcher, hop = dispatched.dispatcher, dispatched.at.hop
     stores = dispatcher.stores
 
@@ -37,9 +35,7 @@ async def cleanup_empty_cycles(
                 # Asked again at the act: one a run or a pass took since the list stays.
                 with (
                     contextlib.suppress(CycleBusyError),
-                    destroying(
-                        stores, dispatcher.job_registry, stub.campaign_id, cycle_id=stub.cycle_id
-                    ),
+                    destroying(stores, dispatcher.job_registry, stub.campaign_id, cycle_id=stub.cycle_id),
                 ):
                     deleted |= stores.campaigns.cleanup_stub_fork_if_empty(stub)[0]
             if not deleted:

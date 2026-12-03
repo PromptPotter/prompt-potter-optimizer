@@ -94,9 +94,7 @@ def _reaches(job: Job, root: Path) -> bool:
     return not any(root.is_relative_to(one) for one in others)
 
 
-def holder_in_reach(
-    jobs: Iterable[Job], roots: Iterable[Path], locks: Iterable[Path]
-) -> str | None:
+def holder_in_reach(jobs: Iterable[Job], roots: Iterable[Path], locks: Iterable[Path]) -> str | None:
     """THE guard of the wipes that read no ledger (a reset's drops, a landing's run wipe), asked
     at the plan and again at the act under the admission gate: who holds one of *locks*
     (`data_root.py::LIVE_LOCKS`, a process's token), or a live job whose run reaches a root
@@ -135,9 +133,7 @@ def plan_reset(projects_root: Path, *, tenant_id: str | None) -> ResetPlan:
     if tenant_id is None:
         roots: tuple[Path, ...] = (data_root,)
         workspaces = tuple(
-            WorkspaceDir(p)
-            for p in (sorted(projects_root.iterdir()) if projects_root.is_dir() else ())
-            if p.is_dir()
+            WorkspaceDir(p) for p in (sorted(projects_root.iterdir()) if projects_root.is_dir() else ()) if p.is_dir()
         )
     else:
         workspace = tenant_workspace(projects_root, tenant_id)
@@ -153,14 +149,7 @@ def plan_reset(projects_root: Path, *, tenant_id: str | None) -> ResetPlan:
                 drops.append(drop)
     held = tuple(sorted(drops, key=lambda d: d.path))
     registry = JobRegistry.attach(jobs_dir(projects_root))
-    return ResetPlan(
-        projects_root,
-        roots,
-        workspaces,
-        held,
-        kept,
-        _claimed(workspaces) or _live(roots, held, registry),
-    )
+    return ResetPlan(projects_root, roots, workspaces, held, kept, _claimed(workspaces) or _live(roots, held, registry))
 
 
 @contextmanager

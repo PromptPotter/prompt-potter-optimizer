@@ -24,21 +24,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 import yaml
 from factories import fact_root, installed_family, ledger_records, workspace
-from offline_run import (
-    DATASET,
-    campaign_config,
-    stand_in_fetch,
-    stated,
-    synthetic_rows,
-    text_templates,
-)
-from offline_world import (
-    NOT_A_KEY,
-    PROVIDER_KEYS,
-    Router,
-    install_network,
-    refuse_network,
-)
+from offline_run import DATASET, campaign_config, stand_in_fetch, stated, synthetic_rows, text_templates
+from offline_world import NOT_A_KEY, PROVIDER_KEYS, Router, install_network, refuse_network
 from offline_world import child as child_line
 from pydantic import SecretStr
 
@@ -46,20 +33,12 @@ from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
 from promptpotter.application.embedded_run import run_campaign, run_head_to_head
-from promptpotter.application.initialization.mint import (
-    CyclePlan,
-    mint,
-    resolve_cycle_plan,
-)
+from promptpotter.application.initialization.mint import CyclePlan, mint, resolve_cycle_plan
 from promptpotter.application.initialization.scoring_scope import arm_diagnostic_scoring
 from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.maintenance.landing import complete_registries
-from promptpotter.application.optimizer_manifest import (
-    manifest_file,
-    running_prompt,
-    select_optimizer,
-)
+from promptpotter.application.optimizer_manifest import manifest_file, running_prompt, select_optimizer
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import settings
@@ -67,12 +46,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import (
-    ArmRequest,
-    ForkCyclePayload,
-    HeadToHeadRequest,
-    PauseCyclePayload,
-)
+from promptpotter.domain.command_payloads import ArmRequest, ForkCyclePayload, HeadToHeadRequest, PauseCyclePayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.phases import RunPhase
@@ -82,11 +56,7 @@ from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import (
-    FAMILY_FILE,
-    ORIGIN_FILE,
-    resolve_dataset,
-)
+from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, ORIGIN_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import read_yaml, write_yaml
 from promptpotter.shared.plugin_registry import Registry
 
@@ -266,9 +236,7 @@ class World:
         cuts a round by."""
         config = campaign_config(optimizer, rounds, bench_trigger="at_end", knobs=knobs)
         gates = {
-            gate: mode
-            for gate, mode in (("origin_gate", origin_gate), ("panel_gate", panel_gate))
-            if mode is not None
+            gate: mode for gate, mode in (("origin_gate", origin_gate), ("panel_gate", panel_gate)) if mode is not None
         }
         if gates:
             gated = config.optimization.model_copy(update=gates)
@@ -287,9 +255,7 @@ class World:
         return self._ran(session, result)
 
     @asynccontextmanager
-    async def walking(
-        self, until: RunPhase = RunPhase.RUNNING, *, rows: int = 40
-    ) -> AsyncIterator[CycleHop]:
+    async def walking(self, until: RunPhase = RunPhase.RUNNING, *, rows: int = 40) -> AsyncIterator[CycleHop]:
         """A minted campaign's run walking in a thread of its own, its hop yielded once the run's own
         ledger reads *until*. RUNNING parks the run before its first cell is answered
         (`FakeBackend.before_answer`); GATE is where the run parks itself, at its arms hold
@@ -313,13 +279,7 @@ class World:
             None,
             contextvars.copy_context().run,
             asyncio.run,
-            run_campaign(
-                hop,
-                stores=self.stores,
-                readout_sink=lambda _line: None,
-                budget=Budget(),
-                mode=RunMode(),
-            ),
+            run_campaign(hop, stores=self.stores, readout_sink=lambda _line: None, budget=Budget(), mode=RunMode()),
         )
         try:
             while not (
@@ -337,8 +297,7 @@ class World:
                 # A pause ends a hold resumably (`arm_gate`'s own words).
                 await CommandDispatcher(self.stores).dispatch(
                     CommandCall(
-                        PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id),
-                        door=Door.TERMINAL,
+                        PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id), door=Door.TERMINAL
                     )
                 )
             await run
@@ -351,20 +310,12 @@ class World:
         hop = await self.minted(rows, config=campaign_config("potter", 1, bench_trigger="at_end"))
         tests = Path(__file__).parent
         child = await asyncio.create_subprocess_exec(
-            *child_line(
-                _VANISHING,
-                hop.campaign_id,
-                hop.cycle_id,
-                str(rows),
-                self.stores.identity.tenant_id,
-            ),
+            *child_line(_VANISHING, hop.campaign_id, hop.cycle_id, str(rows), self.stores.identity.tenant_id),
             stdout=asyncio.subprocess.PIPE,
             stderr=(said := (self.scratch / f"vanished-{hop.cycle_id}.err").open("w")),
             env={
                 **os.environ,
-                "PYTHONPATH": os.pathsep.join(
-                    map(str, (tests.parent, tests, tests.parent / "scripts"))
-                ),
+                "PYTHONPATH": os.pathsep.join(map(str, (tests.parent, tests, tests.parent / "scripts"))),
                 "BOX_KEY_FILE": settings.BOX_KEY_FILE,
                 "PROMPTPOTTER_ENV_FILE": str(self.scratch / ".env"),
             },
@@ -392,8 +343,7 @@ class World:
         config = config or campaign_config("potter", 0, bench_trigger="at_end")
         self._lay(Script(config, rows, 0))
         async with init_services(
-            runnable_definition(resolve_dataset(self.stores, DATASET)),
-            stores=self.stores,
+            runnable_definition(resolve_dataset(self.stores, DATASET)), stores=self.stores
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
             laid, config = laid_session(session, ConfigLayers.of(session.dataset, stated(config)))
@@ -422,9 +372,7 @@ class World:
 
     async def fork(self, hop: CycleHop, round_num: int, **asked: Any) -> Ran:
         """A fork of *hop* at *round_num* through the `fork_cycle` command door, run inline."""
-        payload = ForkCyclePayload(
-            campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, **asked
-        )
+        payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, **asked)
         dispatched = await CommandDispatcher(self.stores, inline=Inline()).dispatch(
             CommandCall(payload, door=Door.TERMINAL)
         )
@@ -450,9 +398,7 @@ class World:
         else:
             raise AssertionError(f"no manifest of {selected.name!r} holds {key!r}")
         # Appended, so the network still knows the node by its template's opening.
-        authored["resolved_prompts"][key]["problem_description"] = (
-            f"{held.problem_description}\n\nEdited on resume."
-        )
+        authored["resolved_prompts"][key]["problem_description"] = f"{held.problem_description}\n\nEdited on resume."
         shadow = root.home / "optimizers" / directory.name / "pipeline.yaml"
         shadow.parent.mkdir(parents=True, exist_ok=True)
         shadow.write_text(yaml.safe_dump(authored, sort_keys=False, allow_unicode=True), "utf-8")
@@ -469,15 +415,11 @@ class World:
     def records(self, hop: CycleHop) -> list[CycleRecord]:
         return ledger_records(self.ledger(hop))
 
-    async def head_to_head(
-        self, arms: dict[str, str], h2h_id: str, *, rounds: int = 1, rows: int = 40
-    ) -> list[Ran]:
+    async def head_to_head(self, arms: dict[str, str], h2h_id: str, *, rounds: int = 1, rows: int = 40) -> list[Ran]:
         """Arms of one head-to-head, minted in one act through the real entry
         (`embedded_run.py::run_head_to_head`): *arms* maps each arm's key to its optimizer, each
         laying its optimizer and node knobs over the first's declaration, as `head-to-head` does."""
-        configs = {
-            key: campaign_config(name, rounds, bench_trigger="at_end") for key, name in arms.items()
-        }
+        configs = {key: campaign_config(name, rounds, bench_trigger="at_end") for key, name in arms.items()}
         first = next(iter(configs.values()))
         script = Script(first, rows, 0)
         stand_in_fetch(self.stores, script.samples)
@@ -491,10 +433,7 @@ class World:
                 ArmRequest(
                     arm_key=key,
                     optimization=OptimizationOverrides.model_validate(
-                        {
-                            "optimizer": arms[key],
-                            "nodes": sent[key]["optimization"].get("nodes", {}),
-                        }
+                        {"optimizer": arms[key], "nodes": sent[key]["optimization"].get("nodes", {})}
                     ),
                 )
                 for key in arms
@@ -505,18 +444,12 @@ class World:
         for knob in ("optimizer", "nodes"):
             shared["optimization"].pop(knob, None)
         ran = await run_head_to_head(
-            DATASET,
-            CampaignLayer.model_validate(shared),
-            request,
-            stores=self.stores,
-            readout_sink=lambda _line: None,
+            DATASET, CampaignLayer.model_validate(shared), request, stores=self.stores, readout_sink=lambda _line: None
         )
         return [self._ran(session, result) for _, session, result in ran]
 
     @asynccontextmanager
-    async def opened(
-        self, rows: int = 40, *, connector: Connector | None = None
-    ) -> AsyncIterator[Session]:
+    async def opened(self, rows: int = 40, *, connector: Connector | None = None) -> AsyncIterator[Session]:
         """A session on the world's dataset as every door opens one, scoring as a pass outside a
         run does (`scoring_scope.py::open_diagnostic`); its client closes as the block exits.
         *connector* serves the dataset as a plugin's does: registered (`serving`), named by its
@@ -527,9 +460,7 @@ class World:
         with pytest.MonkeyPatch.context() as mp:
             if connector is not None:
                 serving(mp, connector)
-                graph = (connector.pipeline_declaration or self.net.backend.declared)(
-                    self.stores, None
-                )["nodes"]
+                graph = (connector.pipeline_declaration or self.net.backend.declared)(self.stores, None)["nodes"]
                 with self.family() as held:
                     declared = held["pipeline"]["nodes"]
                     if graph.keys() != declared.keys():
@@ -541,8 +472,7 @@ class World:
                     held["pipeline"]["connector"] = connector.name
             stand_in_fetch(self.stores, script.samples)
             async with init_services(
-                runnable_definition(resolve_dataset(self.stores, DATASET)),
-                stores=self.stores,
+                runnable_definition(resolve_dataset(self.stores, DATASET)), stores=self.stores
             ) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
                 (minted,) = await minted_now(laid, config)
@@ -562,10 +492,7 @@ def serving(mp: pytest.MonkeyPatch, *added: Connector) -> None:
 
 
 def shared_run[T](
-    factory: pytest.TempPathFactory,
-    act: Callable[[World], Coroutine[Any, Any, T]],
-    *,
-    on: Shared | None = None,
+    factory: pytest.TempPathFactory, act: Callable[[World], Coroutine[Any, Any, T]], *, on: Shared | None = None
 ) -> Shared:
     """*act* run once on a world at its own home, for a module- or session-scoped fixture: each fact
     reading it takes its own copy (`World.adopt`), so no fact reads what another left. *on* starts
@@ -611,19 +538,13 @@ async def minted_now(session: Launch, config: CampaignConfig) -> list[Session]:
 
 
 async def minted_plans(
-    plans: list[CyclePlan],
-    *,
-    task_text: str | None = None,
-    adopting: str | None = None,
-    campaign_id: str | None = None,
+    plans: list[CyclePlan], *, task_text: str | None = None, adopting: str | None = None, campaign_id: str | None = None
 ) -> list[Session]:
     """*plans* through `initialization/mint.py::mint`, each as it lands, no job admitted."""
     minting = mint(plans, task_text=task_text, adopting=adopting, campaign_id=campaign_id)
     return [cycle async for cycle in minting]
 
 
-def mint_now(
-    plans: list[CyclePlan], *, task_text: str | None = None, campaign_id: str | None = None
-) -> list[Session]:
+def mint_now(plans: list[CyclePlan], *, task_text: str | None = None, campaign_id: str | None = None) -> list[Session]:
     """`minted_plans` for a fact outside any loop."""
     return asyncio.run(minted_plans(plans, task_text=task_text, campaign_id=campaign_id))

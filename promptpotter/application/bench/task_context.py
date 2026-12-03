@@ -10,11 +10,7 @@ from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, routed
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
-from promptpotter.domain.optimizer_template import (
-    PROMPT_FIELDS,
-    FilledPrompt,
-    OptimizerResponseModel,
-)
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.llm.registry import default_routes
@@ -26,44 +22,31 @@ ORIGIN_FIELD_MAX = 600
 class CheckinTaskContext(OptimizerResponseModel):
     """Every field renders VERBATIM into every optimizer prompt, frozen for the run: over budget is REFUSED at mint."""
 
-    domain: str = Field(
-        "", description="One noun phrase — the task family, e.g. 'competition mathematics'."
-    )
-    pipeline_purpose: str = Field(
-        "", description="One sentence: what this campaign produces, for an outside reader."
-    )
+    domain: str = Field("", description="One noun phrase — the task family, e.g. 'competition mathematics'.")
+    pipeline_purpose: str = Field("", description="One sentence: what this campaign produces, for an outside reader.")
     data_characteristics: str = Field(
         "",
         description="One sentence (<=40 words): the sample properties L1 must account for — "
         "length, modality, distribution skew, known bias.",
     )
     optimization_goals: str = Field(
-        "",
-        description="One sentence (<=40 words): what we optimise for, in operator vocabulary.",
+        "", description="One sentence (<=40 words): what we optimise for, in operator vocabulary."
     )
     key_challenges: str = Field(
         "",
         description="One sentence (<=40 words): the 1-2 dominant failure patterns to defend "
         "against THIS round — a single current challenge, never a growing list.",
     )
-    upstream_context: str = Field(
-        "", description="Short framing prepended around problem_description, or empty."
-    )
-    downstream_context: str = Field(
-        "", description="Short framing appended around problem_description, or empty."
-    )
+    upstream_context: str = Field("", description="Short framing prepended around problem_description, or empty.")
+    downstream_context: str = Field("", description="Short framing appended around problem_description, or empty.")
 
 
 class OriginFinding(OptimizerResponseModel):
     """An UNCITED finding is rejected by the apply loop, and only ``confidence == "high"`` auto-confirms."""
 
-    field: str = Field(
-        default="", description="Checklist field id, e.g. 'task_description', 'column.query'."
-    )
+    field: str = Field(default="", description="Checklist field id, e.g. 'task_description', 'column.query'.")
     proposed_value: str = Field(default="", description="The value proposed for this field.")
-    confidence: str = Field(
-        default="low", description="'high' or 'low'. Only 'high' auto-confirms."
-    )
+    confidence: str = Field(default="low", description="'high' or 'low'. Only 'high' auto-confirms.")
     evidence: str = Field(
         default="",
         description="What in the input supports this — a header name, a sample value, or a stated operator preference. Findings with no evidence are rejected.",
@@ -71,13 +54,10 @@ class OriginFinding(OptimizerResponseModel):
 
 
 class OriginQuestion(OptimizerResponseModel):
-    field: str = Field(
-        default="", description="Checklist field id the answer resolves, e.g. 'column.query'."
-    )
+    field: str = Field(default="", description="Checklist field id the answer resolves, e.g. 'column.query'.")
     prompt: str = Field(default="", description="Short operator-facing question.")
     options: list[str] = Field(
-        default_factory=list,
-        description="Optional closed set of acceptable answers; empty = free text.",
+        default_factory=list, description="Optional closed set of acceptable answers; empty = free text."
     )
 
 
@@ -105,13 +85,12 @@ class CheckinOutput(OptimizerResponseModel):
     persona: str = ""
     task_intent: str
     answer_format: str = Field(
-        description="The output contract only: the exact shape of the reply. Offered only where scoring declares no form of its own.",
+        description="The output contract only: the exact shape of the reply. Offered only where scoring declares no form of its own."
     )
     problem_description: str = ""
     instruction: str = ""
     thinking_style: str = Field(
-        default="",
-        description="How to reason. Never the output shape or the scoring rule — those are answer_format's.",
+        default="", description="How to reason. Never the output shape or the scoring rule — those are answer_format's."
     )
     task_context: CheckinTaskContext = Field(default_factory=CheckinTaskContext)
     assessment: str = Field(default="", description="One-line read of the current origin state.")
@@ -136,8 +115,7 @@ class CheckinOutput(OptimizerResponseModel):
         ]
         if problems:
             raise ValueError(
-                "; ".join(problems) + " — these fields are the starting prompt; "
-                "move domain detail into task_context."
+                "; ".join(problems) + " — these fields are the starting prompt; move domain detail into task_context."
             )
         return self
 
@@ -156,34 +134,23 @@ def checkin_output(prompt_fields: Iterable[str]) -> type[CheckinOutput]:
     offered = tuple(f for f in PROMPT_FIELDS if f in declared)
     if offered == PROMPT_FIELDS and declared.count("problem_description") == 1:
         return CheckinOutput
-    hidden: dict[str, Any] = {
-        name: (SkipJsonSchema[str], "") for name in PROMPT_FIELDS if name not in offered
-    }
+    hidden: dict[str, Any] = {name: (SkipJsonSchema[str], "") for name in PROMPT_FIELDS if name not in offered}
     if declared.count("problem_description") != 1:
         # Excluded from the dump the framing commits: a hidden splice reads empty.
         splices: dict[str, Any] = {
             name: (SkipJsonSchema[str], Field(default="", exclude=True)) for name in _SPLICE_FIELDS
         }
         unspliced = create_model(
-            "CheckinTaskContext",
-            __base__=CheckinTaskContext,
-            __doc__=CheckinTaskContext.__doc__,
-            **splices,
+            "CheckinTaskContext", __base__=CheckinTaskContext, __doc__=CheckinTaskContext.__doc__, **splices
         )
         hidden["task_context"] = (unspliced, Field(default_factory=unspliced))
-    narrowed = create_model(
-        "CheckinOutput", __base__=CheckinOutput, __doc__=CheckinOutput.__doc__, **hidden
-    )
+    narrowed = create_model("CheckinOutput", __base__=CheckinOutput, __doc__=CheckinOutput.__doc__, **hidden)
     narrowed.offered = offered
     return narrowed
 
 
 async def run_checkin(
-    *,
-    response_model: type[CheckinOutput],
-    consultation_instruction: str,
-    user_content: str,
-    stores: Stores,
+    *, response_model: type[CheckinOutput], consultation_instruction: str, user_content: str, stores: Stores
 ) -> tuple[CheckinOutput, int]:
     """Every record the call writes lands on the scope's ledger, which its door binds over the
     draft's (`draft_campaign.py::draft_ledger`): no run scope stands at a turn."""
@@ -208,18 +175,12 @@ def checkin_call_context(stores: Stores) -> LLMCallContext:
 
 
 async def commit_task_framing(
-    stores: Stores,
-    dataset_name: str,
-    description: str,
-    *,
-    prompt_fields: Iterable[str],
+    stores: Stores, dataset_name: str, description: str, *, prompt_fields: Iterable[str]
 ) -> None:
     """*prompt_fields*: each the chain's prompt nodes declare, once per node declaring it."""
     result, _ = await run_checkin(
         response_model=checkin_output(prompt_fields),
-        consultation_instruction=(
-            "Return a JSON object with exactly these keys. Be concise and actionable."
-        ),
+        consultation_instruction=("Return a JSON object with exactly these keys. Be concise and actionable."),
         user_content=(
             "The user has provided a raw context description. Parse it into "
             "structured Layer 1 prompt fields.\n\n"
@@ -228,8 +189,5 @@ async def commit_task_framing(
         stores=stores,
     )
     stores.tenant_datasets.save_task_context(
-        dataset_name,
-        TaskDecomposition.from_dict(
-            {**result.task_context.model_dump(), "raw_description": description}
-        ),
+        dataset_name, TaskDecomposition.from_dict({**result.task_context.model_dump(), "raw_description": description})
     )

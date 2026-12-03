@@ -46,11 +46,7 @@ ScoreboardRankKey = tuple[bool, bool, float, float]
 
 
 def scoreboard_rank_key(
-    composite_fitness: float | None,
-    fitness: float | None,
-    *,
-    is_leading: bool = False,
-    is_partial: bool = False,
+    composite_fitness: float | None, fitness: float | None, *, is_leading: bool = False, is_partial: bool = False
 ) -> ScoreboardRankKey:
     """A mask lens (``mask/divergence.py``) passes no `is_leading`: pinned to rank 1 it cannot disagree."""
     return (
@@ -94,23 +90,19 @@ DISPLAY_METRIC_INFO: Worded[DisplayMetric, DisplayMetricInfo] = Worded(
         "fitness": DisplayMetricInfo(
             "fitness",
             "ƒ",
-            "Mean per-cell fitness under the scoring formula, over the candidate's measured subset "
-            "(subset-relative).",
+            "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).",
             "score",
         ),
         "composite": DisplayMetricInfo(
             "composite",
             "∑",
-            "Composite fitness under the active scoring formula (equals fitness when no formula is "
-            "set).",
+            "Composite fitness under the active scoring formula (equals fitness when no formula is set).",
             "score",
         ),
     }
 )
 if set(DISPLAY_METRIC_INFO) != set(get_args(DisplayMetric.__value__)):
-    raise RuntimeError(
-        "DISPLAY_METRIC_INFO is out of step with DisplayMetric (domain/arm_reading.py)"
-    )
+    raise RuntimeError("DISPLAY_METRIC_INFO is out of step with DisplayMetric (domain/arm_reading.py)")
 
 
 Crown = Literal["elected", "uncontested"]
@@ -125,9 +117,7 @@ class ArmSamples(FrozenModel):
         "included. Null on an arm with no score report — never measured, which is not a walk of "
         "zero cells."
     )
-    expected: int | None = Field(
-        description="The walk's length; null until its first cell announces it."
-    )
+    expected: int | None = Field(description="The walk's length; null until its first cell announces it.")
     cached: int | None = Field(
         description="Of `scored`, how many were replayed from the archive rather than measured. "
         "Null on an arm never measured."
@@ -135,9 +125,7 @@ class ArmSamples(FrozenModel):
     cached_share: float | None = Field(
         description="`cached` over `scored`. Null where either is, and on a walk holding no cell."
     )
-    own: int | None = Field(
-        description="Of `scored`, the cells its own walks drew. Null on an arm never measured."
-    )
+    own: int | None = Field(description="Of `scored`, the cells its own walks drew. Null on an arm never measured.")
     caught: int | None = Field(
         description="Of `scored`, the cells its race caught it up on past its own walk, as their "
         "lines drew them. Null on an arm never measured: unknown, never 0."
@@ -182,8 +170,7 @@ def _count(own: int, caught: int, expected: int | None) -> Said | None:
         tone="quiet",
         label="Partial panel" if short else "Caught up",
         value=f"{took} +{caught} caught" if caught else took,
-        detail=f"Its own walk took {own}{asked}{more}"
-        + (" — a partial panel, not a verdict." if short else "."),
+        detail=f"Its own walk took {own}{asked}{more}" + (" — a partial panel, not a verdict." if short else "."),
     )
 
 
@@ -206,13 +193,7 @@ class ArmElection(FrozenModel):
 
     @classmethod
     def of(
-        cls,
-        key: ArmKey,
-        *,
-        held: bool,
-        selected: ArmKey | None,
-        leading: ArmKey | None,
-        electable: int | None,
+        cls, key: ArmKey, *, held: bool, selected: ArmKey | None, leading: ArmKey | None, electable: int | None
     ) -> ArmElection:
         won = key == selected
         crown: Crown | None = None
@@ -222,15 +203,7 @@ class ArmElection(FrozenModel):
 
 
 ArmVerdict = Literal[
-    "retired",
-    "invalid",
-    "origin",
-    "elected",
-    "uncontested",
-    "selected",
-    "not_elected",
-    "unmeasured",
-    "awaiting",
+    "retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"
 ]
 
 ARM_VERDICT_LABELS: Worded[ArmVerdict, str] = Worded(
@@ -275,15 +248,7 @@ def _own_level(fold: ScoreSummary) -> OwnLevel | None:
         fitness=fold.fitness_band,
         composite=None
         if composite is None
-        else Estimate(
-            value=composite,
-            ci_lo=None,
-            ci_hi=None,
-            n=fold.total,
-            se=None,
-            unit="score",
-            form="level",
-        ),
+        else Estimate(value=composite, ci_lo=None, ci_hi=None, n=fold.total, se=None, unit="score", form="level"),
         n=fold.total,
     )
 
@@ -320,8 +285,7 @@ class ArmReading(FrozenModel):
         "arm, which never started one."
     )
     refused_parameter: str | None = Field(
-        description="The request parameter the endpoint refused, where `end` is `refused`; null "
-        "on every other arm."
+        description="The request parameter the endpoint refused, where `end` is `refused`; null on every other arm."
     )
     own: OwnLevel | None = Field(
         description="The arm's own level on its round's cells: fitness with the band the "
@@ -338,8 +302,7 @@ class ArmReading(FrozenModel):
         "excluded; null until its score report folds an account."
     )
     prefix: PrefixReading | None = Field(
-        description="The provider's prefix-cache reading of `tokens.input`; null beside a null "
-        "`tokens`."
+        description="The provider's prefix-cache reading of `tokens.input`; null beside a null `tokens`."
     )
     vs_reference: PairedReading | None = Field(
         description="This arm (`b`) over the individual it was judged against (`a`), on the "
@@ -349,9 +312,7 @@ class ArmReading(FrozenModel):
     bench: BenchReading | None = Field(
         description="This arm's individual on the held-out bench set; null unless a pass graded it."
     )
-    verify: VerifyReading | None = Field(
-        description="Its last `verify` pass, on search cells its rounds never bought."
-    )
+    verify: VerifyReading | None = Field(description="Its last `verify` pass, on search cells its rounds never bought.")
     on_origin_panel: LineRate | None = Field(
         description="Its individual's rate on the origin panel, as the newest overlap reading "
         "holds it: the one level two arms of different rounds may be differenced on. Null for an "

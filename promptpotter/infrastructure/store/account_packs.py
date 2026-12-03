@@ -12,10 +12,7 @@ def bank_into_account_pack(shelf: PackShelf, snippet: Snippet) -> None:
     with write_lock(file):
         locked = PackShelf(install=shelf.install, account=shelf.account)
         if any(
-            s.text == snippet.text
-            for p in locked.shelved().values()
-            if isinstance(p, BlockPack)
-            for s in p.snippets
+            s.text == snippet.text for p in locked.shelved().values() if isinstance(p, BlockPack) for s in p.snippets
         ):
             return
         held = locked.written(ACCOUNT_PACK)

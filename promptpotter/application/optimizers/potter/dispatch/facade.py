@@ -22,23 +22,14 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     l1_target_schema,
     reelection_roster,
 )
-from promptpotter.application.optimizers.potter.dispatch.compose import (
-    SECTION_SEP,
-    select,
-)
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import (
-    injection_table,
-)
+from promptpotter.application.optimizers.potter.dispatch.compose import SECTION_SEP, select
+from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     L1_LAYOUT_REGIONS,
     NODE_LAYOUTS,
     resolve_node_layout,
 )
-from promptpotter.application.optimizers.potter.knobs import (
-    EscalationKnobs,
-    L1GenerateKnobs,
-    PanelShareKnobs,
-)
+from promptpotter.application.optimizers.potter.knobs import EscalationKnobs, L1GenerateKnobs, PanelShareKnobs
 from promptpotter.application.optimizers.potter.records import (
     ExplorationBudget,
     L1Layout,
@@ -52,11 +43,7 @@ from promptpotter.application.optimizers.variation.members import Cross, crossab
 from promptpotter.application.scoring.round_analysis import compute_round_diagnostics
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import Critique, CritiqueReadout, StatePart
-from promptpotter.domain.optimizer_template import (
-    FilledPrompt,
-    InjectionBreakdown,
-    OptimizerPromptTemplate,
-)
+from promptpotter.domain.optimizer_template import FilledPrompt, InjectionBreakdown, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.pool import EARNED_SOURCE, BlockPool, DemoPool, PoolEntry
 from promptpotter.domain.records.rounds import RoundWarningRecord
@@ -100,12 +87,7 @@ def _cap_runaway(
             "is a state panel, so the budget could not thin it; the size itself is the anomaly."
         ),
         round=round_num,
-        detail={
-            "injection": name,
-            "rendered_chars": total,
-            "cap": cap,
-            "items_dropped": len(items) - len(kept),
-        },
+        detail={"injection": name, "rendered_chars": total, "cap": cap, "items_dropped": len(items) - len(kept)},
     )
 
 
@@ -171,9 +153,7 @@ class DispatchHub:
         mandatory = NODE_LAYOUTS[node].mandatory
         rendered, coverage, rows = select(items, order, budget, exempt=whole, mandatory=mandatory)
         # The other half of `l1_layout_missing_mandatory`: that one guards against L2 EXCISING them.
-        if starved := sorted(
-            n for n in mandatory if coverage[n].produced and not coverage[n].placed
-        ):
+        if starved := sorted(n for n in mandatory if coverage[n].produced and not coverage[n].placed):
             raise MandatoryPanelStarvedError(node, starved)
 
         panels = {
@@ -197,9 +177,7 @@ def _sample_keys(round_result: Round) -> frozenset[str]:
 
 
 # What `PotterView` reads, sees and draws, so every node rendering through one declares each.
-VIEW_READS: frozenset[type[StatePart]] = frozenset(
-    {L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique}
-)
+VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique})
 VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Parent, Ruler, Bounds, Target})
 
 
@@ -221,9 +199,7 @@ class _Recombination(NamedTuple):
     loci: tuple[Locus, ...]
 
 
-def _recombination(
-    lineage: Lineage, schema: PipelineSchema, generate: L1GenerateKnobs
-) -> _Recombination:
+def _recombination(lineage: Lineage, schema: PipelineSchema, generate: L1GenerateKnobs) -> _Recombination:
     """The population's highest-θ individuals as mains and the campaign's other highest-θ measured
     ones, each to `pool_window`, an unread θ below every read one, and the loci a main can take
     from another entry; none where no pair can trade."""
@@ -378,10 +354,7 @@ class PotterView:
     @property
     def rebase_offered(self) -> bool:
         """Whether the fork directive renders: a TIGHT budget builds on the parent, never forks."""
-        return (
-            self.ctx.knobs(EscalationKnobs).rebase_capability
-            and self.exploration_budget != ExplorationBudget.TIGHT
-        )
+        return self.ctx.knobs(EscalationKnobs).rebase_capability and self.exploration_budget != ExplorationBudget.TIGHT
 
     @functools.cached_property
     def reelect_offer(self) -> dict[str, StandOn]:
@@ -408,9 +381,7 @@ class PotterView:
 
     def block_window(self) -> dict[str, tuple[PoolEntry, ...]]:
         """By field a prompt node opens, what the panel shows: under ``closed`` the active subset whole, its wire's enum; under ``open`` earned blocks, then a window rotating by round."""
-        opened = {
-            n for node in self.pipeline_schema.prompt_nodes() for n in node.open_prompt_fields
-        }
+        opened = {n for node in self.pipeline_schema.prompt_nodes() for n in node.open_prompt_fields}
         blocks = _by_field(self.ctx.drawn(BlockPool))
         if self.ctx.access(BlockPool) == "closed":
             return {name: held for name, held in blocks.items() if name in opened}
@@ -428,7 +399,5 @@ class PotterView:
     def silent_l1_panels(self) -> frozenset[str]:
         """L1 panels rendering nothing here: L2's layout menu and wire enum leave them out."""
         return frozenset(
-            name
-            for name in NODE_LAYOUTS["l1_generate"].possible
-            if not DispatchHub.render_items(name, self)
+            name for name in NODE_LAYOUTS["l1_generate"].possible if not DispatchHub.render_items(name, self)
         )

@@ -93,9 +93,7 @@ def _emit_type(annotation: typing.Any) -> str:
         return _emit_type(annotation.__supertype__)
 
     if isinstance(annotation, type) and issubclass(annotation, enum.Enum):
-        return " | ".join(
-            repr(m.value) if isinstance(m.value, str) else str(m.value) for m in annotation
-        )
+        return " | ".join(repr(m.value) if isinstance(m.value, str) else str(m.value) for m in annotation)
 
     if typing.is_typeddict(annotation):
         return _export(annotation)
@@ -213,9 +211,7 @@ def _emit_read_queries() -> str:
         slots = set(re.findall(r"\{(\w+)", model.route))
         hints = typing.get_type_hints(model, include_extras=True)
         fields = [
-            _emit_field(
-                name, info, hints.get(name, info.annotation), omittable=not info.is_required()
-            )
+            _emit_field(name, info, hints.get(name, info.annotation), omittable=not info.is_required())
             for name, info in _wire_fields(model)
             if name not in slots
         ]
@@ -257,11 +253,7 @@ def _emit_read_answers() -> str:
         for kind, model in rows
         if model.frame is None and model.framing != "file"
     ]
-    validated = [
-        json.dumps(kind.value)
-        for kind, model in rows
-        if model.framing == "hashed" or model.validates()
-    ]
+    validated = [json.dumps(kind.value) for kind, model in rows if model.framing == "hashed" or model.validates()]
     return (
         "// Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.\n"
         "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}\n"
@@ -283,9 +275,7 @@ def _served_contract() -> str:
 def _emit_command_contract() -> str:
     """Exports what it names, so it runs before the exported blocks are collected."""
     routes = {
-        route.path.removeprefix("/commands/"): route
-        for route in commands_router.routes
-        if isinstance(route, APIRoute)
+        route.path.removeprefix("/commands/"): route for route in commands_router.routes if isinstance(route, APIRoute)
     }
     sent, answered = [], []
     for kind in sorted(CommandKind):
@@ -399,10 +389,7 @@ def _emit_word_tables(emitted: set[str]) -> str:
             rows_seen[kind.__name__] = ""  # held before its columns are walked
             rows_seen[kind.__name__] = (
                 f"export interface {kind.__name__} {{\n"
-                + "".join(
-                    f"  {col}: {column(hint)};\n"
-                    for col, hint in typing.get_type_hints(kind).items()
-                )
+                + "".join(f"  {col}: {column(hint)};\n" for col, hint in typing.get_type_hints(kind).items())
                 + "}"
             )
         return kind.__name__
@@ -422,11 +409,7 @@ def _emit_word_tables(emitted: set[str]) -> str:
     def literal(value: object) -> str:
         if isinstance(value, BaseModel):
             dumped = value.model_dump(mode="json").items()
-            return (
-                "{ "
-                + ", ".join(f"{c}: {json.dumps(v, ensure_ascii=False)}" for c, v in dumped)
-                + " }"
-            )
+            return "{ " + ", ".join(f"{c}: {json.dumps(v, ensure_ascii=False)}" for c, v in dumped) + " }"
         if isinstance(value, tuple) and hasattr(value, "_asdict"):
             return "{ " + ", ".join(f"{c}: {literal(v)}" for c, v in value._asdict().items()) + " }"
         if isinstance(value, tuple):
@@ -546,11 +529,7 @@ def _emit_record(record: type) -> str:
     ]
     if getattr(record, "__pydantic_config__", {}).get("extra") == "allow":
         body_lines.append("  [key: string]: unknown;")
-    return (
-        f"{_doc_block(record)}export interface {record.__name__} {{\n"
-        + "\n".join(body_lines)
-        + "\n}"
-    )
+    return f"{_doc_block(record)}export interface {record.__name__} {{\n" + "\n".join(body_lines) + "\n}"
 
 
 def _emit_interface(model: type) -> str:
@@ -563,18 +542,13 @@ def _emit_interface(model: type) -> str:
         _emit_field(name, info, hints.get(name, info.annotation), omittable=name in omitted)
         for name, info in _wire_fields(model)
     ]
-    body_lines += [
-        _emit_computed_field(model, name, info)
-        for name, info in model.model_computed_fields.items()
-    ]
+    body_lines += [_emit_computed_field(model, name, info) for name, info in model.model_computed_fields.items()]
     if model.model_config.get("extra") == "allow":
         body_lines.append("  [key: string]: unknown;")
     if not body_lines:
         # An empty interface admits any non-nullish value; a model of no field admits `{}` alone.
         return f"{_doc_block(model)}export type {model.__name__} = Record<string, never>;"
-    return (
-        f"{_doc_block(model)}export interface {model.__name__} {{\n" + "\n".join(body_lines) + "\n}"
-    )
+    return f"{_doc_block(model)}export interface {model.__name__} {{\n" + "\n".join(body_lines) + "\n}"
 
 
 _HEADER = """\
@@ -604,19 +578,9 @@ def _estimate_words() -> str:
     cases = []
     for unit in UNIT_FORMATS:
         for form in typing.get_args(EstimateForm):
-            for lo, value in zip(
-                _WORDED_VALUES[-1:] + _WORDED_VALUES, _WORDED_VALUES, strict=False
-            ):
+            for lo, value in zip(_WORDED_VALUES[-1:] + _WORDED_VALUES, _WORDED_VALUES, strict=False):
                 for band in ((None, None), (lo, value)):
-                    e = Estimate(
-                        value=value,
-                        ci_lo=band[0],
-                        ci_hi=band[1],
-                        n=None,
-                        se=None,
-                        unit=unit,
-                        form=form,
-                    )
+                    e = Estimate(value=value, ci_lo=band[0], ci_hi=band[1], n=None, se=None, unit=unit, form=form)
                     words = {"point": e.point, "band": e.band, "text": e.text}
                     cases.append({"facts": e.model_dump(mode="json"), **words})
     rows = ",\n".join(json.dumps(case, ensure_ascii=False) for case in cases)
@@ -627,14 +591,7 @@ _VALUES_PATH = REPO / "webapp" / "lib" / "served-values.generated.ts"
 # The types a webapp test's fixture stands on (`lib/test-fixtures.ts::fixture`): each one's value is
 # the first the offline world's served run answers, so none is hand-written.
 _SERVED_TYPES = (
-    *(
-        "ArmReading",
-        "ArmedCaps",
-        "CapReading",
-        "CouponStatus",
-        "CurrentRound",
-        "DashboardCandidate",
-    ),
+    *("ArmReading", "ArmedCaps", "CapReading", "CouponStatus", "CurrentRound", "DashboardCandidate"),
     *("DeleteAct", "Estimate", "HierarchyCampaign", "HierarchyCandidate", "HierarchyCycle"),
     *("HierarchyRound", "HierarchyState", "HierarchyStep", "HierarchyTag", "LifetimeSpend"),
     *("LiveCandidate", "MeteredSpend", "NodeConfigParam", "OverlapReading", "OwnLevel"),
@@ -666,11 +623,7 @@ def _bare(annotation: typing.Any) -> typing.Any:
             annotation = annotation.__value__
         elif isinstance(annotation, typing.NewType):
             annotation = annotation.__supertype__
-        elif typing.get_origin(annotation) in (
-            typing.Annotated,
-            typing.Required,
-            typing.NotRequired,
-        ):
+        elif typing.get_origin(annotation) in (typing.Annotated, typing.Required, typing.NotRequired):
             annotation = typing.get_args(annotation)[0]
         else:
             return annotation
@@ -760,9 +713,7 @@ class _Held:
 
     def __init__(self, text: str) -> None:
         stamps = sorted(set(_STAMP.findall(text)))
-        self.stamps = {
-            s: f"2026-01-01T00:{i // 60:02d}:{i % 60:02d}Z" for i, s in enumerate(stamps)
-        }
+        self.stamps = {s: f"2026-01-01T00:{i // 60:02d}:{i % 60:02d}Z" for i, s in enumerate(stamps)}
         minted = dict.fromkeys(_MINTED.findall(text))
         self.ids = {m: f"{i + 1:0{len(m)}x}" for i, m in enumerate(minted)}
         self.short = {m[:n]: held[:n] for m, held in self.ids.items() for n in range(6, 12)}
@@ -775,9 +726,7 @@ class _Held:
 
     def __call__(self, o: object, key: str = "") -> object:
         if isinstance(o, dict):
-            return {
-                self.text(k): self(v, k) for k, v in typing.cast("dict[str, object]", o).items()
-            }
+            return {self.text(k): self(v, k) for k, v in typing.cast("dict[str, object]", o).items()}
         if isinstance(o, list):
             # One of each: a fixture is a shape's example, never the run's whole tree.
             return [self(v) for v in typing.cast("list[object]", o)[:1]]
@@ -805,8 +754,7 @@ def served_values(root: Path) -> int:
     values = typing.cast("dict[str, object]", held(picked))
     rows = "".join(f"  {name}: {name};\n" for name in _SERVED_TYPES)
     body = ",\n".join(
-        f"  {name}: {json.dumps(v, indent=1, ensure_ascii=False)}".replace("\n", "\n  ")
-        for name, v in values.items()
+        f"  {name}: {json.dumps(v, indent=1, ensure_ascii=False)}".replace("\n", "\n  ") for name, v in values.items()
     )
     text = (
         "// AUTOGENERATED by `scripts/build_ts_types.py --served <data root>` off the offline world's\n"
@@ -827,25 +775,16 @@ def main() -> int:
         _emit_type(root)
     command_contract = _emit_command_contract()
     read_answers = _emit_read_answers()
-    emitted = {owner.__name__ for owner in _EXPORTED} | {
-        "RunPhase",
-        "ProducerState",
-        "Tone",
-    }
+    emitted = {owner.__name__ for owner in _EXPORTED} | {"RunPhase", "ProducerState", "Tone"}
     # Before the blocks are collected: a model only a table's column reaches is exported too.
     word_tables = _emit_word_tables(emitted)
     # Two types of one name would MERGE into one TypeScript interface, silently.
     if clashes := len(_EXPORTED) - len({owner.__name__ for owner in _EXPORTED}):
         raise SystemExit(f"{clashes} exported type name(s) are shared by two types")
     blocks = list(_EXPORTED.values())
+    blocks.append(_emit_enum_union(RunPhase, "The coarse run-state axis (domain/phases.py::RunPhase)."))
     blocks.append(
-        _emit_enum_union(RunPhase, "The coarse run-state axis (domain/phases.py::RunPhase).")
-    )
-    blocks.append(
-        _emit_enum_union(
-            ProducerState,
-            "What a cycle's producer is doing now (domain/phases.py::ProducerState).",
-        )
+        _emit_enum_union(ProducerState, "What a cycle's producer is doing now (domain/phases.py::ProducerState).")
     )
     blocks.append(_emit_lifecycle_filter())
     blocks.append(_emit_tones())
@@ -860,11 +799,7 @@ def main() -> int:
     blocks.append(_emit_cycle_path_grammar())
     content = _HEADER + "\n\n".join(blocks) + "\n"
     served = f'{_SERVED_HEADER}SERVED_CONTRACT = "{_served_contract()}"\n'
-    for path, text in (
-        (_OUT_PATH, content),
-        (_WORDS_PATH, _estimate_words()),
-        (_SERVED_PATH, served),
-    ):
+    for path, text in ((_OUT_PATH, content), (_WORDS_PATH, _estimate_words()), (_SERVED_PATH, served)):
         verb = "wrote" if replace_changed(path, text) else "unchanged"
         print(f"{verb} {path.relative_to(REPO)}")
     return 0

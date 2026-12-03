@@ -5,12 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir, validate_path_component
-from promptpotter.infrastructure.store.io import (
-    WORKSPACE_STATE_DIR,
-    unlink_robust,
-    write_bytes,
-    write_lock,
-)
+from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, unlink_robust, write_bytes, write_lock
 from promptpotter.infrastructure.store.read_model import read_file
 
 

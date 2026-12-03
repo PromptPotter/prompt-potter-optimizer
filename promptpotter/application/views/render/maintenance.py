@@ -20,10 +20,7 @@ def render_reset(plan: ResetPlan) -> str:
         if drop.kind is not None:
             counts[drop.kind.name] += 1
             sizes[drop.kind.name] += drop.size
-    lines += [
-        f"  - {counts[name]:,} {name} file(s), {sizes[name] / _MB:.1f} MiB"
-        for name in sorted(counts)
-    ]
+    lines += [f"  - {counts[name]:,} {name} file(s), {sizes[name] / _MB:.1f} MiB" for name in sorted(counts)]
     lines += [f"  ? unknown {drop.path}" for drop in plan.drops if drop.kind is None]
     lines.append(f"  kept: {plan.kept:,} survivor, cache and machine file(s)")
     if plan.refusal is not None:
@@ -77,7 +74,7 @@ def render_inventory(inv: ArchiveInventory, *, dataset: str | None) -> str:
     megabytes = (inv.total.hot_bytes + inv.total.cold_bytes) / _MB
     lines = [
         f"compact-archive[inventory] over {scope}: {inv.total.configurations} configuration(s), "
-        f"{inv.total.answers} answer(s), {megabytes:.2f} MB.",
+        f"{inv.total.answers} answer(s), {megabytes:.2f} MB."
     ]
     for axis, rows in (("dataset", inv.by_dataset), ("role", inv.by_role), ("age", inv.by_age)):
         lines.append("")

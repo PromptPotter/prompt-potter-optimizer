@@ -3,12 +3,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import cast
 
-from promptpotter.application.mask.divergence import (
-    Verdict,
-    find_divergences,
-    make_abort_verdict,
-    make_scoring_verdict,
-)
+from promptpotter.application.mask.divergence import Verdict, find_divergences, make_abort_verdict, make_scoring_verdict
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
@@ -46,9 +41,7 @@ def _abort_suppress(variant: str) -> frozenset[str]:
         for name, gates in cast("Eliminator", member).abort_lenses.items()
     }
     if variant not in variants:
-        raise BadRequestError(
-            f"Unknown abort lens: {variant!r} (expected one of {sorted(variants)})"
-        )
+        raise BadRequestError(f"Unknown abort lens: {variant!r} (expected one of {sorted(variants)})")
     return variants[variant]
 
 
@@ -76,24 +69,17 @@ def _composite(c: HierarchyCandidate) -> float | None:
 
 
 def _ranks(values: dict[str, float]) -> dict[str, int]:
-    return {
-        address: i + 1
-        for i, (address, _) in enumerate(sorted(values.items(), key=lambda kv: (-kv[1], kv[0])))
-    }
+    return {address: i + 1 for i, (address, _) in enumerate(sorted(values.items(), key=lambda kv: (-kv[1], kv[0])))}
 
 
-def _rank_moves(
-    kids: list[HierarchyCandidate],
-) -> tuple[dict[str, RankMove | None], LensShift | None]:
+def _rank_moves(kids: list[HierarchyCandidate]) -> tuple[dict[str, RankMove | None], LensShift | None]:
     by_composite = _ranks({k.address: v for k in kids if (v := _composite(k)) is not None})
     by_lens = _ranks({k.address: v for k in kids if (v := k.facts.lens_value) is not None})
     moves = {k.address: _move(by_composite.get(k.address), by_lens.get(k.address)) for k in kids}
     if not by_lens:
         return moves, None
     live = {k.address: k.label for k in kids if k.tag("superseded") is None}
-    top_composite, top_lens = (
-        min(r, key=r.__getitem__, default=None) for r in (by_composite, by_lens)
-    )
+    top_composite, top_lens = (min(r, key=r.__getitem__, default=None) for r in (by_composite, by_lens))
     changed = None not in (top_composite, top_lens) and top_composite != top_lens
     tally = Counter(moves[a] for a in live)
     return moves, LensShift(
@@ -113,11 +99,7 @@ def _move(before: int | None, after: int | None) -> RankMove | None:
 
 
 class _Overlay:
-    def __init__(
-        self,
-        records: dict[CyclePath, MaskRecord],
-        verdict: Verdict,
-    ):
+    def __init__(self, records: dict[CyclePath, MaskRecord], verdict: Verdict):
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], MaskReading | None] = {}
         # Presence is what serves a `lens_value`: an `abort:` lens and a bare sample mask name none.
@@ -132,8 +114,7 @@ class _Overlay:
                 at = Subject.of(cycle)._replace(round=d.round, candidate_id=alt or "")
                 self.diverged[(cycle, d.round)] = LineageDivergence(alternative=alt and at.address)
             dimmed.update(
-                ((*sandbox, CycleHop(campaign_id=campaign_id, cycle_id=cid)), rnd)
-                for cid, rnd in result.divergent
+                ((*sandbox, CycleHop(campaign_id=campaign_id, cycle_id=cid)), rnd) for cid, rnd in result.divergent
             )
             for cyc in record.cycles:
                 cycle = (*sandbox, CycleHop(campaign_id=campaign_id, cycle_id=cyc.cycle_id))
@@ -159,14 +140,10 @@ class _Overlay:
         moves, shift = _rank_moves(list(read.values()))
         parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
         fork = (
-            LensFork.at(min(parted), parts=True)
-            if parted
-            else LensFork.at(entry.facts.rounds_closed + 1, parts=False)
+            LensFork.at(min(parted), parts=True) if parted else LensFork.at(entry.facts.rounds_closed + 1, parts=False)
         )
         moved = {
-            address: c.model_copy(
-                update={"facts": c.facts.model_copy(update={"lens_rank_move": moves[address]})}
-            )
+            address: c.model_copy(update={"facts": c.facts.model_copy(update={"lens_rank_move": moves[address]})})
             for address, c in read.items()
         }
         return entry.model_copy(
@@ -202,9 +179,7 @@ class _Overlay:
                 "facts": c.facts.model_copy(
                     update={
                         # On the crowned candidate: the winner is who the lens would have replaced.
-                        "divergence": self.diverged.get(key)
-                        if c.facts.reading.election.selected
-                        else None,
+                        "divergence": self.diverged.get(key) if c.facts.reading.election.selected else None,
                         "divergent": key in self.dimmed,
                         "lens_value": reading.composite_fitness if reading and lensed else None,
                     }
@@ -227,10 +202,7 @@ def read_samples(lens: Lens | None, samples: frozenset[int] | None) -> frozenset
 
 
 def lensed(
-    stores: Stores,
-    root: HierarchyCampaign,
-    lens: Lens | None,
-    samples: frozenset[int] | None,
+    stores: Stores, root: HierarchyCampaign, lens: Lens | None, samples: frozenset[int] | None
 ) -> HierarchyCampaign:
     """The subtree as the request's lens and sample mask read it."""
     samples = read_samples(lens, samples)

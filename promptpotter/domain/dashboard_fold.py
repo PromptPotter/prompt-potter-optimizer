@@ -26,25 +26,13 @@ from promptpotter.domain.dashboard_rows import (
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.narration import Narration
 from promptpotter.domain.paired_reading import ArmKey, ArmName
-from promptpotter.domain.phase_acts import (
-    PassOpened,
-    ProposeOpened,
-    StepOpened,
-)
+from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.llm_calls import (
-    LLMCallProgressRecord,
-    LLMCallRecord,
-    LLMCallStartRecord,
-)
-from promptpotter.domain.records.passes import (
-    PassGradedRecord,
-    SampleScoredRecord,
-    SampleStartedRecord,
-)
+from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
+from promptpotter.domain.records.passes import PassGradedRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import BackendWarningRecord, FlightRecord, FlightWaiting
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
 from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
@@ -240,8 +228,7 @@ class LiveDashboard(DashboardFacts):
     def orphaned(self, spare: MeasurementRole | None = None) -> list[VerificationMark]:
         """The passes, each still running and not of kind *spare* ended stopped: its process is gone ungraded."""
         return [
-            mark.orphaned() if mark.state == "running" and mark.kind != spare else mark
-            for mark in self.verification
+            mark.orphaned() if mark.state == "running" and mark.kind != spare else mark for mark in self.verification
         ]
 
     def unfiled(self) -> int | None:
@@ -267,9 +254,7 @@ class LiveDashboard(DashboardFacts):
         )
 
 
-_MEASURING_PHASES = frozenset(
-    {CampaignPhase.ORIGIN, CampaignPhase.MEASURE, CampaignPhase.BENCH, CampaignPhase.VERIFY}
-)
+_MEASURING_PHASES = frozenset({CampaignPhase.ORIGIN, CampaignPhase.MEASURE, CampaignPhase.BENCH, CampaignPhase.VERIFY})
 
 # The kinds the dashboard's state reads beside the rest of the cycle's.
 _Dashboarded = (
@@ -291,9 +276,7 @@ _DASHBOARDED = get_args(_Dashboarded)
 
 
 def _opened(kind: MeasurementRole, arm: ArmName, rows: int) -> VerificationMark:
-    return VerificationMark(
-        kind=kind, arm=arm, state="running", rows=rows, scored=0, level=None, failed_as=None
-    )
+    return VerificationMark(kind=kind, arm=arm, state="running", rows=rows, scored=0, level=None, failed_as=None)
 
 
 class DashboardFold:
@@ -419,11 +402,7 @@ class DashboardFold:
         if record.phase == CampaignPhase.VERIFY and record.step == "exit":
             # A verify or a noise floor is graded inside its bracket; a bench pass after it.
             s.verification = s.orphaned(spare=MeasurementRole.BENCH)
-        if (
-            record.phase == CampaignPhase.BENCH
-            and record.step == "exit"
-            and (around := self._around_bench) is not None
-        ):
+        if record.phase == CampaignPhase.BENCH and record.step == "exit" and (around := self._around_bench) is not None:
             self._around_bench = None
             self._set_phase(around[0], step=around[1])
 
@@ -452,14 +431,10 @@ class DashboardFold:
         # unarmed failed on its own. Another walk's open cells are still its own to take.
         if isinstance(record.state, Concluded):
             ended = [k for k, (_, arm, _) in self._open_samples.items() if arm == record.arm]
-            self.state.sample_lookahead_discards += sum(
-                1 for k in ended if self._open_samples.pop(k)[2]
-            )
+            self.state.sample_lookahead_discards += sum(1 for k in ended if self._open_samples.pop(k)[2])
 
     def _mark(self, mark: VerificationMark) -> None:
-        held = [
-            m for m in self.state.verification if (m.kind, m.arm.key) != (mark.kind, mark.arm.key)
-        ]
+        held = [m for m in self.state.verification if (m.kind, m.arm.key) != (mark.kind, mark.arm.key)]
         self.state.verification = [*held, mark]
 
     def _sample_scored(self, record: SampleScoredRecord, narration: Narration, live: int) -> None:
@@ -475,11 +450,7 @@ class DashboardFold:
                 self._samples.setdefault(arm, []).append(walked)
             return
         for held in self.state.verification:
-            if (
-                held.state == "running"
-                and held.kind == record.role.value
-                and held.arm.key == record.individual_id
-            ):
+            if held.state == "running" and held.kind == record.role.value and held.arm.key == record.individual_id:
                 self._pass_rows.append(record.result)
                 basis = narration.basis_of(record)
                 sheet = basis.sheet(self._pass_rows)

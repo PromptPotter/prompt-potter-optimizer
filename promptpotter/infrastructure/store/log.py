@@ -14,11 +14,7 @@ class Log[R]:
     batch holding a row *durable* names is fsynced before it returns."""
 
     def __init__(
-        self,
-        path: Path,
-        encode: Callable[[R], bytes],
-        *,
-        durable: Callable[[R], bool] = lambda _: False,
+        self, path: Path, encode: Callable[[R], bytes], *, durable: Callable[[R], bool] = lambda _: False
     ) -> None:
         self.path, self._encode, self._durable = path, encode, durable
 

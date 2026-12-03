@@ -5,22 +5,10 @@ from typing import Any
 from promptpotter.application.account import record_upload
 from promptpotter.application.datasets.authored import load_dataset_campaign_config
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
-from promptpotter.application.datasets.draft_campaign import (
-    default_slug_from_filename,
-    new_draft,
-    owned_drafts,
-)
+from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
 from promptpotter.application.datasets.prompts import origin_prompts
-from promptpotter.application.datasets.startability import (
-    checkin_bank,
-    labelled_rows,
-    offered_dataset,
-)
-from promptpotter.application.datasets.tabular_ingest import (
-    IngestError,
-    file_extension,
-    read_tabular,
-)
+from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
+from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin_listing import canonical_origin_campaign
 from promptpotter.application.pipeline_resolve import (
@@ -59,13 +47,7 @@ def _first_blank_rows(headers: list[str], rows: list[dict[str, str]]) -> dict[st
     return blank
 
 
-async def ingest_draft(
-    *,
-    stores: Stores,
-    blob: bytes,
-    filename: str,
-    slug: str | None = None,
-) -> DraftCampaignWire:
+async def ingest_draft(*, stores: Stores, blob: bytes, filename: str, slug: str | None = None) -> DraftCampaignWire:
     await _open_checkin(stores)
     table = await read_tabular(blob, filename)
     base_slug = slug or default_slug_from_filename(filename or "upload")
@@ -86,9 +68,7 @@ async def ingest_draft(
         headers=list(table.headers),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
-    return await kept_draft_wire(
-        stores, draft, await source_served(stores, draft_source(stores, draft))
-    )
+    return await kept_draft_wire(stores, draft, await source_served(stores, draft_source(stores, draft)))
 
 
 async def draft_from_dataset(
@@ -100,14 +80,8 @@ async def draft_from_dataset(
 ) -> DraftCampaignWire:
     await _open_checkin(stores)
     dataset = offered_dataset(stores, dataset_name)
-    if (
-        overrides is None
-        and origin_campaign is None
-        and (reopened := _open_checkin_of(stores, dataset_name))
-    ):
-        return await kept_draft_wire(
-            stores, reopened, await source_served(stores, draft_source(stores, reopened))
-        )
+    if overrides is None and origin_campaign is None and (reopened := _open_checkin_of(stores, dataset_name)):
+        return await kept_draft_wire(stores, reopened, await source_served(stores, draft_source(stores, reopened)))
     bank = checkin_bank(stores, dataset)
     rows = labelled_rows(bank.samples)
 
@@ -119,9 +93,7 @@ async def draft_from_dataset(
     if origin_campaign is not None:
         declared = declared_config(stores, origin_campaign).config
         config = declared.model_dump(
-            mode="json",
-            exclude_unset=True,
-            include={"pipeline_overlay", "optimizer_narrowing"},
+            mode="json", exclude_unset=True, include={"pipeline_overlay", "optimizer_narrowing"}
         )
 
     slug = dataset_name.lower()
@@ -144,9 +116,7 @@ async def draft_from_dataset(
         {} if task is None else {"task_description": Provenance.CONFIRMED},
         raw_task_description=task,
         config=config,
-        origin_prompts={
-            node: dict(prompt.fields) for node, prompt in origin_prompts(dataset, running).items()
-        },
+        origin_prompts={node: dict(prompt.fields) for node, prompt in origin_prompts(dataset, running).items()},
         answer_terms=dataset.answer_terms,
     )
     if overrides:
@@ -176,12 +146,7 @@ async def draft_from_origin(*, stores: Stores, origin_id: str) -> DraftCampaignW
     overrides: dict[str, Any] = {}
     start = cycle_config(stores, campaign.root_cycle).origin
     if start is not None:
-        overrides["origin_prompts"] = {
-            node: dict(prompt.fields) for node, prompt in start.origin_prompts.items()
-        }
+        overrides["origin_prompts"] = {node: dict(prompt.fields) for node, prompt in start.origin_prompts.items()}
     return await draft_from_dataset(
-        stores=stores,
-        dataset_name=campaign.dataset_name,
-        overrides=overrides,
-        origin_campaign=campaign,
+        stores=stores, dataset_name=campaign.dataset_name, overrides=overrides, origin_campaign=campaign
     )

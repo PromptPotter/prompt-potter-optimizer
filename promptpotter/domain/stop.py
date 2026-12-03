@@ -21,12 +21,7 @@ if TYPE_CHECKING:
 
 class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error
     def __init__(
-        self,
-        reason: StopReason,
-        *,
-        unmeasured: int | None = None,
-        fork: RebaseRequest | None = None,
-        detail: str = "",
+        self, reason: StopReason, *, unmeasured: int | None = None, fork: RebaseRequest | None = None, detail: str = ""
     ) -> None:
         if (reason is StopReason.REBASED) != (fork is not None):
             raise ValueError("a REBASED stop, and only one, carries the fork it asks for")

@@ -46,9 +46,7 @@ FRAMING_FILE = "task.md"
 ORIGIN_FILE = "origin.yaml"
 MATERIALIZED_PANEL_FILE = "panel.yaml"
 # A connector panel a source recipe materialized: the experiment the connector resolves.
-MATERIALIZED_PANEL: TypeAdapter[dict[str, Any]] = TypeAdapter(
-    Annotated[dict[str, Any], Field(min_length=1)]
-)
+MATERIALIZED_PANEL: TypeAdapter[dict[str, Any]] = TypeAdapter(Annotated[dict[str, Any], Field(min_length=1)])
 
 # Where a definition lives says what it is: an account's own upload, what the install ships, or
 # research and test tooling no wheel carries (`config/paths.py::research_datasets_root`).
@@ -142,11 +140,7 @@ def _read_layer(path: Path) -> dict[str, Any] | None:
 
 def definition_layers(dataset: ResolvedDataset) -> list[tuple[Path, dict[str, Any]]]:
     """Each layer file read whole: one that is no definition layer is refused by its path."""
-    return [
-        (path, layer)
-        for path in definition_files(dataset)
-        if (layer := _read_layer(path)) is not None
-    ]
+    return [(path, layer) for path in definition_files(dataset) if (layer := _read_layer(path)) is not None]
 
 
 def definition_section(layer: Mapping[str, Any], key: str) -> dict[str, Any]:
@@ -177,11 +171,7 @@ def dataset_card(dataset: ResolvedDataset) -> DatasetCard | None:
     """The deepest layer's ``card``, standing whole; ``None`` where none declares one."""
     if not is_dataset_dir(dataset.directory):
         return None
-    cards = [
-        definition_section(layer, "card")
-        for _, layer in definition_layers(dataset)
-        if "card" in layer
-    ]
+    cards = [definition_section(layer, "card") for _, layer in definition_layers(dataset) if "card" in layer]
     return _card(cards[-1] if cards else {})
 
 
@@ -196,8 +186,7 @@ def declared_pipelines(declaration: Mapping[str, Any]) -> dict[str, list[str]]:
     """A ``default`` left undeclared is every declared node in order, as the schema parser reads it."""
     nodes = declaration.get("nodes") or {}
     declared = {
-        str(name): [str(step) for step in steps or []]
-        for name, steps in (declaration.get("pipelines") or {}).items()
+        str(name): [str(step) for step in steps or []] for name, steps in (declaration.get("pipelines") or {}).items()
     }
     return ({DEFAULT_PIPELINE: [str(node) for node in nodes]} if nodes else {}) | declared
 

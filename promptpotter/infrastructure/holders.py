@@ -17,12 +17,7 @@ from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import open_text_robust
 from promptpotter.infrastructure.store.read_model import read_line
-from promptpotter.shared.errors import (
-    FileKind,
-    FileUnreadableError,
-    NotFoundError,
-    validation_reason,
-)
+from promptpotter.shared.errors import FileKind, FileUnreadableError, NotFoundError, validation_reason
 
 
 def job_path(jobs_dir: Path, job_id: str) -> Path:
@@ -58,9 +53,7 @@ def read_job(path: Path) -> Job | None:
     try:
         return JOB_ADAPTER.validate_json(raw)
     except ValidationError as exc:
-        raise FileUnreadableError(
-            FileKind.JOB, path=str(path), reason=validation_reason(exc, shown=1)
-        ) from exc
+        raise FileUnreadableError(FileKind.JOB, path=str(path), reason=validation_reason(exc, shown=1)) from exc
 
 
 def producer_alive(jobs_dir: Path, producer_id: str) -> bool:
@@ -117,11 +110,7 @@ class CycleHolder(NamedTuple):
         """The run's job, admitted and its spend held: what a ceiling of the cycle's binds. A
         launch still at its gate holds no money yet, so a change reads its admission as pending."""
         job = self.job
-        if (
-            job is None
-            or not (job.admitted and job.holds_spend)
-            or isinstance(job.holder, ScoringPass)
-        ):
+        if job is None or not (job.admitted and job.holds_spend) or isinstance(job.holder, ScoringPass):
             return None
         return job
 

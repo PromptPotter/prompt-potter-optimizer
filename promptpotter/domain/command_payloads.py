@@ -10,34 +10,16 @@ from collections import ChainMap
 from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, TypeVar, get_args
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    JsonValue,
-    PlainSerializer,
-    SecretStr,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PlainSerializer, SecretStr, model_validator
 
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import ArmName, ArmSeat
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.dataset_name import DatasetName
-from promptpotter.domain.draft_edit import (
-    CampaignLayer,
-    CarriesSnippetVersions,
-    EditDraftPatch,
-    OptimizationOverrides,
-)
+from promptpotter.domain.draft_edit import CampaignLayer, CarriesSnippetVersions, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.opt_search_point import NodePrompt
-from promptpotter.domain.phases import (
-    INNER_ARMS_REFUSAL,
-    INNER_LAUNCH_REFUSAL,
-    INNER_PAUSE_REFUSAL,
-    INNER_SKIP_REFUSAL,
-)
+from promptpotter.domain.phases import INNER_ARMS_REFUSAL, INNER_LAUNCH_REFUSAL, INNER_PAUSE_REFUSAL, INNER_SKIP_REFUSAL
 from promptpotter.domain.pipeline_schema import ParamIntent
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
@@ -69,17 +51,11 @@ class CliSpelled(StrictModel):
     def cli_spelling(cls, path: str) -> str:
         """The terminal's spelling of the field at dotted *path*: as declared, else a required
         field's own name as a positional, else `--` its dashed leaf."""
-        said: ChainMap[str, str] = ChainMap(
-            *(vars(m).get("cli_spellings", {}) for m in cls.__mro__)
-        )
+        said: ChainMap[str, str] = ChainMap(*(vars(m).get("cli_spellings", {}) for m in cls.__mro__))
         if spelled := said.get(path):
             return spelled
         held = cls.model_fields.get(path)
-        return (
-            path
-            if held is not None and held.is_required()
-            else f"--{path.rpartition('.')[2].replace('_', '-')}"
-        )
+        return path if held is not None and held.is_required() else f"--{path.rpartition('.')[2].replace('_', '-')}"
 
 
 DESCEND_TAIL = (
@@ -104,14 +80,9 @@ class CycleAddressed(CampaignAddressed):
 
     cycle_id: str = Field(min_length=1, max_length=128)
     # Excluded: the dispatcher spends it resolving the leaf, so a recorded tail addresses it twice.
-    descend: str | None = Field(
-        default=None, max_length=512, exclude=True, description=DESCEND_TAIL
-    )
+    descend: str | None = Field(default=None, max_length=512, exclude=True, description=DESCEND_TAIL)
 
-    cli_spellings: ClassVar[Mapping[str, str]] = {
-        "campaign_id": "--campaign",
-        "cycle_id": "--cycle",
-    }
+    cli_spellings: ClassVar[Mapping[str, str]] = {"campaign_id": "--campaign", "cycle_id": "--cycle"}
 
 
 class CommandAddressed(CliSpelled):
@@ -218,10 +189,7 @@ class LookaheadPress(StrictModel):
         description="Candidates at once, counted from the one deciding in walk order: 1 sends "
         "ahead for that one alone; `all` for every candidate still walking.",
     )
-    auto: bool = Field(
-        default=False,
-        description="This press stands every round, until pressed off.",
-    )
+    auto: bool = Field(default=False, description="This press stands every round, until pressed off.")
 
     @property
     def armed(self) -> bool:
@@ -261,9 +229,7 @@ class LaunchPayload(CommandPayload):
     }
 
     lookahead: LookaheadPress | None = Field(
-        default=None,
-        description="The look-ahead this launch's walk starts at, pressed as "
-        "`set-sample-lookahead`.",
+        default=None, description="The look-ahead this launch's walk starts at, pressed as `set-sample-lookahead`."
     )
 
 
@@ -281,8 +247,7 @@ class SubmittedArm(StrictModel):
         "in render order; `[]` clears them, and a node absent keeps the parent's.",
     )
     pipeline_overlay: dict[str, dict[str, Any]] = Field(
-        default_factory=dict,
-        description="`{node: {param: value}}` laid over the parent's pipeline params.",
+        default_factory=dict, description="`{node: {param: value}}` laid over the parent's pipeline params."
     )
     changes_description: str = Field(min_length=1, max_length=2000)
 
@@ -359,8 +324,7 @@ class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
     def _names_an_axis(self) -> ChangeRunLimitsPayload:
         if not self.budget.named and self.overshoot is None:
             raise ValueError(
-                "a budget naming at least one of usd / tokens / rounds / wall_clock_s, or "
-                "`overshoot`, is required"
+                "a budget naming at least one of usd / tokens / rounds / wall_clock_s, or `overshoot`, is required"
             )
         return self
 
@@ -500,9 +464,7 @@ class VerifyCandidatePayload(CyclePayload, kind=CommandKind.VERIFY_CANDIDATE):
         "cycle's ruler first, which read BELOW the candidate's level by construction, so the "
         "paired lift is the number to read there.",
     )
-    seed: WireInt | None = Field(
-        default=None, description="RNG seed for reproducible sample picks (default: random)."
-    )
+    seed: WireInt | None = Field(default=None, description="RNG seed for reproducible sample picks (default: random).")
 
 
 class LiveCyclePayload(CampaignPayload):
@@ -518,9 +480,7 @@ class ArchiveCampaignPayload(ReasonedPayload, CampaignPayload, kind=CommandKind.
     does not move."""
 
 
-class UnarchiveCampaignPayload(
-    ReasonedPayload, CampaignPayload, kind=CommandKind.UNARCHIVE_CAMPAIGN
-):
+class UnarchiveCampaignPayload(ReasonedPayload, CampaignPayload, kind=CommandKind.UNARCHIVE_CAMPAIGN):
     """Restore an archived campaign to active."""
 
 
@@ -600,9 +560,7 @@ ARCHIVE_MODE_INFO: Worded[ArchiveMode, ArchiveModeInfo] = Worded(
             "them. Origin and round-parent runs are never touched — they serve almost every cache "
             "replay.",
         ),
-        "restore": ArchiveModeInfo(
-            "Restore", "Puts every moved field back and drops the compressed copy."
-        ),
+        "restore": ArchiveModeInfo("Restore", "Puts every moved field back and drops the compressed copy."),
         "purge-cold": ArchiveModeInfo(
             "Purge",
             "Deletes the compressed copy for good. The rows cost real money and hours to measure "
@@ -611,8 +569,7 @@ ARCHIVE_MODE_INFO: Worded[ArchiveMode, ArchiveModeInfo] = Worded(
         ),
         "reclaim": ArchiveModeInfo(
             "Reclaim",
-            "Deletes every answer one dataset measured, and names the runs that lose them. "
-            "Nothing puts them back.",
+            "Deletes every answer one dataset measured, and names the runs that lose them. Nothing puts them back.",
             irreversible=True,
         ),
     }
@@ -675,9 +632,7 @@ class ArmRequest(StrictModel):
         if "optimizer" not in sent:
             raise ValueError("an arm names the optimizer it runs")
         if "halt_at_fitness" in sent:
-            raise ValueError(
-                "an arm sets no halt_at_fitness: every arm runs the head-to-head's budget to its end"
-            )
+            raise ValueError("an arm sets no halt_at_fitness: every arm runs the head-to-head's budget to its end")
         return self
 
 
@@ -734,10 +689,7 @@ class StartCheckinPayload(LaunchPayload, DraftPayload, kind=CommandKind.START_CH
         return self
 
 
-_STATED = (
-    "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid "
-    "over the defaults"
-)
+_STATED = "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid over the defaults"
 
 
 class MintHeadToHeadPayload(CommandPayload, kind=CommandKind.HEAD_TO_HEAD):
@@ -746,9 +698,7 @@ class MintHeadToHeadPayload(CommandPayload, kind=CommandKind.HEAD_TO_HEAD):
 
     dataset_name: PayloadDatasetName
     head_to_head: HeadToHeadRequest
-    campaign_config: Sent[CampaignLayer] | None = Field(
-        default=None, description=f"{_STATED}, every arm's"
-    )
+    campaign_config: Sent[CampaignLayer] | None = Field(default=None, description=f"{_STATED}, every arm's")
     cli_spellings: ClassVar[Mapping[str, str]] = {
         "dataset_name": "dataset",
         "head_to_head.head_to_head_id": "--head-to-head",
@@ -827,8 +777,7 @@ class PostBulletinPayload(CommandPayload, kind=CommandKind.POST_BULLETIN):
 
     text: str = Field(min_length=1, max_length=BULLETIN_TEXT_CHARS)
     pops_up: bool = Field(
-        default=False,
-        description="Open it at sign-in and on each page load until the account dismisses it.",
+        default=False, description="Open it at sign-in and on each page load until the account dismisses it."
     )
 
 
@@ -909,9 +858,7 @@ class MintApiTokenPayload(CommandPayload, kind=CommandKind.MINT_API_TOKEN):
 
     name: str = Field(min_length=1, max_length=64)
     scopes: list[str] = Field(
-        min_length=1,
-        max_length=16,
-        description="The `grant-delegation` names it may command; reads need none.",
+        min_length=1, max_length=16, description="The `grant-delegation` names it may command; reads need none."
     )
 
 
@@ -943,10 +890,7 @@ if _faults := [
         f"{k}: holds a secret yet is matched on a retry"
         for k, model in PAYLOAD_MODELS.items()
         if not model.unmatched
-        and any(
-            SecretStr in (f.annotation, *get_args(f.annotation))
-            for f in model.model_fields.values()
-        )
+        and any(SecretStr in (f.annotation, *get_args(f.annotation)) for f in model.model_fields.values())
     ),
     *(
         f"{k}: accepts undeclared keys"

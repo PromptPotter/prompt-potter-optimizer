@@ -20,12 +20,7 @@ from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.infrastructure.ledger import CycleEventLog, bound_ledger
 from promptpotter.infrastructure.run_scope import bound_account, held, run_scope
-from promptpotter.shared.errors import (
-    ContextOverflowError,
-    ErrorCategory,
-    RequestTooLargeError,
-    SendRefusedError,
-)
+from promptpotter.shared.errors import ContextOverflowError, ErrorCategory, RequestTooLargeError, SendRefusedError
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +35,7 @@ class SendBudget:
         self.deadline_s = deadline_s
         self.attempts = attempts
         # Unbounded is a clock with no deadline: it never fires and gives nothing back.
-        self.clock = asyncio.Timeout(
-            None if deadline_s is None else asyncio.get_running_loop().time() + deadline_s
-        )
+        self.clock = asyncio.Timeout(None if deadline_s is None else asyncio.get_running_loop().time() + deadline_s)
         self.resent = 0
         self.given_back = 0.0
 
@@ -56,9 +49,7 @@ class SendBudget:
             return None
         self.resent += 1
         wait = base_s * float(2 ** (self.resent - 1))
-        logger.warning(
-            "%s: %s (attempt %d/%d); waiting %.1fs", what, cause, self.resent, self.attempts, wait
-        )
+        logger.warning("%s: %s (attempt %d/%d); waiting %.1fs", what, cause, self.resent, self.attempts, wait)
         return wait
 
     def give_back(self, seconds: float) -> None:
@@ -150,10 +141,7 @@ _SCOPE_BODY_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 
-_DURATION_RE = re.compile(
-    r"^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?$",
-    re.IGNORECASE,
-)
+_DURATION_RE = re.compile(r"^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?$", re.IGNORECASE)
 
 
 def _parse_duration_seconds(s: str) -> float | None:
@@ -176,10 +164,7 @@ def diagnose_rate_limit_scope(headers: object | None, body: str | None) -> str:
         for label, pat in _SCOPE_BODY_PATTERNS:
             if pat.search(body):
                 return label
-    for kind, hdr in (
-        ("R", "x-ratelimit-reset-requests"),
-        ("T", "x-ratelimit-reset-tokens"),
-    ):
+    for kind, hdr in (("R", "x-ratelimit-reset-requests"), ("T", "x-ratelimit-reset-tokens")):
         val = headers.get(hdr) if headers is not None and hasattr(headers, "get") else None
         if not val:
             continue
@@ -199,9 +184,7 @@ _COOLDOWN_BASE_S: float = 15.0
 _COOLDOWN_CAP_S: float = 300.0
 _GIVE_UP_S: float = 1800.0
 # `raw` first: OpenRouter's `message` says only "Provider returned error" for an upstream host's.
-_PROVIDER_SENTENCES = tuple(
-    re.compile(rf'"{key}"\s*:\s*"((?:[^"\\]|\\.)*)"') for key in ("raw", "message")
-)
+_PROVIDER_SENTENCES = tuple(re.compile(rf'"{key}"\s*:\s*"((?:[^"\\]|\\.)*)"') for key in ("raw", "message"))
 
 
 def loop_now() -> float:
@@ -307,8 +290,7 @@ class Backpressure:
             self._gives_up_at = self._since_epoch + _GIVE_UP_S
         elif now - self._since >= _GIVE_UP_S:
             raise SendRefusedError(
-                f"{self.sender} has answered nothing but throttles for "
-                f"{(now - self._since) / 60:.0f} min: {detail}",
+                f"{self.sender} has answered nothing but throttles for {(now - self._since) / 60:.0f} min: {detail}",
                 category=ErrorCategory.PROVIDER_THROTTLED,
             )
         self._opened += 1
@@ -428,17 +410,12 @@ def raise_if_request_too_large(exc: httpx.HTTPStatusError, provider_name: str) -
     limit, requested = parsed
     if requested <= limit:
         return
-    raise RequestTooLargeError(
-        provider_name=provider_name,
-        limit=limit,
-        requested=requested,
-    ) from exc
+    raise RequestTooLargeError(provider_name=provider_name, limit=limit, requested=requested) from exc
 
 
 # The providers' own words for a prompt past the model's window (OpenAI, OpenRouter, Anthropic).
 _CONTEXT_OVERFLOW = re.compile(
-    r"context_length_exceeded|maximum context length|context window|prompt is too long",
-    re.IGNORECASE,
+    r"context_length_exceeded|maximum context length|context window|prompt is too long", re.IGNORECASE
 )
 
 
@@ -452,11 +429,7 @@ def raise_if_context_overflow(exc: httpx.HTTPStatusError, provider_name: str) ->
 
 
 def apply_discovered_caps(
-    rate_limiter: RateLimiter | None,
-    headers: object | None,
-    *,
-    rpm_header: str | None,
-    tpm_header: str,
+    rate_limiter: RateLimiter | None, headers: object | None, *, rpm_header: str | None, tpm_header: str
 ) -> None:
     if rate_limiter is None:
         return
@@ -496,9 +469,7 @@ async def window_slot(
     provider_name: str,
 ) -> AsyncIterator[WindowSlot]:
     entry = (
-        None
-        if rate_limiter is None
-        else await rate_limiter._reserve(messages, max_output, provider_name=provider_name)
+        None if rate_limiter is None else await rate_limiter._reserve(messages, max_output, provider_name=provider_name)
     )
     slot = WindowSlot(entry)
     try:
@@ -576,19 +547,11 @@ class RateLimiter:
         return min(ready, key=lambda w: self._served(w.tenant))
 
     async def _reserve(
-        self,
-        messages: Sequence[Mapping[str, object]],
-        max_output: int | None,
-        *,
-        provider_name: str,
+        self, messages: Sequence[Mapping[str, object]], max_output: int | None, *, provider_name: str
     ) -> _TokenReservation:
         estimated = estimate_tokens(messages, max_output)
         if self.tpm is not None and estimated > self.tpm:
-            raise RequestTooLargeError(
-                provider_name=provider_name,
-                limit=self.tpm,
-                requested=estimated,
-            )
+            raise RequestTooLargeError(provider_name=provider_name, limit=self.tpm, requested=estimated)
         return await self._acquire(estimated)
 
     def _give_back(self, entry: _TokenReservation) -> None:
@@ -627,9 +590,4 @@ class RateLimiter:
 
 
 def build_rate_limiter(rpm: int | None, tpm: int | None) -> RateLimiter:
-    return RateLimiter(
-        rpm=rpm,
-        tpm=tpm,
-        rpm_pinned=rpm is not None,
-        tpm_pinned=tpm is not None,
-    )
+    return RateLimiter(rpm=rpm, tpm=tpm, rpm_pinned=rpm is not None, tpm_pinned=tpm is not None)

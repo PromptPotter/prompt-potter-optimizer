@@ -29,23 +29,15 @@ def _authored_fields(dataset: DatasetDefinition, node: str, authored: object) ->
 def origin_prompts(dataset: DatasetDefinition, steps: Collection[str]) -> dict[str, NodePrompt]:
     """Every starting prompt ``origin.yaml`` authors on a node of *steps*, as authored."""
     origin = dataset.origin
-    return {
-        node: NodePrompt(fields=_authored_fields(dataset, node, origin[node]))
-        for node in steps
-        if node in origin
-    }
+    return {node: NodePrompt(fields=_authored_fields(dataset, node, origin[node])) for node in steps if node in origin}
 
 
-def declared_origin_prompts(
-    dataset: DatasetDefinition, nodes: Sequence[PipelineNode]
-) -> dict[str, NodePrompt]:
+def declared_origin_prompts(dataset: DatasetDefinition, nodes: Sequence[PipelineNode]) -> dict[str, NodePrompt]:
     """Each a node takes (`PipelineNode.taking`)."""
     authored = origin_prompts(dataset, [node.name for node in nodes])
     for node in nodes:
         prompt = authored.get(node.name, NodePrompt())
-        node.taking(
-            prompt.fields, by=f"{dataset.directory}/origin.yaml", author=InputAuthor.OPERATOR
-        )
+        node.taking(prompt.fields, by=f"{dataset.directory}/origin.yaml", author=InputAuthor.OPERATOR)
     return authored
 
 
@@ -58,9 +50,7 @@ class StartingPrompts(NamedTuple):
     laid_by: tuple[StartLayer, ...]
 
 
-def starting_prompts(
-    dataset: DatasetDefinition | None, nodes: Sequence[PipelineNode]
-) -> StartingPrompts:
+def starting_prompts(dataset: DatasetDefinition | None, nodes: Sequence[PipelineNode]) -> StartingPrompts:
     """Each node's served start (`NodePromptInfo.start`) with the dataset's ``origin.yaml`` laid
     over it, field by field."""
     served = {n.name: n.prompt_info.start for n in nodes if n.prompt_info and n.prompt_info.start}

@@ -98,9 +98,7 @@ class LookaheadWindow(NamedTuple):
 def effective_lookahead(press: LookaheadPress, ceiling: int) -> LookaheadWindow:
     """The one clamp: the command records the request UNCLAMPED, the ceiling being the backend's."""
     cells = press.cells
-    return LookaheadWindow(
-        max(1, ceiling if cells == "max" else min(cells, ceiling)), press.abreast
-    )
+    return LookaheadWindow(max(1, ceiling if cells == "max" else min(cells, ceiling)), press.abreast)
 
 
 _Event = CommandRecord | CommandAckRecord
@@ -154,9 +152,7 @@ class _Inbox:
                 if held.lookahead is not None:
                     self._kinds.pop(held.lookahead.command_id, None)
                 press = LookaheadPress(cells=cells, abreast=abreast, auto=auto)
-                held = held._replace(
-                    lookahead=LookaheadAsk(command_id, press) if press.armed else None
-                )
+                held = held._replace(lookahead=LookaheadAsk(command_id, press) if press.armed else None)
                 if not press.armed:
                     self._held = held
                     return
@@ -170,9 +166,7 @@ class _Inbox:
         elif kind is SkipSearchpointPayload:
             held = held._replace(skips=tuple(s for s in held.skips if s != command_id))
         elif kind is SubmitArmsPayload:
-            held = held._replace(
-                submissions=tuple(s for s in held.submissions if s[0] != command_id)
-            )
+            held = held._replace(submissions=tuple(s for s in held.submissions if s[0] != command_id))
         else:
             ask = held.lookahead
             if ask is not None and ask.press.auto and not dropped:
@@ -445,16 +439,14 @@ class CommandLog(Log[CommandLogRow]):
             book = self.book()
             if book.filing(record.command_id) is not None:
                 raise ConflictError(
-                    f"command {record.command_id} is already filed; send a new call under an id "
-                    "of its own",
+                    f"command {record.command_id} is already filed; send a new call under an id of its own",
                     code="command_id_reused",
                 )
             matched = not record.payload.unmatched
             key = record.subject, record.kind, record.act_digest, record.idempotency_key
             if matched and book.keyed(*key) is not None:
                 raise ConflictError(
-                    f"a call under key {record.idempotency_key!r} already acts here; retry it to "
-                    "read its answer",
+                    f"a call under key {record.idempotency_key!r} already acts here; retry it to read its answer",
                     code="idempotency_key_acting",
                 )
 
@@ -468,6 +460,4 @@ class CommandLog(Log[CommandLogRow]):
         standing for the hold *sparing* names."""
         untaken = self.book().untaken(subject, sparing=sparing)
         if untaken:
-            self.append(
-                *(CommandAckRecord(command_id=c, status="voided", detail=detail) for c in untaken)
-            )
+            self.append(*(CommandAckRecord(command_id=c, status="voided", detail=detail) for c in untaken))

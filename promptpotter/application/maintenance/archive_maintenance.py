@@ -27,12 +27,7 @@ from promptpotter.infrastructure.store.measurement_archive import (
 )
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import (
-    ConflictError,
-    NotFoundError,
-    OperatorInputError,
-    fault_said,
-)
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, fault_said
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -52,9 +47,7 @@ def archive_writers(root: pathlib.Path) -> list[str]:
     named with its holder."""
     jobs = jobs_dir(root)
     named: list[str] = []
-    for ledger_path in (
-        p for t in workspace_trees(root) for p in t.glob("**/.runtime/ledger.jsonl")
-    ):
+    for ledger_path in (p for t in workspace_trees(root) for p in t.glob("**/.runtime/ledger.jsonl")):
         cycle_dir = ledger_path.parent.parent
         if (holder := holder_of(jobs, cycle_dir)) is not None:
             who = "its run" if holder.job is None else f"{holder.job.what} ({holder.job.job_id})"
@@ -156,12 +149,7 @@ def _writing(writers: list[str]) -> str:
     )
 
 
-_AGE_BANDS: tuple[tuple[str, float], ...] = (
-    ("0-7d", 7.0),
-    ("7-30d", 30.0),
-    ("30-90d", 90.0),
-    ("90d+", float("inf")),
-)
+_AGE_BANDS: tuple[tuple[str, float], ...] = (("0-7d", 7.0), ("7-30d", 30.0), ("30-90d", 90.0), ("90d+", float("inf")))
 _UNDATED_BAND = "undated"
 
 
@@ -254,11 +242,7 @@ def _label(named: Mapping[str, list[str]], dataset_hash: str) -> str:
     return " · ".join(named.get(dataset_hash, [dataset_hash]))
 
 
-def inventory_measurement_archive(
-    stores: Stores,
-    *,
-    dataset: str | None = None,
-) -> ArchiveInventory:
+def inventory_measurement_archive(stores: Stores, *, dataset: str | None = None) -> ArchiveInventory:
     """Off the cell files: an evidence read hides what lies outside its task's memory fence."""
     archive = stores.archive
     digest = _scope(stores, dataset)
@@ -292,9 +276,7 @@ def inventory_measurement_archive(
             total.add(configuration=configuration, hot=hot, cold=cold)
 
     orphans = sum(
-        1
-        for entry in archive.list_all(dataset_hash=digest)
-        if (entry.config_key, entry.dataset_hash) not in held
+        1 for entry in archive.list_all(dataset_hash=digest) if (entry.config_key, entry.dataset_hash) not in held
     )
     return ArchiveInventory(
         by_dataset=_by_bytes(by_dataset),
@@ -338,13 +320,7 @@ _Transform = Callable[..., tuple[CellRewrite | None, _FileOutcome]]
 
 
 def _each_file(
-    stores: Stores,
-    kind: ArchiveFile,
-    verb: str,
-    transform: _Transform,
-    *,
-    dataset: str | None,
-    apply: bool,
+    stores: Stores, kind: ArchiveFile, verb: str, transform: _Transform, *, dataset: str | None, apply: bool
 ) -> ArchiveReport:
     """Every rewriting pass's door: refused on a home not the caller's, and while a cycle can still
     append; each file of *kind* planned, and written only where *apply*."""
@@ -422,9 +398,7 @@ def _compacted(
 
         pipeline = answer.cell.pipeline
         moved: dict[str, Any] = {
-            f: value
-            for f in sorted(UNREAD_PIPELINE_KEYS)
-            if (value := getattr(pipeline, f)) is not None
+            f: value for f in sorted(UNREAD_PIPELINE_KEYS) if (value := getattr(pipeline, f)) is not None
         }
         if not moved:
             out.append(line)
@@ -451,12 +425,7 @@ def _refuse_unowned_home(stores: Stores) -> None:
         )
 
 
-def compact_measurement_archive(
-    stores: Stores,
-    *,
-    dataset: str | None = None,
-    apply: bool = False,
-) -> ArchiveReport:
+def compact_measurement_archive(stores: Stores, *, dataset: str | None = None, apply: bool = False) -> ArchiveReport:
     transform = partial(_compacted, stamped_at=utcnow_iso())
     return _each_file(stores, ArchiveFile.CELLS, "compact", transform, dataset=dataset, apply=apply)
 
@@ -492,21 +461,14 @@ def _restored(
     if not mine:
         return None, _FileOutcome(None, unrestorable=unrestorable)
     new_lines = [
-        answer_line(replace(rejoined(a, mine[a.answer].pipeline), compaction=None))
-        if a.answer in mine
-        else line
+        answer_line(replace(rejoined(a, mine[a.answer].pipeline), compaction=None)) if a.answer in mine else line
         for line, a in answers
     ]
     moved_back = _Swept(len(mine), _size(lines), _size(new_lines), 0)
     return CellRewrite(new_lines, rest), _FileOutcome(moved_back, unrestorable=unrestorable)
 
 
-def restore_measurement_archive(
-    stores: Stores,
-    *,
-    dataset: str | None = None,
-    apply: bool = False,
-) -> ArchiveReport:
+def restore_measurement_archive(stores: Stores, *, dataset: str | None = None, apply: bool = False) -> ArchiveReport:
     return _each_file(stores, ArchiveFile.CELLS, "restore", _restored, dataset=dataset, apply=apply)
 
 
@@ -520,20 +482,12 @@ def _purged(
     mine, rest = split
     if not mine:
         return None, _FileOutcome(None)
-    stamped = [
-        answer_line(replace(a, purged=stamped_at)) if a.answer in mine else line
-        for line, a in answers
-    ]
+    stamped = [answer_line(replace(a, purged=stamped_at)) if a.answer in mine else line for line, a in answers]
     gone = _Purged(len(mine), cold_size(cold) - cold_size(rest))
     return CellRewrite(stamped, rest), _FileOutcome(gone)
 
 
-def purge_cold_store(
-    stores: Stores,
-    *,
-    dataset: str | None = None,
-    apply: bool = False,
-) -> ArchiveReport:
+def purge_cold_store(stores: Stores, *, dataset: str | None = None, apply: bool = False) -> ArchiveReport:
     transform = partial(_purged, stamped_at=utcnow_iso())
     return _each_file(stores, ArchiveFile.COLD, "purge", transform, dataset=dataset, apply=apply)
 
@@ -557,13 +511,10 @@ def reclaim_dataset(stores: Stores, *, dataset: str | None, apply: bool = False)
     nothing."""
     if dataset is None:
         raise OperatorInputError(
-            "A reclaim deletes ONE dataset's answers, and this one is scoped to none: name the "
-            "dataset it deletes.",
+            "A reclaim deletes ONE dataset's answers, and this one is scoped to none: name the dataset it deletes.",
             code="reclaim_names_no_dataset",
         )
-    report = _each_file(
-        stores, ArchiveFile.CELLS, "reclaim", _reclaimed, dataset=dataset, apply=apply
-    )
+    report = _each_file(stores, ArchiveFile.CELLS, "reclaim", _reclaimed, dataset=dataset, apply=apply)
     if apply and not report.archive_writers:
         stores.archive.reindex(apply=True)
     return report

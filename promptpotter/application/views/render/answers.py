@@ -15,12 +15,7 @@ from promptpotter.application.evidence.read import Evidence
 from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS
 from promptpotter.application.jobs.install_spend import InstallSpend
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
-from promptpotter.application.read_params import (
-    CycleDashboardParams,
-    CycleExportParams,
-    HierarchyParams,
-    ReadParams,
-)
+from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
@@ -46,8 +41,7 @@ def command(_params: ReadParams, read: CommandReading, _caller: Caller) -> Comma
     where = f" on {read.subject}" if read.subject else ""
     said = f"{read.command_id} ({read.kind}{where}): {read.status} as of {read.last_updated_at}."
     return CommandResult(
-        data=read.model_dump(mode="json"),
-        human="\n".join((f"{said} {read.said}", *acts_line(read.next_acts))),
+        data=read.model_dump(mode="json"), human="\n".join((f"{said} {read.said}", *acts_line(read.next_acts)))
     )
 
 
@@ -76,10 +70,7 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
         for cycle in campaign.children:
             lines.append(_cycle_line(cycle, active=cycle.address == active))
             if (refused := cycle.state.admission.refused_with) is not None:
-                lines += [
-                    f"    refused: {refused.message}",
-                    *(f"    {a}" for a in acts_line(refused.next_acts)),
-                ]
+                lines += [f"    refused: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
             if (climb := cycle.climb) is not None:
                 lines.append(f"    {said_text(climb)}")
             lines.append("    " + " · ".join(said_text(r) for r in cycle.figures))
@@ -88,16 +79,11 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
                 lines.append(f"    {said.tone}: {said_text(said)}")
     # Each arm campaign's `<h2h>:<key>`: the head-to-head ids already taken.
     arms = [
-        f"  {tag.value}  {campaign.address}"
-        for campaign in listing.entries
-        if (tag := campaign.tag("arm")) is not None
+        f"  {tag.value}  {campaign.address}" for campaign in listing.entries if (tag := campaign.tag("arm")) is not None
     ]
     if arms:
         lines += ["", "head-to-head arms:", *arms]
-    return CommandResult(
-        data=listing.model_dump(mode="json"),
-        human="\n".join(lines) or "No cycles match.",
-    )
+    return CommandResult(data=listing.model_dump(mode="json"), human="\n".join(lines) or "No cycles match.")
 
 
 def evidence(_params: ReadParams, ev: Evidence, _caller: Caller) -> CommandResult:
@@ -142,24 +128,15 @@ def dashboard(
     return CommandResult(data=dash.model_dump(mode="json"), human="\n".join(lines))
 
 
-def machine_status(
-    _params: ReadParams, status: MachineStatusResponse, _caller: Caller
-) -> CommandResult:
-    lines = [
-        f"running {status.occupied} of {status.capacity} (ceiling {status.ceiling}), "
-        f"{status.queued} queued"
-    ]
+def machine_status(_params: ReadParams, status: MachineStatusResponse, _caller: Caller) -> CommandResult:
+    lines = [f"running {status.occupied} of {status.capacity} (ceiling {status.ceiling}), {status.queued} queued"]
     said = status.model_dump()
     lines += [SLOT_BOUND_WORDS[b].format(**said) for b in (status.bound, status.account_bound) if b]
     notice = status.notice
     lines.append("a slot is free" if notice is None else said_text(notice))
+    lines += [f"running: {slot.what} ({slot.user}) since {slot.started_at or 'starting'}" for slot in status.running]
     lines += [
-        f"running: {slot.what} ({slot.user}) since {slot.started_at or 'starting'}"
-        for slot in status.running
-    ]
-    lines += [
-        f"queued #{entry.position}: {entry.job_id}  {entry.what}  since {entry.created_at}"
-        for entry in status.queue
+        f"queued #{entry.position}: {entry.job_id}  {entry.what}  since {entry.created_at}" for entry in status.queue
     ]
     lines += [
         f"refused {refusal.released_at}: {refusal.job_id}  {refusal.what}  {refusal.reason}"
@@ -180,8 +157,7 @@ def install_spend(spend: InstallSpend) -> str:
     lines = [
         f"{len(rows)} account{'' if len(rows) == 1 else 's'}, "
         f"{usd_text(total.used_usd)} billed + {usd_text(total.rate_priced_usd)} "
-        f"{RATE_PRICED_LABEL} / {total.used_tokens:,} tokens"
-        + (f" (excludes {torn} unreadable)" if torn else "")
+        f"{RATE_PRICED_LABEL} / {total.used_tokens:,} tokens" + (f" (excludes {torn} unreadable)" if torn else "")
     ]
     for r in rows:
         who = r.email or r.user_id
@@ -201,7 +177,6 @@ def install_spend(spend: InstallSpend) -> str:
         lines.append(
             f"{who}: {usd_text(spent.used_usd)} billed + {usd_text(spent.rate_priced_usd)} "
             f"{RATE_PRICED_LABEL} / {spent.used_tokens:,} tok · "
-            f"{r.campaigns} campaigns / {r.cycles} cycles"
-            + (f" · {'; '.join(flags)}" if flags else "")
+            f"{r.campaigns} campaigns / {r.cycles} cycles" + (f" · {'; '.join(flags)}" if flags else "")
         )
     return "\n".join(lines)

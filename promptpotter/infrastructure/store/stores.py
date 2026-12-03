@@ -8,12 +8,7 @@ from typing import Literal
 from promptpotter.config import paths
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import settings
-from promptpotter.domain.cycle_paths import (
-    CycleHop,
-    CyclePath,
-    WorkspaceDir,
-    validate_path_component,
-)
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, WorkspaceDir, validate_path_component
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.store.account import Account, open_account
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -34,11 +29,7 @@ from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
 from promptpotter.infrastructure.store.user_store import UserStore
-from promptpotter.infrastructure.store.wallet_store import (
-    ChargeBook,
-    GrantStore,
-    TenantApiKeyStore,
-)
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore, TenantApiKeyStore
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 from promptpotter.shared.identity import IdentityContext, TenantId, default_identity
 
@@ -154,9 +145,7 @@ def build_stores(
         projects_root=projects_root,
         install_datasets_root=install_datasets_root or paths.install_datasets_root(),
         research_datasets_root=(
-            paths.research_datasets_root()
-            if research_datasets_root == "checkout"
-            else research_datasets_root
+            paths.research_datasets_root() if research_datasets_root == "checkout" else research_datasets_root
         ),
         identity=identity,
         archive_home=home,
