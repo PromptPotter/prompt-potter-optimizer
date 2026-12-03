@@ -2895,7 +2895,8 @@ def traced(out: Path) -> Iterator[None]:
     """Files into *out* as the leg ends each package line a function of it ran, as PEP 669 reports
     it (once a line, then disabled, so the leg pays for each line once; re-enabled as the next leg
     starts), by package-relative POSIX path, so a trace reads the same from every tree, the lines
-    its producer's retire included."""
+    its producer's retire included. A code object that starts files its first line too: PEP 669
+    fires no LINE for a body on its RESUME line, so a one-line lambda would file none."""
     package = f"{PACKAGE_ROOT}{os.sep}"
     ran: dict[str, set[int]] = defaultdict(set)
     monitoring = sys.monitoring
@@ -2905,9 +2906,14 @@ def traced(out: Path) -> Iterator[None]:
             ran[code.co_filename].add(at)
         return monitoring.DISABLE
 
+    def start(code: types.CodeType, _offset: int) -> object:
+        return line(code, code.co_firstlineno)
+
+    callbacks = {monitoring.events.LINE: line, monitoring.events.PY_START: start}
     monitoring.use_tool_id(monitoring.COVERAGE_ID, OFFLINE_RUN)
-    monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.LINE, line)
-    monitoring.set_events(monitoring.COVERAGE_ID, monitoring.events.LINE)
+    for event, callback in callbacks.items():
+        monitoring.register_callback(monitoring.COVERAGE_ID, event, callback)
+    monitoring.set_events(monitoring.COVERAGE_ID, sum(callbacks))
     monitoring.restart_events()
     try:
         yield
@@ -2916,7 +2922,8 @@ def traced(out: Path) -> Iterator[None]:
         # file the same lines and a pooled worker holds no token of a home it served.
         producer_lock.retire_producer(Root.from_env().jobs_dir)
         monitoring.set_events(monitoring.COVERAGE_ID, 0)
-        monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.LINE, None)
+        for event in callbacks:
+            monitoring.register_callback(monitoring.COVERAGE_ID, event, None)
         monitoring.free_tool_id(monitoring.COVERAGE_ID)
         lines = {
             Path(name).relative_to(PACKAGE_ROOT).as_posix(): sorted(at) for name, at in ran.items()
