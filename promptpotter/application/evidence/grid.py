@@ -31,7 +31,7 @@ class FactorLevel(StrictModel):
     level: str
     subjects: list[str]
     estimate: Estimate | None
-    n_cells: int
+    n_cells: int | None
 
 
 class FactorReading(StrictModel):
@@ -74,7 +74,7 @@ class FactorCell(StrictModel):
     col: str
     subjects: list[str]
     estimate: Estimate | None
-    n_cells: int
+    n_cells: int | None
 
 
 class FactorGridReading(StrictModel):
@@ -132,15 +132,13 @@ def _pool_note(rows: list[SubjectReading], spec: MetricSpec) -> str:
     return scale_refusal(spec, (scale for r in rows for scale in r.scales.values()))
 
 
-def _pool(members: list[str], by_key: Mapping[str, SubjectReading], note: str, spec: MetricSpec) -> Estimate | None:
-    """Pools cells, never subject means; keyed `subject|cell` so one cell id on two datasets stays two readings."""
-    return merge_cells(
-        {f"{s}|{cell}": v for s in members for cell, v in (by_key[s].values if s in by_key else {}).items()}
-        if not note
-        else {},
-        spec,
-        {},
-    )
+def _pool(
+    members: list[str], by_key: Mapping[str, SubjectReading], note: str, spec: MetricSpec
+) -> tuple[Estimate | None, int | None]:
+    """Pools cells, never subject means; keyed `subject|cell` so one cell id on two datasets stays two readings.
+    The count is the cells read, refused or not; `None` where none was."""
+    cells = {f"{s}|{cell}": v for s in members for cell, v in (by_key[s].values if s in by_key else {}).items()}
+    return merge_cells({} if note else cells, spec, {}), len(cells) or None
 
 
 def factors(rows: list[SubjectReading], levels: Mapping[str, dict[str, str]], spec: MetricSpec) -> list[FactorReading]:
@@ -163,15 +161,8 @@ def factors(rows: list[SubjectReading], levels: Mapping[str, dict[str, str]], sp
         readings: list[FactorLevel] = []
         for level in sorted(grouped):
             members = sorted(grouped[level])
-            estimate = _pool(members, by_key, note, spec)
-            readings.append(
-                FactorLevel(
-                    level=level,
-                    subjects=members,
-                    estimate=estimate,
-                    n_cells=0 if estimate is None or estimate.n is None else estimate.n,
-                )
-            )
+            estimate, n_cells = _pool(members, by_key, note, spec)
+            readings.append(FactorLevel(level=level, subjects=members, estimate=estimate, n_cells=n_cells))
         out.append(
             FactorReading(
                 key=key,
@@ -213,17 +204,8 @@ def grid_reading(
     cells: list[FactorCell] = []
     for coord in sorted(grouped):
         members = sorted(grouped[coord])
-        estimate = _pool(members, by_key, note, spec)
-
-        cells.append(
-            FactorCell(
-                row=coord[0],
-                col=coord[1],
-                subjects=members,
-                estimate=estimate,
-                n_cells=0 if estimate is None or estimate.n is None else estimate.n,
-            )
-        )
+        estimate, n_cells = _pool(members, by_key, note, spec)
+        cells.append(FactorCell(row=coord[0], col=coord[1], subjects=members, estimate=estimate, n_cells=n_cells))
     return FactorGridReading(
         row_key=row_key, col_key=col_key, cells=cells, marginalised=[k for k in keys if k not in axes], note=note
     )

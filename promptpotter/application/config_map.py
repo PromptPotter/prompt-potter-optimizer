@@ -5,16 +5,15 @@ import types
 import typing
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel
 
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
 from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
 from promptpotter.domain.pipeline_params import node_config_path
-from promptpotter.domain.pipeline_schema import ParamKind, knob_kind
 from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
@@ -30,18 +29,13 @@ if TYPE_CHECKING:
 class KnobDecl:
     path: tuple[str, ...]
     knob: Knob
-    annotation: object
+    # Its JSON Schema property and the `$defs` it refers into: what its row reads (`knob_row`).
+    prop: Mapping[str, Any]
+    defs: Mapping[str, Any]
 
     @property
     def dotted(self) -> str:
         return ".".join(self.path)
-
-    @functools.cached_property
-    def kind(self) -> ParamKind:
-        """Read off its first typed arm, as a member's knob row reads it (`_knob_row`)."""
-        schema = TypeAdapter(self.annotation).json_schema()
-        arm = next(a for a in schema.get("anyOf") or [schema] if a.get("type") != "null")
-        return "enum" if {"enum", "const"} & arm.keys() else knob_kind(arm.get("type", "object"))
 
 
 def _unwrap_optional(annotation: object) -> object:
@@ -55,11 +49,12 @@ def _unwrap_optional(annotation: object) -> object:
 
 def _walk(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[KnobDecl]:
     out: list[KnobDecl] = []
+    schema = model_cls.model_json_schema()
     for name, field in model_cls.model_fields.items():
         path = (*prefix, name)
         knob = next((m for m in field.metadata if isinstance(m, Knob)), None)
         if knob is not None:
-            out.append(KnobDecl(path=path, knob=knob, annotation=field.annotation))
+            out.append(KnobDecl(path, knob, schema["properties"][field.alias or name], schema.get("$defs") or {}))
             continue
         inner = _unwrap_optional(field.annotation)
         if isinstance(inner, type) and issubclass(inner, BaseModel):
@@ -83,11 +78,6 @@ def node_decls(selected: ManifestSelection) -> dict[tuple[str, ...], KnobDecl]:
         for decl in _walk(NODE_MEMBERS.get(node).knobs, node_config_path(node)):
             out[decl.path] = decl
     return out
-
-
-def member_knob_count() -> int:
-    """Every registered member's knob leaves — what the ledger's config-leaf row adds to ``KNOBS``."""
-    return sum(len(_walk(m.knobs, node_config_path(n))) for n, m in NODE_MEMBERS.table.items())
 
 
 def bench_defaults_pin() -> str:
@@ -122,17 +112,9 @@ def measured_address(declaration: RunDeclaration) -> dict[str, Any]:
     return {**dumped, **purpose, "loop": _measured(spec.loop, ())}
 
 
-class CouplingSeverityInfo(NamedTuple):
-    # The badge an ACTIVE coupling wears; an inactive one wears none.
-    tone: Tone
-
-
-COUPLING_SEVERITY_INFO: Worded[CouplingSeverity, CouplingSeverityInfo] = Worded(
-    {
-        "refused": CouplingSeverityInfo("danger"),
-        "collision": CouplingSeverityInfo("danger"),
-        "inert": CouplingSeverityInfo("attention"),
-    }
+# The badge an ACTIVE coupling wears; an inactive one wears none.
+COUPLING_SEVERITY_TONE: Worded[CouplingSeverity, Tone] = Worded(
+    {"refused": "danger", "collision": "danger", "inert": "attention"}
 )
 
 

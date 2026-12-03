@@ -136,7 +136,7 @@ def _emit_type(annotation: typing.Any) -> str:
         return f"Record<string, {_emit_type(v_type)}>"
 
     # Before the model branch: a hooked model emits the schema it declares, unless that is its own.
-    if isinstance(annotation, type) and "__get_pydantic_json_schema__" in vars(annotation):
+    if _hooked(annotation):
         hooked: typing.Any = annotation
         own = vars(hooked).get("__pydantic_core_schema__")
         declared = hooked.__get_pydantic_json_schema__(own, lambda schema: schema)
@@ -673,6 +673,13 @@ def _fits(annotation: typing.Any, value: object) -> bool:
     return True
 
 
+def _hooked(annotation: object) -> bool:
+    """A model declaring its own JSON schema, itself or through a base of ours (never pydantic's)."""
+    return isinstance(annotation, type) and any(
+        "__get_pydantic_json_schema__" in vars(c) for c in annotation.__mro__ if c.__module__.startswith("promptpotter")
+    )
+
+
 def _first_values(annotation: typing.Any, value: object, into: dict[str, object]) -> None:
     """Each named type *value* holds, under *annotation*, filed by name with the first one met."""
     annotation = _bare(annotation)
@@ -684,7 +691,7 @@ def _first_values(annotation: typing.Any, value: object, into: dict[str, object]
         if members:
             _first_values(members[0], value, into)
         return
-    if isinstance(annotation, type) and "__get_pydantic_json_schema__" in vars(annotation):
+    if _hooked(annotation):
         hooked: typing.Any = annotation
         declared = hooked.__get_pydantic_json_schema__(
             vars(hooked).get("__pydantic_core_schema__"), lambda schema: schema

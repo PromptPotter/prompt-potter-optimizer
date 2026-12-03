@@ -1,8 +1,5 @@
-"""Run init, one module in one order: a held run crosses its boundary (`enter_cycle`), the launch
-opens (`open_launch`: clock, control, the held budget and its book, the scorer, the origin), then
-each cycle its line runs on opens (`open_line_cycle`: the cycle's records, preflight and INIT, the replay
-and its fork) and closes INIT (`close_init`). A rebase's fork re-arms the launch's book on its own
-cycle (`onto_fork`)."""
+"""Run init in order: `enter_cycle`, `open_launch`, `open_line_cycle`, `close_init`; a fork re-arms
+the launch's book on its own cycle (`onto_fork`)."""
 
 from __future__ import annotations
 
@@ -54,7 +51,6 @@ if TYPE_CHECKING:
 
 
 def start_launch(session: Session) -> None:
-    """The launch's clock and control, fresh, keeping only the cycles it measures FOR."""
     session.span.clock = LaunchClock.now()
     session.span.control = RunControl(
         commands=session.store.commands, enclosing=session.span.control.enclosing, acting=session.span.control.acting
@@ -62,9 +58,7 @@ def start_launch(session: Session) -> None:
 
 
 async def open_launch(session: Session, *, budget: HeldBudget) -> tuple[Concluded, TaskDecomposition]:
-    """Round 0's head before its walk (`origin.py::launch_origin`), and the framing it is read
-    under, on the search split its cycle drew. No ceiling of its own: the held one rides the span
-    (`LaunchSpan.run_budget`), so the value that halts is served."""
+    """Round 0's head before its walk, and its framing; the held ceiling rides the span (`LaunchSpan.run_budget`)."""
     # Read first, for its refusal: its proof and judges refuse before any spend, and every stop the
     # launch can meet from here closes with it (`entry.py::close_cycle`).
     session.scoring  # noqa: B018
@@ -131,9 +125,7 @@ def arm_run_controls(session: Session) -> None:
 
 
 def enter_cycle(session: Session) -> None:
-    """THE run boundary on *session*'s cycle, a launch's and a fork's: the launch holds it and
-    every projection of its ledger, the cycle declared running, its inbox voided and its pointer
-    the latest. A fork's parent stays held until its caller releases it (`onto_fork`)."""
+    """THE run boundary on *session*'s cycle; a fork's parent stays held until `onto_fork` releases it."""
     store, span = session.store, session.span
     # Before the ledger opens: from here a second launch of the cycle is refused, not interleaved.
     hold = ProducerHold(store, session.hop, scoring_pass=False)
@@ -165,9 +157,7 @@ def enter_cycle(session: Session) -> None:
 
 
 def drain_cycle(session: Session) -> None:
-    """Drains only: the release is the run's `finally` and the fork handoff's. The SSE stream is
-    no projection (it tails the on-disk ledger), so nothing drains it; a fork arms under the
-    book bound back."""
+    """Drains only: the release is the run's `finally` and the fork handoff's."""
     assert session.span.projecting is not None, "a run drains the cycle it entered"
     session.span.projecting.close()
     book = bound_book()
@@ -184,9 +174,7 @@ def _rebased(session: Session, cut: ForkCut) -> None:
 
 
 async def onto_fork(session: Session, cut: ForkCut) -> Session:
-    """THE in-process move onto a fork, a rebase's and a divergence's: the take, the bind, the
-    held share, the wiring and the parent's release. Taken and rebased off the loop: both wait
-    on a gate."""
+    """THE in-process move onto a fork, a rebase's and a divergence's."""
     # The parent's hold, which the launch's span leaves for the fork's once the fork stands.
     parent = copy(session.span)
     # The fork resolves what its own chain lays, its start's overrides included.
@@ -273,10 +261,7 @@ async def _enter_init(
 async def open_line_cycle(
     origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode
 ) -> tuple[Cycle, ForkCut | None]:
-    """The cycle holds the session it runs on, and beside it the fork a divergence cut, untaken.
-
-    INIT stays open: its caller moves onto a fork first (`onto_fork`), then closes it (`close_init`).
-    """
+    """Beside the cycle, the fork a divergence cut, untaken; INIT stays open for `close_init`."""
     _init_cycle(session)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)

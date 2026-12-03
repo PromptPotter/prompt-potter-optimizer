@@ -404,7 +404,7 @@ def bench_status(
     elif not on_live_cycle:
         refusal = PassRefusal.NO_MANIFEST if held_by is None else PassRefusal.HELD_ELSEWHERE
     elif refused is not None:
-        refusal = PassRefusal(refused.value)
+        refusal = refused
     elif not bench_size:
         refusal = PassRefusal.NO_HOLDOUT
     elif run.pass_open:

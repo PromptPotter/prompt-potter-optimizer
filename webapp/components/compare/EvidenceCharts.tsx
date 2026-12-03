@@ -13,7 +13,7 @@ import {
   useChartReading,
 } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { fmtBand, fmtMetric, PLACEHOLDER } from "@/lib/format";
+import { fmtBand, fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
 
 import { CHART_DEFAULTS, ensureChartRegistered } from "@/lib/chart";
 import { cssPx, getCss, seriesColor, seriesVar, useThemeVersion } from "@/lib/theme";
@@ -130,7 +130,7 @@ export const EvidenceCharts = memo(function EvidenceCharts({
 export function Coverage({ evidence }: { evidence: Evidence }) {
   const cells = evidence.metric.covered_cells;
   const gaps = evidence.subjects.some(
-    (s) => s.unscorable_cells.length > 0 || s.n_cells < cells.length,
+    (s) => s.unscorable_cells.length > 0 || s.n_cells === null || s.n_cells < cells.length,
   );
   if (!gaps || cells.length === 0) return null;
   const columns: Column<SubjectReading>[] = [
@@ -234,14 +234,14 @@ function MergedRow({
 }: {
   label: string;
   title: string;
-  row: { estimate: Estimate | null; n_cells: number };
+  row: { estimate: Estimate | null; n_cells: number | null };
   domain: IntervalDomain;
   ink: string;
   className: string;
 }) {
   const value = fmtMetric(row.estimate);
   const interval = fmtBand(row.estimate) ?? PLACEHOLDER;
-  const cells = `${row.n_cells} cell${row.n_cells === 1 ? "" : "s"}`;
+  const cells = fmtCells(row.n_cells);
   return (
     <IntervalRow
       className={className}

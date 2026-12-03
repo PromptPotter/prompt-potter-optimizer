@@ -48,9 +48,9 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 103580,
+    "package_lines": 102916,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 138,
+    "model_copy_updates": 135,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -60,7 +60,7 @@ BASELINE = {
     # Parameters annotated `Any`.
     "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 51,
+    "domain_any_maps": 53,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 10,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
@@ -882,8 +882,16 @@ def _is_reexport_shim(root: Path, init_file: Path, unread: list[list[Any]]) -> b
     return False
 
 
+def member_knob_count() -> int:
+    """Every registered member's knob leaves — what the config-leaf row adds to ``KNOBS``."""
+    from promptpotter.application.config_map import _walk
+    from promptpotter.application.optimizer_contract import NODE_MEMBERS
+
+    return sum(len(_walk(m.knobs)) for m in NODE_MEMBERS.table.values())
+
+
 def compute_ledger(files: _Facts) -> dict[str, int]:
-    from promptpotter.application.config_map import KNOBS, member_knob_count
+    from promptpotter.application.config_map import KNOBS
     from promptpotter.application.maintenance.landing import complete_registries
     from promptpotter.application.optimizer_contract import NODE_MEMBERS, CycleRead, NodeContext
     from promptpotter.config.settings import Settings

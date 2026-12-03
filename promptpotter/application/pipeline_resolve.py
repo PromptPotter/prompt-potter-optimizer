@@ -105,15 +105,10 @@ class ParamLayers:
     set is laid, the chain's steps ride the wire; the floors are read off the params laid before them."""
 
     schema: PipelineSchema
-    dataset: Mapping[str, NodeCall] = field(default_factory=dict)
-    campaign: Mapping[str, NodeCall] = field(default_factory=dict)
-    free_tier: Mapping[str, Any] = field(default_factory=dict)
-    start: Mapping[str, Any] = field(default_factory=dict)
-    evolved: Mapping[str, Any] = field(default_factory=dict)
-    origin_prompt: Mapping[str, Any] = field(default_factory=dict)
+    # Each layer's node document; `model_floor` and `output_contract` read the params laid before them.
+    laid: Mapping[ParamLayer, Mapping[str, Any]] = field(default_factory=dict)
 
     def fold(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
-        """The params, and the fold they read: per node and key the layer that laid it."""
         layers = [Layer(source, functools.partial(self._running, source)) for source in PARAM_LAYERS]
         folded = fold_layers(node_rule(self.schema), layers)
         return self._params(folded.document), folded
@@ -127,27 +122,11 @@ class ParamLayers:
         return {node: cfg for node, cfg in layer.items() if node in running}
 
     def _layer(self, source: ParamLayer, params: PipelineParams) -> Mapping[str, Any]:
-        match source:
-            case "dataset":
-                return laid_calls(self.dataset)
-            case "campaign":
-                return laid_calls(self.campaign)
-            case "free_tier":
-                return self.free_tier
-            case "start":
-                return self.start
-            case "model_floor":
-                return self._floors(params)
-            case "evolved":
-                return self.evolved
-            case "origin_prompt":
-                return self.origin_prompt
-            case "output_contract":
-                return output_contract(params.laid_nodes, self.schema)
-            case "default" | "unset":
-                raise AssertionError(f"{source} is no layer of a target's params (PARAM_LAYERS)")
-            case _:
-                assert_never(source)
+        if source == "model_floor":
+            return self._floors(params)
+        if source == "output_contract":
+            return output_contract(params.laid_nodes, self.schema)
+        return self.laid.get(source, {})
 
     def _floors(self, params: PipelineParams) -> dict[str, dict[str, Any]]:
         if not params.nodes:
@@ -167,19 +146,13 @@ class ParamLayers:
         return floors
 
 
-def _routed_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
+def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
     running = {
         name: route
         for name in schema.running
-        if (
-            route := {
-                key: value for key in ("provider", "model") if (value := getattr(pipeline_params.node(name), key))
-            }
-        )
+        if (route := {k: v for k in ("provider", "model") if (v := getattr(pipeline_params.node(name), k))})
     }
-    if not running:
-        return schema
-    return schema.model_copy(
+    routed = schema.model_copy(
         update={
             "declared_nodes": [
                 n.model_copy(update={"current_config": n.current_config.model_copy(update=running[n.name])})
@@ -189,10 +162,6 @@ def _routed_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> P
             ]
         }
     )
-
-
-def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
-    routed = _routed_as_run(schema, pipeline_params)
     answered = schema.model_capabilities
     fresh = resolve_menu(
         sorted(
@@ -212,21 +181,6 @@ def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> Pi
     )
 
 
-def overlay_dataset_pipeline(served: Mapping[str, Any], local: Mapping[str, Any]) -> dict[str, Any]:
-    out = dict(served)
-    if pipelines := declared_pipelines(local):
-        out["pipelines"] = pipelines
-    # The operator's model MENU bounds the L1 enum; dropped, the service's catalogue is searched.
-    if local.get("available_models"):
-        out["available_models"] = local["available_models"]
-    # A served node the definition's walks leave on none is no node the graph fires: it leaves.
-    walked = {n for steps in declared_pipelines(out).values() for n in steps}
-    displaced = {n for steps in declared_pipelines(served).values() for n in steps} - walked
-    nodes = merge_node_blocks(out.get("nodes") or {}, local.get("nodes") or {})
-    out["nodes"] = {n: block for n, block in nodes.items() if n not in displaced}
-    return out
-
-
 @dataclass(frozen=True)
 class ServedPipeline:
     """What a connector serves of its pipeline; each reader lays its own local definition on it."""
@@ -240,7 +194,20 @@ class ServedPipeline:
     two_valued_observations: frozenset[str]
 
     def over(self, local: Mapping[str, Any]) -> dict[str, Any]:
-        return dict(local) if self.doc is None else overlay_dataset_pipeline(self.doc, local)
+        if self.doc is None:
+            return dict(local)
+        out = dict(self.doc)
+        if pipelines := declared_pipelines(local):
+            out["pipelines"] = pipelines
+        # The operator's model MENU bounds the L1 enum; dropped, the service's catalogue is searched.
+        if local.get("available_models"):
+            out["available_models"] = local["available_models"]
+        # A served node the definition's walks leave on none is no node the graph fires: it leaves.
+        walked = {n for steps in declared_pipelines(out).values() for n in steps}
+        displaced = {n for steps in declared_pipelines(self.doc).values() for n in steps} - walked
+        nodes = merge_node_blocks(out.get("nodes") or {}, local.get("nodes") or {})
+        out["nodes"] = {n: block for n, block in nodes.items() if n not in displaced}
+        return out
 
 
 async def served_pipeline(
@@ -318,20 +285,6 @@ def experiment_outside_run(stores: Stores, dataset: RunnableDefinition | None) -
     return None if read is None else read.experiment
 
 
-def _resolve_active_schema(
-    pipeline_schema: PipelineSchema, *, exclude: list[str], narrowing: dict[str, NodeSearchNarrowing], reads_menu: bool
-) -> PipelineSchema:
-    filtered = running_only(pipeline_schema, exclude=exclude)
-    if narrowing:
-        filtered = filtered.narrow(narrowing)
-    # Every run keys its cells with the pins, menu or not.
-    filtered = filtered.model_copy(update={"default_routes": default_routes()})
-    # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
-    if reads_menu:
-        filtered = filtered.model_copy(update={"model_capabilities": resolve_schema_menu(filtered)})
-    return filtered
-
-
 def resolved_output_schemas(schema: PipelineSchema, params: PipelineParams) -> dict[str, NodeOutputSchema | None]:
     """Off *params* as folded (`ParamLayers`); ``None`` is a point that answers as text."""
     out: dict[str, NodeOutputSchema | None] = {}
@@ -348,12 +301,11 @@ def configured(point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
     """The one resolution of a point's params: what it lays, less a rendered prompt, as the fold's
     `evolved` layer (`ParamLayers`), each node keyed as the host it gets."""
     stripped = strip_rendered_prompt(point.pipeline_params).laid_nodes
-    folded, _ = ParamLayers(schema=schema, evolved=stripped).fold()
+    folded, _ = ParamLayers(schema, {"evolved": stripped}).fold()
     return point.model_copy(update={"pipeline_params": pin_default_routes(folded, schema)})
 
 
 def scoring_matcher(cfg: CampaignConfig) -> str | None:
-    """The one matcher *cfg*'s per-sample formula calls (`matchers.py::matcher_of`)."""
     return matcher_of(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
 
 
@@ -399,10 +351,6 @@ def laid_config(
 def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
     """The draft's config, bound to no node: what its Start admits and sends reads no pipeline."""
     return laid_config(stores, source.layers, connector=source.connector, schema=None)[0]
-
-
-def draft_config(stores: Stores, draft: DraftFile) -> CampaignConfig:
-    return source_config(stores, draft_source(stores, draft))
 
 
 def defaults_drift(campaign: Campaign, *, running: Treatment) -> DefaultsDrift | None:
@@ -496,35 +444,32 @@ class Resolution:
 
     @functools.cached_property
     def schema(self) -> PipelineSchema:
-        """The running chain, narrowed and excluded as the config declares."""
-        return _resolve_active_schema(
-            self.declared,
-            exclude=list(self.cycle.config.exclude_nodes),
-            narrowing=self.cycle.config.optimizer_narrowing,
-            reads_menu=self.reads_menu,
-        )
+        """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
+        config = self.cycle.config
+        narrowed = running_only(self.declared, exclude=config.exclude_nodes).narrow(config.optimizer_narrowing)
+        held = narrowed.model_copy(update={"default_routes": default_routes()})
+        # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
+        return held.model_copy(update={"model_capabilities": resolve_schema_menu(held)}) if self.reads_menu else held
 
     @functools.cached_property
     def labels(self) -> tuple[str, ...] | None:
-        """Its bank's closed label set (`closed_label_set`); ``None`` where open or unheld."""
         truths = [] if self.bank is None else [s.ground_truth or "" for s in self.bank.samples]
         return closed_label_set(truths, n_rows=len(truths))
 
     @functools.cached_property
     def _folded(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
-        return ParamLayers(
-            schema=self.schema,
-            dataset=self.read.dataset_overlay,
-            campaign=self.cycle.config.pipeline_overlay,
-            free_tier=self.read.laid.free_tier_overlay,
-            start=self.cycle.start_overlay,
-            evolved=self.evolved,
-            origin_prompt=self._origin_prompt,
-        ).fold()
+        laid: dict[ParamLayer, Mapping[str, Any]] = {
+            "dataset": laid_calls(self.read.dataset_overlay),
+            "campaign": laid_calls(self.cycle.config.pipeline_overlay),
+            "free_tier": self.read.laid.free_tier_overlay,
+            "start": self.cycle.start_overlay,
+            "evolved": self.evolved,
+            "origin_prompt": self._origin_prompt,
+        }
+        return ParamLayers(self.schema, laid).fold()
 
     @property
     def _origin_prompt(self) -> dict[str, dict[str, str]]:
-        """`prompted_by`'s starting prompts, each rendered on the prompt node it is authored for."""
         if self.prompted_by is None:
             return {}
         nodes = self.schema.prompt_nodes()
@@ -571,7 +516,6 @@ class Resolution:
 
     @functools.cached_property
     def criterion(self) -> DraftCriterion:
-        """``config.scoring`` as a check-in picks it, its dials over this backend's terms."""
         return draft_criterion(self.cycle.config.scoring, campaign_terms(self.connector))
 
 

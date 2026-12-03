@@ -55,8 +55,6 @@ from promptpotter.shared.named_rows import imported, returned
 
 
 class RejectedError(ConflictError):
-    """A command its subject's state refuses, said in its own words."""
-
     code = "command_rejected"
 
 
@@ -247,8 +245,9 @@ def _rung(stores: Stores, payload: CommandPayload) -> str:
     return payload.kind.capability
 
 
-# The act as its filing keeps it, and the digest its key names (`CommandPayload.act_digest`).
-type _Recorded = tuple[CommandPayload, str]
+# The act as its filing keeps it, the digest its key names (`CommandPayload.act_digest`) and the
+# subject it is filed on (`_filed_on`), which a retry's key is looked up under.
+type _Recorded = tuple[CommandPayload, str, str]
 
 
 def _inner_refusal(payload: CommandPayload) -> str | None:
@@ -377,8 +376,8 @@ class CommandDispatcher:
             raise OperatorInputError(inner_refusal, code="inner_cycle_unaddressed")
         filed_as, subject = await asyncio.to_thread(self._filed_on, call.payload)
         # Off the loop: an upload's act hashes its bytes.
-        recorded = (filed_as, await asyncio.to_thread(filed_as.act_digest))
-        if subject is not None and not call.payload.unmatched:
+        recorded = (filed_as, await asyncio.to_thread(filed_as.act_digest), subject)
+        if not call.payload.unmatched:
             # Before any check of its target: the first act may have minted or deleted it.
             found = await self._settled(subject, kind, recorded[1], call.idempotency_key)
             if found is not None:
@@ -396,7 +395,7 @@ class CommandDispatcher:
                 return await self._on_draft(call, recorded)
             case _:
                 applier = await self._applier(Dispatched(self, call.payload, call.command_id, door=call.door))
-                return await self._filed(WORKSPACE_SUBJECT, call, applier, recorded)
+                return await self._filed(call, applier, recorded)
 
     async def _require_rung(self, payload: CommandPayload) -> None:
         acts_under = await asyncio.to_thread(_rung, self.stores, payload)
@@ -445,9 +444,8 @@ class CommandDispatcher:
         result = await replay_of(payload.kind)(replaying)
         return CommandOutcome(payload=payload, accepted=accepted, result=result, ack=end.status)
 
-    def _filed_on(self, payload: CommandPayload) -> tuple[CommandPayload, str | None]:
-        """*payload* as it is filed and the subject it is filed on, both read off its address
-        alone; ``None`` for a line command whose campaign holds no line to read it off."""
+    def _filed_on(self, payload: CommandPayload) -> tuple[CommandPayload, str]:
+        """*payload* as it is filed and the subject it is filed on, both read off its address alone."""
         match payload:
             case CyclePayload(descend=descend) if descend:
                 *_, leaf = decode_cycle_path(descend)
@@ -457,9 +455,7 @@ class CommandDispatcher:
                 hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
                 return payload, self.stores.campaigns.subject(hop).key
             case LiveCyclePayload():
-                campaign = self.stores.campaigns.load_campaign(payload.campaign_id)
-                if campaign is None:
-                    return payload, None
+                campaign = self.stores.campaigns.campaign(payload.campaign_id)
                 holder = self.stores.campaigns.live_cycle(campaign.root_hop)
                 return payload, self.stores.campaigns.subject(holder).key
             case CampaignPayload():
@@ -473,8 +469,7 @@ class CommandDispatcher:
     ) -> Opened[object, CampaignPayload]:
         self.stores.campaigns.campaign(call.payload.campaign_id)
         applier = await self._applier(Dispatched(self, call.payload, call.command_id, door=call.door))
-        subject = Subject(call.payload.campaign_id).key
-        return await self._filed(subject, call, applier, recorded)
+        return await self._filed(call, applier, recorded)
 
     async def _on_live_cycle(
         self, call: CommandCall[LiveCyclePayload], recorded: _Recorded
@@ -482,8 +477,7 @@ class CommandDispatcher:
         campaign = self.stores.campaigns.campaign(call.payload.campaign_id)
         at = CampaignCycle(campaign, self.stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
         applier = await self._applier(DispatchedToCycle(self, call.payload, call.command_id, at, door=call.door))
-        subject = self.stores.campaigns.subject(at.hop).key
-        return await self._filed(subject, call, applier, recorded)
+        return await self._filed(call, applier, recorded)
 
     async def _on_cycle(self, call: CommandCall[CyclePayload], recorded: _Recorded) -> Opened[object, CyclePayload]:
         payload = call.payload
@@ -498,8 +492,7 @@ class CommandDispatcher:
         if self.stores.campaigns.load(hop, moment=None) is None:
             raise NotFoundError(f"cycle not found: {hop.campaign_id}/{hop.cycle_id}", code="command_target_not_found")
         applier = await self._applier(DispatchedToCycle(self, payload, call.command_id, at, door=call.door))
-        subject = self.stores.campaigns.subject(hop).key
-        return await self._filed(subject, call, applier, recorded)
+        return await self._filed(call, applier, recorded)
 
     async def _on_draft(self, call: CommandCall[DraftPayload], recorded: _Recorded) -> Opened[Any, DraftPayload]:
         # Under the draft's claim, which a Start holds until its mint closed: no command lands inside
@@ -514,7 +507,7 @@ class CommandDispatcher:
                     code="draft_held",
                 )
             applier = await self._applier(DispatchedToDraft(self, call.payload, call.command_id, claim, door=call.door))
-            opened = await self._filed(draft_subject(call.payload.draft_id), call, applier, recorded)
+            opened = await self._filed(call, applier, recorded)
         except BaseException:
             claim.release()
             raise
@@ -532,11 +525,10 @@ class CommandDispatcher:
         return Opened(opened.accepted, _released())
 
     async def _filed[P: CommandPayload, R](
-        self, subject: str, call: CommandCall[P], applier: Applier[R], recorded: _Recorded
+        self, call: CommandCall[P], applier: Applier[R], recorded: _Recorded
     ) -> Opened[R, P]:
-        """*subject* is the log's spelling of what the command is filed on (`command_events.py`);
-        its filer is the producer token, which a first filing takes off the loop."""
-        payload, act_digest = recorded
+        """Its filer is the producer token, which a first filing takes off the loop."""
+        payload, act_digest, subject = recorded
         filer = await asyncio.to_thread(this_producer, self.stores.jobs_dir)
         self.stores.commands.file(
             CommandRecord(

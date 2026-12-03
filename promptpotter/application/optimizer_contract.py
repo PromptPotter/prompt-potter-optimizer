@@ -890,7 +890,7 @@ class RankingSelector(Selector, Protocol):
             electable=len(measured.electable),
             ranked=ranking.ranked,
             # Decided by its ranking: the race's pairing is not what decided it.
-            deciding_pair=UnreadPair.of(ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name),
+            deciding_pair=UnreadPair(state=ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name),
         )
 
 

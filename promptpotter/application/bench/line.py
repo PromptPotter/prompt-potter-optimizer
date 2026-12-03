@@ -367,8 +367,8 @@ def read_bench(stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, li
     if vs_origin is None:
         # Only a pair read makes a `ReadBench`.
         assert isinstance(status, UnreadBench)
-        vs_origin = UnreadPair.of(
-            status.state,
+        vs_origin = UnreadPair(
+            state=status.state,
             cell_set=None if passes is None else bench_split(passes.origin.sample_keys),
             scope=RoleScope.BENCH,
             instrument_id=line.drawn.instrument_id,

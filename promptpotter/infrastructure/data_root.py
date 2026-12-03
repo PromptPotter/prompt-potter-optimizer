@@ -256,7 +256,9 @@ LANDED_SCHEMA_FILE = ".landed-schema"
 
 _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
 _BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
-_INSTALL, _SURVIVOR = Scope.INSTALL, Fate.SURVIVOR
+_INSTALL, _SURVIVOR, _CACHE, _MACHINE, _RUN = Scope.INSTALL, Fate.SURVIVOR, Fate.CACHE, Fate.MACHINE, Fate.RUN
+_LANDED_STAMP = Opaque("the landing's own stamp: one this build cannot read lands the root again")
+_SANDBOX_OWNER = sandbox_owner_path(Path()).name
 
 # An install's shadows of a shipped manifest: their shape here, and their reader's proof in the
 # landing (`maintenance/landing.py`), which reads them as the API's boot does.
@@ -264,74 +266,62 @@ OPTIMIZER_SHADOW = Kind("optimizer manifest", _INSTALL, "optimizers/*/pipeline.y
 CHECKIN_SHADOW = Kind("check-in manifest", _INSTALL, "checkin/pipeline.yaml", _SURVIVOR, CHECKIN_MANIFEST)
 
 INSTALL_KINDS: tuple[Kind, ...] = (
-    Kind(
-        "sign-in providers",
+    *_rows(
         _INSTALL,
-        _IDENTITY.provider_config.as_posix(),
-        _SURVIVOR,
-        TypeAdapter(ProviderConfigBundle),
+        ("sign-in providers", _IDENTITY.provider_config.as_posix(), _SURVIVOR, TypeAdapter(ProviderConfigBundle)),
+        ("blocklist", _IDENTITY.blocklist.as_posix(), _SURVIVOR, TypeAdapter(Blocklist)),
+        ("blocklist audit", _IDENTITY.blocklist_audit.as_posix(), _SURVIVOR, _AUDIT),
+        ("grants", _IDENTITY.grants.as_posix(), _SURVIVOR, TypeAdapter(GrantsFile)),
+        ("grants audit", _IDENTITY.grants_audit.as_posix(), _SURVIVOR, _AUDIT),
+        # Who an account is: its API tokens survive as its keys do.
+        ("api tokens", _IDENTITY.tokens.as_posix(), _SURVIVOR, TypeAdapter(TokensFile)),
+        # What the host told every account, and what each dismissed: a wipe it warns of must not take it.
+        ("bulletins", _IDENTITY.bulletins.as_posix(), _SURVIVOR, TypeAdapter(BulletinBoard)),
+        ("session", (_IDENTITY.sessions_dir / "*.json").as_posix(), _CACHE, TypeAdapter(SessionData)),
+        # The app's perimeter log, 90 days deep: no account is in it, so a reset takes it.
+        ("app visits", f"{VISIT_RECORDS_DIR}/*.jsonl", _RUN, Parsed(visit_record, VisitRecord)),
+        # Every operator notice and its outcome (`outbound.py::notify_operator`): run data, a reset takes it.
+        ("operator notices", NOTICES_FILE, _RUN, Parsed(filed_notice, FiledNotice)),
+        ("install block pack", _BLOCK_PACK, _SURVIVOR, TypeAdapter(BlockPack)),
+        ("environment", ".env", _SURVIVOR, Opaque("dotenv lines the settings read")),
+        ("free tier", "free_tier.yaml", _SURVIVOR, FREE_TIER_ADAPTER),
     ),
-    Kind("blocklist", _INSTALL, _IDENTITY.blocklist.as_posix(), _SURVIVOR, TypeAdapter(Blocklist)),
-    Kind("blocklist audit", _INSTALL, _IDENTITY.blocklist_audit.as_posix(), _SURVIVOR, _AUDIT),
-    Kind("grants", _INSTALL, _IDENTITY.grants.as_posix(), _SURVIVOR, TypeAdapter(GrantsFile)),
-    Kind("grants audit", _INSTALL, _IDENTITY.grants_audit.as_posix(), _SURVIVOR, _AUDIT),
-    # Who an account is: its API tokens survive as its keys do.
-    Kind("api tokens", _INSTALL, _IDENTITY.tokens.as_posix(), _SURVIVOR, TypeAdapter(TokensFile)),
-    # What the host told every account, and what each dismissed: a wipe it warns of must not take it.
-    Kind("bulletins", _INSTALL, _IDENTITY.bulletins.as_posix(), _SURVIVOR, TypeAdapter(BulletinBoard)),
-    Kind("session", _INSTALL, (_IDENTITY.sessions_dir / "*.json").as_posix(), Fate.CACHE, TypeAdapter(SessionData)),
-    # The app's perimeter log, 90 days deep: no account is in it, so a reset takes it.
-    Kind("app visits", _INSTALL, f"{VISIT_RECORDS_DIR}/*.jsonl", Fate.RUN, Parsed(visit_record, VisitRecord)),
-    # Every operator notice and its outcome (`outbound.py::notify_operator`): run data, a reset takes it.
-    Kind("operator notices", _INSTALL, NOTICES_FILE, Fate.RUN, Parsed(filed_notice, FiledNotice)),
-    Kind("install block pack", _INSTALL, _BLOCK_PACK, _SURVIVOR, TypeAdapter(BlockPack)),
-    Kind("environment", _INSTALL, ".env", _SURVIVOR, Opaque("dotenv lines the settings read")),
-    Kind("free tier", _INSTALL, "free_tier.yaml", _SURVIVOR, FREE_TIER_ADAPTER),
     OPTIMIZER_SHADOW,
     CHECKIN_SHADOW,
-    Kind("model catalogue", _INSTALL, CATALOGUE_FILE, _SURVIVOR, CATALOGUE_SHAPE),
-    Kind("model rates", _INSTALL, "rates.json", Fate.CACHE, TypeAdapter(RatesFile)),
-    Kind("model capabilities", _INSTALL, caps.CAPABILITIES_CACHE, Fate.CACHE, caps.CACHE_SHAPE),
-    Kind("route ceilings", _INSTALL, f"{ROUTE_ANSWERS_DIR}/*.json", Fate.CACHE, ROUTE_ANSWER),
-    # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
-    Kind("dataset fetch cache", _INSTALL, f"{INSTALL_CACHE_DIR}/huggingface/**", Fate.CACHE, _TREE),
-    Kind("ledger fold snapshot", _INSTALL, f"{LEDGER_FOLDS_DIR}/*.pickle", Fate.CACHE, _PICKLED),
-    # Today's launches are what the daily quota counts, so a reset keeps them.
-    Kind("job", _INSTALL, f"{JOBS_DIR}/*.json", _SURVIVOR, JOB_ADAPTER),
-    Kind("live-jobs index", _INSTALL, f"{JOBS_DIR}/{LIVE_JOBS_INDEX}", _SURVIVOR, LIVE_JOB_IDS),
-    # A queued launch's ask is run data (decisions.md § 0011): one a landing drops leaves its job
-    # read dead with its producer (`holders.py::in_flight`), which the sweep ends.
-    Kind("queued launch", _INSTALL, f"{JOBS_DIR}/{QUEUED_JOBS_DIR}/*.json", Fate.RUN, QUEUED_LAUNCH),
-    Kind("ended job", _INSTALL, f"{JOBS_DIR}/{ENDED_JOBS_DIR}/*.json", Fate.RUN, JOB_ADAPTER),
-    # Run data, never the job's: a survivor's model holds no served words.
-    Kind("launch refusal", _INSTALL, f"{JOBS_DIR}/{REFUSED_JOBS_DIR}/*.json", Fate.RUN, TypeAdapter(Refusal)),
-    Kind("landing", _INSTALL, f"{JOBS_DIR}/{LANDING_FILE}", Fate.MACHINE, _HELD),
-    Kind(
-        "landed schema",
+    *_rows(
         _INSTALL,
-        f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}",
-        Fate.MACHINE,
-        Opaque("the landing's own stamp: one this build cannot read lands the root again"),
+        ("model catalogue", CATALOGUE_FILE, _SURVIVOR, CATALOGUE_SHAPE),
+        ("model rates", "rates.json", _CACHE, TypeAdapter(RatesFile)),
+        ("model capabilities", caps.CAPABILITIES_CACHE, _CACHE, caps.CACHE_SHAPE),
+        ("route ceilings", f"{ROUTE_ANSWERS_DIR}/*.json", _CACHE, ROUTE_ANSWER),
+        # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
+        ("dataset fetch cache", f"{INSTALL_CACHE_DIR}/huggingface/**", _CACHE, _TREE),
+        ("ledger fold snapshot", f"{LEDGER_FOLDS_DIR}/*.pickle", _CACHE, _PICKLED),
+        # Today's launches are what the daily quota counts, so a reset keeps them.
+        ("job", f"{JOBS_DIR}/*.json", _SURVIVOR, JOB_ADAPTER),
+        ("live-jobs index", f"{JOBS_DIR}/{LIVE_JOBS_INDEX}", _SURVIVOR, LIVE_JOB_IDS),
+        # A queued launch's ask is run data (decisions.md § 0011): one a landing drops leaves its job
+        # read dead with its producer (`holders.py::in_flight`), which the sweep ends.
+        ("queued launch", f"{JOBS_DIR}/{QUEUED_JOBS_DIR}/*.json", _RUN, QUEUED_LAUNCH),
+        ("ended job", f"{JOBS_DIR}/{ENDED_JOBS_DIR}/*.json", _RUN, JOB_ADAPTER),
+        # Run data, never the job's: a survivor's model holds no served words.
+        ("launch refusal", f"{JOBS_DIR}/{REFUSED_JOBS_DIR}/*.json", _RUN, TypeAdapter(Refusal)),
+        ("landing", f"{JOBS_DIR}/{LANDING_FILE}", _MACHINE, _HELD),
+        ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
+        ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, _HELD),
+        ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, _HELD),
+        ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, _HELD),
+        ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, _HELD),
+        ("unswept step", f"{JOBS_DIR}/{UNSWEPT_DIR}/*.json", _RUN, UNSWEPT_FAULTS),
+        ("account opening lock", f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", _MACHINE, _HELD),
+        ("sandbox owner", f"{INNER_SANDBOXES_DIR}/*/{_SANDBOX_OWNER}", _RUN, TypeAdapter(SandboxOwner)),
+        ("readout pointer", READOUT_POINTER, _RUN, _FOR_A_PERSON),
     ),
-    Kind("admission lock", _INSTALL, f"{JOBS_DIR}/{ADMISSION_LOCK}", Fate.MACHINE, _HELD),
-    Kind("producer lock", _INSTALL, f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", Fate.MACHINE, _HELD),
-    Kind("machine claim", _INSTALL, f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", Fate.MACHINE, _HELD),
-    Kind("machine slot", _INSTALL, f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", Fate.MACHINE, _HELD),
-    Kind("unswept step", _INSTALL, f"{JOBS_DIR}/{UNSWEPT_DIR}/*.json", Fate.RUN, UNSWEPT_FAULTS),
-    Kind("account opening lock", _INSTALL, f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", Fate.MACHINE, _HELD),
-    Kind(
-        "sandbox owner",
-        _INSTALL,
-        f"{INNER_SANDBOXES_DIR}/*/{sandbox_owner_path(Path()).name}",
-        Fate.RUN,
-        TypeAdapter(SandboxOwner),
-    ),
-    Kind("readout pointer", _INSTALL, READOUT_POINTER, Fate.RUN, _FOR_A_PERSON),
 )
 
 
 _DATASETS = "datasets"
-_RUN, _WS = Fate.RUN, Scope.WORKSPACE
+_WS = Scope.WORKSPACE
 # The account's charge book: a landing refunds on it what a run it drops billed.
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _RUN, FoldedLines(charge_book_fold, Money))
 _DEFINITION = Parsed(definition_layer, dict[str, Any] | None)

@@ -352,7 +352,7 @@ Each step is idempotent.
    by hand in both `.env` files, with `TERMNORM_REQUIRE_AUTH=true` on TermNorm's side.
 4. **Restart BOTH services** — PromptPotter reads `TERMNORM_TOKEN` once at boot. Verify
    `127.0.0.1:8000/status`: no `Authorization` → **401**, bearer → **200**. PP's reachability probe
-   (`connectors/termnorm.py::_termnorm_preflight`) is unauthenticated and fails only on a refused
+   (`connectors/protocol.py::reached`) is unauthenticated and fails only on a refused
    connect.
 5. **Confirm TermNorm's IP allowlist** (`backend-api/config/users.json`) lists PP's source IP; a
    remote PP needs its IP added, or `/matches` dropped from `protected_paths`.

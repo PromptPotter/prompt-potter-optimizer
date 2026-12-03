@@ -59,8 +59,6 @@ class CellInfrastructureError(CellUnscoreableError):
 
 
 class CellThrottledError(CellUnscoreableError):
-    """``BackendClient.run_query`` catches it and re-sends the cell under ``Backpressure``."""
-
     category = ErrorCategory.PROVIDER_THROTTLED
 
 
@@ -98,9 +96,7 @@ type ActValue = str | int | float | bool
 
 
 class PlainAct(BaseModel):
-    """What an error carries past it: an act no kind presses, a declared *field* set to *value* or
-    a file it *reads*; `domain/command_kinds.py::NextAct` is the act, naming the kind a door
-    presses by its row, and `domain/refusal.py::Refusal` serves every error's as that."""
+    """An act no kind presses (`domain/command_kinds.py::NextAct` is one that does)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -115,7 +111,7 @@ class PlainAct(BaseModel):
 _SERVED_BY_STATUS = {
     400: "ambiguous_id bad_request command_door_refused command_id_invalid idempotency_key_missing "
     "idempotency_key_too_long",
-    401: "credentials_doubled host_bearer_refused sign_in_required token_malformed token_revoked "
+    401: "account_gone credentials_doubled host_bearer_refused sign_in_required token_malformed token_revoked "
     "token_unknown unauthenticated",
     403: "accounts_full read_only",
     404: "api_key_not_held block_pack_not_found bulletin_unknown command_kind_unknown "
@@ -165,8 +161,6 @@ def served_status(code: str) -> int:
 
 
 class PotterError(Exception):
-    """Its status is its code's row (`SERVED_STATUS`), whichever class raises it."""
-
     http_status: int
     code: str = "internal_error"
 
@@ -199,8 +193,8 @@ class SendRefusedError(PotterError):
     code = "send_refused"
     tab: AccountTab | None = None
 
-    def __init__(self, message: str, *, category: ErrorCategory) -> None:
-        super().__init__(message, details={"category": category})
+    def __init__(self, message: str, *, category: ErrorCategory, details: dict[str, Any] | None = None) -> None:
+        super().__init__(message, details={"category": category, **(details or {})})
         self.category = category
 
 
@@ -217,16 +211,13 @@ class NotFoundError(PotterError):
 
 
 class DatasetAccessError(NotFoundError):
-    """A 404, never a 403: the existence-leak posture. Where no research tier is in reach (a wheel),
-    every not-found says so alike, since a research name is not found there by construction."""
+    """A 404, never a 403: the existence-leak posture."""
 
     def __init__(self, name: str, *, research_tier: bool) -> None:
         said = f"Dataset '{name}' not found"
         if not research_tier:
-            said += (
-                ". This install has no research tier: research definitions (an L4 panel among "
-                "them) live in a source checkout's research/datasets/, which a wheel does not carry"
-            )
+            said += ". This install has no research tier: research definitions (an L4 panel among them) live in a "
+            said += "source checkout's research/datasets/, which a wheel does not carry"
         super().__init__(said)
         self.name = name
 
@@ -240,20 +231,10 @@ class DiagnosticError(PotterError):
 
 
 class TaskUncancellableError(ConflictError):
-    """A task whose act no command cancels, refused before any of its jobs is touched."""
-
     code = "task_uncancellable"
 
 
-class IdempotencyKeyReusedError(PotterError):
-    """A key a ledger already holds for another act: a retry names the act it retries."""
-
-    code = "idempotency_key_reused"
-
-
 class MachineBusyError(PotterError):
-    """The holder may be the caller's OWN run, so the message stays neutral."""
-
     code = "machine_busy"
 
     def __init__(self, *, holding: str | None, holder_user: str | None, started_at: str | None) -> None:
@@ -291,11 +272,7 @@ class CycleBusyError(PotterError):
 
 
 class QuotaExceededError(PotterError):
-    """A user-scoped limit refused a request — 409, a state a retry does not change, as against
-    ``PayloadInvalidError``'s 422 for a malformed or unowned request. Only a retryable refusal
-    serves 429 (`RateLimitedError`). Both map to one HTTP response through the ``PotterError`` seam."""
-
-    http_status = 409
+    """A user-scoped limit: a state a retry does not change, unless it is `RateLimitedError`."""
 
 
 #: The act past every retryable refusal: the same ask, once its served wait passes.
@@ -303,15 +280,12 @@ _RETRY = PlainAct(field="Retry-After", value="seconds to wait, then ask the same
 
 
 class RateLimitedError(QuotaExceededError):
-    """A refusal a retry after ``retry_after_s`` passes: it repeats as fast as it is asked, so the
-    trail banks none of it (`main.py::_bank_refusal`). It alone serves 429, with `Retry-After`."""
-
-    http_status = 429
+    """It repeats as fast as it is asked, so the trail banks none of it (`main.py::_bank_refusal`)."""
 
     def __init__(self, message: str, *, retry_after_s: float, code: str = "rate_limited") -> None:
-        super().__init__(code=code, message=message, next_acts=(_RETRY,))
+        details = {"retry_after_s": round(retry_after_s, 3)}
+        super().__init__(code=code, message=message, details=details, next_acts=(_RETRY,))
         self.retry_after_s = retry_after_s
-        self.details = {"retry_after_s": round(retry_after_s, 3)}
 
 
 class NoApiKeyError(SendRefusedError):
@@ -325,9 +299,12 @@ class NoApiKeyError(SendRefusedError):
             f"your own {provider} key to this account, or the box's operator sets {key} and "
             "restarts the app."
         )
-        super().__init__(message, category=ErrorCategory.CLIENT)
+        super().__init__(
+            message,
+            category=ErrorCategory.CLIENT,
+            details={"provider": provider, "key": key, "reason": LaunchRefusalReason.NO_KEY},
+        )
         self.tab = "keys"
-        self.details = {"provider": provider, "key": key, "reason": LaunchRefusalReason.NO_KEY}
 
 
 class LaunchRefusalReason(enum.StrEnum):
@@ -361,8 +338,8 @@ class BudgetUnenforceableError(SendRefusedError):
             f"No rate bounds what a {backend} cell may cost, so {ceiling} cannot be enforced on "
             f"it and nothing was sent. {remedy}",
             category=ErrorCategory.NO_RATE,
+            details={"backend": backend, "reason": LaunchRefusalReason.UNPRICED, "binds": binds},
         )
-        self.details = {"backend": backend, "reason": LaunchRefusalReason.UNPRICED, "binds": binds}
 
 
 class HostAllowanceExhaustedError(SendRefusedError):
@@ -384,14 +361,11 @@ class HostAllowanceExhaustedError(SendRefusedError):
             if reason is LaunchRefusalReason.OVER_DECLARED
             else f"{remedy[0].upper()}{remedy[1:]}"
         )
-        super().__init__(f"{facts} {said}", category=ErrorCategory.HOST_ALLOWANCE)
+        super().__init__(
+            f"{facts} {said}", category=ErrorCategory.HOST_ALLOWANCE, details={"reason": reason, "provider": provider}
+        )
         self.reason = reason
         self.tab = None if provider is None else "keys"
-        self.details = {"reason": reason, "provider": provider}
-
-
-class ContentTooLargeError(PotterError):
-    code = "too_large"
 
 
 class InputAuthor(enum.StrEnum):
@@ -455,8 +429,6 @@ assert REFUSED_BY.keys() == set(InputAuthor)
 
 
 class SlugTakenError(ConflictError):
-    """A new definition's name a tier already holds, refused before anything is kept."""
-
     def __init__(self, slug: str, suggested: str) -> None:
         super().__init__(
             f"A dataset named '{slug}' already exists. Suggested slug: {suggested}.",
@@ -537,9 +509,6 @@ _LANDED = (
 
 
 class FileKind(enum.Enum):
-    """What a file the store refuses whole IS: its code, remedy and the acts past it, said
-    here once."""
-
     def __init__(self, code: str, remedy: str, acts: tuple[PlainAct, ...] = ()) -> None:
         self.code = code
         self.remedy = remedy
@@ -577,9 +546,7 @@ def unknown_slots_said(name: str, unknown: set[str]) -> str:
 
 
 class FileUnreadableError(PotterError):
-    """THE refusal of a file this build cannot read, carrying its path and its `FileKind`: no reader
-    yields its bytes as a dict or reads past them. Never a `ValueError`: a survey reads this type
-    by name and lists its one subject unreadable, and every other door answers it as itself."""
+    """Never a `ValueError`: a survey reads this type by name and lists its one subject unreadable."""
 
     def __init__(self, kind: FileKind, *, path: str, reason: str) -> None:
         self.kind = kind
@@ -606,24 +573,18 @@ class RequestTooLargeError(UngeneratedRequestError):
         self.limit = limit
         self.requested = requested
         super().__init__(
-            f"{provider_name}: single request exceeds tier TPM cap "
-            f"(limit={limit}, requested={requested}). Retrying will not help — "
-            f"the request alone is larger than the per-minute token allowance.\n"
-            f"This is one optimizer (L1) call; n_variants is the per-round candidate "
-            f"count (parallel calls), NOT a single-request lever — lowering it does "
-            f"not shrink this request. Biggest lever first:\n"
-            f"  - point the optimizer node `provider` in "
-            f"`promptpotter/assets/optimizers/potter/pipeline.yaml` at a tier whose per-minute cap "
-            f"exceeds {requested} tokens (e.g. OpenRouter, or a paid Groq tier) — "
-            f"the free Groq on_demand tier caps at {limit}\n"
-            f"  - or shorten the optimizer prompt (the dataset's task.md).",
+            f"{provider_name}: single request exceeds tier TPM cap (limit={limit}, requested={requested}). Retrying "
+            "will not help — the request alone is larger than the per-minute token allowance.\nThis is one optimizer "
+            "(L1) call; n_variants is the per-round candidate count (parallel calls), NOT a single-request lever — "
+            "lowering it does not shrink this request. Biggest lever first:\n  - point the optimizer node `provider` "
+            f"in `promptpotter/assets/optimizers/potter/pipeline.yaml` at a tier whose per-minute cap exceeds "
+            f"{requested} tokens (e.g. OpenRouter, or a paid Groq tier) — the free Groq on_demand tier caps at {limit}"
+            "\n  - or shorten the optimizer prompt (the dataset's task.md).",
             details={"provider": provider_name},
         )
 
 
 class ContextOverflowError(UngeneratedRequestError):
-    """The provider refused the prompt as past the model's window."""
-
     code = "context_overflow"
 
     def __init__(self, *, provider_name: str, said: str) -> None:
@@ -640,30 +601,11 @@ class ResumeDivergenceError(PotterError):
     code = "resume_diverged"
 
     def __init__(
-        self,
-        *,
-        round_num: int,
-        kind: str,
-        recorded_outcome: Any,
-        current_outcome: Any,
-        diagnostics: dict[str, Any] | None = None,
+        self, *, round_num: int, kind: str, recorded_outcome: Any, current_outcome: Any, diagnostics: dict[str, Any]
     ) -> None:
-        self.round_num = round_num
-        self.kind = kind
-        self.recorded_outcome = recorded_outcome
-        self.current_outcome = current_outcome
-        self.diagnostics = diagnostics or {}
-        super().__init__(self._format(), details={"round": round_num, "decision": kind})
-
-    def _format(self) -> str:
-        lines = [
-            f"Resume divergence at round {self.round_num}, decision {self.kind!r}:",
-            f"  recorded: {self.recorded_outcome}",
-            f"  current:  {self.current_outcome}",
-        ]
-        for k, v in self.diagnostics.items():
-            lines.append(f"  {k}: {v}")
-        return "\n".join(lines)
+        lines = [f"Resume divergence at round {round_num}, decision {kind!r}:", f"  recorded: {recorded_outcome}"]
+        lines += [f"  current:  {current_outcome}", *(f"  {k}: {v}" for k, v in diagnostics.items())]
+        super().__init__("\n".join(lines), details={"round": round_num, "decision": kind})
 
 
 class PromptCompositionError(Exception):

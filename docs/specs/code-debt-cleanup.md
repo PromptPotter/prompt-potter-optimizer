@@ -133,14 +133,12 @@ and `landing_key.py`; what it found is a row below).
   re-ran a round after the cut audits its re-run. **Re-test:** a fork's audit of a round below its cut is unchanged
   by the parent re-running that round.
 - **Single-caller store delegators stand where their caller sat outside the store chain** (x21-storeio, 12-03):
-  `campaign_store.py::CampaignStore`'s `arm_acts`, `write_export`, `declare_group` and
-  `dataset_names` each have one caller (`evidence/head_to_head.py`, `bench/export.py`, `initialization/mint.py`,
-  `hierarchy_listing.py`). Root: each folds into its caller. **Re-test:**
-  `git grep -cE "def (arm_acts|write_export|declare_group|dataset_names)\b" -- promptpotter/infrastructure/store/campaign_store.py`
-  4 → 0.
-- **The install scope's kinds are calls, not rows** (x21-storeio, 12-03): `data_root.py::INSTALL_KINDS` spells 34
-  `Kind(...)` calls where every other scope is laid through `data_root.py::_rows`. **Re-test:**
-  `git grep -c "Kind(" -- promptpotter/infrastructure/data_root.py` falls by 30.
+  `campaign_store.py::CampaignStore`'s `arm_acts` and `dataset_names` each have one caller
+  (`evidence/head_to_head.py`, `hierarchy_listing.py`). Root: each folds into its caller. **Re-test:**
+  `git grep -cE "def (arm_acts|dataset_names)\b" -- promptpotter/infrastructure/store/campaign_store.py` 2 → 0.
+- **A group is declared beside its hold** (x23-initwords, 12-03, a symptom): `mint.py::_mint_all` writes the group
+  file through `store/io.py::write_json` inside `campaign_store.py::CampaignStore.group_held`'s lock. Root:
+  `group_held` yields a writer. **Re-test:** `git grep -c "write_json(group_path" -- promptpotter/application` 1 → 0.
 
 ## 03 · Runner, round, bench
 
@@ -257,10 +255,6 @@ read standing rounds off the ledger.
   sums `calls_s` into `ArmPrice.wall_clock_s` and `serial_s` with a 0 optimizer share where the treatment never
   ran, the zero-for-unknown the arm's `usd` dropped. Root: a share no campaign measured is `None`, and so is the
   sum. **Re-test:** an unrun treatment's `wall_clock_s` is `None` (`test_spend.py`'s bench rows pin 0 now).
-- **The closed bench is held by a fold of its own** (x21-state, 12-03): `cycle_state.py::ClosedBenchFold` beside
-  the `BenchScoredRecord` branch of `cycle_state.py::CycleState`'s bench fold; its one reader is
-  `bench/export.py`. Root: the cycle facts hold the closed bench and export reads them. **Re-test:**
-  `git grep -c ClosedBenchFold -- promptpotter` 2 → 0.
 - **A crashed bench pass reads open forever** (x21-state, 12-03, a symptom): `cycle_state.py::BenchOpenFold` folds
   the bench bracket on the own ledger and never resets, while `dashboard_fold.py::DashboardFold`'s bracket resets at
   a wiring. A pass that dies inside its bracket leaves the cycle's bench open: a state the run can enter but not
@@ -270,6 +264,14 @@ read standing rounds off the ledger.
   `bench/line.py::declare_line_bench` grades under `session.scoring.scorer`, while `cycle_bench` (the served read:
   hierarchy listing, `held-out` admission) grades under `Resolution.scorer`. Root: one scorer per resolution, so
   `declare_line_bench` is `cycle_bench(..., launch=)`. **Re-test:** `git grep -c "def bench_under" -- promptpotter` 1 → 0.
+- **A read bench's pair is carried apart from its state** (x23-readings, 12-03; narrows the two `UnreadBench`
+  rows): `bench/line.py::read_bench` keeps `assert isinstance(status, UnreadBench)` because `bench_status` decides
+  READ off `PassOutcome`s while `_Graded.vs_origin` is read in application (`pair_on_bench` needs `RoundPairs`).
+  Root: `ReadBench` carries its `ReadPair` (or `bench_status` takes the pair and a READ selection's absent pair is
+  unrepresentable). **Re-test:** `git grep -c "isinstance(status, UnreadBench)" -- promptpotter` 1 → 0.
+- **A bench column's own level is read by name beside its grade map** (x23-readings, 12-03, a symptom):
+  `domain/bench.py::OwnLevel.of` is a `getattr` by column name, and `COLUMN_GRADE` maps the same columns to grades.
+  Root: one column row carries both. **Re-test:** `git grep -n "COLUMN_GRADE\|\.of(headline)" -- promptpotter`.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -331,12 +333,6 @@ optimizer node.
 - **`Narration.basis` restates `CycleState.filed_basis`** (x18-scorer, 12-03, a symptom): `domain/narration.py`
   carries it, and `forked()` deep-copies it across a fork. Root: one fold clause. **Re-test:**
   `git grep -n "basis" -- promptpotter/domain/narration.py` names no basis of its own.
-- **An unread pair has two builders: one memberless, one membered** (w11-scoring2, 11-28; narrowed by
-  bb-pass, wr2-pairs, b8-doors): `_Paired.spec` defaults to `ROUND_LIFT_SPEC`, so no builder stamps it;
-  `domain/paired_reading.py::UnreadPair.of` builds the memberless pair (`bench/line.py::read_bench`,
-  `domain/origin_panel.py`, which cannot import `scoring/paired.py`), `RoundPairs.read`'s `absent` the
-  membered one. Root: one builder, once the domain caller reads its pair through `RoundPairs.read`.
-  **Rides with:** area 04's chain. **Re-test:** `git grep -n "UnreadPair\.of(" -- promptpotter` is empty.
 - **Held re-tests need world legs** (w11-scoring2, 11-28):
   - The origin panel under `vote: overlap` needs a leg asserting training rows ∩ measured rows = ∅.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
@@ -347,6 +343,10 @@ optimizer node.
   `views/render/ansi.py` keeps an "on its own draw" fallback; `domain/arm_reading.py::_count` spells `own < expected`
   beside `ArmSamples.short`. Root: potter's crown files the unread pairing's reason, as `RankingSelector.select`
   does; `_count` reads `short`. **Re-test:** `git grep -c "on its own draw" -- promptpotter/application/views` is 0.
+- **A round's health grade is stamped on, not derived** (x23-readings, 12-03, a symptom):
+  `results_health.py::compute_round_health` grades onto its one build by `model_copy`, while `DegradationHealth`'s
+  grade follows from its counts plus `permanent`. Root: grade and cause are functions of the stamped counts.
+  **Re-test:** `git grep -c "model_copy" -- promptpotter/domain/results_health.py` names no grade.
 
 ## 05 · Spend, wallet, quota
 
@@ -479,6 +479,11 @@ written under the gate.
   sites); a non-launching gate taken inside another instance's on the same jobs dir, in one thread, waits forever
   on `flock`. No path does today (whole suite under a nesting probe: 0). Root: one gate per jobs dir per process.
   **Re-test:** two `attach`es on one dir, nested, return.
+- **Five errors differ from their base only by a code** (x23-rows, 12-03; fenced there, landed by x23-land1 and
+  x23-land2): `TaskUncancellableError` and `RejectedError` (raised in `commands/launching.py`), `MachineBusyError`,
+  `ServiceUnavailableError` and `QuotaExceededError` (pinned by type in `tests/test_spend.py`). Their files'
+  chains (LAUNCHVERBS, BOOK) have landed, so the next chain owning `shared/errors.py` takes them. Root: each is its
+  base raised with its code. **Re-test:** `git grep -nw <Class> -- promptpotter tests` shows only raises.
 
 ## 07 · Config, pipeline, datasets
 
@@ -571,11 +576,6 @@ sole route for a backend tunable.
   `shots_without_demo_pool`, a deleted reason. Root: `Resolution` holds the run's route roster; the floor reads the
   catalogue the check-in already loaded. **Re-test:** `git grep -c "shots_without_demo_pool" -- promptpotter` is 0
   and `_stamps` names no catalogue file.
-- **The config fold and the param fold are two folds over one layer literal** (x20-knobrow, 12-03, a symptom):
-  `pipeline_resolve.py::ParamLayers._layer` raises on `default` and `unset` now that `ParamLayer` is the one literal,
-  fenced by `PARAM_LAYERS = get_args(ParamLayer)[1:-1]`; the three `pipeline_responses.py` builders each call
-  `with_axes(rows, resolve_schema_menu(...))`. Root: one fold over the literal; `PipelineGraph` builds itself.
-  **Re-test:** `git grep -c "with_axes(" -- promptpotter/application/pipeline_responses.py` 3 → 0.
 - **An llm node is filtered from the schema twice more** (x21-manifest, 12-03): `inner/tasks.py` and
   `optimizer_contract.py::RoundWalk.proposer` each filter `NodeKind.LLM` beside `optimizer_manifest.py`'s `_llm`.
   Root: `PipelineSchema` owns an `llm_nodes` read. **Re-test:**
@@ -583,6 +583,21 @@ sole route for a backend tunable.
 - **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
   Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
   **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.
+- **`PipelineNode`'s per-key fields are the parse-side copy of the knob table** (x23-knobtable link 2, 12-03):
+  `param_keys`, `param_keys_held`, `prompt_fields_held`, `param_values_narrowed`, `param_types`,
+  `param_descriptions`, `param_allowed_values` compose under `PipelineSchema.narrow` as SUBSET/UNION/REPLACE.
+  Root: one key→facts map with one attribute→composition table, its readers' set views derived. Gate: potter's
+  prompt bytes unmoved. **Re-test:** `git grep -cE "param_(keys_held|values_narrowed|types|descriptions|allowed_values): " -- promptpotter/domain/pipeline_schema.py`
+  6 → 1 (`NodeSearchNarrowing.param_allowed_values`, the campaign's own declaration).
+- **The surface ledger walks the config map through its private defs** (x23-knobtable, 12-03, a symptom):
+  `scripts/complexity_ledger.py` imports `config_map._walk` and `_unwrap_optional`. Root: `config_map` serves a
+  public knob walk. **Re-test:** `git grep -cE "import .*\b_(walk|unwrap_optional)" -- scripts/complexity_ledger.py` 2 → 0.
+- **An upper-bound rule is an identity def** (x23-knobtable, 12-03, a symptom):
+  `pipeline_schema.py::token_bound_of_bytes` returns its argument. **Re-test:**
+  `git grep -n "def token_bound_of_bytes" -A2 -- promptpotter/domain/pipeline_schema.py`: gone, or it bounds.
+- **A param fold's pair is indexed, not named** (x23-knobtable, 12-03, a symptom): `pipeline_resolve.py::Resolution`
+  reads `_folded[0]` and `_folded[1]`. Root: `ParamLayers.fold` returns a named pair. **Re-test:**
+  `git grep -c "_folded\[" -- promptpotter/application/pipeline_resolve.py` 2 → 0.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -647,6 +662,9 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
+- **An installed agent's tokens are read twice** (x23-connect, 12-03, a symptom): `harbor.py::_trial_tokens` runs in
+  `container_send` and again for `_Ran.usage`; dbllmbench re-reads `_spent(top)` the same way. Root:
+  `protocol.py::container_send` returns its usage. **Re-test:** `git grep -c "_trial_tokens(" -- promptpotter/connectors/harbor.py` 2 → 1.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -747,6 +765,10 @@ AUC.
   `UntakenBoughtRecord`. tw-j's e2e L4 fixture discarded 0 outer cells at press depth 4 and at 6
   seats: the path is unreached, not refuted. **Rides with:** wave 6 (L4). **Re-test:** an L4 leg
   pressed past one outer cell discards one, and its ledger names it untaken.
+- **An inner cell's fault and an operator refusal share one string** (x23-initwords, 12-03, a symptom):
+  `inner/spawn.py::_continue_inner_campaign` raises `CellUnscoreableError` with refusal prose that may reach the
+  outer optimizer. Root: the fault carries a code its reader words. **Re-test:**
+  `git grep -n "CellUnscoreableError(" -- promptpotter/application/inner/spawn.py`: none in it raises prose.
 
 ## 11 · Served reads, views, evidence
 

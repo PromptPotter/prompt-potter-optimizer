@@ -1268,7 +1268,7 @@ def cycle_result(
     if bench_levels is None:
         bench_levels = [bench_origin if bench_origin is not None else 0.5] * len(levels)
     curve = bench_curve(bench_origin, bench_levels)
-    unheld = UnreadPair.of(ReadingState.NOT_HELD)
+    unheld = UnreadPair(state=ReadingState.NOT_HELD)
     bench = BenchScore(
         bench_size=0,
         scorer_id="",
