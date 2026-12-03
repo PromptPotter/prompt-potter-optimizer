@@ -49,7 +49,7 @@ A line's fold is stated once and read by one keyed read `(hop, scope, fold)`. Su
 else is wiped at a landing. The store holds no money rule and no served shape.
 
 **Unexamined:** `maintenance/archive_maintenance.py` (w11-store2 read every module under `store/**`
-and `landing_key.py`; what it found is a row below).
+and `landing.py::landing_key`; what it found is a row below).
 
 - **`MutedLog` has no production binder** (x15-kern, 12-02): only tests bind `ledger.py::MutedLog`, yet
   `telemetry.py::billing_ledger` and `bench/fork.py` each raise on a muted scope. Root: if no probe render lands,

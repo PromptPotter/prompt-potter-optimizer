@@ -21,7 +21,6 @@ from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.landing_key import landing_key
 from promptpotter.application.maintenance.reset import ResetPlan, holder_in_reach, live_jobs, plan_reset, resetting
 from promptpotter.application.notices import tell_landed
 from promptpotter.application.optimizer_contract import MANIFESTS, NODE_MEMBERS
@@ -73,6 +72,7 @@ from promptpotter.infrastructure.store.io import (
     INNER_SANDBOXES_DIR,
     complete_durable,
     iter_files,
+    read_json,
     read_text_optional,
     rmtree_robust,
     take_lock,
@@ -89,6 +89,17 @@ from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStor
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, PotterError
 from promptpotter.shared.named_rows import walked
+
+# The key a data root lands under (`LandedStamp`): derived from the shapes it stores
+# (`scripts/build_specs.py::derived_landing_key`), so a code move that keeps every shape keeps the
+# key, and shipped beside this module, so no entry hashes a schema.
+SHIPPED_KEY = Path(__file__).with_name("landing_key.json")
+
+
+@functools.cache
+def landing_key() -> str:
+    """This code's key, as its build shipped it."""
+    return str(read_json(SHIPPED_KEY)["key"])
 
 
 def complete_registries() -> None:
