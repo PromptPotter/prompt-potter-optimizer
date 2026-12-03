@@ -1800,6 +1800,17 @@ def _pytest(_: Selection) -> Outcome:
 
 # The plug point's one out-of-package optimizer.
 _EXAMPLE_PLUGIN_DIR = "examples/optimizer-plugin"
+# What `scripts/complexity_ledger.py` counts, and so what its row reruns on; the ledger archives
+# these to count a base. The example plugin is a member: the ladder counts its edges.
+SURFACE_LEDGER_READS = (
+    "promptpotter/",
+    "scripts/",
+    "tests/",
+    "docs/specs/",
+    *(f"webapp/{root}/" for root in ("app", "components", "lib")),
+    f"{_EXAMPLE_PLUGIN_DIR}/",
+    "pyproject.toml",
+)
 _PLATFORMS = ("linux", "win32")
 
 
@@ -2043,16 +2054,9 @@ CHECKS: tuple[Check, ...] = (
         "surface-ledger",
         "py",
         lambda _: run([sys.executable, "scripts/complexity_ledger.py", "--check"], REPO),
-        mb=250,  # 200
+        mb=250,  # 228, with no facts kept and the merge-base's count beside it; 125 once kept
         tier="commit",
-        reads=(
-            "promptpotter/",
-            "tests/",
-            "scripts/",
-            "docs/specs/",
-            *(f"webapp/{root}/" for root in ("app", "components", "lib")),
-            "pyproject.toml",
-        ),
+        reads=SURFACE_LEDGER_READS,
     ),
     # "py" so it runs without `webapp/node_modules`, which is routinely absent.
     Check("undiffable", "py", _undiffable, mb=0, tier="commit", reads=_TREE),

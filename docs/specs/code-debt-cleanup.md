@@ -936,9 +936,14 @@ budgets.
   `test_security.py` facts take 2.3–3.2 s (the capabilities offer, the reap's temporary write, the stdio host, the
   reaper's once) against § Budget's 2 s, and nine tests exceed 60 lines. Root unmeasured: each walks
   `world.walking()` / `vanished()` in full. **Re-test:** `pytest --durations=10` lists none over 2 s.
-- **`surface-ledger` re-reads the whole tree on every change** (x14-gate, 12-02): 11–26 s in `--changed` and
-  `--staged` on the cloud, 402 s on a loaded desk: the costliest commit check. Root: the count is a fold over the
-  changed files' deltas. **Re-test:** `gate.py --changed` on a one-file diff runs `surface-ledger` under 3 s.
+- **`surface-ledger` is fast only where its facts are kept** (x15-ledger, 12-03): CI's check job restores no
+  `.gate_cache/surface-ledger/`, so every run pays a cold count and the merge-base's; kept counts are never evicted;
+  `shared/import_walk.py::import_statements` resolves imports during the walk, so adding a file re-reads ~450 files'
+  imports; `gate.py::ladder` reads `__init__.py` and the plugin itself (spelling `examples/optimizer-plugin` beside
+  `_EXAMPLE_PLUGIN_DIR`), so `_ladder_edges` keeps a second list of its reads; and `check` treats a ceiling left
+  above its count as unraised, so a later rise must raise it again, past the count. Root: CI caches the facts by
+  blob; a file's import fact is its raw statements; the ladder reads through the kept facts; a ceiling equals its
+  count. **Re-test:** CI's `surface-ledger` row under 10 s on a one-file diff.
 - **A child's stderr is filed apart from the stdout it explains** (x14-gate, 12-02): `scripts/processes.py::run`
   returns `out + err`. Root: one pipe (`stderr=STDOUT`) keeps their order. **Re-test:** a child interleaving both
   reads in order.

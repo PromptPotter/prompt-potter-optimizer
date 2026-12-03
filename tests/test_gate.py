@@ -1,5 +1,6 @@
 """What the gate refuses: a push to main without CI's word on the pushed tip (`scripts/gate.py::_prove_tips`),
-and an offline leg serving a number its records do not file (`scripts/offline_run.py::INVARIANTS`)."""
+and an offline leg serving a number its records do not file (`scripts/offline_run.py::INVARIANTS`); and
+what the surface ledger's kept facts count (`scripts/complexity_ledger.py::_Facts`)."""
 
 from __future__ import annotations
 
@@ -7,13 +8,16 @@ import argparse
 import asyncio
 import contextlib
 import json
+import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+import complexity_ledger
 import gate
 import offline_run
 import pytest
 from offline_world import NOT_A_KEY, PROVIDER_KEYS
+from processes import REPO
 from world import Shared, World
 
 from promptpotter.domain.arm_reading import ArmSamples
@@ -119,3 +123,43 @@ def test_the_canon_refuses_an_id_the_run_did_not_mint() -> None:
                 canon.s(line)
         else:
             assert canon.s(line) == placed
+
+
+# 5. The surface ledger reads again only the file that changed, and its kept facts count as a fresh
+# read does. On a copy of `shared/` and the contract, so a fresh read stays cheap.
+def test_the_ledger_rereads_only_a_changed_file_and_counts_as_a_fresh_read(tmp_path: Path) -> None:
+    tree, shared = tmp_path / "tree", "promptpotter/shared/"
+    for rel in (
+        "promptpotter/__init__.py",
+        complexity_ledger._CONTRACT,
+        *(shared + p.name for p in (REPO / shared).glob("*.py")),
+    ):
+        (tree / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(REPO / rel, tree / rel)
+
+    def counted(store: str) -> tuple[dict[str, int], set[str]]:
+        files = complexity_ledger._Facts(tree, tmp_path / store / "files.json")
+        ledger = complexity_ledger.compute_ledger(files)
+        files.keep()
+        return ledger, files.read
+
+    ledger, _ = counted("kept")
+    assert counted("kept") == (ledger, set())
+    clock = f"{shared}clock.py"
+    for edit, moved in (
+        ("# a line added\n", {"package_lines": 1}),
+        # `Principal` is `shared/identity.py`'s.
+        ("class Principal:\n    pass\n", {"package_lines": 2, "class_names_twice": 1}),
+    ):
+        with (tree / clock).open("a", encoding="utf-8") as text:
+            text.write(edit)
+        before, (ledger, read) = ledger, counted("kept")
+        assert read == {clock}
+        assert ledger == counted(f"fresh-{len(edit)}")[0]
+        assert {k: n - before[k] for k, n in ledger.items() if n != before[k]} == moved
+    # The same content under `domain/` is a domain module: a fact is kept per path, not content alone.
+    (tree / "promptpotter/domain").mkdir()
+    shutil.copyfile(tree / shared / "hashing.py", tree / "promptpotter/domain/hashing.py")
+    before, (ledger, read) = ledger, counted("kept")
+    assert "promptpotter/domain/hashing.py" in read and ledger == counted("fresh-copy")[0]
+    assert ledger["domain_any_maps"] > before["domain_any_maps"]
