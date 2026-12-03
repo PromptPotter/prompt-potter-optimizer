@@ -33,9 +33,8 @@ def free_tier(root: Root) -> FreeTier:
 
 
 def on_free_tier(stores: Stores) -> bool:
-    """The box's DEFAULT coupon: the host and a hand-granted account are outside it, and a
-    delegate stands where its delegator's account does. What the tier binds of a run is
-    `free_fence`'s."""
+    """The box's DEFAULT coupon: the host and a hand-granted account are outside it, and a delegate stands where its
+    delegator's account does. What the tier binds of a run is `free_fence`'s."""
     return not stores.identity.host and stores.grant.load() is None
 
 
@@ -74,10 +73,9 @@ def free_fence(stores: Stores, connector: Connector) -> FreeFence | None:
 
 
 def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[Layer[ParamLayer]]:
-    """The tier's layer where anything the run sends draws the coupon, plus per fenced task node
-    of *schema* each searched axis narrowed to its model's bounds within what the node permits
-    (the model axis to the tier's models). ``None`` reads no node; what an unset param launches
-    at is `free_tier_overlay`'s."""
+    """The tier's layer where anything the run sends draws the coupon, plus per fenced task node of *schema* each
+    searched axis narrowed to its model's bounds within what the node permits (the model axis to the tier's models).
+    ``None`` reads no node; what an unset param launches at is `free_tier_overlay`'s."""
     if not fence.task and not fence.providers:
         return []
     tier = fence.tier

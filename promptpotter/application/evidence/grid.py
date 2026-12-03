@@ -124,10 +124,9 @@ def _pool_note(rows: list[SubjectReading], spec: MetricSpec) -> str:
     """``""`` where the selection pools: one bank (or a unit any bank shares) AND one θ scale."""
     if spec.unit not in _POOLABLE_UNITS and len({r.cycle.dataset_hash for r in rows}) > 1:
         return (
-            f"{spec.axis_label} is measured per dataset, and this selection spans more than one — "
-            "the levels and their membership are read as usual, but pooling them would average "
-            "answers to different questions. Fix the dataset factor, or read a metric in seconds, "
-            "dollars or tokens, which mean the same thing on any bank."
+            f"{spec.axis_label} is measured per dataset, and this selection spans more than one — the levels and their "
+            "membership are read as usual, but pooling them would average answers to different questions. Fix the "
+            "dataset factor, or read a metric in seconds, dollars or tokens, which mean the same thing on any bank."
         )
     return scale_refusal(spec, (scale for r in rows for scale in r.scales.values()))
 
@@ -191,9 +190,8 @@ def grid_reading(
     for key in axes:
         if key not in keys:
             raise BadRequestError(
-                f"{key!r} is not a factor of this selection: every subject answers it the same "
-                "way, so it is a constant with one column and cannot be an axis. Varying here: "
-                f"{', '.join(keys) or 'nothing'}."
+                f"{key!r} is not a factor of this selection: every subject answers it the same way, so it is a "
+                f"constant with one column and cannot be an axis. Varying here: {', '.join(keys) or 'nothing'}."
             )
     note = _pool_note(rows, spec)
     by_key = {r.key: r for r in rows}

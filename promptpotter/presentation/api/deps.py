@@ -92,8 +92,7 @@ def _drawn(request: Request, identity: IdentityDep) -> None:
 
 
 def _caller(request: Request, stores: Stores, jobs: JobRegistry) -> Caller:
-    """It reads only: an account opens at sign-in or at its first act (`account_of`), never at a
-    read."""
+    """It reads only: an account opens at sign-in or at its first act (`account_of`), never at a read."""
     carrier = getattr(request.state, "carrier", None) if stores.identity.carried_by else None
     return Caller(stores, jobs, require_identity_bundle(request), carrier)
 

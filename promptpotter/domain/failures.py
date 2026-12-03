@@ -78,24 +78,21 @@ class ValidationFailure(FrozenModel):
     # Rendered into L2's prompt as JSON (``model_dump``): a field renamed here rewrites that prompt.
     axis: str | None = Field(
         description=(
-            "The parameter path that failed, ``{node_name}.{param}`` "
-            "(e.g. ``llm_only.model``), or ``l1_generate.output`` for a parse or shape failure "
-            "of the generator's own output; null on a whole-candidate verdict (a no-op, "
-            "duplicate or repeat mutation), which no one axis carries."
+            "The parameter path that failed, ``{node_name}.{param}`` (e.g. ``llm_only.model``), or "
+            "``l1_generate.output`` for a parse or shape failure of the generator's own output; null on a "
+            "whole-candidate verdict (a no-op, duplicate or repeat mutation), which no one axis carries."
         )
     )
     value: str = Field(
         description=(
-            "The offending value as rendered for the prompt; truncated to "
-            "≤300 chars for raw LLM output. Always a string — original "
-            "type is encoded into the rendering when relevant."
+            "The offending value as rendered for the prompt; truncated to ≤300 chars for raw LLM output. Always a "
+            "string — original type is encoded into the rendering when relevant."
         )
     )
     allowed: list[str] = Field(
         description=(
-            "The accept-set the validator checked against. Empty list "
-            "when the failure is mode-based (parse error, forbidden axis) "
-            "rather than membership-based."
+            "The accept-set the validator checked against. Empty list when the failure is mode-based (parse error, "
+            "forbidden axis) rather than membership-based."
         )
     )
     reason: ValidationReason
@@ -120,23 +117,20 @@ class RuntimeFailure(FrozenModel):
     # Rendered into L2's prompt as JSON (``model_dump``): a field renamed here rewrites that prompt.
     source: str = Field(
         description=(
-            "Failure family: ``degradation`` (mid-eval DegradationCheck "
-            "fired on warning-rate) or ``scoring_error_abort`` (scoring "
-            "raised mid-eval and the candidate was retired)."
+            "Failure family: ``degradation`` (mid-eval DegradationCheck fired on warning-rate) or "
+            "``scoring_error_abort`` (scoring raised mid-eval and the candidate was retired)."
         )
     )
     dominant_warning: str = Field(
         description=(
-            "``{node_name}:{warning_type}`` of the most frequent warning "
-            "across the candidate's measurements; the prefix selects the "
-            "node whose call ``observed`` captures."
+            "``{node_name}:{warning_type}`` of the most frequent warning across the candidate's measurements; the "
+            "prefix selects the node whose call ``observed`` captures."
         )
     )
     node: str | None = Field(
         description=(
-            "The node whose call ``observed`` captures: the ``dominant_warning`` prefix. "
-            "``None`` on a ``scoring_error_abort``, which names an error, not a node, and "
-            "captures the whole document."
+            "The node whose call ``observed`` captures: the ``dominant_warning`` prefix. ``None`` on a "
+            "``scoring_error_abort``, which names an error, not a node, and captures the whole document."
         )
     )
     degraded_rate: float = Field(description="Fraction of scored samples that emitted any pipeline warning.")
@@ -158,10 +152,9 @@ class RuntimeFailure(FrozenModel):
     owner: NurseOwner = Field(
         default=NurseOwner.L1,
         description=(
-            "Who heals this runtime failure. Defaults to ``L1`` (a rate-based "
-            "degradation L1 retunes the node config around); a deterministic-for-"
-            "config break whose only fix is a locked surface (schema/model) is "
-            "stamped ``OPERATOR`` so it escalates instead of churning in-loop."
+            "Who heals this runtime failure. Defaults to ``L1`` (a rate-based degradation L1 retunes the node config "
+            "around); a deterministic-for-config break whose only fix is a locked surface (schema/model) is stamped "
+            "``OPERATOR`` so it escalates instead of churning in-loop."
         ),
     )
 
@@ -260,11 +253,9 @@ class OptimizerPromptParseError(RuntimeError):
 
     def diagnosis(self) -> str:
         return (
-            f"attempt1(finish={self.first_finish_reason} chars={self.first_content_chars} "
-            f"tokens={self.first}) "
-            f"retry={self.retry_kind or 'none'} "
-            f"attempt2(finish={self.finish_reason} chars={self.raw_chars} "
+            f"attempt1(finish={self.first_finish_reason} chars={self.first_content_chars} tokens={self.first}) "
+            f"retry={self.retry_kind or 'none'} attempt2(finish={self.finish_reason} chars={self.raw_chars} "
             f"reasoning_chars={self.reasoning_chars}) "
-            f"reproduced={self.reproduced if self.retry_kind == RETRY_CLEAN_REASK else 'n/a'} "
-            f"billed={self.usage} model={self.model}"
+            f"reproduced={self.reproduced if self.retry_kind == RETRY_CLEAN_REASK else 'n/a'} billed={self.usage} "
+            f"model={self.model}"
         )

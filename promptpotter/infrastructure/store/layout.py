@@ -131,8 +131,7 @@ def inner_sandbox_dir(workspace_projects_root: Path, tenant_id: str, hop: CycleH
 
 def inner_cycle_ledgers(ledger: Path) -> list[Path]:
     """Each ledger of the L4 inner cycles the cycle holding *ledger* spawned, read off its sandbox
-    (`inner_sandbox_key`); none for a ledger of no campaign cycle, or of one inside a sandbox (L4
-    is one level deep)."""
+    (`inner_sandbox_key`); none for a ledger of no campaign cycle, or of one inside a sandbox (L4 is one level deep)."""
     cycle_dir = CycleLayout.of_ledger(ledger).cycle_dir
     parents = cycle_dir.parents
     if len(parents) < 4 or (parents[0].name, parents[2].name) != (CYCLES_DIR, CAMPAIGNS_DIR):

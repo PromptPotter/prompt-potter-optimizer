@@ -1,7 +1,6 @@
-"""A queued launch's own process, started by the slot that freed for it (`JobRegistry.promote`), its
-asker gone or not: its ask (`command_events.py::QueuedLaunch`) rides stdin, and its command's act
-runs here on the claimed job, past the money admission, as its asker's account stands now, its run
-held in this process."""
+"""A queued launch's own process, started by the slot that freed for it (`JobRegistry.promote`), its asker gone or not:
+its ask (`command_events.py::QueuedLaunch`) rides stdin, and its command's act runs here on the claimed job, past the
+money admission, as its asker's account stands now, its run held in this process."""
 
 from __future__ import annotations
 

@@ -48,9 +48,8 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
                 alt = f" → would stand on {d.alternative_candidate_id}" if d.alternative_candidate_id else ""
                 lines.append(f"  {d.cycle_id}::r{d.round}{alt}")
             lines.append(
-                f"  ({len(report.mismatches)} decision(s) re-derived differently up to those points; "
-                "beyond them nothing was replayed, because it describes a history that would not "
-                "have happened.)"
+                f"  ({len(report.mismatches)} decision(s) re-derived differently up to those points; beyond them "
+                "nothing was replayed, because it describes a history that would not have happened.)"
             )
             lines += [
                 f"    round {d.round_num} [{d.kind}]: recorded={d.recorded_outcome!r} → current={d.current_outcome!r}"

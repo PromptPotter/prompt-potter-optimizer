@@ -51,8 +51,7 @@ class RulerOwn(FrozenModel):
 
 
 class RulerReach(FrozenModel):
-    """Which lines a fit reads: every line before ``version``, except past ``own.since`` only
-    ``own.campaign``'s."""
+    """Which lines a fit reads: every line before ``version``, except past ``own.since`` only ``own.campaign``'s."""
 
     version: int = Field(ge=0)
     own: RulerOwn | None
@@ -159,9 +158,8 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
         ),
         ThetaCaveat.PRIOR_PINNED: ThetaCaveatInfo(
             "θ shifts between rounds",
-            "Most samples this round got the default difficulty, because every candidate answered "
-            "them alike. That default moves as rounds come in, so compare θ within a round, not "
-            "across rounds.",
+            "Most samples this round got the default difficulty, because every candidate answered them alike. That "
+            "default moves as rounds come in, so compare θ within a round, not across rounds.",
             "attention",
         ),
         ThetaCaveat.UNMEASURED_DELTA: ThetaCaveatInfo(
@@ -172,9 +170,8 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
         ),
         ThetaCaveat.PRIOR_DOMINATED: ThetaCaveatInfo(
             "No θ for an all-wrong or all-right candidate",
-            "It missed, or got right, every sample it answered, so θ has no edge to measure: its θ "
-            "is where the prior stopped it, and a lift taken from it reads the prior. Other "
-            "candidates are unaffected.",
+            "It missed, or got right, every sample it answered, so θ has no edge to measure: its θ is where the prior "
+            "stopped it, and a lift taken from it reads the prior. Other candidates are unaffected.",
             "attention",
         ),
     }

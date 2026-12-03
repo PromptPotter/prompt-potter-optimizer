@@ -129,9 +129,8 @@ def check_launch_quotas(
         raise QuotaExceededError(
             code="quota_exceeded",
             message=(
-                f"Concurrent-cycles ceiling reached "
-                f"({in_flight}/{user.max_concurrent_cycles}{asking}); "
-                f"stop or cancel one before starting another."
+                f"Concurrent-cycles ceiling reached ({in_flight}/{user.max_concurrent_cycles}{asking}); stop or cancel "
+                "one before starting another."
             ),
         )
 
@@ -141,9 +140,8 @@ def check_launch_quotas(
             raise QuotaExceededError(
                 code="quota_exceeded",
                 message=(
-                    f"Daily campaigns ceiling reached "
-                    f"({today}/{user.max_campaigns_per_day} today{asking}); "
-                    f"resets at UTC midnight."
+                    f"Daily campaigns ceiling reached ({today}/{user.max_campaigns_per_day} today{asking}); resets at "
+                    "UTC midnight."
                 ),
             )
 

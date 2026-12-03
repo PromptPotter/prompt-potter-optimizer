@@ -33,10 +33,9 @@ def load_plugins(group: str) -> Iterator[tuple[str, str, object]]:
             obj = ep.load()
         except Exception as exc:
             raise RuntimeError(
-                f"{group} entry point {ep.name!r} [{origin}] failed to import: {exc!r}. "
-                "Uninstall or fix that package. PromptPotter does not start with a plugin it "
-                "cannot load, because a skipped one comes back later as an unexplained "
-                "'not registered'."
+                f"{group} entry point {ep.name!r} [{origin}] failed to import: {exc!r}. Uninstall or fix that package. "
+                "PromptPotter does not start with a plugin it cannot load, because a skipped one comes back later as "
+                "an unexplained 'not registered'."
             ) from exc
         yield ep.name, origin, obj
 

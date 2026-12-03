@@ -44,11 +44,10 @@ class SubjectMask(StrictModel):
 
 
 _SCENARIO_CAVEAT = (
-    "This re-ranks the RECORD under the formula you named — it does not re-run the campaign. θ is "
-    "not re-fitted and no election is replayed, so the round named here is where the two readings "
-    "first part, not a verdict the campaign reached. The chain STOPS at that round: past it the run "
-    "would have stood on a parent it never had, and no measurement says what that produces. `ab` "
-    "replay is what re-derives an election exactly."
+    "This re-ranks the RECORD under the formula you named — it does not re-run the campaign. θ is not re-fitted and no "
+    "election is replayed, so the round named here is where the two readings first part, not a verdict the campaign "
+    "reached. The chain STOPS at that round: past it the run would have stood on a parent it never had, and no "
+    "measurement says what that produces. `ab` replay is what re-derives an election exactly."
 )
 
 
@@ -62,10 +61,9 @@ def scenario_said(
     total_rounds: int,
     n_samples_scored: int,
 ) -> Said:
-    """What the mask did to this branch, worded once for every surface after the subject's label:
-    how far it agrees with the record, and the round it stops; ``warn`` where it parts, its detail
-    the caveat, since the honest limit of a lens is not something a surface can be trusted to
-    remember. *lens* is the address's (`SubjectMask.lens`).
+    """What the mask did to this branch, worded once for every surface after the subject's label: how far it agrees with
+    the record, and the round it stops; ``warn`` where it parts, its detail the caveat, since the honest limit of a lens
+    is not something a surface can be trusted to remember. *lens* is the address's (`SubjectMask.lens`).
 
     The chain ENDS where the two readings part (`mask/divergence.py`), so the pair of winners is one
     round's disagreement, both read at *first_divergent_round*, or at the branch's last round where
@@ -162,11 +160,10 @@ class SubjectReading(StrictModel):
     authorship: str
     human_intervened: bool
     status: ArmStateKind = Field(
-        description="Where the resolved searchpoint's arm stands, in the lineage tree's own words. "
-        "`proposed` / `measuring` = its walk is still open (or ended with its producer), so "
-        "`n_cells`, `values` and `cell_means` cover only the cells it has scored SO FAR and every "
-        "reading here is a prefix, of `expected_samples`. `cut` = its walk stopped short of its "
-        "panel; `measured` = its walk ended and these are all its cells."
+        description="Where the resolved searchpoint's arm stands, in the lineage tree's own words. `proposed` / "
+        "`measuring` = its walk is still open (or ended with its producer), so `n_cells`, `values` and `cell_means` "
+        "cover only the cells it has scored SO FAR and every reading here is a prefix, of `expected_samples`. `cut` = "
+        "its walk stopped short of its panel; `measured` = its walk ended and these are all its cells."
     )
     expected_samples: int | None = Field(
         description="How many cells the point's walk was sized for — the denominator `n_cells` is "
@@ -185,9 +182,8 @@ class SubjectReading(StrictModel):
     values: dict[str, float]
     bench_values: dict[str, float] = Field(
         default_factory=dict,
-        description="The subject's values on the cells it was graded on HELD OUT — its bench "
-        "pass, which only a round's selection has — keyed like `values` and never pooled with "
-        "them: two scopes never pair.",
+        description="The subject's values on the cells it was graded on HELD OUT — its bench pass, which only a "
+        "round's selection has — keyed like `values` and never pooled with them: two scopes never pair.",
     )
     scales: dict[str, CalibrationModel | None] = Field(
         description="Keyed like `values`, each L4 cell's own θ scale (null a cold ruler); a cell "

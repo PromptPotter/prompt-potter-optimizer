@@ -18,11 +18,10 @@ class DatasetIndexEntry(StrictModel):
     title: str | None = Field(default=None, description="Display title: the definition's `card.title`.")
     tier: DatasetTier = Field(
         description=(
-            "``yours`` = user-owned Origin under ``projects/{tenant}/datasets/{slug}/``. "
-            "``install`` = content that ships with the product at ``assets/datasets/{name}/`` "
-            "(benchmarks, demos), readable by anyone using the install. ``research`` = a "
-            "checkout's ``research/datasets/`` (L4's ``promptpotter-self``), resolved by name and "
-            "never listed. A name reads from the first tier holding it: yours, install, research."
+            "``yours`` = user-owned Origin under ``projects/{tenant}/datasets/{slug}/``. ``install`` = content that "
+            "ships with the product at ``assets/datasets/{name}/`` (benchmarks, demos), readable by anyone using the "
+            "install. ``research`` = a checkout's ``research/datasets/`` (L4's ``promptpotter-self``), resolved by "
+            "name and never listed. A name reads from the first tier holding it: yours, install, research."
         )
     )
     summary: str | None = Field(

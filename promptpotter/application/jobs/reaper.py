@@ -83,9 +83,8 @@ def _recorded(projects_root: Path, step: str, run: Callable[[], list[str]]) -> N
 
 
 def sweep_dead_cycles(projects_root: Path) -> None:
-    """Every launch's, and the server's tick: each cycle it could not read stands in
-    `machine-status` until a pass reads it. Called on an event loop it raises: that is its door's
-    fault, never a dead producer's leftover."""
+    """Every launch's, and the server's tick: each cycle it could not read stands in `machine-status` until a pass reads
+    it. Called on an event loop it raises: that is its door's fault, never a dead producer's leftover."""
     refuse_on_event_loop("the sweep")
     _recorded(
         projects_root,

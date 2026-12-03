@@ -99,9 +99,8 @@ def retired_by[T](round_: int, line: Sequence[Reach[T]]) -> T | None:
 def main_line(
     round_: int, address: str, crowns: Mapping[int, str | None], hung: Sequence[MainLineStep] = ()
 ) -> list[MainLineStep]:
-    """The line to the candidate at *address* in *round_*: *hung* (the line through the candidate
-    its cycle hangs from), then each elected round's crown (*crowns*, `None` where it crowned
-    none), up to the first crown after it."""
+    """The line to the candidate at *address* in *round_*: *hung* (the line through the candidate its cycle hangs from),
+    then each elected round's crown (*crowns*, `None` where it crowned none), up to the first crown after it."""
     steps = list(hung)
     for r in sorted(crowns.keys() | {round_}):
         crown = None if r == round_ else crowns[r]

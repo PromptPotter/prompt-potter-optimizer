@@ -105,8 +105,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 class ErrorEnvelope(Refusal):
-    """What every refusal and failure answers, whatever raised it: a refusal's `Refusal`, named by
-    its log line."""
+    """What every refusal and failure answers, whatever raised it: a refusal's `Refusal`, named by its log line."""
 
     error_id: str = Field(description="Names the server log line that holds this failure.")
 
@@ -424,9 +423,8 @@ def _too_large(scope: Scope) -> JSONResponse:
 # Innermost of the stack, so the refusal carries every header the outer seams add.
 app.add_middleware(BodyBoundMiddleware)
 
-# Credentialed, so never `*`: the methods the routes serve, and the headers a client sends beyond
-# the CORS-safelisted ones (the command key, the validators a conditional read revalidates with, and
-# the feed subject a read names).
+# Credentialed, so never `*`: the methods the routes serve, and the headers a client sends beyond the CORS-safelisted
+# ones (the command key, the validators a conditional read revalidates with, and the feed subject a read names).
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origins_list,

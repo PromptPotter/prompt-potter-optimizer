@@ -16,9 +16,8 @@ _API_CSP = "default-src 'none'; frame-ancestors 'none'"
 # No inline script or style: the theme stamp is a file, and React's `style=` props set the CSSOM,
 # which `style-src` does not govern. The browser walk fails on any violation (`e2e/harness.ts`).
 _WEBAPP_CSP = (
-    "default-src 'self'; script-src 'self'; style-src 'self'; "
-    "img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; "
-    "form-action 'self'"
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri "
+    "'self'; frame-ancestors 'none'; form-action 'self'"
 )
 # The API reference (`main.py::scalar_docs`) is Scalar's page: its script and fonts come off its CDN.
 _DOCS = "/docs"

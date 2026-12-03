@@ -79,24 +79,21 @@ class DeterminismClamp(StrictModel):
     seed: int | None = Field(
         None,
         description=(
-            "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks "
-            "stay distinct draws; every call whose provider sends a seed sends its draw. "
-            "Temperature 0 pins the distribution and not the draw, so without a seed the "
-            "provider is still free to sample differently on identical input. It rides "
-            "`hash_call`, so two campaigns differing only here bank separate replies rather "
-            "than serving one campaign's answer under the other's name. `None` (default) draws "
-            "each call's seed off the campaign id."
+            "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; "
+            "every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the "
+            "draw, so without a seed the provider is still free to sample differently on identical input. It rides "
+            "`hash_call`, so two campaigns differing only here bank separate replies rather than serving one "
+            "campaign's answer under the other's name. `None` (default) draws each call's seed off the campaign id."
         ),
     )
     route_order: dict[str, list[str]] | None = Field(
         None,
         description=(
-            "Per model, the upstream HOSTS behind the gateway, in order, every optimizer call "
-            "to that model is routed to (the gateway's own `provider_name`s — read them off "
-            "`served_by` in the ledger, never from a catalogue). A route names one model's "
-            "hosts, so a call to a model it does not key keeps its own. Hosts of one model "
-            "disagree systematically, so an unpinned route makes a measurement whose producer "
-            "nothing can name. `None` (default) lets the gateway re-rank per call."
+            "Per model, the upstream HOSTS behind the gateway, in order, every optimizer call to that model is routed "
+            "to (the gateway's own `provider_name`s — read them off `served_by` in the ledger, never from a "
+            "catalogue). A route names one model's hosts, so a call to a model it does not key keeps its own. Hosts of "
+            "one model disagree systematically, so an unpinned route makes a measurement whose producer nothing can "
+            "name. `None` (default) lets the gateway re-rank per call."
         ),
     )
 
@@ -137,10 +134,9 @@ Purpose = Annotated[Optimize | Compare, Field(discriminator="kind")]
 
 
 def run_clamp(clamp: DeterminismClamp | None, purpose: Purpose) -> DeterminismClamp | None:
-    """The clamp a run draws and sends under. A head-to-head pins one seed on every arm
-    (`PINNED_LOOP_KEYS`), so an arm's replicate enters it: else N replicates of one treatment make
-    one draw and read as a tight interval. Arms of one replicate share it (common random numbers),
-    so a pair's difference carries no draw-to-draw noise."""
+    """The clamp a run draws and sends under. A head-to-head pins one seed on every arm (`PINNED_LOOP_KEYS`), so an
+    arm's replicate enters it: else N replicates of one treatment make one draw and read as a tight interval. Arms of
+    one replicate share it (common random numbers), so a pair's difference carries no draw-to-draw noise."""
     if clamp is None or clamp.seed is None or isinstance(purpose, Optimize):
         return clamp
     seed = random.Random(f"{clamp.seed}:{purpose.arm.replicate}").getrandbits(31)

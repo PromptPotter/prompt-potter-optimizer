@@ -1,8 +1,7 @@
-"""A round's sequence over the bench's phases (`domain/phases.py::CampaignPhase`): its opening
-(ADAPT off the round before, then the controller's act), PROPOSE (the operator's arms among
-them), MEASURE (`runner/measure.py`), SELECT, and its close at the election.
-The round's arms are the operator's answer: a kept draft passes untouched, an arm of theirs edits
-the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
+"""A round's sequence over the bench's phases (`domain/phases.py::CampaignPhase`): its opening (ADAPT off the round
+before, then the controller's act), PROPOSE (the operator's arms among them), MEASURE (`runner/measure.py`), SELECT, and
+its close at the election. The round's arms are the operator's answer: a kept draft passes untouched, an arm of theirs
+edits the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
 
 from __future__ import annotations
 

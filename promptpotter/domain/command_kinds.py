@@ -1,6 +1,5 @@
-"""The `/commands/{kind}` vocabulary and the acts that name it, in `domain/` below every model a
-payload carries (`command_payloads.py`), so a stop's act, the terminal and the command log's fold
-read a kind without the dispatcher."""
+"""The `/commands/{kind}` vocabulary and the acts that name it, in `domain/` below every model a payload carries
+(`command_payloads.py`), so a stop's act, the terminal and the command log's fold read a kind without the dispatcher."""
 
 from __future__ import annotations
 

@@ -166,10 +166,9 @@ def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> No
 
 async def _admitted[P: CommandPayload](dispatched: Dispatched[P], request: LaunchRequest) -> LaunchRequest:
     """*request*, held where its dispatcher holds it (`Inline`), planned (`LaunchRequest.planned`),
-    then admitted for the command it acts, off the loop: its sweep and its admission wait on the
-    gate. A refusal closes what its arms planned off. A queued one's ask names that command, which
-    its own process acts again (`QueuedLaunch`), filed in the same act, so an asker gone meanwhile
-    leaves neither."""
+    then admitted for the command it acts, off the loop: its sweep and its admission wait on the gate. A refusal closes
+    what its arms planned off. A queued one's ask names that command, which its own process acts again (`QueuedLaunch`),
+    filed in the same act, so an asker gone meanwhile leaves neither."""
     dispatcher = dispatched.dispatcher
     stores, jobs = dispatcher.stores, dispatcher.job_registry
     request = await replace(request, inline=dispatcher.inline).planned(stores)
@@ -205,9 +204,8 @@ async def _hand_over(
     holding: Awaitable[list[HeldLaunch]] | None = None,
 ) -> Launched:
     """*admitted* handed where its runs go (*holding*: a held step acting once the run is held, a
-    fork's cut on its parent; else its hold), its depth *press* filed as `set-sample-lookahead` on
-    each cycle its runs now hold: before the walk's first cell, so an origin's cells are held ahead
-    too."""
+    fork's cut on its parent; else its hold), its depth *press* filed as `set-sample-lookahead` on each cycle its runs
+    now hold: before the walk's first cell, so an origin's cells are held ahead too."""
 
     async def at_depth() -> list[HeldLaunch]:
         held = await (holding or admitted.handed())
@@ -234,10 +232,9 @@ def _launched_effect(ran: Launched) -> CommandEffect:
 
 
 async def relaunched(replaying: Replaying[Any]) -> Launched:
-    """Every launch kind's retry: each job its first act's ack recorded, read live as
-    `read_command` reads them (the cycle a queued mint took since that ack included), as the ack
-    recorded them once a record is reaped; arm by arm where it asked a head-to-head, watching no
-    exit (another act owns them)."""
+    """Every launch kind's retry: each job its first act's ack recorded, read live as `read_command` reads them (the
+    cycle a queued mint took since that ack included), as the ack recorded them once a record is reaped; arm by arm
+    where it asked a head-to-head, watching no exit (another act owns them)."""
     if not isinstance(effect := replaying.end.effect, LaunchedEffect):
         raise replaying.misread(f"a launch's ack names no job, its effect is {effect.kind!r}")
     recorded = effect.launches
@@ -336,10 +333,9 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
 
 async def _held_fork(dispatched: Dispatched[ForkCyclePayload], admitted: LaunchRequest) -> list[HeldLaunch]:
-    """Its parent untouched until the fork's run is held: a refused fork cut nothing, and leaves
-    its parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its
-    parent and the comparison, BEFORE the cut is taken, so a fork that fails names no parent
-    superseded; its opening's exit withdraws the cut."""
+    """Its parent untouched until the fork's run is held: a refused fork cut nothing, and leaves its parent's line,
+    inbox, pointer and comparison as they stood. A held fork then leaves its parent and the comparison, BEFORE the cut
+    is taken, so a fork that fails names no parent superseded; its opening's exit withdraws the cut."""
     dispatcher = dispatched.dispatcher
     (held,) = await admitted.handed()
     cut = held.opening.cut
@@ -433,7 +429,6 @@ async def launched(result: Launched, payload: CommandPayload, dispatcher: Comman
 async def dispatch_launch[P: CommandPayload](
     dispatcher: CommandDispatcher, call: CommandCall[P]
 ) -> CommandOutcome[Launched, P]:
-    """A launch kind dispatched and carried past its ack (`launched`), as every door waiting on its
-    launch serves it."""
+    """A launch kind dispatched and carried past its ack (`launched`), as every door waiting on its launch serves it."""
     outcome = cast("CommandOutcome[Launched, P]", await dispatcher.dispatch(call))
     return replace(outcome, result=await launched(outcome.launch, outcome.payload, dispatcher, call.door))

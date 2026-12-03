@@ -83,11 +83,10 @@ def _holds_definition(directory: Path) -> bool:
 
 
 def definition_chain(dataset: ResolvedDataset) -> list[Path]:
-    """The directories a definition is laid from, root first: the wheel's install root (its
-    ``defaults.yaml``, `campaign_defaults`'s one home), every directory strictly between the tier
-    root and the leaf holding ``family.yaml`` or a ``dataset.yaml``, then the leaf; a plain
-    directory between them is a path segment, never a layer. An account's own has no tier root,
-    so it is its leaf over the defaults alone: no family lies under it."""
+    """The directories a definition is laid from, root first: the wheel's install root (its ``defaults.yaml``,
+    `campaign_defaults`'s one home), every directory strictly between the tier root and the leaf holding ``family.yaml``
+    or a ``dataset.yaml``, then the leaf; a plain directory between them is a path segment, never a layer. An account's
+    own has no tier root, so it is its leaf over the defaults alone: no family lies under it."""
     leaf, root = dataset.directory, dataset.tier_root
     between = [d for d in reversed(leaf.parents) if root and d.is_relative_to(root) and d != root]
     return [install_datasets_root(), *(d for d in between if _holds_definition(d)), leaf]
@@ -108,8 +107,7 @@ _SECTIONS = ("pipeline", "campaign", "source", "panel", "card")
 
 
 def definition_layer(raw: bytes) -> dict[str, Any] | None:
-    """One layer of a definition, ``None`` where the file is empty: a mapping of sections, each a
-    mapping where set."""
+    """One layer of a definition, ``None`` where the file is empty: a mapping of sections, each a mapping where set."""
     data = parse_yaml(raw)
     if data is None:
         return None
@@ -293,10 +291,9 @@ def own_definition(stores: Stores, slug: str) -> ResolvedDataset | None:
 
 
 def claim_own_definition(stores: Stores, slug: str, *, new: bool) -> None:
-    """THE claim on the name of an account's definition: refused where the install or research
-    tier holds it, since the account's would shadow theirs. A re-write of a name the account holds
-    is admitted; *new* is a draft naming a dataset the account does not hold yet, refused where it
-    does. The suggestion is a name no tier holds."""
+    """THE claim on the name of an account's definition: refused where the install or research tier holds it, since the
+    account's would shadow theirs. A re-write of a name the account holds is admitted; *new* is a draft naming a dataset
+    the account does not hold yet, refused where it does. The suggestion is a name no tier holds."""
     held = _holders(stores, slug)
     if held and (new or held[0].tier != "yours"):
         free = next(f"{slug}-{n}" for n in count(2) if not _holders(stores, f"{slug}-{n}"))

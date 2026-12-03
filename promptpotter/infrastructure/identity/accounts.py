@@ -82,9 +82,8 @@ def claim_default(*, projects_root: Path, user_id: str, email: str | None) -> st
 
 
 def is_declared_host(email: str | None) -> bool:
-    """The account signed in with `HOST_ADMIN_EMAIL`, a VERIFIED email (every provider passes only
-    one), so whoever holds that inbox. Unset means nobody is: signing up is the grant, so "first one
-    in wins" is unsafe."""
+    """The account signed in with `HOST_ADMIN_EMAIL`, a VERIFIED email (every provider passes only one), so whoever
+    holds that inbox. Unset means nobody is: signing up is the grant, so "first one in wins" is unsafe."""
     declared = settings.HOST_ADMIN_EMAIL.strip().lower()
     return bool(declared) and (email or "").strip().lower() == declared
 
@@ -225,9 +224,8 @@ def _named(paths: IdentityPaths, principal: str) -> IdentityContext | None:
 
 
 def _token_account(token: ApiToken | None, paths: IdentityPaths) -> IdentityContext:
-    """The account of the principal that minted it as a session of it reads, narrowed to the
-    token's scopes: a delegate's dies with its grant. Never the host's, whose exemption from every
-    bucket never rides a bearer."""
+    """The account of the principal that minted it as a session of it reads, narrowed to the token's scopes: a
+    delegate's dies with its grant. Never the host's, whose exemption from every bucket never rides a bearer."""
     named = None if token is None else _named(paths, token.user_id)
     if token is None or named is None:
         raise UnauthorizedError("That token names no account here.", code="token_unknown", next_acts=(_LIVE_TOKEN,))
@@ -257,11 +255,10 @@ def identity_of_carrier(carrier: Carrier, bundle: IdentityBundle) -> IdentityCon
 
 
 def identity_of_asker(asker: Asker, door: Door, paths: IdentityPaths) -> IdentityContext:
-    """THE door of an act kept past its request (a queued launch's, at its turn): its asker's
-    account as it stands now, read as its *door* reads it now, so a right granted since applies and
-    one cut since is gone, and a token revoked since refuses. With no carrier it is the box's own
-    process (the terminal, a host's), acting as the tenant it names; through the API only while
-    its auth is off, as `deps.py::resolve_identity` reads it, else refused."""
+    """THE door of an act kept past its request (a queued launch's, at its turn): its asker's account as it stands now,
+    read as its *door* reads it now, so a right granted since applies and one cut since is gone, and a token revoked
+    since refuses. With no carrier it is the box's own process (the terminal, a host's), acting as the tenant it names;
+    through the API only while its auth is off, as `deps.py::resolve_identity` reads it, else refused."""
     if asker.carried_by is None:
         if door is Door.API and not auth_is_open():
             raise UnauthorizedError(

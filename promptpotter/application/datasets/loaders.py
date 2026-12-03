@@ -135,13 +135,12 @@ def _stratified(rows: list[Row], src: Source, *, held: bool) -> list[Row]:
 
 
 def _columns(src: Source) -> BankLoader:
-    """Two columns of a hub split: `query` and `truth` name them, `truth_prefix` leads the answer,
-    and `where` names a boolean column a row must hold. A `query` holding `{column}` is a template
-    over the row, and `data_files` picks files of a repo whose files share no schema. A class-label
-    truth reads as its name. `paragraphs: {column, title, text}` replaces a struct column of parallel
-    lists with its `"{title}: {text}"` paragraphs before the template is formatted. `stratum` cuts
-    the split per stratum (`_stratified`), and `held_per_stratum` appends that held cut as the bench
-    tail."""
+    """Two columns of a hub split: `query` and `truth` name them, `truth_prefix` leads the answer, and `where` names a
+    boolean column a row must hold. A `query` holding `{column}` is a template over the row, and `data_files` picks
+    files of a repo whose files share no schema. A class-label truth reads as its name. `paragraphs: {column, title,
+    text}` replaces a struct column of parallel lists with its `"{title}: {text}"` paragraphs before the template is
+    formatted. `stratum` cuts the split per stratum (`_stratified`), and `held_per_stratum` appends that held cut as the
+    bench tail."""
     query, truth, prefix, where, paragraphs = (
         src["query"],
         src["truth"],
@@ -292,8 +291,7 @@ def source_extra(dataset: DatasetDefinition) -> Extra | None:
 
 
 def builds_bank(dataset: DatasetDefinition) -> bool:
-    """Whether rows no read holds are built: by a fetch's recipe, or at run init off the panel its
-    connector owns."""
+    """Whether rows no read holds are built: by a fetch's recipe, or at run init off the panel its connector owns."""
     if dataset.owner is not None and dataset.owner.owns_panel:
         return True
     src = dataset.source

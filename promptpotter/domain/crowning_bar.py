@@ -63,9 +63,8 @@ class CrowningBar(FrozenModel):
         return subject.paired.estimate.value
 
     def lost(self, subject: BarSubject) -> bool:
-        """The parent beat *subject* on what the bar ranks: it stands below level, or was not read.
-        On one fixed panel paired lifts add, so a line stepping only on arms that did not lose
-        never falls below a crown it held."""
+        """The parent beat *subject* on what the bar ranks: it stands below level, or was not read. On one fixed panel
+        paired lifts add, so a line stepping only on arms that did not lose never falls below a crown it held."""
         return self.rank(subject) < 0.0
 
     def clears[K](self, subjects: Mapping[K, BarSubject]) -> dict[K, bool]:

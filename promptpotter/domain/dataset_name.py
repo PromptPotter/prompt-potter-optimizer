@@ -17,9 +17,8 @@ def validate_dataset_name(name: str) -> str:
         ID_COMPONENT_RE.fullmatch(segment) for segment in name.split("/")
     ):
         raise ValueError(
-            f"Invalid dataset name: {name!r}. `/`-separated segments of lowercase alphanumerics, "
-            "hyphens and underscores, each starting with a letter or digit and none a Windows "
-            "device name (con, nul, com1, ...)."
+            f"Invalid dataset name: {name!r}. `/`-separated segments of lowercase alphanumerics, hyphens and "
+            "underscores, each starting with a letter or digit and none a Windows device name (con, nul, com1, ...)."
         )
     return name
 

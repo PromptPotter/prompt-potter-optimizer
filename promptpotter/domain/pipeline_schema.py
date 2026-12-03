@@ -784,8 +784,7 @@ def _with_axis(params: list[NodeConfigParam], menu: "CapabilityMenu") -> list[No
 
 
 _RST_LITERAL = re.compile(r"``(.+?)``", re.DOTALL)
-# Read on the marked text: a stop before a capital, a literal or the end ends a sentence; "e.g. x"
-# and "0.15" end none.
+# Read on the marked text: a stop before a capital, a literal or the end ends a sentence; "e.g. x" and "0.15" end none.
 _SENTENCE_END = re.compile(r"(?<=[.!?])(?=\s+[A-Z(`]|\s*$)")
 _CLAUSE_END = re.compile(r"[:;](?=\s)|\s—\s")
 _SUMMARY_CHARS = 120

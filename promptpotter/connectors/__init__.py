@@ -70,8 +70,7 @@ CONNECTORS = Registry(ENTRY_POINT_GROUP, _builtins, _validate)
 
 
 def upload_connector() -> Connector:
-    """What a fresh upload drafts against: the one built-in serving uploads; a check-in edit may
-    name a plugin's."""
+    """What a fresh upload drafts against: the one built-in serving uploads; a check-in edit may name a plugin's."""
     found = [c for n, c in CONNECTORS.table.items() if c.serves_uploads and CONNECTORS.origins[n] == BUILT_IN]
     if len(found) != 1:
         raise RuntimeError(f"one built-in connector serves uploads, and {[c.name for c in found]} do.")

@@ -45,9 +45,8 @@ class ActivityBucket(StrictModel):
     """One time bucket of the Activity pane's three stacked bar charts."""
 
     series_spend: dict[str, float] = Field(
-        description="Billed USD per `series_labels` entry. A call no provider billed adds nothing "
-        "here and still counts in the other two; one no rate prices either marks the response's "
-        "`bill` a floor."
+        description="Billed USD per `series_labels` entry. A call no provider billed adds nothing here and still "
+        "counts in the other two; one no rate prices either marks the response's `bill` a floor."
     )
     series_tokens: dict[str, int]
     series_requests: dict[str, int]
@@ -63,9 +62,8 @@ class ActivityResponse(StrictModel):
         "stable across the buckets. A call outside the optimizer's own carries its kind."
     )
     bill: str = Field(
-        description="What providers reported they billed in the window, `≥` where a call "
-        "carries neither a bill nor a rate's price, then what our rate table prices the calls no "
-        "provider billed: never spent, and in no series."
+        description="What providers reported they billed in the window, `≥` where a call carries neither a bill nor a "
+        "rate's price, then what our rate table prices the calls no provider billed: never spent, and in no series."
     )
     total_tokens: int
     total_requests: int

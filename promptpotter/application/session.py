@@ -320,9 +320,8 @@ def retarget_inner_spawn(session: Session) -> None:
         client.workload = replace(client.workload, spawn=spawn)
 
 
-# What every cycle a run enters projects past its dashboard's checkout, in the order its line
-# reaches them: completed by registration (`maintenance/landing.py::complete_registries`), so run
-# init imports none of the layers that own them.
+# What every cycle a run enters projects past its dashboard's checkout, in the order its line reaches them: completed by
+# registration (`maintenance/landing.py::complete_registries`), so run init imports none of the layers that own them.
 _CYCLE_PROJECTIONS: list[Callable[[Session], Projection]] = []
 
 

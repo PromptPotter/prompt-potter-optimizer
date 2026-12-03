@@ -96,9 +96,8 @@ def check_search_split_holds_round(res: Resolution, search: int) -> str | None:
     if res.optimizer.round_walk_cells_ceiling(search) > 0:
         return None
     return (
-        f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw "
-        "one round's panel from. Grow the dataset, hold fewer rows out in `dataset_split`, or "
-        "narrow the round in `optimization.nodes`."
+        f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's panel "
+        "from. Grow the dataset, hold fewer rows out in `dataset_split`, or narrow the round in `optimization.nodes`."
     )
 
 
@@ -165,10 +164,9 @@ def refuse_arm_below_round(
     unpriced: Sequence[str],
     measured_cell_usd: float | None,
 ) -> None:
-    """Asked as the arm is planned, before its key is taken: stopped inside round 1 it is still
-    graded beside the arms that searched. A first run has no billed price, so the bound prices it,
-    and an arm neither prices is refused rather than let through. *unpriced* names the routes no
-    rate prices, where the backend bounds the cell."""
+    """Asked as the arm is planned, before its key is taken: stopped inside round 1 it is still graded beside the arms
+    that searched. A first run has no billed price, so the bound prices it, and an arm neither prices is refused rather
+    than let through. *unpriced* names the routes no rate prices, where the backend bounds the cell."""
     cap = res.cycle.config.optimization.budget.usd
     if cap is None:
         return
@@ -176,10 +174,9 @@ def refuse_arm_below_round(
     if cell_usd is None and measured_cell_usd is None:
         bound = f"no rate on file prices {', '.join(unpriced)}" if unpriced else "the backend bounds no cell"
         raise OperatorInputError(
-            f"{where} cannot be shown to close one round under its {usd_text(cap)}: no archived run "
-            f"prices a cell on these models and {bound}. Nothing was minted. Measure the origin "
-            "once with a plain campaign on this dataset, or bound the arms by tokens or rounds "
-            "with no dollar cap.",
+            f"{where} cannot be shown to close one round under its {usd_text(cap)}: no archived run prices a cell on "
+            f"these models and {bound}. Nothing was minted. Measure the origin once with a plain campaign on this "
+            "dataset, or bound the arms by tokens or rounds with no dollar cap.",
             code="arm_unpriced",
             next_acts=(MINT_FRESH,),
         )
@@ -231,9 +228,8 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
             continue
         if (effort := cfg.reasoning_effort) in profile.refuses_efforts:
             refused.append(
-                f"node '{node}': model '{model}' is measured to refuse reasoning_effort="
-                f"{effort}, so every call to it fails. Set reasoning_effort to a rung it "
-                f"answers, or another model."
+                f"node '{node}': model '{model}' is measured to refuse reasoning_effort={effort}, so every call to it "
+                "fails. Set reasoning_effort to a rung it answers, or another model."
             )
         max_tokens = cfg.max_tokens
         if max_tokens is not None and max_tokens < profile.min_max_tokens:
@@ -327,9 +323,8 @@ def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
 
 
 def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:
-    """What a run's routes refuse, a model no list holds, one no rate prices, then a send the free
-    tier does not list: the mint raises it, and a check-in's draft serves it
-    (`draft_build.py::draft_wire`)."""
+    """What a run's routes refuse, a model no list holds, one no rate prices, then a send the free tier does not list:
+    the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
     refused = _unlisted_refusal(res) or unpriced_refusal(unpriced_routes(res))
     if refused is not None or (fence := free_fence(stores, res.connector)) is None:
         return refused
@@ -352,10 +347,9 @@ async def probe_backend(
 async def refuse_unreachable(
     stores: Stores, dataset: RunnableDefinition | None, connector: Connector, endpoint: str | None
 ) -> None:
-    """THE launch probe, asked at every door before anything mints: the backend *dataset* runs
-    on, then each backend a dataset its connector's own declaration nests runs on (an L4 panel's
-    seats), each once. A check-in's draft holds no definition yet: its connector serves uploads
-    and owns no panel."""
+    """THE launch probe, asked at every door before anything mints: the backend *dataset* runs on, then each backend a
+    dataset its connector's own declaration nests runs on (an L4 panel's seats), each once. A check-in's draft holds no
+    definition yet: its connector serves uploads and owns no panel."""
     nested = _nested_definitions(stores, dataset, connector)
     pairs = [(connector, endpoint), *((d.owner, d.endpoint) for d in nested)]
     for backend, at in {(c.name, at): (c, at) for c, at in pairs}.values():

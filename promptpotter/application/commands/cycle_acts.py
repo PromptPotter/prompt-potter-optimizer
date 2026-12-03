@@ -47,10 +47,9 @@ _PASS_KINDS = frozenset(k for k in CommandKind if k.handler.startswith("measurin
 
 
 async def cancel(dispatched: Dispatched[CancelPayload]) -> Applier[object]:
-    """A pass still acting: applied, it stands on the log until the pass ends, read by that pass
-    alone (`CommandBook.stop`). A launch: each job it launched, by its own act
-    (`launching.py::launch_cancels`). A command that ended otherwise is left as it ended, and
-    anything else acting is refused, nothing touched."""
+    """A pass still acting: applied, it stands on the log until the pass ends, read by that pass alone
+    (`CommandBook.stop`). A launch: each job it launched, by its own act (`launching.py::launch_cancels`). A command
+    that ended otherwise is left as it ended, and anything else acting is refused, nothing touched."""
     dispatcher, target = dispatched.dispatcher, dispatched.payload.command_id
     stores = dispatcher.stores
 
@@ -70,11 +69,10 @@ async def cancel(dispatched: Dispatched[CancelPayload]) -> Applier[object]:
 
 
 async def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> Applier[ArmedCaps]:
-    """Answers the caps as ARMED, each against its own book: a clamp is said where it was made.
-    Clamped to the account FIRST: unclamped, a raise here is the way around the host-wallet gate.
-    Settable on every arm of a head-to-head: a change that moves a ceiling the arm runs under moves
-    it alone, off its head-to-head's budget, so the act is its exit (decisions.md § 0009); a change
-    restating the ceilings it stands under leaves the arm in its comparison."""
+    """Answers the caps as ARMED, each against its own book: a clamp is said where it was made. Clamped to the account
+    FIRST: unclamped, a raise here is the way around the host-wallet gate. Settable on every arm of a head-to-head: a
+    change that moves a ceiling the arm runs under moves it alone, off its head-to-head's budget, so the act is its exit
+    (decisions.md § 0009); a change restating the ceilings it stands under leaves the arm in its comparison."""
     dispatcher, at, change = dispatched.dispatcher, dispatched.at, dispatched.payload
     stores = dispatcher.stores
 

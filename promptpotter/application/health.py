@@ -211,9 +211,8 @@ def _webapp_probe() -> Probe:
 
 
 def probes(root: Root) -> list[Probe]:
-    """The roster: every remote backend endpoint the offer reaches, an unaddressed backend
-    included, every configured sign-in provider, every LLM key, the operator's channel where one is configured, and a
-    checkout's built page."""
+    """The roster: every remote backend endpoint the offer reaches, an unaddressed backend included, every configured
+    sign-in provider, every LLM key, the operator's channel where one is configured, and a checkout's built page."""
     paths = IdentityPaths(root.projects_root)
     bundle = build_identity_bundle(paths)
     redeem = {

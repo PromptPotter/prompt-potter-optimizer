@@ -261,14 +261,11 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
             "",
             f"# {p.dataset_name} candidates — {p.cycle_id}",
             "",
-            f"`{data_file}` holds one record per candidate this cycle measured, in round order, "
-            "all of the one campaign and cycle below, so a record carries arm keys and no cycle "
-            "address. It is keyed by the names the PromptPotter API serves (`arm.label`, "
-            "`own.fitness.value`, "
-            "`vs_reference.headline.estimate.value`, …). A level is read on the candidate's own "
-            "round's cells, so two rows of different rounds are compared only on "
-            "`on_origin_panel.rate`, the one set of cells they share. A null is a reading not "
-            "taken, never a zero.",
+            f"`{data_file}` holds one record per candidate this cycle measured, in round order, all of the one "
+            "campaign and cycle below, so a record carries arm keys and no cycle address. It is keyed by the names the "
+            "PromptPotter API serves (`arm.label`, `own.fitness.value`, `vs_reference.headline.estimate.value`, …). A "
+            "level is read on the candidate's own round's cells, so two rows of different rounds are compared only on "
+            "`on_origin_panel.rate`, the one set of cells they share. A null is a reading not taken, never a zero.",
             "",
             "```",
             *provenance_lines(p, "notebook"),
@@ -329,9 +326,8 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
             "",
             "## Files",
             "",
-            "- `export.json` — the machine record: the prompt by field name, its provenance, and "
-            "`lineage`, every candidate as a delta over its parent (PROV-O keys, JSON-LD "
-            "`@context`).",
+            "- `export.json` — the machine record: the prompt by field name, its provenance, and `lineage`, every "
+            "candidate as a delta over its parent (PROV-O keys, JSON-LD `@context`).",
             "- `evidence/candidates.jsonl` — every candidate's served reading, one record each, all "
             "of this `campaign_id` and `cycle_id` (arm keys only, no address).",
             "",

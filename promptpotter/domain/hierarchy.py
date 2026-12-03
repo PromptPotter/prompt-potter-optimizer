@@ -288,8 +288,7 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
         "no_reading": "No candidate on this cycle has a served reading yet, so there is nothing to draw.",
         "no_rounds": "No rounds on disk yet — the tree appears once round 1 lands.",
         "no_registry": "Evaluator registry loads with round 1, then candidates surface here as "
-        "scoring completes — toggle these on/off to preview alternative scoring without "
-        "re-running.",
+        "scoring completes — toggle these on/off to preview alternative scoring without re-running.",
     }
 )
 

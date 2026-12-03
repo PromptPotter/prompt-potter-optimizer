@@ -40,9 +40,8 @@ class DatasetSplit(StrictModel):
     )
     demo: int = Field(
         ge=0,
-        description="Distinct samples reserved as the demo pool — the rows an individual's "
-        "`shots` name by `Sample.key`, rendered into its prompt as query and ground truth, never "
-        "scored.",
+        description="Distinct samples reserved as the demo pool — the rows an individual's `shots` name by "
+        "`Sample.key`, rendered into its prompt as query and ground truth, never scored.",
     )
     tolerance: int = Field(
         ge=0,
@@ -100,9 +99,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
     held = split.bench + split.demo
     if held >= len(keys):
         raise ValueError(
-            f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a "
-            f"{len(bank)}-row bank (bench {split.bench}, demo {split.demo}), which leaves the "
-            "search none to draw."
+            f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row bank "
+            f"(bench {split.bench}, demo {split.demo}), which leaves the search none to draw."
         )
     bench_keys = set(keys[: split.bench]) | declared
     demo_keys = set(keys[split.bench : held])
@@ -335,9 +333,8 @@ class _BenchStanding(PassAdmission):
     scored: int | None
     expected: int | None
     reads_before: int | None = Field(
-        description="Individuals the archive had graded on these held-out rows when the "
-        "selection's pass was sent: each one chosen off a headline spent the holdout. `None` "
-        "where no pass of the selection stands."
+        description="Individuals the archive had graded on these held-out rows when the selection's pass was sent: "
+        "each one chosen off a headline spent the holdout. `None` where no pass of the selection stands."
     )
 
 
@@ -388,8 +385,7 @@ def bench_status(
     elif origin.state is not ReadingState.READ:
         state, subject, decided = origin.state, "origin", origin
     elif selected is None:
-        # No round past the origin selected anyone, so no selection's pass is owed: only a failed
-        # run says more.
+        # No round past the origin selected anyone, so no selection's pass is owed: only a failed run says more.
         nothing_selected = unsent is not ReadingState.RUN_FAILED and not run.rounds_closed
         state = ReadingState.NO_SELECTION if nothing_selected else unsent
     else:

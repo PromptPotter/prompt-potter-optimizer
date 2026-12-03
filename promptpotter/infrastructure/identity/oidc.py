@@ -1,11 +1,10 @@
 """Sign-in: the provider config, the ID-token verifier and its key cache, each provider's client, the
 server-side session.
 
-The PROVIDER checks ``redirect_uri`` against its app page; we verify only the inbound ``state``.
-GitHub is OAuth 2.0, not OIDC: no ID token to verify, and a synthetic issuer keeps `(iss, sub)`
-provider-distinct, so its flow's `nonce` binds nothing; the `state` the callback checks is the
-flow's one bind. The session cookie carries the session id only — no JWT, no signed envelope
-(decisions.md § 0002)."""
+The PROVIDER checks ``redirect_uri`` against its app page; we verify only the inbound ``state``. GitHub is OAuth 2.0,
+not OIDC: no ID token to verify, and a synthetic issuer keeps `(iss, sub)` provider-distinct, so its flow's `nonce`
+binds nothing; the `state` the callback checks is the flow's one bind. The session cookie carries the session id only —
+no JWT, no signed envelope (decisions.md § 0002)."""
 
 from __future__ import annotations
 

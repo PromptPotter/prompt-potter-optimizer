@@ -51,9 +51,8 @@ class CellEnvelope:
         # `expired()` too: `asyncio.timeout` raises only when a CancelledError comes back up.
         if timed_out or self._deadline.expired():
             raise CellHaltedError(
-                f"cell {self.label} ran past its {self.budget_s:.0f}s wall-clock envelope and was "
-                f"cancelled ({self.unworked:.0f}s of it already given back as time the cell was "
-                "not allowed to spend)",
+                f"cell {self.label} ran past its {self.budget_s:.0f}s wall-clock envelope and was cancelled "
+                f"({self.unworked:.0f}s of it already given back as time the cell was not allowed to spend)",
                 # A cancelled call hands back no bill: an agent spending outside our client is lost.
                 spent={},
             )

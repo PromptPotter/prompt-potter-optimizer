@@ -36,8 +36,7 @@ class Replayed(DecisionInputs, kind=None):
     def replay(self, ctx: ReplayContext) -> Any: ...
 
     def stands_on(self, outcome: object) -> str | None:  # noqa: ARG002 -- a kind deciding an arm reads it
-        """The arm the round ends on where *outcome* decides it; a kind deciding no such arm
-        names none."""
+        """The arm the round ends on where *outcome* decides it; a kind deciding no such arm names none."""
         return None
 
 

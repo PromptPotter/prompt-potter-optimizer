@@ -143,9 +143,8 @@ def round_clocks(rounds: Sequence[Round]) -> RoundClocks:
 
 
 def line_reference(rounds: Sequence[Round], *, origin: ArmKey) -> RoundArm:
-    """The candidate a line of *rounds* stands on going into the next round: its *origin* until a
-    round ends on an arm of its own (`Election.ended_on`), crowned or its uncrowned leader, never
-    the parent it re-read."""
+    """The candidate a line of *rounds* stands on going into the next round: its *origin* until a round ends on an arm
+    of its own (`Election.ended_on`), crowned or its uncrowned leader, never the parent it re-read."""
     return next(
         (
             RoundArm(round=rr.round, arm=rr.election.ended_on)
@@ -276,17 +275,14 @@ class RunStanding(FrozenModel):
         "`changes_description`). Empty while it is the origin, which changed nothing."
     )
     vs_origin: PairedReading = Field(
-        description="`selection` (`b`) over C0 (`a`) on the origin panel — the newest overlap "
-        "reading of that pair. The state says why where there is none: `same_individual` while "
-        "the selection is the origin."
+        description="`selection` (`b`) over C0 (`a`) on the origin panel — the newest overlap reading of that pair. "
+        "The state says why where there is none: `same_individual` while the selection is the origin."
     )
     vs_previous_pick: PairedReading | None = Field(
-        description="`selection` (`b`) over the declared pick it displaced (`a`), which its "
-        "lineage parent is only where the line never moved uncrowned between them, on the "
-        "origin panel, from the "
-        "round reading `vs_origin` comes from (`OverlapReading.vs_previous_pick`); `vs_origin` "
-        "itself where the previous pick is C0. Null while the selection is the origin, or where "
-        "that reading pairs no such two."
+        description="`selection` (`b`) over the declared pick it displaced (`a`), which its lineage parent is only "
+        "where the line never moved uncrowned between them, on the origin panel, from the round reading `vs_origin` "
+        "comes from (`OverlapReading.vs_previous_pick`); `vs_origin` itself where the previous pick is C0. Null while "
+        "the selection is the origin, or where that reading pairs no such two."
     )
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(
@@ -306,9 +302,8 @@ class RunStanding(FrozenModel):
         "whole (`SpendRollup.search_incurred_usd`); null on unpriced search tokens."
     )
     worked_s: float | None = Field(
-        description="Worked seconds of the line's launches to this close "
-        "(`domain/campaign.py::worked_seconds`), the closing launch's to now; null where no "
-        "launch's endpoints parsed."
+        description="Worked seconds of the line's launches to this close (`domain/campaign.py::worked_seconds`), the "
+        "closing launch's to now; null where no launch's endpoints parsed."
     )
 
     @property
@@ -325,9 +320,8 @@ class RunStanding(FrozenModel):
             return READING_STATE_INFO[pair.state].sentence
         unit = pair.headline.measurand.unit
         return (
-            f"origin {level_text(pair.headline.rate_a, unit)} → "
-            f"{level_text(pair.headline.rate_b, unit)} "
-            f"on {pair.coverage.scored} origin-panel cells"
+            f"origin {level_text(pair.headline.rate_a, unit)} → {level_text(pair.headline.rate_b, unit)} on "
+            f"{pair.coverage.scored} origin-panel cells"
         )
 
     @property

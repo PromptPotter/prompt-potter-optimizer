@@ -336,8 +336,7 @@ class PointContext:
         sp = self.job(arm.individual)
         if (rebuilt := self.schema.sp_hash(sp.pipeline_params)) != arm.sp_hash:
             raise BankedSearchPointError(
-                f"{arm.label} rebuilds as searchpoint {rebuilt[:12]}, not the "
-                f"{arm.sp_hash[:12]} its rows were measured under: the pipeline schema, framing "
-                "or demo pool has moved under it."
+                f"{arm.label} rebuilds as searchpoint {rebuilt[:12]}, not the {arm.sp_hash[:12]} its rows were "
+                "measured under: the pipeline schema, framing or demo pool has moved under it."
             )
         return sp

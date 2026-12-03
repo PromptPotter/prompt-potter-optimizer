@@ -1,6 +1,5 @@
-"""A planned head-to-head priced at $0: the archive's measured cell price and each arm's treatment's
-measured rounds, read through the config each arm's mint declares (`mint.py::arm_config`), so the
-price and the mint cannot part."""
+"""A planned head-to-head priced at $0: the archive's measured cell price and each arm's treatment's measured rounds,
+read through the config each arm's mint declares (`mint.py::arm_config`), so the price and the mint cannot part."""
 
 from __future__ import annotations
 
@@ -59,9 +58,8 @@ class ArmPrice(StrictModel):
         "because no round of it has closed here."
     )
     search_cells: int | None = Field(
-        description="Cells the search measures, the origin's included: what the point's `usd`, the "
-        "one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm; "
-        "null where the arm is unmeasured."
+        description="Cells the search measures, the origin's included: what the point's `usd`, the one axis a "
+        "head-to-head holds equal (`Budget`), buys this arm, so it differs by arm; null where the arm is unmeasured."
     )
     bench_cells: int = Field(description="The origin's and the selection's held-out passes.")
     usd: float | None = Field(
@@ -175,9 +173,8 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
     cell = measured_cell_price(stores, bank.dataset_hash, merges[0].params)
     if cell is None:
         raise OperatorInputError(
-            f"no archive row prices a cell of {plan.dataset_name} on the models it runs, so "
-            "there is no measured price to read. Buy one with a campaign's origin round, whose "
-            "cells the archive files.",
+            f"no archive row prices a cell of {plan.dataset_name} on the models it runs, so there is no measured price "
+            "to read. Buy one with a campaign's origin round, whose cells the archive files.",
             code="cell_unpriced",
             next_acts=(NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=plan.dataset_name),),
         )

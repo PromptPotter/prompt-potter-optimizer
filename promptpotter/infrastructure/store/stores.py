@@ -87,10 +87,9 @@ class Stores:
         return self.account.reaches is None
 
     def stamps(self, campaign_ids: Iterable[str] | None = None) -> tuple[object, ...]:
-        """What this store's writers stamped: its campaigns and ledgers (*campaign_ids*' alone where
-        named), and the account's ruler, datasets and charges and the archive home it reads
-        (`io.py::stamp`); never a walk. A store reaching one campaign stamps it and the archive
-        home alone."""
+        """What this store's writers stamped: its campaigns and ledgers (*campaign_ids*' alone where named), and the
+        account's ruler, datasets and charges and the archive home it reads (`io.py::stamp`); never a walk. A store
+        reaching one campaign stamps it and the archive home alone."""
         if (reaches := self.account.reaches) is not None and not self.account.inside:
             campaign_ids = (reaches,)
         campaigns = (
@@ -104,9 +103,8 @@ class Stores:
 
     @property
     def block_packs(self) -> PackShelf:
-        """A shelf per read, parsed once: a write landing after it never meets a stale parse.
-        Rooted at the account beside the caches: a sandbox isolates campaign STATE, and a block
-        pack an L4 cell reads is not state."""
+        """A shelf per read, parsed once: a write landing after it never meets a stale parse. Rooted at the account
+        beside the caches: a sandbox isolates campaign STATE, and a block pack an L4 cell reads is not state."""
         return PackShelf(
             install=self.root.block_packs,
             account=tenant_workspace(self.shared_root, self.tenant_id) / paths.BLOCK_PACKS_DIR,

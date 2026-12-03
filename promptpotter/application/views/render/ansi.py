@@ -255,8 +255,7 @@ def _fact_text(fact: StepFact) -> str:
 
 
 def _fact_lines(facts: Mapping[str, StepFact | None], *, cut: bool) -> list[str]:
-    """Each said fact on its own line, *cut* where an enter box holds it; an unmeasured one is
-    not said."""
+    """Each said fact on its own line, *cut* where an enter box holds it; an unmeasured one is not said."""
     said = {name: _fact_text(fact) for name, fact in facts.items() if fact is not None}
     width = max(map(len, said), default=0)
     return [f"{k:<{width}}  {truncate(text, 60, '...') if cut else text}" for k, text in said.items()]
@@ -402,9 +401,8 @@ def render_sp_diff(
         cl_text = f" ({', '.join(sorted(clone_labels))})" if clone_labels else ""
         warning_lines.append(
             _node_line(
-                f"{YELLOW}⚠ {proposer} produced {' / '.join(bits)} variant(s){cl_text} — "
-                f"synthetic-zeroed (no API cost). yield={n_valid / n_total:.0%} "
-                f"({n_valid}/{n_total} valid).{RESET}"
+                f"{YELLOW}⚠ {proposer} produced {' / '.join(bits)} variant(s){cl_text} — synthetic-zeroed (no API "
+                f"cost). yield={n_valid / n_total:.0%} ({n_valid}/{n_total} valid).{RESET}"
             )
         )
 

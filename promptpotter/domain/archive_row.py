@@ -67,10 +67,9 @@ class Grading(FrozenModel):
 
 @dataclass(frozen=True, slots=True)
 class FiledAnswer:
-    """Filed under ``(config_key, cell.sample_key)``; ``dataset_hash`` is the bank that measured it,
-    ``output_keys`` each node's outputs as the pipeline that answered declared them, ``grading``
-    the scoring it was graded under: a read opens the answer by what was filed, never today's
-    declaration or a dataset's."""
+    """Filed under ``(config_key, cell.sample_key)``; ``dataset_hash`` is the bank that measured it, ``output_keys``
+    each node's outputs as the pipeline that answered declared them, ``grading`` the scoring it was graded under: a read
+    opens the answer by what was filed, never today's declaration or a dataset's."""
 
     cell: MeasuredCell
     config_key: str
