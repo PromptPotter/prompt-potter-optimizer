@@ -4,14 +4,11 @@ from collections.abc import Sequence
 from functools import cached_property
 from typing import Literal
 
-from pydantic import Field
-
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BankPartition, DatasetSplit
 from promptpotter.domain.paired_reading import CellSet
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records import CycleRecord
-from promptpotter.shared.clock import utcnow_iso
 
 
 class PartitionRecord(CycleRecord):
@@ -33,7 +30,6 @@ class PartitionRecord(CycleRecord):
     # The held-out content two campaigns are compared on.
     bench_rows: CellSet
     demo_ids: list[int]
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @classmethod
     def of(

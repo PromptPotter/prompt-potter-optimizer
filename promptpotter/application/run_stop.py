@@ -19,7 +19,7 @@ from promptpotter.domain.phases import (
     StopOutcome,
     StopReason,
 )
-from promptpotter.domain.records.error import ErrorRecord
+from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.run_standing import pick_line
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.llm.spend_book import SpendBook

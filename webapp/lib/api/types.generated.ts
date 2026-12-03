@@ -121,7 +121,7 @@ export interface QuotaStatus {
   max_concurrent_cycles_writable: boolean;
   /** The machine's `MACHINE_RUN_CAPACITY`. */
   ceiling: number;
-  /** `machine` while `max_concurrent_cycles` is above `ceiling`; else null. */
+  /** `machine` while `max_concurrent_cycles` passes `ceiling`, else null. */
   bound: 'throttle' | 'machine' | null;
   campaigns_today: number;
   max_campaigns_per_day: number;
@@ -1725,6 +1725,7 @@ export interface OptimizerFact {
 /** An attempt that failed and will be retried: a transport fault or a 5xx, never
  * a 429. */
 export interface BackendWarningRecord {
+  timestamp: string;
   record_type: 'backend_warning';
   kind: string;
   attempt: number;
@@ -1735,7 +1736,6 @@ export interface BackendWarningRecord {
   final: boolean;
   query: string;
   detail: string;
-  timestamp: string;
 }
 
 /** A provider hold as served: the banked reading's clocks read at the response,
@@ -2173,13 +2173,12 @@ export interface CapReading {
   clamped_by: 'allowance' | null;
 }
 
-/** A spend book's count, by part, each an amount: the ceiling's stop reads
- * `counted`, and a send's room `out` beside it. */
+/** A spend book's count by part, each an amount: the ceiling's stop reads
+ * `counted`, a send's room `out` too. */
 export interface SpendCount {
   /** Sent and billed, or priced off the rate table. */
   billed: Budget;
-  /** Sends billed in tokens with no price, each counted at the bound it was held
-   * at. */
+  /** Unpriced sends billed in tokens, each at the bound it was held at. */
   unreported: Budget;
   /** Held back for the bench's passes. */
   set_aside: Budget;
@@ -2374,13 +2373,13 @@ export interface RoundAudit {
 /** A SELF-HEAL the run continued past, mid-round or at its start; never re-add a
  * kind with no emitter. */
 export interface RoundWarningRecord {
+  timestamp: string;
   record_type: 'round_warning';
   kind: 'layer_parse_failure' | 'injection_budget_overrun' | 'derived_file_stale' | 'cells_unbanked';
   severity: 'warning' | 'error';
   message: string;
   round: number | null;
   detail: Record<string, unknown>;
-  timestamp: string;
 }
 
 /** A cycle tail's frame as the stream serves it. */
@@ -3097,17 +3096,15 @@ export interface EditSpread {
 /** Every arm of every budget point, priced at what the archive says a cell of
  * this bank costs. */
 export interface HeadToHeadPrice {
-  /** One per budget point: dispatched as `head-to-head`, it mints the arms priced. */
+  /** Per budget point: dispatched, it mints its arms. */
   heads: MintHeadToHeadPayload[];
   dataset_hash: string;
   search_rows: number;
   bench_rows: number;
   cell: CellPrice;
-  /** By `Treatment.digest`; null where no campaign of that treatment here called
-   * its optimizer in a round, so its arms are unpriced. */
+  /** By `Treatment.digest`; null: unpriced. */
   optimizers: Record<string, OptimizerRoundPrice | null>;
-  /** The connector's ceiling (`Connector.max_cells_in_flight`) `wall_clock_s` is
-   * read at. */
+  /** `Connector.max_cells_in_flight`, which `wall_clock_s` is read at. */
   cells_in_flight: number;
   arms: ArmPrice[];
   /** Null where any arm's is. */
@@ -3453,8 +3450,7 @@ export interface _LivesConfigFields {
 export interface CellPrice {
   /** Mean USD over the archive's newest rows of this bank and models. */
   usd: number;
-  /** Mean seconds producing one took (`MeasuredCell.cost_s`, which a replay keeps);
-   * null where no priced row carried a timing. */
+  /** Mean seconds per cell (`MeasuredCell.cost_s`); null if none was timed. */
   seconds: number | null;
   /** Archive rows the means are over. */
   cells: number;
@@ -3467,8 +3463,7 @@ export interface OptimizerRoundPrice {
   usd: number;
   /** Mean optimizer call seconds per such round; calls sent together each count. */
   seconds: number;
-  /** Mean cells bought (walked, no replay answering) per such round its line
-   * closed; null where none closed. */
+  /** Mean cells bought, none replayed, per round its line closed. */
   cells: number | null;
   /** Rounds the means are over. */
   rounds: number;
@@ -3481,31 +3476,26 @@ export interface ArmPrice {
   head_to_head_id: string;
   arm_key: string;
   optimizer: string;
-  /** Its selection's `Treatment.digest`, as its mint hashes it: the key its
-   * optimizer's round price is read by. */
+  /** Its selection's `Treatment.digest`, as its mint hashes it. */
   treatment: string;
-  /** Rounds closed after the origin: the point's `rounds`, or what its `usd` buys
-   * first; null where `usd` binds an unmeasured arm. */
+  /** Rounds closed after the origin; null where `usd` binds an unmeasured arm. */
   rounds: number | null;
-  /** Whether a round's cells are its treatment's measured `cells`, or unknown
-   * because no round of it has closed here. */
+  /** `unmeasured`: no round of it closed here. */
   rounds_basis: 'measured' | 'unmeasured';
-  /** Cells the search measures, the origin's included: what the point's `usd`, the
-   * one axis a head-to-head holds equal (`Budget`), buys this arm, so it
-   * differs by arm; null where the arm is unmeasured. */
+  /** Cells the point's `usd` buys this arm's search, the origin's in; null where
+   * unmeasured. */
   search_cells: number | null;
   /** The origin's and the selection's held-out passes. */
   bench_cells: number;
-  /** Search and bench at the measured cell price, plus its treatment's measured
-   * round price for every round it opens; null where the arm is unmeasured. */
+  /** Its cells at the cell price, plus its round price per round it opens; null
+   * where unmeasured. */
   usd: number | null;
-  /** At `cells_in_flight`; null where the arm is unmeasured or no priced cell
-   * carried a timing. */
+  /** At `cells_in_flight`; null where unmeasured or no priced cell carried a
+   * timing. */
   wall_clock_s: number | null;
   /** One cell at a time; null as `wall_clock_s` is. */
   serial_s: number | null;
-  /** What this arm's mint refuses (`spend_cap_below_round`): its budget closes no
-   * round. */
+  /** Its mint's refusal (`spend_cap_below_round`): it closes no round. */
   refused: string | null;
 }
 
@@ -4443,7 +4433,7 @@ export interface Coupling {
 }
 
 /** One campaign tree on disk, every byte in exactly one leaf;
- * `data_root.py::LEAF_INFO` words them. */
+ * `file_kinds.py::LEAF_INFO` words them. */
 export interface LeafBytes {
   /** The whole campaign dir: the sum of `leaves`. */
   total: number;
@@ -4821,6 +4811,7 @@ export interface LaunchAnswer {
 /** The pass is the fact, the reading a cache of one grading of it; ``reading`` is
  * ``None`` exactly where ``state`` is not ``read``. */
 export interface PassGradedRecord {
+  timestamp: string;
   record_type: 'pass_graded';
   verification: VerifyPass | BenchPass | NoiseFloorPass;
   subject: 'origin' | 'selected' | null;
@@ -4830,7 +4821,6 @@ export interface PassGradedRecord {
   reading: VerifyReading | BenchReading | NoiseBand | null;
   state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   refusal: string | null;
-  timestamp: string;
 }
 
 export interface VerifyPass {
@@ -5613,7 +5603,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "1fdf4d1ed8172340";
+export const SERVED_CONTRACT = "3b636d4b7fba5e55";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5929,7 +5919,7 @@ export type CapAxis = 'usd' | 'tokens' | 'rounds' | 'wall_clock_s';
 // promptpotter.domain.spend::TokenUsageKind
 export type TokenUsageKind = 'optimizer' | 'backend' | 'judge' | 'diagnostic' | 'bench';
 
-// promptpotter.infrastructure.data_root::Leaf
+// promptpotter.infrastructure.store.file_kinds::Leaf
 export type Leaf = 'connector' | 'state' | 'trace' | 'history' | 'reports' | 'unclassified';
 
 export interface SignInRefusalInfo {
@@ -6704,7 +6694,7 @@ export const VERIFY_STRATEGY_LABELS: Record<'random' | 'hard', string> = {
   "hard": "hardest first",
 };
 
-// Mirror of infrastructure/data_root.py::LEAF_INFO, in display order.
+// Mirror of infrastructure/store/file_kinds.py::LEAF_INFO, in display order.
 export const LEAF_INFO: Record<Leaf, LeafInfo> = {
   "connector": { label: "Connector", description: "What the backend produced: node-I/O cache and per-sample arrays.", loop: false },
   "state": { label: "State", description: "Round checkouts, less their per-sample rows.", loop: true },

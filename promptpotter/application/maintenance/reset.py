@@ -3,15 +3,16 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.data_root import LIVE_LOCKS, Fate, Kind, classify
+from promptpotter.infrastructure.data_root import LIVE_LOCKS, classify
 from promptpotter.infrastructure.store.draft_store import DraftStore
+from promptpotter.infrastructure.store.file_kinds import Fate, Kind
 from promptpotter.infrastructure.store.io import (
     iter_files,
     probe_lock,
@@ -65,7 +66,7 @@ def _owned_sandboxes(projects_root: Path, tenant_id: str) -> list[Path]:
 
 
 def _drop(path: Path, size: int, data_root: Path) -> Drop | None:
-    found = classify(PurePosixPath(path.relative_to(data_root).as_posix()))
+    found = classify(path.relative_to(data_root))
     if found is None:
         return Drop(path, size, None)
     return Drop(path, size, found.kind) if found.kind.fate is Fate.RUN else None

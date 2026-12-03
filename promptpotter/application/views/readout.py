@@ -36,7 +36,6 @@ from promptpotter.application.views.render.phase import (
 )
 from promptpotter.application.views.render.primitives import (
     DIM,
-    GREEN,
     RESET,
     YELLOW,
     _box_bottom,
@@ -58,15 +57,14 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
 from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import (
     BenchScoredRecord,
+    CellBeatRecord,
     PassGradedRecord,
     RaceStandingRecord,
     SampleScoredRecord,
@@ -76,7 +74,7 @@ from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHo
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundProposedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
-from promptpotter.domain.round import Election, Round
+from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.said import GLYPH
@@ -214,7 +212,6 @@ class ReadoutProjection(Projection):
             if isinstance(record, self._SAYS) or self.told.restated:
                 self._say()
             elif closed is not None:
-                self._elected(closed.election)
                 self.on_round_complete(closed)
             super().feed(record)
         finally:
@@ -294,7 +291,14 @@ class ReadoutProjection(Projection):
         # Every entry point's readout ends on why, so no completion box repeats it; this block is
         # the stop's narration row.
         paused = state if isinstance(state, Paused) else None
-        head, *rest = stop_lines(state.stop_reason, detail=state.detail, cause=None if paused is None else paused.cause)
+        facts = self._cycle.facts
+        head, *rest = stop_lines(
+            state.stop_reason,
+            detail=state.detail,
+            cause=None if paused is None else paused.cause,
+            bench=facts.bench,
+            error=facts.error,
+        )
         ink = DIM if stop_reason_outcome(state.stop_reason) is StopOutcome.SUCCESS else YELLOW
         self._write(f"\n  {ink}■ {head}{RESET}")
         for line in rest:
@@ -367,17 +371,6 @@ class ReadoutProjection(Projection):
             )
         if record.backend_revision is not None and (said := record.backend_revision.drift()):
             self._write(f"  {YELLOW}⚠ {said}: this launch measures on it as it is{RESET}")
-
-    def _elected(self, election: Election | None) -> None:
-        """One line and no numbers: the board, reason and overlap series follow in the round's block."""
-        if election is None or election.ending is RoundEnding.ADOPTED:
-            return
-        key = election.selected
-        self._write(
-            f"  {DIM}· held the best-so-far{RESET}"
-            if key is None
-            else f"  {GREEN}✓ selected {self._cycle.narration.label(key) or key[:6]}{RESET}"
-        )
 
     def _say(self) -> None:
         """The fold's row of the line just fed, as one line: its tone's glyph, then its words."""

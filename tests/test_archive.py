@@ -159,7 +159,6 @@ from promptpotter.domain.phase_acts import InitClosed
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
 from promptpotter.domain.pipeline_schema import config_key
-from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.decision import decision
 from promptpotter.domain.records.lineage import (
     ArmAct,
@@ -171,7 +170,7 @@ from promptpotter.domain.records.lineage import (
 )
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord
 from promptpotter.domain.records.money import PricedKeyRecord
-from promptpotter.domain.records.passes import SampleScoredRecord
+from promptpotter.domain.records.passes import CellBeatRecord, SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
@@ -200,6 +199,7 @@ from promptpotter.infrastructure.store.archive_queries import (
 )
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
+from promptpotter.infrastructure.store.file_kinds import ledger_line
 from promptpotter.infrastructure.store.io import (
     Appended,
     KeyedLocks,
@@ -221,7 +221,7 @@ from promptpotter.infrastructure.store.layout import (
     sandbox_owner_path,
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive, ReplayFeed, standing
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection, ledger_line
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.main import potter_error_handler

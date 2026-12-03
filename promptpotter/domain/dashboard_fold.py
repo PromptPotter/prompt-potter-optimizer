@@ -29,13 +29,11 @@ from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.cell_beat import CellBeatRecord
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
-from promptpotter.domain.records.passes import PassGradedRecord, SampleScoredRecord, SampleStartedRecord
+from promptpotter.domain.records.passes import CellBeatRecord, PassGradedRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import BackendWarningRecord, FlightRecord, FlightWaiting
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
-from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
+from promptpotter.domain.records.run_phase import Ended, ErrorRecord, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import NodeBlock

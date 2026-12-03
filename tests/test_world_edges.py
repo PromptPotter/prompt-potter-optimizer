@@ -33,6 +33,7 @@ from promptpotter.application.runner import loop
 from promptpotter.application.runner.round import RoundWalked, execute_round
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import EditDraftCampaignPayload, ForkStart
@@ -53,10 +54,9 @@ from promptpotter.domain.pipeline_schema import (
     PipelineSchema,
 )
 from promptpotter.domain.prompt_block import Authored, PromptPart, Snippet
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.llm_calls import LLMCallRecord
 from promptpotter.domain.records.money import PricedKeyRecord
-from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.round_audit import build_node_block
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MeasuredCell, PipelineData
@@ -599,3 +599,25 @@ async def test_a_campaign_whose_rounds_elect_no_child_ends_on_nothing_kept(world
     assert "none elected" in stop.said, f"the filed stop counts no rounds: {stop.said}"
     assert _served_stop(world, ran.hop).startswith(stop.said), "the dashboard words another stop"
     assert stop_mark(StopReason.NOTHING_KEPT)[1] == "warn"
+
+
+# 11. A server-launched run's readout ends on the stop's bench status and error kind, which no box carries there
+
+
+async def test_an_embedded_runs_readout_stop_block_names_its_bench_and_error_kind(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walked = execute_round
+
+    async def refusing(cycle: Cycle, round_num: int) -> RoundWalked:
+        if round_num == 2:
+            raise OperatorInputError("an arm's params name a node no pipeline declares")
+        return await walked(cycle, round_num)
+
+    monkeypatch.setattr(loop, "execute_round", refusing)
+    ran = await world.campaign(rounds=2)
+    text = CycleLayout(world.stores.campaigns.cycle_dir(ran.hop)).readout.read_text(encoding="utf-8")
+    block = text[text.rindex("■") :]
+    assert ran.result.end.error is not None, "guard: the raise filed no error"
+    assert ran.result.end.error.kind in block, f"the stop block names no error kind: {block}"
+    assert said_text(ran.result.bench.said) in block, f"the stop block names no bench status: {block}"

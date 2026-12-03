@@ -383,7 +383,8 @@ def definition_version(stores: Stores, name: str) -> tuple[object, ...]:
 DEFINITION_READ_ERRORS = (DatasetAccessError, FileUnreadableError, PayloadInvalidError)
 
 
-def _install_names(root: Path) -> list[str]:
+def definition_names(root: Path) -> list[str]:
+    """Every dataset defined under *root*, by its name; a directory no name may spell is none."""
     out: list[str] = []
     for path in sorted(root.rglob(DEFINITION_FILE)):
         name = path.parent.relative_to(root).as_posix()
@@ -413,7 +414,7 @@ def list_readable_datasets(stores: Stores) -> list[DatasetRef]:
         refs.append(_dataset_ref(tenant_dataset(slug, stores.tenant_datasets.dataset_dir(slug))))
 
     if stores.install_datasets_root.is_dir():
-        for name in _install_names(stores.install_datasets_root):
+        for name in definition_names(stores.install_datasets_root):
             if name not in own:
                 refs.append(_dataset_ref(install_dataset(stores.install_datasets_root, name)))
     return refs

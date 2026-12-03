@@ -18,11 +18,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Init's refusals are one short sentence naming what to do** (a drifted `resume`, a head-to-head arm, a panel's `axes:`/`tasks:`, a pipeline); the details carry the rest.
 - **The optimizer setup's model row is an ordinary model row**: listed in order, and shown movable by the optimizer where the optimizer steers the model.
 - **Config map knobs show their bounds, options and descriptions.**
+- **The `--max-*`, `--lookahead`, `--abreast` and `--every-round` help reads the budget's and the look-ahead's own field descriptions.**
+- **A round's readout no longer prints a "✓ selected" line**: the round's block below names the selection.
+- **The spend and head-to-head price API docs are one line per field**; no field moved.
 
 ### Fixed
 
 - **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.
 - **A queued launch whose account was deleted is refused 401**, not served as an internal error.
+- **A run's readout ends on the bench status and the error kind**, as the completion box does, at every door.
 
 ## [0.9.1] — 2026-12-03
 

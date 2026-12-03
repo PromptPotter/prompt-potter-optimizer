@@ -11,7 +11,6 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.run_phase import Ended, Paused
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.clock import utcnow_iso
 
 
 class BankedStop(FrozenModel):
@@ -38,7 +37,6 @@ class TombstoneRecord(CycleRecord):
     # on no charge, so a bank needs no manifest to name one.
     replays_metered: dict[CeilingMeter, Budget]
     stops: tuple[BankedStop, ...] = ()
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @property
     def subject(self) -> Subject:
@@ -63,7 +61,6 @@ class HealthRecord(CycleRecord):
     state: Literal["held", "broken"]
     said: str
     by: HealthReader = "probe"
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class AccountEventRecord(CycleRecord):
@@ -74,4 +71,3 @@ class AccountEventRecord(CycleRecord):
     user_id: str
     # The file an upload was kept as, what a refused request asked and was told.
     subject: str = ""
-    timestamp: str = Field(default_factory=utcnow_iso)

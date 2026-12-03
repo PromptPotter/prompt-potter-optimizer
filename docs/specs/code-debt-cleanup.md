@@ -139,6 +139,18 @@ and `landing_key.py`; what it found is a row below).
 - **A group is declared beside its hold** (x23-initwords, 12-03, a symptom): `mint.py::_mint_all` writes the group
   file through `store/io.py::write_json` inside `campaign_store.py::CampaignStore.group_held`'s lock. Root:
   `group_held` yields a writer. **Re-test:** `git grep -c "write_json(group_path" -- promptpotter/application` 1 → 0.
+- **One-statement store wrappers called from outside the store chain** (x24-journal, 12-03): `CampaignStore`'s
+  `inbox`, `iter_cycle_ledgers` (`jobs/install_spend.py`), `cycle_claim` (`launcher/opening.py`), `ceiling_of`
+  (`launcher/admission.py`), `run_held_cycles` (`cycle_addressing.py`) and `mark_producer_vanished`
+  (`jobs/reaper.py`), and `MeasurementArchive.files_signature` (`scoring/closed_rounds.py`), each forward one
+  statement to one caller outside the chain that owned the store (`arm_acts` is the row above's). Root: each folds
+  into its caller, where the readability bar keeps it (a name a reader looks for stays). **Re-test:** `git grep -cE
+  "def (inbox|iter_cycle_ledgers|cycle_claim|ceiling_of|run_held_cycles|mark_producer_vanished)\b" --
+  promptpotter/infrastructure/store/campaign_store.py` 6 → 0.
+- **`LineIndex` and `_Feeder` refuse a bad line two ways** (x24-journal, 12-03): `read_model.py::LineIndex` poisons
+  the whole view on one, while `read_model.py::_Feeder` refuses per fold, so the two tails cannot merge without moving
+  behaviour. Root: one refusal rule first, then one tail. **Re-test:** `git grep -cE "^class (LineIndex|_Feeder)\b" --
+  promptpotter/infrastructure/store/read_model.py` 2 → 1.
 
 ## 03 · Runner, round, bench
 
@@ -399,6 +411,13 @@ bill.
   read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
   so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
   bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
+- **Limits as holds on one book** (x24-money, 12-03; about −150 net estimated): every limit (ceiling, share,
+  reserve, quota) is read beside the account's charge book, not as a hold on it: `money_admit.py::admit`,
+  `money_admit.py::job_hold`, `money_admit.py::held_wallet`, `money_admit.py::launch_refusal`,
+  `money_fold.py::Money.kept`, `money_fold.py::Money.held_back`, `spend_book.py::SpendBook.count`, `wallet_store.py`
+  and `account_spend.py` each re-derive one. Root: each limit is a hold on the account's one charge book, and the
+  ceiling is read once and replays on the account. It wipes charges and every ledger, so it **waits for** the
+  backbone v2 run-data reshape. **Re-test:** `git grep -c "def held_wallet" -- promptpotter` 1 → 0.
 
 ## 06 · Jobs, launch, commands
 
@@ -872,6 +891,10 @@ never a copy of history.
   promised that a live frame de-duplicates on (cycle, offset), but no client does this. Root: the stream envelope
   serves a field no reader uses. Either the webapp de-duplicates on it, or the field goes; served values stay
   served until the final-shape UI (operator). **Re-test:** `complexity_ledger.py`'s `p_unread_fields` back to 17.
+- **The review rides no served channel** (x24-terminal, 12-03): behaviour checks, the round-1 verdict and the six
+  cycle stats reach only `readout.log` (`optimizer_contract.py::Reviewer`, one caller in `views/readout.py`). Root: a
+  read of the round's audits and the campaign framing at `runner/round.py::close_round`, so potter's `round_facts`
+  emits the checks onto `Round.optimizer_facts`. **Re-test:** `git grep -c "class Reviewer" -- promptpotter` 1 → 0.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -1043,8 +1066,6 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **The terminal printer is two** (x21-evidence, 12-03): `views/render/evidence.py::_model_lines` walks a served model
   whole; a record printer is the same shape. Root: one printer in `views/render/primitives.py` over any served model,
   `evidence` its caller. **Re-test:** `git grep -c "def _model_lines" -- promptpotter` = 1, in `primitives.py`.
-- **`primitives.py::fmt_pvalue` has no caller** (x21-evidence, 12-03): the evidence tables were its last reader.
-  **Re-test:** `git grep -c fmt_pvalue -- promptpotter` = 0.
 - **An open menu covers the masthead's glance on a 375px phone** (x21-landbc, 12-03, a symptom): the bench figure's
   served sentence ("BENCH FITNESS 0.50 → 0.50", x21-printer) wraps the glance to a fourth row, so the account view's
   tabs menu, anchored to its trigger (`components/ui/overlay.ts::useAnchored`), opens over "Open Spend", "Open Candidates" and
@@ -1062,6 +1083,11 @@ survivor.
 
 **Unexamined:** none (w10-identity read `application/account.py`, `app_visits.py` and
 `infrastructure/identity/` against the Target).
+
+- **Five JSON-document stores each write their own load and save** (x24-journal, 12-03): `wallet_store.py::GrantStore`
+  and `infrastructure/identity/`'s `grants.py`, `tokens.py` and `bulletin_board.py` each read, validate and rewrite
+  one document by hand. Root: one `Doc[M]` (a model's file, read and written whole under its lock) they all are.
+  **Re-test:** each of the four reads its file through one shared door.
 
 
 
@@ -1246,3 +1272,6 @@ budgets.
   counts every field a generic printer walks as unread, so `p_unread_fields` stands at 17 for fields
   `views/render/evidence.py` prints. Root: a model a terminal view walks whole (`model_fields`) marks its fields read.
   **Re-test:** `p_unread_fields` = 0 with `evidence.py` unchanged.
+- **Imports stay as from-imports** (operator, 12-03; declined, not open): module-qualified imports measured −1,421
+  lines and were sound, and the operator declined them on readability grounds: a bare name reads faster than its
+  module path at every site. No survey proposes them again. **Re-test:** none; a reversal is the operator's.

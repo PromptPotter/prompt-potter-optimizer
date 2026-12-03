@@ -4481,7 +4481,7 @@
       },
       "SpendCount": {
         "additionalProperties": false,
-        "description": "A spend book's count, by part, each an amount: the ceiling's stop reads `counted`, and a\nsend's room `out` beside it.",
+        "description": "A spend book's count by part, each an amount: the ceiling's stop reads `counted`, a send's room `out` too.",
         "properties": {
           "billed": {
             "$ref": "#/components/schemas/Budget",
@@ -4497,7 +4497,7 @@
           },
           "unreported": {
             "$ref": "#/components/schemas/Budget",
-            "description": "Sends billed in tokens with no price, each counted at the bound it was held at."
+            "description": "Unpriced sends billed in tokens, each at the bound it was held at."
           }
         },
         "required": [

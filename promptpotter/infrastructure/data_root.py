@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import functools
 from collections import Counter
-from collections.abc import Callable, Iterable
-from enum import Enum
+from collections.abc import Iterable
 from io import BytesIO
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, NamedTuple
 
 from pydantic import TypeAdapter, ValidationError
@@ -37,17 +35,15 @@ from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
-from promptpotter.domain.campaign import Campaign, Group
+from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER, QUEUED_LAUNCH
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
 from promptpotter.domain.job import JOB_ADAPTER, LIVE_JOB_IDS, UNSWEPT_FAULTS
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.prompt_block import BlockPack
-from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
@@ -73,17 +69,31 @@ from promptpotter.infrastructure.store.dataset_access import (
     origin_layer,
 )
 from promptpotter.infrastructure.store.draft_store import DRAFT_FILE
+from promptpotter.infrastructure.store.file_kinds import (
+    FOR_A_PERSON,
+    HELD,
+    LEDGER,
+    Fate,
+    FoldedLines,
+    Kind,
+    Leaf,
+    Opaque,
+    Parsed,
+    Scope,
+    Shape,
+    compiled,
+    layout_files,
+    rows,
+)
 from promptpotter.infrastructure.store.io import (
-    ARCHIVE_HOMES_DIR,
     CAMPAIGNS_DIR,
+    CYCLES_DIR,
     DRAFTS_DIR,
     INNER_SANDBOXES_DIR,
     STAMP_EPOCH_FILE,
     STAMP_FILE,
-    WORKSPACE_SHAPES,
     WORKSPACE_STATE_DIR,
     complete_lines,
-    globbed,
     iter_files,
     parse_yaml,
     prune_empty_dirs,
@@ -91,16 +101,13 @@ from promptpotter.infrastructure.store.io import (
     read_lines,
     rewrite_lines,
     unlink_robust,
-    write_lock_name,
 )
 from promptpotter.infrastructure.store.layout import (
     GROUPS_DIR,
-    ROUND_GLOB,
     CampaignLayout,
     CycleLayout,
     SandboxOwner,
     campaign_cycles_dir,
-    declared_files,
     sandbox_owner_path,
 )
 from promptpotter.infrastructure.store.measurement_archive import (
@@ -110,7 +117,7 @@ from promptpotter.infrastructure.store.measurement_archive import (
     decode_cold,
     index_row,
 )
-from promptpotter.infrastructure.store.read_model import charge_book_fold, ledger_line
+from promptpotter.infrastructure.store.read_model import charge_book_fold
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
 from promptpotter.infrastructure.store.tenant_dataset_store import (
     BANKS_DIR,
@@ -134,120 +141,10 @@ from promptpotter.infrastructure.store.wallet_store import (
     SealedKeys,
 )
 from promptpotter.shared.errors import validation_reason
-from promptpotter.shared.worded import Worded
 
-
-class Fate(Enum):
-    # Who an account is, what the install is configured with, what launched today, who the host is,
-    # or what it told the accounts: kept, and one that does not load refuses a landing.
-    SURVIVOR = "SURVIVOR"
-    # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed and paid for,
-    # or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
-    CACHE = "CACHE"
-    # Dropped by a reset. One a landing cannot prove (it does not load, or its fold refuses) goes
-    # with its run unit (`run_unit`), which the landing says; one a live run reaches refuses it.
-    RUN = "RUN"
-    # A lock or marker the box's processes hold: kept, never parsed.
-    MACHINE = "MACHINE"
-
-
-class Scope(Enum):
-    prefixes: tuple[str, ...]
-
-    INSTALL = ("",)
-    ACCOUNT = (f"{PROJECTS_DIR}/*",)
-    WORKSPACE = WORKSPACE_SHAPES
-    ARCHIVE_HOME = (f"{PROJECTS_DIR}/*", f"{ARCHIVE_HOMES_DIR}/*")
-
-    def __init__(self, *prefixes: str) -> None:
-        self.prefixes = prefixes
-
-
-class Opaque(NamedTuple):
-    """A row a landing proves by presence alone, and why no shape loads its bytes."""
-
-    why: str
-
-
-class Parsed(NamedTuple):
-    """A row a landing proves by its reader's parse; ``model`` is what the reader parses into (a
-    type, or the `KindTable` whose kinds it parses by), and its shape is what the row hashes."""
-
-    read: Callable[[bytes], object]
-    model: object
-
-
-class FoldedLines(NamedTuple):
-    """A row a landing proves by its reader's fold over the whole file, never each line's parse:
-    lines that each parse can still fold wrong."""
-
-    fold: Callable[[bytes], object]
-    model: object
-
-
-type Shape = TypeAdapter[Any] | Parsed | Opaque | FoldedLines
-
-_HELD = Opaque("a lock or marker its process holds, never parsed")
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
-_FOR_A_PERSON = Opaque("written for a person to read, never read back")
 _PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and code")
-
-
-_compiled = functools.cache(globbed)
-
-
-class Kind(NamedTuple):
-    name: str
-    scope: Scope
-    glob: str
-    fate: Fate
-    shape: Shape
-
-    @property
-    def patterns(self) -> tuple[str, ...]:
-        return tuple(f"{p}/{self.glob}" if p else self.glob for p in self.scope.prefixes)
-
-    @property
-    def lock_patterns(self) -> tuple[str, ...]:
-        """`io.py`'s write lock beside each file the row names; a subtree's rows name their own."""
-        return tuple(
-            f"{head}/{write_lock_name(tail)}" if head else write_lock_name(tail)
-            for head, _, tail in (p.rpartition("/") for p in self.patterns)
-            if tail != "**"
-        )
-
-    @property
-    def durable(self) -> bool:
-        """Its write fsyncs file and directory (`io.py::complete_durable`): who an account is
-        and what the install is set with, which a power loss must not empty; run data stays fast,
-        and a charge line is durable by its record (`ChargeBook.append`)."""
-        return self.fate is Fate.SURVIVOR
-
-    @property
-    def per_line(self) -> bool:
-        return self.glob.endswith(".jsonl") and not isinstance(self.shape, FoldedLines)
-
-    @property
-    def drops_rows(self) -> bool:
-        """A line cache a landing proves row by row: a row that does not load drops, the rest kept."""
-        return self.fate is Fate.CACHE and self.per_line and not isinstance(self.shape, Opaque)
-
-    @property
-    def authored(self) -> bool:
-        """YAML, decoded before its model checks it."""
-        return self.glob.endswith(".yaml")
-
-    def matches(self, rel: PurePosixPath) -> bool:
-        return _compiled(self.patterns).match(rel.as_posix()) is not None
-
-    def locks(self, rel: PurePosixPath) -> bool:
-        patterns = self.lock_patterns
-        return bool(patterns) and _compiled(patterns).match(rel.as_posix()) is not None
-
-
-def _rows(scope: Scope, *rows: tuple[str, str, Fate, Shape]) -> tuple[Kind, ...]:
-    return tuple(Kind(name, scope, glob, fate, shape) for name, glob, fate, shape in rows)
 
 
 # The key of the record schema the data root last landed under (`maintenance/landing.py`).
@@ -265,7 +162,7 @@ OPTIMIZER_SHADOW = Kind("optimizer manifest", _INSTALL, "optimizers/*/pipeline.y
 CHECKIN_SHADOW = Kind("check-in manifest", _INSTALL, "checkin/pipeline.yaml", _SURVIVOR, CHECKIN_MANIFEST)
 
 INSTALL_KINDS: tuple[Kind, ...] = (
-    *_rows(
+    *rows(
         _INSTALL,
         ("sign-in providers", _IDENTITY.provider_config.as_posix(), _SURVIVOR, TypeAdapter(ProviderConfigBundle)),
         ("blocklist", _IDENTITY.blocklist.as_posix(), _SURVIVOR, TypeAdapter(Blocklist)),
@@ -287,7 +184,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     ),
     OPTIMIZER_SHADOW,
     CHECKIN_SHADOW,
-    *_rows(
+    *rows(
         _INSTALL,
         ("model catalogue", CATALOGUE_FILE, _SURVIVOR, CATALOGUE_SHAPE),
         ("model rates", "rates.json", _CACHE, TypeAdapter(RatesFile)),
@@ -305,16 +202,16 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("ended job", f"{JOBS_DIR}/{ENDED_JOBS_DIR}/*.json", _RUN, JOB_ADAPTER),
         # Run data, never the job's: a survivor's model holds no served words.
         ("launch refusal", f"{JOBS_DIR}/{REFUSED_JOBS_DIR}/*.json", _RUN, TypeAdapter(Refusal)),
-        ("landing", f"{JOBS_DIR}/{LANDING_FILE}", _MACHINE, _HELD),
+        ("landing", f"{JOBS_DIR}/{LANDING_FILE}", _MACHINE, HELD),
         ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
-        ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, _HELD),
-        ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, _HELD),
-        ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, _HELD),
-        ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, _HELD),
+        ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
+        ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
+        ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
+        ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, HELD),
         ("unswept step", f"{JOBS_DIR}/{UNSWEPT_DIR}/*.json", _RUN, UNSWEPT_FAULTS),
-        ("account opening lock", f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", _MACHINE, _HELD),
+        ("account opening lock", f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", _MACHINE, HELD),
         ("sandbox owner", f"{INNER_SANDBOXES_DIR}/*/{_SANDBOX_OWNER}", _RUN, TypeAdapter(SandboxOwner)),
-        ("readout pointer", READOUT_POINTER, _RUN, _FOR_A_PERSON),
+        ("readout pointer", READOUT_POINTER, _RUN, FOR_A_PERSON),
     ),
 )
 
@@ -329,7 +226,7 @@ _ORIGIN = Parsed(origin_layer, dict[str, dict[str, Any]] | None)
 _TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)
 
 ACCOUNT_KINDS: tuple[Kind, ...] = (
-    *_rows(
+    *rows(
         Scope.ACCOUNT,
         ("user", USER_FILE, _SURVIVOR, TypeAdapter(User)),
         # A terms acceptance is its line alone (`UserStore.accepted_terms`).
@@ -338,14 +235,14 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
     ),
     CHARGES,
-    *_rows(
+    *rows(
         Scope.ACCOUNT,
         ("bank", f"{BANKS_DIR}/*.json", Fate.CACHE, Parsed(read_bank, Bank)),
         # An upload definition's `source:` reads it.
         ("upload", f"{UPLOADS_DIR}/**", _RUN, Opaque("an uploaded file's bytes")),
     ),
     # A file two rows name takes the first one's shape.
-    *_rows(
+    *rows(
         _WS,
         ("dataset definition", f"{_DATASETS}/**/{DEFINITION_FILE}", _RUN, _DEFINITION),
         ("dataset framing", f"{_DATASETS}/**/{FRAMING_FILE}", _RUN, _FRAMING),
@@ -356,42 +253,6 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("account block pack", _BLOCK_PACK, _RUN, TypeAdapter(BlockPack)),
     ),
 )
-
-
-class Leaf(Enum):
-    """Where a campaign file's bytes count in the storage report."""
-
-    CONNECTOR = "connector"
-    # A round checkout less its per-sample rows, which count as `CONNECTOR`.
-    STATE = "state"
-    TRACE = "trace"
-    HISTORY = "history"
-    REPORTS = "reports"
-    UNCLASSIFIED = "unclassified"
-
-
-class LeafInfo(NamedTuple):
-    label: str
-    description: str
-    # In the loop's subtotal: what the loop itself wrote, beside the data it read and the backend's.
-    loop: bool
-
-
-LEAF_INFO: Worded[Leaf, LeafInfo] = Worded(
-    {
-        Leaf.CONNECTOR: LeafInfo(
-            "Connector", "What the backend produced: node-I/O cache and per-sample arrays.", False
-        ),
-        Leaf.STATE: LeafInfo("State", "Round checkouts, less their per-sample rows.", True),
-        Leaf.TRACE: LeafInfo("Trace", "Loop telemetry: locks, a detached launch's log.", True),
-        Leaf.HISTORY: LeafInfo("History", "The loop's event spine: its ledger.", True),
-        Leaf.REPORTS: LeafInfo("Reports", "Readable output: manifest, reports, hard samples.", True),
-        Leaf.UNCLASSIFIED: LeafInfo(
-            "Unclassified", "A file no data-root row names: no leaf claims it, and land-data refuses it.", False
-        ),
-    }
-)
-assert LEAF_INFO.keys() == set(Leaf)
 
 
 class CampaignRow(NamedTuple):
@@ -405,66 +266,23 @@ class CampaignRow(NamedTuple):
     keepsake: bool = False
 
 
-_CAMPAIGN_SHAPE: Shape = TypeAdapter(Campaign)
 _DRAFT_SHAPE: Shape = TypeAdapter(DraftFile)
-# What a run IS: one of these that does not load takes its campaign or draft with it.
-_LEDGER = Parsed(ledger_line, RECORDS)
-_RUN_RECORDS = (_LEDGER, _CAMPAIGN_SHAPE, _DRAFT_SHAPE)
+_RUN_RECORDS = (LEDGER, CampaignLayout.manifest.shape, _DRAFT_SHAPE)
 
 
-def _export(raw: bytes) -> object:
-    return parse_prompt_export(raw.decode())
-
-
-def _declared_rows(where: str, at: Path, layout: CycleLayout | CampaignLayout) -> list[CampaignRow]:
-    probe = CycleLayout(Path())
-    shapes: dict[str, Shape] = {
-        CampaignLayout(Path()).manifest.name: _CAMPAIGN_SHAPE,
-        probe.export.name: Parsed(_export, PromptExport),
-    }
-    return [
-        CampaignRow(f"{where} {p.name}", p.as_posix(), Leaf.REPORTS, shapes.get(p.name, _FOR_A_PERSON), keepsake=True)
-        for p in declared_files(layout, at)
-    ]
-
-
-def _cycle_rows(where: str, cycle: Path) -> tuple[CampaignRow, ...]:
-    """Every file a cycle directory holds, a campaign's or a check-in draft's."""
-    layout = CycleLayout(cycle)
-    return (
-        *_declared_rows(where, cycle, layout),
-        CampaignRow(f"{where} round", f"{layout.rounds.as_posix()}/{ROUND_GLOB}", Leaf.STATE, _FOR_A_PERSON),
-        CampaignRow(f"{where} ledger", layout.ledger.as_posix(), Leaf.HISTORY, _LEDGER),
-        CampaignRow(f"{where} producer lock", layout.producer_lock.as_posix(), Leaf.TRACE, _HELD),
-        CampaignRow(f"{where} pass lock", layout.pass_lock.as_posix(), Leaf.TRACE, _HELD),
-        CampaignRow(f"{where} job log", layout.job_log.as_posix(), Leaf.TRACE, _FOR_A_PERSON),
+def _layout_rows(where: str, layout: type, at: str = "") -> tuple[CampaignRow, ...]:
+    return tuple(
+        CampaignRow(f"{where} {name.replace('_', ' ')}", f"{at}{f.glob}", f.leaf, f.shape, f.keepsake)
+        for name, f in layout_files(layout).items()
     )
 
 
-def _layout_paths(layout: CycleLayout | CampaignLayout) -> set[str]:
-    return {
-        path.as_posix()
-        for name, attr in vars(type(layout)).items()
-        if isinstance(attr, property) and isinstance(path := getattr(layout, name), Path)
-    }
+CAMPAIGN_ROWS = (*_layout_rows("campaign", CampaignLayout), *_layout_rows("cycle", CycleLayout, f"{CYCLES_DIR}/*/"))
 
 
-CAMPAIGN_ROWS: tuple[CampaignRow, ...] = (
-    *_declared_rows("campaign", Path(), CampaignLayout(Path())),
-    *_cycle_rows("cycle", Path("cycles/*")),
-)
-
-# A row is a path its writer takes from the layout, so a row no writer can reach fails here: a
-# glob spelled beside the layout is the row a deleted writer leaves behind.
-_WRITTEN = _layout_paths(CampaignLayout(Path())) | _layout_paths(CycleLayout(Path("cycles/*")))
-assert all(any(row.glob == path or row.glob.startswith(f"{path}/") for path in _WRITTEN) for row in CAMPAIGN_ROWS), (
-    "a campaign row names a path no layout declares, so nothing writes it"
-)
-
-
-def campaign_row(rel: PurePosixPath) -> CampaignRow | None:
+def campaign_row(rel: PurePath) -> CampaignRow | None:
     """``rel`` is from a campaign directory."""
-    return next((r for r in CAMPAIGN_ROWS if _compiled((r.glob,)).match(rel.as_posix())), None)
+    return next((r for r in CAMPAIGN_ROWS if compiled((r.glob,)).match(rel.as_posix())), None)
 
 
 def strip_to_keepsake(campaign_dir: Path) -> None:
@@ -474,7 +292,7 @@ def strip_to_keepsake(campaign_dir: Path) -> None:
     if not cycles_dir.is_dir():
         return
     for cdir in [c for c in cycles_dir.iterdir() if c.is_dir()]:
-        rows = [(f, campaign_row(PurePosixPath(f.relative_to(campaign_dir).as_posix()))) for f, _ in iter_files(cdir)]
+        rows = [(f, campaign_row(f.relative_to(campaign_dir))) for f, _ in iter_files(cdir)]
         for path in [f for f, row in rows if row is None or not row.keepsake]:
             unlink_robust(path)
         prune_empty_dirs(cdir)
@@ -486,18 +304,18 @@ def _run_rows(owner: str, rows: tuple[CampaignRow, ...]) -> tuple[Kind, ...]:
 
 _DRAFT, _STATE, _PANEL = f"{DRAFTS_DIR}/*", WORKSPACE_STATE_DIR, MATERIALIZED_PANEL
 _CAMPAIGN_KINDS = _run_rows("campaigns/*", CAMPAIGN_ROWS)
-_DRAFT_KINDS = _run_rows(_DRAFT, _cycle_rows("draft", Path()))
+_DRAFT_KINDS = _run_rows(_DRAFT, _layout_rows("draft", CycleLayout))
 
 WORKSPACE_KINDS: tuple[Kind, ...] = (
     *_CAMPAIGN_KINDS,
     *_DRAFT_KINDS,
-    *_rows(
+    *rows(
         _WS,
         ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
         # Retired by the hold `reset` takes on it, with the draft it claims.
-        ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, _HELD),
+        ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, HELD),
         ("active session", f"{_STATE}/active_session.json", _RUN, TypeAdapter(CycleHop)),
-        ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, _LEDGER),
+        ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
         ("command log", f"{_STATE}/{COMMAND_LOG_FILE}", _RUN, COMMAND_LOG_ADAPTER),
         ("group", f"{GROUPS_DIR}/*.json", _RUN, TypeAdapter(Group)),
@@ -524,7 +342,7 @@ _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     # A row a wire record writes is declared by its wire keys, never its dataclass's fields.
     ArchiveFile.CELLS: Parsed(answer_of, FILED_ROW),
     ArchiveFile.COLD: Parsed(decode_cold, list[COLD_ROW]),  # type: ignore[valid-type]
-    ArchiveFile.CLAIMS: _HELD,
+    ArchiveFile.CLAIMS: HELD,
     ArchiveFile.SAMPLE_FOLD: TypeAdapter(SampleFoldRow),
 }
 assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
@@ -536,7 +354,7 @@ def _archive_glob(file: ArchiveFile) -> str:
     return "/".join(part for part in (MEASUREMENTS_DIR, file.folder, name) if part)
 
 
-ARCHIVE_KINDS: tuple[Kind, ...] = _rows(
+ARCHIVE_KINDS: tuple[Kind, ...] = rows(
     Scope.ARCHIVE_HOME,
     *((f"archive {f.name.lower()}", _archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
     *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
@@ -553,7 +371,7 @@ _RETIRED = Parsed(_retired, None)
 KINDS: tuple[Kind, ...] = (
     ATOMIC_WRITE,
     # A subject's version (`io.py::stamp`): its length moves with every write under it.
-    *_rows(
+    *rows(
         _INSTALL,
         ("subject stamp", f"**/{STAMP_FILE}", Fate.MACHINE, Opaque("one byte a write")),
         ("stamp epoch", f"**/{STAMP_EPOCH_FILE}", Fate.MACHINE, Opaque("2 a compaction")),
@@ -566,20 +384,20 @@ KINDS: tuple[Kind, ...] = (
 
 # Asked after every row and its write lock: a file under a campaign or a draft that nothing above
 # names is run data a retired writer left, which no reader takes, so a landing drops it.
-RETIRED_KINDS: tuple[Kind, ...] = _rows(
+RETIRED_KINDS: tuple[Kind, ...] = rows(
     _WS, ("retired run file", "campaigns/*/**", _RUN, _RETIRED), ("retired draft file", f"{_DRAFT}/**", _RUN, _RETIRED)
 )
 
 
-def run_owner(rel: PurePosixPath) -> PurePosixPath | None:
+def run_owner(rel: PurePath) -> PurePath | None:
     """The campaign or draft directory a file under a workspace lies in, an inner sandbox's too."""
     owner = 3 if rel.parts[0] == INNER_SANDBOXES_DIR else 2
     if len(rel.parts) <= owner + 2 or rel.parts[owner] not in (CAMPAIGNS_DIR, DRAFTS_DIR):
         return None
-    return PurePosixPath(*rel.parts[: owner + 2])
+    return PurePath(*rel.parts[: owner + 2])
 
 
-def run_unit(rel: PurePosixPath, kind: Kind) -> PurePosixPath:
+def run_unit(rel: PurePath, kind: Kind) -> PurePath:
     """What a run file that does not load takes with it: a campaign's or a draft's record its
     campaign or draft whole, so no husk is left that no reader can open; any other file itself."""
     if kind.shape not in _RUN_RECORDS or kind.scope is not Scope.WORKSPACE:
@@ -604,7 +422,7 @@ class Found(NamedTuple):
     lock: bool
 
 
-def classify(rel: PurePosixPath) -> Found | None:
+def classify(rel: PurePath) -> Found | None:
     """``rel`` is from the data root; ``None`` is a file no row names."""
     if named := next((k for k in KINDS if k.matches(rel)), None):
         return Found(named, lock=False)

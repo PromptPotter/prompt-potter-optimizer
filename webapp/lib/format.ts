@@ -94,7 +94,7 @@ export function fmtBytes(n: number | null | undefined): string {
   return `${(n / 1_073_741_824).toFixed(2)} GB`;
 }
 
-// Mirrors `views/render/primitives.py::fmt_pvalue`; `null` means nothing was tested.
+// `null` means nothing was tested.
 export function fmtPValue(p: number | null): string {
   if (p == null) return PLACEHOLDER;
   if (p < 0.001) return "p<0.001 ***";

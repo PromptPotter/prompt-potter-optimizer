@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 102409,
+    "package_lines": 102165,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 135,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -578,7 +578,8 @@ def _recorded_models() -> list[object]:
     from pydantic import TypeAdapter
 
     from promptpotter.domain.kinds import KindTable
-    from promptpotter.infrastructure.data_root import KINDS, FoldedLines, Parsed
+    from promptpotter.infrastructure.data_root import KINDS
+    from promptpotter.infrastructure.store.file_kinds import FoldedLines, Parsed
 
     models: list[object] = []
     for kind in KINDS:

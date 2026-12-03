@@ -22,11 +22,8 @@ from promptpotter.domain.phases import (
     stop_mark,
     stop_said,
 )
-from promptpotter.domain.records.cell_beat import CellBeatRecord
-from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
-from promptpotter.domain.records.passes import SampleScoredRecord, SampleStartedRecord
+from promptpotter.domain.records.passes import CellBeatRecord, FoldBasisRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
@@ -35,7 +32,7 @@ from promptpotter.domain.records.rounds import (
     RoundWarningRecord,
     line_standing,
 )
-from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
+from promptpotter.domain.records.run_phase import ArmsGate, ErrorRecord, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell

@@ -441,7 +441,7 @@ def globbed(patterns: tuple[str, ...]) -> re.Pattern[str]:
     return re.compile("|".join(glob.translate(p, recursive=True, include_hidden=True, seps="/") for p in patterns))
 
 
-# The `data_root.py::Kind.durable` rows, laid by `landing.py::complete_registries` (they sit above
+# The `file_kinds.py::Kind.durable` rows, laid by `landing.py::complete_registries` (they sit above
 # this module): before then a write under the data root refuses, never guessing its fsync.
 _DURABLE: list[re.Pattern[str]] = []
 

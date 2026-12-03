@@ -42,11 +42,10 @@ from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
 from promptpotter.domain.records.rounds import RoundEnteredRecord
-from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter
 from promptpotter.domain.value_tree import ValueLeaf
@@ -93,7 +92,7 @@ from promptpotter.infrastructure.store.read_model import (
     successor_of,
     supersede_line,
 )
-from promptpotter.infrastructure.store.session_pointer import clear_active_pointer, read_active_pointer, swap_pointer
+from promptpotter.infrastructure.store.session_pointer import read_active_pointer, swap_pointer
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind, FileUnreadableError, NotFoundError
 
@@ -414,7 +413,7 @@ class CampaignStore:
         """No cycle of *campaign_id* is taken: its command asked under `opening.py::destroying`."""
         active = read_active_pointer(self._base_dir)
         if active is not None and active.campaign_id == campaign_id:
-            clear_active_pointer(self._base_dir)
+            swap_pointer(self._base_dir, active, None)
 
     def archive_campaign(self, campaign_id: str) -> bool:
         if self.load_campaign(campaign_id) is None:
@@ -446,15 +445,6 @@ class CampaignStore:
             replays_metered=replays_metered,
         )
 
-    def _campaign_metered_bank(self, campaign_id: str) -> None:
-        # What its rows' replays metered, never the banked part: that is a tombstone already.
-        self._bank(
-            self,
-            self.campaign_cycle_hops(campaign_id),
-            subject=Subject(campaign_id),
-            replays_metered=read_line(self.campaign_root_dir(campaign_id), CAMPAIGN_REPLAYS_METERED),
-        )
-
     def delete_campaign(self, campaign_id: str, *, keep_results: bool, inner_sandbox_root: Path | None = None) -> bool:
         """Its spend banked, its pointer and sandboxes gone, then its tree; a keepsake's tree stays
         for its owner to strip (`data_root.py::strip_to_keepsake`)."""
@@ -465,7 +455,13 @@ class CampaignStore:
         # With no manifest nothing lists it deleted, and its rows would count beside the bank.
         keepsake = keep_results and self.load_campaign(campaign_id) is not None
         self._release_pointer(campaign_id)
-        self._campaign_metered_bank(campaign_id)
+        # What its rows' replays metered, never the banked part: that is a tombstone already.
+        self._bank(
+            self,
+            self.campaign_cycle_hops(campaign_id),
+            subject=Subject(campaign_id),
+            replays_metered=read_line(campaign_dir, CAMPAIGN_REPLAYS_METERED),
+        )
         # Before the tree goes, keyed by owner: a retry of a delete torn anywhere finds them all.
         if inner_sandbox_root is not None:
             for sandbox, owner in sandbox_owner_rows(inner_sandbox_root):
