@@ -18,7 +18,6 @@ class SampleRecord:
     query: str
     sample_id: int
     hit_rate: float
-    variance: float
 
 
 @dataclass
@@ -96,52 +95,34 @@ class SampleIndex:
     def records(self) -> list[SampleRecord]:
         if self._cache_records is not None:
             return self._cache_records
-        records = []
-        for sid, hits in sorted(self._hits.items()):
-            if not hits:
-                continue
-            hit_rate = sum(hits) / len(hits)
-            variance = hit_rate * (1 - hit_rate)
-            sample = self._samples.get(sid)
-            query = sample.query if sample else ""
-            records.append(
-                SampleRecord(
-                    query=query,
-                    sample_id=sid,
-                    hit_rate=round(hit_rate, 4),
-                    variance=round(variance, 4),
-                )
+        self._cache_records = [
+            SampleRecord(
+                query=sample.query if (sample := self._samples.get(sid)) else "",
+                sample_id=sid,
+                hit_rate=round(sum(hits) / len(hits), 4),
             )
-        self._cache_records = records
-        return records
+            for sid, hits in sorted(self._hits.items())
+            if hits
+        ]
+        return self._cache_records
 
     def persistent_failures(self, min_streak: int = 3) -> list[SampleRecord]:
-        records = []
-        for r in self.records():
-            hits = self._hits.get(r.sample_id, [])
-            if len(hits) >= min_streak and not any(hits[-min_streak:]):
-                records.append(r)
-        records.sort(key=lambda r: r.hit_rate)
-        return records
+        return [
+            r
+            for r in self.records()
+            if len(hits := self._hits[r.sample_id]) >= min_streak and not any(hits[-min_streak:])
+        ]
 
     def failure_clusters(self, max_clusters: int = 5) -> list[FailureModeCount]:
-        mode_samples: dict[str, list[int]] = defaultdict(list)
-        for sid, modes in self._failure_modes.items():
-            if modes:
-                dominant = Counter(modes).most_common(1)[0][0]
-                mode_samples[dominant].append(sid)
-
-        total = sum(len(xs) for xs in mode_samples.values())
-        clusters = []
-        for mode, sids in sorted(mode_samples.items(), key=lambda x: -len(x[1])):
-            clusters.append(
-                FailureModeCount(
-                    failure_mode=mode,
-                    sample_count=len(sids),
-                    fraction=len(sids) / total if total else 0.0,
-                )
-            )
-        return clusters[:max_clusters]
+        """Each sample filed under its dominant failure mode, the largest cluster first."""
+        dominant = Counter(
+            Counter(modes).most_common(1)[0][0] for modes in self._failure_modes.values() if modes
+        )
+        total = dominant.total()
+        return [
+            FailureModeCount(failure_mode=mode, sample_count=n, fraction=n / total)
+            for mode, n in sorted(dominant.items(), key=lambda x: -x[1])[:max_clusters]
+        ]
 
     def _fold_population(
         self,

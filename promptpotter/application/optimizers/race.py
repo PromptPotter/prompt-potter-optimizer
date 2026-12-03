@@ -45,6 +45,7 @@ from promptpotter.application.optimizers.descriptors import (
     mean_on,
     prompt_chars,
     shared_cells,
+    stat_fact,
 )
 from promptpotter.application.optimizers.row_policy import (
     FieldRead,
@@ -308,11 +309,7 @@ class PairedTTest(Test):
         if not arms:
             return []
         cut = eliminated_arms(round_result)
-        return [
-            OptimizerFact(
-                key="cut", label="Cut", text=f"{cut} of {len(arms)} arms", value=cut, kind="stat"
-            )
-        ]
+        return [stat_fact("cut", "Cut", f"{cut} of {len(arms)} arms", cut)]
 
     @property
     def n_priors(self) -> int:

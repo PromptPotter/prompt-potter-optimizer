@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import random
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Annotated, ClassVar
 
 from pydantic import Field
@@ -28,7 +28,12 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on
+from promptpotter.application.optimizers.descriptors import (
+    cell_objectives,
+    mean_on,
+    round_samples,
+    stat_fact,
+)
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown
 from promptpotter.application.optimizers.race import BeatsBarTest, MinibatchBar, MinibatchBars, Race
@@ -82,17 +87,6 @@ def _example(n: int, cell: GradedCell) -> str:
     return (
         f"# Example {n}\n## Inputs\n{facts.query.strip()}\n\n"
         f"## Generated Outputs\n{outputs}\n\n## Feedback\n{cell_feedback(cell)}"
-    )
-
-
-def reflection_prompt(ctx: NodeContext, *, instruction: str, rows: Iterable[GradedCell]) -> str:
-    examples = "\n\n".join(_example(n, row) for n, row in enumerate(rows, start=1))
-    return (
-        ctx.read(Calls)
-        .prompt()
-        .compile_prompt(
-            current_instruction=instruction, examples=fence_untrusted(UntrustedText(examples))
-        )
     )
 
 
@@ -161,10 +155,7 @@ class Minibatch(optimizer_contract.Sampler):
         held = {s.key for s in pareto}
         feedback = [s for s in pool if s.key not in held]
         batch = ctx.read(Replay).rng().sample(feedback, knobs.size)
-        cells = [*batch, *pareto]
-        return optimizer_contract.RoundSamples(
-            cells=cells, order=list(cells), block_size=knobs.size
-        )
+        return round_samples([*batch, *pareto], knobs.size)
 
 
 class GepaReflect(optimizer_contract.Proposer):
@@ -207,12 +198,17 @@ class GepaReflect(optimizer_contract.Proposer):
         at = held.get(parent.id, 0) % len(modules)
         node = modules[at]
         rows = await ctx.read(Parent).measure(parent.id, ctx.read(RoundPanel).block())
-        prompt = reflection_prompt(ctx, instruction=shown(ctx, parent, node), rows=rows)
+        examples = "\n\n".join(_example(n, row) for n, row in enumerate(rows, start=1))
+        calls = ctx.read(Calls)
+        prompt = calls.prompt().compile_prompt(
+            current_instruction=shown(ctx, parent, node),
+            examples=fence_untrusted(UntrustedText(examples)),
+        )
         proposal = child(
             ctx,
             node,
             [parent],
-            await ctx.read(Calls).ask(prompt, 0),
+            await calls.ask(prompt, 0),
             f"reflect on {parent.id[:6]}'s {node.name}",
             parse=fenced,
         )
@@ -281,19 +277,11 @@ class Pareto(optimizer_contract.RankingSelector):
         rejected = optimizer_contract.eliminated_arms(round_result)
         leading = len(pareto_frequencies(scores, banked.slice(ParetoSet).keys))
         return [
-            OptimizerFact(
-                key="minibatch",
-                label="Minibatch",
-                text=f"{accepted} accepted · {rejected} rejected",
-                value=accepted,
-                kind="stat",
+            stat_fact(
+                "minibatch", "Minibatch", f"{accepted} accepted · {rejected} rejected", accepted
             ),
-            OptimizerFact(
-                key="pareto_front",
-                label="Pareto front",
-                text=f"{leading} of {len(scores)} scored",
-                value=leading,
-                kind="stat",
+            stat_fact(
+                "pareto_front", "Pareto front", f"{leading} of {len(scores)} scored", leading
             ),
         ]
 

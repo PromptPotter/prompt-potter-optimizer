@@ -18,6 +18,7 @@ from promptpotter.application.optimizer_contract import (
     Ruler,
     Target,
 )
+from promptpotter.application.optimizers.descriptors import note_fact, stat_fact
 from promptpotter.application.optimizers.potter.behavior_checks import (
     CHECK_REGISTRY,
     ValidatorContext,
@@ -413,17 +414,13 @@ def yield_facts(round_result: Round) -> list[OptimizerFact]:
         for reason, n in state.l1_rejected.items()
     )
     text = f"{live}/{state.l1_proposed} ({bits})"
-    return [
-        OptimizerFact(
-            key="l1_yield", label="L1 yield", text=text, value=state.l1_yield, kind="stat"
-        )
-    ]
+    return [stat_fact("l1_yield", "L1 yield", text, state.l1_yield)]
 
 
 def critique_facts(round_result: Round) -> list[OptimizerFact]:
     if not (critique := format_l1_critique_for_prompt(round_result.closed_state.feedback())):
         return []
-    return [OptimizerFact(key="critique", label="Critique", text=critique, value=None, kind="note")]
+    return [note_fact("critique", "Critique", critique)]
 
 
 def _behavior_per_round(

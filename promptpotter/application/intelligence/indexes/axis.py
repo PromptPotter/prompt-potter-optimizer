@@ -4,7 +4,6 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import combinations, pairwise
-from typing import Any
 
 from promptpotter.application.intelligence.indexes.sample import (
     FailureModeCount,
@@ -17,44 +16,27 @@ from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS
 from promptpotter.domain.pipeline_schema import LocusKind, PipelineSchema
 from promptpotter.domain.round import Round
 
-
-def _is_forbidden_axis(axis: str) -> bool:
-    _, _, param = axis.partition(".")
-    return param in PARAM_FORBIDDEN_KEYS
-
-
 NOISE_THRESHOLD: float = 0.02
 
 
-def _value_preview(value: Any) -> str:
-    s = str(value)
-    return s[:80] if len(s) > 80 else s
+_PEAKED = (
+    ", PEAKED — do not mutate unless the critique names this axis or exploration_budget=wide rebut"
+)
 
 
-def _fmt_axis_rankings(
-    rankings: list[AxisImpact], peaked_axes: frozenset[str] | None = None
-) -> str:
+def _fmt_axis_rankings(rankings: list[AxisImpact], peaked: frozenset[str]) -> str:
     """Peakedness is tagged INLINE: on its own line L1 reads "highest effect ⇒ mutate" past it."""
-    peaked = peaked_axes or frozenset()
-    parts: list[str] = []
-    for a in rankings:
-        base = f"{a.axis} (effect={a.effect_size:.3f}, {a.classification}"
-        if a.axis in peaked:
-            base += (
-                ", PEAKED — do not mutate unless the critique names this axis "
-                "or exploration_budget=wide rebut"
-            )
-        base += ")"
-        parts.append(base)
-    return "; ".join(parts)
+    return "; ".join(
+        f"{a.axis} (effect={a.effect_size:.3f}, {a.classification}"
+        f"{_PEAKED if a.axis in peaked else ''})"
+        for a in rankings
+    )
 
 
-def _fmt_clusters(clusters: list[FailureModeCount], *, with_counts: bool) -> str:
-    if with_counts:
-        return "; ".join(
-            f"{c.failure_mode} ({c.fraction:.0%}, {c.sample_count} samples)" for c in clusters
-        )
-    return "; ".join(f"{c.failure_mode} ({c.fraction:.0%})" for c in clusters)
+def _fmt_clusters(clusters: list[FailureModeCount]) -> str:
+    return "; ".join(
+        f"{c.failure_mode} ({c.fraction:.0%}, {c.sample_count} samples)" for c in clusters
+    )
 
 
 def _fmt_persistent_failures(persistent: list[SampleRecord]) -> str:
@@ -73,23 +55,14 @@ class ValueRecord:
     value_preview: str
     # Over the ARMS carrying the value, each its fold's level once: never a level of cells.
     arm_mean: float
-    sample_count: int
 
 
 @dataclass
 class AxisImpact:
     axis: str
-    kind: LocusKind
     effect_size: float
-    consistency: float
     classification: str
     top_values: list[ValueRecord] = field(default_factory=list)
-    sample_count: int = 0
-
-
-def _collect(*items: tuple[str, str | None]) -> dict[str, str] | None:
-    out = {k: v for k, v in items if v}
-    return out or None
 
 
 class AxisIndex:
@@ -112,31 +85,22 @@ class AxisIndex:
             axis for axis in self._axis_values if self._axis_value_trend(axis) == "peaked"
         )
 
-    def _ranked_axes(self, only: LocusKind | None) -> list[tuple[str, dict[str, list[float]]]]:
-        """``None`` ranks every kind."""
-        return [
-            (axis, vals)
-            for axis, vals in self._axis_values.items()
-            if not _is_forbidden_axis(axis) and only in (None, self._axis_kinds[axis])
-        ]
-
     def axis_rankings(self, only: LocusKind | None) -> list[AxisImpact]:
+        """``None`` ranks every kind."""
         impacts = [
-            i
-            for axis, vals in self._ranked_axes(only)
-            if (i := self._compute_axis_impact(axis, vals))
+            self._compute_axis_impact(axis, vals)
+            for axis, vals in self._axis_values.items()
+            if axis.partition(".")[2] not in PARAM_FORBIDDEN_KEYS
+            and only in (None, self._axis_kinds[axis])
         ]
         return sorted(impacts, key=lambda a: -a.effect_size)
 
-    def _exhausted_axes(
-        self, only: LocusKind | None, min_values: int = 4, max_effect: float = 0.02
-    ) -> list[AxisImpact]:
+    def _exhausted_axes(self, only: LocusKind | None) -> list[AxisImpact]:
+        """Four values or more tested, none moving the arms past the noise; least effect first."""
         out = [
             i
-            for axis, vals in self._ranked_axes(only)
-            if len(vals) >= min_values
-            and (i := self._compute_axis_impact(axis, vals))
-            and i.effect_size <= max_effect
+            for i in self.axis_rankings(only)
+            if len(self._axis_values[i.axis]) >= 4 and i.effect_size <= NOISE_THRESHOLD
         ]
         return sorted(out, key=lambda a: a.effect_size)
 
@@ -166,47 +130,27 @@ class AxisIndex:
         return "flat"
 
     def digest(self, *, only: LocusKind | None) -> dict[str, str] | None:
+        """An empty reading is left out."""
         rankings5 = self.axis_rankings(only)[:5]
-        top_vals_str: str | None = None
-        if rankings5:
-            impact = self._compute_axis_impact(
-                rankings5[0].axis, self._axis_values.get(rankings5[0].axis, {})
-            )
-            if impact and impact.top_values:
-                top_vals_str = "; ".join(
-                    f"{r.value_preview} (fit={level_text(r.arm_mean, self._fitness_unit)})"
-                    for r in impact.top_values[:2]
-                )
-
         clusters = self.sample_index.failure_clusters(2)
-        persistent = self.sample_index.persistent_failures(min_streak=3)
-        exhausted = self._exhausted_axes(only)
-        exhausted_str = (
-            "; ".join(
-                f"{a.axis} ({len(self._axis_values.get(a.axis, {}))} values tested, "
-                f"effect={a.effect_size:.3f})"
-                for a in exhausted[:5]
-            )
-            if exhausted
-            else None
-        )
-        return _collect(
-            (
-                "axis_rankings",
-                _fmt_axis_rankings(rankings5, self.peaked_axes()) if rankings5 else None,
+        out = {
+            "axis_rankings": _fmt_axis_rankings(rankings5, self.peaked_axes()),
+            "top_values": "; ".join(
+                f"{r.value_preview} (fit={level_text(r.arm_mean, self._fitness_unit)})"
+                for r in (rankings5[0].top_values[:2] if rankings5 else [])
             ),
-            ("top_values", top_vals_str),
-            ("exhausted_axes", exhausted_str),
-            (
-                "persistent_failures",
-                _fmt_persistent_failures(persistent) if persistent else None,
+            "exhausted_axes": "; ".join(
+                f"{a.axis} ({len(self._axis_values[a.axis])} values tested, "
+                f"effect={a.effect_size:.3f})"
+                for a in self._exhausted_axes(only)[:5]
+            ),
+            "persistent_failures": _fmt_persistent_failures(
+                self.sample_index.persistent_failures(min_streak=3)
             ),
             # One cluster partitions nothing: on a single-node pipeline it is the node, at 100%.
-            (
-                "failure_clusters",
-                _fmt_clusters(clusters, with_counts=True) if len(clusters) > 1 else None,
-            ),
-        )
+            "failure_clusters": _fmt_clusters(clusters) if len(clusters) > 1 else "",
+        }
+        return {k: v for k, v in out.items() if v} or None
 
     def refresh(self, rounds: Sequence[Round]) -> None:
         """An arm with no fitness is skipped: folded as 0.0 it manufactures ``effect_size``."""
@@ -222,21 +166,12 @@ class AxisIndex:
                     # Keyed whole: two prompts sharing a preview are two values.
                     self._axis_values[locus.name][str(value)].append(fold.fitness)
 
-    def _compute_axis_impact(
-        self,
-        axis: str,
-        values: dict[str, list[float]],
-    ) -> AxisImpact | None:
-        records = [
-            ValueRecord(_value_preview(v), sum(a) / len(a), len(a)) for v, a in values.items() if a
-        ]
+    def _compute_axis_impact(self, axis: str, values: dict[str, list[float]]) -> AxisImpact:
+        records = [ValueRecord(str(v)[:80], sum(a) / len(a)) for v, a in values.items() if a]
         records.sort(key=lambda r: -r.arm_mean)
         means = [r.arm_mean for r in records]
-        total = sum(r.sample_count for r in records)
-        kind = self._axis_kinds[axis]
-
         if len(means) < 2:
-            return AxisImpact(axis, kind, 0.0, 0.0, "dead", sample_count=total)
+            return AxisImpact(axis, 0.0, "dead")
 
         deltas = [abs(a - b) for a, b in combinations(means, 2)]
         effect = sum(deltas) / len(deltas)
@@ -248,12 +183,4 @@ class AxisIndex:
             if consistency >= 0.3
             else "dead"
         )
-        return AxisImpact(
-            axis=axis,
-            kind=kind,
-            effect_size=round(effect, 4),
-            consistency=round(consistency, 4),
-            classification=cls,
-            top_values=records[:5],
-            sample_count=total,
-        )
+        return AxisImpact(axis, round(effect, 4), cls, records[:5])

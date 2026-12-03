@@ -21,6 +21,7 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
+from promptpotter.application.optimizers.descriptors import stat_fact
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
@@ -196,15 +197,7 @@ class Survival(optimizer_contract.Survivor):
             return []
         kept = len(round_result.closed_state.population)
         size = selected.knobs_of(self.name, SurvivalKnobs).size
-        return [
-            OptimizerFact(
-                key="population",
-                label="Population",
-                text=f"{kept} kept (μ {size})",
-                value=kept,
-                kind="stat",
-            )
-        ]
+        return [stat_fact("population", "Population", f"{kept} kept (μ {size})", kept)]
 
     def survive(
         self, ctx: NodeContext, ranked: Sequence[OptSearchPoint]

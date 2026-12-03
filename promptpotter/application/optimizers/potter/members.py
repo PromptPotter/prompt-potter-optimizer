@@ -35,6 +35,7 @@ from promptpotter.application.optimizer_contract import (
     Selection,
     Steer,
 )
+from promptpotter.application.optimizers.descriptors import round_samples
 from promptpotter.application.optimizers.potter.couplings import LADDER, POBB
 from promptpotter.application.optimizers.potter.dispatch.bundle import injection_registry
 from promptpotter.application.optimizers.potter.dispatch.facade import (
@@ -194,10 +195,10 @@ class AdaptiveQueue(optimizer_contract.Sampler):
             parent_grades(ctx.read(Parent).own_rows), scale, by_id, n_min=n_min
         )
         # Every cell closes a block: PoBB decides after each one.
-        return optimizer_contract.RoundSamples(
-            cells=cells,
+        return round_samples(
+            cells,
+            1,
             order=[by_id[sid] for sid in order],
-            block_size=1,
             pool=[s for s in pool if int(s.id) not in by_id],
         )
 

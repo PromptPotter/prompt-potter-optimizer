@@ -26,6 +26,7 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
+from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
 from promptpotter.application.optimizers.paper_templates import (
     rewrite,
     rewritten,
@@ -50,35 +51,6 @@ from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedC
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.bounded_parse import parse_bounded
-
-
-def init_prompt(ctx: NodeContext) -> str:
-    node = ctx.read(Target).prompt_node
-    return ctx.read(Calls).prompt().compile_prompt(task_description=task_description(ctx, node))
-
-
-def crossover_prompt(ctx: NodeContext, mother: OptSearchPoint, father: OptSearchPoint) -> str:
-    node = ctx.read(Target).prompt_node
-    return (
-        ctx.read(Calls)
-        .prompt()
-        .compile_prompt(
-            task_description=task_description(ctx, node),
-            mother=shown(ctx, mother, node),
-            father=shown(ctx, father, node),
-        )
-    )
-
-
-def mutation_prompt(ctx: NodeContext, individual: OptSearchPoint) -> str:
-    node = ctx.read(Target).prompt_node
-    return (
-        ctx.read(Calls)
-        .prompt()
-        .compile_prompt(
-            task_description=task_description(ctx, node), instruction=shown(ctx, individual, node)
-        )
-    )
 
 
 class PopulationKept(Replayed, kind="population_kept"):
@@ -198,11 +170,7 @@ class Blocks(optimizer_contract.Sampler):
             (-(-len(round_result.rows(key)) // block_size) for key in round_result.proposed),
             default=0,
         )
-        return [
-            OptimizerFact(
-                key="blocks", label="Blocks raced", text=str(deepest), value=deepest, kind="stat"
-            )
-        ]
+        return [stat_fact("blocks", "Blocks raced", str(deepest), deepest)]
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
         knobs = ctx.knobs(BlocksKnobs)
@@ -212,10 +180,7 @@ class Blocks(optimizer_contract.Sampler):
                 f"blocks: the search split holds {len(pool)} rows, fewer than one block of "
                 f"{knobs.block_size}"
             )
-        cells = pool[: n_blocks * knobs.block_size]
-        return optimizer_contract.RoundSamples(
-            cells=cells, order=list(cells), block_size=knobs.block_size
-        )
+        return round_samples(pool[: n_blocks * knobs.block_size], knobs.block_size)
 
 
 def _scores(cells: Sequence[GradedCell]) -> dict[str, float]:
@@ -278,13 +243,14 @@ class CapoInit(optimizer_contract.Proposer):
             )
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
-        knobs = ctx.knobs(CapoInitKnobs)
-        raw = await ctx.read(Calls).ask(init_prompt(ctx))
+        knobs, target, calls = ctx.knobs(CapoInitKnobs), ctx.read(Target), ctx.read(Calls)
+        node = target.prompt_node
+        raw = await calls.ask(
+            calls.prompt().compile_prompt(task_description=task_description(ctx, node))
+        )
         listed = seed_instructions(raw)
         instructions = listed or []
         pool = [s.key for s in ctx.drawn(DemoPool)]
-        target = ctx.read(Target)
-        node = target.prompt_node
         shots = Locus(node.name, SHOTS_KEY)
         rng = ctx.read(Replay).rng()
         drawn = rng.sample(instructions, min(knobs.size, len(instructions)))
@@ -341,8 +307,15 @@ class CapoCrossover(optimizer_contract.Proposer):
         pairs = _mated(ctx, proposals)
         if lone := [len(pair) for pair in pairs if len(pair) != 2]:
             raise ValueError(f"a crossover merges two parents; an offspring names {lone[0]}")
-        answers = await ctx.read(Calls).ask_each(
-            {i: crossover_prompt(ctx, a, b) for i, (a, b) in enumerate(pairs)}
+        calls, node = ctx.read(Calls), ctx.read(Target).prompt_node
+        template, task = calls.prompt(), task_description(ctx, node)
+        answers = await calls.ask_each(
+            {
+                i: template.compile_prompt(
+                    task_description=task, mother=shown(ctx, a, node), father=shown(ctx, b, node)
+                )
+                for i, (a, b) in enumerate(pairs)
+            }
         )
         return optimizer_contract.Proposals(
             [rewrite(ctx, p, raw) for p, raw in zip(proposals.proposals, answers, strict=True)]
@@ -389,8 +362,15 @@ class CapoMutate(optimizer_contract.Proposer):
 
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         live = [i for i, p in enumerate(proposals.proposals) if not p.invalid]
-        answers = await ctx.read(Calls).ask_each(
-            {i: mutation_prompt(ctx, proposals.individuals[i]) for i in live}
+        calls, node = ctx.read(Calls), ctx.read(Target).prompt_node
+        template, task = calls.prompt(), task_description(ctx, node)
+        answers = await calls.ask_each(
+            {
+                i: template.compile_prompt(
+                    task_description=task, instruction=shown(ctx, proposals.individuals[i], node)
+                )
+                for i in live
+            }
         )
         mutated = list(proposals.proposals)
         for i, raw in zip(live, answers, strict=True):

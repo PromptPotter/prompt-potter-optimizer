@@ -32,6 +32,8 @@ from promptpotter.application.optimizers.descriptors import (
     behaviour_descriptor,
     cell_objectives,
     mean_on,
+    round_samples,
+    stat_fact,
 )
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown, task_description
@@ -136,31 +138,6 @@ def _inspirations(ctx: NodeContext, inspirations: Sequence[tuple[OptSearchPoint,
     )
 
 
-def refine_prompt(
-    ctx: NodeContext,
-    *,
-    parent: tuple[OptSearchPoint, float],
-    parent_rows: Sequence[GradedCell],
-    inspirations: Sequence[tuple[OptSearchPoint, float]],
-    knobs: LeviRefineKnobs,
-    rng: random.Random,
-) -> str:
-    """E.6 without its meta-advice: the paper publishes no template for it (App. B)."""
-    individual, score = parent
-    node = ctx.read(Target).prompt_node
-    return (
-        ctx.read(Calls)
-        .prompt()
-        .compile_prompt(
-            problem_description=task_description(ctx, node),
-            parent_score=_score(score),
-            parent_prompt=shown(ctx, individual, node),
-            feedback_section=_failures(parent_rows, knobs, rng),
-            inspirations_section=_inspirations(ctx, inspirations),
-        )
-    )
-
-
 class ProxyCssKnobs(StrictModel):
     discovery: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         ge=1,
@@ -252,17 +229,11 @@ class ProxyCss(optimizer_contract.Sampler):
                     f"proxy_css: a discovery set of {knobs.discovery} cells needs a search split "
                     f"that large, and this one holds {len(pool)}"
                 )
-            discovery = pool[: knobs.discovery]
-            return optimizer_contract.RoundSamples(
-                cells=discovery, order=list(discovery), block_size=len(discovery)
-            )
+            return round_samples(pool[: knobs.discovery], knobs.discovery)
         by_key = {s.key: s for s in pool}
         if missing := [key for key in calibration.proxy if key not in by_key]:
             raise ValueError(f"proxy_css: {len(missing)} proxy cells left the search split")
-        cells = [by_key[key] for key in calibration.proxy]
-        return optimizer_contract.RoundSamples(
-            cells=cells, order=list(cells), block_size=len(cells)
-        )
+        return round_samples([by_key[key] for key in calibration.proxy], len(calibration.proxy))
 
 
 def _lloyd(
@@ -393,14 +364,10 @@ class MapElites(optimizer_contract.RankingSelector):
             return []
         elites, k = len(state.slice(EliteArchive).elites), len(calibration.proxy)
         return [
-            OptimizerFact(
-                key="archive",
-                label="Archive",
-                text=f"{elites} of {len(calibration.centroids)} cells",
-                value=elites,
-                kind="stat",
+            stat_fact(
+                "archive", "Archive", f"{elites} of {len(calibration.centroids)} cells", elites
             ),
-            OptimizerFact(key="proxy", label="Proxy K", text=str(k), value=k, kind="stat"),
+            stat_fact("proxy", "Proxy K", str(k), k),
         ]
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
@@ -526,15 +493,7 @@ class LeviParadigmShift(optimizer_contract.Proposer):
             return []
         # Calibration is round 1, and every round after it runs one paradigm shift.
         shifts = round_result.round - 1
-        return [
-            OptimizerFact(
-                key="paradigm_shifts",
-                label="Paradigm shifts",
-                text=str(shifts),
-                value=shifts,
-                kind="stat",
-            )
-        ]
+        return [stat_fact("paradigm_shifts", "Paradigm shifts", str(shifts), shifts)]
 
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         n_clusters = ctx.knobs(LeviParadigmShiftKnobs).n_clusters
@@ -656,13 +615,22 @@ class LeviRefine(optimizer_contract.Proposer):
         measured_in = next(rr for rr in lineage.rounds if rr.round == parent.round)
         rows = measured_in.sheet_of(parent.individual_id)
         held = {ind.id: ind for ind in lineage.population}
-        prompt = refine_prompt(
-            ctx,
-            parent=(held[parent.individual_id], parent.score),
-            parent_rows=[cell for cell in rows if cell.facts.sample_key in proxy],
-            inspirations=[(held[e.individual_id], e.score) for e in inspirations],
-            knobs=knobs,
-            rng=rng,
+        node = ctx.read(Target).prompt_node
+        # E.6 without its meta-advice: the paper publishes no template for it (App. B).
+        prompt = (
+            ctx.read(Calls)
+            .prompt()
+            .compile_prompt(
+                problem_description=task_description(ctx, node),
+                parent_score=_score(parent.score),
+                parent_prompt=shown(ctx, held[parent.individual_id], node),
+                feedback_section=_failures(
+                    [cell for cell in rows if cell.facts.sample_key in proxy], knobs, rng
+                ),
+                inspirations_section=_inspirations(
+                    ctx, [(held[e.individual_id], e.score) for e in inspirations]
+                ),
+            )
         )
         return held[parent.individual_id], prompt
 

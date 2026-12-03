@@ -3,6 +3,9 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Literal, assert_never
 
+from promptpotter.application.optimizer_contract import RoundSamples
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, GradedCell
 
 DescriptorFeature = Literal["target_prompt_chars", "cell_objectives"]
@@ -53,3 +56,22 @@ def behaviour_descriptor(
             case _:
                 assert_never(feature)
     return out
+
+
+def round_samples(
+    cells: Sequence[Sample],
+    block_size: int,
+    *,
+    order: Sequence[Sample] | None = None,
+    pool: Sequence[Sample] = (),
+) -> RoundSamples:
+    """A sampler's draw, walked in *cells*' own order where it names no other."""
+    return RoundSamples(list(cells), list(cells if order is None else order), block_size, pool)
+
+
+def stat_fact(key: str, label: str, text: str, value: float | None) -> OptimizerFact:
+    return OptimizerFact(key=key, label=label, text=text, value=value, kind="stat")
+
+
+def note_fact(key: str, label: str, text: str) -> OptimizerFact:
+    return OptimizerFact(key=key, label=label, text=text, value=None, kind="note")
