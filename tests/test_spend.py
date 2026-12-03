@@ -6518,3 +6518,50 @@ async def test_a_model_id_no_list_holds_is_refused_at_the_mint_where_a_list_was_
         )
         code = await _minted_code(world, config)
         assert code == refused, f"capo on {model} (a list fetched: {listed}) minted as {code}"
+
+
+# ---------------------------------------------------------------------------
+# A schema is only ever sent with the model that validates its reply
+# ---------------------------------------------------------------------------
+
+_PLAN_WIRE = {
+    "type": "object",
+    "properties": {"plan": {"type": "string"}},
+    "required": ["plan"],
+    "additionalProperties": False,
+}
+
+
+@pytest.mark.usefixtures("run_bound")
+async def test_a_schema_with_no_model_to_validate_its_reply_is_refused_before_any_send(
+    offline: Router,
+) -> None:
+    # Nothing checks a bare schema's reply: a cut one was repaired into `parsed` and acted on.
+    cut = completion('{"plan": "abc', model="m")
+    cut["choices"][0]["finish_reason"] = "length"
+    replies: Iterator[Said] = iter([cut, '{"plan": "abc"}'])
+    offline.llm.says = lambda _body: next(replies)
+    with (
+        scoped(book=spend_book(), send_budget=SendBudget(None, attempts=2)),
+        pytest.raises(ValueError, match="response_model"),
+    ):
+        await keyed_client("groq").chat(
+            ChatRequest(_MESSAGES, "m", response_schema=_PLAN_WIRE),
+            label=CallLabel("l1", "optimizer"),
+        )
+    assert offline.llm.sent == [], "a schema no model validates reached the provider"
+
+
+@pytest.mark.usefixtures("run_bound")
+async def test_a_narrowed_schema_rides_the_wire_under_its_models_name(offline: Router) -> None:
+    offline.llm.says = lambda _body: '{"plan": "abc"}'
+    with scoped(book=spend_book(), send_budget=SendBudget(None, attempts=1)):
+        response = await keyed_client("groq").chat(
+            ChatRequest(_MESSAGES, "m", response_model=_Plan, response_schema=_PLAN_WIRE),
+            label=CallLabel("l1", "optimizer"),
+        )
+    [body] = offline.llm.sent
+    assert (body["response_format"]["json_schema"], response.parsed) == (
+        {"name": "_Plan", "schema": _PLAN_WIRE, "strict": True},
+        _Plan(plan="abc"),
+    ), "the narrowed schema left the wire, or its reply went unvalidated by the model"

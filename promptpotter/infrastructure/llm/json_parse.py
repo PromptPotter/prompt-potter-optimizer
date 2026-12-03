@@ -37,19 +37,14 @@ def _unwrap_single_element_list(parsed: Any) -> Any:
 def parse_response_content(
     content: str,
     response_model: type[BaseModel] | None,
-    response_schema: dict[str, Any] | None,
     provider_name: str,
-) -> Any | None:
+) -> BaseModel | None:
+    if response_model is None:
+        return None
     if not content or not content.strip():
         # An EMPTY body raises here rather than leaking past the schema guard as ``parsed=None``.
-        if response_model is not None:
-            response_model.model_validate(None)
-        return None
-    if response_model is None and response_schema is None:
-        return None
+        return response_model.model_validate(None)
     parsed = try_parse_json(content, provider_name)
-    if response_model is None:
-        return parsed
     if parsed is None:
         raise ValueError(
             f"{provider_name} returned unparseable JSON for {response_model.__name__}: "

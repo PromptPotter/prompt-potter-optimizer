@@ -380,6 +380,7 @@ from promptpotter.domain.pipeline_schema import (
     ManifestNodeOverlay,
     NodeConfigParam,
     NodeKind,
+    NodeOutputSchema,
     NodePromptInfo,
     NodeRole,
     NodeSearchNarrowing,
@@ -2157,7 +2158,8 @@ def test_an_unnamed_answer_slot_is_the_last_field(frozen: Callable[..., Any]) ->
         node_output={"node": "llm_only", "output_schema": answer_schema}
     ).pipeline_overlay
     contract = {
-        "output_schema": answer_schema,
+        # An authored contract freezes as the wire holds it: every field said, the object closed.
+        "output_schema": NodeOutputSchema.authored(answer_schema),
         "answer_fields": ["code"],
         "response_format": "json",
     }

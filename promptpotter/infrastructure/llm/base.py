@@ -104,10 +104,13 @@ class ChatRequest:
         if not self.route_order:
             object.__setattr__(self, "route_order", None)
         object.__setattr__(self, "reasoning_effort", sent_effort(self.reasoning_effort))
+        # A schema is the model's narrowed wire form: alone, nothing would validate its reply.
+        if self.response_schema is not None and self.response_model is None:
+            raise ValueError("response_model is None: no model validates the schema's reply")
 
     @functools.cached_property
     def wire_schema(self) -> dict[str, Any] | None:
-        """The schema SENT, titles stripped: the client sends it and `hash_call` keys on it."""
+        """The schema SENT under the model's name, titles stripped: `hash_call` keys on it."""
         schema = self.response_schema or (
             self.response_model.model_json_schema() if self.response_model else None
         )
@@ -172,9 +175,8 @@ class LLMResponse(StrictModel):
     parsed: Any | None = Field(
         None,
         description=(
-            "Parsed response. Typed Pydantic instance when ``chat`` was "
-            "called with ``response_model``; plain dict when only "
-            "``response_schema`` was supplied; ``None`` for text-mode."
+            "Parsed response: the typed Pydantic instance when ``chat`` was called with "
+            "``response_model``; ``None`` for text-mode."
         ),
     )
     tool_calls: list[ToolCall] = Field(

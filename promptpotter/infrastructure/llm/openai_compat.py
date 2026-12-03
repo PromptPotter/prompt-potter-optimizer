@@ -491,21 +491,20 @@ class OpenAICompatibleClient:
         return reply
 
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
-        response_model, response_schema = request.response_model, request.response_schema
         # One read per call: the price its body caps a host at is the one each send is admitted on.
         ceiling = await hold_ceiling(request.model, self._provider)
         request_params = self._request_params(request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
-            request_params, response_model, response_schema, label, ceiling
+            request_params, request.response_model, label, ceiling
         )
         if validation_err is None:
             return _llm_response(
                 _ParsedReply(response, content, parsed, booked), self._provider_name
             )
+        assert request.response_model is not None  # only a model's validation fails a reply
         landed = await self._climb_retry_ladder(
             request_params,
-            response_model,
-            response_schema,
+            request.response_model,
             label,
             ceiling,
             response,
@@ -544,16 +543,12 @@ class OpenAICompatibleClient:
         if body is not None:
             request_params |= body
 
-        if (wire_schema := request.wire_schema) is not None:
+        if request.response_model is not None:
             request_params["response_format"] = {
                 "type": "json_schema",
                 "json_schema": {
-                    "name": (
-                        request.response_model.__name__
-                        if request.response_model
-                        else "response_schema"
-                    ),
-                    "schema": wire_schema,
+                    "name": request.response_model.__name__,
+                    "schema": request.wire_schema,
                     "strict": True,
                 },
             }
@@ -562,8 +557,7 @@ class OpenAICompatibleClient:
     async def _climb_retry_ladder(
         self,
         request_params: dict[str, Any],
-        response_model: type[BaseModel] | None,
-        response_schema: dict[str, Any] | None,
+        response_model: type[BaseModel],
         label: CallLabel,
         ceiling: RateCeiling | None,
         response: ChatReply,
@@ -578,7 +572,7 @@ class OpenAICompatibleClient:
         first = response.tokens
         earlier = first
         first_finish_reason = response.finish_reason
-        schema_name = response_model.__name__ if response_model else "<schema>"
+        schema_name = response_model.__name__
         content_len = len(content.strip())
 
         # No repair rung: it re-sends the whole failed output under the same `max_tokens`.
@@ -637,7 +631,7 @@ class OpenAICompatibleClient:
                 truncate(repair_errors[-1].broke, 900),
             )
             response, content, validation_err, parsed, rung = await self._one_attempt(
-                retry_params, response_model, response_schema, label, ceiling
+                retry_params, response_model, label, ceiling
             )
             booked = booked_sum(booked, rung)
             if validation_err is None:
@@ -671,7 +665,6 @@ class OpenAICompatibleClient:
         self,
         request_params: dict[str, Any],
         response_model: type[BaseModel] | None,
-        response_schema: dict[str, Any] | None,
         label: CallLabel,
         ceiling: RateCeiling | None,
     ) -> tuple[ChatReply, str, ValidationError | None, Any, float | None]:
@@ -717,9 +710,7 @@ class OpenAICompatibleClient:
             )
             return response, content, cut, None, booked
         try:
-            parsed = parse_response_content(
-                content, response_model, response_schema, self._provider_name
-            )
+            parsed = parse_response_content(content, response_model, self._provider_name)
         except ValidationError as err:
             return response, content, err, None, booked
         return response, content, None, parsed, booked

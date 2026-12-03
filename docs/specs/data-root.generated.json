@@ -2605,7 +2605,7 @@
               }
             ],
             "default": null,
-            "description": "Parsed response. Typed Pydantic instance when ``chat`` was called with ``response_model``; plain dict when only ``response_schema`` was supplied; ``None`` for text-mode.",
+            "description": "Parsed response: the typed Pydantic instance when ``chat`` was called with ``response_model``; ``None`` for text-mode.",
             "title": "Parsed"
           },
           "reasoning": {
@@ -3586,7 +3586,7 @@
               }
             ],
             "default": null,
-            "description": "Parsed response. Typed Pydantic instance when ``chat`` was called with ``response_model``; plain dict when only ``response_schema`` was supplied; ``None`` for text-mode.",
+            "description": "Parsed response: the typed Pydantic instance when ``chat`` was called with ``response_model``; ``None`` for text-mode.",
             "title": "Parsed"
           },
           "reasoning": {

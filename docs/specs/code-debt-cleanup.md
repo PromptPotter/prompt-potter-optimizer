@@ -570,10 +570,11 @@ selection explicit.
   `DefaultsPin(bench, treatment)` with `==`, so any moved leaf reads "manifest moved"; the one lead behind a resume
   refused that way on stream. Root: the guard compares the leaves the run laid, as `moved_leaves` does for the
   model floor. **Re-test:** a defaults pin moving a leaf the run never laid resumes.
-- **A response schema without a response model is never validated** (x13-doors, 12-02):
-  `openai_compat.py::_one_attempt` validates a reply, and so refuses a cut one, only under a `response_model`, so a
-  reply cut at its ceiling under a bare `response_schema` still passes. Root: the schema guard lives on the
-  schema, not the model. **Re-test:** a cut reply under a bare schema climbs to the re-ask.
+- **An output contract laid in a dataset's overlay is frozen open; an authored one closed** (landing, 12-03):
+  `draft_edit.py::NodeOutputEdit` runs `NodeOutputSchema.authored` (every field said, each object closed), but an
+  `output_schema` a dataset's `pipeline_overlay` lays reaches `NodeCall` as written, so one contract has two frozen
+  shapes by its door. Root: the overlay's `output_schema` takes the same rule where `NodeCall` is validated.
+  **Re-test:** `test_identity.py::test_an_unnamed_answer_slot_is_the_last_field` with the overlay spelling the bare schema.
 
 - **A remote backend's cells ask the bound account** (recovered): `infrastructure/backend.py::BackendClient.cells_paid_by`
   reads `bound_account` for a backend that sends on its own keys, harmless while every sending entry
