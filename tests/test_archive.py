@@ -24,6 +24,7 @@ from typing import IO, Any, NamedTuple
 
 import httpx
 import pytest
+from build_specs import row_schema
 from factories import (
     LLM_ONLY,
     archive_row,
@@ -221,7 +222,7 @@ from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_RESULT, CellSheet, MeasuredCell, Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.data_root import KINDS, row_schema
+from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store import archive_queries, measurement_archive

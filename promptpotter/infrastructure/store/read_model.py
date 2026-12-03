@@ -106,7 +106,6 @@ class LedgerSpan(NamedTuple):
 
     @property
     def named(self) -> NamedSpan:
-        """This span as a line's composition reads it: by its cycle's name."""
         return NamedSpan(CycleLayout.of_ledger(self.path).cycle_dir.name, self.enclosed)
 
 
@@ -147,7 +146,6 @@ def parse_rows[R](
 
 
 def read_rows_past[R](path: Path, read: Callable[[bytes], R], mark: FileMark) -> Rows[R]:
-    """A line file that is no ledger, past *mark*."""
     tail = read_tail(path, mark)
     rows = parse_rows(path, tail.lines, read, at=0 if tail.whole else mark.end)
     return Rows(rows, tail.mark, tail.whole)
@@ -248,12 +246,6 @@ def feed_fold[T](
         raise _refusal(ledger, offset, reason, kind) from exc
 
 
-def _by_record_type(folds: Iterable[LedgerFold[Any, Any]]) -> dict[str, type[StrictModel]]:
-    return {
-        model.model_fields["record_type"].default: model for fold in folds for model in fold.records
-    }
-
-
 logger = logging.getLogger(__name__)
 
 LEDGER_INDEX_MAX = 256
@@ -345,7 +337,6 @@ def ledger_line(raw: bytes) -> CycleRecord:
 
 
 def ledger_log(path: Path) -> Log[CycleRecord]:
-    """A ledger's rows as `ledger_line` reads them back."""
     return Log(path, _ledger_row)
 
 
@@ -358,7 +349,9 @@ class _Feeder:
         self.folds = folds
         self._ledger = ledger
         self._models = {
-            kind.encode(): model for kind, model in _by_record_type(folds.values()).items()
+            model.model_fields["record_type"].default.encode(): model
+            for fold in folds.values()
+            for model in fold.records
         }
         self._placed = [fold for fold in folds.values() if isinstance(fold, Positioned)]
         # By what it refuses, so the folds that never take a refused line (run state, spend) still
@@ -642,7 +635,7 @@ class LedgerIndex(_LedgerTail):
     def _reset(self) -> None:
         super()._reset()
         self._chain: CycleState | None | object = _UNREAD
-        held = {make: self._fresh(make) for make in self._feeder.folds}
+        held = {make: _fresh(make, self._start(make)) for make in self._feeder.folds}
         self._feeder = _Feeder(self._path, held)
         self._prefixes: OrderedDict[tuple[_Make, int], LedgerFold[Any, Any]] = OrderedDict()
 
@@ -653,9 +646,6 @@ class LedgerIndex(_LedgerTail):
         if self._chain is _UNREAD:
             self._chain = _parent_state(self._path)
         return cast("CycleState | None", self._chain)
-
-    def _fresh(self, fold: _Make) -> LedgerFold[Any, Any]:
-        return _fresh(fold, self._start(fold))
 
     @overload
     def view[V](self, fold: Callable[[], LedgerFold[Any, V]], until: int | None = None) -> V: ...
@@ -670,7 +660,6 @@ class LedgerIndex(_LedgerTail):
         *,
         read: Callable[[Any], Any] = methodcaller("value"),
     ) -> Any:
-        """*read* of the fold, under the lock its feeds take: its `value()`, or a part of it."""
         with self._lock:
             return read(self._slot(fold, until))
 
@@ -697,7 +686,7 @@ class LedgerIndex(_LedgerTail):
         snapshot = self._snapshot() if screened else None
         restored = None if snapshot is None else _restored(snapshot, makes)
         if restored is None:
-            joining = {make: self._fresh(make) for make in makes}
+            joining = {make: _fresh(make, self._start(make)) for make in makes}
             # A fold joins at the line the others stand at, so none of them refolds for it.
             joiner = _Feeder(self._path, joining)
             _fold_lines(self._path, joiner, self._lines)

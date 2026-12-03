@@ -44,7 +44,7 @@ class _Reads:
 
     def cycles(self, stores: Stores) -> list[tuple[CycleHop, CycleIndex]]:
         if (key := stores.base_dir) not in self._cycles:
-            self._cycles[key] = stores.campaigns.enumerate_cycles()
+            self._cycles[key] = stores.campaigns.campaign_cycles()
         return self._cycles[key]
 
     def campaign(self, stores: Stores, campaign_id: str) -> Campaign | None:

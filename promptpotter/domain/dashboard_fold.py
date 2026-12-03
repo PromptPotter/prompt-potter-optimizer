@@ -17,6 +17,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import (
     DashboardSample,
     LiveCandidate,
+    ServedArm,
     ServedRound,
     VerificationMark,
     sample_status,
@@ -126,9 +127,9 @@ def build_candidate_rows(
             election=election,
         )
         rows.append(
-            LiveCandidate.in_flight(
-                reading,
-                arm,
+            LiveCandidate(
+                **dict(ServedArm.of(reading, arm)),
+                pipeline_overlay=arm.overlay,
                 samples=[sample_row(s) for s in samples.get(key, ())],
                 open_cells=open_cells.get(key, []),
             )
@@ -266,13 +267,6 @@ class LiveDashboard(DashboardFacts):
         )
 
 
-# What each launch's wiring declares (`LiveDashboard.declared`), and clears of what the last left.
-_LAUNCHED = (
-    *("round_walk_cells_ceiling", "display_metric", "elects_on", "max_cells_in_flight"),
-    *("measured_unit", "defaults_drift", "backend_revision", "phase", "optimizer_step"),
-)
-
-
 _MEASURING_PHASES = frozenset(
     {CampaignPhase.ORIGIN, CampaignPhase.MEASURE, CampaignPhase.BENCH, CampaignPhase.VERIFY}
 )
@@ -310,7 +304,6 @@ class DashboardFold:
         # Each with the live round it arrived under.
         self._unwired: list[tuple[_Dashboarded, int]] | None = []
         self.state: LiveDashboard
-        self._measurement_node: str
         self._launch()
 
     def _launch(self) -> None:
@@ -355,7 +348,8 @@ class DashboardFold:
             case RunPhaseRecord():
                 self._run_phase(record)
             case BackendWarningRecord():
-                self._backend_warning(record)
+                warned = [*self.state.recent_backend_warnings, record][-10:]
+                self.state.recent_backend_warnings = warned
             case PhaseRecord():
                 self._phase(record)
             case PassGradedRecord():
@@ -388,21 +382,18 @@ class DashboardFold:
         self.state.optimizer_step = step
 
     def _wiring(self, record: RunWiringRecord) -> None:
+        # What each launch declares, and clears of what the last left.
         declared = LiveDashboard.declared(record)
-        for name in _LAUNCHED:
+        for name in (*declared.model_fields_set, "phase", "optimizer_step"):
             setattr(self.state, name, getattr(declared, name))
         self.state.verification = self.state.orphaned()
         self._launch()
-        self._measurement_node = record.measurement_node
 
     def _run_phase(self, record: RunPhaseRecord) -> None:
         if self.state.declared_phase == record.state.run_phase:
             return
         self.state.declared_phase = record.state.run_phase
         self._ended = isinstance(record.state, Ended) or self._ended
-
-    def _backend_warning(self, record: BackendWarningRecord) -> None:
-        self.state.recent_backend_warnings = [*self.state.recent_backend_warnings, record][-10:]
 
     def enter(self) -> None:
         """The fold entered a round (a fork's mint enters its cut): its cells walk anew."""
@@ -496,7 +487,6 @@ class DashboardFold:
                 return
 
     def _live_arms(self, narration: Narration, live: int) -> list[ArmKey]:
-        """The live round's arms in announcement order, those this launch announced."""
         return [k for k in narration.announced(live) if (live, k) in self._announced]
 
     def _label(self, key: ArmKey, narration: Narration, live: int) -> str:
@@ -509,19 +499,15 @@ class DashboardFold:
         match record.act:
             case ProposeOpened(node=node) | StepOpened(node=node):
                 return node
-        return self._measurement_node if record.phase in _MEASURING_PHASES else None
-
-    def _active_node(self) -> ActiveNode | None:
-        """Every node on this ledger is the optimizer's: a target's calls land on its own ledger."""
-        held = [*self._open_calls.values()] or [*self._open_phases.values()]
-        return ActiveNode(node=held[-1]) if held else None
+        measuring = record.phase in _MEASURING_PHASES
+        return self.state.current_round.measurement_node if measuring else None
 
     def composed(
         self,
         narration: Narration,
         at_offset: int,
         rounds: dict[int, RoundClosedRecord],
-        series: dict[int, LevelSeries],
+        series: LevelSeries | None,
         live: int,
         *,
         formula: str | None,
@@ -535,11 +521,8 @@ class DashboardFold:
         if self._unwired is not None:
             return None
         s = self.state
-        if any(self._flight):
-            in_flight, allowed, most = self._flight
-        else:
-            in_flight = allowed = 0
-            most = s.round_walk_cells_ceiling
+        idle = (0, 0, s.round_walk_cells_ceiling)
+        in_flight, allowed, most = self._flight if any(self._flight) else idle
         waiting_on: WaitingOn | None = None
         waiting_since: float | None = None
         w = self._waiting
@@ -549,13 +532,15 @@ class DashboardFold:
             waiting_on = WaitingOn(label=label, position=w.position)
             waiting_since = w.since
         oldest = next(iter(self._open_samples.values()), None)
+        # Every node on this ledger is the optimizer's: a target's calls land on its own ledger.
+        active = [*self._open_calls.values()] or [*self._open_phases.values()]
         open_cells: dict[ArmKey, list[int]] = {}
         for (_, position), (_, arm, _) in self._open_samples.items():
             if arm is not None:
                 open_cells.setdefault(arm, []).append(position)
         current = CurrentRound(
             round=live,
-            measurement_node=self._measurement_node,
+            measurement_node=s.current_round.measurement_node,
             inner=self._inner,
             candidates=build_candidate_rows(
                 narration,
@@ -567,18 +552,16 @@ class DashboardFold:
             ),
             nodes=nodes,
         )
-        # The run stands where its LATEST round's last statement says, whichever round was stated last.
-        last = series.get(max(rounds)) if rounds else None
         return s.model_copy(
             update={
                 "round": live,
                 "composite_fitness_formula": formula,
                 "error": error,
-                "rounds": served_rounds(list(rounds.values()), last, bench, narration.outer),
+                "rounds": served_rounds(list(rounds.values()), series, bench, narration.outer),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,
-                "active": self._active_node(),
+                "active": ActiveNode(node=active[-1]) if active else None,
                 "current_query_payload": oldest[0] if oldest else None,
                 "in_flight": in_flight,
                 "lookahead_allowed": allowed,

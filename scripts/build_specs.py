@@ -14,7 +14,8 @@ sys.path.insert(0, str(_REPO))
 
 from promptpotter.application.cycle_reads import StampedEnvelope
 from promptpotter.application.maintenance.landing_key import SHIPPED_KEY
-from promptpotter.infrastructure.data_root import KINDS, pinned_schemas, row_schema
+from promptpotter.domain.kinds import KindTable
+from promptpotter.infrastructure.data_root import KINDS, Fate, Kind, Opaque, Shape
 from promptpotter.main import app
 from promptpotter.shared.hashing import stable_hash
 
@@ -52,14 +53,40 @@ loading is dropped by the landing, which says so.
 """
 
 
+def _schema(shape: Shape) -> object:
+    if isinstance(shape, TypeAdapter):
+        return shape.json_schema()
+    if isinstance(shape, Opaque):
+        return None
+    if isinstance(model := shape.model, KindTable):
+        return model.schemas()
+    return TypeAdapter(model).json_schema()
+
+
+def row_schema(kind: Kind) -> dict[str, Any]:
+    return {"fate": kind.fate.value, "patterns": list(kind.patterns), "shape": _schema(kind.shape)}
+
+
 def data_root() -> dict[str, Any]:
-    return {"description": _DATA_ROOT_DESCRIPTION, "kinds": pinned_schemas()}
+    """The shapes a release must keep loading, or rewrite on every box first."""
+    pinned = {k.name: row_schema(k) for k in KINDS if k.fate in (Fate.SURVIVOR, Fate.CACHE)}
+    return {"description": _DATA_ROOT_DESCRIPTION, "kinds": pinned}
+
+
+def _wordless(node: object) -> object:
+    """A schema less its descriptions: no stored byte reads differently for a reworded field."""
+    if isinstance(node, dict):
+        worded = {k for k, v in node.items() if k == "description" and isinstance(v, str)}
+        return {k: _wordless(v) for k, v in node.items() if k not in worded}
+    if isinstance(node, list):
+        return [_wordless(v) for v in node]
+    return node
 
 
 def derived_landing_key() -> str:
     """Every row's patterns, fate and shape, a ledger's every record kind's: a move in any is what a
-    landing has to land."""
-    return stable_hash({kind.name: row_schema(kind) for kind in KINDS}, length=16)
+    landing has to land. Words are not shape, so a reworded description never wipes run data."""
+    return stable_hash({kind.name: _wordless(row_schema(kind)) for kind in KINDS}, length=16)
 
 
 def openapi() -> dict[str, Any]:

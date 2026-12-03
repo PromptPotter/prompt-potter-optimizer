@@ -200,23 +200,6 @@ class LiveCandidate(ServedArm):
         "abreast each carry their own; empty between its walks.",
     )
 
-    @classmethod
-    def in_flight(
-        cls,
-        reading: ArmReading,
-        arm: ArmState,
-        *,
-        samples: list[DashboardSample],
-        open_cells: list[int],
-    ) -> LiveCandidate:
-        """The arm as `ServedArm.of` serves it, its overlay and tape beside it."""
-        return cls(
-            **dict(ServedArm.of(reading, arm)),
-            pipeline_overlay=arm.overlay,
-            samples=samples,
-            open_cells=open_cells,
-        )
-
 
 class LineArm(DashboardCandidate):
     """One arm of a cycle's served line, a closed row and a live one in one shape."""
@@ -439,7 +422,6 @@ class VerificationMark(FrozenModel):
         )
 
     def orphaned(self) -> VerificationMark:
-        """A pass whose process is gone before it was graded."""
         return self.ended(scored=self.scored, level=None, failed_as=ReadingState.PASS_STOPPED)
 
 
@@ -570,7 +552,6 @@ class SampleCoverage(FrozenModel):
 
 
 def _selection(close: RoundClosedRecord) -> list[int]:
-    """Measurement order, off the longest arm's walk: PoBB truncates losers."""
     arms = close.cells
     longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
     return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
@@ -588,16 +569,8 @@ def served_rounds(
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else outer.get((0, head.ended_on), ())
-    line = line_by_individual(
-        next(
-            (
-                r.origin_panel.reading
-                for r in reversed(ordered)
-                if overlap_line(r.origin_panel.reading)
-            ),
-            None,
-        )
-    )
+    panels = (r.origin_panel.reading for r in reversed(ordered))
+    line = line_by_individual(next((p for p in panels if overlap_line(p)), None))
     served: list[ServedRound] = []
     previous: Sequence[int] = ()
     seen: set[int] = set()

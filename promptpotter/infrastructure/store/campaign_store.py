@@ -271,11 +271,8 @@ class CampaignStore:
     def cycle_dir(self, hop: CycleHop) -> Path:
         return cycle_dir_for(self._base_dir, hop)
 
-    def _campaign_layout(self, campaign_id: str) -> CampaignLayout:
-        return CampaignLayout(self.campaign_root_dir(campaign_id))
-
     def _manifest_path(self, campaign_id: str) -> Path:
-        return self._campaign_layout(campaign_id).manifest
+        return CampaignLayout(self.campaign_root_dir(campaign_id)).manifest
 
     def layout(self, hop: CycleHop) -> CycleLayout:
         return CycleLayout(self.cycle_dir(hop))
@@ -327,18 +324,15 @@ class CampaignStore:
             raise NotFoundError(f"campaign not found: {campaign_id}")
         return campaign
 
-    def _campaigns_root(self) -> Path:
-        return campaigns_root_dir_for(self._base_dir)
-
     def cycle_hops(self) -> list[CycleHop]:
-        root = self._campaigns_root()
+        root = campaigns_root_dir_for(self._base_dir)
         dirs = root.iterdir() if root.is_dir() else ()
         ids = sorted(p.name for p in dirs if p.is_dir() and self._reached(p.name))
         return [hop for campaign_id in ids for hop in self.campaign_cycle_hops(campaign_id)]
 
     def iter_campaign_dirs(self) -> list[Path]:
         """Archived included: archiving must not free daily spend-cap budget."""
-        root = self._campaigns_root()
+        root = campaigns_root_dir_for(self._base_dir)
         if not root.exists():
             return []
         return sorted(
@@ -356,9 +350,6 @@ class CampaignStore:
             for d in self.campaign_cycle_dirs(campaign_id)
         ]
 
-    def campaign_cycle_ledgers(self, campaign_id: str) -> list[Path]:
-        return cycle_ledgers(self.campaign_root_dir(campaign_id))
-
     def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Budget:
         """Each cycle's OWN appends once (a fork's prefix is its parent's), and what a deleted cycle metered."""
         bank = workspace_bank(self._base_dir)
@@ -371,11 +362,7 @@ class CampaignStore:
         return self.read(hop, CYCLE_METERED)[meter]
 
     def iter_cycle_ledgers(self) -> list[Path]:
-        return [
-            ledger
-            for campaign_dir in self.iter_campaign_dirs()
-            for ledger in self.campaign_cycle_ledgers(campaign_dir.name)
-        ]
+        return [ledger for at in self.iter_campaign_dirs() for ledger in cycle_ledgers(at)]
 
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""
@@ -430,20 +417,6 @@ class CampaignStore:
         no manifest is loaded."""
         held = self.list_campaign_ids() if campaign_ids is None else campaign_ids
         return sorted({dataset_of_campaign_id(cid) for cid in held})
-
-    @staticmethod
-    def _ids_matching(ids: list[str], needle: str) -> list[str]:
-        # Exact first: a root cycle's id is a prefix of every fork of it.
-        if needle in ids:
-            return [needle]
-        return [i for i in ids if i.endswith(f"__{needle}") or i.startswith(needle)]
-
-    def match_campaign_ids(self, needle: str) -> list[str]:
-        return self._ids_matching(self.list_campaign_ids(), needle)
-
-    def match_cycle_ids(self, campaign_id: str, needle: str) -> list[str]:
-        ids = [p.name for p in self.campaign_cycle_dirs(campaign_id)]
-        return self._ids_matching(ids, needle)
 
     def list_campaigns(
         self,
@@ -649,15 +622,9 @@ class CampaignStore:
     def holder(self, hop: CycleHop) -> CycleHolder | None:
         return holder_of(self._jobs_dir, self.cycle_dir(hop))
 
-    def enumerate_cycles(self) -> list[tuple[CycleHop, CycleIndex]]:
-        """Every cycle of every campaign in this store whose ledger folds to an index."""
-        return self._indexed(self.cycle_hops())
-
-    def campaign_cycles(self, campaign_id: str) -> list[tuple[CycleHop, CycleIndex]]:
-        """`enumerate_cycles`, narrowed to one campaign's directory."""
-        return self._indexed(self.campaign_cycle_hops(campaign_id))
-
-    def _indexed(self, hops: list[CycleHop]) -> list[tuple[CycleHop, CycleIndex]]:
+    def campaign_cycles(self, campaign_id: str | None = None) -> list[tuple[CycleHop, CycleIndex]]:
+        """Each cycle (of *campaign_id*, where named) whose ledger folds to an index."""
+        hops = self.cycle_hops() if campaign_id is None else self.campaign_cycle_hops(campaign_id)
         return [(hop, index) for hop in hops if (index := self.load(hop, moment=None)) is not None]
 
     def _stub_deletion_blocked(self, hop: CycleHop) -> str | None:

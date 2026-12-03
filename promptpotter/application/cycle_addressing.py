@@ -138,8 +138,20 @@ def _ambiguity_refused(needle: str, matches: list[str], what: str) -> list[str]:
     return matches
 
 
+def _matching(ids: list[str], needle: str) -> list[str]:
+    # Exact first: a root cycle's id is a prefix of every fork of it.
+    if needle in ids:
+        return [needle]
+    return [i for i in ids if i.endswith(f"__{needle}") or i.startswith(needle)]
+
+
+def _cycle_matches(stores: Stores, campaign_id: str, needle: str) -> list[str]:
+    return _matching([p.name for p in stores.campaigns.campaign_cycle_dirs(campaign_id)], needle)
+
+
 def _campaign_matches(stores: Stores, needle: str) -> list[str]:
-    return _ambiguity_refused(needle, stores.campaigns.match_campaign_ids(needle), "campaigns")
+    matches = _matching(stores.campaigns.list_campaign_ids(), needle)
+    return _ambiguity_refused(needle, matches, "campaigns")
 
 
 def _leaf(stores: Stores, subject: Subject) -> tuple[Stores, Subject]:
@@ -161,7 +173,7 @@ def resolve_cycle(stores: Stores, subject: Subject) -> Subject:
     campaign_id, needle = resolved.campaign_id, resolved.cycle_id
     if campaign_id not in leaf_stores.campaigns.list_campaign_ids():
         return resolved
-    cycles = leaf_stores.campaigns.match_cycle_ids(campaign_id, needle)
+    cycles = _cycle_matches(leaf_stores, campaign_id, needle)
     matches = _ambiguity_refused(needle, cycles, f"cycles in {campaign_id!r}")
     return resolved._replace(cycle_id=next(iter(matches), needle))
 
@@ -187,7 +199,7 @@ def resolve_cycle_id(stores: Stores, campaign_id: str, hint: str | None) -> str:
     if not hint:
         campaign = stores.campaigns.campaign(campaign_id)
         return stores.campaigns.live_cycle(campaign.root_hop).cycle_id
-    matches = stores.campaigns.match_cycle_ids(campaign_id, hint)
+    matches = _cycle_matches(stores, campaign_id, hint)
     if len(matches) == 1:
         return matches[0]
     if not matches:

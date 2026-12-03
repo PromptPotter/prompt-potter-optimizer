@@ -137,6 +137,15 @@ and `landing_key.py`; what it found is a row below).
   `read_model.py::round_audits` reads the parent's audit as it stands now, not as of the fork's cut, so a parent that
   re-ran a round after the cut audits its re-run. **Re-test:** a fork's audit of a round below its cut is unchanged
   by the parent re-running that round.
+- **Single-caller store delegators stand where their caller sat outside the store chain** (x21-storeio, 12-03):
+  `campaign_store.py::CampaignStore`'s `arm_acts`, `write_export`, `declare_group`, `mark_superseded` and
+  `dataset_names` each have one caller (`evidence/head_to_head.py`, `bench/export.py`, `initialization/mint.py`, `jobs/launcher/opening.py`,
+  `hierarchy_listing.py`). Root: each folds into its caller. **Re-test:**
+  `git grep -cE "def (arm_acts|write_export|declare_group|mark_superseded|dataset_names)\b" -- promptpotter/infrastructure/store/campaign_store.py`
+  5 → 0.
+- **The install scope's kinds are calls, not rows** (x21-storeio, 12-03): `data_root.py::INSTALL_KINDS` spells 34
+  `Kind(...)` calls where every other scope is laid through `data_root.py::_rows`. **Re-test:**
+  `git grep -c "Kind(" -- promptpotter/infrastructure/data_root.py` falls by 30.
 
 ## 03 · Runner, round, bench
 
@@ -259,6 +268,15 @@ read standing rounds off the ledger.
   sums `calls_s` into `ArmPrice.wall_clock_s` and `serial_s` with a 0 optimizer share where the treatment never
   ran, the zero-for-unknown the arm's `usd` dropped. Root: a share no campaign measured is `None`, and so is the
   sum. **Re-test:** an unrun treatment's `wall_clock_s` is `None` (`test_spend.py`'s bench rows pin 0 now).
+- **The closed bench is held by a fold of its own** (x21-state, 12-03): `cycle_state.py::ClosedBenchFold` beside
+  the `BenchScoredRecord` branch of `cycle_state.py::CycleState`'s bench fold; its one reader is
+  `bench/export.py`. Root: the cycle facts hold the closed bench and export reads them. **Re-test:**
+  `git grep -c ClosedBenchFold -- promptpotter` 2 → 0.
+- **A crashed bench pass reads open forever** (x21-state, 12-03, a symptom): `cycle_state.py::BenchOpenFold` folds
+  the bench bracket on the own ledger and never resets, while `dashboard_fold.py::DashboardFold`'s bracket resets at
+  a wiring. A pass that dies inside its bracket leaves the cycle's bench open: a state the run can enter but not
+  report. Root: one bracket on the cycle fold, closed by the next wiring. **Re-test:** a world leg whose bench pass
+  crashes reads the bench closed after the resume's wiring.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -1027,12 +1045,12 @@ budgets.
   every slow phase to what its fact needs, and `line`'s setup still read 2.12 s on CI's Linux `check` job. There
   b8-home-3's held reads and the spend book's `money_on` total about 0.2 s, so neither is its cost. The ceiling
   (`6089e67`'s hunks in `scripts/gate.py` and `tests/CLAUDE.md` § Budget) was taken back out.
-  - On the desk (cProfile, 40 s profiled at `f7b60b8a7`): appends 10.4 s, `_open_read` 6.3 s, and `read_tail`
-    5.6 s.
+  - On the desk (cProfile, 40 s profiled at `f7b60b8a7`): appends 10.4 s, opening a read (now inside
+    `io.py::_retried`) 6.3 s, and `read_tail` 5.6 s.
   - Stats per write: `_stamped` fstats the handle and `_names_its_file` stats the path (11.4k of the budget-cut
     test's 32.3k stats); an append fstats its file in `write_lock`, `_append_held` and `_landed` (about 9.3k).
     b8-home-3 refuted both one-stat roots: the path stat catches another process's move, and the pre-write fstat
-    decides `_cut_unterminated`.
+    decides whether `io.py::_append_held` cuts an unterminated tail.
 
   Operator, 2026-11-26: close it once the indirections are removed, never by adding complexity for seconds. Door:
   a cheaper run, not fewer runs. Root: unmeasured on Linux. **Next:** a Linux cProfile of `line`'s build names

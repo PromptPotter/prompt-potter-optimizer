@@ -3347,20 +3347,8 @@ def test_a_landing_drops_a_cache_this_build_cannot_read_unasked_and_a_file_no_ro
     dropped = cache_only.said
     assert [str(fold) in line for line in dropped] == [True], f"a cache dropped unsaid: {dropped}"
     assert stamp is not None and stamp.said == dropped, "the stamp lost what the landing dropped"
+    assert stamp.key == landing_key(), "the stamp names no shipped key"
     assert UserStore(campaigns.workspace).load() == user, "a landing dropped a survivor"
-
-
-def test_a_landing_drops_a_derived_key_file_says_so_and_stamps_the_shipped_key(
-    built_stores: Stores,
-) -> None:
-    # An earlier build filed its derived key under the home: no row names it, so it refuses.
-    filed = built_stores.root.home / ".cache" / "landing-keys" / ("0" * 32)
-    write_text(filed, "0" * 16)
-    apply_landing(built_stores.root, planned := plan_landing(built_stores.root, reset=False))
-    assert not planned.refused and not filed.exists(), "an earlier build's key file stood"
-    assert any(str(filed) in line for line in planned.said), f"dropped unsaid: {planned.said}"
-    stamp = last_landing(built_stores.projects_root)
-    assert stamp is not None and stamp.key == landing_key(), "the stamp names no shipped key"
 
 
 @pytest.mark.usefixtures("optimizing_memory")

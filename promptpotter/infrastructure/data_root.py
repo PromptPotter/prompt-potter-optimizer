@@ -44,7 +44,6 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
 from promptpotter.domain.job import JOB_ADAPTER, LIVE_JOB_IDS, UNSWEPT_FAULTS
-from promptpotter.domain.kinds import KindTable
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.prompt_block import BlockPack
@@ -261,6 +260,10 @@ class Kind(NamedTuple):
         return bool(patterns) and _compiled(patterns).match(rel.as_posix()) is not None
 
 
+def _rows(scope: Scope, *rows: tuple[str, str, Fate, Shape]) -> tuple[Kind, ...]:
+    return tuple(Kind(name, scope, glob, fate, shape) for name, glob, fate, shape in rows)
+
+
 # The key of the record schema the data root last landed under (`maintenance/landing.py`).
 LANDED_SCHEMA_FILE = ".landed-schema"
 
@@ -369,57 +372,38 @@ _DATASETS = "datasets"
 _RUN, _WS = Fate.RUN, Scope.WORKSPACE
 # The account's charge book: a landing refunds on it what a run it drops billed.
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _RUN, FoldedLines(charge_book_fold, Money))
+_DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
+_FRAMING = Parsed(dataset_framing, DatasetFraming)
+_ORIGIN = Parsed(origin_layer, dict[str, dict[str, Any]] | None)
+_TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)
 
 ACCOUNT_KINDS: tuple[Kind, ...] = (
-    Kind("user", Scope.ACCOUNT, USER_FILE, _SURVIVOR, TypeAdapter(User)),
-    # A terms acceptance is its line alone (`UserStore.accepted_terms`).
-    Kind("consent trail", Scope.ACCOUNT, CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
-    Kind("grant", Scope.ACCOUNT, GRANT_FILE, _RUN, TypeAdapter(CouponGrant)),
-    Kind("api keys", Scope.ACCOUNT, API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
+    *_rows(
+        Scope.ACCOUNT,
+        ("user", USER_FILE, _SURVIVOR, TypeAdapter(User)),
+        # A terms acceptance is its line alone (`UserStore.accepted_terms`).
+        ("consent trail", CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
+        ("grant", GRANT_FILE, _RUN, TypeAdapter(CouponGrant)),
+        ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
+    ),
     CHARGES,
-    Kind("bank", Scope.ACCOUNT, f"{BANKS_DIR}/*.json", Fate.CACHE, Parsed(read_bank, Bank)),
-    # An upload definition's `source:` reads it.
-    Kind("upload", Scope.ACCOUNT, f"{UPLOADS_DIR}/**", _RUN, Opaque("an uploaded file's bytes")),
+    *_rows(
+        Scope.ACCOUNT,
+        ("bank", f"{BANKS_DIR}/*.json", Fate.CACHE, Parsed(read_bank, Bank)),
+        # An upload definition's `source:` reads it.
+        ("upload", f"{UPLOADS_DIR}/**", _RUN, Opaque("an uploaded file's bytes")),
+    ),
     # A file two rows name takes the first one's shape.
-    Kind(
-        "dataset definition",
-        Scope.WORKSPACE,
-        f"{_DATASETS}/**/{DEFINITION_FILE}",
-        _RUN,
-        Parsed(definition_layer, dict[str, Any] | None),
+    *_rows(
+        _WS,
+        ("dataset definition", f"{_DATASETS}/**/{DEFINITION_FILE}", _RUN, _DEFINITION),
+        ("dataset framing", f"{_DATASETS}/**/{FRAMING_FILE}", _RUN, _FRAMING),
+        ("dataset origin", f"{_DATASETS}/**/{ORIGIN_FILE}", _RUN, _ORIGIN),
+        ("dataset file", f"{_DATASETS}/**", _RUN, Opaque("a dataset's own file, its connector's")),
+        ("task context", f"{TASK_CONTEXT_DIR}/*.yaml", _RUN, _TASK_CONTEXT),
+        ("bank labels", f"{BANKS_DIR}/{LABELS_FILE}", _RUN, TypeAdapter(BankLabel)),
+        ("account block pack", _BLOCK_PACK, _RUN, TypeAdapter(BlockPack)),
     ),
-    Kind(
-        "dataset framing",
-        Scope.WORKSPACE,
-        f"{_DATASETS}/**/{FRAMING_FILE}",
-        _RUN,
-        Parsed(dataset_framing, DatasetFraming),
-    ),
-    Kind(
-        "dataset origin",
-        Scope.WORKSPACE,
-        f"{_DATASETS}/**/{ORIGIN_FILE}",
-        _RUN,
-        Parsed(origin_layer, dict[str, dict[str, Any]] | None),
-    ),
-    Kind(
-        "dataset file",
-        Scope.WORKSPACE,
-        f"{_DATASETS}/**",
-        _RUN,
-        Opaque("a dataset's own file, its connector's"),
-    ),
-    Kind(
-        "task context",
-        Scope.WORKSPACE,
-        f"{TASK_CONTEXT_DIR}/*.yaml",
-        _RUN,
-        Parsed(read_task_context, TaskDecomposition),
-    ),
-    Kind(
-        "bank labels", Scope.WORKSPACE, f"{BANKS_DIR}/{LABELS_FILE}", _RUN, TypeAdapter(BankLabel)
-    ),
-    Kind("account block pack", Scope.WORKSPACE, _BLOCK_PACK, _RUN, TypeAdapter(BlockPack)),
 )
 
 
@@ -567,43 +551,28 @@ def _run_rows(owner: str, rows: tuple[CampaignRow, ...]) -> tuple[Kind, ...]:
     )
 
 
-_DRAFT = f"{DRAFTS_DIR}/*"
+_DRAFT, _STATE, _PANEL = f"{DRAFTS_DIR}/*", WORKSPACE_STATE_DIR, MATERIALIZED_PANEL
 _CAMPAIGN_KINDS = _run_rows("campaigns/*", CAMPAIGN_ROWS)
 _DRAFT_KINDS = _run_rows(_DRAFT, _cycle_rows("draft", Path()))
 
 WORKSPACE_KINDS: tuple[Kind, ...] = (
     *_CAMPAIGN_KINDS,
     *_DRAFT_KINDS,
-    Kind("draft", _WS, f"{_DRAFT}/{DRAFT_FILE}", Fate.RUN, _DRAFT_SHAPE),
-    # Retired by the hold `reset` takes on it, with the draft it claims.
-    Kind("draft claim", _WS, f"{DRAFTS_DIR}/.*.claim", Fate.RUN, _HELD),
-    Kind(
-        "active session",
+    *_rows(
         _WS,
-        f"{WORKSPACE_STATE_DIR}/active_session.json",
-        Fate.RUN,
-        TypeAdapter(CycleHop),
+        ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
+        # Retired by the hold `reset` takes on it, with the draft it claims.
+        ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, _HELD),
+        ("active session", f"{_STATE}/active_session.json", _RUN, TypeAdapter(CycleHop)),
+        ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, _LEDGER),
+        # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
+        ("command log", f"{_STATE}/{COMMAND_LOG_FILE}", _RUN, COMMAND_LOG_ADAPTER),
+        ("group", f"{GROUPS_DIR}/*.json", _RUN, TypeAdapter(Group)),
+        ("ruler", RULER_FILE, _RUN, TypeAdapter(RulerFold)),
+        ("materialized panel", f"{MATERIALIZED_DIR}/*/{MATERIALIZED_PANEL_FILE}", _RUN, _PANEL),
+        ("materialized dataset", f"{MATERIALIZED_DIR}/**", _RUN, _TREE),
+        ("bank cuts", f"{BANKS_DIR}/{CUTS_FILE}", _RUN, TypeAdapter(BankCut)),
     ),
-    Kind("workspace ledger", _WS, f"{WORKSPACE_STATE_DIR}/events.jsonl", Fate.RUN, _LEDGER),
-    # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
-    Kind(
-        "command log",
-        _WS,
-        f"{WORKSPACE_STATE_DIR}/{COMMAND_LOG_FILE}",
-        Fate.RUN,
-        COMMAND_LOG_ADAPTER,
-    ),
-    Kind("group", _WS, f"{GROUPS_DIR}/*.json", Fate.RUN, TypeAdapter(Group)),
-    Kind("ruler", _WS, RULER_FILE, Fate.RUN, TypeAdapter(RulerFold)),
-    Kind(
-        "materialized panel",
-        _WS,
-        f"{MATERIALIZED_DIR}/*/{MATERIALIZED_PANEL_FILE}",
-        Fate.RUN,
-        MATERIALIZED_PANEL,
-    ),
-    Kind("materialized dataset", _WS, f"{MATERIALIZED_DIR}/**", Fate.RUN, _TREE),
-    Kind("bank cuts", _WS, f"{BANKS_DIR}/{CUTS_FILE}", Fate.RUN, TypeAdapter(BankCut)),
 )
 
 # `io.py` names every atomic write's temporary `.<random>.tmp`, beside the file it replaces, and
@@ -628,6 +597,7 @@ _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.SAMPLE_FOLD: TypeAdapter(SampleFoldRow),
 }
 assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
+_REUSED = TypeAdapter(LLMResponse)
 
 
 def _archive_glob(file: ArchiveFile) -> str:
@@ -635,27 +605,13 @@ def _archive_glob(file: ArchiveFile) -> str:
     return "/".join(part for part in (MEASUREMENTS_DIR, file.folder, name) if part)
 
 
-ARCHIVE_KINDS: tuple[Kind, ...] = (
+ARCHIVE_KINDS: tuple[Kind, ...] = _rows(
+    Scope.ARCHIVE_HOME,
     *(
-        Kind(
-            f"archive {file.name.lower()}",
-            Scope.ARCHIVE_HOME,
-            _archive_glob(file),
-            Fate.CACHE,
-            shape,
-        )
-        for file, shape in _ARCHIVE_SHAPES.items()
+        (f"archive {f.name.lower()}", _archive_glob(f), Fate.CACHE, shape)
+        for f, shape in _ARCHIVE_SHAPES.items()
     ),
-    *(
-        Kind(
-            namespace,
-            Scope.ARCHIVE_HOME,
-            f"{namespace}/*.json",
-            Fate.CACHE,
-            TypeAdapter(LLMResponse),
-        )
-        for namespace in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)
-    ),
+    *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
 )
 
 
@@ -669,8 +625,11 @@ _RETIRED = Parsed(_retired, None)
 KINDS: tuple[Kind, ...] = (
     ATOMIC_WRITE,
     # A subject's version (`io.py::stamp`): its length moves with every write under it.
-    Kind("subject stamp", _INSTALL, f"**/{STAMP_FILE}", Fate.MACHINE, Opaque("one byte a write")),
-    Kind("stamp epoch", _INSTALL, f"**/{STAMP_EPOCH_FILE}", Fate.MACHINE, Opaque("2 a compaction")),
+    *_rows(
+        _INSTALL,
+        ("subject stamp", f"**/{STAMP_FILE}", Fate.MACHINE, Opaque("one byte a write")),
+        ("stamp epoch", f"**/{STAMP_EPOCH_FILE}", Fate.MACHINE, Opaque("2 a compaction")),
+    ),
     *INSTALL_KINDS,
     *ACCOUNT_KINDS,
     *WORKSPACE_KINDS,
@@ -679,27 +638,10 @@ KINDS: tuple[Kind, ...] = (
 
 # Asked after every row and its write lock: a file under a campaign or a draft that nothing above
 # names is run data a retired writer left, which no reader takes, so a landing drops it.
-RETIRED_KINDS: tuple[Kind, ...] = (
-    Kind("retired run file", _WS, "campaigns/*/**", Fate.RUN, _RETIRED),
-    Kind("retired draft file", _WS, f"{_DRAFT}/**", Fate.RUN, _RETIRED),
-    Kind("retired diagnostic", _WS, "diagnostics/*.json", Fate.RUN, _RETIRED),
-    # A head-to-head's record and its write lock: a group's, under `GROUPS_DIR`, now.
-    Kind("retired head-to-head", _WS, "head_to_heads/*", Fate.RUN, _RETIRED),
-    # A workspace's model snapshot and override: the install's catalogue and cache hold a model now.
-    Kind("retired model capabilities", _WS, ".cache/model_capabilities.json", Fate.RUN, _RETIRED),
-    Kind("retired model capability override", _WS, "model_capabilities.yaml", Fate.RUN, _RETIRED),
-    # A landing key filed per code revision: the package ships it (`landing_key.py::SHIPPED_KEY`).
-    Kind(
-        "retired landing key", _INSTALL, f"{INSTALL_CACHE_DIR}/landing-keys/*", Fate.RUN, _RETIRED
-    ),
-    # A cell claim's row or its own lock: its holder files the answer, under `ArchiveFile.CLAIMS`.
-    Kind(
-        "retired cell claim row",
-        Scope.ARCHIVE_HOME,
-        f"{MEASUREMENTS_DIR}/claims/*",
-        Fate.RUN,
-        _RETIRED,
-    ),
+RETIRED_KINDS: tuple[Kind, ...] = _rows(
+    _WS,
+    ("retired run file", "campaigns/*/**", _RUN, _RETIRED),
+    ("retired draft file", f"{_DRAFT}/**", _RUN, _RETIRED),
 )
 
 
@@ -795,7 +737,6 @@ def unloadable_why(path: Path, found: Found) -> str | None:
 
 
 def _kept_rows(kind: Kind, lines: Iterable[str]) -> tuple[list[str], Counter[str]]:
-    """Each line *kind*'s reader takes, and each it refuses counted by why."""
     shape = kind.shape
     assert isinstance(shape, TypeAdapter | Parsed), f"{kind.name} drops no rows: it parses none"
     kept: list[str] = []
@@ -824,24 +765,3 @@ def drop_unloadable_rows(path: Path, kind: Kind) -> Counter[str]:
         return (kept if dropped else None), dropped
 
     return rewrite_lines(path, keep)
-
-
-def _schema(shape: Shape) -> object:
-    if isinstance(shape, TypeAdapter):
-        return shape.json_schema()
-    if isinstance(shape, Opaque):
-        return None
-    if isinstance(model := shape.model, KindTable):
-        return model.schemas()
-    return TypeAdapter(model).json_schema()
-
-
-def row_schema(kind: Kind) -> dict[str, Any]:
-    return {"fate": kind.fate.value, "patterns": list(kind.patterns), "shape": _schema(kind.shape)}
-
-
-def pinned_schemas() -> dict[str, Any]:
-    """The shapes a release must keep loading, or rewrite on every box first."""
-    return {
-        kind.name: row_schema(kind) for kind in KINDS if kind.fate in (Fate.SURVIVOR, Fate.CACHE)
-    }

@@ -199,7 +199,6 @@ def _from_root(path: Path | str) -> tuple[str, str] | None:
 
 
 def home_of(path: Path) -> Path | None:
-    """The data root this process opened that *path* sits in."""
     return None if (placed := _from_root(path)) is None else Path(long_form(placed[0]))
 
 
@@ -231,7 +230,6 @@ _STAMPS_LOCK = threading.Lock()
 
 
 def _stamped(name: str) -> int:
-    """The stamp's length after this write's byte."""
     with _STAMPS_LOCK:
         for _ in range(2):
             if (fd := _STAMPS.get(name)) is None:
@@ -300,40 +298,35 @@ def stamp_of(root: Path) -> tuple[int, ...] | None:
     return st.st_ino, epoch, st.st_size
 
 
-def unlink_robust(path: Path) -> None:
-    for attempt in range(4):
+def _retried[T](act: Callable[[], T], on: type[OSError] = PermissionError, mend: str = "") -> T:
+    """THE retry: Windows refuses an open, replace or delete for the instant another handle, in this
+    process or another, holds the file (a reader, or a writer's swap); *mend* is made writable first."""
+    for attempt in range(1, 4):
         try:
+            return act()
+        except on:
+            if mend:
+                with contextlib.suppress(OSError):
+                    os.chmod(mend, stat.S_IWRITE)
+            time.sleep(0.05 * attempt)
+    return act()
+
+
+def unlink_robust(path: Path) -> None:
+    def unlink() -> None:
+        with contextlib.suppress(FileNotFoundError):
             path.unlink()
             stamp(path)
-            return
-        except FileNotFoundError:
-            return
-        except PermissionError:
-            if attempt == 3:
-                raise
-            with contextlib.suppress(OSError):
-                os.chmod(path, stat.S_IWRITE)
-            time.sleep(0.05 * attempt)
 
-
-def _open_read[T](path: Path, opener: Callable[[str], T]) -> T:
-    """Every read of a file here: Windows refuses an open for the instant a writer, in this process
-    or another, swaps the file (`_atomic_replace`), so the open is retried past it."""
-    name = long_form(path)
-    for attempt in range(3):
-        try:
-            return opener(name)
-        except PermissionError:
-            time.sleep(0.05 * (attempt + 1))
-    return opener(name)
+    _retried(unlink, mend=str(path))
 
 
 def open_text_robust(path: Path) -> IO[str]:
-    return _open_read(path, lambda name: open(name, encoding="utf-8"))
+    return _retried(lambda: open(long_form(path), encoding="utf-8"))
 
 
 def open_bytes_robust(path: Path) -> IO[bytes]:
-    return _open_read(path, lambda name: open(name, "rb"))
+    return _retried(lambda: open(long_form(path), "rb"))
 
 
 def rmtree_robust(path: Path) -> None:
@@ -350,16 +343,8 @@ def rmtree_robust(path: Path) -> None:
                 pass
         raise exc
 
-    target = long_form(path)
-    for attempt in range(4):
-        try:
-            shutil.rmtree(target, onexc=_onexc)
-            stamp(path)
-            return
-        except OSError:
-            if attempt == 3:
-                raise
-            time.sleep(0.1 * (attempt + 1))
+    _retried(lambda: shutil.rmtree(long_form(path), onexc=_onexc), on=OSError)
+    stamp(path)
 
 
 def iter_files(
@@ -427,18 +412,7 @@ def stat_optional(path: Path) -> os.stat_result | None:
 
 
 def _atomic_replace(tmp: str, path: Path) -> None:
-    """Retried: Windows fails with WinError 5 while a reader holds the destination."""
-    last_exc: OSError | None = None
-    for attempt in range(3):
-        try:
-            os.replace(long_form(tmp), long_form(path))
-            return
-        except PermissionError as exc:
-            last_exc = exc
-            if attempt < 2:
-                time.sleep(0.1)
-    if last_exc is not None:
-        raise last_exc
+    _retried(lambda: os.replace(long_form(tmp), long_form(path)))
 
 
 CAMPAIGNS_DIR = "campaigns"
@@ -777,10 +751,18 @@ def take_lock(path: Path, *, wait_s: float) -> HeldLock | None:
     return _poll_lock(path, wait_s)
 
 
+def _polled[T](attempt: Callable[[], T | None], wait_s: float) -> T | None:
+    """THE poll: *attempt* until it answers or *wait_s* passes, so ``0`` is one try."""
+    deadline = time.monotonic() + wait_s
+    while (got := attempt()) is None and time.monotonic() < deadline:
+        time.sleep(_LOCK_POLL_S)
+    return got
+
+
 def _poll_lock(path: Path, wait_s: float) -> HeldLock | None:
     name = long_form(path)
-    deadline = time.monotonic() + wait_s
-    while True:
+
+    def attempt() -> HeldLock | None:
         fd = _created(path, lambda: os.open(name, os.O_RDWR | os.O_CREAT))
         if _try_lock(fd):
             # A retired file's waiter holds an unlinked inode: the name is reopened instead.
@@ -788,9 +770,9 @@ def _poll_lock(path: Path, wait_s: float) -> HeldLock | None:
                 return HeldLock(name, fd)
             _unlock(fd)
         os.close(fd)
-        if time.monotonic() >= deadline:
-            return None
-        time.sleep(_LOCK_POLL_S)
+        return None
+
+    return _polled(attempt, wait_s)
 
 
 # Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
@@ -871,11 +853,9 @@ class KeyedLocks:
     def _slot(self, fd: int, name: bytes) -> int:
         """Under the byte before the locks: a key read off the lines (each named once), else
         appended at the last whole one, so a crashed append's torn tail is written over."""
-        deadline, line = time.monotonic() + LOCK_TIMEOUT, self._width + 1
-        while not _try_lock_at(fd, _KEYED_AT - 1):
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"{self._path} stayed locked past {LOCK_TIMEOUT} s")
-            time.sleep(_LOCK_POLL_S)
+        line = self._width + 1
+        if not _polled(lambda: _try_lock_at(fd, _KEYED_AT - 1) or None, LOCK_TIMEOUT):
+            raise TimeoutError(f"{self._path} stayed locked past {LOCK_TIMEOUT} s")
         try:
             os.lseek(fd, len(self._slots) * line, os.SEEK_SET)
             tail = b""
@@ -969,7 +949,11 @@ def _append_held(name: str, data: bytes, *, durable: bool) -> range:
         st = os.fstat(f.fileno())
         if not st.st_size or _APPENDED.get(name) == (st.st_ino, st.st_size, st.st_mtime_ns):
             return _landed(name, f, data, durable=durable)
-    _cut_unterminated(name)
+    with _created(Path(name), lambda: open(name, "r+b")) as f:
+        if size := f.seek(0, os.SEEK_END):
+            f.seek(size - 1)
+            if f.read(1) != b"\n":
+                f.truncate(size - len(_last_line(f, size)))
     with open_append(name) as f:
         return _landed(name, f, data, durable=durable)
 
@@ -992,15 +976,6 @@ def _landed(name: str, f: IO[bytes], data: bytes, *, durable: bool) -> range:
     st = os.fstat(f.fileno())
     _APPENDED[name] = (st.st_ino, end, st.st_mtime_ns)
     return range(end - len(data), end)
-
-
-def _cut_unterminated(name: str) -> None:
-    with _created(Path(name), lambda: open(name, "r+b")) as f:
-        size = f.seek(0, os.SEEK_END)
-        if size:
-            f.seek(size - 1)
-            if f.read(1) != b"\n":
-                f.truncate(size - len(_last_line(f, size)))
 
 
 class Appended(NamedTuple):
@@ -1100,18 +1075,6 @@ def _last_line(f: IO[bytes], end: int) -> bytes:
         start = max(0, start - _TAIL_STEP)
 
 
-def _end_mark(path: Path) -> FileMark:
-    # Locked, so no append is in flight. A torn fragment a crashed append left is counted in the
-    # mark, so `replace_lines` drops it: only what lands past the mark is carried.
-    with write_lock(path):
-        try:
-            with open_bytes_robust(path) as f:
-                st = os.fstat(f.fileno())
-                return FileMark(st.st_size, st.st_ino, _last_line(f, st.st_size))
-        except FileNotFoundError:
-            return ABSENT
-
-
 class PairWrite(NamedTuple):
     """A line file and its companion rewritten together; ``None`` is an absent companion."""
 
@@ -1165,16 +1128,11 @@ def _swap(path: Path, mark: FileMark, lines: Iterable[str], companion: _Companio
 
 
 _REWRITE_ATTEMPTS = 3
+# What one rewrite attempt read and would write; ``None`` lines write nothing.
+type _Attempt[T] = tuple[FileMark, Iterable[str] | None, _Companion | None, T]
 
 
-class _Attempt[T](NamedTuple):
-    mark: FileMark
-    lines: Iterable[str] | None
-    companion: _Companion | None
-    result: T
-
-
-def _retry_swap[T](path: Path, attempt: Callable[[], _Attempt[T]]) -> T:
+def _rewritten[T](path: Path, attempt: Callable[[], _Attempt[T]]) -> T:
     for _ in range(_REWRITE_ATTEMPTS):
         mark, lines, companion, result = attempt()
         if lines is None or _swap(path, mark, lines, companion):
@@ -1194,9 +1152,9 @@ def rewrite_lines[T](
     def attempt() -> _Attempt[T]:
         held, mark = _read_marked(path)
         lines, result = transform(held)
-        return _Attempt(mark, lines, None, result)
+        return mark, lines, None, result
 
-    return _retry_swap(path, attempt)
+    return _rewritten(path, attempt)
 
 
 def rewrite_pair[T](
@@ -1212,21 +1170,26 @@ def rewrite_pair[T](
         beside = read_bytes_optional(companion)
         write, result = transform(held, beside)
         if write is None:
-            return _Attempt(mark, None, None, result)
-        return _Attempt(mark, write.lines, _Companion(companion, beside, write), result)
+            return mark, None, None, result
+        return mark, write.lines, _Companion(companion, beside, write), result
 
-    return _retry_swap(path, attempt)
+    return _rewritten(path, attempt)
 
 
 def replace_lines[T](path: Path, build: Callable[[], tuple[Iterable[str], T]]) -> T:
     """`rewrite_lines` for lines built elsewhere: only what lands past the end mark is read, and carried."""
 
     def attempt() -> _Attempt[T]:
-        mark = _end_mark(path)
+        # Locked, so no append is in flight: a torn fragment a crashed append left is counted in
+        # the mark, so it drops, and only what lands past the mark is carried.
+        mark = ABSENT
+        with write_lock(path), contextlib.suppress(FileNotFoundError), open_bytes_robust(path) as f:
+            st = os.fstat(f.fileno())
+            mark = FileMark(st.st_size, st.st_ino, _last_line(f, st.st_size))
         lines, result = build()
-        return _Attempt(mark, lines, None, result)
+        return mark, lines, None, result
 
-    return _retry_swap(path, attempt)
+    return _rewritten(path, attempt)
 
 
 def write_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:

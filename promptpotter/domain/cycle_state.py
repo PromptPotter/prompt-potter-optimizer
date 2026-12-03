@@ -192,7 +192,6 @@ _FACTS: RecordClasses = get_args(_CycleFact)
 
 
 def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
-    """*held* with *record* laid on: the cycle's own facts, which `CycleState` folds."""
     match record:
         case CycleMintedRecord():
             held = held._replace(minted=record)
@@ -200,14 +199,11 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
             held = held._replace(ended=ended, ended_at=record.timestamp, resumed_ending=None)
         case RunPhaseRecord():
             paused = isinstance(record.state, Paused)
+            ending = held.stop_reason if held.ended is not None else held.resumed_ending
             held = held._replace(
                 ended=None,
                 ended_at=None,
-                resumed_ending=None
-                if paused
-                else held.ended.stop_reason
-                if held.ended is not None
-                else held.resumed_ending,
+                resumed_ending=None if paused else ending,
                 final=None,
                 # A fork's pause of its parent lands after the parent is named superseded.
                 superseded_by=held.superseded_by if paused else None,
@@ -251,10 +247,16 @@ class StandingProposal(NamedTuple):
 _Pass = tuple[int, str, MeasurementRole]
 
 
+def _kept[V](held: Mapping[Any, V], keep: Callable[[int], bool]) -> dict[Any, V]:
+    return {k: v for k, v in held.items() if keep(k if isinstance(k, int) else k[0])}
+
+
 def _before[V](held: Mapping[Any, V], rnd: int | None) -> dict[Any, V]:
-    if rnd is None:
-        return dict(held)
-    return {k: v for k, v in held.items() if (k if isinstance(k, int) else k[0]) < rnd}
+    return dict(held) if rnd is None else _kept(held, lambda n: n < rnd)
+
+
+# The parts a rewind alone displaces: what was asked of a round stands past a plain re-entry.
+_ASKED_PARTS = frozenset({"proposals", "submitted", "skipped", "reads"})
 
 
 class StandingRounds(NamedTuple):
@@ -285,24 +287,16 @@ class StandingRounds(NamedTuple):
 
     @classmethod
     def none(cls) -> StandingRounds:
-        return cls({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        return cls._make((*({} for _ in cls._fields[:-1]), None))
 
     def displaced(self, entered: int | None, rewound: int | None) -> StandingRounds:
-        return self._replace(
-            rounds=_before(self.rounds, entered),
-            proposals=_before(self.proposals, rewound),
-            submitted=_before(self.submitted, rewound),
-            arms=_before(self.arms, entered),
-            passes=_before(self.passes, entered),
-            series=_before(self.series, entered),
-            decisions=_before(self.decisions, entered),
-            skipped=_before(self.skipped, rewound),
-            walks=_before(self.walks, entered),
-            reads=_before(self.reads, rewound),
+        parts: Iterable[tuple[str, Mapping[Any, Any]]] = zip(
+            self._fields[:-1], self[:-1], strict=True
         )
+        held = (_before(part, rewound if name in _ASKED_PARTS else entered) for name, part in parts)
+        return StandingRounds._make((*held, self.entered))
 
     def walk(self, rnd: int, key: ArmKey) -> int:
-        """The ordinal *key*'s next walk in *rnd* opens on."""
         return self.walks.get((rnd, key), 0)
 
     def asked(self, rnd: int, key: ArmKey) -> tuple[int, ...]:
@@ -321,16 +315,13 @@ class StandingRounds(NamedTuple):
                 self.skipped.pop((rnd, key, state.walk), None)
 
     def skip_at(self, rnd: int, key: ArmKey, walk: int) -> int | None:
-        """The depth an operator's skip left *key*'s *walk* of *rnd* at, if one did."""
         return self.skipped.get((rnd, key, walk))
 
     def within(self, own: set[int], entered: int | None) -> StandingRounds:
         """The rounds in *own* alone: what one ledger of the chain ran or restated."""
-        held = (
-            {k: v for k, v in part.items() if (k if isinstance(k, int) else k[0]) in own}
-            for part in self[:-1]
+        return StandingRounds._make(
+            (*(_kept(part, own.__contains__) for part in self[:-1]), entered)
         )
-        return StandingRounds._make((*held, entered))
 
     @property
     def last_closed(self) -> int | None:
@@ -338,12 +329,10 @@ class StandingRounds(NamedTuple):
 
     def lives(self, config: LivesConfig | None) -> LivesReading | None:
         """The life bank the line leaves under the reader's *config*; ``None`` where none banks."""
+        if config is None:
+            return None
         line = [close for _, close in sorted(self.rounds.items())]
-        return (
-            None
-            if config is None
-            else LivesReading(left=stalls_left(line, config.bank), cap=config.cap)
-        )
+        return LivesReading(left=stalls_left(line, config.bank), cap=config.cap)
 
     @property
     def standing(self) -> RunStanding | None:
@@ -352,7 +341,8 @@ class StandingRounds(NamedTuple):
 
     @property
     def level_series(self) -> LevelSeries | None:
-        return self.series[max(self.rounds)] if self.rounds else None
+        # The run stands where its LATEST round's last statement says, whichever was stated last.
+        return self.series.get(max(self.rounds)) if self.rounds else None
 
     @property
     def elections(self) -> dict[int, Election]:
@@ -361,11 +351,8 @@ class StandingRounds(NamedTuple):
 
     @property
     def crowns(self) -> dict[int, ArmKey]:
-        return {
-            n: key
-            for n, election in self.elections.items()
-            if (key := election.selected) is not None
-        }
+        held = self.elections.items()
+        return {n: key for n, election in held if (key := election.selected) is not None}
 
 
 def _walked_cell(scored: SampleScoredRecord) -> WalkedCell | None:
@@ -373,9 +360,7 @@ def _walked_cell(scored: SampleScoredRecord) -> WalkedCell | None:
 
 
 def _earliest(held: int | None, rnd: int | None) -> int | None:
-    if held is None or rnd is None:
-        return rnd if held is None else held
-    return min(held, rnd)
+    return min((n for n in (held, rnd) if n is not None), default=None)
 
 
 _RoundStep = (
@@ -521,6 +506,9 @@ class CycleState:
         self._launch_entered: int | None = None
         # The basis this ledger last filed, which its walks' rows fold under: a fork files its own.
         self.filed_basis: FoldBasis | None = None
+        # Each round's cells this ledger's own closes bought (walked, no replay answering): a rewound
+        # round buys again; a restatement buys nothing.
+        self.bought: dict[int, int] = {}
 
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
@@ -540,6 +528,10 @@ class CycleState:
             else None
         )
         self.told = LineSaid(said, restated)
+        if isinstance(record, RoundClosedRecord) and not restated:
+            walked = (*record.cells.values(), *record.panel_cells.values())
+            bought = sum(not replayed for walk in walked for _, _, replayed in walk)
+            self.bought[record.round] = self.bought.get(record.round, 0) + bought
         if said is not None and said.lifetime == "status":
             self._status = said
         elif said is not None:
@@ -645,7 +637,7 @@ class CycleState:
                 held.decisions.setdefault(rnd, []).append(record)
             case RoundClosedRecord():
                 self.narration.close(record, record.arms)
-                self._freeze(rnd, record.arms)
+                self._frozen |= {(rnd, key): self._standing_arm(rnd, key) for key in record.arms}
                 held.rounds[rnd] = record.landed(offset)
                 held.reads.pop(rnd, None)
             case RoundProposedRecord() if record.submitted:
@@ -714,10 +706,6 @@ class CycleState:
             *self.narration.walked(rnd, key),
         )
 
-    def _freeze(self, rnd: int, keys: Iterable[ArmKey]) -> None:
-        for key in keys:
-            self._frozen[rnd, key] = self._standing_arm(rnd, key)
-
     @property
     def limits(self) -> RunLimits | None:
         return self._limits.value()
@@ -732,15 +720,22 @@ class CycleState:
     def standing_budget(self) -> StandingBudgetRecord:
         return self._limits.standing
 
-    def value(self) -> CycleView:
-        """The aggregate plus the live round: a closed round's arms stand frozen at its close."""
-        rounds = self._rounds(self.standing, self._frozen)
-        return CycleView(self.facts, rounds, self.formula, self.intervened_at)
+    def value(self) -> StandingRounds:
+        """A copy of the rounds standing, a closed round's arms frozen at its close."""
+        held, frozen = self.standing, self._frozen
+        parts = (
+            {k: v.copy() if isinstance(v, dict | list) else v for k, v in part.items()}
+            for part in held[:-1]
+        )
+        return StandingRounds._make((*parts, held.entered))._replace(
+            rounds=dict(sorted(held.rounds.items())),
+            arms={at: frozen.get(at) or self._standing_arm(*at) for at in self.narration},
+        )
 
     def own_rounds(self) -> StandingRounds:
         """The rounds this ledger ran or restated, never those it stands on: a rebase fork stands on
         parent rounds it never closed."""
-        return self._rounds(self.standing, self._frozen).within(self._own, self._own_entered)
+        return self.value().within(self._own, self._own_entered)
 
     def record_rounds(self) -> StandingRounds:
         """The cycle's own record, as the lineage tree reads it: a sibling fork's lifted rounds are
@@ -748,7 +743,7 @@ class CycleState:
         minted = self.facts.minted
         parent = None if minted is None else minted.parent
         lifted = parent is not None and sibling_cycle_id(parent) is None
-        return self._rounds(self.standing, self._frozen) if lifted else self.own_rounds()
+        return self.value() if lifted else self.own_rounds()
 
     def dashboard(self) -> LiveDashboard | None:
         """`dashboard.json`: ``None`` before the first `RunWiringRecord`."""
@@ -757,7 +752,7 @@ class CycleState:
             self.narration,
             self.at_offset,
             held.rounds,
-            held.series,
+            held.level_series,
             live,
             formula=None if self.formula is None else self.formula.formula,
             error=self.facts.error,
@@ -766,26 +761,7 @@ class CycleState:
         )
 
     def ray(self) -> tuple[RayTail, RayTail]:
-        """This ledger's ray: every narrated row, and the rows an enclosing cycle's ray shows."""
         return self._ray.value()
-
-    def _rounds(
-        self, held: StandingRounds, frozen: dict[tuple[int, ArmKey], StandingArm]
-    ) -> StandingRounds:
-        return held._replace(
-            rounds=dict(sorted(held.rounds.items())),
-            proposals=dict(held.proposals),
-            submitted=dict(held.submitted),
-            arms={
-                at: frozen[at] if at in frozen else self._standing_arm(*at) for at in self.narration
-            },
-            passes={k: dict(taken) for k, taken in held.passes.items()},
-            series=dict(held.series),
-            decisions={n: list(made) for n, made in held.decisions.items()},
-            skipped=dict(held.skipped),
-            walks=dict(held.walks),
-            reads={n: list(order) for n, order in held.reads.items()},
-        )
 
 
 # The lines that move which rounds stand: a view of them re-reads the fold at each.
@@ -939,14 +915,7 @@ class _Timeline:
                 assert_never(record)
 
     def value(self) -> Timeline:
-        held = self._held
-        return Timeline(
-            list(held.phases),
-            list(held.gates),
-            list(held.closes),
-            list(held.calls),
-            list(held.unworked),
-        )
+        return Timeline._make(list(part) for part in self._held)
 
 
 class StandingRoster(NamedTuple):
@@ -1106,20 +1075,13 @@ BENCH_READINGS: Line[list[PassGradedRecord], dict[tuple[int, ArmKey], BenchReadi
 )
 
 
-class CycleView(NamedTuple):
-    facts: CycleFacts
-    rounds: StandingRounds
-    formula: CellFormula | None
-    intervened_at: int | None
-
-
 def _own[V](_held: V, own: V, _span: NamedSpan) -> V:
     return own
 
 
 # A `CycleState` line reads ONE span, the cycle's own ledger, whose state is its chain's.
 STANDING_ROUNDS: Line[StandingRounds, StandingRounds] = Line(
-    CycleState, StandingRounds.none, _own, CYCLE, read=lambda state: state.value().rounds
+    CycleState, StandingRounds.none, _own, CYCLE
 )
 OWN_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("own_rounds"))
 RECORD_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("record_rounds"))
@@ -1135,9 +1097,9 @@ RESUMED_FROM_ROUND: Line[int, int] = Line(
 )
 
 
-def _index_of(_held: CycleIndex | None, own: CycleView, span: NamedSpan) -> CycleIndex | None:
+def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> CycleIndex | None:
     """A cycle's own facts are its own ledger's; its rounds and formula stand over its chain."""
-    facts, standing, formula = own.facts, own.rounds, own.formula
+    facts, standing, formula = own.facts, own.value(), own.formula
     minted = facts.minted
     if minted is None:
         return None
@@ -1174,7 +1136,9 @@ CYCLE_FACTS: Line[CycleFacts, CycleFacts] = Line(
 )
 
 # A cycle's `index.json`: ``None`` before its own mint.
-CYCLE_INDEX: Line[CycleView, CycleIndex | None] = Line(CycleState, lambda: None, _index_of, CYCLE)
+CYCLE_INDEX: Line[CycleState, CycleIndex | None] = Line(
+    CycleState, lambda: None, _index_of, CYCLE, read=lambda state: state
+)
 
 
 _Span = tuple[float, float]
@@ -1283,9 +1247,9 @@ def _unbracketed_call_seconds(
 def _round_ended_seconds(
     closes: list[tuple[float, int]], *, opened: float | None
 ) -> dict[str, float]:
-    out: dict[str, float] = {}
     if opened is None:
-        return out
+        return {}
+    out: dict[str, float] = {}
     for at, rnd in closes:
         # FIRST close wins: round 0 closes again at ruler warm, and a rewind re-runs a round.
         out.setdefault(str(rnd), max(0.0, at - opened))
@@ -1360,38 +1324,13 @@ SPEND_BY_ROUND: Line[Money, dict[int, SpendRollup]] = Line(
 LINE_SPEND_BY_ROUND = replace(SPEND_BY_ROUND, over=enclosing(SUPERSEDE_LINE))
 
 
-class _RoundsBought:
-    """Each round's cells a ledger's own closes bought (walked, no replay answering), as the ledger
-    entered it: a rewound round buys again; a close restating a round (`Narration.restates`) buys
-    nothing of its own."""
-
-    records: ClassVar[RecordClasses] = (RoundEnteredRecord, RoundClosedRecord)
-
-    def __init__(self) -> None:
-        self._closes: dict[int, RoundClosedRecord] = {}
-        self._live: int | None = None
-        self._bought: dict[int, int] = {}
-
-    def feed(self, record: RoundEnteredRecord | RoundClosedRecord) -> None:
-        if isinstance(record, RoundEnteredRecord):
-            self._live = record.round
-            self._closes = {n: c for n, c in self._closes.items() if n < record.round}
-        elif not Narration.restates(record, self._closes, self._live):
-            self._closes[record.round] = record
-            walked = (*record.cells.values(), *record.panel_cells.values())
-            bought = sum(not replayed for walk in walked for _, _, replayed in walk)
-            self._bought[record.round] = self._bought.get(record.round, 0) + bought
-
-    def value(self) -> dict[int, int]:
-        return dict(self._bought)
-
-
 # Like the spend beside it, a round measured twice bought its cells both times.
 LINE_CELLS_BY_ROUND: Line[dict[int, int], dict[int, int]] = Line(
-    _RoundsBought,
+    CycleState,
     dict,
     lambda held, own, _: {n: held.get(n, 0) + own.get(n, 0) for n in sorted({*held, *own})},
     SUPERSEDE_LINE,
+    read=lambda state: dict(state.bought),
 )
 # This launch's clock over the line's ledgers.
 TIMELINES: Line[Timeline, list[Timeline]] = Line(
@@ -1455,6 +1394,5 @@ SCREENED = (
     _Verification,
     BenchOpenFold,
     _PricedKeys,
-    _RoundsBought,
     _Timeline,
 )

@@ -4302,7 +4302,10 @@ def main() -> int:
                 stderr=subprocess.STDOUT,
             ).returncode
 
-    ran = [(leg, spawn(leg)) for leg in table]
+    # The real CLIs right behind the straight run whose workspace holds them, before any other worker:
+    # a terminal is a process of its own, so one queued behind the table runs beside the pool's idle
+    # workers, past the width the check's cap sizes.
+    ran = [(leg, spawn(leg)) for leg in table[:1]]
     stopped = (
         {
             count: pool.submit(interrupted, terminal, home / first / leg, count)
@@ -4311,6 +4314,7 @@ def main() -> int:
         if firsts
         else {}
     )
+    ran += [(leg, spawn(leg)) for leg in table[1:]]
     failed = dict.fromkeys(due, 0)
     read_legs(home, ran, failed)
     # After the straight run, never beside it: two processes would land one root at entry.
