@@ -11,7 +11,13 @@ from promptpotter.domain.optimizer_template import (
     OptimizerPromptEdits,
     OptimizerPromptTemplate,
 )
-from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, resolved_key
+from promptpotter.domain.pipeline_params import (
+    CALL_CONFIG_KEYS,
+    NodeCall,
+    lay_nodes,
+    node_config_path,
+    resolved_key,
+)
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import OperatorInputError
@@ -30,7 +36,7 @@ def prompt_edits(config: NodeCall) -> dict[str, str]:
 def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]) -> NodeCall:
     """An llm node's call: *cfg*'s call keys and, on a node running a prompt, its prompt fields; a
     key not one of *knobs* (its member's to type) refuses, as do a call naming no provider/model
-    and a prompt field no string (at `optimization.nodes.{node}.config.{field}`)."""
+    and a prompt field no string (at `node_config_path`)."""
     laid = cfg.laid_keys()
     prompt = laid.keys() & set(PROMPT_FIELDS) if prompt_key(cfg) else set()
     if unknown := sorted(laid.keys() - CALL_CONFIG_KEYS - set(knobs) - prompt):
@@ -45,7 +51,7 @@ def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]
     except ValidationError as exc:
         raise OperatorInputError.refusing(
             exc.errors(include_input=False, include_url=False),
-            under=("optimization", "nodes", node, "config"),
+            under=node_config_path(node),
         ) from exc
     return NodeCall.model_validate(
         {k: v for k, v in laid.items() if k in CALL_CONFIG_KEYS | prompt}
@@ -77,22 +83,15 @@ class PipelineManifest(FrozenModel):
     initial_population_walks: Literal["alone", "before_default"] | None = None
     resolved_prompts: dict[str, OptimizerPromptTemplate] = Field(default_factory=dict)
 
-    def laid_over(self, overlay: Mapping[str, Mapping[str, Any]]) -> PipelineManifest:
-        return self._laid({}, overlay)
-
-    def calling(self, target: Mapping[str, str]) -> PipelineManifest:
-        """Every llm node on *target*, laid under the node's own config."""
-        return self._laid(
-            {n: target for n, node in self.nodes.items() if node.type is NodeKind.LLM}, {}
-        )
-
-    def _laid(
-        self, under: Mapping[str, Mapping[str, str]], over: Mapping[str, Mapping[str, object]]
+    def laid_over(
+        self, overlay: Mapping[str, Mapping[str, Any]], target: Mapping[str, str] | None = None
     ) -> PipelineManifest:
+        """*overlay* over each node's config, and every llm node's over *target*."""
+        llm = [n for n, node in self.nodes.items() if node.type is NodeKind.LLM]
         laid = lay_nodes(
-            under,
+            dict.fromkeys(llm, target) if target else {},
             {name: node.config.laid_keys() for name, node in self.nodes.items()},
-            {name: cfg for name, cfg in over.items() if name in self.nodes},
+            {name: cfg for name, cfg in overlay.items() if name in self.nodes},
         )
         nodes = {
             n: node.model_copy(update={"config": NodeCall.model_validate(laid[n])})
@@ -137,8 +136,7 @@ class CheckinPipelineManifest(PipelineManifest):
     @model_validator(mode="after")
     def _one_checkin(self) -> Self:
         # A second node is one no reader of `config` would run.
-        node = self.nodes.get(CHECKIN_NODE)
-        if list(self.nodes) != [CHECKIN_NODE] or node is None or node.type is not NodeKind.LLM:
+        if list(self.nodes) != [CHECKIN_NODE] or self.nodes[CHECKIN_NODE].type is not NodeKind.LLM:
             raise ValueError(
                 f"the check-in manifest declares {sorted(self.nodes)}; it declares one llm node, "
                 f"{CHECKIN_NODE!r}"

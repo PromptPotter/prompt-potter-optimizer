@@ -4,14 +4,12 @@ import operator
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
 
 from promptpotter.application.datasets.authored import campaign_framing
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.optimizer_contract import ReviewReading
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
-from promptpotter.application.served_dashboard import lookahead_axes
 from promptpotter.application.session import Session
 from promptpotter.application.views.measurement_log import cycle_hard_samples
 from promptpotter.application.views.render.ansi import (
@@ -80,7 +78,6 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import (
     InitClosed,
     ProposeClosed,
@@ -170,6 +167,7 @@ class ReadoutProjection(Projection):
         RoundProposedRecord,
         ProviderHoldRecord,
         ProviderEasedRecord,
+        SampleStartedRecord,
     )
 
     def __init__(self, session: Session, *, sink: StatusFn | None) -> None:
@@ -186,9 +184,6 @@ class ReadoutProjection(Projection):
         self._seated = False
         # The fold of `closed_rounds` over the statements it was read at.
         self._folded: tuple[tuple[RoundClosedRecord, ...], list[Round]] | None = None
-        self.sample_counter = 0
-        # The look-ahead last read: cells per candidate, candidates at once, whether it expires.
-        self._sample_lookahead: tuple[int, int | Literal["all"], bool] | None = None
         self._round_started_at: float | None = None
         self._standing_printed_for: str = ""
         self._block_racing: dict[int, int] = {}
@@ -448,40 +443,13 @@ class ReadoutProjection(Projection):
             ink = YELLOW if said.tone in ("attention", "warn", "danger") else DIM
             self._write(f"  {ink}{GLYPH[said.tone]} {said_text(said)}{RESET}")
 
-    def _handle_sample_started(self, record: SampleStartedRecord) -> None:
-        window = (record.sample_lookahead, record.sample_abreast)
-        held, qt = (*window, record.lookahead_expires), record.sample_total
-        if held == self._sample_lookahead:
-            return
-        opening = self._sample_lookahead is None
-        self._sample_lookahead = held
-        armed = window != (1, 1)
-        if armed and PASSES[record.role].max_speed:
-            tail = f" (a {record.role.value} pass runs at Max speed; no press reaches it)"
-        elif opening and not armed:
-            tail = (
-                f" — {qt} samples run one at a time; `set-sample-lookahead N|max --abreast N|all` "
-                "overlaps them"
-                if qt > 1
-                else ""
-            )
-        elif opening:
-            tail = f" — of {qt} samples (armed)" if qt else " (armed)"
-        elif armed and record.lookahead_expires:
-            tail = " (armed — expires when this round finishes scoring)"
-        elif armed:
-            tail = " (armed — stands every round)"
-        else:
-            tail = " (back to sequential)"
-        self._write(f"  {DIM}⇉ sample look-ahead {lookahead_axes(*window)}{tail}{RESET}")
-
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
-        self.sample_counter += 1
-        facts, grade = record.result.facts, record.result.grade
-        prefix = f"  [{self.sample_counter:>3d}] "
-        tags = self._display_tags
+        result, at = record.result, "" if record.sample_idx is None else record.sample_idx + 1
+        prefix, tags = f"  [{at:>3}] ", self._display_tags
         self._write(
-            fmt_query_result(record.position, facts, grade, prefix=prefix, display_tags=tags)
+            fmt_query_result(
+                record.position, result.facts, result.grade, prefix=prefix, display_tags=tags
+            )
         )
 
     def _handle_arm(self, record: ArmRecord) -> None:
@@ -594,7 +562,6 @@ class ReadoutProjection(Projection):
             self._write(f"  {_box_bottom(width=w)}")
 
     def on_round_complete(self, round_result: RoundClosedRecord) -> None:
-        self.sample_counter = 0
         series = self._cycle.standing.series[round_result.round]
         rn = round_result.round
         elapsed_label = ""

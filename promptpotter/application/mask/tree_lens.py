@@ -15,6 +15,7 @@ from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
 from promptpotter.domain.arm_reading import DISPLAY_METRIC_INFO
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.hierarchy import (
+    CycleDeep,
     HierarchyCampaign,
     HierarchyCandidate,
     HierarchyCycle,
@@ -145,7 +146,8 @@ class _Overlay:
     def apply(self, entry: HierarchyEntry) -> HierarchyEntry:
         if not isinstance(entry, HierarchyCycle):
             return entry.model_copy(update={"children": [self.apply(c) for c in entry.children]})
-        path = Subject.parse_address(entry.address).path
+        path, deep = Subject.parse_address(entry.address).path, entry.facts.deep
+        assert deep is not None, "a lens reads the subtree, which serves every cycle deep"
         # The cycle's own candidates, never an inner campaign's under them.
         read = {
             c.address: self._candidate(path, c)
@@ -177,9 +179,13 @@ class _Overlay:
                 ],
                 "facts": entry.facts.model_copy(
                     update={
-                        "lens_criterion": self.criteria.get(path),
-                        "lens_shift": shift,
-                        "lens_fork": fork,
+                        "deep": CycleDeep(
+                            lens_criterion=self.criteria.get(path),
+                            lens_shift=shift,
+                            lens_fork=fork,
+                            origin=deep.origin,
+                            from_candidate=deep.from_candidate,
+                        )
                     }
                 ),
             }

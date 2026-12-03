@@ -132,13 +132,14 @@ class RoundPairs(FrozenModel):
         cells: Collection[str] | None,
         measurands: Sequence[Measurand],
         unread: UnreadState | None = None,
+        masked: bool = False,
     ) -> PairedReading:
         return read_pair(
             a=a,
             b=b,
             cell_set=cell_set,
             cells=cells,
-            masked=False,
+            masked=masked,
             dataset_hash=self.dataset_hash,
             measurands=measurands,
             scope=a.scope,

@@ -28,6 +28,13 @@ STEPS_KEY = "steps"
 # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).
 CellIdentity = dict[str, dict[str, Any]]
 
+# Where a campaign lays an optimizer node's config: `optimization.nodes.{node}.config`.
+NODES_PATH = ("optimization", "nodes")
+
+
+def node_config_path(node: str, *keys: str) -> tuple[str, ...]:
+    return (*NODES_PATH, node, "config", *keys)
+
 
 def resolved_key(family: object, version: object) -> str | None:
     """The `resolved_prompts` / `resolved_schemas` key a family and version name."""

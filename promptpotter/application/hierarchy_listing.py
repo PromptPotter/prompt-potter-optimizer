@@ -14,7 +14,7 @@ from promptpotter.application.pipeline_responses import Unread, campaign_runs_wi
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
 from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
-from promptpotter.domain.bench import BenchScore
+from promptpotter.domain.bench import BenchScore, unread_bench
 from promptpotter.domain.campaign import (
     LIFECYCLE_STATUS_LABELS,
     Campaign,
@@ -160,28 +160,6 @@ def _cycle_climb(facts: CycleEntryFacts) -> Said | None:
     return Said(key="climb", tone="quiet", label=climb.line, detail=f"lift in {climb.measurand}")
 
 
-def _bench_row(state: ReadingState, bench: BenchScore | None) -> Figure:
-    selected = None if bench is None else bench.selected
-    level = None if selected is None else selected.level
-    notes = [READING_STATE_INFO[state].sentence]
-    if selected is not None:
-        notes.append(selected.graded_text)
-    # The rows its level stands on ride the sentence, always, and whether its pass stopped short.
-    if bench is not None and (scored := bench.status.scored) is not None:
-        expected = bench.status.expected
-        notes.append(
-            f"{scored} rows"
-            if expected is None
-            else f"{scored} of {expected} rows" + (", stopped short" if scored < expected else "")
-        )
-    return _figure(
-        "bench",
-        "Bench",
-        READING_STATE_INFO[state].label if selected is None or level is None else level.point,
-        " · ".join(notes),
-    )
-
-
 def _cycle_figures(
     status: RunStatus,
     facts: CycleEntryFacts,
@@ -198,10 +176,9 @@ def _cycle_figures(
         models = [model for vendor in runs_with.vendors for model in vendor.models]
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models)))
     rows.append(_spend_row(facts.spend, unreported_usd))
-    if not on_live_cycle:
-        rows.append(_bench_row(ReadingState.HELD_ELSEWHERE, None))
-    elif bench is not None:
-        rows.append(_bench_row(bench.status.state, bench))
+    if not on_live_cycle or bench is not None:
+        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench.said
+        rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is None:
         unread = UnreadPair.of(ReadingState.PENDING)
@@ -323,11 +300,7 @@ def cycle_entry(
         spend=spent,
         bench=bench,
         verify=None if moment is not None else cycle_verify(stores, at),
-        lens_criterion=None,
-        lens_shift=None,
-        lens_fork=None,
-        origin=None,
-        from_candidate=None,
+        deep=None,
     )
     return HierarchyCycle(
         address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
@@ -506,10 +479,7 @@ def campaign_entry(
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,
             lifecycle=campaign.lifecycle_status,
             runs_with=runs_with,
-            deletable_stubs=None,
-            filable=None,
-            filable_refusal=None,
-            candidates=None,
+            deep=None,
         ),
     )
 

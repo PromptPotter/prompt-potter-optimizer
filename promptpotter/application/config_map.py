@@ -13,6 +13,7 @@ from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
 from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
+from promptpotter.domain.pipeline_params import node_config_path
 from promptpotter.domain.pipeline_schema import ParamKind, knob_kind
 from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.said import Tone
@@ -75,24 +76,18 @@ def _walk(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[Knob
 
 KNOBS: dict[tuple[str, ...], KnobDecl] = {d.path: d for d in _walk(CampaignConfig)}
 
-NODES_PATH = ("optimization", "nodes")
-
-
-def _node_prefix(node: str) -> tuple[str, ...]:
-    return (*NODES_PATH, node, "config")
-
 
 def node_decls(selected: ManifestSelection) -> dict[tuple[str, ...], KnobDecl]:
     out: dict[tuple[str, ...], KnobDecl] = {}
     for node in selected.member_nodes:
-        for decl in _walk(NODE_MEMBERS.get(node).knobs, _node_prefix(node)):
+        for decl in _walk(NODE_MEMBERS.get(node).knobs, node_config_path(node)):
             out[decl.path] = decl
     return out
 
 
 def member_knob_count() -> int:
     """Every registered member's knob leaves — what the ledger's config-leaf row adds to ``KNOBS``."""
-    return sum(len(_walk(m.knobs, _node_prefix(n))) for n, m in NODE_MEMBERS.table.items())
+    return sum(len(_walk(m.knobs, node_config_path(n))) for n, m in NODE_MEMBERS.table.items())
 
 
 def bench_defaults_pin() -> str:
@@ -191,7 +186,7 @@ def _member_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
                 raise RuntimeError(f"{node}: coupling {mc.name!r} names unknown knobs {ghosts}.")
             yield Coupling(
                 **mc.model_dump(exclude={"knobs"}),
-                knobs=tuple(".".join((*_node_prefix(node), k)) for k in mc.knobs),
+                knobs=tuple(".".join(node_config_path(node, k)) for k in mc.knobs),
                 predicate=functools.partial(_member_predicate, mc, knobs, declared, selected),
             )
 
@@ -215,7 +210,7 @@ def _draw_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
             continue
         yield Coupling(
             name=f"{member.name}.shots_without_demo_pool",
-            knobs=(".".join((*_node_prefix(member.name), draw.knob)), "dataset_split"),
+            knobs=(".".join(node_config_path(member.name, draw.knob)), "dataset_split"),
             relation="An individual's shots are drawn from the demo pool `dataset_split.demo` "
             "holds out.",
             consequence=f"The campaign holds out no demo pool, so {member.name} writes no shot "

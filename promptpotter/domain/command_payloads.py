@@ -131,8 +131,6 @@ class CommandPayload(CliSpelled, RequestBody):
     kind: ClassVar[CommandKind]
     # A secret's text enters no digest, so a retry under a key acts again; declared by each payload holding a `SecretStr`.
     unmatched: ClassVar[bool] = False
-    # What the terminal prints after the ack; a `{field}` in it reads that field of the applied answer.
-    follow_up: ClassVar[str] = ""
     cli_spellings: ClassVar[Mapping[str, str]] = {
         "budget.usd": "--max-usd",
         "budget.tokens": "--max-tokens",
@@ -183,8 +181,6 @@ class CyclePayload(CycleAddressed, CampaignPayload):
 
     # ``None`` = acts on an inner run. Undeclared here, so a new kind fails at declaration until it answers.
     inner_refusal: ClassVar[str | None]
-    # False: a terminal names the cycle, never defaulting to the active one.
-    implied_target: ClassVar[bool] = True
 
 
 class LoopPayload(CyclePayload):
@@ -195,14 +191,12 @@ class SkipSearchpointPayload(LoopPayload, kind=CommandKind.SKIP_SEARCHPOINT):
     """Cut the candidate being scored at its next sample boundary; the round carries on with the rest."""
 
     inner_refusal: ClassVar[str | None] = INNER_SKIP_REFUSAL
-    follow_up: ClassVar[str] = "The round goes on with the rest."
 
 
 class PauseCyclePayload(ReasonedPayload, LoopPayload, kind=CommandKind.PAUSE):
     """Ask a running cycle to stop at its next checkpoint; it resumes from there."""
 
     inner_refusal: ClassVar[str | None] = INNER_PAUSE_REFUSAL
-    follow_up: ClassVar[str] = "The loop exits at its next checkpoint; `resume` picks it up."
 
 
 # `max` names the backend's ceiling, resolved at each cell, so it moves with the ceiling.
@@ -249,9 +243,6 @@ class SetSampleLookaheadPayload(LookaheadPress, LoopPayload, kind=CommandKind.SE
     # Pressed on an inner run, it is that run's own; unpressed, an inner run follows its
     # enclosing run's Max speed (`CommandBook.lookahead`).
     inner_refusal: ClassVar[str | None] = None
-    follow_up: ClassVar[str] = (
-        "The walk takes it at its next cell; `dashboard` reads the depth in force."
-    )
     cli_spellings: ClassVar[Mapping[str, str]] = {"auto": "--every-round"}
 
 
@@ -307,7 +298,6 @@ class SubmitArmsPayload(LoopPayload, kind=CommandKind.SUBMIT_ARMS):
     drafts kept, or both."""
 
     inner_refusal: ClassVar[str | None] = INNER_ARMS_REFUSAL
-    follow_up: ClassVar[str] = "A cycle holding for them measures them within a second."
 
     arms: list[SubmittedArm] = Field(
         default_factory=list,
@@ -338,8 +328,6 @@ class DeleteCyclePayload(CyclePayload, kind=CommandKind.DELETE_CYCLE):
     rounds or a live producer (pause it first)."""
 
     inner_refusal: ClassVar[str | None] = _OUTER_OWNS_TREE
-    # An implied target would make the likeliest typo the delete.
-    implied_target: ClassVar[bool] = False
 
 
 class CleanupEmptyCyclesPayload(CyclePayload, kind=CommandKind.CLEANUP_EMPTY_CYCLES):
@@ -356,10 +344,6 @@ class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
 
     inner_refusal: ClassVar[str | None] = (
         "An inner run spends under the outer run's ceiling. Change the outer run's limits instead."
-    )
-    follow_up: ClassVar[str] = (
-        "`resume` picks it up; an arm of a head-to-head leaves its comparison only when a ceiling "
-        "moved. Armed now:\n{said}"
     )
 
     # An axis it does not name stays as it stands; ``unbounded`` lifts it.
@@ -560,15 +544,17 @@ class SetCampaignLabelPayload(CampaignPayload, kind=CommandKind.RENAME_CAMPAIGN)
     label: str = Field(max_length=200, description='`""` restores the dataset-name fallback.')
 
 
-class DraftAddressedPayload(CommandPayload):
+class DraftAddressed(CliSpelled):
+    """A check-in draft's address, a command's or a read's."""
+
     draft_id: str = Field(min_length=8, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")
 
 
-class DraftPayload(DraftAddressedPayload):
+class DraftPayload(DraftAddressed, CommandPayload):
     """Filed on the draft, whose Start lands what it was commanded on the root cycle."""
 
 
-class DiscardDraftPayload(DraftAddressedPayload, kind=CommandKind.DISCARD_DRAFT):
+class DiscardDraftPayload(DraftAddressed, CommandPayload, kind=CommandKind.DISCARD_DRAFT):
     """Discard an open check-in for good; what its calls cost stays billed to the workspace."""
 
 
@@ -810,23 +796,14 @@ class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
     )
 
 
-_DRAFT_OPENED = (
-    "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
-)
-
-
 class OpenDatasetDraftPayload(CommandPayload, kind=CommandKind.OPEN_DATASET_DRAFT):
     """Open an authored dataset's files as a prefilled check-in draft; nothing runs until ``start-checkin``."""
-
-    follow_up: ClassVar[str] = _DRAFT_OPENED
 
     dataset_name: PayloadDatasetName
 
 
 class OpenOriginDraftPayload(CommandPayload, kind=CommandKind.OPEN_ORIGIN_DRAFT):
     """Open a prior origin as a prefilled check-in draft, its prompts verbatim; nothing runs until ``start-checkin``."""
-
-    follow_up: ClassVar[str] = _DRAFT_OPENED
 
     origin_id: str = Field(min_length=1, max_length=128)
 
@@ -948,37 +925,36 @@ class RevokeApiTokenPayload(CommandPayload, kind=CommandKind.REVOKE_API_TOKEN):
     token_id: str = Field(min_length=1, max_length=64)
 
 
-# The last payload model is declared above, so a kind carrying none fails right here.
-if _unpaired := sorted(set(CommandKind) - PAYLOAD_MODELS.keys()):
-    raise RuntimeError(f"command kinds carried by no payload model: {_unpaired}")
-# A tool's description is its model's docstring: it names kinds and fields, never a path or a verb.
+# The registry is complete here: every kind carried; a host tool's description (its model's
+# docstring) naming no path or terminal verb; a secret's payload matched on no retry; no undeclared
+# key kept, a steer no handler owns.
 _TICKED = re.compile(r"`+([^`]+)`+")
 _VERBS = frozenset(k.cli_verb for k in CommandKind if k.cli_verb)
-if _worded := sorted(
-    f"{k}: `{ticked}`"
-    for k in CommandKind
-    if k.host
-    for ticked in _TICKED.findall(vars(PAYLOAD_MODELS[k]).get("__doc__") or "")
-    if ".py::" in ticked or ticked.split()[0] in _VERBS
-):
-    raise RuntimeError(f"tool descriptions naming a path or a terminal verb: {_worded}")
-
-
-# A secret no digest names would match two keys as one act.
-if _secretive := sorted(
-    k
-    for k, model in PAYLOAD_MODELS.items()
-    if not model.unmatched
-    and any(
-        SecretStr in (f.annotation, *get_args(f.annotation)) for f in model.model_fields.values()
-    )
-):
-    raise RuntimeError(f"payloads holding a secret yet matched on a retry: {_secretive}")
-# A payload keeping an undeclared key carries a steer no handler owns, an endpoint among them.
-if _lax := sorted(
-    k for k, model in PAYLOAD_MODELS.items() if model.model_config["extra"] != "forbid"
-):
-    raise RuntimeError(f"command payloads accepting undeclared keys: {_lax}")
+if _faults := [
+    *(f"{k}: carried by no payload model" for k in CommandKind if k not in PAYLOAD_MODELS),
+    *(
+        f"{k}: its tool description names `{ticked}`"
+        for k, model in PAYLOAD_MODELS.items()
+        if k.host
+        for ticked in _TICKED.findall(vars(model).get("__doc__") or "")
+        if ".py::" in ticked or ticked.split()[0] in _VERBS
+    ),
+    *(
+        f"{k}: holds a secret yet is matched on a retry"
+        for k, model in PAYLOAD_MODELS.items()
+        if not model.unmatched
+        and any(
+            SecretStr in (f.annotation, *get_args(f.annotation))
+            for f in model.model_fields.values()
+        )
+    ),
+    *(
+        f"{k}: accepts undeclared keys"
+        for k, model in PAYLOAD_MODELS.items()
+        if model.model_config["extra"] != "forbid"
+    ),
+]:
+    raise RuntimeError(f"command payloads: {'; '.join(_faults)}")
 
 
 class CommandAcceptedBody(StrictModel):

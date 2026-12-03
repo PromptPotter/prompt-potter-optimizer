@@ -169,7 +169,7 @@ from promptpotter.application.optimizers.potter.escalation import (
     NextAction,
     as_read_by,
     ask_l2_escalation,
-    bank_and_route,
+    bank_round,
     decide_escalation,
     l2_fired,
     l3_fired,
@@ -3055,7 +3055,7 @@ def test_a_heal_fire_spends_no_l3_patience() -> None:
             if asked.next_action is NextAction.FIRE_L2:
                 healed = l2_fired(healed, asked.l2)
                 if heal_first and len(asks) == 1:
-                    healed = l3_fired(healed, None)
+                    healed = l3_fired(healed, LadderAsk.held(healed).l3)
         return asks[-1]
 
     gate = stretch(StallEffect.COUNTS, heal_first=True)
@@ -3110,7 +3110,9 @@ def test_a_landed_fire_moves_the_ladder_and_an_unlanded_one_moves_nothing() -> N
         "the prompt that fire composed still reported the verdict that asked for it"
     )
     snapshot()
-    landed = l3_fired(landed, None)  # a heal: it bumps L3, the patience ratchet stays unset
+    landed = l3_fired(
+        landed, LadderAsk.held(landed).l3
+    )  # a heal: it bumps L3, the patience ratchet stays unset
     snapshot()
     landed = l3_fired(landed, ask_at(3).l3)
     snapshot()
@@ -3138,9 +3140,7 @@ def stall_reads() -> _StallReads:
     def observed(stalls: list[StallEffect]) -> Ladder:
         ladder = Ladder()
         for stall in stalls:
-            ladder, _ = bank_and_route(
-                ladder, stall=stall, l1_patience=99, escalation_ladder=EscalationLadder.FULL
-            )
+            ladder = bank_round(ladder, stall)
         return ladder
 
     return _StallReads(close, observed)
@@ -4360,7 +4360,7 @@ def _guarded(**moved: Any) -> GuardMember:
         human_intervened=False,
         left_comparison=(),
     )
-    return member._replace(**moved)
+    return member.model_copy(update=moved)
 
 
 def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:

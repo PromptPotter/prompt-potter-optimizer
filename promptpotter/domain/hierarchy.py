@@ -236,24 +236,29 @@ class CampaignFacts(FrozenModel):
     runs_with: CampaignRunsWith | None = Field(
         description="What the root cycle runs with; null where its pipeline did not resolve."
     )
-    # What only the subtree read knows: it scans every sibling's ledger. The listing serves null.
-    deletable_stubs: int | None = Field(
+    deep: CampaignDeep | None = Field(
+        description="What only the subtree read knows; null in the listing, which scans no "
+        "sibling ledger and reads no candidate."
+    )
+
+
+class CampaignDeep(FrozenModel):
+    """A campaign's facts only the subtree read knows: it scans every sibling's ledger."""
+
+    deletable_stubs: int = Field(
         description="How many cycles `cleanup-empty-cycles` deletes here now "
         "(`opening.py::deletable_stubs`, the command's own list: no held stub counts); 0 where "
-        "its reader may not file it. Null in the listing, which scans no sibling ledger."
+        "its reader may not file it."
     )
-    filable: list[CommandKind] | None = Field(
+    filable: list[CommandKind] = Field(
         description="The kinds this read's reader may file (`command_kinds.py::filable`): what "
-        "an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by. "
-        "Null in the listing."
+        "an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by."
     )
-    filable_refusal: Said | None = Field(
-        description="What a control for a kind outside `filable` says; null in the listing."
-    )
-    candidates: int | None = Field(
+    filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
+    candidates: int = Field(
         ge=0,
         description="The candidates this read serves under the campaign, at every depth it "
-        "reads: the count the lineage tree draws. Null in the listing, which reads no candidate.",
+        "reads: the count the lineage tree draws.",
     )
 
 
@@ -311,29 +316,36 @@ class CycleEntryFacts(FrozenModel):
     verify: PassAdmission | None = Field(
         description="Whether `verify-candidate` on this cycle is admitted now; null under a moment."
     )
-    # What only the subtree read knows: it reads every candidate, under the request's lens. The
-    # listing reads no candidate, so it serves each null.
+    deep: CycleDeep | None = Field(
+        description="What only the subtree read knows; null in the listing, which reads no "
+        "candidate."
+    )
+
+
+class CycleDeep(FrozenModel):
+    """A cycle's facts only the subtree read knows: it reads every candidate, under the lens."""
+
     lens_criterion: str | None = Field(
         description="The `per_cell` formula this cycle was read under for the request's lens — "
         "a `dials:` lens realized against this campaign's anchors, a `score:` one as given. What a "
-        "fork applying the lens carries as `scoring.per_cell`. Null without one, and in the listing."
+        "fork applying the lens carries as `scoring.per_cell`. Null without one."
     )
     lens_shift: LensShift | None = Field(
         description="How the request's lens reorders this cycle's candidates. Null without a "
-        "lens, where it ranked none of them, and in the listing."
+        "lens, and where it ranked none of them."
     )
     lens_fork: LensFork | None = Field(
         description="Where a fork applying the request's lens or sample mask cuts. Null without "
-        "one, and in the listing."
+        "one."
     )
     origin: str | None = Field(
         description="The address of the arm the cycle's standing is paired against: the "
         "round-0 pick its line holds, whichever cycle ran it. Null on a branch cut at round 0 "
-        "before it measured its own, and in the listing."
+        "before it measured its own."
     )
     from_candidate: str | None = Field(
         description="The address of the candidate a fork hangs from: the arm its mint record "
-        "names, on the cycle of its parent's line that ran it. Null on a root, and in the listing."
+        "names, on the cycle of its parent's line that ran it. Null on a root."
     )
 
 

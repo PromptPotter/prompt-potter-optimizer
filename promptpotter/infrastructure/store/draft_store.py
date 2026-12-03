@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from promptpotter.domain.checkin_draft import DraftFile
@@ -25,15 +26,15 @@ from promptpotter.shared.errors import ConflictError, NotFoundError
 DRAFT_FILE = "draft.json"
 
 
+@dataclass(frozen=True, slots=True)
 class DraftClaim:
-    """An OS lock, so a dead process holds none; ``release`` is idempotent for a refusal before the hold."""
+    """An OS lock, so a dead process holds none; ``release`` is idempotent."""
 
-    def __init__(self, draft_id: str, lock: HeldLock) -> None:
-        self.draft_id = draft_id
-        self._lock = lock
+    draft_id: str
+    lock: HeldLock
 
     def release(self) -> None:
-        self._lock.retire()
+        self.lock.retire()
 
     def __enter__(self) -> DraftClaim:
         return self
@@ -58,8 +59,7 @@ class DraftStore:
         return [p.name for p in draft_dirs(self._base_dir) if (p / DRAFT_FILE).is_file()]
 
     def hold(self, draft_id: str) -> DraftClaim:
-        lock = take_lock(draft_claim_path(self._base_dir, draft_id), wait_s=0)
-        if lock is None:
+        if (lock := take_lock(draft_claim_path(self._base_dir, draft_id), wait_s=0)) is None:
             raise ConflictError(
                 f"draft {draft_id!r} is held by a Start or a command on it; retry once that ends.",
                 code="draft_held",
@@ -87,8 +87,8 @@ class DraftStore:
         )
 
     def become(self, draft_id: str, cycle_dir: Path) -> None:
-        """A draft dir is laid out as a cycle's, so the mint renames it: what it billed is the
-        cycle's first lines. Unlisted first, so a crash before the rename leaves no second Start."""
+        """The mint renames the draft dir, laid out as a cycle's, so what it billed is the cycle's
+        first lines. Unlisted first, so a crash before the rename leaves no second Start."""
         source = self.draft_dir(draft_id)
         unlink_robust(source / DRAFT_FILE)
         if source.is_dir():
@@ -97,6 +97,6 @@ class DraftStore:
             stamp(cycle_dir)
 
     def discard(self, claim: DraftClaim) -> None:
-        """A destroyer, under the claim it releases: what was commanded on it is the account log's."""
+        """Under the claim it releases: what was commanded on it is the account log's."""
         with claim:
             rmtree_robust(self.draft_dir(claim.draft_id))

@@ -38,7 +38,7 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
     round: selected?.facts.reading.arm.round ?? null,
     arm: selected?.facts.reading.arm.key ?? null,
     label: selected?.label ?? "",
-    datasetName: reading?.dataset_name ?? null,
+    datasetName: reading?.cycle.dataset_name ?? null,
   });
   const invalidated = useInvalidated(index);
   const withdrawn = !!arms.own && invalidated.has(arms.own.address);
@@ -72,7 +72,11 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
             </div>
             <div>
               <dt>arm</dt>
-              <dd>{headline.purpose.kind === "compare" ? headline.purpose.arm.arm_key : "none"}</dd>
+              <dd>
+                {headline.member.purpose.kind === "compare"
+                  ? headline.member.purpose.arm.arm_key
+                  : "none"}
+              </dd>
             </div>
             <div>
               <dt>treatment</dt>
@@ -87,12 +91,12 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
         <div>
           <dt>{spentTo !== null ? `spent to ${selected?.label}` : "branch spend"}</dt>
           <dd>
-            {fmtUnit("usd", spentTo ?? reading.cycle_spend_usd)}
+            {fmtUnit("usd", spentTo ?? reading.cycle.spend_usd)}
           </dd>
         </div>
         <div>
           <dt>dataset</dt>
-          <dd title={reading.dataset_name}>{reading.dataset_name || PLACEHOLDER}</dd>
+          <dd title={reading.cycle.dataset_name}>{reading.cycle.dataset_name || PLACEHOLDER}</dd>
         </div>
         <div>
           <dt>campaign</dt>
@@ -122,7 +126,7 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
         </div>
         <div>
           <dt>rounds on branch</dt>
-          <dd>{reading.cycle_rounds_scored}</dd>
+          <dd>{reading.cycle.rounds_scored}</dd>
         </div>
         <div>
           <dt>authored by</dt>

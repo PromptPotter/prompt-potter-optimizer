@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
 from promptpotter.application.optimizer_contract import (
-    AxisMemory,
     Bounds,
     Calls,
     CycleRead,
@@ -15,7 +13,6 @@ from promptpotter.application.optimizer_contract import (
     Ruler,
     Steer,
     Target,
-    Transcript,
 )
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     Item,
@@ -38,11 +35,9 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
     resolve_node_layout,
 )
 from promptpotter.application.optimizers.potter.knobs import (
-    ElectionKnobs,
     EscalationKnobs,
     L1GenerateKnobs,
     PanelShareKnobs,
-    TranscriptKnobs,
 )
 from promptpotter.application.optimizers.potter.records import (
     ExplorationBudget,
@@ -55,29 +50,22 @@ from promptpotter.application.optimizers.potter.records import (
 )
 from promptpotter.application.optimizers.variation.members import Cross, crossable
 from promptpotter.application.scoring.round_analysis import compute_round_diagnostics
-from promptpotter.domain.bank import Sample
-from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.crowning_bar import CROWNING_RULE
-from promptpotter.domain.failures import RuntimeFailure, ValidationReason
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint
+from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import Critique, CritiqueReadout, StatePart
 from promptpotter.domain.optimizer_template import (
     FilledPrompt,
     InjectionBreakdown,
     OptimizerPromptTemplate,
 )
-from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
-from promptpotter.domain.pool import EARNED_SOURCE, Access, BlockPool, DemoPool, PoolEntry
+from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pool import EARNED_SOURCE, BlockPool, DemoPool, PoolEntry
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_diagnostics import RoundDiagnostics
-from promptpotter.domain.ruler import AbilityReading, DeltaRuler
+from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.run_standing import rounds_without_advance
-from promptpotter.domain.scoring import CellSheet, GradedCell
-from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.value_tree import Delivery
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.shared.errors import PromptCompositionError
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -272,36 +260,41 @@ class PotterView:
         # The controller's ladder as this fire reads it (`escalation.py::as_read_by`).
         self.ladder = ladder
 
+    # -- the cycle reads, one each, so a run every panel quotes is read once
     @functools.cached_property
-    def _target(self) -> Target:
-        """One reader for the view, so a run every panel quotes is read once."""
+    def target(self) -> Target:
         return self.ctx.read(Target)
 
-    def transcript(self, cell: GradedCell) -> Transcript | None:
-        return self._target.transcript(cell)
-
-    # -- the line
     @functools.cached_property
-    def parent(self) -> OptSearchPoint:
-        return self.ctx.read(Lineage).parent
+    def lineage(self) -> Lineage:
+        """Its `rounds` hold the round under render LAST."""
+        return self.ctx.read(Lineage)
 
     @functools.cached_property
-    def measured_rounds(self) -> Sequence[Round]:
-        """The round under render LAST."""
-        return self.ctx.read(Lineage).rounds
+    def ruler(self) -> Ruler:
+        return self.ctx.read(Ruler)
 
+    @functools.cached_property
+    def bounds(self) -> Bounds:
+        return self.ctx.read(Bounds)
+
+    @functools.cached_property
+    def generate(self) -> L1GenerateKnobs:
+        return self.ctx.knobs(L1GenerateKnobs)
+
+    # -- the round under render
     @property
-    def _latest(self) -> Round:
-        return self.measured_rounds[-1]
+    def latest(self) -> Round:
+        return self.lineage.rounds[-1]
 
     @functools.cached_property
     def round_num(self) -> int:
-        return self._latest.round + 1
+        return self.latest.round + 1
 
     @functools.cached_property
     def l1_stall_depth(self) -> int:
         """Closed rounds since the last advance, which no fire resets — never the ladder's pacing count."""
-        return rounds_without_advance(self.measured_rounds)
+        return rounds_without_advance(self.lineage.rounds)
 
     @functools.cached_property
     def exploration_budget(self) -> str:
@@ -309,22 +302,9 @@ class PotterView:
         return exploration_budget(self.l1_stall_depth, patience).value
 
     @functools.cached_property
-    def l2(self) -> L2Memory:
-        return self.ctx.slice(L2Memory)
-
-    @functools.cached_property
-    def steer(self) -> Steer:
-        return self.ctx.slice(Steer)
-
-    @functools.cached_property
-    def l3(self) -> L3Memory:
-        return self.ctx.slice(L3Memory)
-
-    # -- the round under render
-    @functools.cached_property
     def diagnostics(self) -> RoundDiagnostics | None:
         """Folded off the ended-on arm's rows at render: the round envelope keeps no report."""
-        latest = self._latest
+        latest = self.latest
         # An origin that took no cell reports nothing; a later round's empty walk says so.
         head = latest.head
         if head is None or (head.role is MeasurementRole.ORIGIN and not latest.results):
@@ -336,208 +316,63 @@ class PotterView:
         return self.ctx.recall(Critique, self.ctx.round_num).readout
 
     @functools.cached_property
-    def _l1_readout(self) -> L1Readout:
-        return self.ctx.recall(L1Readout, self._latest.round)
-
-    @property
-    def l1_yield(self) -> float | None:
-        """`L1Readout.l1_yield`: `None` where nothing was proposed."""
-        return self._l1_readout.l1_yield
-
-    @property
-    def l1_parse_failure(self) -> ValidationReason | None:
-        """`None` where the round's generation parsed, or made no call."""
-        return self._l1_readout.l1_parse_failure
-
-    @property
-    def node_failure_rates(self) -> dict[str, float]:
-        return self._latest.health.node_failure_rates
+    def l1_readout(self) -> L1Readout:
+        return self.ctx.recall(L1Readout, self.latest.round)
 
     @functools.cached_property
     def latest_sample_keys(self) -> frozenset[str]:
-        return _sample_keys(self._latest)
+        return _sample_keys(self.latest)
 
     @functools.cached_property
     def prev_sample_keys(self) -> frozenset[str]:
-        prior = self.measured_rounds[:-1]
+        prior = self.lineage.rounds[:-1]
         return _sample_keys(prior[-1]) if prior else frozenset()
 
-    @property
-    def composite_fitness(self) -> float | None:
-        fold = self._latest.fold
-        return None if fold is None else fold.composite_fitness
-
-    @property
-    def evaluators(self) -> dict[str, float]:
-        fold = self._latest.fold
-        return {} if fold is None else dict(fold.evaluators)
+    # -- the parent
+    @functools.cached_property
+    def parent_rows(self) -> CellSheet:
+        """The rows an edit of the parent must win back: its own cells, never another's (folded per read)."""
+        return self.ctx.read(Parent).own_rows
 
     @functools.cached_property
     def parent_ability(self) -> AbilityReading | None:
         """θ on the parent's own rows: the side of every contrast an edit is judged against."""
-        return self.ctx.read(Ruler).frontier(self.ctx.read(Parent).own_rows)
-
-    # -- the evidence
-    @functools.cached_property
-    def parent_rows(self) -> CellSheet:
-        """The rows an edit of the parent must win back: its own cells, never another's."""
-        return self.ctx.read(Parent).own_rows
-
-    @property
-    def transcript_knobs(self) -> TranscriptKnobs:
-        return self.ctx.knobs(TranscriptKnobs)
-
-    @functools.cached_property
-    def pipeline_params(self) -> PipelineParams:
-        return self.ctx.read(Parent).point.pipeline_params
-
-    @functools.cached_property
-    def ruler(self) -> DeltaRuler | None:
-        """`None` while the cycle's locked ruler is cold."""
-        return self.ctx.read(Ruler).delta_ruler
-
-    @functools.cached_property
-    def axes(self) -> AxisMemory | None:
-        return self.ctx.read(Ruler).axes
-
-    @property
-    def position_of(self) -> Mapping[str, int]:
-        """Each sample's position in the cycle's bank: the `[#id]` a panel marks a row by."""
-        return self.ctx.read(Ruler).position_of
-
-    @functools.cached_property
-    def runtime_failures(self) -> tuple[RuntimeFailure, ...]:
-        """Sibling forks' and this cycle's, each distinct config once (`Cycle.runtime_failures`)."""
-        return tuple(self.ctx.read(Target).runtime_failures())
+        return self.ruler.frontier(self.parent_rows)
 
     def layout(self, node: str) -> L1Layout:
         """The layout *node* renders this round: the one reader of its levers' layout."""
         return resolve_node_layout(node, self.ctx.read(Calls).levers(node))
 
-    # -- the target
-    @functools.cached_property
-    def framing(self) -> TaskDecomposition:
-        return self.ctx.read(Target).framing
-
     @functools.cached_property
     def pipeline_schema(self) -> PipelineSchema:
         """`l1_target_schema`'s: what any potter node may say L1 can write."""
-        target = self.ctx.read(Target)
+        target = self.target
         return l1_target_schema(target.schema, target.nodes_ran)
 
-    @property
-    def prompt_nodes(self) -> list[PipelineNode]:
-        return self.pipeline_schema.prompt_nodes()
-
+    # -- the offers
     @functools.cached_property
-    def composite_formula(self) -> str:
-        return self.ctx.read(Target).cell_formula
-
-    @functools.cached_property
-    def matcher(self) -> str | None:
-        return self.ctx.read(Target).matcher
-
-    @functools.cached_property
-    def measured_unit(self) -> MeasuredUnit:
-        return self.ctx.read(Target).measured_unit
-
-    @functools.cached_property
-    def prompt_delivery(self) -> Delivery:
-        return self.ctx.read(Target).prompt_delivery
-
-    @functools.cached_property
-    def demo_split(self) -> tuple[Sample, ...]:
-        """Resolves the shots an individual already holds."""
-        return self.ctx.read(Target).demo_split
-
-    # -- the bounds
-    @property
-    def admission(self) -> float | None:
-        """The selector's own promotion bar (`Bounds.admission`); ``None``: it promotes on no θ bar."""
-        return self.ctx.read(Bounds).admission
-
-    @property
-    def crowning_rule(self) -> str:
-        """How the round's election crowns, in words (`crowning_bar.py::CROWNING_RULE`)."""
-        return CROWNING_RULE[self.ctx.knobs(ElectionKnobs).crown]
-
-    @property
-    def budget_rounds(self) -> int | None:
-        return self.ctx.read(Bounds).budget_rounds
-
-    @functools.cached_property
-    def spend_budget_usd(self) -> float | None:
-        """This cycle's share of the campaign's ceiling."""
-        return self.ctx.read(Bounds).spend_cap_usd()
-
-    @functools.cached_property
-    def spend_used_usd(self) -> float | None:
-        """What the cap has counted — a FLOOR while unpriced tokens are outstanding, never "spent"."""
-        return self.ctx.read(Bounds).spend_used_usd()
-
-    # -- the pools
-    @functools.cached_property
-    def block_access(self) -> Access:
-        return self.ctx.access(BlockPool)
-
-    @functools.cached_property
-    def blocks(self) -> Mapping[str, tuple[PoolEntry, ...]]:
-        """The block pool's entries by field, in its draw order; none under `off`."""
-        return _by_field(self.ctx.drawn(BlockPool))
-
-    @functools.cached_property
-    def demo_pool(self) -> tuple[Sample, ...]:
-        """What a variant's shots may be drawn from."""
-        return self.ctx.drawn(DemoPool)
-
-    # -- the knobs
-    @property
-    def schema_field_rename(self) -> bool:
-        return self.ctx.knobs(L1GenerateKnobs).schema_field_rename
-
-    @property
-    def shot_k_max(self) -> int:
-        """0 silences the shot menu as an empty `demo_pool` does, withdrawing the `shots` slot."""
-        return self.ctx.knobs(L1GenerateKnobs).k_max
-
-    @property
-    def pool_window(self) -> int:
-        """The most entries one call shows of each pool it reads (`L1GenerateKnobs.pool_window`)."""
-        return self.ctx.knobs(L1GenerateKnobs).pool_window
-
-    @functools.cached_property
-    def _recombination(self) -> _Recombination:
-        return _recombination(
-            self.ctx.read(Lineage), self.pipeline_schema, self.ctx.knobs(L1GenerateKnobs)
-        )
+    def recombination(self) -> _Recombination:
+        return _recombination(self.lineage, self.pipeline_schema, self.generate)
 
     @property
     def recombine(self) -> int:
         """The children a host call may name; 0 where no pair can trade."""
-        return self.ctx.knobs(L1GenerateKnobs).recombine if self.recombination_pool else 0
-
-    @property
-    def recombination_pool(self) -> tuple[PoolParent, ...]:
-        return self._recombination.pool
-
-    @property
-    def recombination_loci(self) -> tuple[Locus, ...]:
-        return self._recombination.loci
+        return self.generate.recombine if self.recombination.pool else 0
 
     def recombines(self, host: str) -> bool:
         """Whether *host*'s call is shown the pool and offered the slot."""
-        generate = self.ctx.knobs(L1GenerateKnobs)
-        return bool(self.recombination_pool) and generate.recombination_host == host
+        return bool(self.recombination.pool) and self.generate.recombination_host == host
 
     def recombination_offer(self, host: str) -> RecombinationOffer | None:
         """``None`` withdraws the slot."""
         if not self.recombines(host):
             return None
+        pool = self.recombination.pool
         return RecombinationOffer(
             self.recombine,
-            tuple(p.id for p in self.recombination_pool if p.main),
-            tuple(p.id for p in self.recombination_pool),
-            tuple(locus.name for locus in self.recombination_loci),
+            tuple(p.id for p in pool if p.main),
+            tuple(p.id for p in pool),
+            tuple(locus.name for locus in self.recombination.loci),
         )
 
     @property
@@ -553,10 +388,9 @@ class PotterView:
         """What `fork_proposal.stand_on` may name, by label; empty withdraws the panel and the field."""
         if not (self.rebase_offered and self.ctx.knobs(EscalationKnobs).reelect_capability):
             return {}
-        lineage = self.ctx.read(Lineage)
         return {
-            label: StandOn(at, lineage.stood_on_reading(at))
-            for label, at in reelection_roster(self.measured_rounds).items()
+            label: StandOn(at, self.lineage.stood_on_reading(at))
+            for label, at in reelection_roster(self.lineage.rounds).items()
         }
 
     @property
@@ -564,22 +398,27 @@ class PotterView:
         """The evidence-starved node a stop must name; ``None`` withdraws the directive and the field."""
         if not self.ctx.knobs(EscalationKnobs).terminate_capability:
             return None
-        return evidence_starved_node(self.node_failure_rates)
+        return evidence_starved_node(self.latest.health.node_failure_rates)
 
     @property
     def offers_shots(self) -> bool:
-        return bool(self.demo_pool and self.prompt_nodes) and self.shot_k_max > 0
+        """0 `k_max` silences the shot menu as an empty demo pool does, withdrawing the `shots` slot."""
+        prompt_nodes = self.pipeline_schema.prompt_nodes()
+        return bool(self.ctx.drawn(DemoPool) and prompt_nodes) and self.generate.k_max > 0
 
     def block_window(self) -> dict[str, tuple[PoolEntry, ...]]:
         """By field a prompt node opens, what the panel shows: under ``closed`` the active subset whole, its wire's enum; under ``open`` earned blocks, then a window rotating by round."""
-        opened = {name for node in self.prompt_nodes for name in node.open_prompt_fields}
-        if self.block_access == "closed":
-            return {name: held for name, held in self.blocks.items() if name in opened}
+        opened = {
+            n for node in self.pipeline_schema.prompt_nodes() for n in node.open_prompt_fields
+        }
+        blocks = _by_field(self.ctx.drawn(BlockPool))
+        if self.ctx.access(BlockPool) == "closed":
+            return {name: held for name, held in blocks.items() if name in opened}
         out: dict[str, tuple[PoolEntry, ...]] = {}
-        for name, blocks in self.blocks.items():
-            earned = [b for b in blocks if b.group[1] == EARNED_SOURCE]
-            rest = [b for b in blocks if b.group[1] != EARNED_SOURCE]
-            k = min(max(self.pool_window - len(earned), 0), len(rest))
+        for name, held in blocks.items():
+            earned = [b for b in held if b.group[1] == EARNED_SOURCE]
+            rest = [b for b in held if b.group[1] != EARNED_SOURCE]
+            k = min(max(self.generate.pool_window - len(earned), 0), len(rest))
             start = (self.round_num - 1) * k % len(rest) if rest else 0
             if name in opened and (window := (*earned, *(rest[start:] + rest[:start])[:k])):
                 out[name] = window

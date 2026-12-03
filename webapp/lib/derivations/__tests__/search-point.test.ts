@@ -66,7 +66,7 @@ const board = (over: Partial<ServedDashboard> = {}): ServedDashboard =>
   fixture("ServedDashboard", {
     rounds: [],
     observed: null,
-    round_axis: { completed: [], live: null, position: 0, unfiled: null },
+    round_axis: { completed: [], live: null, unfiled: null },
     current_round: inFlight(0),
     ...over,
   });
@@ -257,14 +257,13 @@ describe("resolveObserveSubject — every state resolves its row by arm key", ()
     round_axis: {
       completed: [0, 1, 2],
       live: null,
-      position: 2,
       unfiled: null,
     },
   });
   const running = board({
     rounds,
     observed: { round: 3, label: "C3.2", key: "C3.2" },
-    round_axis: { completed: [0, 1, 2], live: 3, position: 3, unfiled: 3 },
+    round_axis: { completed: [0, 1, 2], live: 3, unfiled: 3 },
     current_round: inFlight(3, [
       live(3, "C3.1", {}, { own: own(0.5) }),
       live(
@@ -378,7 +377,7 @@ describe("resolveObserveSubject — every state resolves its row by arm key", ()
     const generating = board({
       ...closed,
       current_round: inFlight(3),
-      round_axis: { completed: [0, 1, 2], live: 3, position: 3, unfiled: 3 },
+      round_axis: { completed: [0, 1, 2], live: 3, unfiled: 3 },
     });
     const s = resolveObserveSubject(generating, stood, NO_PICK);
     expect(s.state).toBe("best");
@@ -394,7 +393,7 @@ describe("resolveObserveSubject — every state resolves its row by arm key", ()
   it("ignores `current_round` rows that linger after a stop: served `round_axis.live` is null", () => {
     const stopped = board({
       ...running,
-      round_axis: { completed: [0, 1, 2], live: null, position: 2, unfiled: 3 },
+      round_axis: { completed: [0, 1, 2], live: null, unfiled: 3 },
     });
     const s = resolveObserveSubject(stopped, stood, NO_PICK);
     expect(s.state).toBe("best");

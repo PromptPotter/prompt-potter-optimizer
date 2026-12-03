@@ -244,7 +244,7 @@ def _pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
 
 
 def _sets_to_patch(sets: list[str]) -> EditDraftPatch:
-    """Shape only: every bound is the patch model's and ``plan_draft_patch``'s, as for the browser."""
+    """Shape only: every bound is the patch model's and ``patched_draft``'s, as for the browser."""
     return OperatorInputError.validating(EditDraftPatch, path_patch(EditDraftPatch, _pairs(sets)))
 
 

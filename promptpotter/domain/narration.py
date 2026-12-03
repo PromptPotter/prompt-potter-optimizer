@@ -7,12 +7,15 @@ from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
+from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
 from promptpotter.domain.phases import (
+    LOOKAHEAD_NO_RUN,
     STOP_REASON_INFO,
     CampaignPhase,
     StopOutcome,
@@ -27,7 +30,7 @@ from promptpotter.domain.records.llm_calls import (
     LLMCallRecord,
     LLMCallStartRecord,
 )
-from promptpotter.domain.records.passes import SampleScoredRecord
+from promptpotter.domain.records.passes import SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
@@ -43,6 +46,7 @@ from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.spend import prefix_reading
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.clock import duration_words
+from promptpotter.shared.worded import Worded
 
 # What the narration reads, `Narration.read` total over it.
 NarratedRecord = (
@@ -52,6 +56,7 @@ NarratedRecord = (
     | CellBeatRecord
     | ArmRecord
     | SampleScoredRecord
+    | SampleStartedRecord
     | FoldBasisRecord
     | PhaseRecord
     | RunPhaseRecord
@@ -62,6 +67,53 @@ NarratedRecord = (
     | ProviderHoldRecord
     | ProviderEasedRecord
 )
+
+# The look-ahead worded, the panel's and the readout's; `{name}` is `SampleLookahead`'s field.
+LOOKAHEAD_WORDS: Worded[str, str] = Worded(
+    {
+        "one_at_a_time": "This backend runs one sample at a time — a single call has no latency to "
+        "overlap.",
+        "settled": "This cycle has settled: no walk is left to hold calls ahead for.",
+        "followed": "This run follows its enclosing run's Max speed; switch it off there.",
+        "no_run": LOOKAHEAD_NO_RUN,
+        "past_money": "The spend limits afford {affordable} more call(s) out.",
+        "past_most": "The stop rules allow {pick_max} out at most.",
+        "flight": "{in_flight} of {most} out · {axes} {scope} · {discards} discarded so far.",
+        "scope_every_round": "every round",
+        "scope_this_round": "this round",
+        "no_further_cell": "holds no further cell",
+        "more_affordable": "more affordable",
+        "holds_every_round": "Every round's scoring runs with these calls in flight, up to "
+        "{pick_max} per candidate, until switched off. A cut discards at most one call. The "
+        "measurement is unchanged and the cycle is NOT marked babysat.",
+        "holds_this_round": "Runs this round's scoring with these calls in flight, up to "
+        "{pick_max} per candidate, then resets to one at a time. A cut discards at most one call. "
+        "The measurement is unchanged and the cycle is NOT marked babysat.",
+        "depth_one": "One at a time",
+        "depth_many": "Hold {cells} in flight per candidate",
+        "depth_max": "Max · {ceiling}",
+        "depth_max_hint": "Hold as many in flight per candidate as the backend admits: {ceiling} "
+        "now, and more if its ceiling rises.",
+        "abreast_one": "One after another",
+        "abreast_one_hint": "Only the deciding candidate sends ahead; what it sent stays out.",
+        "abreast_many": "{abreast} candidates send ahead at once",
+        "abreast_all": "All",
+        "abreast_all_hint": "Every candidate still walking sends ahead at once.",
+        "axes": "depth {held} per candidate · {abreast} candidates send ahead",
+        "axes_one": "depth {held} per candidate · one candidate sends ahead",
+        "axes_all": "depth {held} per candidate · every candidate sends ahead",
+        "max_speed": "Max speed",
+        "max_speed_hint": "Both rows at their right end: as many calls per candidate as the "
+        "backend admits, every candidate at once. The backend's ceiling and the spend limits "
+        "still bound the calls out.",
+    }
+)
+
+
+def lookahead_axes(held: int | str, abreast: LookaheadAbreast) -> str:
+    word = "axes_one" if abreast == 1 else "axes_all" if abreast == "all" else "axes"
+    return LOOKAHEAD_WORDS[word].format(held=held, abreast=abreast)
+
 
 # Each round's last close, as the line's standing holds them (`StandingRounds.rounds`).
 type Closes = Mapping[int, RoundClosedRecord]
@@ -185,6 +237,8 @@ class Narration:
         # Each open wait's last said reading (its detail, its inner campaign), until its answer lands.
         self._waits: dict[_Wait, tuple[str | None, CycleHop | None]] = {}
         self._bench: _BenchPass | None = None
+        # The look-ahead last said: cells per candidate, candidates at once, whether it expires.
+        self._window: tuple[int, LookaheadAbreast, bool] | None = None
         self.basis: FoldBasis | None = None
         self._declared = 0
         self._launched = 0
@@ -227,6 +281,8 @@ class Narration:
                 return self._arm(record)
             case SampleScoredRecord():
                 return self._sample_scored(record)
+            case SampleStartedRecord():
+                return self._lookahead(record)
             case FoldBasisRecord():
                 self.basis = record.basis
                 return None
@@ -512,6 +568,35 @@ class Narration:
         so_far = None if fitness is None else _level(fitness.value, basis.fitness_unit)
         label = f"{candidate} · {tally}" if candidate else tally
         return _Line("quiet", label, f"{who} · {so_far} so far" if so_far else who, arm=arm)
+
+    def _lookahead(self, record: SampleStartedRecord) -> _Line | None:
+        """The look-ahead a walk runs under, said where it moves."""
+        window = (record.sample_lookahead, record.sample_abreast)
+        held, total = (*window, record.lookahead_expires), record.sample_total
+        if held == self._window:
+            return None
+        opening, self._window = self._window is None, held
+        armed = window != (1, 1)
+        detail = (
+            f"a {record.role.value} pass runs at Max speed; no press reaches it"
+            if armed and PASSES[record.role].max_speed
+            else (
+                f"{total} samples run one at a time; `set-sample-lookahead N|max --abreast N|all` "
+                "overlaps them"
+                if total > 1
+                else None
+            )
+            if opening and not armed
+            else (f"of {total} samples, armed" if total else "armed")
+            if opening
+            else "armed — expires when this round finishes scoring"
+            if armed and record.lookahead_expires
+            else "armed — stands every round"
+            if armed
+            else "back to sequential"
+        )
+        axes = lookahead_axes(*window)
+        return _Line("quiet", f"sample look-ahead {axes}", detail, "round", record.round)
 
     def _phase(self, record: PhaseRecord) -> _Line | None:
         if isinstance(record.act, InitOpened) and (notes := record.act.warnings):

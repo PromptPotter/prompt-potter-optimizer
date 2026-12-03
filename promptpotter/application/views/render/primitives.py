@@ -1,16 +1,14 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
 from promptpotter.domain.paired_reading import (
     Coverage,
-    MeasuredLift,
     level_text,
-    lift_shown,
     lift_text,
 )
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -170,11 +168,13 @@ def _box_line(text: str, width: int = _W) -> str:
     return _h_text("│", "│", text, width=width)
 
 
-def _fmt_delta(lift: MeasuredLift) -> str:
-    val, unit = lift.estimate.value, lift.measurand.unit
-    shown = lift_shown(val, unit)
-    color = YELLOW if shown == 0 else GREEN if shown > 0 else RED
-    return f"{color}{lift_text(val, unit)}{RESET}"
+def _table(columns: Sequence[tuple[str, str]], rows: Iterable[Sequence[object]]) -> list[str]:
+    """A header and its rows, each cell laid out by its column's format spec."""
+
+    def line(cells: Sequence[object]) -> str:
+        return "".join(format(c, spec) for c, (_, spec) in zip(cells, columns, strict=True))
+
+    return [line([head for head, _ in columns]), *map(line, rows)]
 
 
 def _node_top(label: str, label_right: str = "", width: int = _NW) -> str:
@@ -220,39 +220,32 @@ def _scoreboard(ranked: Sequence[ArmReading]) -> str:
     """In the round's own rank; Δ is blank where a row has no matched floor."""
     if not ranked:
         return ""
-    w = 96
-
-    hdr = (
-        f"{'#':<4s}{'Label':<8s}{'Cells':>7s}   {'Fitness':>8s}   {'95% CI':>16s}   "
-        f"{'Composite':>9s}   {'Delta':>12s}"
-    )
-    lines = [f"  {_box_top('SCOREBOARD', width=w)}", f"  {_box_line(hdr, width=w)}"]
-
+    rows = []
     for i, s in enumerate(ranked, 1):
-        label = s.arm.label[:8]
         fitness = None if s.own is None else s.own.fitness
         composite = None if s.own is None else s.own.composite
-        ci_str = (None if fitness is None else fitness.band) or "—"
         lift = s.vs_reference.on_whole_set if s.vs_reference else None
-        delta_str = "---" if lift is None else lift_text(lift.estimate.value, lift.measurand.unit)
-        if s.state == "cut":
-            winner_mark = f"  {YELLOW}({s.end}){RESET}"
-        elif s.election.selected:
-            winner_mark = f"  {GREEN}{BOLD}*{RESET}"
-        else:
-            winner_mark = ""
         count = s.samples.count
-        cells = f"{s.samples.scored or 0}" if count is None else f"{count.value}"
-        fitness_str = "—" if fitness is None else fitness.point
-        row = (
-            f"{i:<4d}{label:<8s}{cells:>7s}   {fitness_str:>8s}   {ci_str:>16s}   "
-            f"{level_text(None if composite is None else composite.value, 'score'):>9s}   "
-            f"{delta_str:>12s}{winner_mark}"
+        rows.append(
+            [
+                i,
+                s.arm.label[:8],
+                s.samples.scored or 0 if count is None else count.value,
+                "—" if fitness is None else fitness.point,
+                (None if fitness is None else fitness.band) or "—",
+                level_text(None if composite is None else composite.value, "score"),
+                "---" if lift is None else lift_text(lift.estimate.value, lift.measurand.unit),
+                f"  {YELLOW}({s.end}){RESET}"
+                if s.state == "cut"
+                else f"  {GREEN}{BOLD}*{RESET}"
+                if s.election.selected
+                else "",
+            ]
         )
-        lines.append(f"  {_box_line(row, width=w)}")
-
-    lines.append(f"  {_box_bottom(width=w)}")
-    return "\n".join(lines)
+    w, spec = 96, [("#", "<4"), ("Label", "<8"), ("Cells", ">7"), ("Fitness", ">11")]
+    spec += [("95% CI", ">19"), ("Composite", ">12"), ("Delta", ">15"), ("", "")]
+    lines = [f"  {_box_line(line, width=w)}" for line in _table(spec, rows)]
+    return "\n".join([f"  {_box_top('SCOREBOARD', width=w)}", *lines, f"  {_box_bottom(width=w)}"])
 
 
 # `ai` marks a node that OWNS a model (`is_llm`); an optimizer node owns none.

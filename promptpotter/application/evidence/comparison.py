@@ -15,10 +15,10 @@ from promptpotter.application.evidence.metric_catalogue import (
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.scoring.paired import (
     MemberRows,
+    RoundPairs,
     as_family,
     flipped_keys,
     grade_measurands,
-    read_pair,
 )
 from promptpotter.domain.paired_reading import (
     CellSetName,
@@ -29,7 +29,6 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.shared.measurement_context import RoleScope
 from promptpotter.shared.statistics import (
     friedman,
     min_detectable_effect,
@@ -49,16 +48,19 @@ class SubjectMember(NamedTuple):
 
 
 def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> PairedReading:
-    return read_pair(
-        a=a.rows,
-        b=b.rows,
+    pairs = RoundPairs(
+        path=a.rows.address.path,
+        instrument_id=a.rows.instrument_id,
+        dataset_hash=None,
+        measurands=(),
+    )
+    return pairs.read(
+        a.rows,
+        b.rows,
         cell_set=CellSetName.MEASURED_BY_BOTH,
         cells=None,
-        masked=a.masked or b.masked,
-        dataset_hash=None,
         measurands=[measurand],
-        scope=RoleScope.REPORT,
-        instrument_id=a.rows.instrument_id,
+        masked=a.masked or b.masked,
     )
 
 
@@ -294,18 +296,20 @@ class _RowVerdict(NamedTuple):
 def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
     if not rows:
         return []
-    majority_bank = Counter(r.dataset_hash for r in rows).most_common(1)[0][0]
-    majority_name = next(r.dataset_name for r in rows if r.dataset_hash == majority_bank)
+    majority_bank = Counter(r.cycle.dataset_hash for r in rows).most_common(1)[0][0]
+    majority_name = next(
+        r.cycle.dataset_name for r in rows if r.cycle.dataset_hash == majority_bank
+    )
     stamped = [r.ability for r in rows if r.ability is not None]
     majority_id = Counter(a.ruler.id for a in stamped).most_common(1)[0][0] if stamped else None
     majority = next((a for a in stamped if a.ruler.id == majority_id), None)
 
     def verdict(row: SubjectReading) -> _RowVerdict:
-        if row.dataset_hash != majority_bank:
+        if row.cycle.dataset_hash != majority_bank:
             return _RowVerdict(
                 False,
                 "datasets_differ",
-                f"Measured on {row.dataset_name or 'another dataset'}, while the rest of this "
+                f"Measured on {row.cycle.dataset_name or 'another dataset'}, while the rest of this "
                 f"selection is on {majority_name or 'a different one'} — they share no "
                 f"question, so nothing here pairs and only its own level is readable.",
             )
@@ -334,8 +338,8 @@ def stamp_comparable(rows: list[SubjectReading]) -> list[SubjectReading]:
 def replicates(rows: list[SubjectReading]) -> list[ArmReplicate]:
     by_arm: dict[tuple[str, str, tuple[tuple[str, str], ...]], list[SubjectReading]] = {}
     for row in rows:
-        if row.kind == "campaign" and row.arm_id is not None:
-            ran = (row.arm_id, row.dataset_hash, tuple(sorted(row.models.items())))
+        if row.kind == "campaign":
+            ran = (row.cycle.arm_id, row.cycle.dataset_hash, tuple(sorted(row.models.items())))
             by_arm.setdefault(ran, []).append(row)
     out = []
     for (arm, _, _), same in sorted(by_arm.items()):
@@ -346,7 +350,7 @@ def replicates(rows: list[SubjectReading]) -> list[ArmReplicate]:
                     arm_id=arm,
                     campaign_ids=[r.campaign_id for r in same],
                     level_spread=max(levels) - min(levels),
-                    n_instruments=len({r.instrument_id for r in same}),
+                    n_instruments=len({r.cycle.instrument_id for r in same}),
                 )
             )
     return out
@@ -461,7 +465,7 @@ def order_confound(rows: list[SubjectReading]) -> OrderConfound | None:
 
     return OrderConfound(
         level_vs_order=level_rho,
-        spend_vs_order=rho([r.cycle_spend_usd for r in rows]),
+        spend_vs_order=rho([r.cycle.spend_usd for r in rows]),
         n_subjects=len(rows),
         order_confounded=level_rho is not None and abs(level_rho) >= _ORDER_CONFOUND_RHO,
     )

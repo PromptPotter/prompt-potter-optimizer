@@ -75,6 +75,9 @@ class Door(StrEnum):
 
 
 _MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
+_DRAFT_OPENED = (
+    "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
+)
 
 # How a door answers a kind: inline with its applied answer, or as a task its door tracks.
 type Answering = Literal["inline", "task"]
@@ -96,6 +99,10 @@ class Row(NamedTuple):
     replay: str | None = None
     # The run verbs a served offer files it by (`RunAdmission.offers`): a resume is a start of a paused cycle.
     run_actions: tuple[RunAction, ...] = ()
+    # What the terminal prints after the ack; a `{field}` in it reads that field of the applied answer.
+    follow_up: str = ""
+    # False: a terminal names the cycle, never defaulting to the active one.
+    implied_target: bool = True
 
 
 class CommandKind(StrEnum):
@@ -110,6 +117,8 @@ class CommandKind(StrEnum):
     answering: Answering
     replay: str | None
     run_actions: tuple[RunAction, ...]
+    follow_up: str
+    implied_target: bool
 
     # A row is a tuple, so the enum hands its columns over unpacked.
     def __new__(cls, *columns: Any) -> Self:
@@ -126,12 +135,10 @@ class CommandKind(StrEnum):
 
     @property
     def host(self) -> bool:
-        """A host assistant may press it for its person."""
         return self.press is not None and self.press.host
 
     @property
     def browser(self) -> bool:
-        """The webapp presses it."""
         return self.press is None or not self.press.no_browser
 
     @property
@@ -155,12 +162,14 @@ class CommandKind(StrEnum):
         anyone("pause"),
         True,
         run_actions=("pause",),
+        follow_up="The loop exits at its next checkpoint; `resume` picks it up.",
     )
     SUBMIT_ARMS = Row(
         "submit-arms",
         "loop_commands:submit_arms",
         CAMPAIGN_STEP_CAP,
         anyone("submit-arms"),
+        follow_up="A cycle holding for them measures them within a second.",
     )
     SKIP_SEARCHPOINT = Row(
         "skip-searchpoint",
@@ -168,6 +177,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_STEP_CAP,
         anyone("skip-searchpoint"),
         True,
+        follow_up="The round goes on with the rest.",
     )
     SET_SAMPLE_LOOKAHEAD = Row(
         "set-sample-lookahead",
@@ -175,6 +185,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_LOOKAHEAD_CAP,
         anyone("set-sample-lookahead"),
         True,
+        follow_up="The walk takes it at its next cell; `dashboard` reads the depth in force.",
     )
     START_RUN = Row(
         "start-run",
@@ -252,6 +263,8 @@ class CommandKind(StrEnum):
         anyone("set-limits"),
         True,
         replay="limits_and_queue:limits_armed",
+        follow_up="`resume` picks it up; an arm of a head-to-head leaves its comparison only when "
+        "a ceiling moved. Armed now:\n{said}",
     )
     # Account-scoped, and set only by whoever runs this server: `quota.py::set_concurrent_cycles`.
     SET_CONCURRENT_CYCLES = Row(
@@ -275,6 +288,8 @@ class CommandKind(StrEnum):
         CAMPAIGN_LIFECYCLE_CAP,
         anyone("delete-cycle"),
         True,
+        # An implied target would make the likeliest typo the delete.
+        implied_target=False,
     )
     CLEANUP_EMPTY_CYCLES = Row(
         "cleanup-empty-cycles",
@@ -360,6 +375,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_CREATE_CAP,
         anyone("open-dataset-draft"),
         replay="workspace_edits:reopened",
+        follow_up=_DRAFT_OPENED,
     )
     OPEN_ORIGIN_DRAFT = Row(
         "open-origin-draft",
@@ -367,6 +383,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_CREATE_CAP,
         anyone("open-origin-draft"),
         replay="workspace_edits:reopened",
+        follow_up=_DRAFT_OPENED,
     )
     SET_USER_SETTINGS = Row(
         "set-user-settings",

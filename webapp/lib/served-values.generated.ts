@@ -923,10 +923,7 @@ export const SERVED: ServedValues = {
      "optimizer": "potter",
      "budget_rounds": 4
     },
-    "deletable_stubs": null,
-    "filable": null,
-    "filable_refusal": null,
-    "candidates": null
+    "deep": null
    },
    "delete": {
     "kind": "delete-campaign",
@@ -1554,11 +1551,7 @@ export const SERVED: ServedValues = {
        "can_run": true,
        "refusal": null
       },
-      "lens_criterion": null,
-      "lens_shift": null,
-      "lens_fork": null,
-      "origin": null,
-      "from_candidate": null
+      "deep": null
      },
      "climb": {
       "key": "climb",
@@ -2368,11 +2361,7 @@ export const SERVED: ServedValues = {
      "can_run": true,
      "refusal": null
     },
-    "lens_criterion": null,
-    "lens_shift": null,
-    "lens_fork": null,
-    "origin": null,
-    "from_candidate": null
+    "deep": null
    },
    "climb": {
     "key": "climb",
@@ -2605,17 +2594,17 @@ export const SERVED: ServedValues = {
    "intervened": false
   },
   HierarchyStep: {
-   "address": "justlogic.d234__000011::cycle_000000000012/@1001",
+   "address": "justlogic.d234__000011::cycle_000000000012/@1008",
    "parent": "justlogic.d234__000011::cycle_000000000012",
    "entry_kind": "step",
    "facts": {
-    "offset": 1001,
+    "offset": 1008,
     "ts": "2026-01-01T00:00:02Z",
     "gap_before_s": 0.0,
     "activity": {
-     "key": "sample_scored-1001",
+     "key": "sample_scored-1008",
      "tone": "quiet",
-     "label": "C3.2 · scoring 5/20",
+     "label": "C3.2 · scoring 6/20",
      "value": null,
      "sub": null,
      "detail": "0.19"
@@ -4837,7 +4826,6 @@ export const SERVED: ServedValues = {
     "advance": "moved_uncrowned",
     "stall": "counts"
    },
-   "overlap_line_n": 14,
    "bench_line_n": 10,
    "composite_fitness_weights": {
     "tokens": 0.08
@@ -4846,7 +4834,6 @@ export const SERVED: ServedValues = {
     "tokens": 692.0
    },
    "lookahead": {
-    "depth": 1,
     "pressed": 1,
     "abreast": 1,
     "max_speed": false,
@@ -4972,7 +4959,6 @@ export const SERVED: ServedValues = {
     ],
     "series": [
      {
-      "key": "backend",
       "label": "Connector",
       "billed_usd": [
        0.0
@@ -5215,7 +5201,6 @@ export const SERVED: ServedValues = {
      0
     ],
     "live": null,
-    "position": 4,
     "unfiled": null
    },
    "held_call": null,

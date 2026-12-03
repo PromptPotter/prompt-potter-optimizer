@@ -401,7 +401,7 @@ function lanes(
   ): void => {
     for (const cycle of campaign.children) {
       const spawn = cycle.facts.spawn;
-      if (spawn) visitCycle(cycle, baseCol, cycle.facts.from_candidate, spawn.parent);
+      if (spawn) visitCycle(cycle, baseCol, cycle.facts.deep?.from_candidate ?? null, spawn.parent);
       else visitCycle(cycle, baseCol, anchor, parentKey);
     }
   };

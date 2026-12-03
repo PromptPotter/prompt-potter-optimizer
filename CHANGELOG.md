@@ -19,9 +19,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Served config knobs have one shape.** The config map's knobs and a setup's node rows are the pipeline's own
   param rows: a knob's `path` is its `key`, a coupling is one `Coupling`, and a pipeline read serves every node's
   rows, optimizer nodes included, in one `node_config_schema`.
+- **`evidence` in a terminal prints every number it serves**, a section per subject, a missing value as `unknown`;
+  the old ranking tables and `--top` are gone, since nothing is cut any more.
+- **`ab --json` serves the report's own fields.**
+- **The campaign tree's deeper facts sit under one `facts.deep`** (candidates, deletable stubs, what can be filed,
+  the lens and the origin), and its bench figure reads the bench's own sentence.
+- **The readout's look-ahead line is the same line the chat shows**, and the progress table's header lines up.
 
 ### Fixed
 
+- **`GET /drafts/{draft_id}` refuses a malformed id with 422**, not 404.
 - **A head-to-head arm no round of its optimizer has measured is priced as unknown**, not at a bound.
 
 - **A fork resumed below its cut shows the rounds it re-ran as its own**; its dashboard line had dropped them.

@@ -142,10 +142,8 @@ from promptpotter.application.datasets.draft_campaign import (
     upload_pipeline_json,
 )
 from promptpotter.application.datasets.draft_patch import (
-    DraftPatchPlan,
     _authored_contract,
-    apply_draft_patch,
-    plan_draft_patch,
+    patched_draft,
 )
 from promptpotter.application.datasets.loaders import archive_entry, samples_from_dicts
 from promptpotter.application.datasets.origin_resolve import (
@@ -701,10 +699,10 @@ def test_a_selection_reads_the_shadow_of_the_root_it_is_handed(tmp_path: Path) -
     shadow.parent.mkdir(parents=True)
     shadow.write_text(yaml.safe_dump({**authored, "version": "edited"}), "utf-8")
     assert manifest_file(other, directory) == shadow, "the root's shadow is not its manifest"
-    assert select_optimizer(bench_choice("capo"), other).version == "edited"
-    assert select_optimizer(bench_choice("capo"), home).version == shipped.version, (
-        "a shadow under one root reached a selection under another"
-    )
+    assert select_optimizer(bench_choice("capo"), other).manifest.version == "edited"
+    assert (
+        select_optimizer(bench_choice("capo"), home).manifest.version == shipped.manifest.version
+    ), "a shadow under one root reached a selection under another"
 
 
 def test_a_steer_lands_capped_on_the_rounds_selection_never_on_the_configs() -> None:
@@ -1963,8 +1961,10 @@ def ds_draft(built_stores: Stores) -> DraftFile:
 @pytest.fixture
 def planned(built_stores: Stores) -> Callable[..., CampaignConfig]:
     def planned(on: DraftFile, **patch: Any) -> CampaignConfig:
-        plan = asyncio.run(plan_draft_patch(built_stores, on, EditDraftPatch.model_validate(patch)))
-        return draft_config(built_stores, apply_draft_patch(on, plan))
+        edited, _ = asyncio.run(
+            patched_draft(built_stores, on, EditDraftPatch.model_validate(patch))
+        )
+        return draft_config(built_stores, edited)
 
     return planned
 
@@ -2099,9 +2099,7 @@ def test_a_switch_drops_the_knobs_the_old_optimizer_was_edited_on(
     capo_knob = EditDraftPatch.model_validate(
         {"config": {"optimization": {"nodes": {"blocks": {"config": {"block_size": 20}}}}}}
     )
-    knobbed = apply_draft_patch(
-        on_capo, asyncio.run(plan_draft_patch(built_stores, on_capo, capo_knob))
-    )
+    knobbed, _ = asyncio.run(patched_draft(built_stores, on_capo, capo_knob))
     switched = planned(knobbed, config={"optimization": {"optimizer": "potter"}}).optimization
     assert switched.optimizer == "potter" and "blocks" not in switched.nodes, (
         "a switch kept the old optimizer's knobs"
@@ -2128,12 +2126,10 @@ def frozen(built_stores: Stores) -> Callable[..., Any]:
     )
 
     def frozen(**patch: Any) -> Any:
-        plan = asyncio.run(
-            plan_draft_patch(built_stores, edited, EditDraftPatch.model_validate(patch))
+        patched, served = asyncio.run(
+            patched_draft(built_stores, edited, EditDraftPatch.model_validate(patch))
         )
-        return draft_pipeline(
-            built_stores, apply_draft_patch(edited, plan), plan.served
-        ).cycle.config
+        return draft_pipeline(built_stores, patched, served).cycle.config
 
     return frozen
 
@@ -2246,9 +2242,9 @@ def test_a_reused_datasets_own_contract_reopens_no_axis(built_stores: Stores) ->
     contract_edit = EditDraftPatch.model_validate(
         {"node_output": {"node": "llm_only", "output_schema": answer_schema}}
     )
-    edited_node = asyncio.run(
-        plan_draft_patch(built_stores, reused_contract, contract_edit)
-    ).changes["config"]["pipeline_overlay"]["llm_only"]
+    edited_node = asyncio.run(patched_draft(built_stores, reused_contract, contract_edit))[
+        0
+    ].config["pipeline_overlay"]["llm_only"]
     assert "response_format" not in edited_node and edited_node["answer_fields"] == ["reasoning"], (
         "a reused dataset's declared contract read as unauthored"
     )
@@ -2265,7 +2261,7 @@ def test_a_check_in_names_only_a_connector_that_runs_its_upload(
 
 class _KnobbedUpload(NamedTuple):
     draft_id: str
-    knob_plan: DraftPatchPlan
+    served: ServedPipeline
     knobbed: DraftFile
     upload_laid: Resolution
 
@@ -2286,12 +2282,11 @@ def knobbed_upload(built_stores: Stores) -> _KnobbedUpload:
             "optimization": {"halt_at_fitness": 0.9},
         }
     }
-    knob_plan = asyncio.run(
-        plan_draft_patch(built_stores, upload, EditDraftPatch.model_validate(upload_knob))
+    knobbed, served = asyncio.run(
+        patched_draft(built_stores, upload, EditDraftPatch.model_validate(upload_knob))
     )
-    knobbed = apply_draft_patch(upload, knob_plan)
-    upload_laid = draft_pipeline(built_stores, knobbed, knob_plan.served)
-    return _KnobbedUpload(landed.draft_id, knob_plan, knobbed, upload_laid)
+    upload_laid = draft_pipeline(built_stores, knobbed, served)
+    return _KnobbedUpload(landed.draft_id, served, knobbed, upload_laid)
 
 
 def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(
@@ -2314,11 +2309,10 @@ def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(
             asyncio.run(source_served(built_stores, draft_source(built_stores, upload))),
         ).chain.active_steps
     ) == ["llm_only"]
-    plan = asyncio.run(
-        plan_draft_patch(built_stores, upload, EditDraftPatch.model_validate({"mode": "default"}))
+    picked, served = asyncio.run(
+        patched_draft(built_stores, upload, EditDraftPatch.model_validate({"mode": "default"}))
     )
-    picked = apply_draft_patch(upload, plan)
-    laid = draft_pipeline(built_stores, picked, plan.served)
+    laid = draft_pipeline(built_stores, picked, served)
     assert list(laid.chain.active_steps) == ["web_search", "llm_only"], (
         "a check-in's mode pick left the upload on its connector's upload chain"
     )
@@ -2390,12 +2384,9 @@ def test_a_resolvers_model_proposal_is_one_edit_its_turn_raises_and_never_applie
     (proposal,), _ = raised_commands(
         knobbed, CheckinOutput(task_intent="map", answer_format="a label", findings=[model_found])
     )
-    proposed = asyncio.run(plan_draft_patch(built_stores, knobbed, proposal.patch))
+    proposed, served = asyncio.run(patched_draft(built_stores, knobbed, proposal.patch))
     assert (
-        draft_pipeline(built_stores, apply_draft_patch(knobbed, proposed), proposed.served)
-        .params.nodes["llm_only"]
-        .model
-        == menu[-1]
+        draft_pipeline(built_stores, proposed, served).params.nodes["llm_only"].model == menu[-1]
     ), "a resolver's model proposal was dropped"
     # ...and only as that edit: a node's model moves spend, so the turn raises it and applies none.
     answer = CheckinOutput(task_intent="map", answer_format="a label", findings=[model_found])
@@ -2421,13 +2412,13 @@ def test_a_menu_offers_no_model_its_start_refuses_until_a_host_prices_it(
     knobbed_upload: _KnobbedUpload,
 ) -> None:
     # The API's sweep re-asks an unpriced route, whichever process answered it.
-    _, knob_plan, knobbed, upload_laid = knobbed_upload
+    _, served, knobbed, upload_laid = knobbed_upload
     menu = next(
         r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model"
     ).options
 
     def menu_now() -> list[str]:
-        laid = draft_pipeline(built_stores, knobbed, knob_plan.served)
+        laid = draft_pipeline(built_stores, knobbed, served)
         return next(
             r for r in node_rows(built_stores, laid)["llm_only"] if r.key == "model"
         ).options
@@ -2523,8 +2514,8 @@ def test_an_edit_lays_over_the_drafts_config_depth_first(
     # Keeping the node's other knobs; a scoring edit names only what one takes, and its criterion
     # compiles before it is kept.
     knobbed = knobbed_upload.knobbed
-    capped = asyncio.run(
-        plan_draft_patch(
+    capped, _ = asyncio.run(
+        patched_draft(
             built_stores,
             knobbed,
             EditDraftPatch.model_validate(
@@ -2532,7 +2523,7 @@ def test_an_edit_lays_over_the_drafts_config_depth_first(
             ),
         )
     )
-    assert capped.changes["config"]["pipeline_overlay"]["llm_only"] == {
+    assert capped.config["pipeline_overlay"]["llm_only"] == {
         "temperature": 0.3,
         "max_tokens": 64,
     }, "an edit to one knob clobbered the node's other"
@@ -2545,7 +2536,7 @@ def test_an_edit_lays_over_the_drafts_config_depth_first(
     for malformed in malformations:
         with pytest.raises((PayloadInvalidError, ScoringFormulaError)):
             asyncio.run(
-                plan_draft_patch(
+                patched_draft(
                     built_stores,
                     knobbed,
                     EditDraftPatch.model_validate({"config": {"scoring": malformed}}),
@@ -5341,7 +5332,7 @@ def _view(outer: RoundContext, parent: OptSearchPoint, node: str = "l1_generate"
     latest = round_result(1, arms=[arm_state("parent", individual=parent)], selected=parent.id)
     set_cycle(outer.cycle, line=[outer.cycle.rounds[0], latest])
     view = PotterView(BenchContext(outer, NODE_MEMBERS.get(node)), Ladder())
-    assert view.parent.id == parent.id, "vacuous — the subject is not the parent elected"
+    assert view.lineage.parent.id == parent.id, "vacuous — the subject is not the parent elected"
     return view
 
 
@@ -5384,13 +5375,13 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
         )
         set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
         view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_critique")), Ladder())
-        assert view.parent.id == PARENT, "vacuous — the subject is still the origin"
+        assert view.lineage.parent.id == PARENT, "vacuous — the subject is still the origin"
         spans = sorted(clustered_sample_ids(view))
-        assert spans == sorted(view.position_of[bank[sid].key] for sid in grades), (
+        assert spans == sorted(view.ruler.position_of[bank[sid].key] for sid in grades), (
             f"the critique may cluster rows {spans}, not every one the parent itself ran"
         )
         shown = [i.row for i in DispatchHub.render_items("sample_transcripts", view) if i.whole]
-        worst = [view.position_of[bank[sid].key] for sid in (1, 3, 4, 2, 0)]
+        worst = [view.ruler.position_of[bank[sid].key] for sid in (1, 3, 4, 2, 0)]
         assert shown == worst, f"transcripts run {shown}, not the parent's worst first"
         potter = select_optimizer(bench_choice("potter"), fact_root())
         critique = running_prompt("l1_critique", potter.node_config("l1_critique"), potter.manifest)
@@ -5426,7 +5417,7 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
         latest = round_result(1, arms=[arm_state("parent")], cells={PARENT: sheet(own)})
         set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
         view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
-        assert view.parent.id == PARENT, "vacuous — the subject is still the origin"
+        assert view.lineage.parent.id == PARENT, "vacuous — the subject is still the origin"
         tally = DispatchHub.render("answer_distribution", view)
         assert "TRUE 3 (75%)" in tally and "TRUE 7" not in tally, (
             f"the answer tally counts rows the parent never answered: {tally}"

@@ -52,7 +52,7 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
                 )
                 lines.append(f"  {d.cycle_id}::r{d.round}{alt}")
             lines.append(
-                f"  ({report.n_mismatches} decision(s) re-derived differently up to those points; "
+                f"  ({len(report.mismatches)} decision(s) re-derived differently up to those points; "
                 "beyond them nothing was replayed, because it describes a history that would not "
                 "have happened.)"
             )
@@ -63,7 +63,7 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
             ]
             human = "\n".join(lines)
 
-        return CommandResult(data=report.to_dict(), human=human)
+        return CommandResult(data=report.model_dump(mode="json"), human=human)
 
 
 logger = logging.getLogger("promptpotter.presentation.cli.held_out")

@@ -104,7 +104,7 @@ export function useCampaignForest({
     const m = new Map<string, HierarchyCycle>();
     const own = new Set(candidatesAtPath(index, path).map((c) => c.address));
     for (const cycle of index.cycles) {
-      const from = cycle.facts.from_candidate;
+      const from = cycle.facts.deep?.from_candidate ?? null;
       if (from && own.has(from)) m.set(from, cycle);
     }
     return m;
@@ -129,7 +129,7 @@ export function useCampaignForest({
     failure: cmd.failure,
     cleaning: cmd.pending !== null,
     acked: ackedOn !== null && ackedOn === campaignId,
-    stubCount: tree ? tree.facts.deletable_stubs : null,
+    stubCount: tree?.facts.deep?.deletable_stubs ?? null,
     request: () => {
       cmd.clear();
       setOpenOn(campaignId);
@@ -158,7 +158,7 @@ export function useCampaignForest({
     treeFreed,
     setTreeFreed,
     revealLane,
-    candidates: tree ? tree.facts.candidates : null,
+    candidates: tree?.facts.deep?.candidates ?? null,
     viewedHasRounds,
     forkParent,
     cleanup,

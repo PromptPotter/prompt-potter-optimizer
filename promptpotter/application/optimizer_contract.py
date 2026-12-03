@@ -24,7 +24,14 @@ from typing import (
     runtime_checkable,
 )
 
-from pydantic import BaseModel, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    InstanceOf,
+    ValidationError,
+)
 
 from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.application.scoring.race_protocol import RoundRace
@@ -48,7 +55,7 @@ from promptpotter.domain.paired_reading import (
     UnreadPair,
 )
 from promptpotter.domain.phase_acts import Coupling, StepFact
-from promptpotter.domain.pipeline_params import lay_nodes
+from promptpotter.domain.pipeline_params import lay_nodes, node_config_path
 from promptpotter.domain.pipeline_schema import (
     INITIAL_POPULATION,
     MEMBER_KINDS,
@@ -757,10 +764,6 @@ class MeasuredRound:
     # What a selector reads a pair of `raced` under in decision scope.
     pairs: RoundPairs
 
-    @property
-    def labels(self) -> dict[ArmKey, str]:
-        return {key: arm.label for key, arm in self.arms.items()}
-
 
 @dataclass(frozen=True)
 class Selection:
@@ -1025,60 +1028,52 @@ OPERATOR_SEAT = OperatorSeat()
 ENTRY_POINT_GROUP = "promptpotter.optimizer_nodes"
 """Published, keyed by manifest node name: renaming it un-registers every plugin at once."""
 
-_MEMBER_KINDS = MEMBER_KINDS | {NodeKind.LLM}
+
+def _member_kind(kind: NodeKind) -> NodeKind:
+    if kind not in MEMBER_KINDS | {NodeKind.LLM}:
+        raise ValueError(f"a member's kind is an llm node's or one of {sorted(MEMBER_KINDS)}")
+    return kind
+
+
+class _MemberShape(BaseModel):
+    """A member's declarations as types; `_validate` then checks the rules between them."""
+
+    model_config = ConfigDict(
+        strict=True, extra="forbid", from_attributes=True, arbitrary_types_allowed=True
+    )
+    name: Annotated[str, Field(min_length=1)]
+    kind: Annotated[NodeKind, AfterValidator(_member_kind)]
+    knobs: type[StrictModel]
+    prompt_arity: PromptArity
+    reads: frozenset[type[StatePart]]
+    writes: frozenset[type[StatePart]]
+    sees: frozenset[type]
+    consults: frozenset[type]
+    draws: Mapping[type[Pool], InstanceOf[AccessKnob] | InstanceOf[CountKnob]]
 
 
 def _validate(obj: object, origin: str) -> NodeMember:
-    name = getattr(obj, "name", None)
-    if isinstance(obj, type) or not isinstance(name, str) or not name:
-        raise RuntimeError(
-            f"[{origin}] resolved to {obj!r}: a member is an instance naming the manifest node it "
-            "answers in `name`."
-        )
-    where = f"optimizer node member {name!r} [{origin}]"
-    if getattr(obj, "kind", None) not in _MEMBER_KINDS:
-        raise RuntimeError(f"{where}: kind must be one of {sorted(_MEMBER_KINDS)}.")
-    knobs = getattr(obj, "knobs", None)
-    if not (isinstance(knobs, type) and issubclass(knobs, StrictModel)):
-        raise RuntimeError(f"{where}: `knobs` must be a StrictModel subclass.")
-    if getattr(obj, "prompt_arity", None) not in typing.get_args(PromptArity):
-        raise RuntimeError(
-            f"{where}: `prompt_arity` must be one of {typing.get_args(PromptArity)}."
-        )
-    for declared in ("reads", "writes"):
-        parts = getattr(obj, declared, None)
-        if not isinstance(parts, frozenset) or not all(
-            isinstance(s, type) and issubclass(s, StatePart) and s.__dict__.get("kind")
-            for s in parts
-        ):
-            raise RuntimeError(
-                f"{where}: `{declared}` must be a frozenset of registered StatePart kinds."
-            )
-    sees = getattr(obj, "sees", None)
-    if not isinstance(sees, frozenset) or not all(
-        isinstance(s, type) and CycleRead in s.__mro__[1:] for s in sees
-    ):
-        raise RuntimeError(f"{where}: `sees` must be a frozenset of CycleRead kinds.")
+    where = f"optimizer node member {getattr(obj, 'name', None)!r} [{origin}]"
+    if isinstance(obj, type):
+        raise RuntimeError(f"{where}: a member is an instance, never its class.")
+    try:
+        shape = _MemberShape.model_validate(obj)
+    except ValidationError as exc:
+        raise RuntimeError(f"{where}: {exc}") from exc
+    sees, draws, knobs = shape.sees, shape.draws, shape.knobs
+    if unregistered := [
+        k.__name__ for k in (*shape.reads, *shape.writes, *draws) if not k.__dict__.get("kind")
+    ]:
+        raise RuntimeError(f"{where}: {unregistered} name no registered `kind`.")
+    if unread := [s.__name__ for s in sees if CycleRead not in s.__mro__[1:]]:
+        raise RuntimeError(f"{where}: `sees` names {unread}, which are no CycleRead kinds.")
     member = typing.cast("NodeMember", obj)
-    if refused := sorted(why for kind in sees if (why := kind.refusal(member)) is not None):
+    if refused := sorted(why for kind in member.sees if (why := kind.refusal(member)) is not None):
         raise RuntimeError(f"{where}: " + "; ".join(refused) + ".")
-    consults = getattr(obj, "consults", None)
-    if not isinstance(consults, frozenset) or not all(isinstance(c, type) for c in consults):
-        raise RuntimeError(f"{where}: `consults` must be a frozenset of member classes.")
-    reached = {knobs, *(getattr(c, "knobs", None) for c in consults)}
-    draws = getattr(obj, "draws", None)
-    if not isinstance(draws, Mapping) or not all(
-        isinstance(pool, type)
-        and issubclass(pool, Pool)
-        and pool.__dict__.get("kind")
-        and isinstance(draw, KnobDraw)
-        and draw.knobs in reached
-        and draw.knob in draw.knobs.model_fields
-        for pool, draw in draws.items()
-    ):
+    reached = {knobs, *(getattr(c, "knobs", None) for c in shape.consults)}
+    if not all(d.knobs in reached and d.knob in d.knobs.model_fields for d in draws.values()):
         raise RuntimeError(
-            f"{where}: `draws` must map registered Pool kinds to an AccessKnob or CountKnob "
-            "naming a knob of its own or a consulted member's knobs."
+            f"{where}: each draw names a knob of its own or a consulted member's knobs."
         )
     if Children in sees and Lineage not in sees and DemoPool not in draws:
         raise RuntimeError(
@@ -1178,6 +1173,6 @@ def unfit_pipeline(
                     f"optimizer {selected.name!r} node {name!r} writes {slot!r} into node "
                     f"{node.name!r} on connector {connector!r}, which "
                     f"{'holds' if slot in node.prompt_fields else 'does not declare'} it — set "
-                    f"`optimization.nodes.{name}.config.rewrites` to an open field."
+                    f"`{'.'.join(node_config_path(name, 'rewrites'))}` to an open field."
                 )
     return None

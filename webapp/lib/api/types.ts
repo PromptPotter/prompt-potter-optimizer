@@ -49,7 +49,7 @@ export type CellStatus = CellsResponse["cells"][number]["status"];
 
 export type MeasuredUnit = ServedDashboard["measured_unit"];
 // served: `command_kinds.py::filable` — a kind the read's own reader may file.
-export type Filable = NonNullable<HierarchyCampaign["facts"]["filable"]>[number];
+export type Filable = NonNullable<HierarchyCampaign["facts"]["deep"]>["filable"][number];
 
 export type ActivityWindow = ActivityResponse["window"];
 export type ActivityGroupBy = NonNullable<ReadQueries["activity"]["group_by"]>;

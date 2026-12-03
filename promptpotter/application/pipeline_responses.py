@@ -10,7 +10,6 @@ from pydantic import Field
 
 from promptpotter.application.config_map import (
     KNOBS,
-    NODES_PATH,
     check_couplings,
     declared_couplings,
     node_decls,
@@ -49,10 +48,7 @@ from promptpotter.domain.campaign import (
     RunsWithParam,
     VendorModels,
 )
-from promptpotter.domain.campaign_config import (
-    CampaignConfig,
-    Estimand,
-)
+from promptpotter.domain.campaign_config import CampaignConfig, Estimand, is_node_knob
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleHop, Subject
@@ -66,7 +62,7 @@ from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
     normalize_model_id,
 )
-from promptpotter.domain.pipeline_params import laid_calls
+from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls
 from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
     CapabilityMenu,
@@ -76,7 +72,6 @@ from promptpotter.domain.pipeline_schema import (
     ParamLayer,
     PipelineGraph,
     PipelineSchema,
-    with_axes,
 )
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
 from promptpotter.domain.refusal import Refusal
@@ -112,12 +107,10 @@ class PoolDraw(StrictModel):
 
     switch: KnobAt = Field(description="The knob that sets `access`")
     access: Access = Field(
-        description="How they draw under this config: `off` not at all, `open` a window to "
-        "suggest from, `closed` an entry's id only"
+        description="How they draw: `off` not at all, `open` a window, `closed` ids"
     )
     nodes: list[str] = Field(
-        description="Every node reading the pool as this knob sets it, in walk order; potter's "
-        "critique, L2 and L3 read it as `l1_generate` is shown it, to lay out what L1 sees"
+        description="Every node reading the pool as this knob sets it, walk order"
     )
 
 
@@ -126,19 +119,14 @@ class PoolFill(StrictModel):
 
     part: str = Field(description="A prompt field a target prompt node opens to search, or `shots`")
     entries: int = Field(description="How many entries in play land there")
-    most: int | None = Field(
-        description="The most one candidate carries there: the shots any member writing them may "
-        "attach; null for a field, whose text a candidate takes or adapts"
-    )
+    most: int | None = Field(description="The most shots one candidate carries; null for a field")
 
 
 class PackOffer(StrictModel):
     """One block pack this account reads, as a pool's `packs` knob names it."""
 
     name: str = Field(description="The value `packs` holds for it")
-    entries: int = Field(
-        description="The pool entries it holds that this run admits, one per part a snippet suits"
-    )
+    entries: int = Field(description="The pool entries it holds that this run admits")
     on: bool = Field(description="Whether `packs` names it under this config")
 
 
@@ -147,25 +135,12 @@ class PoolRow(StrictModel):
     source: PoolSource = Field(description="Where its entries come from")
     initializer: str = Field(description="The run-init node writing it once, before round 0")
     active: list[str] = Field(description="The initializer's `active` paths: the entries in play")
-    offered: list[PoolOffer] = Field(
-        description="Every path `active` may name — `*` first, each leading run of an entry's "
-        "group before what it holds, each entry id — with what it reads as and the entries it "
-        "keeps; a demo pool's are the split its Start draws, none before that split is known"
-    )
+    offered: list[PoolOffer] = Field(description="Every path `active` may name, with what it keeps")
     drawn_by: list[PoolDraw]
-    fills: list[PoolFill] = Field(
-        description="The candidate parts its entries in play reach under this config, in render "
-        "order, shots last: empty where no member draws it or nothing is in play, and then a "
-        "surface draws the pool nowhere"
-    )
-    packs: list[PackOffer] = Field(
-        description="The block packs it may draw from, the install's and the account's, in name "
-        "order; none for a pool no pack feeds or no member draws, and none before the facts a "
-        "Start mints against are known"
-    )
+    fills: list[PoolFill] = Field(description="The candidate parts its entries in play reach")
+    packs: list[PackOffer] = Field(description="The block packs it may draw from, in name order")
     refused: list[Refusal] = Field(
-        description="The packs it would offer but refuses, each with why and its pack in "
-        "`details.pack`, served beside `packs`: one bad pack never hides the rest"
+        description="The packs it would offer but refuses, each with why"
     )
 
 
@@ -173,15 +148,9 @@ class OptimizerNodePrompt(StrictModel):
     """The prompt an optimizer node runs under a config, before any L4 override."""
 
     fields: dict[str, str] = Field(description="Every prompt field by name, its edits laid on")
-    edited: list[str] = Field(
-        description="The fields this config sets over the template, each written to "
-        "`optimization.nodes.{node}.config.{field}`"
-    )
+    edited: list[str] = Field(description="The fields this config sets over the template")
     version: str = Field(description="The `prompt_version` the node's config names")
-    versions_declared: int = Field(
-        description="How many versions the manifest declares for the node's prompt family — a "
-        "surface showing this one says so where there are more"
-    )
+    versions_declared: int = Field(description="The versions the manifest declares for its family")
 
 
 class ProposerRow(StrictModel):
@@ -194,28 +163,16 @@ class OptimizerSetup(PipelineGraph):
     its graph, knobs, prompts and pools as that config selects them."""
 
     measurement_node: str = Field(
-        description="The node of `view` that runs the measurement — where a campaign's pipeline "
-        "nests under this graph, as each `nests[].node` names it per campaign"
+        description="The node of `view` a campaign's pipeline nests under"
     )
     node_output_schema: dict[str, NodeOutputSchema | None]
-    model_capabilities: CapabilityMenu = Field(
-        description="Optimizer-LOCKED is not unpriced: the model is fixed, but which effort rungs "
-        "it accepts and what a round costs are the facts every other node's rows need too"
-    )
+    model_capabilities: CapabilityMenu = Field(description="The locked models' rungs and prices")
     main: list[KnobAt] = Field(description="The knobs a setup surface leads with, in order")
-    knobs: dict[str, list[str]] = Field(
-        description="Every member taking a knob, in declared order, to its knobs' keys in "
-        "declared order, but a pool initializer: its knobs are its `pools` row. Each key's row is "
-        "in `node_config_schema[node]`, with the layer that laid it"
-    )
-    prompts: dict[str, OptimizerNodePrompt] = Field(
-        description="By node, each node running a prompt; a node naming no `prompt_family` has "
-        "no entry"
-    )
+    knobs: dict[str, list[str]] = Field(description="Each member taking a knob to its knobs' keys")
+    prompts: dict[str, OptimizerNodePrompt] = Field(description="By node, each running a prompt")
     arms_per_round: int = Field(description="Arms each round tests")
     proposers: list[ProposerRow] = Field(
-        description="The nodes making each round's arms under this config, in walk order: one "
-        "that opens or adds arms and adds none here is off, and absent"
+        description="The nodes making each round's arms, walk order"
     )
     pools: list[PoolRow] = Field(description="What the members draw from")
 
@@ -229,39 +186,21 @@ class CampaignPipelineResponse(PipelineGraph):
     cycle_id: str
     dataset_name: str
     connector: str = Field(
-        description="The connector the cycle runs on, as `dataset.yaml::pipeline.connector` "
-        "names it: the id `GET /backends` lists"
+        description="The connector the cycle runs on, the id `GET /backends` lists"
     )
-    self_optimization: bool = Field(
-        description="This campaign optimizes the optimizer itself (L4): its connector is "
-        "`promptpotter`, and one measured row is a whole inner campaign, so it has no per-sample "
-        "data of its own"
-    )
-    optimizer: str = Field(
-        description="The optimizer manifest the addressed cycle runs — the one answer a surface "
-        "reads which optimizer's graph, knobs and analytics apply by, a check-in's draft included"
-    )
+    self_optimization: bool = Field(description="This campaign optimizes the optimizer itself (L4)")
+    optimizer: str = Field(description="The optimizer manifest the addressed cycle runs")
     optimizer_setup: OptimizerSetup = Field(
-        description="That optimizer as the addressed cycle runs it — the manifest's knobs under "
-        "the campaign's and the cycle start's overlays, its arms and its pools"
+        description="That optimizer as the addressed cycle runs it"
     )
     params: dict[str, Any] = Field(
-        description="Resolved config as the engine holds it — the bytes each arm of a round file "
-        "carries as `resolved_params`, which makes that field this endpoint's check"
+        description="Resolved config: each arm's `resolved_params` bytes"
     )
     node_output_schema: dict[str, NodeOutputSchema | None]
-    model_capabilities: CapabilityMenu = Field(
-        description="Keyed by the provider and model each node's rows carry AT this searchpoint"
-    )
-    nests: list[NestedPipelineRef] = Field(
-        description="The inner pipelines this chain nests, one per dataset its cells measure — "
-        "the L4 drill-in, on this read"
-    )
+    model_capabilities: CapabilityMenu = Field(description="By each node's provider and model here")
+    nests: list[NestedPipelineRef] = Field(description="The inner pipelines this chain nests")
     is_single_node: bool
-    cell_terms: list[CellTerm] = Field(
-        description="The per-cell terms this campaign's connector adds to `CELL_TERM_META`'s core "
-        "ones, each a key of the connector's cell report a criterion, dial or lens may name"
-    )
+    cell_terms: list[CellTerm] = Field(description="The per-cell terms its connector adds")
 
 
 class SteerOutsideInfo(NamedTuple):
@@ -292,40 +231,23 @@ class ForkPreviewResponse(StrictModel):
     """What `POST /commands/fork-cycle` would decide about this steer, asked without forking."""
 
     steer: SteerVerdict = Field(
-        description=(
-            "`clean` where the overlay stays inside what each node permits: its recorded schema's "
-            "value spaces, the dataset's optimizer blocks among them, under the campaign's narrowing. "
-            "Outside it — a responder never sanctioned, or a cost lever no permitted set can "
-            "sanction — the fork is the babysit act: `babysat` for a caller holding "
-            "`campaign.babysit` (the branch is graded C), `refused` for any other."
-        )
+        description="`clean` inside what each node permits; `babysat` or `refused` outside it"
     )
-    permitted: dict[str, list[str]] = Field(
-        description="Each node's permitted models, the set `steer` is decided against"
-    )
-    refusal: Refusal | None = Field(
-        description="What the fork's launch is refused with, as a Start's is; null where admitted."
-    )
+    permitted: dict[str, list[str]] = Field(description="Each node's permitted models")
+    refusal: Refusal | None = Field(description="What the fork's launch is refused with, or null")
 
 
 class DatasetPipelineResponse(PipelineGraph):
     """One dataset's pipeline as DECLARED — the body of ``GET /datasets/{name}/pipeline``. Topology
     only: the level a ``nests`` pointer names, which no campaign has to have run."""
 
-    connector: str = Field(
-        description="The connector the definition declares, as `CampaignPipelineResponse.connector` names it"
-    )
-    nests: list[NestedPipeline] = Field(
-        description="The pipelines this one nests in turn, one per dataset its cells measure, "
-        "each read whole down to its innermost: the only wire naming them before a cell has spawned"
-    )
+    connector: str = Field(description="The connector the definition declares")
+    nests: list[NestedPipeline] = Field(description="The pipelines this one nests, read whole")
 
 
 class NestedPipeline(NestedPipelineRef):
     pipeline: DatasetPipelineResponse | None = Field(description="Null where it did not resolve")
-    unread: str | None = Field(
-        description="Why `pipeline` is null: the typed refusal, or that it nests a dataset above it"
-    )
+    unread: str | None = Field(description="Why `pipeline` is null")
 
 
 class OptimizerEntry(StrictModel):
@@ -333,14 +255,8 @@ class OptimizerEntry(StrictModel):
 
     name: str = Field(description="The manifest name, as `optimization.optimizer` names it")
     version: str = Field(description="The manifest's own version")
-    paper: str | None = Field(
-        description="The citation a paper preset reproduces; its declared knob values are that "
-        "paper's configuration. Null for an optimizer reproducing none"
-    )
-    origin: str | None = Field(
-        description="The installed package that registered it, as `<distribution>: <entry point>`; "
-        "null for one shipped with PromptPotter"
-    )
+    paper: str | None = Field(description="The citation a paper preset reproduces, or null")
+    origin: str | None = Field(description="The installed package that registered it, or null")
 
 
 class OptimizerRoster(StrictModel):
@@ -451,19 +367,18 @@ def optimizer_setup(
     opened = _opened_parts(target)
     schema = selected.schema
     laid: dict[tuple[str, ...], ParamLayer] = {
-        (p[2], p[4]): layer for p, layer in stamps.items() if p[:2] == NODES_PATH and len(p) == 5
+        (p[2], p[4]): layer for p, layer in stamps.items() if is_node_knob(p)
     }
     # An optimizer node's config is no steer: nothing binds its rows.
     menu = resolve_schema_menu(schema)
-    rows = with_axes(
-        schema.node_config_schema(
-            selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid)
-        ),
-        menu,
+    rows = schema.node_config_schema(
+        selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid)
     )
     initializers = {initializer.name for initializer in selected.plan.initializers}
-    return OptimizerSetup(
-        view=schema.view,
+    return OptimizerSetup.of(
+        schema,
+        rows,
+        menu,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
         model_capabilities=menu,
@@ -478,7 +393,6 @@ def optimizer_setup(
         arms_per_round=selected.arms_per_round,
         proposers=[ProposerRow(node=p.name, makes=selected.makes(p)) for p in selected.proposing],
         pools=[_pool_row(selected, i, mint, opened) for i in selected.plan.initializers],
-        node_config_schema=rows,
     )
 
 
@@ -491,7 +405,12 @@ def optimizer_roster(root: Root) -> OptimizerRoster:
         selected = select_optimizer(bench_choice(name), root)
         origin = None if origins[name] == BUILT_IN else origins[name]
         entries.append(
-            OptimizerEntry(name=name, version=selected.version, paper=selected.paper, origin=origin)
+            OptimizerEntry(
+                name=name,
+                version=selected.manifest.version,
+                paper=selected.manifest.paper,
+                origin=origin,
+            )
         )
     return OptimizerRoster(default=default, optimizers=entries)
 
@@ -579,8 +498,10 @@ def _response(
 ) -> CampaignPipelineResponse:
     filtered, connector = res.schema, res.connector
     menu = resolve_schema_menu(res.chain)
-    rows = with_axes(node_rows(stores, res, steer_bound=steer_bound), menu)
-    return CampaignPipelineResponse(
+    return CampaignPipelineResponse.of(
+        filtered,
+        node_rows(stores, res, steer_bound=steer_bound),
+        menu,
         campaign_id=campaign_id,
         cycle_id=cycle_id,
         dataset_name=dataset_name,
@@ -590,8 +511,6 @@ def _response(
         optimizer=res.cycle.config.optimization.optimizer,
         optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
         params=res.params.dump(),
-        node_config_schema=rows,
-        view=filtered.view,
         node_output_schema=resolved_output_schemas(filtered, res.params),
         model_capabilities=menu,
         nests=_nests(res.declared),
@@ -674,14 +593,11 @@ async def resolve_pipeline_for_dataset(
     served = await source_served(stores, source)
     res = merge_outside_run(stores, source.local, source.layers, served, bank=None)
     # Declared, valueless: nothing steers it.
-    rows = with_axes(
+    return DatasetPipelineResponse.of(
+        res.schema,
         res.schema.node_config_schema(steer_bound=False, laid=Folded()),
         resolve_schema_menu(res.schema),
-    )
-    return DatasetPipelineResponse(
         connector=source.connector.name,
-        view=res.schema.view,
-        node_config_schema=rows,
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )
 

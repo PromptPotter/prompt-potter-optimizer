@@ -180,7 +180,9 @@ def _guard_state(differs_on: list[GuardDifference], *, controlled: bool) -> Guar
     return GuardState.CONTROLLED if controlled else GuardState.UNCONTROLLED
 
 
-class GuardMember(NamedTuple):
+class GuardMember(FrozenModel):
+    """What one campaign ran that the guard compares: its row serves it whole."""
+
     purpose: Purpose
     # `None` where the line drew no partition: nothing is held out for it to be graded on.
     bench_set: BenchSet | None
@@ -276,23 +278,16 @@ class HeadToHeadRow(StrictModel):
         description="The members this arm's optimizer walks and some other arm's does not: what "
         "it was swapped in for. Empty where every arm walks the members it does."
     )
-    optimizer_models: list[str]
-    purpose: Purpose
+    member: GuardMember
     guard: PairGuard
     treatment_digest: str
-    budget: Budget
-    stopping: StoppingRule
-    determinism: DeterminismClamp | None
-    bench_defaults_pin: str
     spend_metered: MeteredSpend | None
-    human_intervened: bool
     status: RunStatus
     elects_on: DisplayMetric | None = Field(
         description="The column the selection's electing round chose it on; null before a round "
         "selects."
     )
     bench: BenchScore
-    bench_set: BenchSet | None
     spend: SpendRollup | None
     calls: int | None
     worked_s: float | None
@@ -373,7 +368,6 @@ class Grader(NamedTuple):
 
 class _Entry(NamedTuple):
     row: HeadToHeadRow
-    member: GuardMember
     walks: frozenset[str]
     origin: MemberRows | None
     selected: MemberRows | None
@@ -440,7 +434,7 @@ def head_to_head(
     ungraded_arms = [
         g.row.campaign_id
         for g in read
-        if g.row.bench.graded is None and record is not None and _joins(g.member, record)
+        if g.row.bench.graded is None and record is not None and _joins(g.row.member, record)
     ]
     verdict_absent = (
         ReadingState.UNDER_TWO_CELLS
@@ -501,13 +495,13 @@ def _read_apart(graded: Sequence[_Entry], scorer: Scorer) -> _Apart:
     return frozenset(
         frozenset((a.row.campaign_id, b.row.campaign_id))
         for a, b in _pairs(graded)
-        if a.row.bench_set == b.row.bench_set and not _read_alike(a, b, scorer)
+        if a.row.member.bench_set == b.row.member.bench_set and not _read_alike(a, b, scorer)
     )
 
 
 def _guard(graded: Sequence[_Entry], record: Group | None, apart: _Apart) -> PairGuard:
     return pair_guard(
-        [g.member for g in graded],
+        [g.row.member for g in graded],
         record,
         origin_read_apart=any(
             frozenset((a.row.campaign_id, b.row.campaign_id)) in apart for a, b in _pairs(graded)
@@ -624,22 +618,15 @@ def _read(
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
-            optimizer_models=optimizer_models,
-            purpose=campaign.declaration.purpose,
+            member=member,
             guard=pair_guard([member], record, origin_read_apart=False),
             treatment_digest=campaign.treatment.digest,
-            budget=budget,
-            stopping=optimization.stopping,
-            determinism=optimization.determinism,
-            bench_defaults_pin=campaign.declaration.spec.bench_defaults_pin,
             spend_metered=None
             if spend is None
             else MeteredSpend.of(spend, ceiling_meter(campaign.declaration.purpose)),
-            human_intervened=reading.human_intervened,
             status=_status(stores, campaign),
             elects_on=None if election is None else election.elects_on,
             bench=bench,
-            bench_set=bench_set,
             spend=spend,
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
@@ -648,7 +635,6 @@ def _read(
             optimizer_incurred_usd_ratio=None,
             worked_ratio=None,
         ),
-        member=member,
         walks=frozenset(selected.member_nodes),
         origin=origin_pass,
         selected=selected_pass,

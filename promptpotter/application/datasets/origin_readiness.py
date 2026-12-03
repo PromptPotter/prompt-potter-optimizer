@@ -1,22 +1,16 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.checkin_draft import (
-    CheckinQuestion,
-    DraftFile,
-    SetupStep,
-)
+from promptpotter.domain.checkin_draft import DraftFile, SetupStep
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
-    from promptpotter.application.bench.task_context import OriginQuestion
     from promptpotter.application.pipeline_resolve import Resolution
 
 
@@ -34,8 +28,7 @@ assert SETUP_STEP_TITLES.keys() == set(SetupStep)
 
 
 class ChecklistField(NamedTuple):
-    # The `EditDraftPatch` path one answer writes: a draft attribute, or a path into its partial
-    # `config`, which the server folds in by that path (a node's model).
+    # The `EditDraftPatch` path one answer writes: a draft attribute, or a path into its `config`.
     patch_path: tuple[str, ...]
     # The step whose fold sets it; None where the chat answers it.
     step: SetupStep | None
@@ -68,30 +61,22 @@ def checklist_field(field: str) -> ChecklistField | None:
     return CHECKLIST_FIELDS.get(field)
 
 
-def patch_at(path: tuple[str, ...], value: object) -> dict[str, object]:
-    """The `EditDraftPatch` body writing *value* at *path*."""
-    out: dict[str, object] = {path[-1]: value}
-    for key in reversed(path[:-1]):
-        out = {key: out}
-    return out
+GapReason = Literal["unset", "proposed_unconfirmed", "conflict"]
 
 
 class FieldGap(StrictModel):
     """One origin field that still blocks mint — also the ``422 origin_incomplete`` body's ``details.gaps``."""
 
     field: str = Field(description="Checklist field id, e.g. `column.query`.")
-    reason: Literal["unset", "proposed_unconfirmed", "conflict"]
+    reason: GapReason
     hint: str = Field(description="One operator-facing line on how to close it.")
     step: SetupStep | None = Field(
         description="The step whose fold closes it; null where the chat answers it."
     )
 
     @classmethod
-    def of(
-        cls, field: str, reason: Literal["unset", "proposed_unconfirmed", "conflict"], hint: str
-    ) -> FieldGap:
-        row = checklist_field(field)
-        if row is None:
+    def of(cls, field: str, reason: GapReason, hint: str) -> FieldGap:
+        if (row := checklist_field(field)) is None:
             raise ValueError(f"{field!r} is no checklist field (`CHECKLIST_FIELDS`)")
         return cls(field=field, reason=reason, hint=hint, step=row.step)
 
@@ -107,40 +92,31 @@ class OriginReadiness(StrictModel):
         return not self.gaps
 
 
-def checkin_questions(draft: DraftFile, asked: Iterable[OriginQuestion]) -> list[CheckinQuestion]:
-    """A question on no checklist field is dropped (`raised_commands` refuses such a finding)."""
-    questions: list[CheckinQuestion] = []
-    for question in asked:
-        row = checklist_field(question.field)
-        if row is None:
-            continue
-        questions.append(
-            CheckinQuestion(
-                field=question.field,
-                path=list(row.patch_path),
-                step=row.step,
-                prompt=question.prompt,
-                options=question.options or (list(draft.headers) if row.of_headers else []),
-            )
-        )
-    return questions
-
-
 def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
     """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
     required ``{{template vars}}`` are checked only at mint."""
     gaps = _column_gaps(draft)
-    _check_confirmed(
-        draft,
-        field_key="task_description",
-        value=draft.raw_task_description,
-        label="task framing",
-        hint="Describe what the prompt should do.",
-        gaps=gaps,
-    )
-
-    _check_node_models(pipeline, gaps=gaps)
-
+    said = draft.field_provenance.get("task_description", Provenance.UNSET)
+    if said is not Provenance.CONFIRMED or draft.raw_task_description is None:
+        proposed = said is Provenance.PROPOSED
+        gaps.append(
+            FieldGap.of(
+                "task_description",
+                "proposed_unconfirmed" if proposed else "unset",
+                "Describe what the prompt should do. [task framing]"
+                + (" (proposed — confirm or correct)." if proposed else ""),
+            )
+        )
+    gaps += [
+        FieldGap.of(
+            f"node.{node.name}.model",
+            "unset",
+            f"Set the model for LLM node {node.name!r} in the "
+            f"{SETUP_STEP_TITLES[SetupStep.PIPELINE]} step.",
+        )
+        for node in pipeline.chain.nodes
+        if node.is_llm and not pipeline.params.node(node.name).model
+    ]
     return OriginReadiness(gaps=tuple(gaps))
 
 
@@ -151,104 +127,31 @@ def columns_confirmed(draft: DraftFile) -> bool:
 
 def _column_gaps(draft: DraftFile) -> list[FieldGap]:
     gaps: list[FieldGap] = []
-    for field_key, value, label in (
+    for key, column, label in (
         ("column.query", draft.column_query, "input"),
         ("column.ground_truth", draft.column_ground_truth, "target"),
     ):
-        column = _check_column(draft, field_key=field_key, value=value, label=label, gaps=gaps)
-        if column is not None and (row := draft.first_blank_row.get(column)) is not None:
-            gaps.append(
-                FieldGap.of(
-                    field_key,
-                    "conflict",
+        said = draft.field_provenance.get(key, Provenance.UNSET)
+        if said is Provenance.CONFIRMED and column is not None and column in draft.headers:
+            if (row := draft.first_blank_row.get(column)) is not None:
+                hint = (
                     f"Row {row} has an empty “{column}” cell, and every row needs both columns. "
-                    "Pick another column, or fill the cell and upload the file again.",
+                    "Pick another column, or fill the cell and upload the file again."
                 )
+                gaps.append(FieldGap.of(key, "conflict", hint))
+        elif said is Provenance.PROPOSED:
+            hint = f"Confirm the {label} column (proposed {column!r})."
+            gaps.append(FieldGap.of(key, "proposed_unconfirmed", hint))
+        else:
+            hint = (
+                f"Pick which uploaded column is the {label}. "
+                f"Available: {', '.join(draft.headers) or '<none>'}."
             )
+            gaps.append(FieldGap.of(key, "unset", hint))
     if draft.column_query is not None and draft.column_query == draft.column_ground_truth:
-        gaps.append(
-            FieldGap.of(
-                "column.ground_truth",
-                "conflict",
-                "Input and target are the same column, so every answer trivially matches. "
-                "Pick two different columns.",
-            )
+        hint = (
+            "Input and target are the same column, so every answer trivially matches. "
+            "Pick two different columns."
         )
+        gaps.append(FieldGap.of("column.ground_truth", "conflict", hint))
     return gaps
-
-
-def _check_column(
-    draft: DraftFile,
-    *,
-    field_key: str,
-    value: str | None,
-    label: str,
-    gaps: list[FieldGap],
-) -> str | None:
-    """The header confirmed as the column; None where its gap is appended instead."""
-    provenance = draft.field_provenance.get(field_key, Provenance.UNSET)
-    if provenance is Provenance.CONFIRMED and value is not None and value in draft.headers:
-        return value
-    if provenance is Provenance.PROPOSED:
-        gaps.append(
-            FieldGap.of(
-                field_key,
-                "proposed_unconfirmed",
-                f"Confirm the {label} column (proposed {value!r}).",
-            )
-        )
-        return None
-    headers = ", ".join(draft.headers) or "<none>"
-    gaps.append(
-        FieldGap.of(
-            field_key,
-            "unset",
-            f"Pick which uploaded column is the {label}. Available: {headers}.",
-        )
-    )
-    return None
-
-
-def _check_confirmed(
-    draft: DraftFile,
-    *,
-    field_key: str,
-    value: str | None,
-    label: str,
-    hint: str,
-    gaps: list[FieldGap],
-) -> None:
-    provenance = draft.field_provenance.get(field_key, Provenance.UNSET)
-    if provenance is Provenance.CONFIRMED and value is not None:
-        return
-    proposed = provenance is Provenance.PROPOSED
-    extra = " (proposed — confirm or correct)." if proposed else ""
-    gaps.append(
-        FieldGap.of(
-            field_key,
-            "proposed_unconfirmed" if proposed else "unset",
-            f"{hint} [{label}]{extra}",
-        )
-    )
-
-
-def _check_node_models(pipeline: Resolution, *, gaps: list[FieldGap]) -> None:
-    for node in pipeline.chain.nodes:
-        if node.is_llm and not pipeline.params.node(node.name).model:
-            gaps.append(
-                FieldGap.of(
-                    f"node.{node.name}.model",
-                    "unset",
-                    f"Set the model for LLM node {node.name!r} in the "
-                    f"{SETUP_STEP_TITLES[SetupStep.PIPELINE]} step.",
-                )
-            )
-
-
-def field_values(draft: DraftFile) -> dict[str, Any]:
-    getters: dict[str, Callable[[DraftFile], Any]] = {
-        "column.query": lambda d: d.column_query,
-        "column.ground_truth": lambda d: d.column_ground_truth,
-        "task_description": lambda d: d.raw_task_description,
-    }
-    return {key: getter(draft) for key, getter in getters.items()}

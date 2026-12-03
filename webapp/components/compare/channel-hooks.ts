@@ -140,7 +140,7 @@ export function usePickedPoint(
     () => (selected ? cfgOf(armKey, selected.label) : null),
     [cfgOf, armKey, selected],
   );
-  const datasetName = reading?.dataset_name ?? null;
+  const datasetName = reading?.cycle.dataset_name ?? null;
   const cellsPreset = useMemo<CellsPreset | null>(
     () =>
       path && id && datasetName && round !== null
@@ -154,7 +154,7 @@ export function usePickedPoint(
     if (!reading || !selected || round == null) return null;
     const onOwnCycle =
       encodeCyclePath(pathOfAddress(selected.address)) === encodeCyclePath(readingPath(reading));
-    return onOwnCycle ? (reading.spend_to_round[String(round)] ?? null) : null;
+    return onOwnCycle ? (reading.cycle.spend_to_round[String(round)] ?? null) : null;
   }, [reading, selected, round]);
   const overlay = useMemo(
     () => applyFlatEdits(cfg?.config ?? {}, editsFor(edits, key)),

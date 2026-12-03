@@ -1,12 +1,9 @@
-"""Which datasets a new campaign may start from HERE, and which of them a browser check-in can open.
+"""Which datasets a new campaign may start from HERE, and which of them a check-in can open.
 
-Two questions with two scopes. What the deployment OFFERS (`settings.DATASET_OFFER`) binds every
-account but the host's: the host (the terminal, an embedded host program, the claimed browser
-account) runs the whole install. Whether a CHECK-IN can open one binds the draft alone: a draft is a
-table of labelled rows, so a verifier-graded bank has nothing to put in it and launches from `new`.
-The listing and the draft read both off the one row ladder (`loaders.held_bank`): a bank the
-account holds opens without its source's extra, which only a fetch needs, and no row is read
-before the extra its connector runs through is installed.
+What the deployment OFFERS (`settings.DATASET_OFFER`) binds every account but the host's. Whether a
+CHECK-IN can open one binds the draft alone: a draft is a table of labelled rows, so a
+verifier-graded bank launches from `new`. The listing and the draft both read the one row ladder
+(`loaders.held_bank`), and no row is read before the extra its connector runs through is installed.
 """
 
 from __future__ import annotations
@@ -86,31 +83,22 @@ def labelled_rows(samples: Sequence[Sample]) -> list[dict[str, str]]:
     ]
 
 
-def rows_block(bank: Bank) -> StartBlock | None:
+def _rows_block(bank: Bank) -> StartBlock | None:
     """The one reading of whether a check-in can hold these rows."""
     if bank.verifier_graded:
         return StartBlock.VERIFIER_GRADED
     return None if labelled_rows(bank.samples) else StartBlock.EMPTY
 
 
-def dataset_extra(dataset: RunnableDefinition) -> Extra | None:
-    """What the dataset runs through beyond core: its connector's declaration, else its source's."""
-    return dataset.owner.extra or source_extra(dataset)
-
-
 def _absent(extra: Extra | None) -> Extra | None:
     return extra if extra is not None and not installed(extra) else None
-
-
-def missing_extra(dataset: RunnableDefinition) -> Extra | None:
-    return _absent(dataset_extra(dataset))
 
 
 def _held_block(dataset: DatasetDefinition, held: Bank | None) -> StartBlock | None:
     """Over the rows the account HOLDS; one not held opens on a fetch, which needs a source and
     the extra that source reads through."""
     if held is not None:
-        return rows_block(held)
+        return _rows_block(held)
     if not builds_bank(dataset):
         return StartBlock.EMPTY
     return None if _absent(source_extra(dataset)) is None else StartBlock.MISSING_EXTRA
@@ -153,12 +141,10 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     held = held_bank(stores, dataset)
     if (block := _held_block(dataset, held)) is not None:
         raise DatasetUnstartableError(dataset.name, block)
-    if held is not None:
-        return held
-    fetched = fetch_bank(stores, dataset)
-    if (block := rows_block(fetched)) is not None:
+    bank = fetch_bank(stores, dataset) if held is None else held
+    if (block := _rows_block(bank)) is not None:
         raise DatasetUnstartableError(dataset.name, block)
-    return fetched
+    return bank
 
 
 def upload_source(draft: DraftFile, upload: UploadBasis) -> dict[str, Any]:
@@ -173,8 +159,7 @@ def upload_source(draft: DraftFile, upload: UploadBasis) -> dict[str, Any]:
 
 def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | None) -> Bank | None:
     """What the draft's Start partitions, *dataset* what its basis resolved to; ``None`` while it
-    has none to read: a read never fetches a bank, and never cuts an upload by columns the gate
-    has not confirmed."""
+    has none to read: a read never fetches a bank, nor cuts an upload by unconfirmed columns."""
     match draft.basis:
         case UploadBasis() as upload:
             if not columns_confirmed(draft):
@@ -208,9 +193,14 @@ def _offer() -> dict[str, RunnableDefinition]:
     return {name: runnable_definition(d) for name, d in offer.items()}
 
 
+def _extra(dataset: RunnableDefinition) -> Extra | None:
+    """What the dataset runs through beyond core: its connector's declaration, else its source's."""
+    return dataset.owner.extra or source_extra(dataset)
+
+
 def offer_extras() -> set[Extra]:
     """What the deployment must install so every dataset it offers can run."""
-    return {extra for dataset in _offer().values() if (extra := dataset_extra(dataset))}
+    return {extra for dataset in _offer().values() if (extra := _extra(dataset))}
 
 
 def offer_connectors() -> set[str] | None:
@@ -225,5 +215,5 @@ def offer_faults() -> list[str]:
     return [
         f"{name}: needs the `{extra}` extra — {install_hint(extra)}"
         for name, dataset in _offer().items()
-        if (extra := missing_extra(dataset)) is not None
+        if (extra := _absent(_extra(dataset))) is not None
     ]

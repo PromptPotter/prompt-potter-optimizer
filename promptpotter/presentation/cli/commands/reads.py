@@ -21,9 +21,8 @@ from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_payloads import CycleAddressed
-from promptpotter.domain.terminal_grammar import READ_VERBS
 from promptpotter.presentation.cli.commands.writes import given_fields
-from promptpotter.presentation.cli.main import VERBS
+from promptpotter.presentation.cli.main import READ_VERBS, VERBS
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.named_rows import imported

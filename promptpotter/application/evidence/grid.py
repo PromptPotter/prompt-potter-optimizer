@@ -113,10 +113,10 @@ def levels_by_subject(
     """A key only some subjects carry stays, at `_UNSET_LEVEL` for the rest: a missing param is a finding."""
     names: dict[str, set[str]] = {}
     for row in rows:
-        names.setdefault(row.dataset_hash, set()).add(row.dataset_name or _UNSET_LEVEL)
+        names.setdefault(row.cycle.dataset_hash, set()).add(row.cycle.dataset_name or _UNSET_LEVEL)
     candidates: dict[str, dict[str, str]] = {}
     for row in rows:
-        bank = row.dataset_hash
+        bank = row.cycle.dataset_hash
         flat = {_DATASET_FACTOR: f"{' · '.join(sorted(names[bank]))} @{bank[:8]}"}
         flat.update(configs.get(row.key) or {})
         candidates[row.key] = flat
@@ -132,7 +132,7 @@ def levels_by_subject(
 
 def _pool_note(rows: list[SubjectReading], spec: MetricSpec) -> str:
     """``""`` where the selection pools: one bank (or a unit any bank shares) AND one θ scale."""
-    if spec.unit not in _POOLABLE_UNITS and len({r.dataset_hash for r in rows}) > 1:
+    if spec.unit not in _POOLABLE_UNITS and len({r.cycle.dataset_hash for r in rows}) > 1:
         return (
             f"{spec.axis_label} is measured per dataset, and this selection spans more than one — "
             "the levels and their membership are read as usual, but pooling them would average "

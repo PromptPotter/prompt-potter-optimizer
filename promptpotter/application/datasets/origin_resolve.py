@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
-from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from pydantic import ValidationError
@@ -12,19 +10,13 @@ from promptpotter.application.bench.task_context import (
     checkin_output,
     run_checkin,
 )
-from promptpotter.application.datasets.draft_campaign import draft_ledger
-from promptpotter.application.datasets.origin_readiness import (
-    ChecklistField,
-    checkin_questions,
-    checklist_field,
-    field_values,
-    origin_readiness,
-    patch_at,
-)
+from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
+from promptpotter.application.datasets.origin_readiness import checklist_field, origin_readiness
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.domain.checkin_draft import (
+    CheckinQuestion,
     DraftFile,
     OriginLastResolution,
     OriginResolution,
@@ -34,30 +26,18 @@ from promptpotter.domain.command_payloads import EditDraftCampaignPayload
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.origin_provenance import Provenance
-from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import validation_reason
 
-_PREVIEW_ROWS = 10
 
-
-@dataclass(frozen=True, slots=True)
-class OriginProposal:
+class OriginProposal(NamedTuple):
     field: str
-    row: ChecklistField
-    value: Any
-    # The one edit writing *value* at the row's path, which the turn applies or raises.
+    confident: bool
+    # The one edit writing the value at its checklist row's path, which the turn applies or raises.
     patch: EditDraftPatch
-    confidence: str
+    label: str
     evidence: str
-
-    def command(self, draft_id: str) -> RaisedCommand:
-        return RaisedCommand(
-            payload=EditDraftCampaignPayload(draft_id=draft_id, patch=self.patch),
-            label=self.row.proposal.format(self.value),
-            evidence=self.evidence,
-        )
 
 
 class OriginConsultation(NamedTuple):
@@ -68,24 +48,24 @@ class OriginConsultation(NamedTuple):
 
 
 def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginConsultation:
-    """Deterministic (no timestamp, no id), so an unchanged turn replays free; adding either re-bills every turn."""
-    readiness = origin_readiness(draft, pipeline)
+    """Deterministic (no timestamp, no id), so an unchanged turn replays free."""
     response_model = checkin_output(
         f for node in pipeline.chain.prompt_nodes() for f in node.authored_prompt_fields
     )
-    slots = response_model.offered
-    values = field_values(draft)
-    provenance = {key: prov.value for key, prov in draft.field_provenance.items()}
-    preview = [dict(row) for row in draft.sample_preview[:_PREVIEW_ROWS]]
-
     state: dict[str, Any] = {
         "uploaded_columns": list(draft.headers),
         "n_samples": draft.n_samples,
-        "sample_rows": preview,
-        "current_values": values,
-        "provenance": provenance,
+        "sample_rows": [dict(row) for row in draft.sample_preview[:PREVIEW_ROWS]],
+        "current_values": {
+            "column.query": draft.column_query,
+            "column.ground_truth": draft.column_ground_truth,
+            "task_description": draft.raw_task_description,
+        },
+        "provenance": {key: said.value for key, said in draft.field_provenance.items()},
         # The step is the screen's: the prompt names the gap, never the fold that closes it.
-        "open_gaps": [gap.model_dump(exclude={"step"}) for gap in readiness.gaps],
+        "open_gaps": [
+            gap.model_dump(exclude={"step"}) for gap in origin_readiness(draft, pipeline).gaps
+        ],
     }
     if pipeline.labels is not None:
         state["answer_space"] = {
@@ -100,30 +80,25 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
     )
     if draft.raw_task_description is not None:
         user_content += f"\n\nOperator's stated framing so far:\n{draft.raw_task_description}"
-
-    consultation_instruction = (
+    instruction = (
         "This is a draft-campaign origin. Fill 'assessment', 'findings', and "
         "'next_action' (and 'recap' only when ready). ALSO decompose the "
         "task_description you propose this turn into "
         + (
             "the Layer 1 prompt fields + task_context — that decomposition seeds the "
-            "campaign's starting prompt. "
-            if slots
-            else "task_context. "
+            "campaign's starting prompt."
+            if response_model.offered
+            else "task_context."
         )
     )
-    return OriginConsultation(user_content, consultation_instruction.rstrip(), response_model)
+    return OriginConsultation(user_content, instruction, response_model)
 
 
 async def resolve_origin_turn(
-    *,
-    stores: Stores,
-    draft: DraftFile,
-    pipeline: Resolution,
+    *, stores: Stores, draft: DraftFile, pipeline: Resolution
 ) -> DraftFile:
-    """Keeps no draft: its caller keeps the turn's, carrying its resolution, once the answer is built."""
+    """Keeps no draft: its caller keeps the turn's once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)
-
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
     provider = checkin_manifest(stores.root).config.answered_by()[0]
     with scoped(ledger=draft_ledger(stores, draft.draft_id)):
@@ -134,31 +109,40 @@ async def resolve_origin_turn(
                 user_content=consultation.user_content,
                 stores=stores,
             )
-
     raised, refused = raised_commands(draft, raw)
-    updated = _apply_findings(draft, raw, raised, pipeline.chain.prompt_nodes())
-
-    degraded_cause = _degraded_cause(
-        output=raw, applied=updated is not draft, repair_attempts=repair_attempts, refused=refused
-    )
+    updated = _apply_findings(draft, raw, raised, pipeline)
+    questions = []
+    for asked in raw.next_action.questions:
+        if (row := checklist_field(asked.field)) is not None:
+            questions.append(
+                CheckinQuestion(
+                    field=asked.field,
+                    path=list(row.patch_path),
+                    step=row.step,
+                    prompt=asked.prompt,
+                    options=asked.options or (list(updated.headers) if row.of_headers else []),
+                )
+            )
     resolution = OriginResolution(
         last_resolution=OriginLastResolution(
-            assessment=raw.assessment,
-            questions=checkin_questions(updated, raw.next_action.questions),
-            recap=raw.recap,
+            assessment=raw.assessment, questions=questions, recap=raw.recap
         ),
         raised=[
-            proposal.command(updated.draft_id)
+            RaisedCommand(
+                payload=EditDraftCampaignPayload(draft_id=updated.draft_id, patch=proposal.patch),
+                label=proposal.label,
+                evidence=proposal.evidence,
+            )
             for proposal in raised
             if updated.field_provenance.get(proposal.field) is not Provenance.CONFIRMED
         ],
-        degraded_cause=degraded_cause,
+        degraded_cause=_degraded_cause(raw, updated is not draft, repair_attempts, refused),
     )
     return updated.patch(resolver_ran=True, resolution=resolution)
 
 
 def _degraded_cause(
-    *, output: CheckinOutput, applied: bool, repair_attempts: int, refused: list[str]
+    output: CheckinOutput, applied: bool, repair_attempts: int, refused: list[str]
 ) -> str | None:
     """Served, never raised: the turn was paid, so its answer is kept with the cause beside it,
     each proposal the draft refused said by its reason."""
@@ -189,60 +173,56 @@ def raised_commands(
     raised: list[OriginProposal] = []
     refused: list[str] = []
     for finding in output.findings:
-        row = checklist_field(finding.field)
+        row, value = checklist_field(finding.field), finding.proposed_value.strip()
+        # A settled field takes only a confident finding; dropped whole, or CONFIRMED would be
+        # stranded on an unvouched value.
+        settled = draft.field_provenance.get(finding.field) is Provenance.CONFIRMED
         if row is None:
             refused.append(f"{finding.field}: no such field")
-            continue
-        if not finding.evidence.strip():
+        elif not finding.evidence.strip():
             refused.append(f"{finding.field}: no evidence")
+        elif settled and finding.confidence != "high":
             continue
-        # Drop the finding whole: skipping only its tag strands CONFIRMED on an unvouched value.
-        settled = draft.field_provenance.get(finding.field) is Provenance.CONFIRMED
-        if settled and finding.confidence != "high":
-            continue
-        coerced = finding.proposed_value.strip()
-        if not coerced or (row.of_headers and coerced not in draft.headers):
-            said = "not one of the uploaded headers" if coerced else "blank"
-            refused.append(f"{finding.field} = {coerced!r}: {said}")
-            continue
-        try:
-            patch = EditDraftPatch.model_validate(patch_at(row.patch_path, coerced))
-        except ValidationError as fault:
-            refused.append(f"{finding.field} = {coerced!r} ({validation_reason(fault, shown=1)})")
-            continue
-        raised.append(
-            OriginProposal(
-                field=finding.field,
-                row=row,
-                value=coerced,
-                patch=patch,
-                confidence=finding.confidence,
-                evidence=finding.evidence,
+        elif not value or (row.of_headers and value not in draft.headers):
+            said = "not one of the uploaded headers" if value else "blank"
+            refused.append(f"{finding.field} = {value!r}: {said}")
+        else:
+            body: dict[str, object] = {row.patch_path[-1]: value}
+            for key in reversed(row.patch_path[:-1]):
+                body = {key: body}
+            try:
+                patch = EditDraftPatch.model_validate(body)
+            except ValidationError as fault:
+                refused.append(f"{finding.field} = {value!r} ({validation_reason(fault, shown=1)})")
+                continue
+            raised.append(
+                OriginProposal(
+                    finding.field,
+                    finding.confidence == "high",
+                    patch,
+                    row.proposal.format(value),
+                    finding.evidence,
+                )
             )
-        )
     return raised, refused
 
 
 def _apply_findings(
-    draft: DraftFile,
-    output: CheckinOutput,
-    raised: list[OriginProposal],
-    prompt_nodes: Sequence[PipelineNode],
+    draft: DraftFile, output: CheckinOutput, raised: list[OriginProposal], pipeline: Resolution
 ) -> DraftFile:
     values: dict[str, Any] = {}
     provenance: dict[str, Provenance] = {}
     for proposal in raised:
-        if proposal.patch.config is not None:
-            # A node's model moves spend: it lands only as its raised edit, whose route refusal
-            # the draft serves (`draft_build.py::draft_wire`'s `launch_refusal`).
-            continue
-        values.update(proposal.patch.model_dump(exclude_unset=True))
-        provenance[proposal.field] = (
-            Provenance.CONFIRMED if proposal.confidence == "high" else Provenance.PROPOSED
-        )
+        # A node's model moves spend: it lands only as its raised edit, whose route refusal the
+        # draft serves (`draft_build.py::draft_wire`'s `launch_refusal`).
+        if proposal.patch.config is None:
+            values.update(proposal.patch.model_dump(exclude_unset=True))
+            provenance[proposal.field] = (
+                Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED
+            )
     written = {
         node.name: fields
-        for node in prompt_nodes
+        for node in pipeline.chain.prompt_nodes()
         if (
             fields := {
                 name: text
@@ -260,6 +240,4 @@ def _apply_findings(
     decomposed = output.task_context.model_dump()
     if any(str(value).strip() for value in decomposed.values()):
         values["decomposed_task_context"] = decomposed
-    if not values:
-        return draft
-    return draft.apply_resolution(values=values, provenance=provenance)
+    return draft.patch(provenance, **values) if values else draft

@@ -79,7 +79,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
     ids = {name: str(acted[name]) for name in named}
     # A `{field}` in the follow-up names a field of what the kind answers, as the route serves it.
     answered = sent.result.model_dump(mode="json") if isinstance(sent.result, BaseModel) else {}
-    follow_up = model.follow_up and model.follow_up.format_map(answered)
+    follow_up = kind.follow_up.format_map(answered)
     return CommandResult(
         data={
             **acted,

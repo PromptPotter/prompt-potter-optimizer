@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import Any, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptTemplate
+from promptpotter.domain.pipeline_manifest import PipelineManifest
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams, resolved_key
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
@@ -312,25 +313,71 @@ def parse_pipeline_response(data: dict[str, Any]) -> PipelineSchema:
             declared_keys=sorted(map(str, data)),
         )
     config = strip_lone_surrogates(data)
-    nodes = _block(config["nodes"], "nodes")
-    resolved_schemas = _block(config.get("resolved_schemas"), "resolved_schemas")
-    resolved_prompts = _block(config.get("resolved_prompts"), "resolved_prompts")
+    config = strip_lone_surrogates(data)
+    nodes = {n: _wire_node(n, node) for n, node in _block(config["nodes"], "nodes").items()}
+    return _parsed(
+        nodes,
+        _block(config.get("pipelines"), "pipelines"),
+        _block(config.get("resolved_schemas"), "resolved_schemas"),
+        _block(config.get("resolved_prompts"), "resolved_prompts"),
+        _text(config, "description"),
+        _names(config.get("available_models"), "available_models"),
+    )
+
+
+class _Node(NamedTuple):
+    kind: NodeKind | None
+    optimizer: Mapping[str, Any]
+    config: Mapping[str, Any]
+    description: str
+    # The keys only a connector's declaration carries (`node_role`, `accepts`, `prompt_info`, …).
+    wire: Mapping[str, Any]
+
+
+def _wire_node(name: str, declared: object) -> _Node | None:
+    if not declared:
+        return None
+    node = _block(declared, at := f"nodes.{name}")
+    opt, config = (
+        _block(node.get("optimizer"), f"{at}.optimizer"),
+        _block(node.get("config"), f"{at}.config"),
+    )
+    return _Node(
+        _node_kind(name, node.get("type")), opt, config, str(node.get("description") or ""), node
+    )
+
+
+def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) -> PipelineSchema:
+    """Each prompt a manifest resolves is an `OptimizerPromptTemplate`, so its loci are that class's."""
+    fields = list(OptimizerPromptTemplate.RENDER_ORDER)
+    prompts = {key: {"fields": fields} for key in manifest.resolved_prompts}
+    nodes = {
+        n: _Node(node.type, node.optimizer or {}, config, node.description or "", {})
+        for n, node in manifest.nodes.items()
+        for config in [strip_lone_surrogates(node.config.laid_keys())]
+    }
+    return _parsed(nodes, manifest.pipelines, schemas, prompts, "", manifest.available_models)
+
+
+def _parsed(
+    nodes: Mapping[str, _Node | None],
+    declared_pipelines: Mapping[str, object],
+    resolved_schemas: Mapping[str, object],
+    resolved_prompts: Mapping[str, object],
+    description: str,
+    available_models: list[str],
+) -> PipelineSchema:
     pipelines = {DEFAULT_PIPELINE: list(nodes)} | {
-        name: _names(steps, f"pipelines.{name}")
-        for name, steps in _block(config.get("pipelines"), "pipelines").items()
+        name: _names(steps, f"pipelines.{name}") for name, steps in declared_pipelines.items()
     }
 
     # The chain stays `pipelines["default"]` alone, which keeps `active_steps` and `sp_hash` facts about the round.
     parsed: dict[str, PipelineNode] = {}
     for name, declared_node in nodes.items():
-        if not declared_node:
+        if declared_node is None:
             continue
-        where = f"nodes.{name}"
-        node = _block(declared_node, where)
-        opt = _block(node.get("optimizer"), f"{where}.optimizer")
-        nc = _block(node.get("config"), f"{where}.config")
+        where, (kind, opt, nc, _, node) = f"nodes.{name}", declared_node
         pk = set(_names(opt.get("param_keys"), f"{where}.optimizer.param_keys"))
-        kind = _node_kind(name, node.get("type"))
         # Refused, not filtered downstream: a key left in EITHER block becomes a row on every surface.
         if kind is NodeKind.GATEWAY and (declared := sorted(set(nc) | pk)):
             raise OperatorInputError(
@@ -500,14 +547,14 @@ def parse_pipeline_response(data: dict[str, Any]) -> PipelineSchema:
     schema = _built(
         PipelineSchema,
         "pipeline",
-        description=_text(config, "description"),
+        description=description,
         declared_nodes=list(parsed.values()),
         pipelines=pipelines,
-        available_models=_names(config.get("available_models"), "available_models"),
+        available_models=available_models,
     )
 
     # Derived, never read off the manifest: a declared ``view`` is a second roster beside `nodes`.
-    descriptions = {name: str(nodes[name].get("description") or "") for name in parsed}
+    descriptions = {name: node.description for name, node in nodes.items() if node is not None}
     view = derive_pipeline_view(parsed, pipelines, descriptions) if parsed else None
 
     return schema.model_copy(update={"view": view})

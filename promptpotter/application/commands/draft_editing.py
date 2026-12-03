@@ -15,7 +15,7 @@ from promptpotter.application.datasets.draft_build import (
     read_draft_wire,
 )
 from promptpotter.application.datasets.draft_campaign import owned_draft
-from promptpotter.application.datasets.draft_patch import apply_draft_patch, plan_draft_patch
+from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.domain.command_payloads import DiscardDraftPayload, EditDraftCampaignPayload
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -29,13 +29,12 @@ async def edit_draft_campaign(
 ) -> Applier[DraftCampaignWire]:
     stores = dispatched.dispatcher.stores
     draft_id = dispatched.payload.draft_id
-    draft = owned_draft(stores, draft_id)
     patch = dispatched.payload.patch
-    plan = await plan_draft_patch(stores, draft, patch)
+    draft, served = await patched_draft(stores, owned_draft(stores, draft_id), patch)
 
     async def _apply() -> DraftCampaignWire:
         await asyncio.to_thread(library.bank_versions, stores, patch, experiment=draft_id)
-        return await kept_draft_wire(stores, apply_draft_patch(draft, plan), plan.served)
+        return await kept_draft_wire(stores, draft, served)
 
     return Applier(_apply)
 

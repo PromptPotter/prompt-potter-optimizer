@@ -3,23 +3,33 @@ from __future__ import annotations
 import functools
 import json
 import sys
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
+from typing import Any, Literal, NamedTuple, cast
 
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
     MANIFESTS,
     NODE_MEMBERS,
+    Adapter,
     BehaviourKeys,
+    Controller,
     CountKnob,
     DrawSize,
+    Eliminator,
     Initializer,
     LengthKnobs,
+    MintFacts,
+    NodeMember,
+    Proposer,
     Reviewer,
+    ReviewReading,
     RoundWalk,
+    Sampler,
+    Selector,
     Steer,
+    Survivor,
     llm_nodes,
 )
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root
@@ -44,8 +54,14 @@ from promptpotter.domain.pipeline_manifest import (
     prompt_edits,
     prompt_key,
 )
-from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, resolved_key
-from promptpotter.domain.pipeline_parsing import parse_pipeline_response
+from promptpotter.domain.pipeline_params import (
+    CALL_CONFIG_KEYS,
+    NodeCall,
+    lay_nodes,
+    node_config_path,
+    resolved_key,
+)
+from promptpotter.domain.pipeline_parsing import parse_manifest
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
     INITIAL_POPULATION,
@@ -87,20 +103,6 @@ from promptpotter.shared.hashing import normalized_module, stable_hash
 from promptpotter.shared.import_walk import import_closure, package_imports
 from promptpotter.shared.measurement_context import MeasurementRole
 
-if TYPE_CHECKING:
-    from promptpotter.application.optimizer_contract import (
-        Adapter,
-        Controller,
-        Eliminator,
-        MintFacts,
-        NodeMember,
-        Proposer,
-        ReviewReading,
-        Sampler,
-        Selector,
-        Survivor,
-    )
-
 
 @functools.lru_cache(maxsize=16)
 def _read_manifest(path: Path, _sig: Signature | None) -> PipelineManifest | ManifestSwitch:
@@ -118,16 +120,6 @@ def authored_manifest(path: Path) -> PipelineManifest | ManifestSwitch:
 def _read_schemas(path: Path) -> dict[str, Any]:
     schemas: dict[str, Any] = read_json(path)
     return schemas
-
-
-def _parse(manifest: PipelineManifest, schemas: Mapping[str, Any]) -> PipelineSchema:
-    authored = manifest.model_dump(mode="json", exclude_unset=True)
-    # Every prompt a manifest resolves is an `OptimizerPromptTemplate`, so its loci are that class's.
-    fields = list(OptimizerPromptTemplate.RENDER_ORDER)
-    prompts = {key: {"fields": fields} for key in manifest.resolved_prompts}
-    return parse_pipeline_response(
-        {**authored, "resolved_prompts": prompts, "resolved_schemas": dict(schemas)}
-    )
 
 
 Holds = Literal["exactly one", "at most one", "at least one", "any number of"]
@@ -308,14 +300,6 @@ class ManifestSelection:
     # The install it was selected under, whose manifests and templates it reads.
     root: Root
 
-    @property
-    def version(self) -> str:
-        return self.manifest.version
-
-    @property
-    def paper(self) -> str | None:
-        return self.manifest.paper
-
     def _carried(self) -> frozenset[type[StatePart]]:
         return frozenset(
             kind
@@ -362,34 +346,29 @@ class ManifestSelection:
         return self.sampler.drawn(self.knobs(self.sampler.name), search, pipeline)
 
     def round_cells_asked(self, search: int) -> int:
-        """Cells the sampler asks of a round after the first, unclamped: an ask above the search
-        split is the finding preflight reports, never cells a round walks."""
+        """Unclamped: an ask above the search split is the finding preflight reports."""
         return self._asked_panel(search, DEFAULT_PIPELINE).cells
 
     def round_panel(self, search: int, pipeline: str = DEFAULT_PIPELINE) -> DrawSize:
-        """The panel a walk of *pipeline* walks: an ask above the split (an L4 size) still walks no
-        more cells than the split holds; no cells where it holds no panel."""
+        """An ask above the split (an L4 size) still walks no more cells than the split holds."""
         asked = self._asked_panel(search, pipeline)
         return DrawSize(min(asked.cells, search), asked.block_size, asked.pool)
 
     def round_cells(self, search: int) -> int:
-        """Cells a round after the first walks per arm."""
         return self.round_panel(search).cells
 
     def round_walk_cells_ceiling(self, search: int) -> int:
         """The most cells one round's arm walks and the parent's reads buy on the panel; the origin-panel
         reads that follow are priced by what ran, never bounded here."""
-        return max(self._walk_ceiling(search, *walk) for walk in self.plan.round_walks.items())
-
-    def _walk_ceiling(self, search: int, pipeline: str, walk: tuple[Proposer, ...]) -> int:
-        panel = self.round_panel(search, pipeline)
-        arms = self.walk_arms(walk)
-        read = self.selector.parent_read(panel, arms) + sum(p.parent_read(panel) for p in walk)
-        # The parent's reads are a union inside the panel's cells and its pool rows.
-        return arms * panel.cells + min(read, panel.cells + panel.pool)
+        ceilings = []
+        for pipeline, walk in self.plan.round_walks.items():
+            panel, arms = self.round_panel(search, pipeline), self.walk_arms(walk)
+            read = self.selector.parent_read(panel, arms) + sum(p.parent_read(panel) for p in walk)
+            # The parent's reads are a union inside the panel's cells and its pool rows.
+            ceilings.append(arms * panel.cells + min(read, panel.cells + panel.pool))
+        return max(ceilings)
 
     def node_config(self, name: str) -> NodeCall:
-        """An llm node's config; any other node runs no call."""
         if (config := self.node_configs.get(name)) is None:
             raise KeyError(f"optimizer {self.name!r} declares no llm node {name!r}")
         return config
@@ -404,10 +383,6 @@ class ManifestSelection:
             if config is None
             else dict(sorted(config.model_dump(include=set(CALL_CONFIG_KEYS)).items()))
         )
-
-    def file_config(self, name: str) -> dict[str, Any]:
-        self.node(name)
-        return self.manifest.nodes[name].config.laid_keys()
 
     def knobs(self, name: str) -> StrictModel:
         if (knobs := self.node_knobs.get(name)) is None:
@@ -425,39 +400,30 @@ class ManifestSelection:
         (name,) = (n for n in self.member_nodes if isinstance(NODE_MEMBERS.get(n), member))
         return name
 
-    def knob_owner(self, member: NodeMember, kind: type[StrictModel]) -> str:
-        """It where its own knobs are a *kind*, else the ONE consulted member whose knobs are."""
-        if issubclass(member.knobs, kind):
-            return member.name
-        held = [
-            n
-            for n in (self.roster_one(c) for c in member.consults)
-            if issubclass(NODE_MEMBERS.get(n).knobs, kind)
-        ]
-        if len(held) != 1:
-            raise TypeError(
-                f"{member.name!r} consults {len(held)} {kind.__name__} knob sets, not one"
+    def _owner(
+        self, member: NodeMember, holds: Callable[[NodeMember], bool], what: str
+    ) -> NodeMember:
+        """It where it *holds*, else the ONE consulted member that does: a reader of that member's
+        view never declares it beside it."""
+        if holds(member):
+            return member
+        consulted = (NODE_MEMBERS.get(self.roster_one(c)) for c in member.consults)
+        if len(held := [m for m in consulted if holds(m)]) != 1:
+            raise LookupError(
+                f"{member.name!r} reaches {what} through {len(held)} members, not one"
             )
         return held[0]
+
+    def knob_owner(self, member: NodeMember, kind: type[StrictModel]) -> str:
+        return self._owner(
+            member, lambda m: issubclass(m.knobs, kind), f"{kind.__name__} knobs"
+        ).name
 
     def reached_knobs[T: StrictModel](self, member: NodeMember, kind: type[T]) -> T:
         return self.knobs_of(self.knob_owner(member, kind), kind)
 
     def draw_owner(self, member: NodeMember, pool: type[Pool]) -> NodeMember:
-        """It where it draws *pool*, else the ONE consulted member that does: a reader of that
-        member's view never declares the draw beside it."""
-        if pool in member.draws:
-            return member
-        held = [
-            m
-            for m in (NODE_MEMBERS.get(self.roster_one(c)) for c in member.consults)
-            if pool in m.draws
-        ]
-        if len(held) != 1:
-            raise KeyError(
-                f"{member.name!r} reads the {pool.kind!r} pool through {len(held)} drawers, not one"
-            )
-        return held[0]
+        return self._owner(member, lambda m: pool in m.draws, f"the {pool.kind!r} pool")
 
     def access(self, member: NodeMember, pool: type[Pool]) -> Access:
         if (draw := member.draws.get(pool)) is None:
@@ -505,7 +471,7 @@ class ManifestSelection:
         return refused
 
     def declared_knobs(self, name: str) -> StrictModel:
-        return _knobs(name, self.node(name).kind, self.file_config(name))
+        return _knobs(name, self.node(name).kind, self.manifest.nodes[name].config.laid_keys())
 
     def makes(self, proposer: Proposer) -> str:
         """What *proposer*'s arms are, in plain words; the load refuses a `default` proposer declaring none."""
@@ -579,11 +545,27 @@ class ManifestSelection:
 
     def prompt_hashes(self) -> dict[str, str]:
         """Under the bound L4 edit; a resume diverges at the first round whose banked stamp differs."""
-        return {node: self._node_digest(node) for node in self.llm_nodes}
+        hashes = {}
+        for node, config in self.node_configs.items():
+            prompt = (
+                None if prompt_key(config) is None else running_prompt(node, config, self.manifest)
+            )
+            schema_key = resolved_key(config.schema_family, config.schema_version)
+            hashes[node] = stable_hash(
+                [
+                    None if prompt is None else prompt.model_dump(exclude_unset=True),
+                    self.levers(node),
+                    self.resolved_schemas.get(schema_key) if schema_key else None,
+                    # Laid as `bench/llm_call.py::_merged_config` sends it.
+                    self.call_settings(node),
+                ]
+            )
+        return hashes
 
     @property
     def llm_nodes(self) -> tuple[str, ...]:
-        return tuple(n.name for n in self.schema.declared_nodes if n.kind is NodeKind.LLM)
+        """In declared order: `node_configs` holds each llm node's, and only theirs."""
+        return tuple(self.node_configs)
 
     def model_calls(
         self, judges: Mapping[str, JudgeSpec]
@@ -598,38 +580,21 @@ class ManifestSelection:
     def declared_node_configs(self) -> list[tuple[str, NodeCall]]:
         """Every llm node a run DECLARES beside its pipeline, off the `default` chain too, or an
         escalation node escapes."""
-        return [
-            *((n, self.node_configs.get(n) or NodeCall()) for n in self.llm_nodes),
-            (CHECKIN_NODE, checkin_manifest(self.root).config),
-        ]
+        return [*self.node_configs.items(), (CHECKIN_NODE, checkin_manifest(self.root).config)]
 
     @property
     def proposer(self) -> str:
         """The first llm node `default` walks — the node whose model is "the optimizer's model"."""
-        return next(n.name for n in self.schema.nodes if n.kind is NodeKind.LLM)
+        return next(n.name for n in self.schema.nodes if n.name in self.node_configs)
 
     def model(self, node: str | None = None) -> str:
         return self.node_config(node or self.proposer).answered_by()[1]
-
-    def _node_digest(self, node: str) -> str:
-        config = self.node_config(node)
-        prompt = None if prompt_key(config) is None else running_prompt(node, config, self.manifest)
-        schema_key = resolved_key(config.schema_family, config.schema_version)
-        return stable_hash(
-            [
-                None if prompt is None else prompt.model_dump(exclude_unset=True),
-                self.levers(node),
-                self.resolved_schemas.get(schema_key) if schema_key else None,
-                # Laid as `bench/llm_call.py::_merged_config` sends it.
-                self.call_settings(node),
-            ]
-        )
 
     def treatment(self, admits: frozenset[Presumption], shelf: PackShelf) -> Treatment:
         """Under the bound L4 edit too: two inner cells under two arms are two treatments; *admits* is the run's admission (`matchers.py::admits`), *shelf* its account's packs."""
         return Treatment(
             optimizer=self.name,
-            version=self.version,
+            version=self.manifest.version,
             prompt_hashes=self.prompt_hashes(),
             # Less its prose, its `main` listing and `version`, which `Treatment` holds on its own.
             manifest=stable_hash(
@@ -746,7 +711,7 @@ def _refuse_unknown_slots(selected: ManifestSelection) -> None:
         template = running_prompt(node, selected.node_config(node), selected.manifest)
         if unknown := member.unknown_slots(template):
             at = [
-                f"optimization.nodes.{node}.config.{field}"
+                ".".join(node_config_path(node, field))
                 for field, text in template.prompt_fields().items()
                 if any("{{" + slot + "}}" in text for slot in unknown)
             ]
@@ -760,8 +725,7 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
     """A ``refused`` coupling is a pairing no run takes, never one it falls back from: asked of
     every selection, so a resume's or a steer's overlay meets it as the mint's does."""
     refused = [
-        f"{', '.join(f'optimization.nodes.{member.name}.config.{k}' for k in c.knobs)}: "
-        f"{c.consequence}"
+        f"{', '.join('.'.join(node_config_path(member.name, k)) for k in c.knobs)}: {c.consequence}"
         for member in selected.members
         for c in member.couplings
         if c.severity == "refused"
@@ -900,15 +864,18 @@ def _resolved(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
     return manifest, schemas
 
 
+def _llm(schema: PipelineSchema) -> list[PipelineNode]:
+    return [n for n in schema.declared_nodes if n.kind is NodeKind.LLM]
+
+
 def _effort_floors(schema: PipelineSchema) -> dict[str, dict[str, str]]:
     """Each llm node laying no ``reasoning_effort``, at the rung a pipeline node's floor is
     (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
     any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
     measured = [
         n
-        for n in schema.declared_nodes
-        if n.kind is NodeKind.LLM
-        and "reasoning_effort" not in n.current_config.laid_keys()
+        for n in _llm(schema)
+        if "reasoning_effort" not in n.current_config.laid_keys()
         and (row := model_row(str(n.current_config.model))) is not None
         and row.profile is not None
         and row.profile.refuses_efforts
@@ -932,17 +899,7 @@ def _select(
     gate: ArmGateMode,
 ) -> ManifestSelection:
     declared, schemas = _resolved(root, name)
-    manifest = declared.calling(target.model_dump())
-    called = {
-        n: keys
-        for n, node in declared.nodes.items()
-        if node.type is NodeKind.LLM
-        and (
-            keys := tuple(
-                key for key in CallTarget.model_fields if key not in node.config.laid_keys()
-            )
-        )
-    }
+    manifest = declared.laid_over({}, target.model_dump())
     overlay: dict[str, dict[str, Any]] = json.loads(overlay_json)
     if unknown := sorted(set(overlay) - set(manifest.nodes)):
         raise ValueError(
@@ -954,13 +911,13 @@ def _select(
             f"optimizer {name!r} declares {CHECKIN_NODE!r}, which the bench's check-in owns."
         )
     overlaid = manifest.laid_over(overlay)
-    parsed = _parse(overlaid, schemas)
+    parsed = parse_manifest(overlaid, schemas)
     if floors := _effort_floors(parsed):
-        parsed = _parse(overlaid.laid_over(floors), schemas)
+        parsed = parse_manifest(overlaid.laid_over(floors), schemas)
     schema = _carrying_knobs(parsed, manifest)
     table = NODE_MEMBERS.table
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
-    llm = [n for n in schema.declared_nodes if n.kind is NodeKind.LLM]
+    llm = _llm(schema)
     stated, steered = llm_nodes(), _steered_axes(n.name for n in llm)
     levers = {
         n.name: {*stated[n.name].outer_levers, *_steer_levers(n.name, steered.get(n.name, set()))}
@@ -979,14 +936,11 @@ def _select(
         )
         for n in llm
     }
+    laid_by = {n.name: n.current_config.laid_keys().items() for n in llm}
     node_levers = {
-        n.name: laid
-        for n in llm
-        if (
-            laid := {
-                k: v for k, v in n.current_config.laid_keys().items() if k in levers.get(n.name, ())
-            }
-        )
+        n: laid
+        for n, keys in laid_by.items()
+        if (laid := {k: v for k, v in keys if k in levers.get(n, ())})
     }
     # One rule with an unknown key's: a lever no render can apply is refused, never dropped.
     if refused := [
@@ -1011,7 +965,17 @@ def _select(
         node_configs=node_configs,
         node_knobs=node_knobs,
         node_levers=node_levers,
-        called=called,
+        called={
+            n.name: keys
+            for n in llm
+            if (
+                keys := tuple(
+                    k
+                    for k in CallTarget.model_fields
+                    if k not in declared.nodes[n.name].config.laid_keys()
+                )
+            )
+        },
         directories=_directories(root, name),
         root=root,
     )
@@ -1224,29 +1188,16 @@ def behaviour_key(name: str, members: Sequence[NodeMember], manifests: Sequence[
     return stable_hash({"fingerprint": keys.fingerprints[name], "world": keys.world})
 
 
-@dataclass(frozen=True)
-class CheckinManifest:
-    manifest: CheckinPipelineManifest
-    schema: PipelineSchema
-
-    @property
-    def config(self) -> NodeCall:
-        """The bench's one llm node's config, typed as the manifest loads."""
-        return self.manifest.config
-
-
 @functools.lru_cache(maxsize=2)
-def _checkin_at(path: Path, _sig: Signature | None) -> CheckinManifest:
-    manifest = CHECKIN_MANIFEST.validate_python(read_yaml(path))
-    schemas = _read_schemas(checkin_assets_root() / "resolved_schemas.json")
-    return CheckinManifest(manifest=manifest, schema=_parse(manifest, schemas))
+def _checkin_at(path: Path, _sig: Signature | None) -> CheckinPipelineManifest:
+    return CHECKIN_MANIFEST.validate_python(read_yaml(path))
 
 
 def _checkin_file(root: Root) -> Path:
     return root.shadow(Path("checkin") / "pipeline.yaml", checkin_assets_root() / "pipeline.yaml")
 
 
-def checkin_manifest(root: Root) -> CheckinManifest:
+def checkin_manifest(root: Root) -> CheckinPipelineManifest:
     path = _checkin_file(root)
     return _checkin_at(path, file_sig(path))
 
@@ -1254,7 +1205,7 @@ def checkin_manifest(root: Root) -> CheckinManifest:
 def checkin_template(root: Root) -> OptimizerPromptTemplate:
     """No panel is filled into the check-in, so any other ``{{slot}}`` reaches the model literally."""
     checkin = checkin_manifest(root)
-    template = running_prompt(CHECKIN_NODE, checkin.config, checkin.manifest)
+    template = running_prompt(CHECKIN_NODE, checkin.config, checkin)
     if unknown := template.unknown_slots({"consultation_instruction"}):
         raise FileUnreadableError(
             FileKind.OPTIMIZER_PROMPT,
@@ -1279,7 +1230,7 @@ def resolved_overrides(overrides: Mapping[str, Mapping[str, Any]]) -> dict[str, 
 
 def base_optimizer_template(inner: ManifestSelection, name: str) -> OptimizerPromptTemplate:
     """L4-override-free: the bench's check-in where it declares *name*, else *inner*'s under its overlay's edits."""
-    checkin = checkin_manifest(inner.root)
-    if checkin.schema.get_node(name) is not None:
-        return running_prompt(name, checkin.config, checkin.manifest)
+    if name == CHECKIN_NODE:
+        checkin = checkin_manifest(inner.root)
+        return running_prompt(name, checkin.config, checkin)
     return running_prompt(name, inner.node_config(name), inner.manifest)

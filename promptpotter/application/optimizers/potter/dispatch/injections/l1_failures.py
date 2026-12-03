@@ -3,16 +3,19 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
-from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
+from promptpotter.application.optimizer_contract import Parent
+from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     RUNTIME_FAILURE_RECENCY_WINDOW,
     VALIDATION_RENDER_CAP,
     InjectionKind,
     Item,
     signal,
+    trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
+from promptpotter.application.optimizers.potter.records import L2Memory, L3Memory
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams
@@ -40,9 +43,9 @@ def _rf_matches_current_config(rf: RuntimeFailure, pipeline_params: PipelinePara
 
 def _validation_block(b: PotterView) -> str:
     """One round deep, because a failure is answered in the round after it was made."""
-    if not b.measured_rounds:
+    if not b.lineage.rounds:
         return ""
-    last = b.measured_rounds[-1]
+    last = b.lineage.rounds[-1]
     lines: dict[str, None] = {}
     for vf in (vf for arm in last.arms.values() for vf in arm.validation_failures):
         allowed_str = ", ".join(vf.allowed[:5])
@@ -52,7 +55,7 @@ def _validation_block(b: PotterView) -> str:
             + f"value={vf.value!r} reason={vf.reason}"
             + (f" allowed=[{allowed_str}]" if allowed_str else "")
         ] = None
-    if (parse := b.l1_parse_failure) is not None:
+    if (parse := b.l1_readout.l1_parse_failure) is not None:
         lines[f"  axis=l1_generate.output reason={parse}"] = None
     if not lines:
         return ""
@@ -75,7 +78,7 @@ def _writable(b: PotterView) -> dict[str, set[str]]:
 
 def _runtime_block(b: PotterView) -> str:
     """NEW entries skip the config match: they describe the failure being heard right now."""
-    runtime_failures = b.runtime_failures
+    runtime_failures = b.target.runtime_failures()
     if not runtime_failures:
         return ""
     round_num = b.round_num
@@ -86,7 +89,7 @@ def _runtime_block(b: PotterView) -> str:
         for rf in runtime_failures
         if rf.first_seen_round != round_num
         and rf.first_seen_round >= cutoff
-        and _rf_matches_current_config(rf, b.pipeline_params)
+        and _rf_matches_current_config(rf, b.ctx.read(Parent).point.pipeline_params)
     ]
     dropped = sum(1 for rf in runtime_failures if rf.first_seen_round < cutoff)
     if not (new_rfs or acc_rfs or dropped):
@@ -143,23 +146,18 @@ def _render_guard_breaches(outcomes: list[ValidatorOutcome], layer: str) -> str:
     return "\n".join(lines)
 
 
-@signal(
-    "guard_breaches",
-    kind=InjectionKind.MEASUREMENT,
-    char_cap=None,
-    citable=True,
-)
+@signal("guard_breaches", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_guard_breaches(b: PotterView) -> list[Item]:
     """Prompt evidence only: no escalation rule reads the stream (``escalation.py``)."""
     blocks = [
         blk
         for blk in (
-            _render_guard_breaches(b.l2.guard_breaches, "L2"),
-            _render_guard_breaches(b.l3.guard_breaches, "L3"),
+            _render_guard_breaches(b.ctx.slice(L2Memory).guard_breaches, "L2"),
+            _render_guard_breaches(b.ctx.slice(L3Memory).guard_breaches, "L3"),
         )
         if blk
     ]
-    return [Item(TrustedText("\n".join(blocks)))]
+    return trusted("\n".join(blocks))
 
 
 def _format_runtime_failure_lines(rf: RuntimeFailure, keys: set[str]) -> list[str]:

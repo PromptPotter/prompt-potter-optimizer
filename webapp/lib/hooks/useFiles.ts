@@ -18,7 +18,7 @@ export function useFiles(on: ActSubject): Files {
   const campaignId = on === null || account ? null : (on[0]?.campaignId ?? null);
   const me = shownData(useRead(account ? meRead() : null));
   const tree = shownData(useLineageTree(campaignId ?? "", campaignId !== null));
-  const read = account ? me : tree?.facts;
-  const files = (kind: Filable) => read?.filable?.includes(kind) ?? false;
+  const read = account ? me : tree?.facts.deep;
+  const files = (kind: Filable) => read?.filable.includes(kind) ?? false;
   return Object.assign(files, { refusal: read?.filable_refusal ?? null });
 }

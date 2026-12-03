@@ -122,7 +122,7 @@ function forkAt(
   };
   const from = winnerAt(parent, round);
   const fork = cycle(B, rounds, "fork", spawn, round + 1, from.facts.main_line);
-  return { ...fork, facts: { ...fork.facts, from_candidate: from.address } };
+  return { ...fork, facts: { ...fork.facts, deep: { ...fork.facts.deep!, from_candidate: from.address } } };
 }
 
 // An inner campaign of one cycle, measuring for `host`, a candidate of `outer` (none: unplaced).
@@ -291,7 +291,7 @@ describe("layout, freed: lanes", () => {
     const tree = campaign("camp", [
       a,
       forkAt(a, 2, [1]),
-      { ...steered, facts: { ...steered.facts, from_candidate: from.address } },
+      { ...steered, facts: { ...steered.facts, deep: { ...steered.facts.deep!, from_candidate: from.address } } },
     ]);
     const keep = extentKeys(tree, anchor(C, "c0_0"))!;
     const { laneByKey } = freed(tree, new Set([A]), keep);

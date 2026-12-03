@@ -9,7 +9,7 @@ from typing import Any, Self, assert_never, get_args
 from pydantic import BaseModel, ValidationError
 
 from promptpotter import connectors
-from promptpotter.application.config_map import KNOBS, NODES_PATH, bench_defaults_pin
+from promptpotter.application.config_map import KNOBS, bench_defaults_pin
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     DatasetDefinition,
@@ -72,7 +72,13 @@ from promptpotter.domain.pipeline_overlay import (
     pin_default_routes,
     steers_disallowed_model,
 )
-from promptpotter.domain.pipeline_params import NodeCall, PipelineParams, laid_calls
+from promptpotter.domain.pipeline_params import (
+    NODES_PATH,
+    NodeCall,
+    PipelineParams,
+    laid_calls,
+    node_config_path,
+)
 from promptpotter.domain.pipeline_parsing import (
     merge_node_blocks,
     parse_pipeline_response,
@@ -444,7 +450,7 @@ def laid_config(
         config, selected = selected_config(folded.document, stores.root)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.
     stamps = {
-        (*NODES_PATH, node, "config", key): folded.stamps[("optimization", "call_target", key)]
+        node_config_path(node, key): folded.stamps[("optimization", "call_target", key)]
         for node, keys in selected.called.items()
         for key in keys
     } | {path: layer for path, layer in folded.stamps.items() if is_node_knob(path)}

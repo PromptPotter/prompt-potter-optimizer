@@ -2,7 +2,7 @@ import enum
 import json
 import re
 from collections.abc import Collection, Iterable, Mapping
-from typing import Annotated, Any, Literal, NamedTuple, get_args
+from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
 
 from pydantic import ConfigDict, Field, computed_field, field_validator, model_validator
 
@@ -824,7 +824,7 @@ class NodeConfigParam(FrozenModel):
     axis: list[AxisValue] = Field(
         default_factory=list,
         description="A `model`/`enum` row's values in drawing order, what the node runs first, "
-        "each flagged against its node's served model (`with_axes`); empty on every other kind",
+        "each flagged against its node's served model (`PipelineGraph.of`); empty on every other kind",
     )
 
     @computed_field(  # type: ignore[prop-decorator]
@@ -994,6 +994,17 @@ class PipelineGraph(StrictModel):
         description="Per node, its typed config rows — an llm node's call config and prompt "
         "fields, a member's knobs; valueless on a declared read: what its graph and node detail draw"
     )
+
+    @classmethod
+    def of(
+        cls,
+        schema: "PipelineSchema",
+        rows: dict[str, list[NodeConfigParam]],
+        menu: "CapabilityMenu",
+        **fields: Any,
+    ) -> Self:
+        """*schema*'s graph, each axis row flagged against the model its node's rows carry."""
+        return cls(view=schema.view, node_config_schema=with_axes(rows, menu), **fields)
 
     @computed_field(  # type: ignore[prop-decorator]
         description="Where the search reaches per node, summed off `node_config_schema`"

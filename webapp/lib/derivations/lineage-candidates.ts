@@ -170,10 +170,10 @@ export function mainLineOf(index: LineageIndex, head: HierarchyCandidate): LineS
   });
 }
 
-// As the cycle names it (`facts.origin`): never a walk up `parent_ids`, never a round-0 label.
+// As the cycle names it (`facts.deep.origin`): never a walk up `parent_ids`, never a round-0 label.
 export function originOf(index: LineageIndex, node: LineageNode | null): HierarchyCandidate | null {
   const cycle = node ? cycleOf(index, node) : null;
-  return candidateAt(index, cycle?.facts.origin ?? null);
+  return candidateAt(index, cycle?.facts.deep?.origin ?? null);
 }
 
 export function originAt(index: LineageIndex, path: CyclePath | null): HierarchyCandidate | null {

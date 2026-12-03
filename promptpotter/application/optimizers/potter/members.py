@@ -59,30 +59,28 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1Variant,
     L2ContextOutput,
     L2RecombiningOutput,
-    L2TerminatingOutput,
     L3PlanOutput,
-    L3TerminatingOutput,
     build_l2_response_model,
     build_l3_response_model,
     proposed_fork,
+    proposed_terminate,
 )
 from promptpotter.application.optimizers.potter.election import crowning_cells, elect_on_pairings
 from promptpotter.application.optimizers.potter.escalation import (
-    ESCALATION_RULES,
-    L1_LAYOUT_REFUSED,
-    L2_PATIENCE_SPENT,
+    EscalationInputs,
     EscalationReading,
+    EscalationRule,
     Fire,
     L2EscalationTrigger,
     L3EscalationTrigger,
-    LadderInputs,
-    LayerReading,
+    LadderAsk,
     NextAction,
     PotterPhase,
     TransitionResult,
     as_read_by,
     ask_l2_escalation,
-    bank_and_route,
+    bank_round,
+    decide_escalation,
     decide_heal,
     l2_fired,
     l3_fired,
@@ -394,9 +392,7 @@ class L2Context(LayoutNode):
             l1_layout_refused=not layout_result.is_valid,
             l2_guard_breaches=list(layout_result.outcomes),
             fork_proposal=proposed_fork(raw),
-            terminate_proposal=(
-                raw.terminate_proposal if isinstance(raw, L2TerminatingOutput) else None
-            ),
+            terminate_proposal=proposed_terminate(raw),
             recombinations=[
                 Recombination.model_validate(spec.model_dump())
                 for spec in named[: ctx.knobs(L1GenerateKnobs).recombine]
@@ -419,7 +415,6 @@ class L2Context(LayoutNode):
         )
 
     def record(self, ladder: Ladder, fire: Fire) -> Ladder:
-        assert fire.ask is not None, "only L3 heals"
         return l2_fired(ladder, fire.ask.l2)
 
     def enter_act(self, ctx: NodeContext, fire: Fire) -> StepOpened:
@@ -499,9 +494,7 @@ class L3Plan(LayoutNode):
             l3_note=raw.note,
             l3_guard_breaches=failures,
             fork_proposal=proposed_fork(raw),
-            terminate_proposal=(
-                raw.terminate_proposal if isinstance(raw, L3TerminatingOutput) else None
-            ),
+            terminate_proposal=proposed_terminate(raw),
         )
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
@@ -514,7 +507,7 @@ class L3Plan(LayoutNode):
         )
 
     def record(self, ladder: Ladder, fire: Fire) -> Ladder:
-        return l3_fired(ladder, None if fire.ask is None else fire.ask.l3)
+        return l3_fired(ladder, fire.ask.l3)
 
     def enter_act(self, ctx: NodeContext, fire: Fire) -> StepOpened:
         return StepOpened(
@@ -524,7 +517,7 @@ class L3Plan(LayoutNode):
                 "fire": CountFact(value=ctx.slice(Ladder).l3.fires + 1),
                 "rule": TextFact(value=fire.cause),
                 "L2 stalled rounds": None
-                if fire.ask is None
+                if fire.heal
                 else CountFact(value=fire.ask.l2.stall_count),
                 "plan": TextFact(value=ctx.slice(L3Memory).plan),
             },
@@ -546,9 +539,8 @@ async def _run_transition[L: (L2Context, L3Plan)](
     """The layer under its own context (`NodeContext.fire`), with the fork its proposal asks, or
     why none may; ``None`` when the output never parsed."""
     ctx.read(Progress).phase(layer.phase.phase, "enter", layer.enter_act(ctx, fire))
-    ladder = ctx.slice(Ladder)
     # The prompt reports the verdict that asked for it, which lands only if this fire does.
-    view = PotterView(ctx, ladder if fire.ask is None else as_read_by(ladder, fire.ask))
+    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask))
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
     try:
@@ -623,7 +615,7 @@ class Escalation(optimizer_contract.Controller):
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
     couplings: ClassVar[tuple[Coupling, ...]] = LADDER
-    priced_surface: ClassVar[Mapping[str, int]] = {"escalation_rules": len(ESCALATION_RULES)}
+    priced_surface: ClassVar[Mapping[str, int]] = {"escalation_rules": len(EscalationRule)}
 
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         esc = selected.knobs_of(self.name, EscalationKnobs)
@@ -633,36 +625,33 @@ class Escalation(optimizer_contract.Controller):
             ("l3_patience", "L3 patience", esc.l3_patience),
         ]
         return tuple(
-            OptimizerLimit(
-                node=self.name,
-                knob=knob,
-                label=label,
-                value=value,
-                integer=True,
-            )
+            OptimizerLimit(node=self.name, knob=knob, label=label, value=value, integer=True)
             for knob, label, value in patiences
         )
 
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)
-        # Structural, not a stall: heals L2 now instead of burning l1_patience rounds.
-        l1_mandatory_breach = any(
-            vf.reason == ValidationReason.DROPPED_MANDATORY_PLACEHOLDER
-            for arm in round_result.proposed.values()
-            for vf in arm.validation_failures
-        )
-        # The same structural fault with an empty panel, so it rides `l1_parse_failure`.
-        l1_zero_candidates = ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None
-        # The stamped grade's own rates, so routing and verdict cannot diverge.
-        evidence_starved = evidence_starved_node(round_result.health.node_failure_rates) is not None
-        ladder, event = bank_and_route(
-            ctx.slice(Ladder),
-            stall=round_result.origin_panel.reading.stall,
-            l1_patience=knobs.l1_patience,
-            escalation_ladder=knobs.escalation_ladder,
-            l1_mandatory_breach=l1_mandatory_breach,
-            l1_zero_candidates=l1_zero_candidates,
-            evidence_starved=evidence_starved,
+        ladder = bank_round(ctx.slice(Ladder), round_result.origin_panel.reading.stall)
+        event = decide_escalation(
+            EscalationInputs(
+                l1_stall_count=ladder.l1_stall_count,
+                l1_patience=knobs.l1_patience,
+                escalation_ladder=knobs.escalation_ladder,
+                # Structural, not a stall: heals L2 now instead of burning l1_patience rounds.
+                l1_mandatory_breach=any(
+                    vf.reason == ValidationReason.DROPPED_MANDATORY_PLACEHOLDER
+                    for arm in round_result.proposed.values()
+                    for vf in arm.validation_failures
+                ),
+                # The same structural fault with an empty panel, so it rides `l1_parse_failure`.
+                l1_zero_candidates=(
+                    ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None
+                ),
+                # The stamped grade's own rates, so routing and verdict cannot diverge.
+                evidence_starved=(
+                    evidence_starved_node(round_result.health.node_failure_rates) is not None
+                ),
+            )
         )
         ctx.put(ladder)
         return event.rule if event.next_action == NextAction.FIRE_L2 else None
@@ -688,56 +677,30 @@ class Escalation(optimizer_contract.Controller):
             ask.next_action == NextAction.FIRE_L2,
         )
 
+        breaches: list[str] = []
         if ask.next_action == NextAction.FIRE_L2:
             result = await _fire_layer(ctx, L2, Fire(cause, ask))
-            heal = decide_heal(
-                LadderInputs(
-                    escalation_ladder=opt.escalation_ladder,
-                    l2_stall_count=ask.l2.stall_count,
-                    l2_patience=opt.l2_patience,
-                    l3_stall_count=ask.l3.stall_count,
-                    l3_patience=opt.l3_patience,
-                    l1_layout_refused=result is not None and result.l1_layout_refused,
-                )
-            )
-            if heal.next_action is NextAction.FIRE_L3:
-                assert result is not None
-                # A heal reads no gate, so its record banks the counters the ladder holds.
-                held_l3 = ctx.slice(Ladder).l3
-                held = LayerReading(held_l3.stall_count, held_l3.entered_round)
-                replay.decide(
-                    L3EscalationTrigger(
-                        reading=EscalationReading.read(
-                            held,
-                            patience=opt.l3_patience,
-                            fires=held_l3.fires,
-                            rule=L1_LAYOUT_REFUSED,
-                        ),
-                        heal=True,
-                        l2_guard_breaches=[o.validator_id for o in result.l2_guard_breaches],
-                    ),
-                    True,
-                )
-                await _fire_layer(ctx, L3, Fire(L1_LAYOUT_REFUSED, None))
+            refused = result is not None and result.l1_layout_refused
+            heal = decide_heal(opt.escalation_ladder, l1_layout_refused=refused)
+            if heal.next_action is not NextAction.FIRE_L3:
+                return
+            assert result is not None
+            fire = Fire(heal.rule, LadderAsk.held(ctx.slice(Ladder)))
+            breaches = [o.validator_id for o in result.l2_guard_breaches]
+        elif ask.next_action is NextAction.CONTINUE:
             return
-        if ask.next_action is NextAction.CONTINUE:
-            return
+        else:
+            fire = Fire(EscalationRule.L2_PATIENCE_SPENT, ask)
 
-        replay.decide(
-            L3EscalationTrigger(
-                reading=EscalationReading.read(
-                    ask.l3,
-                    patience=opt.l3_patience,
-                    fires=ctx.slice(Ladder).l3.fires,
-                    rule=L2_PATIENCE_SPENT,
-                ),
-                heal=False,
-                l2_guard_breaches=[],
-            ),
-            ask.next_action == NextAction.FIRE_L3,
+        reading = EscalationReading.read(
+            fire.ask.l3, patience=opt.l3_patience, fires=ctx.slice(Ladder).l3.fires, rule=fire.cause
         )
-        if ask.next_action == NextAction.FIRE_L3:
-            await _fire_layer(ctx, L3, Fire(L2_PATIENCE_SPENT, ask))
+        fires = fire.ask.next_action == NextAction.FIRE_L3
+        replay.decide(
+            L3EscalationTrigger(reading=reading, heal=fire.heal, l2_guard_breaches=breaches), fires
+        )
+        if fires:
+            await _fire_layer(ctx, L3, fire)
         elif stop := ask.stop_reason:
             raise StopLoop(stop)
 

@@ -100,8 +100,8 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
     )
 
 
-def evidence(_params: ReadParams, ev: Evidence, _caller: Caller, *, top: int) -> CommandResult:
-    return CommandResult(data=ev.model_dump(), human="\n".join(evidence_lines(ev, top=top)))
+def evidence(_params: ReadParams, ev: Evidence, _caller: Caller) -> CommandResult:
+    return CommandResult(data=ev.model_dump(), human="\n".join(evidence_lines(ev)))
 
 
 def export_written(

@@ -253,6 +253,11 @@ class Item:
     short: TrustedText | UntrustedText | None = None
 
 
+def trusted(text: str) -> list[Item]:
+    """A renderer's one trusted item; an empty *text* places nothing."""
+    return [Item(TrustedText(text))]
+
+
 Renderer = Callable[["PotterView"], list[Item]]
 
 _REGISTRY: dict[str, _Injection] = {}

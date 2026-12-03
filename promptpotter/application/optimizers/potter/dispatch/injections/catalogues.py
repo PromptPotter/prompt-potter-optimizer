@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from promptpotter.application.optimizer_contract import Parent
 from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
@@ -13,6 +14,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     Item,
     offers_param,
     signal,
+    trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
@@ -27,7 +29,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
     described_field,
 )
-from promptpotter.domain.pool import Access
+from promptpotter.domain.pool import Access, BlockPool, DemoPool
 
 
 def _schema_description_block(
@@ -82,7 +84,7 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
         offered = {
             p
             for p in params
-            if offers_param(schema, node, p, schema_field_rename=b.schema_field_rename)
+            if offers_param(schema, node, p, schema_field_rename=b.generate.schema_field_rename)
         }
         described = [k for k in node.description_keys if k in offered]
         bits: list[str] = []
@@ -106,12 +108,12 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
             continue
         lines.append(f"  {node_name}: {', '.join(bits)}".rstrip())
         if described:
-            current = b.pipeline_params.node(node_name).laid_keys()
+            current = b.ctx.read(Parent).point.pipeline_params.node(node_name).laid_keys()
             lines.extend(_schema_description_block(node, described, current))
         # Only where the other arm is reachable: the cost of a move nobody can make is prompt mass.
         if ANSWER_AS_JSON in (schema.param_options(node, SCHEMA_TOGGLE_PARAM) or ()):
-            lines.extend(_schema_toggle_block(b.matcher))
-    return [Item(TrustedText("\n".join(lines)))]
+            lines.extend(_schema_toggle_block(b.target.matcher))
+    return trusted("\n".join(lines))
 
 
 # `off` renders nothing, so the slot is bit-for-bit a no-pool ablation run.
@@ -121,40 +123,31 @@ _BLOCK_POOL_HEADERS: dict[Access, str] = {
 }
 
 
-@signal(
-    "block_pool",
-    kind=InjectionKind.DERIVED,
-    char_cap=None,
-    citable=False,
-)
+@signal("block_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_block_pool(b: PotterView) -> list[Item]:
     window = b.block_window()
     if not window:
         return []
-    closed = b.block_access == "closed"
-    lines = [_BLOCK_POOL_HEADERS[b.block_access]]
+    closed = b.ctx.access(BlockPool) == "closed"
+    lines = [_BLOCK_POOL_HEADERS[b.ctx.access(BlockPool)]]
     for field, blocks in window.items():
         lines.append(f"  {field}:")
         lines.extend(f"    - {f'{blk.id}: ' if closed else ''}{blk.text}" for blk in blocks)
-    return [Item(TrustedText("\n".join(lines)))]
+    return trusted("\n".join(lines))
 
 
-@signal(
-    "demo_pool",
-    kind=InjectionKind.DERIVED,
-    char_cap=None,
-    citable=False,
-)
+@signal("demo_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_demo_pool(b: PotterView) -> list[Item]:
     if not b.offers_shots:
         return []
-    by_key = {s.key: s for s in b.demo_split}
+    by_key = {s.key: s for s in b.target.demo_split}
     held = {
-        node.name: [by_key[k] for k in b.parent.prompt(node.name).shots] for node in b.prompt_nodes
+        node.name: [by_key[k] for k in b.lineage.parent.prompt(node.name).shots]
+        for node in b.pipeline_schema.prompt_nodes()
     }
     current = list({s.id: s for rows in held.values() for s in rows}.values())
-    others = [s for s in b.demo_pool if s not in current]
-    k = min(b.pool_window, len(others))
+    others = [s for s in b.ctx.drawn(DemoPool) if s not in current]
+    k = min(b.generate.pool_window, len(others))
     start = (b.round_num - 1) * k % len(others) if others else 0
     window = (others[start:] + others[:start])[:k]
     shown = "; ".join(
@@ -163,7 +156,7 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
     )
     header = (
         "DEMO POOL — rows held out as shots, never scored. `shots` REPLACES a node's shots with "
-        f"the ids you list, in order, at most {b.shot_k_max}; omit a node to keep its shots. "
+        f"the ids you list, in order, at most {b.generate.k_max}; omit a node to keep its shots. "
         f"Parent's shots — {shown}. Below: those, then {len(window)} of the {len(others)} others."
     )
     return [
@@ -189,11 +182,11 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
         "main's, so a child invents nothing. Pick a donor measured strong where the main is "
         "weak, and say in `changes_description` what it brings."
     )
-    items = [Item(TrustedText(header))]
-    for entry in b.recombination_pool:
+    items = trusted(header)
+    for entry in b.recombination.pool:
         loci = entry.individual.loci()
         main = " main" if entry.main else ""
-        own = " (the parent)" if entry.individual.id == b.parent.id else ""
+        own = " (the parent)" if entry.individual.id == b.lineage.parent.id else ""
         theta = "unread" if entry.theta is None else f"{entry.theta:+.2f}"
         lines = [f"{entry.id} θ {theta}{main}{own}"]
         lines.extend(
@@ -203,49 +196,30 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
                 if locus in loci
                 else "(unset)"
             )
-            for locus in b.recombination_loci
+            for locus in b.recombination.loci
         )
         items.append(Item(TrustedText("\n".join(lines))))
     return items
 
 
-@signal(
-    "recombination_pool",
-    kind=InjectionKind.DERIVED,
-    char_cap=None,
-    citable=False,
-)
+@signal("recombination_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_recombination_pool(b: PotterView) -> list[Item]:
     return _pool_items(b, "beside your variants") if b.recombines("l1_generate") else []
 
 
 # L2's own: a lever beside the layout and the overrides, its children L1's next round adds.
-@signal(
-    "l2_recombination_pool",
-    kind=InjectionKind.DERIVED,
-    char_cap=None,
-    citable=False,
-)
+@signal("l2_recombination_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_l2_recombination_pool(b: PotterView) -> list[Item]:
     return _pool_items(b, "that join the next round's arms") if b.recombines("l2_context") else []
 
 
-@signal(
-    "l1_signal_catalogue",
-    kind=InjectionKind.DERIVED,
-    char_cap=None,
-    citable=False,
-)
+@signal("l1_signal_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_l1_signal_catalogue(b: PotterView) -> list[Item]:
     """ONLY what the wire schema cannot say: a constraint ACROSS the slots, binding the MERGED layout."""
     mandatory = sorted(NODE_LAYOUTS["l1_generate"].mandatory - b.silent_l1_panels)
-    return [
-        Item(
-            TrustedText(
-                "L1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal "
-                "enum; pick from there and invent nothing.\n"
-                "  The one rule it cannot state: after your edit is applied, each of these must still sit "
-                f"under SOME slot, or the whole edit rolls back —\n    {', '.join(mandatory)}"
-            )
-        )
-    ]
+    return trusted(
+        "L1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal "
+        "enum; pick from there and invent nothing.\n"
+        "  The one rule it cannot state: after your edit is applied, each of these must still sit "
+        f"under SOME slot, or the whole edit rolls back —\n    {', '.join(mandatory)}"
+    )

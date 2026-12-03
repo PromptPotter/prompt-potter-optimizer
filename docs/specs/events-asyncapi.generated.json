@@ -1743,16 +1743,12 @@
             "title": "Billed Usd",
             "type": "array"
           },
-          "key": {
-            "$ref": "#/components/schemas/TokenUsageKind"
-          },
           "label": {
             "title": "Label",
             "type": "string"
           }
         },
         "required": [
-          "key",
           "label",
           "billed_usd"
         ],
@@ -3317,18 +3313,6 @@
             "description": "The round in flight; null where no producer is appending, on a replay, and once that round is in `completed` — `current_round` lingers after a stop.",
             "title": "Live"
           },
-          "position": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The round the run stands at: `live`, else the newest of `completed`. Null before any round measured.",
-            "title": "Position"
-          },
           "unfiled": {
             "anyOf": [
               {
@@ -3345,7 +3329,6 @@
         "required": [
           "completed",
           "live",
-          "position",
           "unfiled"
         ],
         "title": "RoundAxis",
@@ -3701,11 +3684,6 @@
             "description": "What each call out holds of the ceiling; null where no book binds.",
             "title": "Cell Reserve Usd"
           },
-          "depth": {
-            "description": "The depth IN FORCE — how many cells each candidate holds in flight: the armed request bounded by `ceiling`.",
-            "title": "Depth",
-            "type": "integer"
-          },
           "depths": {
             "description": "Each depth the control draws, 1 to `ceiling`, then `max` where `ceiling` exceeds 1.",
             "items": {
@@ -3741,7 +3719,7 @@
           },
           "pressed": {
             "$ref": "#/components/schemas/LookaheadCells",
-            "description": "The depth the control shows pressed: `max` where the ceiling is armed by name, else `depth`."
+            "description": "The depth the control shows pressed: `max` where the ceiling is armed by name, else the armed request bounded by `ceiling`."
           },
           "scope": {
             "anyOf": [
@@ -3774,7 +3752,6 @@
           }
         },
         "required": [
-          "depth",
           "pressed",
           "abreast",
           "max_speed",
@@ -4140,18 +4117,6 @@
             ],
             "description": "The newest overlap line that was read (its round's `panel_reading`) — the one set of cells its members' rates may be set side by side on; served whole, `rounds` elided or not."
           },
-          "overlap_line_n": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How many cells that line is read on — its round's origin panel, which every member drawn on it holds whole. Null with `overlap_line`.",
-            "title": "Overlap Line N"
-          },
           "overshot": {
             "anyOf": [
               {
@@ -4292,7 +4257,6 @@
           "skip_refusal",
           "stop",
           "overlap_line",
-          "overlap_line_n",
           "bench_line_n",
           "composite_fitness_weights",
           "composite_fitness_anchors",

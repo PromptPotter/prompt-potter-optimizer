@@ -37,7 +37,9 @@
   .run-setup-lines{flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
   .run-setup.is-whole .run-setup-lines{display:block}
   .run-setup-toggle{display:inline-flex}
-  /* A phone reads each figure as one line, label then value, so the wrapped row stays short. */
-  .run-header .figure{flex-direction:row;align-items:center;gap:var(--space-4)}
+  /* A phone reads the figures as ONE line, each label then value, scrolled sideways whole: no served
+     length or count moves what sits under the glance (an overlay anchored there flips over it). */
+  .run-header .figure-row{flex-wrap:nowrap;overflow-x:auto}
+  .run-header .figure{flex:0 0 auto;flex-direction:row;align-items:center;gap:var(--space-4)}
   .run-header .figure-value{font-size:var(--text-md)}
 }

@@ -14,6 +14,7 @@ from promptpotter.application.views.render.primitives import (
     YELLOW,
     _dbox_block,
     _node_line,
+    _table,
     fmt_coverage,
     fmt_field_accuracy,
     overlap_series,
@@ -90,34 +91,26 @@ def stop_lines(
 def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
     if not rounds:
         return ""
-
-    header = (
-        f"{'Round':<7s} {'Fitness':>9s} {'n':>5s} {'Composite':>10s}"
-        f" {'Ability θ':>10s} {'Trend':>9s}"
-    )
-    lines: list[str] = [_node_line(header)]
-
     # Trend reads ABILITY, never fitness: under `per_round_resubset` consecutive fitnesses sit different exams.
     prev: AbilityReading | None = None
+    rows = []
     for rr in rounds:
-        read = series.levels[rr.round]
-        th_str = "---" if read is None else f"{read.theta:+.3f}"
-        level = series.level(rr.round)
+        read, level, fold = series.levels[rr.round], series.level(rr.round), rr.fold
         step = None if level is None or prev is None else level.lift_over(prev)
-        trend = "-" if step is None else f"{step.value:+.3f}"
-        if level is not None:
-            prev = level
-        fold = rr.fold
-        row = (
-            f"  {rr.round!s:<5s} {fold_fitness_text(fold):>8s} "
-            f"{0 if fold is None else fold.total:>5d} "
-            f"{level_text(None if fold is None else fold.composite_fitness, 'score'):>9s} "
-            f"{th_str:>10s} {trend:>9s}"
+        prev = prev if level is None else level
+        rows.append(
+            [
+                f"  {rr.round}",
+                fold_fitness_text(fold),
+                0 if fold is None else fold.total,
+                level_text(None if fold is None else fold.composite_fitness, "score"),
+                "---" if read is None else f"{read.theta:+.3f}",
+                "-" if step is None else f"{step.value:+.3f}",
+            ]
         )
-        lines.append(_node_line(row))
-
-    lines.append(_node_line(""))
-    return "\n".join(lines)
+    spec = [("Round", "<7"), ("Fitness", ">10"), ("n", ">6"), ("Composite", ">11")]
+    spec += [("Ability θ", ">11"), ("Trend", ">10")]
+    return "\n".join(_node_line(line) for line in [*_table(spec, rows), ""])
 
 
 def round_verdict_basis(round_result: Round) -> list[str]:

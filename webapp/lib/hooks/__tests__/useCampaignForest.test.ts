@@ -36,7 +36,7 @@ describe("useCampaignForest — the lineage cleanup is the campaign's it was pre
       const tree = fixture("HierarchyCampaign", { address: "A" });
       return Response.json({
         ...tree,
-        facts: { ...tree.facts, deletable_stubs: 2 },
+        facts: { ...tree.facts, deep: { ...tree.facts.deep!, deletable_stubs: 2 } },
       });
     });
     vi.spyOn(commands, "cleanup-empty-cycles").mockResolvedValue({} as never);

@@ -60,8 +60,7 @@ NEXT_ACTION_STOP: dict[NextAction, StopReason] = {
 @dataclass(frozen=True)
 class EscalationEvent:
     next_action: NextAction
-    # ``None`` where the FSM decided alone.
-    rule: str | None = None
+    rule: EscalationRule
 
 
 @dataclass(frozen=True)
@@ -75,59 +74,52 @@ class EscalationInputs:
     evidence_starved: bool = False
 
 
-@dataclass(frozen=True)
-class LadderInputs:
-    escalation_ladder: EscalationLadder
-    l2_stall_count: int
-    l2_patience: int
-    l3_stall_count: int
-    l3_patience: int | Unbounded
-    l1_layout_refused: bool = False
+class EscalationRule(enum.StrEnum):
+    """Every name a decision below stamps on its `EscalationEvent`."""
 
-
-L2_PATIENCE_SPENT = "l2_patience_spent"
-L1_LAYOUT_REFUSED = "l1_layout_refused"
-
-# Every name a decision below stamps on its `EscalationEvent`, ten in all.
-ESCALATION_RULES: tuple[str, ...] = (
-    "l1_only_ladder",
-    "l1_generate_unusable",
-    "l1_evidence_starved",
-    "l1_continue",
-    "l1_to_l2",
-    "l2_within_patience",
-    L2_PATIENCE_SPENT,
-    "l3_patience_spent",
-    L1_LAYOUT_REFUSED,
-    "l2_landed",
-)
+    L1_ONLY_LADDER = "l1_only_ladder"
+    L1_GENERATE_UNUSABLE = "l1_generate_unusable"
+    L1_EVIDENCE_STARVED = "l1_evidence_starved"
+    L1_CONTINUE = "l1_continue"
+    L1_TO_L2 = "l1_to_l2"
+    L2_WITHIN_PATIENCE = "l2_within_patience"
+    L2_PATIENCE_SPENT = "l2_patience_spent"
+    L3_PATIENCE_SPENT = "l3_patience_spent"
+    L1_LAYOUT_REFUSED = "l1_layout_refused"
+    L2_LANDED = "l2_landed"
 
 
 def decide_escalation(s: EscalationInputs) -> EscalationEvent:
     """Every rule above `l1_continue` preempts patience; `l1_only_ladder` preempts every FIRE_L2 below it."""
     if not s.escalation_ladder.fires_l2:
-        return EscalationEvent(NextAction.CONTINUE, "l1_only_ladder")
+        return EscalationEvent(NextAction.CONTINUE, EscalationRule.L1_ONLY_LADDER)
     if s.l1_mandatory_breach or s.l1_zero_candidates:
-        return EscalationEvent(NextAction.FIRE_L2, "l1_generate_unusable")
+        return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_GENERATE_UNUSABLE)
     if s.evidence_starved:
-        return EscalationEvent(NextAction.FIRE_L2, "l1_evidence_starved")
+        return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_EVIDENCE_STARVED)
     if s.l1_stall_count < s.l1_patience:
-        return EscalationEvent(NextAction.CONTINUE, "l1_continue")
-    return EscalationEvent(NextAction.FIRE_L2, "l1_to_l2")
+        return EscalationEvent(NextAction.CONTINUE, EscalationRule.L1_CONTINUE)
+    return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_TO_L2)
 
 
-def decide_climb(s: LadderInputs) -> EscalationEvent:
-    if not s.escalation_ladder.fires_l3 or s.l2_stall_count < s.l2_patience:
-        return EscalationEvent(NextAction.FIRE_L2, "l2_within_patience")
-    if s.l3_patience == UNBOUNDED or s.l3_stall_count < s.l3_patience:
-        return EscalationEvent(NextAction.FIRE_L3, L2_PATIENCE_SPENT)
-    return EscalationEvent(NextAction.STOP_L3_PATIENCE, "l3_patience_spent")
+def decide_climb(
+    ladder: EscalationLadder,
+    l2_stall: int,
+    l2_patience: int,
+    l3_stall: int,
+    l3_patience: int | Unbounded,
+) -> EscalationEvent:
+    if not ladder.fires_l3 or l2_stall < l2_patience:
+        return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L2_WITHIN_PATIENCE)
+    if l3_patience == UNBOUNDED or l3_stall < l3_patience:
+        return EscalationEvent(NextAction.FIRE_L3, EscalationRule.L2_PATIENCE_SPENT)
+    return EscalationEvent(NextAction.STOP_L3_PATIENCE, EscalationRule.L3_PATIENCE_SPENT)
 
 
-def decide_heal(s: LadderInputs) -> EscalationEvent:
-    if s.escalation_ladder.fires_l3 and s.l1_layout_refused:
-        return EscalationEvent(NextAction.FIRE_L3, L1_LAYOUT_REFUSED)
-    return EscalationEvent(NextAction.CONTINUE, "l2_landed")
+def decide_heal(ladder: EscalationLadder, *, l1_layout_refused: bool) -> EscalationEvent:
+    if ladder.fires_l3 and l1_layout_refused:
+        return EscalationEvent(NextAction.FIRE_L3, EscalationRule.L1_LAYOUT_REFUSED)
+    return EscalationEvent(NextAction.CONTINUE, EscalationRule.L2_LANDED)
 
 
 class PotterPhase(enum.StrEnum):
@@ -160,6 +152,12 @@ class LadderAsk:
     @property
     def stop_reason(self) -> StopReason | None:
         return NEXT_ACTION_STOP.get(self.next_action)
+
+    @classmethod
+    def held(cls, ladder: Ladder) -> Self:
+        """A heal's: no gate read it, so it fires L3 on the counters the ladder holds."""
+        l2, l3 = (LayerReading(c.stall_count, c.entered_round) for c in (ladder.l2, ladder.l3))
+        return cls(next_action=NextAction.FIRE_L3, l2=l2, l3=l3)
 
 
 def bank_round(ladder: Ladder, stall: StallEffect) -> Ladder:
@@ -197,13 +195,7 @@ def ask_l2_escalation(
     l2 = _read_layer(ladder.l2, rounds)
     l3 = _read_layer(ladder.l3, rounds)
     climb = decide_climb(
-        LadderInputs(
-            escalation_ladder=escalation_ladder,
-            l2_stall_count=l2.stall_count,
-            l2_patience=l2_patience,
-            l3_stall_count=l3.stall_count,
-            l3_patience=l3_patience,
-        )
+        escalation_ladder, l2.stall_count, l2_patience, l3.stall_count, l3_patience
     )
     return LadderAsk(next_action=climb.next_action, l2=l2, l3=l3)
 
@@ -215,42 +207,14 @@ def as_read_by(ladder: Ladder, ask: LadderAsk) -> Ladder:
     return ladder.model_copy(update=read)
 
 
-def bank_and_route(
-    ladder: Ladder,
-    *,
-    stall: StallEffect,
-    l1_patience: int,
-    escalation_ladder: EscalationLadder,
-    l1_mandatory_breach: bool = False,
-    l1_zero_candidates: bool = False,
-    evidence_starved: bool = False,
-) -> tuple[Ladder, EscalationEvent]:
-    banked = bank_round(ladder, stall)
-    inputs = EscalationInputs(
-        l1_stall_count=banked.l1_stall_count,
-        l1_patience=l1_patience,
-        escalation_ladder=escalation_ladder,
-        l1_mandatory_breach=l1_mandatory_breach,
-        l1_zero_candidates=l1_zero_candidates,
-        evidence_starved=evidence_starved,
-    )
-    return banked, decide_escalation(inputs)
-
-
 def l2_fired(ladder: Ladder, reading: LayerReading) -> Ladder:
     return ladder.model_copy(
         update={"l1_stall_count": 0, "l2": reading.onto(ladder.l2, fired=True)}
     )
 
 
-def l3_fired(ladder: Ladder, reading: LayerReading | None) -> Ladder:
-    """``None`` is a heal: it answers a refused L2 edit, not a stall, and leaves L3's ratchet alone."""
-    l3 = (
-        ladder.l3.model_copy(update={"fires": ladder.l3.fires + 1})
-        if reading is None
-        else reading.onto(ladder.l3, fired=True)
-    )
-    return Ladder(l3=l3)
+def l3_fired(ladder: Ladder, reading: LayerReading) -> Ladder:
+    return Ladder(l3=reading.onto(ladder.l3, fired=True))
 
 
 @dataclass
@@ -276,8 +240,12 @@ class TransitionResult:
 @dataclass(frozen=True)
 class Fire:
     cause: str
-    # ``None`` is a heal (`escalation.py::l3_fired`).
-    ask: LadderAsk | None
+    # A heal's is `LadderAsk.held`: it answers a refused L2 edit, not a stall, and spends no L3 patience.
+    ask: LadderAsk
+
+    @property
+    def heal(self) -> bool:
+        return self.cause == EscalationRule.L1_LAYOUT_REFUSED
 
 
 def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:

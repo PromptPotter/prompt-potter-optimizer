@@ -199,7 +199,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import SPEND_KIND_LABELS, Budget
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
@@ -2550,8 +2550,8 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
                 unpriced |= sent > 0 and price["read"] == "unread"
         by_round, metered = cycle.dashboard.spend_by_round, cycle.dashboard.spend_metered
         served: dict[tuple[int, str], float] = {
-            (n, series.key): usd
-            for series in by_round.series
+            (n, kind): usd
+            for kind, series in zip(SPEND_KIND_LABELS, by_round.series, strict=True)
             for n, usd in zip(by_round.rounds, series.billed_usd, strict=True)
         }
         where = cycle.entry.address

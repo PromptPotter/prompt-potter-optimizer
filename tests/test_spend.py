@@ -106,7 +106,7 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.draft_build import draft_wire
 from promptpotter.application.datasets.draft_campaign import new_draft, owned_draft
-from promptpotter.application.datasets.draft_patch import apply_draft_patch, plan_draft_patch
+from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.head_to_head_price import (
@@ -7124,8 +7124,8 @@ async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal(
     landed = await ingest.ingest_draft(stores=world.stores, blob=b"q,a\nx,1\n", filename="u.csv")
     draft = owned_draft(world.stores, landed.draft_id)
     typo = {"config": {"pipeline_overlay": {"llm_only": {"model": "minimax/minimax-m3.1-flsh"}}}}
-    plan = await plan_draft_patch(world.stores, draft, EditDraftPatch.model_validate(typo))
-    wire = draft_wire(world.stores, apply_draft_patch(draft, plan), plan.served)
+    patched, served = await patched_draft(world.stores, draft, EditDraftPatch.model_validate(typo))
+    wire = draft_wire(world.stores, patched, served)
     code = wire.launch_refusal and wire.launch_refusal.code
     assert code == "model_unlisted", f"a draft on an unlisted id served {code}"
 

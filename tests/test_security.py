@@ -293,7 +293,6 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
-from promptpotter.domain.terminal_grammar import READ_VERBS, Arg, ReadVerb
 from promptpotter.infrastructure import docker_host, producer_lock
 from promptpotter.infrastructure.data_root import Fate, classify
 from promptpotter.infrastructure.identity import sealing
@@ -414,7 +413,7 @@ from promptpotter.presentation.cli import main as cli_main
 from promptpotter.presentation.cli.commands.measure import cmd_held_out
 from promptpotter.presentation.cli.commands.reads import cmd_read, rendered
 from promptpotter.presentation.cli.commands.writes import cmd_command
-from promptpotter.presentation.cli.main import build_parser, read_verb
+from promptpotter.presentation.cli.main import READ_VERBS, Arg, ReadVerb, build_parser, read_verb
 from promptpotter.presentation.mcp.server import _refused
 from promptpotter.shared.errors import (
     SERVED_STATUS,
@@ -1905,7 +1904,9 @@ async def test_a_reader_is_offered_only_the_acts_its_capabilities_file(
             ]
             assert len(admissions) == 3
             assert isinstance(tree, HierarchyCampaign)
-            assert tree.facts.filable == kinds, "a reader was offered a kind its gate refuses"
+            assert tree.facts.deep is not None and tree.facts.deep.filable == kinds, (
+                "a reader was offered a kind its gate refuses"
+            )
             for admission in admissions:
                 refused = admission.refusal
                 if verb is None:
@@ -3349,7 +3350,8 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
     def counted() -> int | None:
         tree = hierarchy_subtree(built_stores, family, None, None, moment=None)
         assert isinstance(tree, HierarchyCampaign)
-        return tree.facts.deletable_stubs
+        assert tree.facts.deep is not None
+        return tree.facts.deep.deletable_stubs
 
     assert counted() == 1
     (fork_pass,) = await asyncio.to_thread(

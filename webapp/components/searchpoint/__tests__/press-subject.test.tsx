@@ -52,7 +52,7 @@ const tree = (campaignId: string) => {
     children: [cycle],
   });
   // Its owner reads it, who files every kind.
-  campaign.facts.filable = [...COMMAND_KINDS];
+  campaign.facts.deep = { ...campaign.facts.deep!, filable: [...COMMAND_KINDS] };
   return campaign;
 };
 

@@ -512,6 +512,13 @@ class GradedBench(NamedTuple):
     selected: BenchReading
 
 
+def unread_bench(state: ReadingState) -> Said:
+    """A bench not read, or read on another cycle: its state worded."""
+    info = READING_STATE_INFO[state]
+    tone: Tone = "warn" if info.fault else "quiet"
+    return Said(key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence)
+
+
 class BenchScore(FrozenModel):
     """The headline: the selection and the origin, scored on a bench set no optimizer node read."""
 
@@ -561,11 +568,7 @@ class BenchScore(FrozenModel):
         selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
         graded = self.graded
         if graded is None:
-            info = READING_STATE_INFO[self.status.state]
-            tone: Tone = "warn" if info.fault else "quiet"
-            return Said(
-                key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence
-            )
+            return unread_bench(self.status.state)
         origin, selected = graded
         lifts = [
             f"{column} {lift.estimate.text}"

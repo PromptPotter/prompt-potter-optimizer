@@ -48,10 +48,10 @@ from promptpotter.domain.dashboard_rows import (
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import metered_line, usd_text
+from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
 from promptpotter.domain.origin_panel import OverlapReading, overlap_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
-    LOOKAHEAD_NO_RUN,
     PHASE_PAUSE_WORDS,
     PRODUCER_STATE_INFO,
     RUN_PHASE_INFO,
@@ -74,7 +74,6 @@ from promptpotter.domain.spend import (
     CeilingMeter,
     Overshoot,
     SpendCount,
-    TokenUsageKind,
 )
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
@@ -90,7 +89,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
-from promptpotter.shared.worded import Worded
 
 
 class WarmingDashboard(StrictModel):
@@ -126,76 +124,6 @@ class SampleWalk(StrictModel):
 LookaheadShut = Literal["one_at_a_time", "settled", "followed"]
 # Why no deeper press is admitted now, the switch's reasons first.
 LookaheadShallow = Literal[LookaheadShut, "no_run", "past_money", "past_most"]
-# `SampleLookahead` worded; `{name}` is the field of that name.
-LookaheadWord = Literal[
-    LookaheadShallow,
-    "no_further_cell",
-    "more_affordable",
-    "holds_every_round",
-    "holds_this_round",
-    "depth_one",
-    "depth_many",
-    "depth_max",
-    "depth_max_hint",
-    "abreast_one",
-    "abreast_one_hint",
-    "abreast_many",
-    "abreast_all",
-    "abreast_all_hint",
-    "axes",
-    "axes_one",
-    "axes_all",
-    "max_speed",
-    "max_speed_hint",
-    "flight",
-    "scope_every_round",
-    "scope_this_round",
-]
-LOOKAHEAD_WORDS: Worded[LookaheadWord, str] = Worded(
-    {
-        "one_at_a_time": "This backend runs one sample at a time — a single call has no latency to "
-        "overlap.",
-        "settled": "This cycle has settled: no walk is left to hold calls ahead for.",
-        "followed": "This run follows its enclosing run's Max speed; switch it off there.",
-        "no_run": LOOKAHEAD_NO_RUN,
-        "past_money": "The spend limits afford {affordable} more call(s) out.",
-        "past_most": "The stop rules allow {pick_max} out at most.",
-        "flight": "{in_flight} of {most} out · {axes} {scope} · {discards} discarded so far.",
-        "scope_every_round": "every round",
-        "scope_this_round": "this round",
-        "no_further_cell": "holds no further cell",
-        "more_affordable": "more affordable",
-        "holds_every_round": "Every round's scoring runs with these calls in flight, up to "
-        "{pick_max} per candidate, until switched off. A cut discards at most one call. The "
-        "measurement is unchanged and the cycle is NOT marked babysat.",
-        "holds_this_round": "Runs this round's scoring with these calls in flight, up to "
-        "{pick_max} per candidate, then resets to one at a time. A cut discards at most one call. "
-        "The measurement is unchanged and the cycle is NOT marked babysat.",
-        "depth_one": "One at a time",
-        "depth_many": "Hold {cells} in flight per candidate",
-        "depth_max": "Max · {ceiling}",
-        "depth_max_hint": "Hold as many in flight per candidate as the backend admits: {ceiling} "
-        "now, and more if its ceiling rises.",
-        "abreast_one": "One after another",
-        "abreast_one_hint": "Only the deciding candidate sends ahead; what it sent stays out.",
-        "abreast_many": "{abreast} candidates send ahead at once",
-        "abreast_all": "All",
-        "abreast_all_hint": "Every candidate still walking sends ahead at once.",
-        "axes": "depth {held} per candidate · {abreast} candidates send ahead",
-        "axes_one": "depth {held} per candidate · one candidate sends ahead",
-        "axes_all": "depth {held} per candidate · every candidate sends ahead",
-        "max_speed": "Max speed",
-        "max_speed_hint": "Both rows at their right end: as many calls per candidate as the "
-        "backend admits, every candidate at once. The backend's ceiling and the spend limits "
-        "still bound the calls out.",
-    }
-)
-
-
-def lookahead_axes(held: int | str, abreast: LookaheadAbreast) -> str:
-    """Both axes in one phrase, the readout's and the panel's."""
-    word: LookaheadWord = "axes_one" if abreast == 1 else "axes_all" if abreast == "all" else "axes"
-    return LOOKAHEAD_WORDS[word].format(held=held, abreast=abreast)
 
 
 class LookaheadDepth(StrictModel):
@@ -231,13 +159,9 @@ class SampleLookahead(StrictModel):
     gauge of calls held ahead, and what its control offers. A replay takes no armed control, so it
     reads one at a time and nothing armed."""
 
-    depth: int = Field(
-        description="The depth IN FORCE — how many cells each candidate holds in flight: the "
-        "armed request bounded by `ceiling`."
-    )
     pressed: LookaheadCells = Field(
         description="The depth the control shows pressed: `max` where the ceiling is armed by "
-        "name, else `depth`."
+        "name, else the armed request bounded by `ceiling`."
     )
     abreast: LookaheadAbreast = Field(
         description="How many candidates send ahead at once, counted from the one deciding: a "
@@ -307,7 +231,6 @@ class SampleLookahead(StrictModel):
 
 
 class KindSeries(StrictModel):
-    key: TokenUsageKind
     label: str
     billed_usd: list[float] = Field(
         description="Its bill per round, in `SpendByRound.rounds` order."
@@ -338,7 +261,7 @@ class SpendByRound(StrictModel):
             "replay or our rate's price is never one.",
             rounds=[key for key, _ in ordered],
             series=[
-                KindSeries(key=kind, label=label, billed_usd=billed[kind])
+                KindSeries(label=label, billed_usd=billed[kind])
                 for kind, label in SPEND_KIND_LABELS.items()
             ],
             readings=[
@@ -363,10 +286,6 @@ class RoundAxis(StrictModel):
         description="The round in flight; null where no producer is appending, on a replay, and "
         "once that round is in `completed` — `current_round` lingers after a stop."
     )
-    position: int | None = Field(
-        description="The round the run stands at: `live`, else the newest of `completed`. Null "
-        "before any round measured."
-    )
     unfiled: int | None = Field(
         description="`current_round` while no round file holds it (its arms are its candidates)."
     )
@@ -379,7 +298,6 @@ def _round_axis(state: LiveDashboard, *, live: bool) -> RoundAxis:
     return RoundAxis(
         completed=completed,
         live=in_flight,
-        position=in_flight if in_flight is not None else completed[-1] if completed else None,
         unfiled=state.unfiled(),
     )
 
@@ -449,10 +367,6 @@ class ServedDashboard(DashboardFacts):
         description="The newest overlap line that was read (its round's `panel_reading`) — the "
         "one set of cells its members' rates may be set side by side on; served whole, `rounds` "
         "elided or not."
-    )
-    overlap_line_n: int | None = Field(
-        description="How many cells that line is read on — its round's origin panel, which every "
-        "member drawn on it holds whole. Null with `overlap_line`."
     )
     bench_line_n: int | None = Field(
         description="The rows the line's bench passes send, where they all send one count; null "
@@ -754,7 +668,6 @@ def _lookahead(
     if ceiling > 1:
         offered.append("all")
     return SampleLookahead(
-        depth=depth,
         pressed=pressed,
         abreast=abreast,
         max_speed=pressed == "max" and abreast == "all",
@@ -916,7 +829,6 @@ def _serve(
         skip_refusal=skip_refusal,
         stop=run.stop,
         overlap_line=None if line_round is None else line_round.panel_reading,
-        overlap_line_n=None if line_round is None else len(line_round.panel_reading.positions),
         bench_line_n=benched.pop() if len(benched) == 1 else None,
         composite_fitness_weights=None
         if dials is None

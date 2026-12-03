@@ -115,6 +115,21 @@ class WinnerChainPoint(StrictModel):
     n_cells: int
 
 
+class SubjectCycle(StrictModel):
+    """The cycle a subject's point was read in, shared by every subject of that cycle."""
+
+    # Its campaign's treatment digest: replicates of one behaviour key pair, whoever minted them.
+    arm_id: str
+    # The bank its cycle drew, by content: what two subjects compare on. `dataset_name` labels it.
+    dataset_hash: str
+    dataset_name: str
+    instrument_id: str
+    # No bill at all priced nothing (`None`); bills summing to 0 measured it.
+    spend_usd: float | None
+    rounds_scored: int
+    spend_to_round: dict[str, float]
+
+
 class SubjectReading(StrictModel):
     """One subject, read under the selected metric — its identity, its per-cell values and the one
     estimate they merge to. ONE row, because a roster row and a metric reading that live in separate
@@ -135,9 +150,7 @@ class SubjectReading(StrictModel):
     cycle_id: str
     candidate_id: str
     label: str
-    # The bank its cycle drew, by content: what two subjects compare on. `dataset_name` labels it.
-    dataset_hash: str
-    dataset_name: str
+    cycle: SubjectCycle
     # The model each target node ran at this point: a replicate holds the bank and these.
     models: dict[str, str]
     created_at: str
@@ -149,8 +162,6 @@ class SubjectReading(StrictModel):
     scenario: Said | None
     winner_chain: list[WinnerChainPoint] | None
     config: dict[str, str] | None
-    # `None` where round 0 carries no hashes: an unknown arm groups with nothing.
-    arm_id: str | None
     # `""` where the ledger names no source for the point, which groups with nothing.
     authorship: str
     human_intervened: bool
@@ -168,13 +179,9 @@ class SubjectReading(StrictModel):
     )
     # `None` where the point carries no score report — never 0, which means "it earned every cell".
     cached_samples: int | None
-    instrument_id: str
     # The point's own rows on the scale its cycle's last close read the series on; null off it.
     ability: AbilityReading | None
     round: int
-    cycle_spend_usd: float | None
-    cycle_rounds_scored: int
-    spend_to_round: dict[str, float]
     cell_means: list[CellMean] = Field(
         description="Each side channel's mean over the point's own cells, in display order; a "
         "channel none of its cells carries is absent, never 0."

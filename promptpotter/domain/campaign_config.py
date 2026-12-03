@@ -30,7 +30,7 @@ from promptpotter.domain.layer_fold import (
 )
 from promptpotter.domain.origin_panel import NotSeparatedStall
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
-from promptpotter.domain.pipeline_params import NodeCall, laid_calls, lay_nodes
+from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import (
     ManifestNodeOverlay,
     NodeSearchNarrowing,
@@ -505,8 +505,8 @@ class LaidSpan(FrozenModel):
 
 
 def is_node_knob(path: tuple[str, ...]) -> bool:
-    """An optimizer node's config key: ``optimization.nodes.<node>.config.<key>``."""
-    return len(path) == 5 and path[:2] == ("optimization", "nodes")
+    """An optimizer node's config key (`pipeline_params.py::node_config_path`)."""
+    return len(path) == 5 and path[:2] == NODES_PATH
 
 
 class CycleConfig(FrozenModel):

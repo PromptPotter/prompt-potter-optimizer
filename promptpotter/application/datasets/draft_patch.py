@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
-from typing import Any, NamedTuple
+from typing import Any
 
 from promptpotter import connectors
 from promptpotter.application.datasets.draft_campaign import (
@@ -55,67 +55,53 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
 
-class DraftPatchPlan(NamedTuple):
-    changes: dict[str, Any]
-    provenance: dict[str, Provenance]
-    column_query: str | None
-    column_ground_truth: str | None
-    # What the patched draft's connector serves, read once for the plan and the wire after it.
-    served: ServedPipeline
-
-
-async def plan_draft_patch(
+async def patched_draft(
     stores: Stores, draft: DraftFile, patch: EditDraftPatch
-) -> DraftPatchPlan:
+) -> tuple[DraftFile, ServedPipeline]:
+    """*draft* with *patch* applied, refused whole where any part is, and what its connector
+    serves after it, read once for the edit and the wire built over it."""
     changes: dict[str, Any] = {}
     provenance: dict[str, Provenance] = {}
-
     if patch.slug is not None and patch.slug != draft.slug:
         claim_own_definition(stores, patch.slug, new=True)
         changes["slug"] = patch.slug
-
     if patch.connector is not None:
         connectors.uploading(patch.connector)
-    if patch.connector is not None and isinstance(draft.basis, DatasetBasis):
-        raise OperatorInputError(
-            f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names."
-        )
+        if isinstance(draft.basis, DatasetBasis):
+            raise OperatorInputError(
+                f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names."
+            )
+        if patch.connector != draft.basis.connector:
+            # A chain is its connector's pipeline: a switch runs the new one's upload chain.
+            update = {"connector": patch.connector, "chain": None}
+            changes["basis"] = draft.basis.model_copy(update=update)
     held = await source_served(stores, draft_source(stores, draft))
-    if (
-        patch.connector is not None
-        and isinstance(draft.basis, UploadBasis)
-        and patch.connector != draft.basis.connector
-    ):
-        # A chain is its connector's pipeline: a switch runs the new one's upload chain.
-        changes["basis"] = draft.basis.model_copy(
-            update={"connector": patch.connector, "chain": None}
-        )
     served = (
         await source_served(stores, draft_source(stores, draft.patch(basis=changes["basis"])))
         if "basis" in changes
         else held
     )
-
-    config = draft.config
     if patch.origin_prompts is not None:
         changes["origin_prompts"] = patch.origin_prompts
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
 
     was = draft_pipeline(stores, draft, held)
+    config = draft.config
     sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)
     if patch.config is not None:
         if (scoring := sent.get("scoring")) is not None:
             # Over the criterion the draft RUNS, never its partial's: a dial edit folds into the chain's.
-            config = {**config, "scoring": was.cycle.config.scoring}
-            edit = _scoring_edit(
-                scoring, was.cycle.config.scoring, campaign_terms(served.connector)
-            )
-            sent = {**sent, "scoring": edit}
-        layers = [Layer("draft", config), Layer("edit", sent)]
-        config = _stamp_optimizer(
-            fold_layers(CAMPAIGN_RULE, layers).document, was.cycle.config.optimization.optimizer
-        )
+            running = was.cycle.config.scoring
+            config = {**config, "scoring": running}
+            sent["scoring"] = _scoring_edit(scoring, running, campaign_terms(served.connector))
+        config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
+        # An edit's `nodes` naming no optimizer addressed the one the draft ran: a connector switch
+        # moves the basis's optimizer, and drops the nodes it addressed (`ScopedBy`).
+        optimization = _block(config.get("optimization"))
+        if "nodes" in optimization and "optimizer" not in optimization:
+            running_optimizer = was.cycle.config.optimization.optimizer
+            config = {**config, "optimization": {**optimization, "optimizer": running_optimizer}}
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
     if patch.node_output is not None:
@@ -138,39 +124,24 @@ async def plan_draft_patch(
         if "scoring" in sent:
             # Proven here, so a criterion no cell could be graded by is refused, never stored.
             laid.proven_scorer(campaign_owners(served.connector, laid.chain.observation_keys))
-        changes["config"] = _narrowing_follows_schema(
-            config, _description_keys(was), _description_keys(laid)
-        )
+        changes["config"] = _narrowing_follows_schema(config, was, laid)
 
     if patch.raw_task_description is not None:
         changes["raw_task_description"] = patch.raw_task_description
         provenance["task_description"] = Provenance.CONFIRMED
-
-    for label, col in (
-        ("column_query", patch.column_query),
-        ("column_ground_truth", patch.column_ground_truth),
+    for name, key in (
+        ("column_query", "column.query"),
+        ("column_ground_truth", "column.ground_truth"),
     ):
-        if col is not None and col not in draft.headers:
+        if (column := getattr(patch, name)) is None:
+            continue
+        if column not in draft.headers:
             raise OperatorInputError(
-                f"patch.{label} {col!r} is not one of the uploaded headers {list(draft.headers)}."
+                f"patch.{name} {column!r} is not one of the uploaded headers {list(draft.headers)}."
             )
-
-    return DraftPatchPlan(
-        changes=changes,
-        provenance=provenance,
-        column_query=patch.column_query,
-        column_ground_truth=patch.column_ground_truth,
-        served=served,
-    )
-
-
-def _description_keys(pipeline: Resolution) -> dict[str, list[str]]:
-    """Per node, the description params of the output schema the draft's config folds."""
-    return {
-        node: [description_key(p) for p in description_paths(schema.json_schema)]
-        for node, schema in resolved_output_schemas(pipeline.chain, pipeline.params).items()
-        if schema is not None
-    }
+        changes[name] = column
+        provenance[key] = Provenance.CONFIRMED
+    return draft.patch(provenance, **changes), served
 
 
 def _picked_mode(
@@ -204,24 +175,12 @@ def _block(value: object) -> dict[str, Any]:
     return dict(value) if isinstance(value, dict) else {}
 
 
-def _stamp_optimizer(config: dict[str, Any], running: str) -> dict[str, Any]:
-    """An edit's ``optimization.nodes`` naming no optimizer addressed *running*, the one the draft
-    ran before it. Named on the partial, since a partial cannot see its basis: an upload's connector
-    switch moves the basis's optimizer beneath it, and a switch drops the nodes it addressed
-    (`OptimizationConfig.nodes`' `ScopedBy`)."""
-    optimization = _block(config.get("optimization"))
-    if "nodes" not in optimization or "optimizer" in optimization:
-        return config
-    return {**config, "optimization": {**optimization, "optimizer": running}}
-
-
 def _scoring_edit(
     edit: object, running: str | dict[str, str] | None, terms: Mapping[str, CellTerm]
 ) -> object:
-    """*edit* as the layer laid over *running*, the criterion the draft runs (`ScoringBlock` lays
-    its keys). Dials re-sent as *running* reads them move nothing, so a pinned formula's anchors
-    survive a round trip; empty ones clear the composite. *terms* are the patched draft's
-    backend's: what its dials may weigh."""
+    """*edit* as the layer laid over *running*, the criterion the draft runs. Dials re-sent as
+    *running* reads them move nothing, so a pinned formula's anchors survive a round trip; empty
+    ones clear the composite. *terms*: what the patched draft's backend lets its dials weigh."""
     if not isinstance(edit, dict):
         return edit
     if unknown := sorted(set(edit) - SCORING_BLOCK_KEYS):
@@ -238,10 +197,7 @@ def _scoring_edit(
 
 
 def _authored_contract(
-    config: dict[str, Any],
-    params: PipelineParams,
-    edit: NodeOutputEdit,
-    declared: PipelineNode,
+    config: dict[str, Any], params: PipelineParams, edit: NodeOutputEdit, declared: PipelineNode
 ) -> dict[str, Any]:
     """*params*, what the node runs before this edit, says whether it already declares a contract:
     a reused dataset's own counts. A key *declared*'s door does not read is laid only where the
@@ -250,7 +206,6 @@ def _authored_contract(
     node = _block(overlay.get(edit.node))
     running = params.node(edit.node).laid_keys()
     fields = list(_block(edit.output_schema.get("properties")))
-    first = not _block(running.get(OUTPUT_SCHEMA_KEY))
     authored = [f for f in edit.answer_fields or () if f in fields]
     kept = [f for f in running.get(ANSWER_FIELDS_KEY) or () if f in fields]
     # The LAST field: fields generate in order, reasoning first.
@@ -260,7 +215,7 @@ def _authored_contract(
     if answers := authored or (kept or inferred if declared.reads(ANSWER_FIELDS_KEY) else None):
         node[ANSWER_FIELDS_KEY] = answers
     out = {**config, "pipeline_overlay": {**overlay, edit.node: node}}
-    if not first or not declared.reads(SCHEMA_TOGGLE_PARAM):
+    if _block(running.get(OUTPUT_SCHEMA_KEY)) or not declared.reads(SCHEMA_TOGGLE_PARAM):
         return out
     # A narrowing written before any schema existed could only tick `text`: re-open the axis.
     node[SCHEMA_TOGGLE_PARAM] = "json"
@@ -277,19 +232,25 @@ def _authored_contract(
     return out
 
 
+def _description_keys(pipeline: Resolution) -> dict[str, list[str]]:
+    return {
+        node: [description_key(p) for p in description_paths(schema.json_schema)]
+        for node, schema in resolved_output_schemas(pipeline.chain, pipeline.params).items()
+        if schema is not None
+    }
+
+
 def _narrowing_follows_schema(
-    config: dict[str, Any], before: dict[str, list[str]], after: dict[str, list[str]]
+    config: dict[str, Any], was: Resolution, laid: Resolution
 ) -> dict[str, Any]:
     """A stored ``param_keys`` names description keys by PATH, so it follows an edited schema."""
+    before, after = _description_keys(was), _description_keys(laid)
     narrowed = _block(config.get("optimizer_narrowing"))
     out = dict(narrowed)
     for name, narrowing in narrowed.items():
         keys = narrowing.get("param_keys") if isinstance(narrowing, dict) else None
-        if not isinstance(keys, list):
-            continue
-        old = set(before.get(name, []))
-        new = after.get(name, [])
-        if set(new) == old:
+        old, new = set(before.get(name, [])), after.get(name, [])
+        if not isinstance(keys, list) or set(new) == old:
             continue
         kept = [k for k in keys if description_path(k) is None or k in new]
         for key in new:
@@ -300,19 +261,15 @@ def _narrowing_follows_schema(
     return {**config, "optimizer_narrowing": out} if out != narrowed else config
 
 
-_ANSWER_TERMS_SOURCES = ("answer_terms", "answer_terms_column", "answer_terms_file")
-
-
 async def _answer_terms(
     stores: Stores, draft: DraftFile, patch: EditDraftPatch
 ) -> tuple[str, ...] | None:
     """The library a patch sets, from the one source it sends: the terms, a draft column's
     distinct values, or a parsed file."""
-    sent = [name for name in _ANSWER_TERMS_SOURCES if getattr(patch, name) is not None]
-    if len(sent) > 1:
+    sources = ("answer_terms", "answer_terms_column", "answer_terms_file")
+    if len(sent := [name for name in sources if getattr(patch, name) is not None]) > 1:
         raise OperatorInputError(f"patch sends {sent}; a library comes from one of them.")
-    if patch.answer_terms_file is not None:
-        upload = patch.answer_terms_file
+    if (upload := patch.answer_terms_file) is not None:
         return await parse_answer_terms(upload.blob, upload.filename)
     if (column := patch.answer_terms_column) is None:
         return None if patch.answer_terms is None else tuple(patch.answer_terms)
@@ -321,21 +278,14 @@ async def _answer_terms(
             f"patch.answer_terms_column {column!r} is not one of the dataset's columns "
             f"{list(draft.headers)}."
         )
-    rows = await asyncio.to_thread(checkin_rows, stores, draft)
-    terms = answer_terms_from_rows(rows, column)
-    if not terms:
+    if not (
+        terms := answer_terms_from_rows(
+            await asyncio.to_thread(checkin_rows, stores, draft), column
+        )
+    ):
         raise OperatorInputError(
             f"column {column!r} has no usable values.",
             code="ingest_failed",
             details={"reason": "empty"},
         )
     return terms
-
-
-def apply_draft_patch(draft: DraftFile, plan: DraftPatchPlan) -> DraftFile:
-    updated = draft.apply_resolution(values=plan.changes, provenance=plan.provenance)
-    if plan.column_query is not None or plan.column_ground_truth is not None:
-        updated = updated.confirm_columns(
-            query_col=plan.column_query, ground_truth_col=plan.column_ground_truth
-        )
-    return updated

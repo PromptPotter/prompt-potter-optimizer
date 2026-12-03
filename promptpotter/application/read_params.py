@@ -117,6 +117,7 @@ from promptpotter.domain.command_payloads import (
     CampaignAddressed,
     CommandAddressed,
     CycleAddressed,
+    DraftAddressed,
 )
 from promptpotter.domain.cycle_paths import (
     CyclePath,
@@ -714,11 +715,9 @@ class HeadToHeadPriceParams(
         return await price_head_to_head(caller.stores, self.plan)
 
 
-class DraftParams(ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}"):
+class DraftParams(DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}"):
     """Re-open a check-in: its draft and its last resolver turn. Not found once started or
     discarded."""
-
-    draft_id: str = Field(min_length=1, max_length=128)
 
     async def answer(self, caller: Caller) -> DraftReopenResponse:
         return await reopen_draft(caller.stores, self.draft_id)

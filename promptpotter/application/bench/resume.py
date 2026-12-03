@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 from promptpotter.application.bench.fork import cut_run_fork
 from promptpotter.application.jobs.launcher.opening import ForkCut
@@ -19,6 +19,7 @@ from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.round import Round, RoundRows, round_document_digest
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.scoring import CellSheet, Scorer
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import ResumeDivergenceError
 from promptpotter.shared.identity import SYSTEM_PRINCIPAL
 
@@ -28,7 +29,7 @@ if TYPE_CHECKING:
     from promptpotter.application.session import Session
 
 
-class ReplayMismatch(NamedTuple):
+class ReplayMismatch(FrozenModel):
     """Evidence, not a departure point: where a branch stops carrying over is a *divergence*."""
 
     round_num: int

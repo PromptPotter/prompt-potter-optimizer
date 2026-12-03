@@ -125,11 +125,6 @@ and `landing_key.py`; what it found is a row below).
   writes under an opened home on a read path, so any read a landing's plan adds would bring the dry-run write back.
   Root: a snapshot is written by a writer, never a read. **Re-test:** a dry-run that reads through the index leaves
   the data root's file list unchanged.
-- **The deep read's facts are a second copy of the listing's** (x20-linewalk, 12-03): `hierarchy_subtree.py::_Build`
-  rebuilds `CampaignFacts` and `CycleEntryFacts` through `**dict(...) | {...}` over the entries
-  `hierarchy_listing.py::cycle_entry` and `campaign_entry` write with 5 and 4 fields `None`. Root: the subtree-only
-  facts are a model of their own beside the listing's (`deep`, null in the listing); served shapes move.
-  **Re-test:** `git grep -cE "\*\*dict\(" -- promptpotter/application/hierarchy_subtree.py` 4 → 0.
 - **A chain-lifting mint is told apart in two places** (x20-linewalk, 12-03): `cycle_state.py::CycleState.record_rounds`
   and `read_model.py::_own_record` each write `sibling_cycle_id(parent) is None`. Root: the minted record says it.
   **Re-test:** `git grep -c "sibling_cycle_id(parent) is None" -- promptpotter` 2 → 0.
@@ -164,9 +159,9 @@ read standing rounds off the ledger.
 - **`BenchLine` cannot carry its draw** (x20-pairrows, 12-03): `_read` re-reads `drawn_partition` because
   `tests/factories.py::bench_line` fixes `BenchLine`'s fields. Root: `BenchLine.drawn` replaces `held_out` and
   `instrument_id`. **Re-test:** `git grep -c drawn_partition -- promptpotter/application/evidence/head_to_head.py` = 0.
-- **An individual's walks are folded twice** (x20-pairrows, 12-03, a symptom): `domain/round.py::InRunCells.sheet`
-  in memory and `scoring/closed_rounds.py::walks_sheet` off the archive; `comparison.py` still calls `read_pair`
-  beside `RoundPairs.read`. **Re-test:** `git grep -cE "individual_cells\(" -- promptpotter` 2 → 1.
+- **An individual's walks are folded twice** (x20-pairrows, 12-03, a symptom; x21-evidence closed the `comparison.py`
+  half): `domain/round.py::InRunCells.sheet` in memory and `scoring/closed_rounds.py::walks_sheet` off the archive.
+  **Re-test:** `git grep -cE "individual_cells\(" -- promptpotter` 2 → 1.
 - **A scorer's proof is a property read's side effect** (x18-scorer, 12-03): `initialization/open_cycle.py::open_launch`
   and `initialization/scoring_scope.py::arm_diagnostic_scoring` read `session.scoring` (`# noqa: B018`) only so
   `Resolution.proven_scorer` and the judge checks refuse before spend. Root: the proof is made where a resolution
@@ -579,15 +574,18 @@ sole route for a backend tunable.
   `shots_without_demo_pool`, a deleted reason. Root: `Resolution` holds the run's route roster; the floor reads the
   catalogue the check-in already loaded. **Re-test:** `git grep -c "shots_without_demo_pool" -- promptpotter` is 0
   and `_stamps` names no catalogue file.
-- **A manifest node is typed twice** (x20-knobrow, 12-03): `optimizer_manifest.py::_parse` dumps `ManifestNode` into
-  a dict for `pipeline_parsing.py::parse_pipeline_response`. Root: the parse takes the typed node. **Re-test:** the
-  dump in `_parse` is gone.
 - **The config fold and the param fold are two folds over one layer literal** (x20-knobrow, 12-03, a symptom):
   `pipeline_resolve.py::ParamLayers._layer` raises on `default` and `unset` now that `ParamLayer` is the one literal,
-  fenced by `PARAM_LAYERS = get_args(ParamLayer)[1:-1]`; `optimizer_manifest.py::_refuse_couplings` spells the node
-  prefix `config_map.py::_node_prefix` owns; the three `pipeline_responses.py` builders each call `with_axes(rows,
-  resolve_schema_menu(...))`. Root: one fold over the literal; `PipelineGraph` builds itself. **Re-test:**
-  `git grep -n "optimization.nodes.{" -- promptpotter` 2 → 1.
+  fenced by `PARAM_LAYERS = get_args(ParamLayer)[1:-1]`; the three `pipeline_responses.py` builders each call
+  `with_axes(rows, resolve_schema_menu(...))`. Root: one fold over the literal; `PipelineGraph` builds itself.
+  **Re-test:** `git grep -c "with_axes(" -- promptpotter/application/pipeline_responses.py` 3 → 0.
+- **An llm node is filtered from the schema twice more** (x21-manifest, 12-03): `inner/tasks.py` and
+  `optimizer_contract.py::RoundWalk.proposer` each filter `NodeKind.LLM` beside `optimizer_manifest.py`'s `_llm`.
+  Root: `PipelineSchema` owns an `llm_nodes` read. **Re-test:**
+  `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 4 → 1.
+- **The draft wire restates the draft** (x21-draft, 12-03): `DraftCampaignWire` repeats ten `DraftFile` fields.
+  Root: serve the held part as one nested object; `useIngestFlow` and the `ingest/` readers move with it.
+  **Re-test:** `git grep -c "draft\.\(slug\|headers\)" webapp/` 4 → 0.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -692,19 +690,6 @@ imports an optimizer package.
   names `mechanism` and `claim` before `sample_ids` in the layout and `schemas.py::FailureCluster`'s
   order, and each id appears once in the whole reply. Open: the paid proof. **Re-test:** the banked
   inputs (`.scratch/wave-2/bank/row111/`) re-asked under `l1_critique/1` as it now renders finish `stop`.
-- **Potter's escalation rule names are spelled twice** (x20-layer, 12-03): `escalation.py::ESCALATION_RULES` lists
-  the eight names each `decide_*` function spells again as a literal, and only its length is read
-  (`members.py` `priced_surface`). Root: the deciders file the tuple's names. **Re-test:** each rule name is one
-  string literal in `escalation.py`.
-- **A layer's terminate slot is a class per layer** (x20-layer, 12-03): `schemas.py::L2TerminatingOutput`,
-  `L3TerminatingOutput`, `L2RecombiningTerminatingOutput` and `members.py`'s `isinstance(raw, L*TerminatingOutput)`,
-  where `fork` is one `Forking` mixin. The class name is the wire model's name and keys the offline world, so the
-  merge passes one name to the builder (a potter re-key). L2 and L3 stay two classes: 9 of their 14 method pairs differ
-  by a rule (report `out/x20-layer-report`). **Re-test:** `proposed_terminate` is a mixin beside `proposed_fork`; 3 → 0
-  terminating classes.
-- **A heal rides a `Fire` with no ask** (x20-layer, 12-03, a symptom):
-  `optimizers/potter/members.py::L2Context.record` asserts `fire.ask is not None, "only L3 heals"`; `Fire.ask is None` stands in for a typed heal-or-climb. **Re-test:** the
-  assert goes.
 
 ## 10 · L4
 
@@ -813,24 +798,23 @@ never a copy of history.
   `L1Variant` and a renamed slot reads as absent. Root: an optimizer registers its node's response parser (a
   `Registry` completed in `landing.py::complete_registries`) and the audit read serves the parsed `L1Variant`.
   **Re-test:** `git grep -cE "as L1Variant" -- webapp/components` is 0.
-- **The readout words a run's blocks, look-ahead and samples beside the fold** (x20-onefold, 12-03; its formula,
-  served rounds and `Said` line closed): `readout.py` keeps `_handle_sample_started`/`_sample_lookahead`, the block
-  tally (`_block_racing`, `_block_decided`, `_blocks_of`, `_block_size`, `_headed`), `sample_counter`,
-  `_standing_printed_for` and `_order_shown`. Root: the look-ahead words sit in `served_dashboard.py::LOOKAHEAD_WORDS`
-  above `domain/narration.py`, and `Measuring.block` is not folded once an arm concludes; each becomes a narration
-  row (a served move the chat reads too). **Re-test:** `git grep -cE "def (_handle_\w+|on_\w+)\(" --
-  promptpotter/application/views/readout.py` 15 → the handlers that lay out a served row, each named.
-- **The tree's bench figure words the bench beside `BenchScore.said`** (x20-onetext, 12-03):
-  `hierarchy_listing.py::_bench_row` composes its own sentence, graded text and row count. Root: the figure lays
-  out `bench.said`; a missing bench reads its state's `Said`. **Re-test:** `_bench_row` builds no string.
+- **The readout words a run's blocks beside the fold** (x20-onefold, 12-03; its formula, served rounds, `Said` line
+  and look-ahead (x21-printer) closed): `readout.py` keeps the block tally (`_block_racing`, `_block_decided`,
+  `_blocks_of`, `_block_size`, `_headed`), `_handle_race_standing`, `on_sample_order`, `_standing_printed_for` and
+  `_order_shown`. Root: `Measuring.block` is not folded once an arm concludes; the tally becomes a narration row (a
+  served move the chat reads too). **Re-test:** `git grep -cE "def (_handle_\w+|on_\w+)\(" --
+  promptpotter/application/views/readout.py` 14 → the handlers that lay out a served row, each named.
 - **Money and fitness are still formatted by hand in places** (x20-onetext, 12-03): `maintenance/landing.py`'s
   refund lines print `${usd:.4f}` beside `usd_text` (a `test_security` fact pins `$0.2500`), and
   `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
   beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
   `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds only the head-to-head spend lines.
-- **A scored-rounds count beside the one rule** (x20-linewalk, 12-03, a symptom): `evidence/read.py`
-  `rounds_scored=max(len(standing) - 1, 0)` counts closed rounds again beside `closed_after_origin`. **Re-test:**
-  `git grep -n "len(standing) - 1" -- promptpotter` = 0.
+- **A subject copies its address** (x21-evidence, 12-03): `SubjectReading.{key,kind,inside,campaign_id,cycle_id}`
+  restate its `Subject`. Root: serve the address once and derive `readingPath` from it. **Re-test:**
+  `git grep -cE "^\s+(campaign_id|cycle_id|inside): " -- promptpotter/application/evidence/subjects.py` 3 → 0.
+- **Machine status and install spend word their jobs shapes by hand** (x21-printer, 12-03): the `machine-status`
+  and `install-spend` renderers word `application/jobs/` shapes that carry no `Said` row, so no record printer can
+  print them. Root: each jobs shape serves its `Said` rows. **Re-test:** both renderers lay out served `Said` only.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -950,10 +934,6 @@ the served contract is generated and the browser derives nothing; mobile first.
   12-03): `Forest.tsx` reads `figureOf(cycle, "state")?.value` into its title, and `lineage-tree.ts::KIND_GLYPH`
   words the mint. Root: the state figure is a typed field (or its miss is said), and the `mint` tag serves its glyph.
   **Re-test:** `git grep -cE 'figureOf\(cycle, "state"\)\?\.value|KIND_GLYPH' -- webapp/components` is 0.
-- **The overlap line is served twice** (x15-candui, 12-03): `served_dashboard.py::ServedDashboard.overlap_line_n`
-  equals `len(overlap_line.positions)`, and `bench_line_n` is null wherever a line's bench passes send different row
-  counts. Root: one field per fact; a bench pass's rows are the campaign's bench, not each mark's. **Re-test:**
-  `git grep -c overlap_line_n -- promptpotter` is 0.
 - **A steer fork's second prompt edit reverts its first** (snipfork, 12-03): `SteerForkPanel.tsx`'s apply handler seeds
   every node's editor from the static `startPrompts`, so committing a second node's prompt drops the first's edit,
   and its snippet versions follow the last patch. Root: the fork host re-seeds `point` from its own edit.
@@ -969,14 +949,29 @@ the served contract is generated and the browser derives nothing; mobile first.
   labels): `SnippetLibrary.tsx`'s `FACET_LABEL` Record and `lineage-tree.ts`'s hand-written link-note words. Action:
   the words are `Worded` rows. **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" --
   webapp/components` is 0 and `lineage-tree.ts` holds no link-note sentence.
-- **`Arg` lives in `domain/`** (x14-term, 12-02; the rest closed by x20-flagfield): `domain/terminal_grammar.py::Arg`
-  is an argparse spec, kept there because `tests/test_security.py` imports it with `ReadVerb`. Root: `Arg` moves to
-  `cli/main.py` and that test's import follows. **Re-test:** `git grep -n "^class Arg" -- promptpotter/domain` = 0.
-- **A draft's id is bounded twice** (x20-flagfield, 12-03, a symptom): `read_params.py::DraftParams.draft_id`
-  (`min_length=1, max_length=128`) and `command_payloads.py::DraftAddressedPayload.draft_id` (`min_length=8`, a
-  pattern); `DatasetCellsParams` holds its own `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`. Root: one
-  address model each; a malformed draft id then reads 422 where it reads 404 now. **Re-test:**
-  `git grep -n "draft_id: str = Field" -- promptpotter` 2 → 1.
+- **A dataset-cells read holds its own address** (x20-flagfield, 12-03, a symptom; x21-payloads closed the draft id
+  half into `command_payloads.py::DraftAddressed.draft_id`): `read_params.py::DatasetCellsParams` holds its own
+  optional `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`, where under `descend` the ids name the walk's
+  root and `scope` picks the subject. Root: `scope` and the address fuse into one subject (a wire move). **Re-test:**
+  `DatasetCellsParams` declares no `campaign_id`.
+- **A command kind's inner refusal and retry match ride its payload** (x21-payloads, 12-03):
+  `command_payloads.py::CyclePayload.inner_refusal` and `CommandPayload.unmatched` are per-kind facts beside
+  `command_kinds.py::Row`, read by `dispatcher.py::_inner_refusal`, the dispatcher's retry match and `command_log.py`.
+  Root: two `Row` fields, read by `kind`. **Re-test:**
+  `git grep -cE "inner_refusal: ClassVar|unmatched: ClassVar" -- promptpotter` 14 → 0.
+- **A fork's start is spelled twice** (x21-payloads, 12-03): `command_payloads.py::ForkStart` mirrors
+  `records/lineage.py::CycleStart`, and `launching.py::parse_cycle_start` converts one into the other. Root: one wire
+  model validated into the record. **Re-test:** `git grep -c "class ForkStart" -- promptpotter` 1 → 0.
+- **The terminal printer is two** (x21-evidence, 12-03): `views/render/evidence.py::_model_lines` walks a served model
+  whole; a record printer is the same shape. Root: one printer in `views/render/primitives.py` over any served model,
+  `evidence` its caller. **Re-test:** `git grep -c "def _model_lines" -- promptpotter` = 1, in `primitives.py`.
+- **`primitives.py::fmt_pvalue` has no caller** (x21-evidence, 12-03): the evidence tables were its last reader.
+  **Re-test:** `git grep -c fmt_pvalue -- promptpotter` = 0.
+- **An open menu covers the masthead's glance on a 375px phone** (x21-landbc, 12-03, a symptom): the bench figure's
+  served sentence ("BENCH FITNESS 0.50 → 0.50", x21-printer) wraps the glance to a fourth row, so the account view's
+  tabs menu, anchored to its trigger (`components/ui/overlay.ts::useAnchored`), opens over "Open Spend", "Open Candidates" and
+  "Open Leader". Root: an open menu claims the taps it covers (a scrim) or flips away from controls. **Re-test:**
+  `npx playwright test e2e/walk/responsive.spec.ts:40 --project=touch` green.
 
 ## 13 · Identity, accounts, access
 
@@ -1166,4 +1161,7 @@ budgets.
   `scripts/offline_world.py` keys L3 on `node.startswith("L3Plan")`, but a terminating L3's reply model is
   `L3TerminatingOutput`, so a terminating L3 fire gets no `plan`. Root: the world dispatches on the layer's node, never
   a wire class name the builder varies. **Re-test:** `git grep -n 'startswith("L3Plan")' -- scripts` = 0.
-
+- **The surface ledger reads a field only by name** (x21-evidence, 12-03): `scripts/complexity_ledger.py::_unread_fields`
+  counts every field a generic printer walks as unread, so `p_unread_fields` stands at 17 for fields
+  `views/render/evidence.py` prints. Root: a model a terminal view walks whole (`model_fields`) marks its fields read.
+  **Re-test:** `p_unread_fields` = 0 with `evidence.py` unchanged.

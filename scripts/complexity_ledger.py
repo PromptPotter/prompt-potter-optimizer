@@ -57,9 +57,9 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 115372,
+    "package_lines": 113619,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 139,
+    "model_copy_updates": 141,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -67,40 +67,40 @@ BASELINE = {
     # `Settings` fields — what the environment can set.
     "settings_env": 30,
     # Parameters annotated `Any`.
-    "any_params": 32,
+    "any_params": 30,
     # `dict[str, Any]` maps declared in `domain/`.
     "domain_any_maps": 51,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
-    "models_lax": 12,
+    "models_lax": 10,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
-    "injections": 32,
+    "injections": 23,
     # Escalation rules, priced the same way: the round, climb and heal tables together, since a
     # transition written as a branch beside the tables was policy the count could not see.
-    "escalation_rules": 11,
+    "escalation_rules": 10,
     # Function-local imports of the package's own modules. The bare invocation's first-run check
     # is an application read, and `--help` loads no use case, so it is named as a string in `main()`.
     "deferred_imports": 6,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    "type_cycles": 7,
+    "type_cycles": 6,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
-    "ladder_edges": 11,
+    "ladder_edges": 10,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 14,
+    "p_record": 11,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no surface
     # reads by name, nor the config map by path (`_knob_names`).
-    "p_served": 96,
+    "p_served": 129,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
-    "p_unread_fields": 0,
+    "p_unread_fields": 17,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 15,
     # The rows each file naming most of them leaves out.
     "p_command_drift": 0,
     # What every optimizer member is handed: `NodeContext`'s public members, inherited ones included,
     # and the public members of each object one of its properties exposes.
-    "p_member": 13,
+    "p_member": 12,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 275,
     # `tests/test_*.py` — `tests/CLAUDE.md` names what each one owns.

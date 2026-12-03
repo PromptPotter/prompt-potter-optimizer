@@ -96,7 +96,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
   );
   const drilled = viewedNode?.entry_kind === "candidate";
 
-  const lensed = cycleAt(overlay.index, viewedPath)?.facts;
+  const lensed = cycleAt(overlay.index, viewedPath)?.facts.deep;
   const lensCriterion = lensed?.lens_criterion ?? null;
   // served: where a fork carrying the lens cuts; a drilled card's bars are runs, cut nowhere.
   const lensFork = drilled ? null : (lensed?.lens_fork ?? null);
@@ -124,7 +124,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
 
   const pickedSet = sampleSet != null && !areCycles;
   const rung = pickedSet ? 2 : showOverlap && hasOverlap ? 1 : 0;
-  const overlapBasis = sampleSet != null ? sampleSet.length : dash.overlap_line_n;
+  const overlapBasis = sampleSet != null ? sampleSet.length : overlap == null ? null : overlap.positions.length;
   const overlapDisabled = areCycles || (!hasOverlap && sampleUniverse.length === 0);
   const stepOverlap = () => {
     if (rung === 2) {
@@ -199,7 +199,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
     setLens,
     lensActive,
     lensCriterion,
-    lensShift: viewedNode?.entry_kind === "cycle" ? (viewedNode.facts.lens_shift ?? null) : null,
+    lensShift: viewedNode?.entry_kind === "cycle" ? (viewedNode.facts.deep?.lens_shift ?? null) : null,
     maskActive,
     readUnder,
     scoringMaskActive,

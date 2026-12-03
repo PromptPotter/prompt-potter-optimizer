@@ -6,7 +6,6 @@ from promptpotter.application.account import record_upload
 from promptpotter.application.datasets.authored import load_dataset_campaign_config
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import (
-    PREVIEW_ROWS,
     default_slug_from_filename,
     new_draft,
     owned_drafts,
@@ -79,12 +78,11 @@ async def ingest_draft(
     kept = stores.tenant_datasets.keep_upload(blob, file_extension(filename))
     record_upload(stores, filename=filename, kept=kept)
 
-    preview = [dict(row) for row in table.rows[:PREVIEW_ROWS]]
     draft = new_draft(
         slug=base_slug,
         basis=UploadBasis(connector=ConnectorName(upload_connector().name), kept=kept.name),
         n_samples=len(table.rows),
-        sample_preview=preview,
+        sample_preview=list(table.rows),
         headers=list(table.headers),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
@@ -137,22 +135,19 @@ async def draft_from_dataset(
         slug=slug,
         basis=DatasetBasis(dataset=dataset_name),
         n_samples=len(rows),
-        sample_preview=preview[:PREVIEW_ROWS],
+        sample_preview=preview,
         headers=["query", "ground_truth"],
     )
     served = await source_served(stores, draft_source(stores, draft))
     running = draft_pipeline(stores, draft, served).chain.running
-    draft = draft.apply_resolution(
-        values={
-            "raw_task_description": task,
-            "config": config,
-            "origin_prompts": {
-                node: dict(prompt.fields)
-                for node, prompt in origin_prompts(dataset, running).items()
-            },
-            "answer_terms": dataset.answer_terms,
+    draft = draft.patch(
+        {} if task is None else {"task_description": Provenance.CONFIRMED},
+        raw_task_description=task,
+        config=config,
+        origin_prompts={
+            node: dict(prompt.fields) for node, prompt in origin_prompts(dataset, running).items()
         },
-        provenance={} if task is None else {"task_description": Provenance.CONFIRMED},
+        answer_terms=dataset.answer_terms,
     )
     if overrides:
         draft = draft.patch(**overrides)

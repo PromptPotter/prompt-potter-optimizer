@@ -6,7 +6,7 @@ A fork IS a cycle, hung off the candidate it was cut from; status is derived aft
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
 from difflib import SequenceMatcher
@@ -34,10 +34,10 @@ from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.hierarchy import (
-    CampaignFacts,
+    CampaignDeep,
     CandidateFacts,
     CandidateStanding,
-    CycleEntryFacts,
+    CycleDeep,
     GeneSource,
     HierarchyCampaign,
     HierarchyCandidate,
@@ -350,7 +350,6 @@ class _ListedCycle:
         return Subject.parse_address(self.address)
 
     def at_round(self, round_: int, candidate: str = "") -> str:
-        """The address of its round *round_*, or of *candidate* in it."""
         return self.subject._replace(round=round_, candidate_id=candidate).address
 
     @property
@@ -429,7 +428,6 @@ def _standing(c: _Candidate, *, stood_on: bool) -> CandidateStanding:
 
 
 def _listed(held: CycleReads, inside: CyclePath) -> list[_ListedCycle]:
-    """Each cycle *held* lists, in its order, addressed as its listing entry is."""
     return [
         _ListedCycle(hop, index, Subject(hop.campaign_id, hop.cycle_id, inside=inside).address)
         for hop, index, _ in held.cycles
@@ -480,9 +478,11 @@ def _place_lines(
     return found
 
 
-class _Build:
-    """Per-request and thrown away: one subtree read."""
+def _candidates(campaign: HierarchyCampaign) -> int:
+    return 0 if campaign.facts.deep is None else campaign.facts.deep.candidates
 
+
+class _Build:
     def __init__(self, moment: Moment | None) -> None:
         self.moment = moment
         # Each listed cycle's entry, by address: what its card and a retirement's tag name.
@@ -518,25 +518,21 @@ class _Build:
         children = [self._cycle(cycle, cycles) for cycle in cycles]
         # A round's candidates, each with its inner campaigns', and any unclaimed inner.
         candidates = sum(
-            (r.facts.candidates or 0)
+            _candidates(r)
             if isinstance(r, HierarchyCampaign)
-            else sum(1 + sum(i.facts.candidates or 0 for i in k.children) for k in r.children)
+            else sum(1 + sum(map(_candidates, k.children)) for k in r.children)
             for c in children
             for r in c.children
         )
-        facts = CampaignFacts(
-            **dict(entry.facts)
-            | {
-                "deletable_stubs": len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
-                "filable": list(kinds),
-                "filable_refusal": FILABLE_REFUSAL,
-                "candidates": candidates,
-            }
+        deep = CampaignDeep(
+            deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
+            filable=list(kinds),
+            filable_refusal=FILABLE_REFUSAL,
+            candidates=candidates,
         )
         # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
-        return HierarchyCampaign(
-            **dict(entry) | {"children": children, "delete": None, "facts": facts}
-        )
+        facts = entry.facts.model_copy(update={"deep": deep})
+        return entry.model_copy(update={"children": children, "delete": None, "facts": facts})
 
     def _inner(
         self,
@@ -605,19 +601,16 @@ class _Build:
                 )
             )
         hung = cycle.hangs_from
-        facts = CycleEntryFacts(
-            **dict(self.entries[cycle.address].facts)
-            | {
-                "origin": head.crown(0) if 0 in head.owner.candidates else None,
-                "from_candidate": None
-                if cycle.index.fork is None or hung is None
-                else hung.address,
-            }
+        entry = self.entries[cycle.address]
+        deep = CycleDeep(
+            lens_criterion=None,
+            lens_shift=None,
+            lens_fork=None,
+            origin=head.crown(0) if 0 in head.owner.candidates else None,
+            from_candidate=None if cycle.index.fork is None or hung is None else hung.address,
         )
-        return HierarchyCycle(
-            **dict(self.entries[cycle.address])
-            | {"children": [*rounds, *cycle.unplaced], "facts": facts}
-        )
+        facts = entry.facts.model_copy(update={"deep": deep})
+        return entry.model_copy(update={"children": [*rounds, *cycle.unplaced], "facts": facts})
 
     def _candidate(
         self,
@@ -668,20 +661,6 @@ class _Build:
         )
 
 
-def _restamped(
-    root: HierarchyCampaign, stamp: Callable[[HierarchyEntry], dict[str, Any]]
-) -> HierarchyCampaign:
-    """The tree rebuilt bottom-up, each entry updated with what *stamp* says of it."""
-
-    def walk(entry: HierarchyEntry) -> HierarchyEntry:
-        children = [walk(child) for child in entry.children]
-        return entry.model_copy(update={"children": children, **stamp(entry)})
-
-    rebuilt = walk(root)
-    assert isinstance(rebuilt, HierarchyCampaign)
-    return rebuilt
-
-
 def _read_under(
     root: HierarchyCampaign,
     lens: Lens | None,
@@ -693,26 +672,18 @@ def _read_under(
     # Every cycle is cut at the moment's wall clock; its offset is only the viewed leaf's line.
     instant = None if moment is None else moment.instant
     # (the tag a toolbar badge carries, the clause the sentence behind it reads)
-    under = [
-        *(
-            [("abort off" if lens.kind == "abort" else "re-scored", f"the {lens.spelling} lens")]
-            if lens is not None
-            else []
-        ),
-        *([("sample set", f"a {len(samples)}-sample set")] if samples else []),
-        *(
-            []
-            if instant is None
-            else [
-                (
-                    "rewound",
-                    f"the moment {datetime.fromtimestamp(instant, UTC).isoformat(timespec='seconds')}"
-                    if math.isfinite(instant)
-                    else "a moment before its ledger's first timestamp",
-                )
-            ]
-        ),
-    ]
+    under: list[tuple[str, str]] = []
+    if lens is not None:
+        under.append(
+            ("abort off" if lens.kind == "abort" else "re-scored", f"the {lens.spelling} lens")
+        )
+    if samples:
+        under.append(("sample set", f"a {len(samples)}-sample set"))
+    if instant is not None and math.isfinite(instant):
+        at = datetime.fromtimestamp(instant, UTC).isoformat(timespec="seconds")
+        under.append(("rewound", f"the moment {at}"))
+    elif instant is not None:
+        under.append(("rewound", "a moment before its ledger's first timestamp"))
     if not under:
         return root
     read_under = Said(
@@ -722,10 +693,14 @@ def _read_under(
         detail=f"Read under {' and '.join(clause for _, clause in under)}, not the realized "
         "record.",
     )
-    return _restamped(
-        root,
-        lambda e: {"lines": [*e.lines, read_under]} if isinstance(e, HierarchyCycle) else {},
-    )
+
+    def walk(entry: HierarchyEntry) -> HierarchyEntry:
+        cycle = {"lines": [*entry.lines, read_under]} if isinstance(entry, HierarchyCycle) else {}
+        return entry.model_copy(update={"children": [walk(c) for c in entry.children], **cycle})
+
+    rebuilt = walk(root)
+    assert isinstance(rebuilt, HierarchyCampaign)
+    return rebuilt
 
 
 def hierarchy_subtree(

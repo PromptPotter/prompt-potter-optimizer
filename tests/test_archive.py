@@ -2882,8 +2882,9 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
         if fork.parent != trunk.cycle_id:
             return started(forks[fork.parent])
         hung = cycles[_cycle_of(fork.hop)]
-        assert isinstance(hung, HierarchyCycle) and hung.facts.from_candidate is not None
-        steered_at = Subject.parse_address(hung.facts.from_candidate).round
+        assert isinstance(hung, HierarchyCycle) and hung.facts.deep is not None
+        assert hung.facts.deep.from_candidate is not None
+        steered_at = Subject.parse_address(hung.facts.deep.from_candidate).round
         assert steered_at is not None
         return fork.cut or steered_at
 
@@ -3088,8 +3089,13 @@ def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared)
     alone = comparability([read]).reason
     cases: list[tuple[dict[str, object], ComparabilityReason, int, bool]] = [
         # moved on the twin -> the selection's reason, its replicate arms, a dataset factor
-        ({"dataset_name": "relabelled"}, alone, 1, False),
-        ({"dataset_hash": "another-bank"}, "datasets_differ", 0, True),
+        ({"cycle": read.cycle.model_copy(update={"dataset_name": "relabelled"})}, alone, 1, False),
+        (
+            {"cycle": read.cycle.model_copy(update={"dataset_hash": "another-bank"})},
+            "datasets_differ",
+            0,
+            True,
+        ),
         ({"models": {"n": "another-model"}}, alone, 0, False),
     ]
     for moved, reason, n_replicates, factor in cases:

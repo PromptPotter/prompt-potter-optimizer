@@ -367,6 +367,16 @@ class TerminateProposal(OptimizerResponseModel):
     )
 
 
+# The reply carries `terminate_proposal` only where `PotterView.terminate_offer` names a
+# starved node: a model volunteers any field its schema carries, and an honored stop aborts.
+class Terminating(OptimizerResponseModel):
+    terminate_proposal: TerminateProposal | None = None
+
+
+def proposed_terminate(reply: BaseModel) -> TerminateProposal | None:
+    return reply.terminate_proposal if isinstance(reply, Terminating) else None
+
+
 class L1Overrides(OptimizerResponseModel):
     temperature: NonNegativeWireFloat | None = Field(None, description="L1's sampling temperature.")
     n_variants: WireInt | None = Field(None, ge=1, description="How many variants L1 writes.")
@@ -408,16 +418,6 @@ class L2RecombiningOutput(L2ContextOutput):
     recombinations: list[L1Recombination] = Field(default_factory=list)
 
 
-# The reply carries `terminate_proposal` only where `PotterView.terminate_offer` names a
-# starved node: a model volunteers any field its schema carries, and an honored stop aborts.
-class L2TerminatingOutput(L2ContextOutput):
-    terminate_proposal: TerminateProposal | None = None
-
-
-class L2RecombiningTerminatingOutput(L2RecombiningOutput, L2TerminatingOutput):
-    pass
-
-
 def recombinations_schema(offer: RecombinationOffer) -> dict[str, Any]:
     """The slot's wire shape, closed on the pool's id heads and the loci a main can take."""
     described = L1Recombination.model_fields
@@ -448,15 +448,16 @@ def recombinations_schema(offer: RecombinationOffer) -> dict[str, Any]:
     return {"type": "array", "items": spec, "maxItems": offer.children}
 
 
-def _forking(
-    base: type[OptimizerResponseModel], forking: bool, stand_on: tuple[str, ...]
+def _controls(
+    base: type[OptimizerResponseModel], terminating: bool, forking: bool, stand_on: tuple[str, ...]
 ) -> tuple[tuple[type[OptimizerResponseModel], ...], dict[str, Any]]:
-    """*base* with the fork slot where *forking*, and the override putting ``stand_on`` on the
-    wire where *stand_on* offers a re-election."""
+    """*base* with the terminate slot where *terminating*, the fork slot where *forking*, and the
+    override putting ``stand_on`` on the wire where *stand_on* offers a re-election."""
+    slots: list[type[OptimizerResponseModel]] = [Terminating] if terminating else []
     if not forking:
-        return (base,), {}
+        return (base, *slots), {}
     named = {"fork_proposal": (fork_proposal_model(stand_on) | None, None)} if stand_on else {}
-    return (base, Forking), named
+    return (base, *slots, Forking), named
 
 
 @functools.lru_cache(maxsize=4)
@@ -469,13 +470,8 @@ def build_l2_response_model(
 ) -> type[L2ContextOutput]:
     """``None`` *recombination* offers no slot; no *forking*, no fork slot; an empty *stand_on*
     offers no re-election."""
-    base: type[L2ContextOutput] = {
-        (False, False): L2ContextOutput,
-        (True, False): L2RecombiningOutput,
-        (False, True): L2TerminatingOutput,
-        (True, True): L2RecombiningTerminatingOutput,
-    }[recombination is not None, terminating]
-    bases, fields = _forking(base, forking, stand_on)
+    base = L2ContextOutput if recombination is None else L2RecombiningOutput
+    bases, fields = _controls(base, terminating, forking, stand_on)
     if withheld:
         schema = layout_json_schema(
             NODE_LAYOUTS["l1_generate"], description=LAYOUT_SCHEMA_INSTRUCTION, withheld=withheld
@@ -507,18 +503,13 @@ class L3PlanOutput(OptimizerResponseModel):
     rationale: Annotated[str, BeforeValidator(_truncate_marked(125))] = ""
 
 
-class L3TerminatingOutput(L3PlanOutput):
-    terminate_proposal: TerminateProposal | None = None
-
-
 @functools.lru_cache(maxsize=4)
 def build_l3_response_model(
     *, terminating: bool, forking: bool, stand_on: tuple[str, ...] = ()
 ) -> type[L3PlanOutput]:
-    base = L3TerminatingOutput if terminating else L3PlanOutput
-    bases, fields = _forking(base, forking, stand_on)
-    if not fields and bases == (base,):
-        return base
+    bases, fields = _controls(L3PlanOutput, terminating, forking, stand_on)
+    if not fields and bases == (L3PlanOutput,):
+        return L3PlanOutput
     return cast(type[L3PlanOutput], create_model("L3PlanOutput", __base__=bases, **fields))
 
 

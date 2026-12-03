@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Mapping, Sequence
 from functools import partial
+from itertools import accumulate
 from pathlib import Path
 from typing import NamedTuple
 
@@ -56,6 +57,7 @@ from promptpotter.application.evidence.metric_catalogue import (
 )
 from promptpotter.application.evidence.subjects import (
     CellMean,
+    SubjectCycle,
     SubjectMask,
     SubjectReading,
     WinnerChainPoint,
@@ -101,6 +103,7 @@ from promptpotter.domain.paired_reading import (
     level_text,
 )
 from promptpotter.domain.read_inputs import MEASURAND
+from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import (
     NO_CELLS,
@@ -352,26 +355,15 @@ class _Head(NamedTuple):
     chain: list[_ChainPoint] | None = None
 
 
-class _CycleBasis(NamedTuple):
-    # Its campaign's treatment digest: replicates of one behaviour key pair, whoever minted them.
-    arm_id: str
-    dataset_hash: str
-    dataset_name: str
-    instrument_id: str
-    # The fit the last close read its series on, so every subject of the cycle levels on one scale.
-    scale: JudgingRuler | None
-    spend_usd: float | None
-    rounds_scored: int
-    spend_to_round: dict[str, float]
-
-
 class _SubjectRead(NamedTuple):
     """Memoised across fetches (`derived`): never mutate one."""
 
     head: _Head
     channels: dict[str, dict[str, float]]
     bench_channels: dict[str, dict[str, float]]
-    cycle: _CycleBasis
+    cycle: SubjectCycle
+    # The fit the last close read its series on, so every subject of the cycle levels on one scale.
+    scale: JudgingRuler | None
 
 
 def subject_evidence(
@@ -423,7 +415,6 @@ def subject_evidence(
         reads[key] = found
         leaves[key] = at.stores
     heads = {key: found.head for key, found in reads.items()}
-    channels_by_subject = {key: found.channels for key, found in reads.items()}
 
     if grader is None or not heads:
         raise BadRequestError(
@@ -431,23 +422,20 @@ def subject_evidence(
             "A campaign answers here once its origin has run, a cycle once its branch has, a "
             "candidate once it has been measured; one that does not exist answers never."
         )
-    available = available_channels(channels_by_subject)
+    available = available_channels({key: found.channels for key, found in reads.items()})
     spec_metric, compiled = resolve_metric(metric, available)
 
     rows = [
         _reading_row(
             leaves[key],
             wanted[key],
-            head,
+            found,
             compiled,
-            channels_by_subject[key],
-            reads[key].bench_channels,
-            reads[key].cycle,
             metric=spec_metric,
             include_winner_chain=include_winner_chain,
             include_config=include_config,
         )
-        for key, head in heads.items()
+        for key, found in reads.items()
     ]
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
     rows = stamp_comparable(rows)
@@ -581,11 +569,11 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
         head,
         channels,
         cell_channels(head.point.bench),
-        _cycle_basis(at.stores, CampaignCycle(at.campaign, head.cycle_dir.name)),
+        *_cycle_basis(at.stores, CampaignCycle(at.campaign, head.cycle_dir.name)),
     )
 
 
-def _member(spec: Subject, head: _Head, cycle: _CycleBasis) -> SubjectMember:
+def _member(spec: Subject, head: _Head, cycle: SubjectCycle) -> SubjectMember:
     hop = CycleHop(campaign_id=spec.campaign_id, cycle_id=head.cycle_dir.name)
     point = head.point
     arm = ArmName(key=ArmKey(point.candidate_id), round=point.round, label=point.label)
@@ -603,33 +591,19 @@ def _member_rows(path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id:
 
 def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     stores, cycle_dir = at.stores, at.cycle_dir
-    if spec.kind == "campaign":
-        cycle = _graded_cycle(stores, spec.campaign_id, cycle_dir)
-        origin = cycle.point(0) if cycle is not None else None
-        if cycle is None or origin is None:
-            return None
-        c0 = _masked(origin, cycle.mask(spec.samples))
-        c0_index = stores.campaigns.load(cycle.hop, moment=None)
-        return _Head(
-            cycle_dir=cycle_dir,
-            label=campaign_short_label(at.campaign),
-            created_at=at.campaign.created_at,
-            point=c0,
-            authorship=_authorship(c0, c0_index),
-            human_intervened=c0_index is not None and c0_index.human_intervened,
-        )
-
     cycle = _graded_cycle(stores, spec.campaign_id, cycle_dir)
     if cycle is None:
         return None
     index = stores.campaigns.load(cycle.hop, moment=None)
     scenario, chain = (None, None)
-    if spec.lens:
+    if spec.kind == "campaign":
+        point: _ChainPoint | None = cycle.point(0)
+    elif spec.lens:
         resolved = _scenario(stores, spec, cycle)
         if resolved is None:
             return None
         scenario, chain = resolved
-        point: _ChainPoint | None = chain[-1]
+        point = chain[-1]
     elif spec.kind == "cycle":
         stands = cycle.walked.standing
         picked = None if stands is None else stands.selection
@@ -641,10 +615,15 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     if point is None:
         return None
     masked = _masked(point, cycle.mask(spec.samples))
+    origin = spec.kind == "campaign"
     return _Head(
         cycle_dir=cycle_dir,
-        label=spec.cycle_id if spec.kind == "cycle" else point.label,
-        created_at="" if index is None else index.created_at,
+        label=campaign_short_label(at.campaign)
+        if origin
+        else spec.cycle_id
+        if spec.kind == "cycle"
+        else point.label,
+        created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=_authorship(masked, index),
         human_intervened=index is not None and index.human_intervened,
@@ -791,18 +770,14 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
 
 
 def _spend_to_round(by_round: Mapping[int, SpendRollup]) -> dict[str, float]:
-    per_round = {rnd: rollup.total_used_usd for rnd, rollup in by_round.items()}
-    if not per_round:
-        return {}
-    running = 0.0
-    out: dict[str, float] = {}
-    for rnd in range(max(per_round) + 1):
-        running += per_round.get(rnd, 0.0)
-        out[str(rnd)] = round(running, 6)
-    return out
+    spent = (
+        by_round[r].total_used_usd if r in by_round else 0.0
+        for r in range(max(by_round, default=-1) + 1)
+    )
+    return {str(rnd): round(total, 6) for rnd, total in enumerate(accumulate(spent))}
 
 
-def _cycle_basis(stores: Stores, at: CampaignCycle) -> _CycleBasis:
+def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, JudgingRuler | None]:
     campaign, hop = at.campaign, at.hop
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
@@ -819,34 +794,31 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> _CycleBasis:
             n_min=opt.elimination_n_min,
         )
     )
-    return _CycleBasis(
+    cycle = SubjectCycle(
         arm_id=campaign.treatment.digest,
         dataset_hash=drawn.dataset_hash,
         dataset_name=campaign.dataset_name,
         instrument_id=drawn.instrument_id,
-        scale=scale,
-        # No bill at all priced nothing (`None`); bills summing to 0 measured it.
         spend_usd=spent.spend.total_used_usd if spend_by_round else None,
-        rounds_scored=max(len(standing) - 1, 0),
+        rounds_scored=closed_after_origin(list(standing)),
         spend_to_round=_spend_to_round(spend_by_round),
     )
+    return cycle, scale
 
 
 def _reading_row(
     stores: Stores,
     spec: Subject,
-    head: _Head,
+    read: _SubjectRead,
     compiled: CompiledExpression,
-    channels: dict[str, dict[str, float]],
-    bench_channels: dict[str, dict[str, float]],
-    cycle: _CycleBasis,
     *,
     metric: MetricSpec,
     include_winner_chain: bool,
     include_config: bool,
 ) -> SubjectReading:
+    head, channels = read.head, read.channels
     values, unscorable = _score_cells(compiled, channels)
-    bench_values, _ = _score_cells(compiled, bench_channels)
+    bench_values, _ = _score_cells(compiled, read.bench_channels)
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
     report = head.point.concluded
@@ -860,8 +832,7 @@ def _reading_row(
         cycle_id=spec.cycle_id or head.cycle_dir.name,
         candidate_id=head.point.candidate_id,
         label=head.label,
-        dataset_hash=cycle.dataset_hash,
-        dataset_name=cycle.dataset_name,
+        cycle=read.cycle,
         models=state.individual.pipeline_params.models,
         created_at=head.created_at,
         comparable=None,
@@ -881,7 +852,6 @@ def _reading_row(
             else None
         ),
         config=_config_of(head.point) if include_config else None,
-        arm_id=cycle.arm_id,
         authorship=head.authorship,
         human_intervened=head.human_intervened,
         status=state.state,
@@ -889,12 +859,8 @@ def _reading_row(
         cached_samples=None
         if report is None or (fold := head.point.arm.fold) is None
         else fold.cached,
-        instrument_id=cycle.instrument_id,
-        ability=None if cycle.scale is None else cycle.scale.frontier(head.point.sheet),
+        ability=None if read.scale is None else read.scale.frontier(head.point.sheet),
         round=head.point.round,
-        cycle_spend_usd=cycle.spend_usd,
-        cycle_rounds_scored=cycle.rounds_scored,
-        spend_to_round=cycle.spend_to_round,
         cell_means=_cell_means(channels),
         values=values,
         bench_values=bench_values,

@@ -53,6 +53,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
 from promptpotter.application.optimizers.potter.records import (
     L1Readout,
+    L2Memory,
     Ladder,
     Recombination,
 )
@@ -90,6 +91,7 @@ from promptpotter.domain.optimizer_state import (
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
@@ -125,7 +127,7 @@ async def l1_generate(ctx: NodeContext) -> L1Generation:
     # Under `closed` the wire takes an active entry's id where a pooled field's text would go.
     pooled = (
         {name: {b.id: b.text for b in blocks} for name, blocks in view.block_window().items()}
-        if view.block_access == "closed"
+        if view.ctx.access(BlockPool) == "closed"
         else None
     )
     output_schema = build_l1_response_schema(
@@ -139,8 +141,9 @@ async def l1_generate(ctx: NodeContext) -> L1Generation:
         length_budget=knobs.length_budget,
     )
     # The wire speaks the DEMO POOL panel's ids; an individual holds sample keys.
-    key_of = {s.id: s.key for s in view.demo_pool}
-    hosted = view.l2.recombinations if view.l2.for_round == view.round_num else []
+    key_of = {s.id: s.key for s in view.ctx.drawn(DemoPool)}
+    l2 = ctx.slice(L2Memory)
+    hosted = l2.recombinations if l2.for_round == view.round_num else []
     try:
         generated = await calls.answer(
             build_l1_response_model(field_names),
@@ -368,67 +371,34 @@ async def propose_l1_population(ctx: NodeContext) -> Proposals:
 RoundOneVerdict = Literal["healthy", "degraded", "broken", "unknown"]
 
 
-@dataclass(frozen=True)
-class L1Stats:
-    """``None`` on a rate is NOT MEASURED, never 0.0 or 1.0: a rate over zero checks is no clean bill."""
-
-    yield_rate: float | None
-    top_lift_mean: float | None
-    behavior_pass_rate: float | None
-    stagnation_max: int
-    l2_fires: int
-    l2_behavior_pass_rate: float | None
-    round_1_verdict: RoundOneVerdict
-
-
-def compute_l1_stats(
-    rounds: list[Round],
-    *,
-    behavior_results: list[list[CheckResult]],
-    l2_behavior_results: list[list[CheckResult]] | None = None,
-) -> L1Stats:
-    yield_rate = _mean_yield_rate(rounds)
-    top_lifts = _top_lifts(rounds)
-    behavior_pass_rate = _behavior_pass_rate(behavior_results)
-    l2_behavior_pass_rate = _behavior_pass_rate(l2_behavior_results or [])
-    # A round's L2 checks are empty exactly where L2 did not fire (`_behavior_per_round`).
-    l2_fires = sum(1 for checks in l2_behavior_results or [] if checks)
-    round_1_verdict = _compute_round_1_verdict(
-        rounds,
-        round_1_behavior=behavior_results[0] if behavior_results else [],
-    )
-    return L1Stats(
-        yield_rate=yield_rate,
-        top_lift_mean=sum(top_lifts) / len(top_lifts) if top_lifts else None,
-        behavior_pass_rate=behavior_pass_rate,
-        stagnation_max=max(
-            (rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds))), default=0
-        ),
-        l2_fires=l2_fires,
-        l2_behavior_pass_rate=l2_behavior_pass_rate,
-        round_1_verdict=round_1_verdict,
-    )
-
-
 def review_reading(
     rounds: list[Round],
     audits: list[RoundAudit | None],
     *,
     context_object: list[str],
 ) -> ReviewReading:
+    """``None`` on a rate is NOT MEASURED, never 0.0 or 1.0: a rate over zero checks is no clean bill."""
     l1_checks, l2_checks = _behavior_per_round(rounds, audits, context_object)
-    stats = compute_l1_stats(rounds, behavior_results=l1_checks, l2_behavior_results=l2_checks)
+    yields = [y for r in rounds if (y := r.closed_state.output(L1Readout).l1_yield) is not None]
+    top_lifts = _top_lifts(rounds)
+    stagnation = max(
+        (rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds))), default=0
+    )
+    verdict = _compute_round_1_verdict(rounds, round_1_behavior=l1_checks[0] if l1_checks else [])
     return ReviewReading(
         checks=l1_checks,
         check_ids=tuple(CHECK_REGISTRY),
-        verdict=ReviewStat("round-1 conformance", stats.round_1_verdict),
+        verdict=ReviewStat("round-1 conformance", verdict),
         stats=(
-            ReviewStat("yield_rate", stats.yield_rate, ".2f"),
-            ReviewStat("top_lift_mean", stats.top_lift_mean, "+.4f"),
-            ReviewStat("behavior_pass_rate", stats.behavior_pass_rate, ".2f"),
-            ReviewStat("l2_behavior_pass_rate", stats.l2_behavior_pass_rate, ".2f"),
-            ReviewStat("stagnation_max", stats.stagnation_max),
-            ReviewStat("l2_fires", stats.l2_fires),
+            ReviewStat("yield_rate", sum(yields) / len(yields) if yields else None, ".2f"),
+            ReviewStat(
+                "top_lift_mean", sum(top_lifts) / len(top_lifts) if top_lifts else None, "+.4f"
+            ),
+            ReviewStat("behavior_pass_rate", _behavior_pass_rate(l1_checks), ".2f"),
+            ReviewStat("l2_behavior_pass_rate", _behavior_pass_rate(l2_checks), ".2f"),
+            ReviewStat("stagnation_max", stagnation),
+            # A round's L2 checks are empty exactly where L2 did not fire (`_behavior_per_round`).
+            ReviewStat("l2_fires", sum(1 for checks in l2_checks if checks)),
         ),
     )
 
@@ -513,11 +483,6 @@ def _compute_round_1_verdict(
     if failed_total == 0:
         return "healthy"
     return "degraded"
-
-
-def _mean_yield_rate(rounds: list[Round]) -> float | None:
-    yields = [y for r in rounds if (y := r.closed_state.output(L1Readout).l1_yield) is not None]
-    return sum(yields) / len(yields) if yields else None
 
 
 def _top_lifts(rounds: list[Round]) -> list[float]:

@@ -107,7 +107,7 @@ def main() -> int:
     potter = select_optimizer(bench_choice("potter"), root)
     assert potter.llm_nodes, "the potter manifest declares no llm node"
     assert potter.resolved_schemas, "the potter schema registry is empty"
-    assert checkin_manifest(root).schema.get_node("checkin"), "the check-in manifest has no checkin"
+    assert checkin_manifest(root).config.model, "the check-in manifest's call names no model"
 
     from promptpotter.infrastructure.store.stores import build_stores
     from promptpotter.shared.identity import default_identity

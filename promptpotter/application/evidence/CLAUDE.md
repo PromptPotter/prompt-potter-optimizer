@@ -11,4 +11,4 @@
 - **A ranked edit is a searchpoint against its own campaign's origin, keyed on `sp_hash`; never pool across campaigns.**
 - **The environment table reads the roster on the variance split's cells**: `snr` over the pooled residual, Friedman on cells every subject scored, a held-out cell never pooled with search rows. Noise is `comparison.py::ArmReplicate`'s over a replicate ARM (one arm, bank and target models).
 - **A θ-unit metric pools only cells on one scale** (`metric_catalogue.py::scale_refusal`, a cell's `InnerCellFacts.calibration_model`, a cold ruler a scale of its own): `merge_cells`, a grid's pool and a subject's row refuse by that one rule, served as `SubjectReading.scale_refusal`.
-- **Subjects compare on the bank they measured** (`SubjectReading.dataset_hash`, the cycle's draw), never its name, which only labels it: `datasets_differ`, a grid's dataset level and its pooling all key on the bank.
+- **Subjects compare on the bank they measured** (`SubjectCycle.dataset_hash`, the cycle's draw), never its name, which only labels it: `datasets_differ`, a grid's dataset level and its pooling all key on the bank.
