@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Self
 
-from promptpotter.application.jobs.holds import release_run
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
@@ -149,6 +148,13 @@ class Opening:
             exc.add_note(f"cycle {stamps.cycle_id}'s stop was not declared ({fault!r})")
 
 
+def release_run(stores: Stores, hold_id: str) -> None:
+    """The job's hold closes once, at its line's end or its job's release, as the job files its own
+    end; a job that dies first holds nothing all the same (`ChargeBook.money`)."""
+    if hold_id in stores.charges.money().open:
+        stores.charges.release(hold_id)
+
+
 def slotless_opening(
     stores: Stores,
     job_registry: JobRegistry,
@@ -157,7 +163,7 @@ def slotless_opening(
 ) -> Opening:
     """THE door with no slot, the declared exemption (an embedded host's run, an inner seat, a
     paid call): its job ASKED and entered, claiming *hop*'s cycle where it names one. Its
-    admission is `holds.py`'s."""
+    admission is `admission.py::admit_money`'s."""
     job = job_registry.create(
         user_id=str(stores.identity.user_id),
         principal_id=acting_principal(stores.identity).id,

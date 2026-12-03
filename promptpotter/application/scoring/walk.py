@@ -219,35 +219,31 @@ _CLAIM_POLL_S = 0.5
 async def _claim_cell(
     sample: Sample, feed: ReplayFeed, ctx: WalkState
 ) -> tuple[MeasuredCell | None, KeyHold | None]:
-    waiting: asyncio.Task[None] | None = None
-    try:
-        while True:
-            claim = feed.claim(sample.key)
-            if claim is not None:
-                try:
-                    ctx.advance()
-                except BaseException:
-                    claim.release()
-                    raise
-                if (row := ctx.replay(sample)) is None:
-                    return None, claim
-                claim.release()
-                return row, None
-            if waiting is None:
-                waiting = asyncio.create_task(
-                    heartbeat(
-                        CellBeat(sample.id),
-                        round_num=current_round(),
-                        start_monotonic=time.monotonic(),
-                        detail_fn=lambda: "another run is measuring this cell",
-                    )
-                )
-            if ctx.session.span.control.pause_requested():
-                raise asyncio.CancelledError("claim wait aborted by a pause")
+    if (taken := _taken(sample, feed, ctx)) is not None:
+        return taken
+    waiting = "another run is measuring this cell"
+    async with heartbeat(CellBeat(sample.id), round_num=current_round(), detail_fn=lambda: waiting):
+        while not ctx.session.span.control.pause_requested():
             await asyncio.sleep(_CLAIM_POLL_S)
-    finally:
-        if waiting is not None:
-            waiting.cancel()
+            if (taken := _taken(sample, feed, ctx)) is not None:
+                return taken
+        raise asyncio.CancelledError("claim wait aborted by a pause")
+
+
+def _taken(
+    sample: Sample, feed: ReplayFeed, ctx: WalkState
+) -> tuple[MeasuredCell | None, KeyHold | None] | None:
+    if (claim := feed.claim(sample.key)) is None:
+        return None
+    try:
+        ctx.advance()
+    except BaseException:
+        claim.release()
+        raise
+    if (row := ctx.replay(sample)) is None:
+        return None, claim
+    claim.release()
+    return row, None
 
 
 async def _acquire(sample: Sample, ctx: WalkState, claiming: set[int]) -> Acquired:

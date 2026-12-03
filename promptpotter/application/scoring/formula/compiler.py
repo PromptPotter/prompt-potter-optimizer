@@ -130,25 +130,18 @@ def validate_ast(tree: ast.AST, *, source: str) -> None:
             or isinstance(node.value, int | float)
             or (isinstance(node.value, str) and id(node) in helper_arguments)
         ):
-            raise ScoringFormulaError(
-                f"Scoring formula rejected — the constant {node.value!r} in {source}. A formula "
-                "is numeric; a string is only an argument to a scoring helper."
-            )
+            said = f"the constant {node.value!r} in {source}; a string only argues a helper"
+            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
         if kind not in _ALLOWED_AST_NODES:
-            raise ScoringFormulaError(
-                f"Scoring formula rejected — disallowed syntax {kind.__name__!r} "
-                f"in {source}. Allowed: arithmetic, comparisons, calls to the "
-                "registered scoring helpers, namespace name lookups."
-            )
+            said = f"disallowed syntax {kind.__name__!r} in {source}; arithmetic and helpers only"
+            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
         # Refused here: at eval a mistyped function reads as a term the record lacks.
         if isinstance(node, ast.Call) and (
             not isinstance(node.func, ast.Name) or node.func.id not in _CALLABLE_NAMES
         ):
             called = ast.unparse(node.func)
-            raise ScoringFormulaError(
-                f"Scoring formula rejected — {called!r} is not a scoring helper, in {source}. "
-                f"Callable: {sorted(_CALLABLE_NAMES)}."
-            )
+            said = f"{called!r} in {source} is none of {sorted(_CALLABLE_NAMES)}"
+            raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
 
 
 def _as_number(operand: ast.expr) -> ast.expr:
@@ -191,10 +184,10 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
             f"Scoring formula rejected — the {source} does not parse: {exc}.", details=said
         ) from exc
     except (RecursionError, MemoryError) as exc:
-        raise ScoringFormulaError(
-            f"Scoring formula rejected — the one in {source} nests past what this server parses.",
-            details=said,
-        ) from exc
+        nests = (
+            f"Scoring formula rejected — the one in {source} nests past what this server parses."
+        )
+        raise ScoringFormulaError(nests, details=said) from exc
 
     def _evaluate(namespace: dict[str, Any], subject: str) -> float:
         try:
@@ -309,16 +302,12 @@ def _refuse_label_formula(formula: str, names: frozenset[str], *, source: str) -
     """``label_match`` scores an empty prediction against the empty label as a PERFECT 1.0."""
     if _LABEL_TERM not in names:
         return
-    raise OperatorInputError(
-        f"the {source} {formula!r} compares against {_LABEL_TERM}, but this dataset's cells carry "
-        f"no label — its backend answers with a number that its own verifier decided. Every cell "
-        f"would be graded against an empty string, which `label_match` scores as a PERFECT 1.0 "
-        f"wherever the prediction is also empty. Score the observation the backend emits instead "
-        f"(a key the connector declares in `required_observation_keys`, clamped as "
-        f"`max(0.0, min(1.0, <key>))`).",
-        code="pipeline_config_invalid",
-        details={"formula": formula, "source": source},
+    said = (
+        f"the {source} {formula!r} compares against {_LABEL_TERM}, but these cells carry no label"
     )
+    fix = "score an observation the connector declares, clamped as `max(0.0, min(1.0, <key>))`"
+    details = {"formula": formula, "source": source}
+    raise OperatorInputError(f"{said}; {fix}.", code="pipeline_config_invalid", details=details)
 
 
 def compile_scorer(
@@ -332,12 +321,8 @@ def compile_scorer(
     """``verifier_graded`` has no default: ``False`` would read as armed wherever a caller forgot it.
     ``two_valued_terms``: the terms a judge declares 0/1 (`fitness_scale_of`)."""
     if not per_sample:
-        raise ScoringFormulaError(
-            "compile_scorer: scoring formula is required. "
-            "Set ``campaign_config.scoring`` (e.g. "
-            '"label_match(predicted, ground_truth)") — a trace carries a prediction '
-            "and a ground truth, never a verdict; the formula IS the verdict."
-        )
+        said = "a scoring formula is required: set ``campaign_config.scoring``"
+        raise ScoringFormulaError(f"compile_scorer: {said}; the formula IS the verdict.")
 
     compiled = compile_expression(per_sample, source="per_sample scoring formula")
     if verifier_graded:
@@ -358,26 +343,14 @@ def compile_scorer(
 
     unit, two_valued = fitness_scale_of(per_sample, two_valued_terms)
     declared: frozenset[RowGrade] = frozenset({"hit", "fitness"} if two_valued else {"hit"})
-    if not per_cell:
-        return Scorer(
-            id=scorer_id,
-            per_cell=None,
-            fitness_unit=unit,
-            two_valued=declared | {"objective"} if two_valued else declared,
-            terms=compiled.names,
-            matcher=matcher,
-            span=span,
-            ranking=ranking,
-            fields=fields,
-            fitness=_fitness,
-            objective=None,
-        )
-
-    composite = compile_expression(per_cell, source="per_cell scoring formula")
-    if verifier_graded:
-        _refuse_label_formula(per_cell, composite.names, source="per_cell scoring formula")
+    composite = None
+    if per_cell:
+        composite = compile_expression(per_cell, source="per_cell scoring formula")
+        if verifier_graded:
+            _refuse_label_formula(per_cell, composite.names, source="per_cell scoring formula")
 
     def _objective(facts: MeasuredCell, grade: Grade) -> float:
+        assert composite is not None
         subject = f"query {facts.query[:80]!r}"
         namespace = objective_namespace(facts, grade)
         charged = _unit(composite.evaluate(namespace, subject))
@@ -387,17 +360,17 @@ def compile_scorer(
 
     return Scorer(
         id=scorer_id,
-        per_cell=per_cell,
+        per_cell=per_cell or None,
         fitness_unit=unit,
         # A composite charges a hit its costs: the objective is graded whatever the matcher.
-        two_valued=declared,
-        terms=compiled.names | composite.names,
+        two_valued=declared | {"objective"} if two_valued and composite is None else declared,
+        terms=compiled.names if composite is None else compiled.names | composite.names,
         matcher=matcher,
         span=span,
         ranking=ranking,
         fields=fields,
         fitness=_fitness,
-        objective=_objective,
+        objective=None if composite is None else _objective,
     )
 
 
@@ -483,12 +456,8 @@ def realize_dials(
             dials[name] = Dial(weight, rewards=term.direction == "high")
             continue
         if name not in anchors:
-            raise OperatorInputError(
-                f"the dial on {name!r} has nothing to be read against: the origin's cells "
-                f"measured no {name} above zero. Set it to 0, or score an origin that carries it.",
-                code="pipeline_config_invalid",
-                details={"term": name},
-            )
+            said = f"the dial on {name!r} reads against nothing: the origin measured none above 0"
+            raise OperatorInputError(said, code="pipeline_config_invalid", details={"term": name})
         dials[name] = Dial(weight, anchors[name])
     return anchored_criterion(dials)
 
@@ -497,28 +466,16 @@ def split_scoring_block(
     block: str | dict[str, str] | None, *, judge_instrument: str | None
 ) -> ScoringSpec:
     if isinstance(block, dict):
-        unknown = set(block) - SCORING_BLOCK_KEYS
-        if unknown:
-            raise ScoringFormulaError(
-                f"campaign scoring block names {sorted(unknown)}. It carries 'per_sample' (the "
-                "cell's correctness) or the 'matcher' it calls, and 'per_cell' (the composite θ is "
-                "fit on) or the 'dials' that declare it. 'id' is DERIVED "
-                "from both — a hand-set one naming only 'per_sample' pooled two composites' grades "
-                "onto one δ ruler. 'per_round' was the composite at ROUND scope and is gone — a "
-                "latency or reliability term meaned over a panel cannot say which prompt provoked it."
-            )
+        if unknown := sorted(set(block) - SCORING_BLOCK_KEYS):
+            said = f"the scoring block names {unknown}; it carries {sorted(SCORING_BLOCK_KEYS)}"
+            raise ScoringFormulaError(f"{said}, and 'id' is derived.")
         if DIALS_KEY in block and "per_cell" in block:
-            raise ScoringFormulaError(
-                f"campaign scoring block carries both '{DIALS_KEY}' and 'per_cell'. Dials DECLARE "
-                "the composite and the origin's measurement turns them into 'per_cell'; a block "
-                "naming both says two criteria."
-            )
+            said = f"the scoring block carries both '{DIALS_KEY}' and 'per_cell'"
+            raise ScoringFormulaError(f"{said}: dials declare the composite, so two criteria.")
         if (matcher := block.get(MATCHER_KEY)) is not None:
             if "per_sample" in block or matcher not in MATCHERS:
-                raise ScoringFormulaError(
-                    f"campaign scoring block's matcher {matcher!r} must be one of "
-                    f"{sorted(MATCHERS)}, beside no 'per_sample': the pick IS the formula."
-                )
+                said = f"campaign scoring block's matcher {matcher!r} is none of {sorted(MATCHERS)}"
+                raise ScoringFormulaError(f"{said}, beside no 'per_sample'.")
             block = {**block, "per_sample": f"{matcher}(predicted, ground_truth)"}
         per_sample = block.get("per_sample")
         # Dials not yet locked grade on correctness alone, which is all an unmeasured origin has.

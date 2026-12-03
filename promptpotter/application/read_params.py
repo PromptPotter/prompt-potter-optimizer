@@ -11,7 +11,7 @@ import inspect
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, get_args
 
 from pydantic import BaseModel, Field
 
@@ -60,7 +60,7 @@ from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_head_to_head
 from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
-from promptpotter.application.jobs.holds import CouponStatus, coupon_status
+from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import (
     MachineStatusResponse,
     served_machine_status,
@@ -134,6 +134,8 @@ from promptpotter.domain.hierarchy import (
     HierarchyResponse,
     HierarchySteps,
 )
+from promptpotter.domain.money_admit import ALLOWANCE_STATE_INFO
+from promptpotter.domain.money_text import LifetimeSpend, budget_text
 from promptpotter.domain.read_inputs import (
     CycleDashboardInput,
     CycleExportInput,
@@ -142,8 +144,13 @@ from promptpotter.domain.read_inputs import (
     HierarchyInput,
 )
 from promptpotter.domain.round_audit import RoundAudit
+from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import SampleStatus
+from promptpotter.domain.spend import Budget, KeySource, MoneyAxis
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.llm.registry import providers
+from promptpotter.infrastructure.llm.wallet import paying_key
+from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.lineage_queries import iter_family_cycles
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.shared.errors import NotFoundError
@@ -295,6 +302,84 @@ class QuotaStatusParams(ReadParams, read=ReadKind.QUOTA_STATUS, route="/auth/quo
 
     def answer(self, caller: Caller) -> QuotaStatus:
         return quota_status(stores=caller.stores, job_registry=caller.jobs)
+
+
+class ProviderRoute(StrictModel):
+    """Who pays this account's sends on one provider."""
+
+    provider: str
+    payer: KeySource | None = Field(
+        description="`user` where the account holds a key for it, else `host` where the box "
+        "does, under the allowance; null where neither does, so a send on it is refused."
+    )
+    key: account.AccountKey | None = Field(
+        description="The account's own key for it, if it holds one."
+    )
+
+
+class CouponStatus(StrictModel):
+    """The host's allowance for this account, and who pays a send on each provider."""
+
+    headline: Said = Field(
+        description="The allowance in one line: its state's label, what the box's keys drew of "
+        "the face on the unit drawn nearest it (else the state's word), and the providers the "
+        "account's own keys pay."
+    )
+    used_share: float | None = Field(
+        description="What is drawn over the face on the unit drawn nearest it, at most 1; null "
+        "where no unit is bounded."
+    )
+    host_key_spend: LifetimeSpend = Field(description="What the box's keys paid for this account.")
+    own_key_spend: LifetimeSpend = Field(description="What this account's own keys paid.")
+    routes: list[ProviderRoute] = Field(description="Every provider a node may name.")
+
+
+def _routes(stores: Stores) -> list[ProviderRoute]:
+    keys = stores.api_keys.load()
+    return [
+        ProviderRoute(
+            provider=provider,
+            payer=None if (paying := paying_key(keys, provider)) is None else paying.paid_by,
+            key=None
+            if (held := keys.get(provider)) is None
+            else account.AccountKey(provider=provider, last4=held.last4, added_at=held.added_at),
+        )
+        for provider in sorted(providers())
+    ]
+
+
+def _drawn_of_face(drawn: Budget, face: Budget, binding: MoneyAxis) -> str:
+    on = Budget.model_validate({binding: getattr(face, binding)})
+    return f"{budget_text(drawn, on=on)} of {budget_text(on)}"
+
+
+def coupon_status(stores: Stores) -> CouponStatus:
+    paid = account_bill(stores.charges)
+    wallet = account_wallet(stores)
+    drawn, face = wallet.coupon.drawn, wallet.coupon.face
+    shares: dict[MoneyAxis, float] = {
+        axis: min(1.0, getattr(drawn, axis) / bound) if bound > 0 else 1.0
+        for axis in get_args(MoneyAxis)
+        if (bound := getattr(face, axis)) is not None
+    }
+    binding = max(shares, key=shares.__getitem__, default=None)
+    routes = _routes(stores)
+    words = ALLOWANCE_STATE_INFO[wallet.state]
+    own = [route.provider for route in routes if route.payer == "user"]
+    return CouponStatus(
+        headline=Said(
+            key=f"allowance:{wallet.state}",
+            tone=words.tone,
+            label=words.label,
+            value=words.left_word if binding is None else _drawn_of_face(drawn, face, binding),
+            sub=f"your own key pays {', '.join(own)}" if own else None,
+            detail=words.lede,
+        ),
+        used_share=None if binding is None else shares[binding],
+        host_key_spend=LifetimeSpend.of(paid.host),
+        own_key_spend=LifetimeSpend.of(paid.user),
+        routes=routes,
+    )
 
 
 class CouponParams(ReadParams, read=ReadKind.COUPON, route="/auth/coupon", framing="hashed"):

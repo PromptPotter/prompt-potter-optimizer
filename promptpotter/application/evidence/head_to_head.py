@@ -8,7 +8,6 @@ from pydantic import Field, computed_field
 
 from promptpotter.application.bench.line import (
     bench_line,
-    bench_members,
     line_launches,
     line_passes,
     live_cycle_run,
@@ -17,9 +16,9 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.subjects import SubjectReading
-from promptpotter.application.jobs.holds import next_launch_budget
+from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
+from promptpotter.application.pipeline_resolve import cycle_config, resolved
 from promptpotter.application.scoring.paired import (
     MemberRows,
     RoundPairs,
@@ -565,13 +564,10 @@ def _read(
     optimizer_models = sorted({selected.model(node) for node in selected.llm_nodes})
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
-    line = bench_line(stores, at, config, run=run)
-    bench = read_bench(stores, passes, scorer, line=line)
-    origin_pass, selected_pass = (
-        (None, None) if passes is None else bench_members(stores, passes, scorer, line=line)
+    line, bench, (origin_pass, selected_pass) = read_bench(
+        stores, passes, scorer, line=bench_line(stores, at, config, run=run)
     )
-
-    drawn = drawn_partition(stores.campaigns, hop)
+    drawn = line.drawn
     rounds = stores.campaigns.standing_rounds(hop, moment=None).rounds
     origin_round = rounds.get(0)
     pick = run.selection

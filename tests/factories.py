@@ -40,7 +40,7 @@ from promptpotter.application.initialization.stages import (
 )
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import cell_optimizer
-from promptpotter.application.jobs.holds import spawned_of
+from promptpotter.application.jobs.launcher.admission import spawned_of
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
     bench_choice,
@@ -88,8 +88,10 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.bench import (
     BENCH_HEADLINE,
+    BankPartition,
     BenchCurve,
     BenchScore,
+    DatasetSplit,
     LiftCost,
     LiveCycleRun,
     OwnLevel,
@@ -146,6 +148,7 @@ from promptpotter.domain.records.money import (
     SentPart,
     TokenUsageRecord,
 )
+from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import Draw, SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
@@ -1328,8 +1331,14 @@ def bench_line(
         "refused": None,
         "held_by": None,
         "trigger": "at_end",
-        "held_out": 4,
-        "instrument_id": "i",
+        "drawn": PartitionRecord.of(
+            BankPartition(DatasetSplit(bench=4, demo=0, tolerance=0), (), tuple(samples(4)), ()),
+            dataset_hash="d",
+            verifier_graded=False,
+            two_valued_observations=frozenset(),
+            instrument_id="i",
+            cell_identity={},
+        ),
         "spend": None,
         "files": True,
     } | line

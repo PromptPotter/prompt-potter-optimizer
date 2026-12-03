@@ -71,19 +71,17 @@ def compute_round_diagnostics(
     round_result: Round, pipeline_schema: PipelineSchema | None
 ) -> RoundDiagnostics:
     results = round_result.results.cells
-
     rank_buckets, top_k, near_misses, n_valid = _rank_analysis(results)
-    error_rate, warning_rate = _pipeline_health(results)
-    samples = _sample_diagnostics(results, pipeline_schema)
-
+    errored = sum(1 for r in results if r.facts.errored)
+    warned = sum(1 for r in results if r.facts.pipeline.diagnostics.warnings)
     return RoundDiagnostics(
         rank_buckets=rank_buckets,
         top_k_accuracy=top_k,
         near_misses=near_misses,
         n_valid=n_valid,
-        error_rate=error_rate,
-        warning_rate=warning_rate,
-        samples=samples,
+        error_rate=errored / len(results) if results else None,
+        warning_rate=warned / len(results) if results else None,
+        samples=_sample_diagnostics(results, pipeline_schema),
     )
 
 
@@ -116,26 +114,11 @@ def _rank_analysis(
             buckets["11-20"] += 1
         else:
             buckets["not_found"] += 1
-    top_k: dict[int, float] = {}
-    for k in _TOP_K_LEVELS:
-        in_top_k = sum(1 for rank in ranks if rank is not None and rank <= k)
-        top_k[k] = in_top_k / len(ranks)
-
+    top_k = {
+        k: sum(1 for rank in ranks if rank is not None and rank <= k) / len(ranks)
+        for k in _TOP_K_LEVELS
+    }
     return buckets, top_k, near_misses, n_valid
-
-
-def _pipeline_health(results: Sequence[GradedCell]) -> tuple[float | None, float | None]:
-    total = len(results)
-    if not total:
-        return None, None
-    warning_count = 0
-    error_count = 0
-    for r in results:
-        if r.facts.pipeline.diagnostics.warnings:
-            warning_count += 1
-        if r.facts.errored:
-            error_count += 1
-    return error_count / total, warning_count / total
 
 
 def _sample_diagnostics(
@@ -147,9 +130,9 @@ def _sample_diagnostics(
         facts, fitness = r.facts, r.grade.fitness
         if facts.errored or fitness is None:
             continue
-        sd: dict[str, Any] | None = None
-        if pipeline_schema is not None:
-            sd = extract_sample_diagnostics(facts, pipeline_schema)
+        sd: dict[str, Any] = (
+            {} if pipeline_schema is None else extract_sample_diagnostics(facts, pipeline_schema)
+        )
         out.append(
             SampleDiag(
                 query=facts.query[:80],
@@ -157,8 +140,8 @@ def _sample_diagnostics(
                 predicted=tail(graded_answer(facts, r.grade) or "?", 60),
                 rank=r.grade.ground_truth_rank,
                 terminal_node=facts.pipeline.terminal_node or UNKNOWN_STEP,
-                gt_in_source=(sd or {}).get("gt_in_source"),
-                gt_in_ranked=(sd or {}).get("gt_in_ranked"),
+                gt_in_source=sd.get("gt_in_source"),
+                gt_in_ranked=sd.get("gt_in_ranked"),
                 warnings=[
                     f"{w.step or 'unknown'}:{w.code or 'unknown'}"
                     for w in facts.pipeline.diagnostics.warnings
