@@ -1,7 +1,5 @@
 """A cycle's registry export: the one ``ExportProjection``."""
 
-from __future__ import annotations
-
 from dataclasses import replace
 
 from promptpotter.application.bench.line import own_level

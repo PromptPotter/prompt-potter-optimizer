@@ -1,7 +1,5 @@
 """Keeps each request that reached this app from outside without a session (`application/app_visits.py`)."""
 
-from __future__ import annotations
-
 import asyncio
 import ipaddress
 

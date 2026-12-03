@@ -1,7 +1,5 @@
 """Twins of constraints the wire schema declares: not every provider enforces structured output."""
 
-from __future__ import annotations
-
 import re
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence

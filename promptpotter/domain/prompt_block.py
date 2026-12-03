@@ -1,7 +1,5 @@
 """A block pack: snippets, each with its provenance; a measured lift is never a field here, the archive derives it per model and dataset."""
 
-from __future__ import annotations
-
 import datetime
 from enum import StrEnum
 from typing import Annotated, Literal, NamedTuple

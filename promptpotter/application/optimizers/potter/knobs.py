@@ -1,7 +1,5 @@
 """No knob carries a default here: the manifest is the one place a number comes from."""
 
-from __future__ import annotations
-
 from enum import StrEnum
 from typing import Annotated, Literal
 

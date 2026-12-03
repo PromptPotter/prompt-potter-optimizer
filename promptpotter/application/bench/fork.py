@@ -1,7 +1,5 @@
 """A fork is a new CYCLE in the SAME campaign, flat under ``cycles/``, never nested under its parent."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING

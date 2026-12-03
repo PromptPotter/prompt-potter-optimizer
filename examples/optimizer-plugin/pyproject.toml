@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "example-optimizer"
 version = "0"
 description = "A third-party PromptPotter optimizer: one manifest, registered through entry points"
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 dependencies = ["promptpotter"]
 
 # One entry per manifest node a member answers. The member's own `name` is the registry key.

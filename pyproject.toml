@@ -27,11 +27,11 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Typing :: Typed",
 ]
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 # The ENGINE and nothing else — what `import promptpotter` needs to optimize. This list is
 # measured, not asserted: `application/embedded_run.py` and the CLI entry each import to
 # exactly this closure and no further. Everything a SERVER needs is `[api]`, because the
@@ -248,7 +248,7 @@ files = [
     "examples/optimizer-plugin/example_optimizer",
 ]
 mypy_path = ["examples/optimizer-plugin"]
-python_version = "3.13"
+python_version = "3.14"
 strict = true
 warn_unreachable = true
 enable_error_code = ["redundant-expr", "truthy-bool", "ignore-without-code", "redundant-self"]
@@ -297,7 +297,7 @@ follow_untyped_imports = false
 implicit_reexport = true
 
 [tool.ruff]
-target-version = "py313"
+target-version = "py314"
 line-length = 120
 # The peers' Colab notebooks run promptolution and DSPy on Colab, never this repo; the potter
 # runner runs against `promptpotter==0.8.20`, whose modules this checkout no longer holds.

@@ -1,7 +1,5 @@
 """A phase act's facts, said once on its `PhaseRecord`; every renderer words them at render."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from typing import Annotated, Literal
 

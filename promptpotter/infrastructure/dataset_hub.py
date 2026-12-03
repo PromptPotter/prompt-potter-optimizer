@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import Any
 
 from promptpotter.domain.dataset_source import Source

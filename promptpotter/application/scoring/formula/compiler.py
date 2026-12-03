@@ -1,7 +1,5 @@
 """Restricted ``eval`` alone is bypassable: the AST allowlist is the actual boundary."""
 
-from __future__ import annotations
-
 import ast
 import functools
 import math

@@ -1,7 +1,5 @@
 """One shape in both homes: live on ``dashboard.json::current_round.nodes``, at rest as :class:`RoundAudit` dumped."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from pydantic import Field

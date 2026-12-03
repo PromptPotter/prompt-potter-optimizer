@@ -1,7 +1,5 @@
 """Who may admit: an OS file lock over the jobs dir."""
 
-from __future__ import annotations
-
 import contextlib
 import math
 import threading

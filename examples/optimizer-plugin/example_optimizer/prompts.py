@@ -1,7 +1,5 @@
 """What the example's proposing node sends."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING
 
 from promptpotter.application.optimizer_contract import Calls, Target

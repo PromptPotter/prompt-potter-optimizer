@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from collections.abc import Hashable, Mapping, Sequence
 from functools import partial
 from itertools import accumulate
@@ -458,7 +456,7 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
             return None
         # The root cycle by the manifest, never a directory walk: a fork sits beside it.
         cycle_id = validate_path_component(spec.cycle_id or campaign.root_cycle_id)
-    except (BadRequestError, NotFoundError, ValueError):
+    except BadRequestError, NotFoundError, ValueError:
         return None
     return _Located(leaf, campaign, campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id)
 

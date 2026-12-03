@@ -2,8 +2,6 @@
 opened, taken and kept here, and every pass's bracket on its cycle's ledger is `pass_bracket`.
 A pass is its `DrivenPass`, and each walk answers its own facts (`Walk.sheet`, `.signal`, `.stopped`)."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Callable, Hashable, Iterator, Mapping
 from contextlib import contextmanager

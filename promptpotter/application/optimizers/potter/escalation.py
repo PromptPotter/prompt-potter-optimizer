@@ -1,7 +1,5 @@
 """A predicate is False when its signal is unavailable, so an early cycle falls through, never fires blind."""
 
-from __future__ import annotations
-
 import enum
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field

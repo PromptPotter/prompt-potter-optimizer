@@ -1,8 +1,6 @@
 """The host's bulletins and each account's dismissals (`IdentityPaths.bulletins`), a survivor:
 every write reads and rewrites the file under its write lock."""
 
-from __future__ import annotations
-
 import secrets
 from pathlib import Path
 

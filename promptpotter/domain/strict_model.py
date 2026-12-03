@@ -1,7 +1,5 @@
 """Ruff resolves ``BaseModel`` per file, so a subclass loses RUF012's exemption: write ``Field(default_factory=list)``."""
 
-from __future__ import annotations
-
 import copy
 from collections.abc import Mapping
 from typing import Annotated, Self

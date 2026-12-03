@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from promptpotter.domain.pipeline_params import PipelineParams
 
 # Measurement identity, never a wire tunable: the adapter strips it before building ``optimizer_prompt_overrides``.

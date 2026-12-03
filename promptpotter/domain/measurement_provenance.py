@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.scoring import MeasuredCell

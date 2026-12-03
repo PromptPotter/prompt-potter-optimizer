@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import ClassVar, Literal, Self, TypedDict, Unpack
 
 from pydantic import ConfigDict, Field, SerializeAsAny, model_validator

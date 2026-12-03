@@ -1,7 +1,5 @@
 """The free tier: what a free account may run, read off its install's `free_tier.yaml`."""
 
-from __future__ import annotations
-
 import functools
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path

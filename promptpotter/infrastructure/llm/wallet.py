@@ -3,8 +3,6 @@
 here (`sending_key`), none from the process environment; what the coupon has left is DERIVED from
 its face less what the account's charges since the grant say the box's keys paid."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable, Mapping
 
 from promptpotter.config.settings import settings

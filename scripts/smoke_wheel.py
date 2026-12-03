@@ -3,8 +3,6 @@ what a consumer asks for) into a venv of its own, then reruns itself there, CWD 
 `PROMPTPOTTER_HOME` outside any checkout, so `source_checkout_root()` answers no and no assertion
 is vacuous. No test framework."""
 
-from __future__ import annotations
-
 import json
 import os
 import socket

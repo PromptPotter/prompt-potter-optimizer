@@ -1,8 +1,6 @@
 """The dotted-path grammar a door spells a patch in: each ``PATH`` walks a model's own fields, so every bound is the
 model's. The CLI's ``--set`` and ``--arm`` lay their pairs through it, and an arm is spelled back in it (`arm_spec`)."""
 
-from __future__ import annotations
-
 import json
 import re
 from collections.abc import Iterable, Sequence

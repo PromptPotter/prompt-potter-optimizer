@@ -1,8 +1,6 @@
 """The embedded launch entry: a host program drives one campaign in its own loop, holding a share
 of its ceiling and no machine slot."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Sequence
 

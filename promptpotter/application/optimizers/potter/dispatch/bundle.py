@@ -1,7 +1,5 @@
 """``Cycle``-free by contract: what a renderer reads is the node's own, through ``facade.py::PotterView``."""
 
-from __future__ import annotations
-
 import enum
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass

@@ -5,8 +5,6 @@ Owns `application/scoring/`, `shared/statistics.py`, `optimizers/race.py` and
 The run completes, the dashboard looks fine, and a different candidate should have won.
 """
 
-from __future__ import annotations
-
 import asyncio
 import dataclasses
 import json

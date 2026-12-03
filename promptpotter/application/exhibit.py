@@ -6,8 +6,6 @@ nothing acts on it and no read offers an act (`command_kinds.py::filable`). A co
 caller's stores, where the exhibit is not found.
 """
 
-from __future__ import annotations
-
 from dataclasses import replace
 
 from promptpotter.application.account import account_or_opening

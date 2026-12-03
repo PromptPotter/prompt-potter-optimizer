@@ -1,7 +1,5 @@
 """A ledger's sends folded: by kind, by round and by meter, and the spend a stop banks."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import get_args
 

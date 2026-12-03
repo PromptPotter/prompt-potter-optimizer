@@ -3,8 +3,6 @@
 Each pool is a ``StateSlice`` of one kind from one ``PoolSource``, banking what a reader draws.
 """
 
-from __future__ import annotations
-
 import enum
 from abc import abstractmethod
 from collections.abc import Iterable, Mapping, Sequence

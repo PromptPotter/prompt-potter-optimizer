@@ -2,8 +2,6 @@
 node type the bench walks a manifest through (`docs/developer/node-standard.md`), the round types and
 knob types they trade. The built-in optimizers register from above (`optimizers/__init__.py`)."""
 
-from __future__ import annotations
-
 import functools
 import json
 import typing

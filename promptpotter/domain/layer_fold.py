@@ -1,8 +1,6 @@
 """The one fold of a document's layers: each key laid by the rule the document's schema declares,
 each path stamped with the layer that last laid it."""
 
-from __future__ import annotations
-
 import copy
 import functools
 import json

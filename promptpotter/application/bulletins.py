@@ -1,7 +1,5 @@
 """What the host tells every account: the host posts a bulletin, each account reads and dismisses it."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from pydantic import Field

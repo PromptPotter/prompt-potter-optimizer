@@ -1,7 +1,5 @@
 """A fork: its trigger and the side a cut continues on, its config delta, and a rebase's request."""
 
-from __future__ import annotations
-
 import enum
 from typing import NamedTuple, Self
 

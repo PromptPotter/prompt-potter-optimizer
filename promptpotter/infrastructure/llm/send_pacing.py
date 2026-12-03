@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import logging
@@ -121,7 +119,7 @@ def parse_retry_after(headers: object | None) -> float | None:
             continue
         try:
             return float(val)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
     return None
 
@@ -397,7 +395,7 @@ def _parse_int_header(headers: Mapping[str, Any] | Any, key: str) -> int | None:
         return None
     try:
         return int(val)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

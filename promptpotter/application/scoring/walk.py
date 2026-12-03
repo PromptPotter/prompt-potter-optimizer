@@ -1,7 +1,5 @@
 """One walk: one point's rows of a pass, each cell sent, returned, filed once and taken in order."""
 
-from __future__ import annotations
-
 import asyncio
 import contextvars
 import time

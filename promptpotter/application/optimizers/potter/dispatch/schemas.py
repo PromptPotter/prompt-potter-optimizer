@@ -1,7 +1,5 @@
 """A field edit IS a prompt edit: regenerate via ``scripts/build_optimizer_schemas.py``."""
 
-from __future__ import annotations
-
 import functools
 import re
 from collections.abc import Callable, Mapping

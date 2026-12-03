@@ -1,7 +1,5 @@
 """The machine's power, as the kernel reports it: the one read of `/sys/class/power_supply`."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import NamedTuple
 

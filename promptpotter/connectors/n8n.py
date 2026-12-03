@@ -6,8 +6,6 @@ object. The model is the n8n node's own, so the graph declares no model and the 
 so a cell is unbounded and unpriced, and only its round trip is measured.
 """
 
-from __future__ import annotations
-
 import json
 from collections.abc import Mapping
 from typing import Any

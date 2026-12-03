@@ -17,8 +17,6 @@ has other tenants, and ``docker_host.py::reap_dead_producers`` reaps our leftove
 measured the machine is never a cell: ``_infrastructure_failure`` retries, then raises.
 """
 
-from __future__ import annotations
-
 import asyncio
 import json
 import logging

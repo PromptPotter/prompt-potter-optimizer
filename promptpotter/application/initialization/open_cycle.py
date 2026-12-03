@@ -1,8 +1,6 @@
 """Run init in order: `enter_cycle`, `open_launch`, `open_line_cycle`, `close_init`; a fork re-arms
 the launch's book on its own cycle (`onto_fork`)."""
 
-from __future__ import annotations
-
 import asyncio
 from copy import copy
 from dataclasses import replace

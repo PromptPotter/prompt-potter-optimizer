@@ -1,8 +1,6 @@
 """What this box answers for, each checked one way: a probe reads held, broken or unverified, and
 only a CHANGE of state lands on the box's own workspace ledger, which is also what gets told."""
 
-from __future__ import annotations
-
 import asyncio
 import json
 import os
@@ -184,7 +182,7 @@ def webapp_bundle() -> Reading | None:
             return Reading("unverified", f"no webapp/ tree to compare: {exc}")
     try:
         built = json.loads((served / BUILD_SOURCE).read_text(encoding="utf-8")).get("webapp_tree")
-    except (OSError, ValueError, AttributeError):
+    except OSError, ValueError, AttributeError:
         built = None
     if built == tree:
         return Reading("held", "built from this checkout's webapp/")

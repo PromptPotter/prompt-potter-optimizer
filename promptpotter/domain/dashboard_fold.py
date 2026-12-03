@@ -1,8 +1,6 @@
 """`dashboard.json`'s state: a part of `cycle_state.py::CycleState`, so the dashboard folds nothing
 of its own; `CycleState.dashboard` composes it with the rounds, arms and holds the state stands."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import NamedTuple, get_args
 

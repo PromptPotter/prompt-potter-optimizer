@@ -15,7 +15,7 @@ git clone https://github.com/PromptPotter/prompt-potter-optimizer.git
 cd prompt-potter-optimizer
 ```
 
-Requires **Python 3.13+**.
+Requires **Python 3.14+**.
 
 ## 3. Create `.env`
 

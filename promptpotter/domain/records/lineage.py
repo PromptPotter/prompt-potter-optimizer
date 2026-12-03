@@ -1,7 +1,5 @@
 """A cycle's lineage: its mint and start, the stop its runner banked, a supersede, an arm's act, its spawn."""
 
-from __future__ import annotations
-
 import enum
 import os
 from pathlib import Path

@@ -1,8 +1,6 @@
 """Every launch, arm, slotless run and paid pass is one `Opening`: its exit rides the stack that spans its next stretch
 (`push`, `push_async_exit`), and `pop_all` hands it on, so no start site spells a release."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager

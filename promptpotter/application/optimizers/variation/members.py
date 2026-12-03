@@ -1,7 +1,5 @@
 """Parent choice and recombination, any manifest's to name: what one optimizer built, every other uses."""
 
-from __future__ import annotations
-
 import random
 from collections.abc import Callable, Sequence
 from typing import Annotated, ClassVar, Literal, NamedTuple

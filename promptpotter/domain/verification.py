@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import Annotated, Literal, get_args
 
 from pydantic import Field

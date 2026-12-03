@@ -1,7 +1,5 @@
 """A check-in draft's `draft.json`, as its reader and its `data_root.py::KINDS` row take it."""
 
-from __future__ import annotations
-
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 

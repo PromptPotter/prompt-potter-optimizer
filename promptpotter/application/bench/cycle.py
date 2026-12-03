@@ -1,7 +1,5 @@
 """State an optimizer carries ACROSS rounds rides ``slices``, what one round produced ``outputs`` by round: a bare field does not survive a resume."""
 
-from __future__ import annotations
-
 import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field

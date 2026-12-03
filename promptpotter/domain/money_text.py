@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from pydantic import Field
 
 from promptpotter.domain.paired_reading import level_text

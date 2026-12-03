@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import copy
 import hashlib
 import json
@@ -393,8 +391,7 @@ def folded[F: LedgerFold[Any, Any]](ledger: Path, fold: Callable[[], F], *, star
     return made
 
 
-# By name, so a handler's module may import its record for typing alone.
-_ARMS_BY_NAME = {arm.__name__: arm for arm in _ARM_MODELS.values()}
+_ARMS = frozenset(_ARM_MODELS.values())
 _HANDLER = "_handle_"
 
 
@@ -417,10 +414,10 @@ class Projection:
         for name, handler in vars(cls).items():
             if not name.startswith(_HANDLER):
                 continue
-            named = handler.__annotations__["record"]
-            if named not in _ARMS_BY_NAME:
-                raise RuntimeError(f"{cls.__name__}.{name} handles {named}, no CycleRecord arm")
-            routes[_ARMS_BY_NAME[named]] = handler
+            arm = handler.__annotations__["record"]
+            if arm not in _ARMS:
+                raise RuntimeError(f"{cls.__name__}.{name} handles {arm}, no CycleRecord arm")
+            routes[arm] = handler
         cls._routes = routes
         cls.records = tuple(dict.fromkeys((*routes, *cls.takes)))
         LedgerIndex.readers(cls)

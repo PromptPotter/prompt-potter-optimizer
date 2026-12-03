@@ -1,7 +1,5 @@
 """The built-in connectors' own faults: what a backend's quirk or a host's state costs a cell."""
 
-from __future__ import annotations
-
 import asyncio
 import json
 from pathlib import Path

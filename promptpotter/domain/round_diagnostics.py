@@ -1,7 +1,5 @@
 """Reporting rows: every field required, ``None`` where the round holds no answer to it."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 

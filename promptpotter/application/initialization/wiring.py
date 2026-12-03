@@ -1,7 +1,5 @@
 """Step 1 of run init: stores + LLM client + connector resolution → ``Session``."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
