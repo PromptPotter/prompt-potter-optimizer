@@ -220,6 +220,10 @@ read standing rounds off the ledger.
   its first cell is bounded by no one hold, and the filed `StopSpend` carries no set-aside (the bench released
   it). Root: the stop files what a resumed round's sends hold before a cell. **Re-test:** a resume raised by the
   amount a stop names runs another cell, on either axis.
+- **An unpriced arm's optimizer seconds read 0** (x17-benchrows, 12-03): `head_to_head_price.py::_arm_price`
+  sums `calls_s` into `ArmPrice.wall_clock_s` and `serial_s` with a 0 optimizer share where the treatment never
+  ran, the zero-for-unknown the arm's `usd` dropped. Root: a share no campaign measured is `None`, and so is the
+  sum. **Re-test:** an unrun treatment's `wall_clock_s` is `None` (`test_spend.py`'s bench rows pin 0 now).
 
 ## 04 · Scoring, fitness, statistics
 
@@ -266,18 +270,6 @@ optimizer node.
   gate warms on row counts alone.
  Root: δ by MML, or the warm gate reads se_δ.
   **Rides with:** readings' successor.
-- **A connector's two-valued term reaches no scorer** (readings-5's report): `pipeline_resolve.py::Resolution`
-  compiles from `CampaignConfig` alone, which names no connector, so a `CellTerm` or observation
-  declaration cannot reach `matchers.py::fitness_scale_of`; harbor's `env_reward` is
-  `float(reward)` of a panel's `reward_key`, two-valued only per task, so
-  `max(0.0, min(1.0, env_reward))` still fits φ. Root: a connector declares the shape of its
-  observation keys (per panel where it varies), and the scorer compiles with the campaign's
-  connector. wr4-params (11-29) designed it but did not build it. Every reader must hold one
-  `Scorer.two_valued`, since `CellSheet` merges refuse a mismatch, and `views/measurement_log.py::open_cell`
-  holds no connector. So `Connector.two_valued_observations(experiment)` is evaluated once at the draw and
-  recorded beside `verifier_graded` on `Bank` and `PartitionRecord`, and `graded_scorer(grading, bank)`
-  reads it. That reshapes run data (a RUN wipe). **Re-test:** the clamp under harbor reads two-valued in
-  `Scorer.two_valued`.
 - **A constant paired side reads the `1/(4n)` floor, not the decided exact bound** (w11-scoring):
   `statistics.py::floored_se` is now the one constant-side rule (`_normal_posterior` and
   `difference_interval`'s graded side read it; the support bound is gone from differences), as the
@@ -340,11 +332,11 @@ bill.
   is empty. w11-connectors3 found the door blocked upstream: `llm/registry.py::providers()` holds no
   `anthropic`, so `host_key_attr("anthropic")` raises a `KeyError` and `wallet.py::cells_paid_by` would
   raise on an anthropic cell. Root: the wallet's providers include every provider a connector's container
-  sends on, and the send is admitted in-module as `harbor.py::_installed_run` does. x16-envdoor landed the
-  providers half (`anthropic` is in `providers()`); its container-key link is held: alone it hands the
-  container the account's key while `cells_paid_by` files the cell host-paid, so it lands only with
-  `holds_own_sends=True` and a per-cell `paid_by` as harbor's. A symptom of the providers half:
-  `connectors/dspy_module.py:109` and `harbor.py:459` now admit `anthropic`, whose `get_llm_client` raises
+  sends on, and the send is admitted in-module as `harbor.py::_installed_run` does. x16-envdoor built both
+  halves as one held commit on `arc/x16-envdoor` (the container's `sending_key` and `anthropic` in
+  `providers()`): alone it hands the container the account's key while `cells_paid_by` files the cell
+  host-paid, so it lands only with `holds_own_sends=True` and a per-cell `paid_by` as harbor's. With it,
+  `connectors/dspy_module.py:109` and `harbor.py:459` would admit `anthropic`, whose `get_llm_client` raises
   "Unknown LLM provider" later; they ask `openai_compat_spec`.
 - **A lapse's bound is written and read by nothing** (11-30): a send that ends with no bill costs
   nothing, so `domain/records/money.py::Lapse.bound`, `spend_book.py::ReportedSpend.unknown`,
@@ -473,18 +465,6 @@ sole route for a backend tunable.
   before the fold, so a refusal names the layer's author. **Re-test:** a malformed served declaration stops
   `backend_answer_refused`.
 
-- **An upload's connector is a name a draft patch validates and its basis looks up again** (w11-config):
-  `UploadBasis.connector` is a `str` that `datasets/draft_patch.py::plan_draft_patch` checks against the
-  registry and `pipeline_resolve.py::basis_source` looks up again; a `domain/` model persisted in `draft.json`
-  cannot hold the `Connector` (the ladder ranks `connectors/` above it). Root: the draft holds a validated
-  connector through one door. **Re-test:** `git grep -n "connector: str" -- promptpotter/domain/checkin_draft.py`
-  is empty (1 now).
-- **An origin finding with an unknown row is dropped unserved** (w11-config2, 11-28):
-  `datasets/origin_resolve.py::raised_commands` drops through `_coerce` a finding whose row is unknown,
-  whose evidence is empty or that names an absent header, and serves none of them, while a finding
-  `EditDraftPatch` refuses is now served in `degraded_cause`. Root: a dropped finding is served with its
-  reason, as a refused one is. **Rides with:** area 07's chain. **Re-test:** a finding naming an absent
-  header reads in `degraded_cause`.
 - **The node document is typed two ways**: every door now parses a
   patch through `layer_fold.py::fold_layers` (a null clears), and about 58 of
   the engine's `dict[str, Any]` sites are node-config bags (`dict[str, NodeCall]` on `CycleStart`,
@@ -552,7 +532,8 @@ sole route for a backend tunable.
   reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
   `Root`s opened.
 - **A run's routes are assembled twice, and selection caches I/O by hand-kept stamps** (x15-admit, 12-03):
-  `preflight.py::unpriced_routes` and `unlisted_refusal` each gather the task routes plus the optimizer's llm nodes;
+  `preflight.py::unpriced_routes` and `_unlisted_refusal` each gather the task routes plus the optimizer's llm nodes,
+  both now inside `route_refusal` (x16-conn), so one gather feeds both;
   `optimizer_manifest.py::_select` is `lru_cache`d on file stamps that now carry the catalogue and the snapshot,
   because the effort floor reads them; `config_map.py::_draw_couplings` still names its coupling
   `shots_without_demo_pool`, a deleted reason. Root: `Resolution` holds the run's route roster; the floor reads the
@@ -584,10 +565,6 @@ selection explicit.
   (`wallet.py::cells_paid_by`). **Rides with:** area 05's chain. **Re-test:** a remote cell scored under
   no bound account is admitted. w11-connectors3 cut it there: `cells_paid_by` takes `stores` eagerly,
   where it should read `bound_account` itself, only for a `holds_own_sends` connector, as `sending_key` does.
-- **`Endpoint.setting` restates its env block's key** (w11-connectors3, 11-28): `connectors/protocol.py::Endpoint`
-  names `"TERMNORM_ENDPOINTS"` beside `TermNormEnv.ENDPOINTS`. Root: the refusal derives the name from the
-  block's prefix and field. **Rides with:** area 08's chain. **Re-test:** `git grep -c 'Endpoint("' --
-  promptpotter/connectors` is 0.
 
 - **TermNorm serves no rewrite field**: TermNorm's `GET /pipeline` `llm_only.prompt_info` lacks
   `rewrite_field`. Action (TermNorm repo): serve `rewrite_field: instruction`, then
@@ -622,6 +599,10 @@ selection explicit.
   writes `Number(...) || 0`, and `infrastructure/outbound.py::forward_new_account_to_crm` sends an int.
   The fix is a guarded PUT of the repo version, carried in micro-services' own list. **Re-test:** both
   nodes of the live workflow read as the repo copy's.
+- **A re-asked cell's first stop is off the connector's wire** (x17-benchrows, 12-03): `StepUsage.finish_reason`
+  is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
+  (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
+  **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -901,12 +882,14 @@ the served contract is generated and the browser derives nothing; mobile first.
   equals `len(overlap_line.positions)`, and `bench_line_n` is null wherever a line's bench passes send different row
   counts. Root: one field per fact; a bench pass's rows are the campaign's bench, not each mark's. **Re-test:**
   `git grep -c overlap_line_n -- promptpotter` is 0.
-- **The node surface decides a snippet's version itself** (w11-web3 census, 11-28; x15-nodeui served the chips):
-  `PromptFieldsEditor.tsx::bankEdits` matches typed text to library snippets (`segmentPrompt`, `snippetSupersedes`)
-  and files one `bank-snippet` per edit in a loop. Root: the prompt-edit command and the fork command carry the
-  superseding versions and the server banks them; `bank-snippet` then has no sender and goes. **Rides with:**
-  SNIPFORK (x15-nodeui's link 4 plus `ForkCyclePayload.snippet_versions`). **Re-test:** `git grep -c
-  '"bank-snippet"' -- webapp/lib/api/commands.ts` is 0.
+- **A steer fork's second prompt edit reverts its first** (snipfork, 12-03): `SteerForkPanel.tsx`'s apply handler seeds
+  every node's editor from the static `startPrompts`, so committing a second node's prompt drops the first's edit,
+  and its snippet versions follow the last patch. Root: the fork host re-seeds `point` from its own edit.
+  **Re-test:** two nodes' edits committed in turn both reach `ForkStart.origin_prompts`.
+- **A draft patch's versions are checked against every config string** (snipfork, 12-03):
+  `draft_edit.py::EditDraftPatch.prompt_texts` walks every string of `config`, not its prompt fields, so a
+  version's text passes by matching any config value. Root: the check reads the prompt keys alone.
+  **Re-test:** a version whose text matches only a model id is refused.
 - **A steer fork's config rows start unlocked** (x15-nodeui, 12-03): `NodeConfigEditor.tsx` (values mode) seeds
   every row `locked: false` whatever `movable_by` says, so the fork's lock glyphs and its node lock disagree. Root:
   `configRows` seeds `locked` from the served flags. **Re-test:** a steer fork's held param renders locked.

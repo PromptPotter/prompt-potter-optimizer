@@ -16,7 +16,7 @@ A bug whose cause sits in TermNorm's code is fixed in TermNorm, the one exceptio
 
 ## The answer shape — declared, never inferred
 
-A **ranked-label** connector yields `ground_truth: "<label>"`; a **verifier-graded** one yields `ground_truth: None` and is read off a `required_observation_keys` entry (`env_reward`). Ask `domain/scoring.py::is_verifier_graded`, never `predicted == NO_RESULT` <!-- probe: git grep -cE "predicted == NO_RESULT" -- promptpotter/*.py <= 3 -->. On a verifier-graded backend never invent a ranking or declare the node a `RANKER`. `Connector.measured_unit` declares what one row IS (`sample` | `cell`): no surface spells the literal beside a count (`domain/connector.py::unit_count`), and nothing caps on measured counts, which jitter.
+A **ranked-label** connector yields `ground_truth: "<label>"`; a **verifier-graded** one yields `ground_truth: None` and is read off a `required_observation_keys` entry (`env_reward`). Ask `domain/scoring.py::is_verifier_graded`, never `predicted == NO_RESULT` <!-- probe: git grep -cE "predicted == NO_RESULT" -- promptpotter/*.py <= 3 -->. On a verifier-graded backend never invent a ranking or declare the node a `RANKER`. `Connector.measured_unit` declares what one row IS (`sample` | `cell`): no surface spells the literal beside a count (`domain/connector.py::unit_count`), and nothing caps on measured counts, which jitter. `Connector.two_valued_observations` declares, per experiment, the observation keys only 0 or 1 answer: it rides the draw (`PartitionRecord`), so every reader compiles one `Scorer.two_valued`; undeclared is graded.
 
 ## A connector is trusted code, not sandboxed
 
@@ -24,7 +24,7 @@ Loading one imports it into this process with the API keys, tenant tree and iden
 
 ## The credential rides the connector
 
-`Connector.auth_token()`, `auth_scheme()` and `endpoint` are operator config, read off the connector's own env block (a `config/settings.py::EnvBlock` in its module, by its prefix), never a field of the install's `Settings`; and an unset `endpoint` refuses every client (`Connector.unconfigured`), so nothing a request, flag or campaign sets can aim the token elsewhere. <!-- probe: git grep -cE "Authorization" -- promptpotter/connectors/*.py == 0 --> A check-in names only a connector with `serves_uploads`.
+`Connector.auth_token()`, `auth_scheme()` and `endpoint` are operator config, read off the connector's own env block (a `config/settings.py::EnvBlock` in its module, by its prefix), never a field of the install's `Settings`; and an unset `endpoint` refuses every client (`Connector.unconfigured`), so nothing a request, flag or campaign sets can aim the token elsewhere. <!-- probe: git grep -cE "Authorization" -- promptpotter/connectors/*.py == 0 --> A check-in names only a connector with `serves_uploads`, through its one door `__init__.py::uploading` (the edit and every read of a basis).
 
 ## Conventions
 

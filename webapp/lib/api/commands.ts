@@ -62,7 +62,6 @@ async function ingestUpload(file: File, slug?: string): Promise<CommandResponses
 export const commands = {
   "accept-terms": json("accept-terms"),
   "archive-campaign": json("archive-campaign"),
-  "bank-snippet": json("bank-snippet"),
   cancel: json("cancel"),
   "cancel-queued": json("cancel-queued"),
   "set-limits": json("set-limits"),

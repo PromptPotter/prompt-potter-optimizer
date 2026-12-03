@@ -192,6 +192,8 @@ class HarborPanel(BaseModel):
     # Names its `name` and `environment` (`_resolve_experiment`): no agent is this code's default.
     agent: dict[str, Any]
     reward_key: str | None = None
+    # The operator's word that its reward is 0/1: `float(reward)` of any key says nothing more.
+    binary_reward: bool = False
     package_cache: str | None = None
 
 
@@ -1609,6 +1611,9 @@ CONNECTOR = Connector(
     pin_roster=pin_roster,
     panel_recipes={"harbor_tasks": _harbor_tasks},
     measured_unit="cell",
+    two_valued_observations=lambda panel: frozenset(
+        {REWARD_KEY} if isinstance(panel, HarborPanel) and panel.binary_reward else ()
+    ),
     prompt_delivery=_prompt_delivery,
     # Each cell holds a container: the ceiling is the MACHINE's, shared by every run on it.
     max_cells_in_flight=5,

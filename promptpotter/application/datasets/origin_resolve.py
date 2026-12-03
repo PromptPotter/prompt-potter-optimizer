@@ -190,14 +190,20 @@ def raised_commands(
     refused: list[str] = []
     for finding in output.findings:
         row = checklist_field(finding.field)
-        if row is None or not finding.evidence.strip():
+        if row is None:
+            refused.append(f"{finding.field}: no such field")
+            continue
+        if not finding.evidence.strip():
+            refused.append(f"{finding.field}: no evidence")
             continue
         # Drop the finding whole: skipping only its tag strands CONFIRMED on an unvouched value.
         settled = draft.field_provenance.get(finding.field) is Provenance.CONFIRMED
         if settled and finding.confidence != "high":
             continue
-        coerced = _coerce(row, finding.proposed_value, draft)
-        if coerced is None:
+        coerced = finding.proposed_value.strip()
+        if not coerced or (row.of_headers and coerced not in draft.headers):
+            said = "not one of the uploaded headers" if coerced else "blank"
+            refused.append(f"{finding.field} = {coerced!r}: {said}")
             continue
         try:
             patch = EditDraftPatch.model_validate(patch_at(row.patch_path, coerced))
@@ -227,8 +233,8 @@ def _apply_findings(
     provenance: dict[str, Provenance] = {}
     for proposal in raised:
         if proposal.patch.config is not None:
-            # A node's model moves spend: it lands only as its raised edit, through the patch's
-            # pricing and free-tier refusals (`draft_patch.py::plan_draft_patch`).
+            # A node's model moves spend: it lands only as its raised edit, whose route refusal
+            # the draft serves (`draft_build.py::draft_wire`'s `launch_refusal`).
             continue
         values.update(proposal.patch.model_dump(exclude_unset=True))
         provenance[proposal.field] = (
@@ -257,10 +263,3 @@ def _apply_findings(
     if not values:
         return draft
     return draft.apply_resolution(values=values, provenance=provenance)
-
-
-def _coerce(row: ChecklistField, proposed: str, draft: DraftFile) -> Any | None:
-    proposed = proposed.strip()
-    if not proposed or (row.of_headers and proposed not in draft.headers):
-        return None
-    return proposed

@@ -205,7 +205,6 @@ from promptpotter.domain.command_payloads import (
     AcceptTermsPayload,
     ArchiveCampaignPayload,
     ArmRequest,
-    BankSnippetPayload,
     BlockEmailPayload,
     CancelPayload,
     CancelQueuedRunPayload,
@@ -244,7 +243,12 @@ from promptpotter.domain.cycle_paths import (
 )
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dataset_name import validate_dataset_name
-from promptpotter.domain.draft_edit import ConfigEdit, EditDraftPatch, OptimizationOverrides
+from promptpotter.domain.draft_edit import (
+    ConfigEdit,
+    EditDraftPatch,
+    OptimizationOverrides,
+    SnippetVersion,
+)
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
     HierarchyCycle,
@@ -940,13 +944,14 @@ def test_an_edit_banked_in_one_accounts_block_pack_is_no_snippet_of_anothers() -
         workspace(dataclasses.replace(_who(u), capabilities=OWNER_COMMAND_CAPABILITIES))
         for u in ("ada-id", "eve-id")
     )
-    # Written in a check-in draft of ada's; a family dataset's campaign id, with its dot, is one too.
-    BankSnippetPayload(supersedes="s", text="t", experiment="justlogic.d234__ab12cd")
+    # Written in a check-in draft of ada's, as its prompt edit carries it.
     drafted = asyncio.run(ingest_draft(stores=ada, blob=b"q,a\nx,y\n", filename="t.csv"))
     edit = "Think it through, one step at a time."
-    banked = BankSnippetPayload(
-        supersedes=snippet_id(seed.text), text=edit, experiment=drafted.draft_id
+    patch = EditDraftPatch(
+        origin_prompts={"llm_only": {"persona": edit}},
+        snippet_versions=[SnippetVersion(supersedes=snippet_id(seed.text), text=edit)],
     )
+    banked = EditDraftCampaignPayload(draft_id=drafted.draft_id, patch=patch)
     asyncio.run(CommandDispatcher(ada).dispatch(CommandCall(banked, door=Door.HOST)))
     by_ada = {s.text: s for s in library(ada.block_packs).snippets}
     authored = by_ada[edit].provenance

@@ -23,10 +23,10 @@ from pydantic import (
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import ArmName, ArmSeat
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.cycle_paths import PathComponent
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import (
     CampaignLayer,
+    CarriesSnippetVersions,
     EditDraftPatch,
     OptimizationOverrides,
 )
@@ -356,7 +356,7 @@ class StartRunPayload(LaunchPayload, CyclePayload, kind=CommandKind.START_RUN):
     mode: RunMode = RunMode()
 
 
-class ForkStart(StrictModel):
+class ForkStart(CarriesSnippetVersions):
     """A fork's `CycleStart` as sent: the applier freezes `node_narrowing` on the forked cycle's
     own rows and stamps the `origin_source` the wire omits."""
 
@@ -378,6 +378,9 @@ class ForkStart(StrictModel):
         if self.config_overrides.budget.named:
             raise ValueError("a fork's budget is the payload's own `budget`, not the seed's")
         return self
+
+    def prompt_texts(self) -> list[str]:
+        return [text for prompt in self.origin_prompts.values() for text in prompt.fields.values()]
 
     @property
     def cleared(self) -> dict[str, dict[str, None]]:
@@ -546,21 +549,6 @@ class SetConcurrentCyclesPayload(CommandPayload, kind=CommandKind.SET_CONCURRENT
     machine's capacity, and set only by whoever runs this server."""
 
     max_concurrent_cycles: WireInt = Field(ge=1, description="The new limit.")
-
-
-class BankSnippetPayload(CommandPayload, kind=CommandKind.BANK_SNIPPET):
-    """Bank an edited library snippet into this account's own block pack as the next version of
-    the one it was edited from; a text the library already holds is that snippet."""
-
-    supersedes: str = Field(
-        min_length=1, max_length=64, description="The id of the snippet the text was edited from."
-    )
-    text: str = Field(min_length=1, max_length=16384, description="The edited text.")
-    experiment: PathComponent = Field(
-        min_length=1,
-        max_length=128,
-        description="The campaign or check-in draft it was written in.",
-    )
 
 
 type ArchiveMode = Literal["compact", "restore", "purge-cold", "reclaim"]

@@ -36,7 +36,7 @@ export interface NextAct {
   field: string;
   value: string | number | boolean;
   reads: string;
-  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'bank-snippet' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token' | null;
+  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token' | null;
 }
 
 export interface HealthResponse {
@@ -74,7 +74,7 @@ export interface MeResponse {
   capabilities: string[];
   /** The kinds this account may file (`command_kinds.py::filable`): what an act on
    * the account (its campaigns' lifecycle, its usage, its keys) is drawn by. */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'bank-snippet' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
   /** What a control for a kind outside `filable` says. */
   filable_refusal: Said;
   access_state: 'active' | 'blocked';
@@ -679,7 +679,7 @@ export interface CampaignFacts {
   /** The kinds this read's reader may file (`command_kinds.py::filable`): what an
    * act no read offers (limits, look-ahead, a fork, a scenario, a bank) is
    * drawn by. Null in the listing. */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'bank-snippet' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[] | null;
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[] | null;
   /** What a control for a kind outside `filable` says; null in the listing. */
   filable_refusal: Said | null;
   /** The candidates this read serves under the campaign, at every depth it reads:
@@ -3248,14 +3248,15 @@ export interface HeadToHeadPrice {
   search_rows: number;
   bench_rows: number;
   cell: CellPrice;
-  /** Null where no campaign here called it in a round: its arms' figures leave its
-   * own calls out. */
+  /** By `Treatment.digest`; null where no campaign of that treatment here called
+   * its optimizer in a round, so its arms are unpriced. */
   optimizers: Record<string, OptimizerRoundPrice | null>;
   /** The connector's ceiling (`Connector.max_cells_in_flight`) `wall_clock_s` is
    * read at. */
   cells_in_flight: number;
   arms: ArmPrice[];
-  usd: number;
+  /** Null where any arm's is. */
+  usd: number | null;
   /** Every arm minted after the last, in turn. */
   wall_clock_s: number | null;
   serial_s: number | null;
@@ -3604,13 +3605,16 @@ export interface CellPrice {
   cells: number;
 }
 
-/** What one round of an optimizer's own calls cost, over its newest campaigns
- * here, any treatment of it. */
+/** What one round of a treatment's own optimizer calls cost, over its newest
+ * campaigns here. */
 export interface OptimizerRoundPrice {
   /** Mean optimizer USD incurred per round that called it. */
   usd: number;
   /** Mean optimizer call seconds per such round; calls sent together each count. */
   seconds: number;
+  /** Mean cells bought (walked, no replay answering) per such round its line
+   * closed; null where none closed. */
+  cells: number | null;
   /** Rounds the means are over. */
   rounds: number;
   /** Campaigns those rounds ran in. */
@@ -3622,18 +3626,25 @@ export interface ArmPrice {
   head_to_head_id: string;
   arm_key: string;
   optimizer: string;
+  /** Its selection's `Treatment.digest`, as its mint hashes it: the key its
+   * optimizer's round price is read by. */
+  treatment: string;
   /** Rounds closed after the origin: the point's `rounds`, or what its `usd` buys
    * first. */
   rounds: number;
+  /** What a round's cells are read at: its treatment's measured `cells`, or the
+   * optimizer's round ceiling where no round of it has closed here. */
+  rounds_basis: 'measured' | 'ceiling';
   /** Cells the search measures, the origin's included: what the point's `usd`, the
    * one axis a head-to-head holds equal (`Budget`), buys this arm, so it
    * differs by arm. */
   search_cells: number;
   /** The origin's and the selection's held-out passes. */
   bench_cells: number;
-  /** Search and bench at the measured cell price, plus the optimizer's measured
-   * round price for every round it opens. */
-  usd: number;
+  /** Search and bench at the measured cell price, plus its treatment's measured
+   * round price for every round it opens; null where no campaign of its
+   * treatment has run. */
+  usd: number | null;
   /** At `cells_in_flight`; null where no priced cell carried a timing. */
   wall_clock_s: number | null;
   /** One cell at a time, the look-ahead's default. */
@@ -4422,6 +4433,10 @@ export interface EditDraftCampaignPayload {
  * ``draft_patch.py``'s, and stay out of this module so a command payload
  * naming the type loads no resolver. */
 export interface EditDraftPatch {
+  /** Library snippets this prompt text edits, each banked into the account's pack
+   * as its next version; a text the prompts sent beside it do not carry is
+   * refused. */
+  snippet_versions: SnippetVersion[] | null;
   slug: string | null;
   connector: string | null;
   /** A pipeline the draft's connector declares (`modes`): an upload runs its steps;
@@ -4447,6 +4462,13 @@ export interface EditDraftPatch {
   /** Parse the answer terms from a file: one entry per line, or the first column of
    * a CSV/Excel. */
   answer_terms_file: AnswerTermsFile | null;
+}
+
+export interface SnippetVersion {
+  /** The id of the snippet the text was edited from. */
+  supersedes: string;
+  /** The edited text. */
+  text: string;
 }
 
 /** A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields
@@ -5227,18 +5249,6 @@ export interface ArchiveCampaignPayload {
   reason: string;
 }
 
-/** Bank an edited library snippet into this account's own block pack as the next
- * version of the one it was edited from; a text the library already holds is
- * that snippet. */
-export interface BankSnippetPayload {
-  /** The id of the snippet the text was edited from. */
-  supersedes: string;
-  /** The edited text. */
-  text: string;
-  /** The campaign or check-in draft it was written in. */
-  experiment: string;
-}
-
 /** Refuse every sign-in of an email on this box; only its host may. */
 export interface BlockEmailPayload {
   email: string;
@@ -5374,6 +5384,10 @@ export interface RunMode {
 /** A fork's `CycleStart` as sent: the applier freezes `node_narrowing` on the
  * forked cycle's own rows and stamps the `origin_source` the wire omits. */
 export interface ForkStart {
+  /** Library snippets this prompt text edits, each banked into the account's pack
+   * as its next version; a text the prompts sent beside it do not carry is
+   * refused. */
+  snippet_versions: SnippetVersion[] | null;
   origin_prompts: Record<string, NodePrompt>;
   /** Per node, its keys laid over the forked candidate's: `null` drops the
    * candidate's own value, so the layer below shows through. */
@@ -5690,10 +5704,10 @@ export const TONES = ["quiet", "success", "live", "attention", "warn", "danger"]
 export type Tone = (typeof TONES)[number];
 
 // Every command kind, in its table's order (domain/command_kinds.py::CommandKind).
-export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "set-concurrent-cycles", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "bank-snippet", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "list-api-tokens", "revoke-api-token"] as const;
+export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "set-concurrent-cycles", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "list-api-tokens", "revoke-api-token"] as const;
 
 // Each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser).
-export type BrowserKind = "accept-terms" | "archive-campaign" | "bank-snippet" | "cancel" | "cancel-queued" | "cleanup-empty-cycles" | "compact-archive" | "delete-account" | "delete-campaign" | "delete-cycle" | "discard-draft" | "dismiss-bulletin" | "edit-draft-campaign" | "fork-cycle" | "held-out" | "ingest-upload" | "list-api-tokens" | "mint-api-token" | "open-dataset-draft" | "open-origin-draft" | "pause" | "remove-api-key" | "rename-campaign" | "resolve-origin" | "revoke-api-token" | "set-api-key" | "set-concurrent-cycles" | "set-limits" | "set-sample-lookahead" | "set-user-settings" | "skip-searchpoint" | "start-checkin" | "start-run" | "submit-arms" | "unarchive-campaign" | "verify-candidate";
+export type BrowserKind = "accept-terms" | "archive-campaign" | "cancel" | "cancel-queued" | "cleanup-empty-cycles" | "compact-archive" | "delete-account" | "delete-campaign" | "delete-cycle" | "discard-draft" | "dismiss-bulletin" | "edit-draft-campaign" | "fork-cycle" | "held-out" | "ingest-upload" | "list-api-tokens" | "mint-api-token" | "open-dataset-draft" | "open-origin-draft" | "pause" | "remove-api-key" | "rename-campaign" | "resolve-origin" | "revoke-api-token" | "set-api-key" | "set-concurrent-cycles" | "set-limits" | "set-sample-lookahead" | "set-user-settings" | "skip-searchpoint" | "start-checkin" | "start-run" | "submit-arms" | "unarchive-campaign" | "verify-candidate";
 
 type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;
 // A body as sent: its required keys, every other one omittable at any depth.
@@ -5705,7 +5719,6 @@ export type CommandSent<T, K extends keyof T> = { [P in K]: DeepPartial<T[P]> } 
 export interface CommandPayloads {
   "accept-terms": CommandSent<AcceptTermsPayload, "version">;
   "archive-campaign": CommandSent<ArchiveCampaignPayload, "campaign_id">;
-  "bank-snippet": CommandSent<BankSnippetPayload, "supersedes" | "text" | "experiment">;
   "block-email": CommandSent<BlockEmailPayload, "email">;
   "cancel": CommandSent<CancelPayload, "command_id">;
   "cancel-queued": CommandSent<CancelQueuedRunPayload, "job_id">;
@@ -5753,7 +5766,6 @@ export interface CommandPayloads {
 export interface CommandResponses {
   "accept-terms": TermsConsent;
   "archive-campaign": CommandAcceptedBody;
-  "bank-snippet": CommandAcceptedBody;
   "block-email": CommandAcceptedBody;
   "cancel": CommandAcceptedBody;
   "cancel-queued": CommandAcceptedBody;
@@ -5846,7 +5858,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0f0b0d6841f1ef90";
+export const SERVED_CONTRACT = "762324e5b238dbaa";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

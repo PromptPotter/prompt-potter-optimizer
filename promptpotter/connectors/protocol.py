@@ -3,10 +3,11 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 import httpx
 from pydantic import BaseModel
+from pydantic_settings import SettingsConfigDict
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_terms import CellTerm
@@ -75,15 +76,27 @@ PreflightFn = Callable[[str], Awaitable[str | None]]
 AuthTokenFn = Callable[[], str | None]
 
 
+class EndpointsBlock(Protocol):
+    """A connector's env block (`config/settings.py::EnvBlock`) holding its name → URL map."""
+
+    model_config: ClassVar[SettingsConfigDict]
+    ENDPOINTS: dict[str, str]
+
+
 @dataclass(frozen=True)
 class Endpoint:
     """Where a ``remote_http`` backend listens, by name: the operator's config, never a request's
     word. A dataset names one as ``pipeline.endpoint``; a map of one answers a dataset naming none."""
 
-    setting: str
-    """The ``.env`` key holding the name → URL map, which an unresolved name names."""
+    block: EndpointsBlock
 
-    read: Callable[[], Mapping[str, str]]
+    def read(self) -> Mapping[str, str]:
+        return self.block.ENDPOINTS
+
+    @property
+    def setting(self) -> str:
+        """The ``.env`` key the block reads its map from, which an unresolved name names."""
+        return f"{self.block.model_config['env_prefix']}ENDPOINTS"
 
 
 # `pipeline_params -> Delivery`, resolved from the params a run hashes.
@@ -92,6 +105,10 @@ PromptDelivery = Callable[["PipelineParams"], Delivery]
 
 def _in_the_request(_pipeline_params: PipelineParams) -> Delivery:
     return "request"
+
+
+def _none_two_valued(_experiment: BaseModel | None) -> frozenset[str]:
+    return frozenset()
 
 
 def cell_envelope_of(seconds: float) -> CellEnvelopeSeconds:
@@ -216,6 +233,10 @@ class Connector:
 
     measured_unit: MeasuredUnit = "sample"
     """Declared, never sniffed off a row."""
+
+    two_valued_observations: Callable[[BaseModel | None], frozenset[str]] = _none_two_valued
+    """Per experiment, the observation keys only 0 or 1 ever answer; filed on the draw
+    (`PartitionRecord.two_valued_observations`). Unobserved is graded, never two-valued."""
 
     prompt_delivery: PromptDelivery = _in_the_request
     """Per run, off the params it hashes; ``artifact_body`` may never ARRIVE and owes an observation."""

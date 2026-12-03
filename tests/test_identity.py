@@ -253,6 +253,7 @@ from promptpotter.application.pipeline_resolve import (
     ParamLayers,
     Resolution,
     ServedPipeline,
+    basis_source,
     campaign_admits,
     configured,
     cycle_config,
@@ -325,7 +326,7 @@ from promptpotter.domain.campaign_config import (
     OptimizerChoice,
     refuse_code_defaults,
 )
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     ArmRequest,
@@ -336,7 +337,11 @@ from promptpotter.domain.command_payloads import (
     ResolveOriginPayload,
     StartCheckinPayload,
 )
-from promptpotter.domain.connector import BackendUnreachableError, InProcessWorkload
+from promptpotter.domain.connector import (
+    BackendUnreachableError,
+    ConnectorName,
+    InProcessWorkload,
+)
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import DASHBOARD, RESOLVED_RUN
 from promptpotter.domain.dataset_source import Source
@@ -2030,6 +2035,7 @@ def test_an_upload_searches_the_model_axis_its_connectors_menu_bounds() -> None:
         CONNECTORS.get("termnorm"),
         None,
         {"nodes": {"llm_only": LLM_ONLY_NODE}, "pipelines": {"llm_only": ["llm_only"]}},
+        frozenset(),
     )
     upload_graph = parse_pipeline_response(
         served_termnorm.over(
@@ -4158,7 +4164,7 @@ def test_answering_in_text_sends_no_contract_to_answer_into() -> None:
     # TermNorm serves its prompt's fields and no slot: its node template declares the slot.
     served_llm = {"type": "llm", "prompt_info": {"fields": list(PROMPT_INFO.fields)}}
     text_pipeline = ServedPipeline(
-        CONNECTORS.get("termnorm"), None, {"nodes": {"llm_only": served_llm}}
+        CONNECTORS.get("termnorm"), None, {"nodes": {"llm_only": served_llm}}, frozenset()
     ).over(d234)
     text_schema = parse_pipeline_response(text_pipeline)
     base = {n.name: n.current_config.laid_keys() for n in text_schema.declared_nodes}
@@ -4846,7 +4852,12 @@ def test_a_cycles_diagnostics_read_the_partition_its_run_init_drew() -> None:
     l4_bank = [*bank[:30], *(s.model_copy(update={"held_out": True}) for s in bank[30:50])]
     cell_drawn = partition_bank(l4_bank, DatasetSplit(bench=0, demo=0, tolerance=0), seed=0)
     back = PartitionRecord.of(
-        cell_drawn, dataset_hash="d", verifier_graded=False, cell_identity={}, instrument_id="d"
+        cell_drawn,
+        dataset_hash="d",
+        verifier_graded=False,
+        two_valued_observations=frozenset(),
+        cell_identity={},
+        instrument_id="d",
     ).restored(bank)
     assert (back.search, back.bench) == (cell_drawn.search, tuple(bank[30:50])), (
         "the restored partition is not the one the run drew"
@@ -5662,3 +5673,54 @@ async def test_an_l4_outer_offers_no_field_of_a_node_its_inner_cells_never_ran(
         "the menu offers a node no inner cell ran"
     )
     assert fields[1]["l1_generate"], "the node that ran was held"
+
+
+# ---------------------------------------------------------------------------
+# A dropped origin finding is served with its reason
+# ---------------------------------------------------------------------------
+
+
+def test_a_finding_the_draft_cannot_take_is_refused_by_its_reason() -> None:
+    # A finding dropped without a word leaves the turn's `degraded_cause` silent on paid output.
+    draft = DraftFile(
+        slug="s",
+        n_samples=1,
+        sample_preview=(),
+        basis=DatasetBasis(dataset="s"),
+        config={},
+        raw_task_description=None,
+        created_at="",
+        updated_at="",
+        headers=("q", "a"),
+        column_query=None,
+        column_ground_truth=None,
+        first_blank_row={},
+        field_provenance={},
+        origin_prompts={},
+        decomposed_task_context={},
+        answer_terms=(),
+        resolver_ran=False,
+    )
+    dropped = [
+        OriginFinding(field="no.such", proposed_value="q", confidence="high", evidence="row 1"),
+        OriginFinding(field="column.query", proposed_value="q", confidence="high", evidence=" "),
+        OriginFinding(field="column.query", proposed_value="b", confidence="high", evidence="r1"),
+    ]
+    raised, refused = raised_commands(
+        draft, CheckinOutput(task_intent="map", answer_format="a label", findings=dropped)
+    )
+    assert (raised, len(refused)) == ([], 3), f"a finding was dropped unsaid: {refused}"
+
+
+# ---------------------------------------------------------------------------
+# A draft names its connector once, validated
+# ---------------------------------------------------------------------------
+
+
+def test_an_upload_on_a_connector_serving_no_uploads_is_refused_where_it_resolves(
+    built_stores: Stores,
+) -> None:
+    # A `draft.json` naming any registered connector resolved, past the edit's own check.
+    on_n8n = UploadBasis(connector=ConnectorName("n8n"), kept="x")
+    with pytest.raises(PayloadInvalidError):
+        basis_source(built_stores, on_n8n, {})

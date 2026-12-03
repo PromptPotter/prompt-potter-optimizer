@@ -1342,6 +1342,41 @@ SPEND_BY_ROUND: Line[Money, dict[int, SpendRollup]] = Line(
     MoneyFold, dict, _by_round_then, enclosing(CHAIN)
 )
 LINE_SPEND_BY_ROUND = replace(SPEND_BY_ROUND, over=enclosing(SUPERSEDE_LINE))
+
+
+class _RoundsBought:
+    """Each round's cells a ledger's own closes bought (walked, no replay answering), as the ledger
+    entered it: a rewound round buys again; a close restating a round (`Narration.restates`) buys
+    nothing of its own."""
+
+    records: ClassVar[RecordClasses] = (RoundEnteredRecord, RoundClosedRecord)
+
+    def __init__(self) -> None:
+        self._closes: dict[int, RoundClosedRecord] = {}
+        self._live: int | None = None
+        self._bought: dict[int, int] = {}
+
+    def feed(self, record: RoundEnteredRecord | RoundClosedRecord) -> None:
+        if isinstance(record, RoundEnteredRecord):
+            self._live = record.round
+            self._closes = {n: c for n, c in self._closes.items() if n < record.round}
+        elif not Narration.restates(record, self._closes, self._live):
+            self._closes[record.round] = record
+            walked = (*record.cells.values(), *record.panel_cells.values())
+            bought = sum(not replayed for walk in walked for _, _, replayed in walk)
+            self._bought[record.round] = self._bought.get(record.round, 0) + bought
+
+    def value(self) -> dict[int, int]:
+        return dict(self._bought)
+
+
+# Like the spend beside it, a round measured twice bought its cells both times.
+LINE_CELLS_BY_ROUND: Line[dict[int, int], dict[int, int]] = Line(
+    _RoundsBought,
+    dict,
+    lambda held, own, _: {n: held.get(n, 0) + own.get(n, 0) for n in sorted({*held, *own})},
+    SUPERSEDE_LINE,
+)
 # This launch's clock over the line's ledgers.
 TIMELINES: Line[Timeline, list[Timeline]] = Line(
     _Timeline, list, lambda held, own, _: [*held, own], SUPERSEDE_LINE
@@ -1404,5 +1439,6 @@ SCREENED = (
     _Verification,
     BenchOpenFold,
     _PricedKeys,
+    _RoundsBought,
     _Timeline,
 )

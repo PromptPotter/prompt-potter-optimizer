@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+
+from promptpotter.application import library
 from promptpotter.application.commands.dispatcher import (
     Applier,
     Dispatched,
@@ -27,9 +30,11 @@ async def edit_draft_campaign(
     stores = dispatched.dispatcher.stores
     draft_id = dispatched.payload.draft_id
     draft = owned_draft(stores, draft_id)
-    plan = await plan_draft_patch(stores, draft, dispatched.payload.patch)
+    patch = dispatched.payload.patch
+    plan = await plan_draft_patch(stores, draft, patch)
 
     async def _apply() -> DraftCampaignWire:
+        await asyncio.to_thread(library.bank_versions, stores, patch, experiment=draft_id)
         return await kept_draft_wire(stores, apply_draft_patch(draft, plan), plan.served)
 
     return Applier(_apply)

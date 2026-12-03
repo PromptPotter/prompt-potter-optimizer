@@ -74,13 +74,8 @@ async def plan_draft_patch(
         claim_own_definition(stores, patch.slug, new=True)
         changes["slug"] = patch.slug
 
-    if patch.connector is not None and not (
-        (chosen := connectors.CONNECTORS.table.get(patch.connector)) and chosen.serves_uploads
-    ):
-        raise OperatorInputError(
-            f"patch.connector {patch.connector!r} does not serve an uploaded table; one of "
-            f"{sorted(n for n, c in connectors.CONNECTORS.table.items() if c.serves_uploads)}."
-        )
+    if patch.connector is not None:
+        connectors.uploading(patch.connector)
     if patch.connector is not None and isinstance(draft.basis, DatasetBasis):
         raise OperatorInputError(
             f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names."

@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.cell_terms import misdeclared_connector_terms
 from promptpotter.domain.connector import ConnectorExecution
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.plugin_registry import BUILT_IN, Registry, built_in_origin
 
 ENTRY_POINT_GROUP = "promptpotter.connectors"
@@ -86,3 +87,13 @@ def upload_connector() -> Connector:
             f"one built-in connector serves uploads, and {[c.name for c in found]} do."
         )
     return found[0]
+
+
+def uploading(name: str) -> Connector:
+    """The connector an uploaded table runs on, by its name: one that serves uploads, or refused."""
+    if (chosen := CONNECTORS.table.get(name)) is None or not chosen.serves_uploads:
+        raise OperatorInputError(
+            f"connector {name!r} does not serve an uploaded table; one of "
+            f"{sorted(n for n, c in CONNECTORS.table.items() if c.serves_uploads)}."
+        )
+    return chosen

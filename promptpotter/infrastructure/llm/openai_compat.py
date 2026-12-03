@@ -65,6 +65,9 @@ from promptpotter.shared.errors import (
 
 logger = logging.getLogger(__name__)
 
+# The stops after which a reply is a prefix: re-asked clean, never repaired into an answer.
+CUT_STOPS = frozenset({"length", "error"})
+
 _R = TypeVar("_R")
 
 
@@ -576,10 +579,12 @@ class OpenAICompatibleClient:
         content_len = len(content.strip())
 
         # No repair rung: it re-sends the whole failed output under the same `max_tokens`.
-        clean_reask = first_finish_reason == "length" or content_len < MIN_CONTENT_CHARS
+        clean_reask = first_finish_reason in CUT_STOPS or content_len < MIN_CONTENT_CHARS
         cause = (
             "truncated at max_tokens — the prompt asks for more than the budget carries"
             if first_finish_reason == "length"
+            else "the provider stopped the reply on its own error"
+            if first_finish_reason == "error"
             else "provider returned empty/truncated content"
             if content_len < MIN_CONTENT_CHARS
             else "response is schema-noncompliant"
@@ -702,8 +707,8 @@ class OpenAICompatibleClient:
         if response.choices[0].tool_calls:
             # The calls are the answer: no schema governs a turn that asks for tools.
             return response, content, None, None, booked
-        if response.finish_reason == "length" and response_model is not None:
-            # Cut at max_tokens, the JSON is a prefix: no repair may close it into a reply.
+        if response.finish_reason in CUT_STOPS and response_model is not None:
+            # Cut, at max_tokens or by the provider's own fault: no repair may close it into a reply.
             cut = ValidationError.from_exception_data(
                 response_model.__name__,
                 [{"type": "json_invalid", "loc": (), "input": content, "ctx": {"error": "cut"}}],

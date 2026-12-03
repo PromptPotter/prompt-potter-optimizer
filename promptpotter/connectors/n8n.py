@@ -143,7 +143,7 @@ CONNECTOR = Connector(
     pipeline_declaration=_pipeline_declaration,
     identity_config=_identity_config,
     preflight=_preflight,
-    endpoint=Endpoint("N8N_HARNESS_ENDPOINTS", lambda: env_block.ENDPOINTS),
+    endpoint=Endpoint(env_block),
     auth_token=_auth_token,
     auth_scheme=_auth_scheme,
 )

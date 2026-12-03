@@ -338,13 +338,6 @@ class CommandKind(StrEnum):
         True,
         "task",
     )
-    # It writes what a later campaign's `packs` may draw, so it sits with the verbs that make one.
-    BANK_SNIPPET = Row(
-        "bank-snippet",
-        "workspace_edits:bank_snippet",
-        CAMPAIGN_CREATE_CAP,
-        anyone("bank-snippet"),
-    )
     # Filed on the workspace: the draft it discards goes with its apply.
     DISCARD_DRAFT = Row(
         "discard-draft",

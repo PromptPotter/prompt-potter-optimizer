@@ -75,22 +75,18 @@ seam `connectors/dbllmbench.py` uses), every send through the one sender and boo
 optimizable like `llm_only`'s; its dependency asked before any install. *Closes:* a definition naming it
 runs offline under `offline_world`.
 
-#### bench — five head-to-head rows
+#### bench — head-to-head rows
 
-The three INVESTIGATEs (nobody has shown them real) read banked ledgers on the desk and the box first;
-each ends as a rule built or a closed note.
-- **INVESTIGATE — does an errored cell bias a head-to-head?** `gpt-oss-20b:nitro` can end
-  `finish_reason=error` then pass one schema repair; unknown whether the row banks the answer or a miss.
-  *Re-test:* per arm, the hit rate of error rows against the arm's other rows.
-- **An optimizer's round price is its name's, not its treatment's**
-  (`application/head_to_head_price.py::optimizer_round_price`): the three `escalation_ladder` arms read
-  one potter price, though an `l1` round sends fewer optimizer calls than a `full` one. Action: key it on
-  the treatment once enough campaigns of each have run. *Re-test:* the ablation's optimizer line names
-  one price for three ladders.
+An errored cell is closed (x17-benchrows): an `error` stop is a cut, re-asked clean and never repaired
+into an answer (`openai_compat.py::CUT_STOPS`), and a dropped row is the arm's miss where charged or
+deprecated, a counted hole that thins the pair where not. A round's price keys on its arm's treatment
+digest and reads the cells that treatment bought (`head_to_head_price.py::optimizer_round_price`); a
+treatment no campaign ran prices unknown.
 - **INVESTIGATE — a CAPO arm is admitted on its round CEILING** (`preflight.py::check_cap_funds_round`
   over `round_cells_ceiling`: 4,230 cells on 310 search rows), which its race rarely spends, so a budget
-  point must fund the worst case to mint CAPO at all. *Re-test:* a finished CAPO round's cells against
-  its ceiling.
+  point must fund the worst case to mint CAPO at all. The head-to-head price now reads measured cells;
+  admission still reads the ceiling. *Re-test:* a finished real CAPO round's cells against its ceiling
+  (`price-head-to-head <plan.yaml>`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
 - **A declared bench is not the held-out count**: `{bench: 100}` held out 162 rows on the box's
   `hotpotqa-closedbook`. No shipped recipe adds a `held_out` tail and the loader dedups rows, so the 62
   are in the box's tenant definition; the one code path holding out past `bench` is

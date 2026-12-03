@@ -3,10 +3,11 @@ from __future__ import annotations
 import functools
 import json
 import types
+from abc import abstractmethod
 from collections.abc import Collection
-from typing import Annotated, Any, Union, get_args, get_origin
+from typing import Annotated, Any, Self, Union, get_args, get_origin
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model, model_validator
 from pydantic.fields import FieldInfo
 
 from promptpotter.domain.campaign_config import CampaignConfig, Knob, OptimizationConfig
@@ -104,7 +105,37 @@ class AnswerTermsFile(StrictModel):
     blob: UploadBytes = Field(repr=False, description="The file's bytes, base64.")
 
 
-class EditDraftPatch(StrictModel):
+class SnippetVersion(StrictModel):
+    supersedes: str = Field(
+        min_length=1, max_length=64, description="The id of the snippet the text was edited from."
+    )
+    text: str = Field(min_length=1, max_length=16384, description="The edited text.")
+
+
+class CarriesSnippetVersions(StrictModel):
+    """What a command sets prompt text by: the draft's edit and the fork's start. The library
+    snippets its text edits ride it, and its handler banks each (`library.py::bank_versions`)."""
+
+    snippet_versions: list[SnippetVersion] | None = Field(
+        default=None,
+        description="Library snippets this prompt text edits, each banked into the account's "
+        "pack as its next version; a text the prompts sent beside it do not carry is refused.",
+    )
+
+    @abstractmethod
+    def prompt_texts(self) -> list[str]:
+        """Every prompt text this sets, each version's text checked against them."""
+
+    @model_validator(mode="after")
+    def _versions_ride_their_edit(self) -> Self:
+        carried = self.prompt_texts()
+        for version in self.snippet_versions or ():
+            if not any(version.text in text for text in carried):
+                raise ValueError(f"no prompt this command sets holds {version.text[:80]!r}")
+        return self
+
+
+class EditDraftPatch(CarriesSnippetVersions):
     """Sparse mutation payload — only declared fields ride through. The one origin-edit vocabulary
     every ingress shares; the rules that apply one are ``draft_patch.py``'s, and stay out of this
     module so a command payload naming the type loads no resolver."""
@@ -153,3 +184,15 @@ class EditDraftPatch(StrictModel):
         description="Parse the answer terms from a file: one entry per line, or the first "
         "column of a CSV/Excel.",
     )
+
+    def prompt_texts(self) -> list[str]:
+        config = self.config.model_dump(exclude_unset=True) if self.config else None
+        return [*_strings(self.origin_prompts), *_strings(config)]
+
+
+def _strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    return []

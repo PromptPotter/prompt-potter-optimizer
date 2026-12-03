@@ -347,9 +347,9 @@ def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
     return None
 
 
-def unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
+def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
     """A model id, the optimizer's too, that neither the catalogue nor the gateway's fetched list
-    holds, so every send on it fails: named with the nearest listed id. The mint raises it."""
+    holds, so every send on it fails: named with the nearest listed id."""
     selected = res.optimizer
     routes = dict.fromkeys(
         [
@@ -372,11 +372,12 @@ def unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
 
 
 def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:
-    """What a run's routes refuse, a model no rate prices, then a send the free tier does not
-    list: the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
-    unpriced = unpriced_refusal(unpriced_routes(res))
-    if unpriced is not None or (fence := free_fence(stores, res.connector)) is None:
-        return unpriced
+    """What a run's routes refuse, a model no list holds, one no rate prices, then a send the free
+    tier does not list: the mint raises it, and a check-in's draft serves it
+    (`draft_build.py::draft_wire`)."""
+    refused = _unlisted_refusal(res) or unpriced_refusal(unpriced_routes(res))
+    if refused is not None or (fence := free_fence(stores, res.connector)) is None:
+        return refused
     config = res.cycle.config
     calls = res.optimizer.model_calls(config.judges)
     space = res.chain.narrow(config.optimizer_narrowing)

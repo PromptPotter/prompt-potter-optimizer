@@ -35,6 +35,7 @@ from promptpotter.connectors import upload_connector
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
+from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
@@ -81,7 +82,7 @@ async def ingest_draft(
     preview = [dict(row) for row in table.rows[:PREVIEW_ROWS]]
     draft = new_draft(
         slug=base_slug,
-        basis=UploadBasis(connector=upload_connector().name, kept=kept.name),
+        basis=UploadBasis(connector=ConnectorName(upload_connector().name), kept=kept.name),
         n_samples=len(table.rows),
         sample_preview=preview,
         headers=list(table.headers),

@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from promptpotter.application import account, library
+from promptpotter.application import account
 from promptpotter.application.account import (
     AccountKey,
     AccountTokens,
@@ -27,7 +27,6 @@ from promptpotter.domain.command_effects import DraftOpenedEffect
 from promptpotter.domain.command_payloads import (
     AcceptTermsPayload,
     ArchiveCampaignPayload,
-    BankSnippetPayload,
     IngestUploadPayload,
     LifecyclePayload,
     ListApiTokensPayload,
@@ -196,16 +195,3 @@ async def revoke_api_token(dispatched: Dispatched[RevokeApiTokenPayload]) -> App
     stores, token_id = dispatched.dispatcher.stores, dispatched.payload.token_id
 
     return Applier.blocking(lambda: account.revoke_token(stores, token_id))
-
-
-async def bank_snippet(dispatched: Dispatched[BankSnippetPayload]) -> Applier[object]:
-    stores, payload = dispatched.dispatcher.stores, dispatched.payload
-
-    return Applier.blocking(
-        lambda: library.bank_snippet(
-            stores,
-            supersedes=payload.supersedes,
-            text=payload.text,
-            experiment=payload.experiment,
-        )
-    )

@@ -5697,6 +5697,14 @@
             "title": "Timestamp",
             "type": "string"
           },
+          "two_valued_observations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Two Valued Observations",
+            "type": "array",
+            "uniqueItems": true
+          },
           "verifier_graded": {
             "title": "Verifier Graded",
             "type": "boolean"
@@ -5705,6 +5713,7 @@
         "required": [
           "dataset_hash",
           "verifier_graded",
+          "two_valued_observations",
           "instrument_id",
           "cell_identity",
           "split",

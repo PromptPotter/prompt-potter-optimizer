@@ -108,7 +108,7 @@ class OriginReadiness(StrictModel):
 
 
 def checkin_questions(draft: DraftFile, asked: Iterable[OriginQuestion]) -> list[CheckinQuestion]:
-    """A question on no checklist field is dropped, as `raised_commands` drops a finding."""
+    """A question on no checklist field is dropped (`raised_commands` refuses such a finding)."""
     questions: list[CheckinQuestion] = []
     for question in asked:
         row = checklist_field(question.field)

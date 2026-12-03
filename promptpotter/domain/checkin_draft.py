@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, PrivateAttr
 
 from promptpotter.domain.command_payloads import EditDraftCampaignPayload
+from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -18,7 +19,7 @@ class UploadBasis(FrozenModel):
     """An uploaded table, run on the connector the operator picked."""
 
     kind: Literal["upload"] = "upload"
-    connector: str
+    connector: ConnectorName
     # The kept file's name under `TenantDatasetStore.upload_path`.
     kept: str
     # The chain its definition's `pipelines.default` runs, a pipeline its connector declares

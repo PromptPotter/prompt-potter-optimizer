@@ -511,12 +511,16 @@ def _clock(seconds: float | None) -> str:
     return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.0f} min"
 
 
+def _priced(usd: float | None) -> str:
+    return "unpriced" if usd is None else usd_text(usd)
+
+
 def _arm_line(arm: ArmPrice) -> str:
     address = f"{arm.head_to_head_id}:{arm.arm_key}"
     refused = "" if arm.refused is None else f"  REFUSED: {arm.refused}"
     return (
-        f"  {address:<34} {arm.optimizer:<8} {arm.rounds:>3} rounds"
-        f"  {arm.search_cells:>5} + {arm.bench_cells:<4} calls  {usd_text(arm.usd):>8}"
+        f"  {address:<34} {arm.optimizer:<8} {arm.rounds:>3} {arm.rounds_basis} rounds"
+        f"  {arm.search_cells:>5} + {arm.bench_cells:<4} calls  {_priced(arm.usd):>8}"
         f"  {_clock(arm.wall_clock_s):>7} ({_clock(arm.serial_s)} serial){refused}"
     )
 
@@ -529,13 +533,21 @@ def _human(price: HeadToHeadPrice) -> str:
         f"held out · a cell {usd_text(cell.usd)} and {timed}, over the archive's {cell.cells} newest "
         f"rows · {price.cells_in_flight} cells in flight"
     )
+    carried = {
+        d: {a.arm_key: a.optimizer for a in price.arms if a.treatment == d}
+        for d in price.optimizers
+    }
     optimizers = [
-        f"  {name:<8} unpriced: no campaign here called it in a round, so its arms leave its "
-        "own calls out"
-        if held is None
-        else f"  {name:<8} {usd_text(held.usd)} and {held.seconds:.0f}s a round, over {held.rounds} "
-        f"rounds of {held.campaigns} campaign(s)"
-        for name, held in price.optimizers.items()
+        f"  {d[:12]} {next(iter(carried[d].values())):<8} "
+        + (
+            "unpriced: no campaign of this treatment has run; its arms leave its own calls out"
+            if held is None
+            else f"{usd_text(held.usd)} and {held.seconds:.0f}s a round"
+            + ("" if held.cells is None else f", {held.cells:.0f} cells bought")
+            + f", over {held.rounds} rounds of {held.campaigns} campaign(s)"
+        )
+        + f" · arms {', '.join(sorted(carried[d]))}"
+        for d, held in price.optimizers.items()
     ]
     mints = " && \\\n  ".join(head_to_head_command(head) for head in price.heads)
     return "\n".join(
@@ -545,7 +557,7 @@ def _human(price: HeadToHeadPrice) -> str:
             *optimizers,
             "Arms (calls = search + held-out cells; a point's arms are held equal on search):",
             *map(_arm_line, price.arms),
-            f"Total {usd_text(price.usd)} · {_clock(price.wall_clock_s)} "
+            f"Total {_priced(price.usd)} · {_clock(price.wall_clock_s)} "
             f"({_clock(price.serial_s)} serial), every arm minted after the last.",
             "Mint them, one head-to-head per budget point:",
             f"  {mints}",

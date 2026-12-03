@@ -207,6 +207,7 @@ from promptpotter.application.optimizers.variation.members import (
     donor_take,
     most_donated,
 )
+from promptpotter.application.pipeline_resolve import drawn_partition, graded_scorer, resolved
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.round import (
@@ -255,6 +256,7 @@ from promptpotter.config.paths import optimizers_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors import n8n
 from promptpotter.connectors.protocol import Connector
+from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arm_reading import ArmReading, order_floor
 from promptpotter.domain.arms import (
     ArmPosition,
@@ -5613,3 +5615,68 @@ def test_an_l1_edit_adding_a_role_or_fence_tag_is_refused_and_a_held_tag_or_path
         reasons = [f.reason for f in parsed.validation_failures]
         assert (markup in reasons) == refused, f"{written!r}: {reasons}"
         assert not refused or fatal_validation_failures(parsed.validation_failures), written
+
+
+# ---------------------------------------------------------------------------
+# 12. A connector declares its observation shape
+# ---------------------------------------------------------------------------
+
+
+def test_a_clamp_over_a_declared_two_valued_observation_reads_two_valued() -> None:
+    # A 0/1 reward clamped read as graded, so every reader past the scorer drew a mean's CI.
+    clamp = Grading(scoring="max(0.0, min(1.0, env_reward))", judges={})
+    for declared, two_valued in (({"env_reward"}, True), (set(), False)):
+        scorer = graded_scorer(
+            clamp, verifier_graded=True, two_valued_observations=frozenset(declared)
+        )
+        assert ("fitness" in scorer.two_valued) == two_valued, (
+            f"{declared} read {scorer.two_valued}"
+        )
+
+
+async def test_a_connectors_declaration_rides_the_draw_every_reader_compiles_under(
+    world: World,
+) -> None:
+    # A reader holding no `Resolution` compiled another scale than the run, so a merge refused.
+    declared = frozenset({"env_reward"})
+    declaring = fake_connector("declaring", two_valued_observations=lambda _panel: declared)
+    async with world.opened(connector=declaring) as session:
+        stores, opened = world.stores, session.bound_resolution.scorer.two_valued
+        drawn = drawn_partition(stores.campaigns, session.hop)
+        read = resolved(stores, stores.campaigns.campaign_cycle(session.hop))
+    assert drawn.two_valued_observations == declared, "the draw filed another declaration"
+    assert read.scorer.two_valued == opened, "a read off records compiled another scale"
+
+
+# ---------------------------------------------------------------------------
+# 13. An errored cell in a head-to-head
+# ---------------------------------------------------------------------------
+
+
+def test_a_pairs_charged_and_deprecated_rows_are_its_misses_and_a_hole_is_counted_apart() -> None:
+    """A row its provider dropped is the configuration's miss where charged or deprecated, and a
+    hole (never graded) where not: the hole thins the pair, counted, and never scores either arm."""
+    panel = samples(6, "t")
+    empty: dict[str, Any] = {
+        "predicted": "",
+        "pipeline_data": {
+            "terminal_node": "llm_only",
+            "step_tokens": {"llm_only": {"finish_reason": "stop", "reasoning": 0}},
+            "diagnostics": {"warnings": [{"step": "llm_only", "code": "content_empty"}]},
+        },
+    }
+    dropped = [
+        *(measurement(i, 1.0) for i in (0, 1, 5)),
+        measurement(2, 0.0, error="pipeline raised", error_category="PIPELINE"),
+        measurement(3, 0.0, **empty),
+        measurement(4, None, error="HTTP 502", error_category="SERVER"),
+    ]
+    assert is_deprecated(dropped[4].facts), "vacuous: row 3 is no deprecated row"
+    answered = member_rows("answered", measurements([1.0] * 6), panel)
+    reading = _read_pair(answered, member_rows("dropped", dropped, panel), panel)
+    assert reading.state is ReadingState.READ
+    coverage, flips = reading.coverage, reading.headline.flips
+    assert (coverage.scored, coverage.excluded_faulted, flips.lost, flips.gained) == (5, 1, 2, 0), (
+        "a charged or deprecated row left the pair as a hole, or a hole was graded a miss"
+    )
+    assert coverage.state is CoverageState.PARTIAL, "a pair thinned by a hole read complete"

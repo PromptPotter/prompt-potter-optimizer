@@ -22,6 +22,7 @@ from promptpotter.application.intelligence.rasch import Observation, build_obser
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
     drawn_partition,
+    experiment_outside_run,
     graded_scorer,
     resolved,
 )
@@ -194,7 +195,10 @@ def open_cell(stores: Stores, answer: str) -> Cell:
         raise NotFoundError(f"Answer '{answer}' is filed under a bank no longer held")
     position = bank.position_of[filed.cell.sample_key]
     filed = stores.archive.whole(filed)
-    scorer = graded_scorer(filed.grading, verifier_graded=bank.verifier_graded)
+    # `Scorer.grade` reads no scale, so no connector's observation shape reaches it.
+    scorer = graded_scorer(
+        filed.grading, verifier_graded=bank.verifier_graded, two_valued_observations=frozenset()
+    )
     return _assemble(described, filed, scorer.grade(filed.cell), position)
 
 
@@ -416,13 +420,20 @@ def _leaderboard_page(
         bank = _dataset_bank(cells.stores, read)
         config = load_dataset_campaign_config(read)
         grading = Grading(scoring=config.scoring, judges=config.judges)
-        scorer = graded_scorer(grading, verifier_graded=bank.verifier_graded)
+        # No draw exists here: the definition's declaration, read live.
+        graded_under = graded_scorer(
+            grading,
+            verifier_graded=bank.verifier_graded,
+            two_valued_observations=read.owner.two_valued_observations(
+                experiment_outside_run(cells.stores, read)
+            ),
+        )
         n_min = config.optimization.elimination_n_min
-        view = _dataset_view(art_store, cells.name, bank, scorer, n_min)
+        view = _dataset_view(art_store, cells.name, bank, graded_under, n_min)
         selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
         shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, headline = _dataset_cells(art_store, scorer, bank, wanted)
+        candidates, rows, headline = _dataset_cells(art_store, graded_under, bank, wanted)
     else:
         drawn = drawn_partition(art_store.campaigns, hop)
         at = art_store.campaigns.campaign_cycle(hop)
@@ -506,6 +517,8 @@ def _dataset_cells(
     """A column is a CONFIGURATION's population: the archive names no individual or walk, so no ``RoleScope``."""
     archive = stores.archive
     sigs = archive.cell_signatures()
+    # A moved declaration moves the scale, so it never serves a sheet cached under the old one.
+    scale = (scorer.id, scorer.two_valued)
     candidates: list[CellCandidate] = []
     cells: list[ScopeCell] = []
     with scoped(memory=OpenAt()):
@@ -516,7 +529,7 @@ def _dataset_cells(
                 return scorer.sheet(answer.cell for answer in load_population(stores, entry, bank))
 
             sheet = derived(
-                ("graded_population", archive.base_dir, key, bank.dataset_hash, scorer.id),
+                ("graded_population", archive.base_dir, key, bank.dataset_hash, *scale),
                 sig=archive.signature(entry, sigs),
                 compute=grade,
             )

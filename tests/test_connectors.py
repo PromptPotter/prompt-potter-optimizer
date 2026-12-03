@@ -12,6 +12,7 @@ import pytest
 from factories import (
     PROMPT_INFO,
     backend_client,
+    fake_connector,
     jumping_clock,
     ledger_records,
     pipeline_schema,
@@ -20,13 +21,16 @@ from factories import (
     workspace,
 )
 from offline_world import Router
+from pydantic import Field
 
 from promptpotter.application.bench.children import SKILL_BODY_MAX_LINES, skill_body_failures
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.sample_measurement import cell_billing
+from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors import dbllmbench, dspy_module, harbor, n8n
+from promptpotter.connectors.protocol import Endpoint
 from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
@@ -363,3 +367,17 @@ def test_a_skill_body_at_the_limit_writes_a_500_line_file_and_one_line_more_is_r
         assert reasons == ([ValidationReason.OVER_CEILING] if refused else []), (
             f"a {lines}-line body delivered as {delivery}: {reasons}"
         )
+
+
+# 4. An endpoint's setting is its env block's.
+
+
+class _UnsetEnv(EnvBlock, env_prefix="X_"):
+    ENDPOINTS: dict[str, str] = Field(default_factory=dict)
+
+
+def test_an_unset_endpoint_names_the_key_its_env_block_reads() -> None:
+    # A spelled setting drifted from the block's prefix: the refusal sent the operator to a key
+    # nothing reads, and the backend stayed unreachable.
+    refused = fake_connector(endpoint=Endpoint(_UnsetEnv())).unconfigured(None)
+    assert refused is not None and refused.startswith("X_ENDPOINTS "), refused

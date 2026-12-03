@@ -56,7 +56,6 @@ from promptpotter.application.preflight import (
     refuse_pass_too_large,
     refuse_unfit_pipeline,
     route_refusal,
-    unlisted_refusal,
 )
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.session import Launch, Session
@@ -149,7 +148,7 @@ def refuse_unrunnable(
     if pools := selected.pool_refusals(mint=mint):
         raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
     refuse_below_reasoning_floor([*res.params.nodes.items(), *selected.declared_node_configs()])
-    if (refused := unlisted_refusal(res) or route_refusal(res, stores=stores)) is not None:
+    if (refused := route_refusal(res, stores=stores)) is not None:
         raise refused
     return partition
 
@@ -290,6 +289,7 @@ def _planned(
             partition,
             dataset_hash=session.bank.dataset_hash,
             verifier_graded=session.bank.verifier_graded,
+            two_valued_observations=res.two_valued_observations,
             instrument_id=configured.instrument_id,
             cell_identity=configured.cell_identity,
         ),

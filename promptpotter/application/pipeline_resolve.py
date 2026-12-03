@@ -272,6 +272,8 @@ class ServedPipeline:
     endpoint: str | None
     # `None`: the connector serves none, so the local definition is the whole of it.
     doc: Mapping[str, Any] | None
+    # What the connector declares 0/1 of the experiment it was read for.
+    two_valued_observations: frozenset[str]
 
     def over(self, local: Mapping[str, Any]) -> dict[str, Any]:
         return dict(local) if self.doc is None else overlay_dataset_pipeline(self.doc, local)
@@ -294,7 +296,9 @@ async def served_pipeline(
             served = await client.fetch_pipeline()
     elif connector.pipeline_declaration is not None:
         served = connector.pipeline_declaration(stores, experiment)
-    return ServedPipeline(connector, endpoint, served)
+    return ServedPipeline(
+        connector, endpoint, served, connector.two_valued_observations(experiment)
+    )
 
 
 @dataclass(frozen=True)
@@ -335,9 +339,7 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
     definition names."""
     match basis:
         case UploadBasis(connector=name, chain=chain):
-            return DraftSource(
-                None, connectors.CONNECTORS.get(name), None, edit, stores.root, chain
-            )
+            return DraftSource(None, connectors.uploading(name), None, edit, stores.root, chain)
         case DatasetBasis(dataset=name):
             dataset = runnable_definition(resolve_dataset(stores, name))
             return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root)
@@ -480,15 +482,18 @@ def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
     )
 
 
-def graded_scorer(grading: Grading, *, verifier_graded: bool) -> Scorer:
-    """The ONE compile of a scorer: a run's (`Resolution.scorer`) or a filed answer's grading."""
+def graded_scorer(
+    grading: Grading, *, verifier_graded: bool, two_valued_observations: frozenset[str]
+) -> Scorer:
+    """The ONE compile of a scorer: a run's (`Resolution.scorer`) or a filed answer's grading,
+    a term two-valued where a judge or the connector (`Connector.two_valued_observations`) says."""
     spec = split_scoring_block(grading.scoring, judge_instrument=None)
     return compile_scorer(
         spec.per_sample,
         spec.per_cell,
         verifier_graded=verifier_graded,
         judge_instrument=judge_instrument(grading.judges),
-        two_valued_terms=two_valued_terms(grading.judges),
+        two_valued_terms=two_valued_terms(grading.judges) | two_valued_observations,
     )
 
 
@@ -501,6 +506,8 @@ class Resolution:
     that lost its read still grades: only its pipeline refuses."""
 
     verifier_graded: bool
+    # `Connector.two_valued_observations` of the experiment it grades.
+    two_valued_observations: frozenset[str]
     recorded: PipelineRead | FileUnreadableError
     cycle: CycleConfig
     # The backend that serves it.
@@ -522,7 +529,11 @@ class Resolution:
 
     @functools.cached_property
     def scorer(self) -> Scorer:
-        return graded_scorer(self.grading, verifier_graded=self.verifier_graded)
+        return graded_scorer(
+            self.grading,
+            verifier_graded=self.verifier_graded,
+            two_valued_observations=self.two_valued_observations,
+        )
 
     def proven_scorer(self, owners: Sequence[NameOwner]) -> Scorer:
         """`scorer`, each term it names held by an owner of this campaign's cells (`owners`, its
@@ -653,8 +664,10 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     hop = at.hop
     cycle = cycle_config(stores, at)
     record = stores.campaigns.read(hop, RESOLVED_RUN)
+    drawn = drawn_partition(stores.campaigns, hop)
     return Resolution(
-        verifier_graded=drawn_partition(stores.campaigns, hop).verifier_graded,
+        verifier_graded=drawn.verifier_graded,
+        two_valued_observations=drawn.two_valued_observations,
         recorded=FileUnreadableError(
             FileKind.LEDGER,
             path=f"campaigns/{hop.campaign_id}/cycles/{hop.cycle_id}",
@@ -731,6 +744,7 @@ def merge_outside_run(
     read = pipeline_read(declaration, templated, laid=laid)
     return Resolution(
         verifier_graded=bank is not None and bank.verifier_graded,
+        two_valued_observations=served.two_valued_observations,
         recorded=read,
         cycle=CycleConfig.laid(config, ()),
         connector=served.connector,

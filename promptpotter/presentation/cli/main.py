@@ -378,6 +378,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "keep_rounds": "`--rewind` keeps them, a bare `--steer` does not",
             "start.pipeline_overlay": "`--steer NODE.PARAM=VALUE`, folded per node",
             "start.origin_prompts": "a terminal fork edits no prompt; the browser's steer-fork does",
+            "start.snippet_versions": "a terminal fork edits no prompt, so it versions no snippet",
             "start.config_overrides": "a fork's caps are its parent's remainder; `--max-*` bound it",
             "start.node_narrowing": "a terminal fork narrows no node; the browser's steer-fork does",
             "candidate_id": "a terminal fork starts from a round's line, never a named candidate",

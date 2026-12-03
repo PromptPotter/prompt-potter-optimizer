@@ -860,6 +860,15 @@
             "title": "Rounds",
             "type": "integer"
           },
+          "rounds_basis": {
+            "description": "What a round's cells are read at: its treatment's measured `cells`, or the optimizer's round ceiling where no round of it has closed here.",
+            "enum": [
+              "measured",
+              "ceiling"
+            ],
+            "title": "Rounds Basis",
+            "type": "string"
+          },
           "search_cells": {
             "description": "Cells the search measures, the origin's included: what the point's `usd`, the one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm.",
             "title": "Search Cells",
@@ -877,10 +886,22 @@
             "description": "One cell at a time, the look-ahead's default.",
             "title": "Serial S"
           },
+          "treatment": {
+            "description": "Its selection's `Treatment.digest`, as its mint hashes it: the key its optimizer's round price is read by.",
+            "title": "Treatment",
+            "type": "string"
+          },
           "usd": {
-            "description": "Search and bench at the measured cell price, plus the optimizer's measured round price for every round it opens.",
-            "title": "Usd",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Search and bench at the measured cell price, plus its treatment's measured round price for every round it opens; null where no campaign of its treatment has run.",
+            "title": "Usd"
           },
           "wall_clock_s": {
             "anyOf": [
@@ -899,7 +920,9 @@
           "head_to_head_id",
           "arm_key",
           "optimizer",
+          "treatment",
           "rounds",
+          "rounds_basis",
           "search_cells",
           "bench_cells",
           "usd",
@@ -1600,40 +1623,6 @@
           "kind"
         ],
         "title": "BackendWarning",
-        "type": "object"
-      },
-      "BankSnippetPayload": {
-        "additionalProperties": false,
-        "description": "Bank an edited library snippet into this account's own block pack as the next version of\nthe one it was edited from; a text the library already holds is that snippet.",
-        "properties": {
-          "experiment": {
-            "description": "The campaign or check-in draft it was written in.",
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Experiment",
-            "type": "string"
-          },
-          "supersedes": {
-            "description": "The id of the snippet the text was edited from.",
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Supersedes",
-            "type": "string"
-          },
-          "text": {
-            "description": "The edited text.",
-            "maxLength": 16384,
-            "minLength": 1,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "supersedes",
-          "text",
-          "experiment"
-        ],
-        "title": "BankSnippetPayload",
         "type": "object"
       },
       "BenchPass": {
@@ -4204,7 +4193,6 @@
           "compact-archive",
           "edit-draft-campaign",
           "resolve-origin",
-          "bank-snippet",
           "discard-draft",
           "ingest-upload",
           "open-dataset-draft",
@@ -6593,6 +6581,21 @@
               }
             ],
             "title": "Slug"
+          },
+          "snippet_versions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SnippetVersion"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Library snippets this prompt text edits, each banked into the account's pack as its next version; a text the prompts sent beside it do not carry is refused.",
+            "title": "Snippet Versions"
           }
         },
         "title": "EditDraftPatch",
@@ -7978,6 +7981,21 @@
             "description": "Per node, its keys laid over the forked candidate's: `null` drops the candidate's own value, so the layer below shows through.",
             "title": "Pipeline Overlay",
             "type": "object"
+          },
+          "snippet_versions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SnippetVersion"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Library snippets this prompt text edits, each banked into the account's pack as its next version; a text the prompts sent beside it do not carry is refused.",
+            "title": "Snippet Versions"
           }
         },
         "title": "ForkStart",
@@ -8259,7 +8277,7 @@
                 }
               ]
             },
-            "description": "Null where no campaign here called it in a round: its arms' figures leave its own calls out.",
+            "description": "By `Treatment.digest`; null where no campaign of that treatment here called its optimizer in a round, so its arms are unpriced.",
             "title": "Optimizers",
             "type": "object"
           },
@@ -8279,8 +8297,16 @@
             "title": "Serial S"
           },
           "usd": {
-            "title": "Usd",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null where any arm's is.",
+            "title": "Usd"
           },
           "wall_clock_s": {
             "anyOf": [
@@ -13101,12 +13127,24 @@
       },
       "OptimizerRoundPrice": {
         "additionalProperties": false,
-        "description": "What one round of an optimizer's own calls cost, over its newest campaigns here, any\ntreatment of it.",
+        "description": "What one round of a treatment's own optimizer calls cost, over its newest campaigns here.",
         "properties": {
           "campaigns": {
             "description": "Campaigns those rounds ran in.",
             "title": "Campaigns",
             "type": "integer"
+          },
+          "cells": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mean cells bought (walked, no replay answering) per such round its line closed; null where none closed.",
+            "title": "Cells"
           },
           "rounds": {
             "description": "Rounds the means are over.",
@@ -13127,6 +13165,7 @@
         "required": [
           "usd",
           "seconds",
+          "cells",
           "rounds",
           "campaigns"
         ],
@@ -17194,6 +17233,31 @@
         "title": "SlotBound",
         "type": "string"
       },
+      "SnippetVersion": {
+        "additionalProperties": false,
+        "properties": {
+          "supersedes": {
+            "description": "The id of the snippet the text was edited from.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Supersedes",
+            "type": "string"
+          },
+          "text": {
+            "description": "The edited text.",
+            "maxLength": 16384,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supersedes",
+          "text"
+        ],
+        "title": "SnippetVersion",
+        "type": "object"
+      },
       "SpendBucket": {
         "additionalProperties": false,
         "description": "One spend sub-bucket: a spend kind's, or one node's.\n\n``used_usd`` is the BILL providers reported, ``rate_priced_usd`` our rate table's price of the\ncalls none billed, and ``incurred_usd`` counts both and prices cache hits too.",
@@ -21154,79 +21218,6 @@
           }
         },
         "summary": "Archive-Campaign",
-        "tags": [
-          "Commands"
-        ]
-      }
-    },
-    "/api/v1/commands/bank-snippet": {
-      "post": {
-        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
-        "operationId": "bank_snippet_api_v1_commands_bank_snippet_post",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "Command-Id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 64,
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Command-Id"
-            }
-          },
-          {
-            "in": "header",
-            "name": "Idempotency-Key",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 256,
-              "title": "Idempotency-Key",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BankSnippetPayload"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandAcceptedBody"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Bank-Snippet",
         "tags": [
           "Commands"
         ]

@@ -1,4 +1,4 @@
-"""A planned head-to-head priced at $0: the archive's measured cell price and each optimizer's
+"""A planned head-to-head priced at $0: the archive's measured cell price and each arm's treatment's
 measured rounds, read through the config each arm's mint declares (`mint.py::arm_config`), so the
 price and the mint cannot part."""
 
@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
+from typing import Literal
 
 from pydantic import Field
 
@@ -15,6 +16,7 @@ from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
 from promptpotter.application.pipeline_resolve import (
     Resolution,
+    campaign_admits,
     merge_outside_run,
     served_pipeline,
 )
@@ -26,21 +28,25 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintHeadToHeadPayload
-from promptpotter.domain.cycle_state import LINE_SPEND_BY_ROUND
+from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND_BY_ROUND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.spend import Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
 
 class OptimizerRoundPrice(FrozenModel):
-    """What one round of an optimizer's own calls cost, over its newest campaigns here, any
-    treatment of it."""
+    """What one round of a treatment's own optimizer calls cost, over its newest campaigns here."""
 
     usd: float = Field(description="Mean optimizer USD incurred per round that called it.")
     seconds: float = Field(
         description="Mean optimizer call seconds per such round; calls sent together each count."
+    )
+    cells: float | None = Field(
+        description="Mean cells bought (walked, no replay answering) per such round its line "
+        "closed; null where none closed."
     )
     rounds: int = Field(description="Rounds the means are over.")
     campaigns: int = Field(description="Campaigns those rounds ran in.")
@@ -50,18 +56,26 @@ class ArmPrice(StrictModel):
     head_to_head_id: str = Field(description="The budget point's head-to-head this arm joins.")
     arm_key: str
     optimizer: str
+    treatment: str = Field(
+        description="Its selection's `Treatment.digest`, as its mint hashes it: the key its "
+        "optimizer's round price is read by."
+    )
     rounds: int = Field(
         description="Rounds closed after the origin: the point's `rounds`, or what its `usd` "
         "buys first."
+    )
+    rounds_basis: Literal["measured", "ceiling"] = Field(
+        description="What a round's cells are read at: its treatment's measured `cells`, or the "
+        "optimizer's round ceiling where no round of it has closed here."
     )
     search_cells: int = Field(
         description="Cells the search measures, the origin's included: what the point's `usd`, the "
         "one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm."
     )
     bench_cells: int = Field(description="The origin's and the selection's held-out passes.")
-    usd: float = Field(
-        description="Search and bench at the measured cell price, plus the optimizer's measured "
-        "round price for every round it opens."
+    usd: float | None = Field(
+        description="Search and bench at the measured cell price, plus its treatment's measured "
+        "round price for every round it opens; null where no campaign of its treatment has run."
     )
     wall_clock_s: float | None = Field(
         description="At `cells_in_flight`; null where no priced cell carried a timing."
@@ -84,15 +98,15 @@ class HeadToHeadPrice(StrictModel):
     bench_rows: int
     cell: CellPrice
     optimizers: dict[str, OptimizerRoundPrice | None] = Field(
-        description="Null where no campaign here called it in a round: its arms' figures leave "
-        "its own calls out."
+        description="By `Treatment.digest`; null where no campaign of that treatment here called "
+        "its optimizer in a round, so its arms are unpriced."
     )
     cells_in_flight: int = Field(
         description="The connector's ceiling (`Connector.max_cells_in_flight`) `wall_clock_s` is "
         "read at."
     )
     arms: list[ArmPrice]
-    usd: float
+    usd: float | None = Field(description="Null where any arm's is.")
     wall_clock_s: float | None = Field(description="Every arm minted after the last, in turn.")
     serial_s: float | None
 
@@ -100,29 +114,39 @@ class HeadToHeadPrice(StrictModel):
 _PRICED_CAMPAIGNS = 8
 
 
-def optimizer_round_price(stores: Stores, optimizer: str) -> OptimizerRoundPrice | None:
+def arm_treatment(stores: Stores, res: Resolution) -> Treatment:
+    """*res*'s selection as its mint hashes it into `Campaign.treatment` (`CyclePlan.treatment`)."""
+    return res.optimizer.treatment(campaign_admits(res.cycle.config, res.chain), stores.block_packs)
+
+
+def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice | None:
+    """Over the newest campaigns whose `Treatment.digest` is *treatment*: a near treatment's
+    rounds are never this one's."""
     ran = sorted(
         (
             campaign
             for campaign in stores.campaigns.list_campaigns(lifecycle="all")
-            if campaign.treatment.optimizer == optimizer
+            if campaign.treatment.digest == treatment
         ),
         key=lambda campaign: campaign.created_at,
         reverse=True,
     )
     usd = seconds = 0.0
     rounds = campaigns = 0
+    bought: list[int] = []
     for campaign in ran[:_PRICED_CAMPAIGNS]:
         by_round = stores.campaigns.read(campaign.root_hop, LINE_SPEND_BY_ROUND)
         # The origin opens no round: what its init sent is no round's price.
-        paid = [
-            spent
+        paid = {
+            n: spent
             for n, rollup in by_round.items()
             if n > 0 and (spent := rollup.by_kind["optimizer"].incurred_usd) > 0
-        ]
+        }
         if not paid:
             continue
-        usd += sum(paid)
+        closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
+        bought += [closed[n] for n in paid if n in closed]
+        usd += sum(paid.values())
         rounds += len(paid)
         campaigns += 1
         seconds += sum(
@@ -132,7 +156,11 @@ def optimizer_round_price(stores: Stores, optimizer: str) -> OptimizerRoundPrice
     if not rounds:
         return None
     return OptimizerRoundPrice(
-        usd=usd / rounds, seconds=seconds / rounds, rounds=rounds, campaigns=campaigns
+        usd=usd / rounds,
+        seconds=seconds / rounds,
+        cells=sum(bought) / len(bought) if bought else None,
+        rounds=rounds,
+        campaigns=campaigns,
     )
 
 
@@ -175,23 +203,22 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
                 ),
             ),
         )
+    armed = [(m, arm_treatment(stores, m).digest) for m in merges]
     return priced_head_to_head(
         heads,
-        merges,
+        armed,
         dataset_hash=bank.dataset_hash,
         search=len(partition.search),
         bench=len(partition.bench),
         cell=cell,
-        optimizers={
-            n: optimizer_round_price(stores, n) for n in sorted({m.optimizer.name for m in merges})
-        },
+        optimizers={d: optimizer_round_price(stores, d) for d in sorted({d for _, d in armed})},
         cells_in_flight=connector.max_cells_in_flight,
     )
 
 
 def priced_head_to_head(
     heads: Sequence[MintHeadToHeadPayload],
-    armed: Sequence[Resolution],
+    armed: Sequence[tuple[Resolution, str]],
     *,
     dataset_hash: str,
     search: int,
@@ -200,8 +227,8 @@ def priced_head_to_head(
     optimizers: Mapping[str, OptimizerRoundPrice | None],
     cells_in_flight: int,
 ) -> HeadToHeadPrice:
-    """*armed*: each arm resolved as its mint declares it (`mint.py::arm_config`), in *heads*'
-    order."""
+    """*armed*: each arm resolved as its mint declares it (`mint.py::arm_config`), beside its
+    treatment's digest (`arm_treatment`), in *heads*' order."""
     keyed = [
         (head.head_to_head.head_to_head_id, arm.arm_key)
         for head in heads
@@ -212,13 +239,14 @@ def priced_head_to_head(
             head_to_head_id,
             arm_key,
             res,
+            treatment,
             search=search,
             bench=bench,
             cell=cell,
             optimizers=optimizers,
             cells_in_flight=cells_in_flight,
         )
-        for (head_to_head_id, arm_key), res in zip(keyed, armed, strict=True)
+        for (head_to_head_id, arm_key), (res, treatment) in zip(keyed, armed, strict=True)
     ]
     return HeadToHeadPrice(
         heads=list(heads),
@@ -229,14 +257,14 @@ def priced_head_to_head(
         optimizers=dict(optimizers),
         cells_in_flight=cells_in_flight,
         arms=arms,
-        usd=sum(arm.usd for arm in arms),
+        usd=_in_turn(arm.usd for arm in arms),
         wall_clock_s=_in_turn(arm.wall_clock_s for arm in arms),
         serial_s=_in_turn(arm.serial_s for arm in arms),
     )
 
 
-def _in_turn(seconds: Iterable[float | None]) -> float | None:
-    held = list(seconds)
+def _in_turn(figures: Iterable[float | None]) -> float | None:
+    held = list(figures)
     return None if None in held else sum(s for s in held if s is not None)
 
 
@@ -244,6 +272,7 @@ def _arm_price(
     head_to_head_id: str,
     arm_key: str,
     res: Resolution,
+    treatment: str,
     *,
     search: int,
     bench: int,
@@ -254,12 +283,14 @@ def _arm_price(
     if (unfit := check_search_split_holds_round(res, search)) is not None:
         raise OperatorInputError(unfit, code="search_split_holds_no_round")
     config, selected = res.cycle.config, res.optimizer
-    held = optimizers[selected.name]
+    held = optimizers[treatment]
+    # An unpriced treatment's rounds are read at its cells alone; its dollars are unknown.
     optimizer_usd = 0.0 if held is None else held.usd
+    measured = None if held is None or held.cells is None else round(held.cells)
     rounds, opened, search_cells = _search_bought(
         config.optimization.budget,
         origin=min(config.sp_budget_origin, search),
-        per_round=selected.round_cells_ceiling(search),
+        per_round=selected.round_cells_ceiling(search) if measured is None else measured,
         cell_usd=cell.usd,
         optimizer_usd=optimizer_usd,
     )
@@ -270,10 +301,12 @@ def _arm_price(
         head_to_head_id=head_to_head_id,
         arm_key=arm_key,
         optimizer=selected.name,
+        treatment=treatment,
         rounds=rounds,
+        rounds_basis="ceiling" if measured is None else "measured",
         search_cells=search_cells,
         bench_cells=2 * bench,
-        usd=cells * cell.usd + opened * optimizer_usd,
+        usd=None if held is None else cells * cell.usd + opened * held.usd,
         wall_clock_s=None
         if cell.seconds is None
         else cells * cell.seconds / cells_in_flight + calls_s,

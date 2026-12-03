@@ -153,7 +153,7 @@ CONNECTOR = Connector(
     expected_revision=_EXPECTED_REVISION,
     version_check=_termnorm_version_check,
     preflight=_termnorm_preflight,
-    endpoint=Endpoint("TERMNORM_ENDPOINTS", lambda: env_block.ENDPOINTS),
+    endpoint=Endpoint(env_block),
     auth_token=_termnorm_auth_token,
     # The knee on `llm_only`: past it the wall clock stops falling and the call tail grows.
     max_cells_in_flight=16,

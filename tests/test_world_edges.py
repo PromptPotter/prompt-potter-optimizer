@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import threading
+from datetime import date
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -16,11 +17,14 @@ from world import Shared, World, shared_run
 
 from promptpotter.application import served_dashboard as dashboard_module
 from promptpotter.application.bench.cycle import Cycle
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.datasets.ingest import ingest_draft
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.quota import QuotaExceededError
 from promptpotter.application.jobs.reaper import RATES_STEP, ROUTE_ANSWERS_STEP, periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.library import LibraryAuthored, LibrarySnippet, library
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_responses import resolve_pipeline_at
 from promptpotter.application.runner import loop
@@ -28,9 +32,10 @@ from promptpotter.application.runner.round import RoundWalked, execute_round
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.config.settings import settings
-from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import EditDraftCampaignPayload, ForkStart
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.draft_edit import NodeOutputEdit
+from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit, SnippetVersion
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.opt_search_point import IndividualLineage, Variation, VariationMode
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopCategory, StopReason
@@ -44,6 +49,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
     with_axes,
 )
+from promptpotter.domain.prompt_block import Authored, PromptPart, Snippet
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.llm_calls import LLMCallRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -58,6 +64,7 @@ from promptpotter.infrastructure.llm.pricing import RatesFile, cache_path
 from promptpotter.infrastructure.llm.registry import get_llm_client
 from promptpotter.infrastructure.outbound import filed_notices, notify_operator
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.account_packs import bank_into_account_pack
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.root import Root
@@ -358,7 +365,8 @@ async def test_a_paused_run_pins_its_stop_in_its_causes_words(world: World) -> N
 
 @pytest.fixture(scope="module")
 def panel_line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """Potter's one round on 32 rows, run once for the module (~1.5 s); its facts read in place."""
+    """Potter's one round on 32 rows, run once for the module (~1.5 s): its facts read in place,
+    and § 7's fork adopts its own copy (~25 ms)."""
 
     async def act(world: World) -> CycleHop:
         return (await world.campaign(rounds=1, rows=32)).hop
@@ -502,7 +510,74 @@ async def test_a_campaigns_rows_serve_each_axis_and_its_nodes_lock(world: World)
         assert reach.params_locked == (bool(lockable) and not any(r.movable_by for r in lockable))
 
 
-# 7. A process's env is read at its door, into the `Root` it hands down (x16-envdoor)
+# 7. A prompt edit banks the snippet versions it supersedes, at each door that sets one
+
+
+def _seeded(stores: Stores) -> LibrarySnippet:
+    """A snippet of the account's own pack, as its library serves it."""
+    made = Authored(
+        kind="authored",
+        author="t",
+        date=date(2026, 1, 1),
+        experiment="t",
+        version=1,
+        supersedes=None,
+        notes=None,
+    )
+    seed = Snippet(
+        text="Be brief.", suits=frozenset({PromptPart.PERSONA}), tags=(), provenance=made
+    )
+    bank_into_account_pack(stores.block_packs, seed)
+    return next(s for s in library(stores.block_packs).snippets if s.text == seed.text)
+
+
+def _versions_of(stores: Stores, parent: LibrarySnippet) -> list[str]:
+    return [
+        s.text
+        for s in library(stores.block_packs).snippets
+        if isinstance(s.provenance, LibraryAuthored) and s.provenance.supersedes == parent.id
+    ]
+
+
+@pytest.mark.usefixtures("offline")
+async def test_a_draft_prompt_edit_banks_the_version_it_supersedes(built_stores: Stores) -> None:
+    # One act: the edited prompt lands on the draft and its snippet's next version in the library.
+    landed = await ingest_draft(stores=built_stores, blob=b"q,a\nx,1\n", filename="up.csv")
+    parent = _seeded(built_stores)
+    text = parent.text + " Edited."
+    patch = EditDraftPatch(
+        origin_prompts={"llm_only": {"persona": f"Lead. {text}"}},
+        snippet_versions=[SnippetVersion(supersedes=parent.id, text=text)],
+    )
+    edit = EditDraftCampaignPayload(draft_id=landed.draft_id, patch=patch)
+    await CommandDispatcher(built_stores).dispatch(CommandCall(edit, door=Door.HOST))
+    assert _versions_of(built_stores, parent) == [text], "the edit banked no version of its snippet"
+    with pytest.raises(ValidationError):
+        EditDraftPatch(snippet_versions=[SnippetVersion(supersedes=parent.id, text="unsent")])
+
+
+async def test_a_steer_forks_prompt_edit_banks_the_version_it_supersedes(
+    world: World, panel_line: Shared
+) -> None:
+    # The fork's start carries its edit's versions as a draft's patch does, under the same check.
+    adopted, hop = world.adopt(panel_line), panel_line.made
+    parent = _seeded(adopted.stores)
+    text = parent.text + " Edited."
+    stood = adopted.stores.campaigns.standing_rounds(hop, moment=None).arms
+    key = next(k for (r, k) in stood if r == 1)
+    [(node, prompt)] = list(stood[(1, key)].state.individual.prompts.items())[:1]
+    field, was = next(iter(prompt.fields.items()))
+    edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{was} {text}"}})}
+    versions = [SnippetVersion(supersedes=parent.id, text=text)]
+    start = ForkStart(origin_prompts=edited, snippet_versions=versions)
+    await adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0))
+    banked = _versions_of(adopted.stores, parent)
+    assert banked == [text], "the fork banked no version of its snippet"
+    with pytest.raises(ValidationError):
+        ForkStart(snippet_versions=versions)
+
+
+# 8. A process's env is read at its door, into the `Root` it hands down
 
 
 def test_a_roots_pacing_binds_its_own_sends_alone(

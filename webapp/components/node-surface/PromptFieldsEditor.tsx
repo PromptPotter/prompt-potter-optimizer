@@ -1,23 +1,20 @@
-import { useImperativeHandle, useMemo, useRef, useState, type DragEvent, type Ref } from "react";
-import { commands, libraryRead } from "@/lib/api";
-import type { DraftPatch, NodePrompt } from "@/lib/api/types";
+import { useImperativeHandle, useMemo, useState, type DragEvent, type Ref } from "react";
+import { libraryRead } from "@/lib/api";
+import type { DraftPatch, NodePrompt, SnippetVersion } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import {
-  segmentPrompt,
   snippetSupersedes,
   type KnownSnippet,
   promptField,
   promptFieldsPatch,
   withSnippet,
 } from "@/lib/derivations";
-import { useCommand } from "@/lib/hooks/useCommand";
 import { useRead } from "@/lib/hooks/useRead";
-import { useFiles } from "@/lib/hooks/useFiles";
 import type { CyclePath } from "@/lib/ids";
 import { PromptSegments } from "./PromptSegments";
 import type { NodeScope } from "@/lib/address";
 import { endSnippetDrag, useDraggedSnippet } from "@/lib/state/snippet-drag";
-import { FailureLine, Term } from "@/components/ui";
+import { Term } from "@/components/ui";
 import { LockButton } from "./NodeConfigEditor";
 
 function asStrings(keys: readonly string[], value: Record<string, string>): Record<string, string> {
@@ -101,14 +98,6 @@ export function PromptFieldsEditor({
           })),
     [library],
   );
-  // An edit is banked as a version of its snippet in the campaign or check-in it is written in, as
-  // its reader may file it: a campaign's reader off its tree, a check-in's the account.
-  const inCampaign = writtenIn !== null && "path" in writtenIn ? writtenIn.path : null;
-  const banks = useFiles(inCampaign ?? (writtenIn ? "account" : null))("bank-snippet");
-  const experiment =
-    !banks || writtenIn === null ? null : "path" in writtenIn ? (writtenIn.path[0]?.campaignId ?? null) : writtenIn.checkin;
-  const bank = useCommand<"bank-snippet">("prompt-snippets", experiment);
-  const sent = useRef(new Set<string>());
   // Typed since the last bank, by field: framed until the served library holds it, and never in
   // another field.
   const [typed, setTyped] = useState<Record<string, readonly KnownSnippet[]>>({});
@@ -123,28 +112,16 @@ export function PromptFieldsEditor({
         { text, id: null, supersedes: was.id ?? was.supersedes },
       ],
     }));
-  // Each distinct text once: a refused one stays framed for the session, its failure shown.
-  const bankEdits = (next: Record<string, string>) => {
-    if (experiment === null) return;
-    const owed = keys.flatMap((key) =>
+  // The edits the patch carries: the server checks each against its text and banks it as the
+  // next version of the snippet it was typed over (`EditDraftPatch.snippet_versions`).
+  const versionsIn = (next: Record<string, string>): SnippetVersion[] =>
+    keys.flatMap((key) =>
       unbanked(key).flatMap((e) =>
-        e.supersedes !== null &&
-        !sent.current.has(e.text) &&
-        segmentPrompt(next[key] ?? "", knownIn(key)).some(
-          (s) => s.kind === "snippet" && s.text === e.text,
-        )
+        e.supersedes !== null && (next[key] ?? "").includes(e.text)
           ? [{ supersedes: e.supersedes, text: e.text }]
           : [],
       ),
     );
-    if (owed.length === 0) return;
-    void bank.run("bank-snippet", async () => {
-      for (const edit of owed) {
-        sent.current.add(edit.text);
-        await commands["bank-snippet"]({ ...edit, experiment });
-      }
-    });
-  };
   const dragged = useDraggedSnippet();
   const droppable = !readOnly && onApply != null && dragged !== null;
 
@@ -153,7 +130,6 @@ export function PromptFieldsEditor({
   // Never re-sends a sent value: each patch is a CommandRecord filed on the draft.
   const commit = (next: Record<string, string>) => {
     if (readOnly || !onApply) return;
-    bankEdits(next);
     const nextFp = JSON.stringify(asStrings(keys, next));
     if (nextFp === sentFp) return;
     setSentFp(nextFp);
@@ -165,7 +141,11 @@ export function PromptFieldsEditor({
     );
     // `null`, the wire's clear, on the config alone: a target's fields replace the whole map.
     const clears = scope === "optimizer" ? cleared.map((key) => [key, null] as const) : [];
-    onApply(promptFieldsPatch(scope, node, prompts, { ...laid, ...Object.fromEntries(clears) }));
+    const versions = writtenIn ? versionsIn(next) : [];
+    onApply({
+      ...promptFieldsPatch(scope, node, prompts, { ...laid, ...Object.fromEntries(clears) }),
+      ...(versions.length > 0 ? { snippet_versions: versions } : {}),
+    });
   };
 
   // A drop is an edit committed at once: the field takes the snippet after its own text.
@@ -278,7 +258,6 @@ export function PromptFieldsEditor({
           );
         })}
       </div>
-      <FailureLine failure={bank.failure} lead="Banking the edit:" />
       {fewShot > 0 ? (
         <p className="prompt-editor-fewshot">
           + {fewShot} shot{fewShot === 1 ? "" : "s"} (kept as-is)

@@ -92,15 +92,19 @@ from promptpotter.application.commands.dispatcher import (
 )
 from promptpotter.application.commands.limits_and_queue import change_run_limits
 from promptpotter.application.commands.measuring import grade_line_bench
+from promptpotter.application.datasets import ingest
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     dataset_campaign_block,
     effective_config,
     runnable_definition,
 )
-from promptpotter.application.datasets.draft_campaign import new_draft
+from promptpotter.application.datasets.draft_build import draft_wire
+from promptpotter.application.datasets.draft_campaign import new_draft, owned_draft
+from promptpotter.application.datasets.draft_patch import apply_draft_patch, plan_draft_patch
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.head_to_head_price import (
+    arm_treatment,
     optimizer_round_price,
     priced_head_to_head,
 )
@@ -253,7 +257,12 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.records.passes import Draw
-from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
+from promptpotter.domain.records.rounds import (
+    ArmRecord,
+    RoundClosedRecord,
+    RoundEnteredRecord,
+    RoundWarningRecord,
+)
 from promptpotter.domain.records.run_phase import PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.run_mode import RunMode
@@ -263,6 +272,7 @@ from promptpotter.domain.spend import (
     MONEY_AXES,
     Budget,
     CeilingMeter,
+    CellPrice,
     HeldBudget,
     KeySource,
     SpendCount,
@@ -2135,7 +2145,9 @@ def _billed_optimizer(stores: Stores, hop: CycleHop) -> Any:
         CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))).append(
             billed_call(usd, round=at)
         )
-    return optimizer_round_price(stores, "potter")
+    return optimizer_round_price(
+        stores, stores.campaigns.campaign(hop.campaign_id).treatment.digest
+    )
 
 
 def _planned_arms(stores: Stores) -> tuple[HeadToHeadPlan, list[Any], list[Any]]:
@@ -2205,26 +2217,30 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
     cell = _archived_cell(built_stores, bank)
     held = _billed_optimizer(built_stores, bank.hop)
     plan, configs, _ = _planned_arms(built_stores)
+    armed = [bank.bound_resolution.configured_as(c) for c in configs]
+    digests = [arm_treatment(built_stores, res).digest for res in armed]
     price = priced_head_to_head(
         plan.heads(),
-        [bank.bound_resolution.configured_as(c) for c in configs],
+        list(zip(armed, digests, strict=True)),
         dataset_hash=bank.bank.dataset_hash,
         search=30,
         bench=10,
         cell=cell,
-        optimizers={"potter": held, "capo": None},
+        optimizers={d: held if d == digests[0] else None for d in digests},
         cells_in_flight=4,
     )
     for arm, config in zip(price.arms, configs, strict=True):
         point = config.optimization.budget
         assert point.usd is not None
         per_round = select_optimizer(config.optimization, fact_root()).round_cells_ceiling(30)
-        searched = arm.usd - arm.bench_cells * cell.usd
         if point.rounds is not None and arm.rounds == point.rounds:
             assert arm.search_cells == 20 + point.rounds * per_round, "a round cap bought another"
+        elif arm.usd is None:
+            assert price.optimizers[arm.treatment] is None, "a priced treatment's arm read unpriced"
         else:
+            searched = arm.usd - arm.bench_cells * cell.usd
             # Within one send of the ceiling: a cell, or the optimizer call opening a round.
-            send = max(cell.usd, (price.optimizers[arm.optimizer] or cell).usd)
+            send = max(cell.usd, (price.optimizers[arm.treatment] or cell).usd)
             assert point.usd - send - 1e-9 <= searched <= point.usd + 1e-9, (
                 f"{arm.optimizer} at ${point.usd}: priced ${searched} of search, where its meter "
                 "stops the arm within a send of its ceiling"
@@ -2236,7 +2252,9 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
         assert arm.serial_s - arm.wall_clock_s == pytest.approx(
             (arm.search_cells + arm.bench_cells) * cell.seconds * (1 - 1 / 4)
         ), "the wall clock read the cells at another concurrency than the connector's"
-    assert price.usd == pytest.approx(sum(arm.usd for arm in price.arms)), "an arm went unpriced"
+    assert price.usd is None and {arm.optimizer for arm in price.arms if arm.usd is None} == {
+        "capo"
+    }, "an unpriced arm was summed as $0, or a priced one went unpriced"
     potter_over, capo_over = price.arms[4], price.arms[6]
     assert (potter_over.rounds, capo_over.rounds) == (2, 1), (
         "$1.20 buys potter its two capped rounds and capo one 450-cell round, cut where it ends"
@@ -6565,3 +6583,138 @@ async def test_a_narrowed_schema_rides_the_wire_under_its_models_name(offline: R
         {"name": "_Plan", "schema": _PLAN_WIRE, "strict": True},
         _Plan(plan="abc"),
     ), "the narrowed schema left the wire, or its reply went unvalidated by the model"
+
+
+# ---------------------------------------------------------------------------
+# A draft serves the model id no list holds, as its mint refuses it
+# ---------------------------------------------------------------------------
+
+
+async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal(
+    world: World,
+) -> None:
+    # The draft stored an unlisted id and only the Start refused it, after the operator pressed.
+    world.net.catalogue = [{"id": "minimax/minimax-m3.1-flash"}]
+    snapshot_path().unlink(missing_ok=True)
+    landed = await ingest.ingest_draft(stores=world.stores, blob=b"q,a\nx,1\n", filename="u.csv")
+    draft = owned_draft(world.stores, landed.draft_id)
+    typo = {"config": {"pipeline_overlay": {"llm_only": {"model": "minimax/minimax-m3.1-flsh"}}}}
+    plan = await plan_draft_patch(world.stores, draft, EditDraftPatch.model_validate(typo))
+    wire = draft_wire(world.stores, apply_draft_patch(draft, plan), plan.served)
+    code = wire.launch_refusal and wire.launch_refusal.code
+    assert code == "model_unlisted", f"a draft on an unlisted id served {code}"
+
+
+# ---------------------------------------------------------------------------
+# A head-to-head round is priced on its arm's own treatment, at the cells it bought
+# ---------------------------------------------------------------------------
+
+
+def _laddered(rung: str) -> dict[str, Any]:
+    """The potter ablation arm *rung*, laid as an operator's node config lays it."""
+    return {"optimization": {"nodes": {"escalation": {"config": {"escalation_ladder": rung}}}}}
+
+
+# Two ladders of one optimizer billed $0.02 and $0.06 a round; a third ran no campaign.
+def test_a_round_is_priced_on_its_arms_own_treatment_never_a_sibling_of_its_optimizer(
+    built_stores: Stores, offline: Router
+) -> None:
+    ran = {
+        usd: _minted(built_stores, offline, _laddered(r))
+        for r, usd in (("full", 0.02), ("l1", 0.06))
+    }
+    digests = set()
+    for usd, session in ran.items():
+        log = CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(session.hop)))
+        log.append(billed_call(usd, round=1))
+        digest = arm_treatment(built_stores, session.bound_resolution).digest
+        assert (
+            digest == built_stores.campaigns.campaign(session.hop.campaign_id).treatment.digest
+        ), "the price read a treatment the mint never hashed"
+        held = optimizer_round_price(built_stores, digest)
+        assert held is not None and (held.usd, held.campaigns) == pytest.approx((usd, 1)), (
+            "a ladder's round was priced off its sibling's rounds"
+        )
+        digests.add(digest)
+    assert len(digests) == 2, "vacuous: the ladders hashed one treatment"
+    bound = ran[0.02].bound_resolution
+    unrun = bound.configured_as(bound.cycle.config.overlaid(Layer("campaign", _laddered("l1_l2"))))
+    assert optimizer_round_price(built_stores, arm_treatment(built_stores, unrun).digest) is None, (
+        "a treatment no campaign ran was priced off a near one"
+    )
+
+
+# A CAPO line's two rounds, then two arms on its resolution: its own treatment, and one never run.
+def test_a_round_is_priced_at_the_cells_its_treatment_bought_where_one_closed(world: World) -> None:
+    ran = asyncio.run(world.campaign(optimizer="capo", rounds=2, rows=28))
+    closes = [r for r in world.records(ran.hop) if isinstance(r, RoundClosedRecord) and r.round]
+    bought = [
+        sum(not replayed for walk in walks for _, _, replayed in walk)
+        for walks in ((*c.cells.values(), *c.panel_cells.values()) for c in closes)
+    ]
+    res = ran.session.bound_resolution
+    digest = arm_treatment(world.stores, res).digest
+    held = optimizer_round_price(world.stores, digest)
+    assert held is not None and held.cells is not None
+    assert held.cells == pytest.approx(sum(bought) / 2), (
+        "a round's cells were read off another count than the cells its closes bought"
+    )
+    plan = HeadToHeadPlan.model_validate(
+        {
+            "head_to_head_id": "plan",
+            "dataset_name": "ds",
+            "arms": {"ran": {"optimizer": "capo"}, "unrun": {"optimizer": "capo"}},
+            "budgets": {"two": {"rounds": 2}},
+        }
+    )
+    price = priced_head_to_head(
+        plan.heads(),
+        [(res, digest), (res, "unrun")],
+        dataset_hash="bank",
+        search=30,
+        bench=10,
+        cell=CellPrice(usd=0.001, seconds=None, cells=1),
+        optimizers={digest: held, "unrun": None},
+        cells_in_flight=1,
+    )
+    origin, ceiling = (
+        min(res.cycle.config.sp_budget_origin, 30),
+        res.optimizer.round_cells_ceiling(30),
+    )
+    assert held.cells < ceiling, "vacuous: the world bought every round its whole ceiling"
+    assert [(arm.rounds_basis, arm.search_cells) for arm in price.arms] == [
+        ("measured", origin + 2 * round(held.cells)),
+        ("ceiling", origin + 2 * ceiling),
+    ], "a ceiling-priced round read as measured, or a measured one at its ceiling"
+
+
+# A provider's `error` stop, cut or whole, is a prefix as `length`'s is: a cut one was JSON-repaired
+# into an answer with its defaults filled, and banked as said.
+@pytest.mark.usefixtures("run_bound")
+async def test_an_errored_reply_is_re_asked_never_repaired_into_an_answer(
+    offline: Router,
+) -> None:
+    said = [completion(first, model="m") for first in ('{"plan": "abc', '{"plan": "abc"}')]
+    whole = '{"plan": "abc", "decision": "keep"}'
+    for errored in said:
+        errored["choices"][0]["finish_reason"] = "error"
+    # Each errored reply, then the re-ask's whole one.
+    replies: Iterator[Said] = iter([said[0], whole, said[1], whole])
+    offline.llm.says = lambda _body: next(replies)
+    banked = []
+    for _ in said:
+        with scoped(book=spend_book(), send_budget=SendBudget(None, attempts=2)):
+            response = await keyed_client("groq").chat(
+                ChatRequest(_MESSAGES, "m", response_model=_Plan),
+                label=CallLabel("l1", "optimizer"),
+            )
+        banked.append(
+            (
+                _Plan.model_validate(response.parsed).decision,
+                [a.finish_reason for a in response.schema_repair_errors],
+                response.finish_reason,
+            )
+        )
+    assert banked == [("keep", ["error"], "stop")] * 2, (
+        "an errored reply was banked as an answer, or its re-ask lost the errored attempt"
+    )

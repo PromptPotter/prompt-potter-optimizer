@@ -7,6 +7,7 @@ from contextlib import AsyncExitStack
 from dataclasses import replace
 from typing import Any
 
+from promptpotter.application import library
 from promptpotter.application.commands.dispatcher import (
     Applier,
     CommandCall,
@@ -372,6 +373,10 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
     start = parse_cycle_start(payload.start, stores, at)
 
     async def _apply_fork() -> Launched:
+        # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
+        await asyncio.to_thread(
+            library.bank_versions, stores, payload.start, experiment=payload.campaign_id
+        )
         # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
         dataset = campaign_dataset(stores, at.campaign)
         fork = ForkAsk(at, payload, start)

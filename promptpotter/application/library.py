@@ -7,6 +7,7 @@ from pydantic import Field
 
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.config.prompt_blocks import PackShelf
+from promptpotter.domain.draft_edit import CarriesSnippetVersions
 from promptpotter.domain.prompt_block import (
     Authored,
     BlockPack,
@@ -163,39 +164,43 @@ def _written_in(stores: Stores, experiment: str) -> None:
         owned_draft(stores, experiment)
 
 
-def bank_snippet(stores: Stores, *, supersedes: str, text: str, experiment: str) -> None:
-    """An edit of a library snippet banked into the account's own pack as its next version."""
-    if snippet_id(text) == supersedes:
-        raise OperatorInputError(
-            "the text is the snippet's own: an unchanged edit is no new version",
-            code="snippet_unchanged",
-        )
+def bank_versions(stores: Stores, edit: CarriesSnippetVersions, *, experiment: str) -> None:
+    """Each library snippet a prompt edit's text versions, banked into the account's own pack as
+    the next version of the one it supersedes, on every door that sets a prompt (a draft's edit,
+    a fork's start)."""
     shelf = stores.block_packs
-    held = {
-        snippet_id(s.text): s
-        for pack in shelf.shelved().values()
-        if isinstance(pack, BlockPack)
-        for s in pack.snippets
-    }
-    parent = held.get(supersedes)
-    if parent is None:
-        raise NotFoundError(f"no snippet {supersedes!r} in this library", code="snippet_not_found")
-    _written_in(stores, experiment)
-    bank_into_account_pack(
-        shelf,
-        Snippet(
-            text=text,
-            suits=parent.suits,
-            tags=parent.tags,
-            presumes=parent.presumes,
-            provenance=Authored(
-                kind="authored",
-                author=acting_principal(stores.identity).display,
-                date=datetime.datetime.now(datetime.UTC).date(),
-                experiment=experiment,
-                version=parent.version + 1,
-                supersedes=supersedes,
-                notes=None,
+    for version in edit.snippet_versions or ():
+        if snippet_id(version.text) == version.supersedes:
+            raise OperatorInputError(
+                "the text is the snippet's own: an unchanged edit is no new version",
+                code="snippet_unchanged",
+            )
+        held = {
+            snippet_id(s.text): s
+            for pack in shelf.shelved().values()
+            if isinstance(pack, BlockPack)
+            for s in pack.snippets
+        }
+        if (parent := held.get(version.supersedes)) is None:
+            raise NotFoundError(
+                f"no snippet {version.supersedes!r} in this library", code="snippet_not_found"
+            )
+        _written_in(stores, experiment)
+        bank_into_account_pack(
+            shelf,
+            Snippet(
+                text=version.text,
+                suits=parent.suits,
+                tags=parent.tags,
+                presumes=parent.presumes,
+                provenance=Authored(
+                    kind="authored",
+                    author=acting_principal(stores.identity).display,
+                    date=datetime.datetime.now(datetime.UTC).date(),
+                    experiment=experiment,
+                    version=parent.version + 1,
+                    supersedes=version.supersedes,
+                    notes=None,
+                ),
             ),
-        ),
-    )
+        )

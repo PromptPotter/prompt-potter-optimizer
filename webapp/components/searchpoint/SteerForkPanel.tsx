@@ -8,7 +8,12 @@ import {
 } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { type NodePrompt, type ParamIntent, STEER_OUTSIDE_INFO } from "@/lib/api/types";
+import {
+  type NodePrompt,
+  type ParamIntent,
+  type SnippetVersion,
+  STEER_OUTSIDE_INFO,
+} from "@/lib/api/types";
 import { useRound } from "@/lib/hooks/useRound";
 import { encodeCyclePath, pathRoot, type CyclePath } from "@/lib/ids";
 import { useEntry } from "@/lib/hooks/useRegistry";
@@ -70,6 +75,8 @@ export function SteerForkPanel({
 
   // Refs, not state: a blur firing just before the Confirm click is already reflected.
   const editedPrompts = useRef<Record<string, NodePrompt> | null>(null);
+  // The snippet versions the same edit typed, banked by the fork as a draft's edit banks its own.
+  const editedVersions = useRef<SnippetVersion[]>([]);
   const editedOverlay = useRef<Record<string, Record<string, unknown>> | null>(null);
   const editedNarrowing = useRef<Record<string, ParamIntent[]>>({});
   const limits = useRef<RunLimitOverrides>({});
@@ -82,6 +89,7 @@ export function SteerForkPanel({
     // The server starts from the candidate's own prompts; only an edit rides the start.
     const forkStart: ForkStart = {
       ...(editedPrompts.current ? { origin_prompts: editedPrompts.current } : {}),
+      ...(editedVersions.current.length > 0 ? { snippet_versions: editedVersions.current } : {}),
       pipeline_overlay: editedOverlay.current ?? {},
       config_overrides: nodes ? { nodes } : {},
       ...(Object.keys(editedNarrowing.current).length > 0
@@ -153,6 +161,8 @@ export function SteerForkPanel({
               return seeded ? [[node, { fields: f, shots: seeded.shots }]] : [];
             }),
           );
+          // The patch's own: one it leaves out clears what an earlier one typed.
+          editedVersions.current = p.snippet_versions ?? [];
         }}
         onConfigChange={(o) => {
           const edit = editOf(o, overlay);

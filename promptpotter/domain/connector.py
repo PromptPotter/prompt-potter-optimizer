@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, get_args
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, NewType, Protocol, get_args
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
@@ -20,6 +20,9 @@ if TYPE_CHECKING:
 
 
 ConnectorExecution = Literal["remote_http", "in_process"]
+
+#: A registered connector's name, as `connectors/__init__.py::uploading` answers it.
+ConnectorName = NewType("ConnectorName", str)
 
 MeasuredUnit = Literal["sample", "cell"]
 

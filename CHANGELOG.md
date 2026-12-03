@@ -8,6 +8,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A reply the provider stopped on an error is asked again**, as one cut at its token limit is, never patched into an answer with its missing fields filled.
+- **A head-to-head prices each arm at its own configuration**: two ladders of one optimizer no longer share a price, a round is priced at the cells its configuration bought, and a configuration no campaign has run reads "unpriced".
+- **A connector says which of its observations are pass/fail**, so a clamped 0/1 reward reads as two-valued everywhere it is scored; an upload on a connector that takes none is refused where it resolves, and an unset endpoint names the setting that is read.
+- **A draft names what the check-in could not take, and a model id no list holds before Start**: an origin finding the draft drops is served with its reason, and a draft naming an unlisted model shows the refusal the launch would give.
+- **A steer fork's prompt edit keeps the snippet version it supersedes**, as a draft's edit does; the separate bank-snippet command is gone.
 - **Dataset text cannot break out of its fence, and an edit that adds a role tag is refused**: text a dataset supplies is typed apart from the optimizer's own and cannot close the fence around it; an L1 edit that adds a `<system>`-style or fence tag is refused; a skill body that would write a file over the spec's 500 lines is refused before it is measured.
 - **An L4 outer edits only what its inner runs ran**: a field of a node no inner cell called is not offered, a merge of θ over two calibration scales refuses and says why, and the estimator's key is the hash of a committed corpus anyone can open.
 - **A shared campaign shows only that campaign**: a follower's reads stand on the one campaign shared, and a sandbox whose owner file cannot be read is listed to the host with its size and reason.

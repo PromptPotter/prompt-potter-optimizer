@@ -16,6 +16,7 @@ from typing import Any, cast
 
 from offline_run import text_templates
 from offline_world import ByCallIdentity, FakeBackend, Router
+from pydantic import Field
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.line import BenchLine
@@ -63,6 +64,7 @@ from promptpotter.config.paths import (
     install_datasets_root,
     research_datasets_root,
 )
+from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
@@ -423,13 +425,20 @@ def spend_book(
 _JOBS = count()
 
 
+class FakeEnv(EnvBlock, env_prefix="FAKE_"):
+    ENDPOINTS: dict[str, str] = Field(default_factory=lambda: {"fake": f"http://{FakeBackend.AT}"})
+
+
+_FAKE_ENV = FakeEnv()
+
+
 def fake_connector(name: str = "fake", **declared: Any) -> Connector:
     """A `/matches` connector at the offline world's backend, host-paid and priced as TermNorm's."""
     return Connector(
         name,
         termnorm_wire_adapter,
         **{
-            "endpoint": Endpoint("FAKE_ENDPOINTS", lambda: {"fake": f"http://{FakeBackend.AT}"}),
+            "endpoint": Endpoint(_FAKE_ENV),
             "cell_envelope_s": cell_envelope_of(600.0),
             "sent_spend_bound": None,
             "cells_priced": True,
