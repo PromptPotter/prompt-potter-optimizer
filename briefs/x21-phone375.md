@@ -4,7 +4,7 @@ A one-link FIX on `release/next`. Where this brief and `common.md` differ, this 
 - **Off:** CENSUS FIRST, digests at base, and equals-main (no engine behaviour moves).
 - **Still bind:** everything else in `common.md`.
 
-**Base:** `6894f5a55f2b6c3d` (release/next, carrying all of x21).
+**Base:** `6894f5a558aa7a5f9ca7f77ae566d357b5f63f48` (release/next, carrying all of x21).
 
 **The red:** `cd webapp && npx playwright test e2e/walk/responsive.spec.ts:40 --project=touch`
 (`phone-375 › the account view fits its viewport`). It was green at `79451ecd1` and turned red at the printer chain's
