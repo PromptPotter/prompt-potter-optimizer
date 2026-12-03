@@ -1,7 +1,5 @@
 """What a ledger heard of the provider and the backend: a retried fault, a 429 hold, the round's calls in flight."""
 
-from __future__ import annotations
-
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator

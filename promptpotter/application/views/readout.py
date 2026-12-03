@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import operator
 import time
 from collections.abc import Callable
@@ -197,7 +195,7 @@ class ReadoutProjection(Projection):
             return
         try:
             append_line(self._readout, "\n".join(map(strip_terminal, lines)).encode("utf-8"))
-        except (OSError, NotFoundError):
+        except OSError, NotFoundError:
             # Said once, as the ledger's `derived_file_stale`: a readout that just ends reads as a run that stopped.
             self._readout = None
             raise
@@ -333,7 +331,7 @@ class ReadoutProjection(Projection):
         review and hard samples read one fold, and a re-close folds again."""
         stood = tuple(self._closes())
         if self._folded is None or not (
-            len(self._folded[0]) == len(stood) and all(map(operator.is_, self._folded[0], stood))
+            len(self._folded[0]) == len(stood) and all(map(operator.is_, self._folded[0], stood, strict=True))
         ):
             # Off the records, where a launch that locks dials laid the locked one.
             at = self._bound.at

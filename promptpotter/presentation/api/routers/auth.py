@@ -1,7 +1,5 @@
 """Login / callback / logout run before any session exists, so they are `auth_flow_router`'s, mounted public."""
 
-from __future__ import annotations
-
 import asyncio
 import hmac
 import ipaddress

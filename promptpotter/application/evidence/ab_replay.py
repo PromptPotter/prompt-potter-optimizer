@@ -1,7 +1,5 @@
 """``ab``: a campaign's every recorded decision re-derived off its rows (`bench/resume.py::replay_verdict`)."""
 
-from __future__ import annotations
-
 from collections import Counter
 from typing import TYPE_CHECKING
 

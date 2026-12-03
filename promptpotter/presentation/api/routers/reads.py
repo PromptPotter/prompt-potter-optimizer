@@ -5,8 +5,6 @@ How HTTP frames the answer is the row's too (`read_params.py::ReadParams`): a st
 ETag of the body after it, a file or a stream in place of JSON. Every other row answers its model.
 """
 
-from __future__ import annotations
-
 import hashlib
 import inspect
 from collections.abc import AsyncIterator, Callable

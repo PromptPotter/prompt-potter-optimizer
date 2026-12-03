@@ -5,8 +5,6 @@ rows at digest time, never written onto them. The digest is written for an opera
 person: people first, a week's trend beside them, everything else named for what it is.
 """
 
-from __future__ import annotations
-
 import re
 import time
 from collections import Counter

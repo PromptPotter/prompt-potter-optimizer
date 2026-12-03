@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from pathlib import Path
 
 from promptpotter.application.views.render.primitives import BOLD, DIM, RESET, YELLOW

@@ -11,8 +11,6 @@ command. A task held at its arms gate asks for its input (`HostHold`), answered 
 Transports: in-process (call `answer`) and `presentation/mcp/`.
 """
 
-from __future__ import annotations
-
 import asyncio
 import functools
 import inspect

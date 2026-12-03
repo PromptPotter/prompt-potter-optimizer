@@ -1,8 +1,6 @@
 """The browser sign-in: above admission, since the host's first one claims the terminal's tree
 under the gate every destroyer holds (`jobs/launcher/opening.py::destroying`)."""
 
-from __future__ import annotations
-
 from contextlib import ExitStack
 from pathlib import Path
 from typing import NamedTuple

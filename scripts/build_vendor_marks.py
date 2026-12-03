@@ -1,7 +1,5 @@
 """Fetches nothing: OpenRouter serves no logo, and its static icon path answers a miss with 200 HTML."""
 
-from __future__ import annotations
-
 import re
 import sys
 from pathlib import Path

@@ -1,7 +1,5 @@
 """Where a run files answers and its memory scope is applied; maintenance rewrites the archive itself."""
 
-from __future__ import annotations
-
 from collections import Counter
 from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, assert_never

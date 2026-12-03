@@ -1,7 +1,5 @@
 """What a launch wired and run init resolved: the run's wiring, its locked scoring, its resolved pipeline."""
 
-from __future__ import annotations
-
 from typing import Any, Literal
 
 from pydantic import Field

@@ -6,8 +6,6 @@ not OIDC: no ID token to verify, and a synthetic issuer keeps `(iss, sub)` provi
 binds nothing; the `state` the callback checks is the flow's one bind. The session cookie carries the session id only —
 no JWT, no signed envelope (decisions.md § 0002)."""
 
-from __future__ import annotations
-
 import base64
 import json
 import logging
@@ -89,7 +87,7 @@ class CodeExchangeError(RuntimeError):
     def refused(cls, provider: str, status: int, body: bytes) -> CodeExchangeError:
         try:
             said = json.loads(body).get("error")
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             said = None
         code = said if isinstance(said, str) and _ERROR_CODE.fullmatch(said) else f"http_{status}"
         return cls(provider, code)

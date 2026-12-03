@@ -5,8 +5,6 @@ its record; a write that fails between the two repeats the record on the retry, 
 never as one missing. A terms acceptance is its consent line alone (`user_store.py::UserStore.accepted_terms`).
 """
 
-from __future__ import annotations
-
 from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
 from typing import Literal, NamedTuple
@@ -320,7 +318,7 @@ def _scanned(
     for account in accounts:
         try:
             found = list(workspace_lines(tenant_stores(projects_root, account.workspace)))
-        except (OSError, FileUnreadableError):
+        except OSError, FileUnreadableError:
             if (who := _who(account)) not in unreadable:
                 unreadable.append(who)
             continue

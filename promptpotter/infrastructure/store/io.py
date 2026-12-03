@@ -108,7 +108,7 @@ else:
     def _try_lock_at(fd: int, at: int) -> bool:
         try:
             fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, at)
-        except (BlockingIOError, PermissionError):
+        except BlockingIOError, PermissionError:
             return False
         return True
 
@@ -137,7 +137,7 @@ else:
         # Another process's move of the subject takes a held handle along; a delete unlinks it.
         try:
             at = os.stat(name)
-        except (FileNotFoundError, NotADirectoryError):
+        except FileNotFoundError, NotADirectoryError:
             return False
         return (at.st_dev, at.st_ino) == (held.st_dev, held.st_ino)
 
@@ -564,7 +564,7 @@ def read_json(path: Path) -> Any:
 def read_json_tolerant(path: Path, default: Any = None) -> Any:
     try:
         return read_json(path)
-    except (OSError, json.JSONDecodeError):
+    except OSError, json.JSONDecodeError:
         return default
 
 
@@ -770,7 +770,7 @@ _KEYED_AT = 1 << 30
 class KeyHold:
     """A `KeyedLocks` key's lock; a second release frees nothing."""
 
-    def __init__(self, book: "KeyedLocks", slot: int) -> None:
+    def __init__(self, book: KeyedLocks, slot: int) -> None:
         self._book: KeyedLocks | None = book
         self._slot = slot
 
@@ -786,11 +786,11 @@ class KeyedLocks:
     and its close drops every one), so a process asks its own holds first and keeps one handle, on
     Windows open only while it holds a key. A key is appended once, under the byte before the locks."""
 
-    _books: ClassVar[dict[str, "KeyedLocks"]] = {}
+    _books: ClassVar[dict[str, KeyedLocks]] = {}
     _books_lock: ClassVar[threading.Lock] = threading.Lock()
 
     @classmethod
-    def at(cls, path: Path, width: int) -> "KeyedLocks":
+    def at(cls, path: Path, width: int) -> KeyedLocks:
         with cls._books_lock:
             return cls._books.setdefault(long_form(path), cls(path, width))
 

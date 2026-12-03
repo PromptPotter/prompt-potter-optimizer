@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import logging
@@ -104,7 +102,7 @@ async def run_cell_container(name: str, *args: str, env: Mapping[str, str], time
             "run", "--rm", "--name", name, "--label", label, "--add-host", HOST_ROUTE, *args,
             env=env, timeout=timeout,
         )  # fmt: skip
-    except (asyncio.CancelledError, TimeoutError):
+    except asyncio.CancelledError, TimeoutError:
         # Left alone, the container goes on calling the provider.
         with contextlib.suppress(OSError, TimeoutError):
             await asyncio.shield(docker("kill", name))

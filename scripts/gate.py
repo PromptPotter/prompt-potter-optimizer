@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 import ast
 import contextlib
@@ -1403,7 +1401,7 @@ def _e2e_served() -> bool:
         try:
             health.request("GET", "/api/v1/health")
             health.getresponse()
-        except (OSError, http.client.HTTPException):
+        except OSError, http.client.HTTPException:
             return False
         finally:
             health.close()

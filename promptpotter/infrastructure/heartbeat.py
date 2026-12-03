@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import logging
@@ -88,7 +86,7 @@ async def heartbeat(
                                 inner=inner,
                             )
                         )
-            except (OSError, FileUnreadableError):
+            except OSError, FileUnreadableError:
                 logger.exception("heartbeat %s failed a beat", beat)
 
     task = asyncio.create_task(_beats())

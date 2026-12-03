@@ -1,7 +1,5 @@
 """The LABEL arm only: the backend destructures ``answer_fields`` first, outside this repo."""
 
-from __future__ import annotations
-
 import ast
 import json
 import re
@@ -41,7 +39,7 @@ def _rr(k: int | None) -> float:
 def _aime_match(predicted: str, ground_truth: str) -> float:
     try:
         gt = int(ground_truth.strip())
-    except (ValueError, AttributeError):
+    except ValueError, AttributeError:
         return 0.0
 
     pred_num = span_number(extract_boxed_number(predicted))
@@ -49,7 +47,7 @@ def _aime_match(predicted: str, ground_truth: str) -> float:
         return 0.0
     try:
         pred = int(pred_num)
-    except (ValueError, OverflowError):
+    except ValueError, OverflowError:
         return 0.0
     return 1.0 if pred == gt else 0.0
 
@@ -203,7 +201,7 @@ def _meetings_met(
                 clock += minutes
             else:
                 raise ValueError(step)
-        except (KeyError, IndexError, ValueError):
+        except KeyError, IndexError, ValueError:
             break
     return len(met)
 

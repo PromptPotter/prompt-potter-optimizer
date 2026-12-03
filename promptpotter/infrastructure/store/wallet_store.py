@@ -5,8 +5,6 @@ None holds a balance: what the coupon has left is a fold of the charges
 (`store/account_spend.py::account_bill`), never a counter beside them.
 """
 
-from __future__ import annotations
-
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path

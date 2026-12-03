@@ -1,7 +1,5 @@
 """No LiteLLM dependency, by choice: the rate table is vendored from its price backup (MIT, BerriAI)."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import dataclasses

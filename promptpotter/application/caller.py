@@ -1,7 +1,5 @@
 """Who a door's call runs as."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from promptpotter.application.jobs.registry import JobRegistry

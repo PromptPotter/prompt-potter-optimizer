@@ -2,8 +2,6 @@
 `main.py::ErrorEnvelope`, MCP's error data and `tools/call` error result, the terminal's `--json`),
 each door only rendering it, and what a store holds beside what it serves."""
 
-from __future__ import annotations
-
 from typing import Any
 
 from pydantic import Field, field_validator

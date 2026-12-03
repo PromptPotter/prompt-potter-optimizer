@@ -1,8 +1,6 @@
 """A third-party optimizer as small as the bench allows, shipped outside the package and loaded
 through its entry points alone: a random panel, a rephrasing llm node, a keep-the-best selector."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar
 

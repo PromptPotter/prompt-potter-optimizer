@@ -1,7 +1,5 @@
 """The acts on a campaign's data: its lifecycle and label, its check-in draft's doors and turns, the archive."""
 
-from __future__ import annotations
-
 import asyncio
 import enum
 from collections.abc import Awaitable, Callable

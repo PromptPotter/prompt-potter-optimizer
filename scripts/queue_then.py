@@ -3,8 +3,6 @@
 `webapp/package.json`'s `test` names it, so a builder's `npm test` queues behind a running gate
 instead of racing it. Stdlib only, as `processes.py` is."""
 
-from __future__ import annotations
-
 import shutil
 import subprocess
 import sys

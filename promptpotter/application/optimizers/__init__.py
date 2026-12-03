@@ -1,8 +1,6 @@
 """The built-in optimizers' loader: each package's `members.MEMBERS`, registered from above into
 `optimizer_contract.py::NODE_MEMBERS` where every registry completes."""
 
-from __future__ import annotations
-
 import importlib
 import pkgutil
 import sys

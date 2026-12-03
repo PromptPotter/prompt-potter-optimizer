@@ -2,8 +2,6 @@
 handler is NAMED and ``main()`` imports the one it dispatches, so ``--help`` and an argument error load no verb and no
 use case. A terminal launch is a ``CommandRecord`` like the browser's."""
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import contextlib

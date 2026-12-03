@@ -2,8 +2,6 @@
 and an offline leg serving a number its records do not file (`scripts/offline_run.py::INVARIANTS`); and
 what the surface ledger's kept facts count (`scripts/complexity_ledger.py::_Facts`)."""
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import contextlib

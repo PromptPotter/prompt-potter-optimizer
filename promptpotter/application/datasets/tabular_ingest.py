@@ -5,8 +5,6 @@ Excel CSV in their locale's code page and separator, a pre-2007 ``.xls``, a JSON
 The extension only breaks a tie the content cannot (``.tsv`` with one column).
 """
 
-from __future__ import annotations
-
 import asyncio
 import codecs
 import csv
@@ -135,7 +133,7 @@ def _parse_table(blob: bytes, filename: str) -> Table:
                 return _records_to_table(_xls_records(blob))
             case "text":
                 return _read_text(decode_text(blob), file_extension(filename))
-    except (RecursionError, MemoryError):
+    except RecursionError, MemoryError:
         raise IngestError(
             reason="too_large", message="The file nests or expands past what this server parses."
         ) from None

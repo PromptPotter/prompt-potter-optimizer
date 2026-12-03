@@ -2,8 +2,6 @@
 a cycle at its share of it) and the book's other lines; on a ledger, the job holding its cycle,
 one answered send, and a cycle's standing budget."""
 
-from __future__ import annotations
-
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (

@@ -1,7 +1,5 @@
 """The acts on a running cycle and its command: stop, limits, the queue, the loop's presses and stub cleanup."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 from pathlib import Path

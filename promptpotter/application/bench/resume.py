@@ -1,8 +1,6 @@
 """A resume asks the one validity question ``ab`` asks (`replay_verdict`): decisions are a pure
 function of a round's recorded measurements, so replay costs no LLM call."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any

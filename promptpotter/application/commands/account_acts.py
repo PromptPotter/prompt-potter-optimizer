@@ -1,7 +1,5 @@
 """The acts on an account: what it sets on itself, its keys and tokens, the host's acts on others, the bulletins."""
 
-from __future__ import annotations
-
 import asyncio
 from dataclasses import replace
 

@@ -17,8 +17,6 @@ are kept in the clone's cache by its path and git blob id (`_Facts`), so a file 
 is never read again, and a kept fact folds as a fresh one does.
 """
 
-from __future__ import annotations
-
 import ast
 import collections
 import contextlib
@@ -48,7 +46,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 100719,
+    "package_lines": 99958,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 135,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -182,7 +180,7 @@ def _blob_ids(root: Path) -> dict[str, str]:
 def _kept_facts(store: Path) -> dict[str, Any]:
     try:
         return dict(json.loads(store.read_text(encoding="utf-8")))
-    except (OSError, ValueError):  # none kept yet, or a sibling's write the read met on Windows
+    except OSError, ValueError:  # none kept yet, or a sibling's write the read met on Windows
         return {}
 
 
@@ -865,7 +863,7 @@ def _unread_imports(tree: ast.Module) -> list[list[Any]]:
     return [
         [stmt.level, stmt.module or "", alias.name]
         for stmt in tree.body
-        if isinstance(stmt, ast.ImportFrom) and stmt.module != "__future__"
+        if isinstance(stmt, ast.ImportFrom)
         for alias in stmt.names
         if (alias.asname or alias.name) not in read
     ]

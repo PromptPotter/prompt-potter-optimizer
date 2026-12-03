@@ -1,7 +1,5 @@
 """One LLM call: its start, its heartbeat while blocked, and its answer."""
 
-from __future__ import annotations
-
 from typing import Any, Literal
 
 from pydantic import Field

@@ -1,7 +1,5 @@
 """Walks in turn: one phase (`run_walks`) reads its race's calls one walk's turn at a time."""
 
-from __future__ import annotations
-
 import asyncio
 import sys
 from collections.abc import Callable, Hashable, Mapping, Sequence
@@ -658,7 +656,7 @@ class _ScoringPhase[K: Hashable]:
             try:
                 sure = walk.bank(self.trigger.sure(len(walk.results), self.owed(i)))
                 self.bank_catch_ups([*sure, walk.settling] if walk.settling else sure)
-            except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
+            except KeyboardInterrupt, asyncio.CancelledError, SendRefusedError:
                 raise
             except Exception as fault:  # noqa: BLE001 -- the stop that ended the walk stands
                 said = "a stopped walk's returned cells were not banked"

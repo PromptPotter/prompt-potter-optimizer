@@ -1,7 +1,5 @@
 """The target pipeline's params, typed: parsed once off the laid document, dumped back to it whole."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from enum import Enum
 from typing import Annotated, Any, Self

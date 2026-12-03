@@ -1,7 +1,5 @@
 """Every file under the data root, by the one row that names it: what a reset does to it and the shape a landing proves."""
 
-from __future__ import annotations
-
 from collections import Counter
 from collections.abc import Iterable
 from io import BytesIO

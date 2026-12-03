@@ -3,8 +3,6 @@
 Pure: a scope is a name the store resolves to ledger spans (`read_model.py::read_line`), and a span
 reaches a line's composition as its cycle's name, so every fold of a cycle reads in `domain`."""
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from operator import methodcaller

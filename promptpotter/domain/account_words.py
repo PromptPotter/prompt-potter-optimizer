@@ -1,8 +1,6 @@
 """The Account view's tabs in words, and a refusal as every surface says it: the API's error
 handler, the jobs layer and the terminal's refusal path each word a refusal through it."""
 
-from __future__ import annotations
-
 from typing import NamedTuple
 
 from promptpotter.shared.errors import AccountTab, SendRefusedError

@@ -1,7 +1,5 @@
 """Never default the ``WorkspaceDir`` key: an inner cycle would retarget the OPERATOR's pointer."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir, validate_path_component

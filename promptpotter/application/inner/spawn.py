@@ -1,7 +1,5 @@
 """The recursion's connector; the connector table loads it by name, so no backend package imports the application."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Sequence

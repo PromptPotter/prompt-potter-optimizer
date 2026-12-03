@@ -7,8 +7,6 @@ A record with no ``rest`` field is deaf to an undeclared key, by design: a plugg
 and a record that must refuse it says so on itself (`FiledAnswer.from_wire`).
 """
 
-from __future__ import annotations
-
 import linecache
 from collections.abc import Callable, Mapping
 from dataclasses import MISSING, fields

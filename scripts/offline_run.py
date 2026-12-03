@@ -6,8 +6,6 @@ it: ``docs/developer/offline-run.md``.
     python scripts/offline_run.py --digests
 """
 
-from __future__ import annotations
-
 import argparse
 import ast
 import asyncio
@@ -2780,7 +2778,7 @@ def still_green(home: Path, keys: dict[str, str]) -> set[str]:
 def holds_run(home: Path, run: str) -> bool:
     try:
         return bool(json.loads((home / STAMP).read_text(encoding="utf-8")).get("run") == run)
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return False
 
 

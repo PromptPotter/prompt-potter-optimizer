@@ -2,8 +2,6 @@
 status, and for a launch each job it launched (its cycle's stop since the launch, worded by `STOP_REASON_INFO`, or how
 its job left before any run). The host's task, the `command` read and the `cancel` of a launch read it here."""
 
-from __future__ import annotations
-
 from typing import Literal
 
 from promptpotter.application.jobs.launcher.admission import PassStoppedError

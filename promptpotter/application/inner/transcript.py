@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from pathlib import Path
 
 from promptpotter.domain.arm_reading import fold_fitness_text

@@ -1,8 +1,6 @@
 """An account's API tokens (`IdentityPaths.tokens`): each kept as its plaintext's SHA-256 alone, so
 the file names who a bearer is and never holds one. A revoke stamps the row; nothing writes per use."""
 
-from __future__ import annotations
-
 import hashlib
 import secrets
 from pathlib import Path

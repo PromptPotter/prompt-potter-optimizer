@@ -1,7 +1,5 @@
 """Records on the WORKSPACE ledger: a deleted cycle's tombstone, a probe's health, an account's events."""
 
-from __future__ import annotations
-
 from typing import Annotated, Literal
 
 from pydantic import Field

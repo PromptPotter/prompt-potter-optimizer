@@ -1,7 +1,5 @@
 """The `evidence` read on a terminal: every field it serves, a section per subject, a line per field."""
 
-from __future__ import annotations
-
 from enum import Enum
 from typing import cast, get_args, get_origin
 

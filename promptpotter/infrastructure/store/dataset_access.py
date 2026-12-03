@@ -1,7 +1,5 @@
 """Install content carries NO capability check: gating bytes that ship protects nothing."""
 
-from __future__ import annotations
-
 import copy
 import re
 from collections.abc import Mapping

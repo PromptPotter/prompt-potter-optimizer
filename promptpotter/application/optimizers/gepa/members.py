@@ -1,7 +1,5 @@
 """GEPA's node members; every ``Alg.`` reference is arXiv 2507.19457's."""
 
-from __future__ import annotations
-
 import random
 import re
 from collections.abc import Mapping, Sequence
