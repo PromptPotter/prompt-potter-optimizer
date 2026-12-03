@@ -110,12 +110,9 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: 
                 kind=CommandKind.START_RUN, field="mode.from_round", value=close.round - 1
             )
             again = "a run resumed from before it" if close.round else "only a fresh campaign"
-            raise NotFoundError(
-                f"round {close.round} of cycle {hop.cycle_id} closed on answers the measurement "
-                f"archive no longer holds (samples {sorted(walked - kept)}). Its rows "
-                f"cannot be read back; {again} walks it again.",
-                next_acts=(before if close.round else MINT_FRESH,),
-            )
+            said = f"round {close.round} of cycle {hop.cycle_id} closed on answers the archive lost"
+            gone = f"{said} (samples {sorted(walked - kept)}); {again} walks it again."
+            raise NotFoundError(gone, next_acts=(before if close.round else MINT_FRESH,))
         return taken
 
     sheets = RoundRows(

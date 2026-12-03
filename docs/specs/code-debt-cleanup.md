@@ -153,12 +153,6 @@ read standing rounds off the ledger.
   answers a state and a `vs_origin` that `state is READ` does not narrow, so `bench/line.py` asserts
   `isinstance(status, UnreadBench)` and `UnreadBench` cannot take the pair. Root: one sum type per reading, its
   state the variant. **Re-test:** mypy narrows a read bench with no `assert`.
-- **The head-to-head grades each arm's bench twice** (x20-pairrows, 12-03): `evidence/head_to_head.py::_read`
-  calls both `read_bench` and `bench_members`, and each runs `bench/line.py::_grade_line`. Root: `read_bench`
-  returns its members with its score. **Re-test:** `_grade_line` runs once per arm per read.
-- **`BenchLine` cannot carry its draw** (x20-pairrows, 12-03): `_read` re-reads `drawn_partition` because
-  `tests/factories.py::bench_line` fixes `BenchLine`'s fields. Root: `BenchLine.drawn` replaces `held_out` and
-  `instrument_id`. **Re-test:** `git grep -c drawn_partition -- promptpotter/application/evidence/head_to_head.py` = 0.
 - **An individual's walks are folded twice** (x20-pairrows, 12-03, a symptom; x21-evidence closed the `comparison.py`
   half): `domain/round.py::InRunCells.sheet` in memory and `scoring/closed_rounds.py::walks_sheet` off the archive.
   **Re-test:** `git grep -cE "individual_cells\(" -- promptpotter` 2 → 1.
@@ -272,6 +266,10 @@ read standing rounds off the ledger.
   a wiring. A pass that dies inside its bracket leaves the cycle's bench open: a state the run can enter but not
   report. Root: one bracket on the cycle fold, closed by the next wiring. **Re-test:** a world leg whose bench pass
   crashes reads the bench closed after the resume's wiring.
+- **`declare_line_bench` and `cycle_bench` read a line under two scorers** (x22-onepass, 12-03):
+  `bench/line.py::declare_line_bench` grades under `session.scoring.scorer`, while `cycle_bench` (the served read:
+  hierarchy listing, `held-out` admission) grades under `Resolution.scorer`. Root: one scorer per resolution, so
+  `declare_line_bench` is `cycle_bench(..., launch=)`. **Re-test:** `git grep -c "def bench_under" -- promptpotter` 1 → 0.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -336,8 +334,8 @@ optimizer node.
 - **An unread pair has two builders: one memberless, one membered** (w11-scoring2, 11-28; narrowed by
   bb-pass, wr2-pairs, b8-doors): `_Paired.spec` defaults to `ROUND_LIFT_SPEC`, so no builder stamps it;
   `domain/paired_reading.py::UnreadPair.of` builds the memberless pair (`bench/line.py::read_bench`,
-  `domain/origin_panel.py`, which cannot import `scoring/paired.py`), `read_pair`'s `absent` the
-  membered one. Root: one builder, once the domain caller reads its pair through `read_pair`.
+  `domain/origin_panel.py`, which cannot import `scoring/paired.py`), `RoundPairs.read`'s `absent` the
+  membered one. Root: one builder, once the domain caller reads its pair through `RoundPairs.read`.
   **Rides with:** area 04's chain. **Re-test:** `git grep -n "UnreadPair\.of(" -- promptpotter` is empty.
 - **Held re-tests need world legs** (w11-scoring2, 11-28):
   - The origin panel under `vote: overlap` needs a leg asserting training rows ∩ measured rows = ∅.
@@ -357,7 +355,7 @@ only the run's spend book halts a run; an L4 inner cycle spends under its root's
 on the run that sent it; the payer is resolved per cell by `wallet.py::sending_key`; spend is the provider's
 bill.
 
-**Unexamined:** `infrastructure/llm/pricing.py`, `jobs/holds.py`, `jobs/quota.py`, `spend_book.py`,
+**Unexamined:** `infrastructure/llm/pricing.py`, `jobs/quota.py`, `spend_book.py`,
 `domain/spend.py`
 
 - **The default host pin is a trial with no verdict**: `domain/pipeline_overlay.py::pin_default_routes`
@@ -401,6 +399,10 @@ bill.
   read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
   so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
   bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
+- **Two ProviderSend builders in wallet.py** (x22-holds, 12-03): `infrastructure/llm/wallet.py::provider_send` and
+  `sending_key` each build `ProviderSend(provider, key.paid_by or None, host_key_attr(provider))` after one
+  `paying_key` read. Root: `provider_send` hands back no key, so `sending_key` cannot reuse it. **Re-test:**
+  `git grep -c "ProviderSend(" -- promptpotter/infrastructure/llm/wallet.py` == 1.
 
 ## 06 · Jobs, launch, commands
 
@@ -672,6 +674,31 @@ imports an optimizer package.
   `children.py::SKILL_BODY_MAX_LINES` ties to `harbor.py::_write_skill`'s frontmatter by a test, not a shared
   constant. Root: delivery is an individual's param; harbor exports its frontmatter length. **Re-test:** a child
   steering `skill_delivery` reads its own channel.
+- **A potter variant's evidence is one undeclared string, so a cited row id refuses it** (operator, EP 08
+  live, 12-02): `citation_not_in_panel` refused 6+ arms across GPQA, word sorting and JustLogic, up to 2
+  of 3 in one round. In every refused arm the cited text had been placed in that same call's prompt. The
+  proposer added words around it:
+  - 4 arms prefixed a row id (`#156 | δ=…`, `#032 MODEL REASONING:…`); one id was even the wrong row;
+  - 1 arm completed a word the citable panel cuts mid-word with no marker (`panels.py`, against
+    `schemas.py`'s "the marker is VISIBLE");
+  - 1 arm spliced two transcript lines.
+
+  The gate is right, because it checks exactly what was rendered: the same line resubmitted without the id
+  passed. Defect: `schemas.py::VariantEvidenceGrounding` is `citation: str`, with no description and no row
+  slot, so the rule lives only in `pipeline.yaml`'s prose, while every panel names rows by `[#id]` and the
+  wire already types row ids in `targets_rows`. Action: the grounding declares the row as a checked id plus
+  a quote, and the quote is searched within that row's item (`panels.py` items carry `quotes=`). Stripping
+  the prefix in the gate is the patch. Same fact elsewhere:
+  - `validators.py` cuts without a marker and tokenizes the whole panel as one stream, so joined lines pass
+    although the prompt forbids them;
+  - `behavior_checks.py`'s `_EVIDENCE_RE` counts `#\d+` as a citation while L1 makes it fatal;
+  - `targets_rows` is never tied to the quoted row;
+  - a refusal names the allowed panels but not the unmatched words.
+
+  Other holders of the grounding: `l1.py`, `l1_wire_schema.py`, `registry.py`'s `citable=`,
+  `domain/opt_search_point.py::EvidenceGrounding`, `scripts/offline_world.py`, `L1Variants.tsx`.
+  **Rides with:** area 09's chain. **Re-test:** grep a fresh run's readouts for `citation_not_in_panel`:
+  0 refusals whose cited text is in the rendered prompt.
 
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
   `race.py::PairedTTest.cut`'s `settled` signal is reached by no leg, so a change to it moves no
@@ -815,6 +842,10 @@ never a copy of history.
 - **Machine status and install spend word their jobs shapes by hand** (x21-printer, 12-03): the `machine-status`
   and `install-spend` renderers word `application/jobs/` shapes that carry no `Said` row, so no record printer can
   print them. Root: each jobs shape serves its `Said` rows. **Re-test:** both renderers lay out served `Said` only.
+- **`ProjectionEnvelope.sequence` is served and read by no one** (x22-tree, 12-03): the step window's description
+  promised that a live frame de-duplicates on (cycle, offset), but no client does this. Root: the stream envelope
+  serves a field no reader uses. Either the webapp de-duplicates on it, or the field goes; served values stay
+  served until the final-shape UI (operator). **Re-test:** `complexity_ledger.py`'s `p_unread_fields` back to 17.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -838,6 +869,27 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **The page offers ▶ on a campaign that refuses resume** (EP 08, 12-02): the resume button is offered from
   the campaign's phase, not its served resume refusal. Root: a refusal is a served row the button reads, as
   Start reads the draft's. **Re-test:** a campaign whose resume is refused shows ▶ disabled with that refusal.
+- **A viewed campaign is pinned to a concrete cycle, so a fork strands the page** (operator, EP 08 live,
+  12-02): `gpqa-diamond-oss20b__636a93` forked three times by L2/L3, and its page kept the retired
+  `fork_118f1a79`: the chart and round list stopped at round 5 while the run was at round 10. The run controls
+  also died (`run_declined`), and the sidebar row lost its highlight. The server stitches the line correctly:
+  the live cycle's dashboard serves rounds 0..9, two forks deep. Defect:
+  `webapp/lib/state/workspace.tsx::WorkspaceProvider` stores the cycle id, not "this campaign's line".
+  `ForestRows.tsx` writes `live_cycle` as a path when a row is clicked. The view memory restored on a
+  campaign switch checks only that the address exists, and a retired cycle passes. Re-targeting rides only
+  on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-memory.tsx`,
+  `compare-selection.ts`, and `OptimizerCard.tsx`, which reads `successor` as a label only. Action: the
+  viewed subject is the campaign line, and its leaf is derived from the served `live_cycle` on every render;
+  a concrete cycle is pinned only when a person picks an old one. `address.ts::ViewedSubject` gained a
+  `{ campaign }` line subject after this was filed: run the re-test before building. Same fact elsewhere:
+  - `read_model.py::supersede_line` walks the chain `campaign_store.py` already owns: delete the second
+    walk.
+  - CLI `dashboard --campaign X` refuses `ambiguous_id` on a forked campaign (`cycle_addressing.py`), though
+    its `--help` says "default: the active one".
+
+  **Rides with:** area 12's chain. **Re-test:** open a campaign, fork it twice (an offline run), and the
+  page follows to the live cycle without a reload; `dashboard --campaign` on a forked campaign answers the
+  live cycle.
 - **The TS row union borrows the Python deep-read union's name** (wr3-subtree, 11-29): `webapp/lib/api/types.ts`'s
   `HierarchyEntry` is the listing's row union, while `domain/hierarchy.py::HierarchyEntry` is the deep-read union
   (TS `SubtreeEntry`). Separately, `CampaignMenu.tsx` guards a null `delete` that the listing never serves,
@@ -998,7 +1050,7 @@ budgets.
 - **A steered fork is refused while its paused sibling's hold stands** (x14-gate, 12-02): `cold/launch.spec.ts:34`
   went red 1 in 3 `--web` runs, the fork refused `campaign_ceiling_held` with $0.0236 of a $0.0250 ceiling still
   held by the line's other cycle. Suspected root: a paused cycle's hold is released after the fork's admission
-  reads it (`jobs/holds.py`). **Re-test:** `gate.py --web` green three runs running.
+  reads it (`jobs/launcher/admission.py`). **Re-test:** `gate.py --web` green three runs running.
 - **Three wall-budget tests are a security walk's cost** (x14-gate, 12-02): on 4-core Linux four
   `test_security.py` facts take 2.3–3.2 s (the capabilities offer, the reap's temporary write, the stdio host, the
   reaper's once) against § Budget's 2 s, and nine tests exceed 60 lines. Root unmeasured: each walks

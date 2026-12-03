@@ -141,10 +141,8 @@ def _validate_registry() -> None:
             shared = {n for n in owner.names if other.holds(n)}
             shared |= {n for n in other.names if owner.holds(n)}
             if shared:
-                raise ValueError(
-                    f"{sorted(shared)}: each is {owner.what} and {other.what}; a name has one "
-                    "owner, the one serving its value."
-                )
+                both = f"each is {owner.what} and {other.what}"
+                raise ValueError(f"{sorted(shared)}: {both}; a name has one owner.")
 
 
 _validate_registry()
@@ -178,12 +176,9 @@ def refuse_unowned_terms(terms: Iterable[str], beside: Sequence[NameOwner]) -> N
     """A criterion's name no owner binds would compile, then refuse at every cell it grades."""
     owners = (*cell_name_owners(), *beside)
     if unowned := sorted(t for t in terms if not any(o.holds(t) for o in owners)):
-        raise OperatorInputError(
-            f"the criterion names {unowned}, which no cell of this campaign carries: a term is "
-            "a core cell term, its connector's, an observation of its pipeline or one of its judges.",
-            code="pipeline_config_invalid",
-            details={"unowned_terms": unowned},
-        )
+        said = f"the criterion names {unowned}, which no cell of this campaign carries"
+        details = {"unowned_terms": unowned}
+        raise OperatorInputError(said, code="pipeline_config_invalid", details=details)
 
 
 def observation_key_refusals(keys: Iterable[str], report: NameOwner) -> list[str]:
@@ -200,10 +195,8 @@ def validate_campaign_evaluator(
 ) -> None:
     """A campaign judge: every owner's name is refused, the package evaluators' and the campaign's included."""
     if owner := bound_by(ev.name, beside=beside):
-        raise ValueError(
-            f"evaluator {ev.name!r} ({origin}): the name is {owner}, and a cell's formula reads "
-            f"one value per name. Pick another term."
-        )
+        said = f"evaluator {ev.name!r} ({origin}): the name is {owner}"
+        raise ValueError(f"{said}, and a formula reads one value per name.")
 
 
 # What every campaign's per_cell formula can name: the core cell's terms, then each per_sample

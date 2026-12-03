@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import reduce
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -223,7 +224,7 @@ class SpendBook:
     """A job's sends counted on the ledger it meters, read off the one fold of money
     (`money_fold.Money`), and a run's admission read at each send: its share off its claim of that
     ledger's cycle, its reserve off its job's hold, both on the account's book. A cycle no run
-    holds is counted by a book admitting nothing (`holds.py::spend_counts`)."""
+    holds is counted by a book admitting nothing (`spend_counts`)."""
 
     def __init__(
         self,
@@ -626,6 +627,34 @@ def draws_on(book: SpendBook, money: Money) -> str:
     else its job's; a cell the book no longer names is none of its, so its job's end decides."""
     cell = None if (at := run_scope().reservation) is None else money.holds.get(at)
     return cell.hold_id if cell is not None and cell.parent == book.hold_id else book.hold_id
+
+
+def spend_counts(
+    campaigns: CampaignStore, charges: ChargeBook, hop: CycleHop, meter: CeilingMeter
+) -> tuple[SpendCount, SpendCount]:
+    """This cycle's count, under the job holding it, and the count the caps bind on: the
+    campaign's bills (a deleted cycle's banked), each priceless bill its cycles count, and each
+    claimed job's set-aside and calls out, once however many of its cycles a rebase claimed."""
+    books = {
+        cycle: SpendBook(
+            charges=charges,
+            hold_id=holder.hold_id if (holder := campaigns.holds(cycle).holder) else "",
+            metered_on=campaigns.ledger(cycle),
+            meters=meter,
+        )
+        for cycle in {hop, *campaigns.campaign_cycle_hops(hop.campaign_id)}
+    }
+    counts = {cycle: book.count() for cycle, book in books.items()}
+    parts = reduce(SpendCount.plus, {books[c].hold_id: n for c, n in counts.items()}.values())
+    money = charges.money()
+    unpriced = {h.hold_id: h for book in books.values() for h in book.unpriced(money, host=False)}
+    billed = campaigns.metered_spend(hop.campaign_id, meter)
+    return counts[hop], SpendCount(
+        billed=billed,
+        unreported=Budget(usd=still_held(unpriced.values()).total.unreported_usd, tokens=0),
+        set_aside=parts.set_aside,
+        out=parts.out,
+    )
 
 
 def bound_book() -> SpendBook | None:

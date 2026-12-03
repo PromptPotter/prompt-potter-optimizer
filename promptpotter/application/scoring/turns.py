@@ -617,10 +617,8 @@ class _ScoringPhase[K: Hashable]:
             if book is not None and cell is not None and self.affordable() == 0:
                 # Raises the refusal `hold` would, naming the ceiling that binds, and holds nothing.
                 book.refuse_unless_room((cell, cell), self.label.kind, NEXT_CELL, self.payer)
-            raise RuntimeError(
-                f"scoring phase stalled: nothing out and nothing to take at query "
-                f"{len(walk.results)}/{walk.budget}"
-            )
+            at = f"{len(walk.results)}/{walk.budget}"
+            raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
         watched = set[asyncio.Future[Any]](calls)
         polls: list[asyncio.Future[None]] = []
         if (armed.cells, armed.abreast) != effective_lookahead(MAX_SPEED, self.ceiling):

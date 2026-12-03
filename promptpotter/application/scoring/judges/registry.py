@@ -30,26 +30,17 @@ def _validate(j: object, origin: str) -> Judge:
         raise TypeError(f"[{origin}] resolved to {type(j).__name__}, not a Judge.")
     where = f"judge {j.name!r} [{origin}]"
     if not j.version:
-        raise ValueError(
-            f"{where}: declares no version. Identity folds the rubric hash too, but a judge whose "
-            f"BEHAVIOUR changed without its text changing has nothing else to move."
-        )
+        msg = "declares no version, so a behaviour change with unchanged text moves no identity"
+        raise ValueError(f"{where}: {msg}.")
     if not j.rubric:
-        raise ValueError(
-            f"{where}: declares no rubric. It is hashed into the measurement fingerprint, so a "
-            f"judge that builds its prompt inside `grade` has an identity that cannot see it."
-        )
+        msg = "declares no rubric, so the measurement fingerprint cannot see its prompt"
+        raise ValueError(f"{where}: {msg}.")
     if not callable(j.grade):
         raise ValueError(f"{where}: grade is not callable.")
     if unknown := set(j.to_score) - set(j.labels):
-        raise ValueError(
-            f"{where}: to_score scores labels this judge never emits: {sorted(unknown)}."
-        )
+        raise ValueError(f"{where}: to_score scores labels it never emits: {sorted(unknown)}.")
     if ungraded := set(j.labels) - set(j.to_score):
-        raise ValueError(
-            f"{where}: emits labels with no score: {sorted(ungraded)}. A label is not a score, so "
-            f"the mapping is declared rather than guessed."
-        )
+        raise ValueError(f"{where}: emits labels with no declared score: {sorted(ungraded)}.")
     if bad := {k: v for k, v in j.to_score.items() if not 0.0 <= v <= 1.0}:
         raise ValueError(f"{where}: to_score values outside [0, 1]: {bad}.")
     return j
@@ -98,19 +89,12 @@ def build_evaluators(
     out: list[SampleEvaluator] = []
     for term, spec in specs.items():
         if not term.isidentifier():
-            raise ValueError(
-                f"judge term {term!r}: a scoring formula reaches a term by NAME, and the compiler's "
-                f"AST allowlist resolves a bare name only — so a term that is not a Python "
-                f"identifier materializes a value no formula can address."
-            )
+            msg = "is no Python identifier, so no formula can address it by name"
+            raise ValueError(f"judge term {term!r} {msg}.")
         judge = JUDGES.get(spec.name)
         if judge.max_stages is not None and len(spec.stages) > judge.max_stages:
-            raise ValueError(
-                f"judge term {term!r}: {spec.name!r} asks {judge.max_stages} of the "
-                f"{len(spec.stages)} stages declared. `fingerprint` hashes the whole chain, so a "
-                f"stage nothing reads re-cuts every archive key and re-pays for every row while "
-                f"changing no verdict. Drop it, or declare a judge that asks it."
-            )
+            asks = f"{spec.name!r} asks {judge.max_stages} of {len(spec.stages)} stages"
+            raise ValueError(f"judge term {term!r}: {asks}; an unread stage re-cuts every key.")
         ev = SampleEvaluator(
             name=term,
             description=judge.description,

@@ -8,14 +8,14 @@ from promptpotter.application.bench.line import (
     bank_campaign_result,
     bench_origin,
     bench_selection,
+    cycle_bench,
     declare_line_bench,
     line_passes,
-    read_cycle_bench,
 )
 from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
-from promptpotter.application.jobs.holds import campaign_sends
-from promptpotter.application.jobs.launcher.admission import paid_pass
+from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
+from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.run_stop import RUN_STOPS, run_end
 from promptpotter.application.session import LaunchClock
 from promptpotter.application.views.readout import ReadoutProjection
@@ -88,7 +88,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         sends=campaign_sends(stores, at),
         acting=acting,
     ):
-        status = read_cycle_bench(stores, at).status
+        status = cycle_bench(stores, at, resolved(stores, at)).status
         if status.refusal is not None:
             held = "" if status.held_by is None else f" Holder: {status.held_by}."
             raise BenchTriggerError(PASS_REFUSAL_INFO[status.refusal] + held)

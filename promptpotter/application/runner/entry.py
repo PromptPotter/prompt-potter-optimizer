@@ -11,7 +11,7 @@ from contextlib import AsyncExitStack, contextmanager
 from dataclasses import replace
 
 from promptpotter.application.bench.cycle import Cycle
-from promptpotter.application.bench.fork import cut_run_fork, rebased_detail
+from promptpotter.application.bench.fork import cut_run_fork, fork_remainder, rebased_detail
 from promptpotter.application.bench.line import (
     LaunchWord,
     bank_campaign_result,
@@ -35,15 +35,12 @@ from promptpotter.application.initialization.open_cycle import (
 from promptpotter.application.initialization.scoring_scope import session_scope
 from promptpotter.application.initialization.stages import HeldLaunch, LaunchRequest
 from promptpotter.application.jobs.capacity import resolve_run_capacity
-from promptpotter.application.jobs.holds import (
+from promptpotter.application.jobs.launcher.admission import (
     declare_round_allowance,
-    fork_remainder,
-    release_run,
-    spend_counts,
+    refuse_campaign,
 )
-from promptpotter.application.jobs.launcher.admission import refuse_campaign
 from promptpotter.application.jobs.launcher.held import JobSpec, stores_of
-from promptpotter.application.jobs.launcher.opening import ForkCut, Opening
+from promptpotter.application.jobs.launcher.opening import ForkCut, Opening, release_run
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.spawning import tell_spawner
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
@@ -83,7 +80,7 @@ from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
+from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book, spend_counts
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -101,7 +98,8 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
     # admission's.
     job = session.span.held
     held = None if job is None else session.store.campaigns.claim(session.hop, job.job_id)
-    cycle, campaign = spend_counts(session.store, session.hop, meter)
+    store = session.store
+    cycle, campaign = spend_counts(store.campaigns, store.charges, session.hop, meter)
     spend = StopSpend(
         spent=session.store.campaigns.spend(session.hop, LEDGER_SPEND).spend,
         meter=meter,

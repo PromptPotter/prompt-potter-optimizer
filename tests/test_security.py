@@ -125,17 +125,23 @@ from promptpotter.application.initialization.mint import fresh_campaign_id, reso
 from promptpotter.application.initialization.stages import Launched, MintAsk, admit
 from promptpotter.application.jobs import quota, spawning
 from promptpotter.application.jobs import registry as registry_module
-from promptpotter.application.jobs.holds import account_wallet, admit_money, release_run
 from promptpotter.application.jobs.launcher import admission as admission_module
 from promptpotter.application.jobs.launcher.admission import (
     PassStoppedError,
+    account_wallet,
+    admit_money,
     admitted,
     paid_call,
     paid_pass,
     request_jobs,
 )
 from promptpotter.application.jobs.launcher.held import JobSpec
-from promptpotter.application.jobs.launcher.opening import Opening, destroying, refuse_taken_cycle
+from promptpotter.application.jobs.launcher.opening import (
+    Opening,
+    destroying,
+    refuse_taken_cycle,
+    release_run,
+)
 from promptpotter.application.jobs.machine_status import machine_status, machine_version
 from promptpotter.application.jobs.reaper import (
     SWEEP_STEP,

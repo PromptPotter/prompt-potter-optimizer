@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
@@ -35,24 +37,31 @@ class CellBeat(NamedTuple):
     position: int
 
 
+@contextlib.asynccontextmanager
 async def heartbeat(
     beat: CallBeat | CellBeat,
     *,
     round_num: int | None,
-    start_monotonic: float,
+    start_monotonic: float | None = None,
     detail_fn: Callable[[], str | None] | None = None,
     inner_fn: Callable[[], CycleHop | None] | None = None,
     on_suspend: Callable[[float], None] | None = None,
-) -> None:
-    """A beat's I/O fault is logged, never raised, so it never replaces the awaited call's reply or raise; an unbound or muted scope still ticks, so a missing ledger cannot disarm ``on_suspend``."""
+) -> AsyncIterator[None]:
+    """Beats while the block runs, from *start_monotonic* (else the entry), awaited out at its exit so no
+    beat lands against a closed call. A beat's I/O fault is logged, never raised, so it never replaces the
+    call's reply or raise; an unbound or muted scope still ticks, so no ledger disarms ``on_suspend``."""
+    started = time.monotonic() if start_monotonic is None else start_monotonic
     ledger = run_scope().ledger
-    while True:
-        lateness = await sleep_measuring_suspend(HEARTBEAT_INTERVAL_S)
-        try:
-            if on_suspend is not None and lateness > SUSPEND_GRACE_S:
-                on_suspend(lateness)
-            if isinstance(ledger, CycleEventLog):
-                elapsed_s = time.monotonic() - start_monotonic
+
+    async def _beats() -> None:
+        while True:
+            lateness = await sleep_measuring_suspend(HEARTBEAT_INTERVAL_S)
+            try:
+                if on_suspend is not None and lateness > SUSPEND_GRACE_S:
+                    on_suspend(lateness)
+                if not isinstance(ledger, CycleEventLog):
+                    continue
+                elapsed_s = time.monotonic() - started
                 detail, inner = _safe_read(detail_fn), _safe_read(inner_fn)
                 match beat:
                     case CallBeat(call_id, node):
@@ -68,23 +77,27 @@ async def heartbeat(
                         )
                     case CellBeat(position):
                         walked = run_scope().measured
-                        arm = (
-                            None
-                            if walked is None or not PASSES[walked.role].arm
-                            else ArmKey(walked.individual_id)
-                        )
+                        arm = None if walked is None or not PASSES[walked.role].arm else walked
                         ledger.append(
                             CellBeatRecord(
                                 round=round_num,
-                                arm=arm,
+                                arm=None if arm is None else ArmKey(arm.individual_id),
                                 position=position,
                                 elapsed_s=elapsed_s,
                                 detail=detail,
                                 inner=inner,
                             )
                         )
-        except (OSError, FileUnreadableError):
-            logger.exception("heartbeat %s failed a beat", beat)
+            except (OSError, FileUnreadableError):
+                logger.exception("heartbeat %s failed a beat", beat)
+
+    task = asyncio.create_task(_beats())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def _safe_read[T](read: Callable[[], T | None] | None) -> T | None:

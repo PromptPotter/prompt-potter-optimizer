@@ -4,9 +4,9 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
-from promptpotter.application.jobs.holds import binding_run_limits
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
@@ -62,7 +62,7 @@ from promptpotter.domain.paired_reading import (
     level_text,
     lift_versus,
 )
-from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage
+from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage, RunState
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import ScoringFormulaError
@@ -241,7 +241,7 @@ def cycle_entry(
     stores: Stores,
     inside: CyclePath,
     campaign: Campaign,
-    cycle_dir: Path,
+    hop: CycleHop,
     index: CycleIndex,
     *,
     head: CycleIndex,
@@ -251,11 +251,9 @@ def cycle_entry(
     line: Unread[CampaignConfig],
     bench: BenchScore | None,
 ) -> HierarchyCycle:
-    at = CampaignCycle(campaign, cycle_dir.name)
-    hop = at.hop
+    at = CampaignCycle(campaign, hop.cycle_id)
     runs_with = root.value
-    # The producer as it is now: a moment replays the record, never a process.
-    run = stores.campaigns.run_state(hop)
+    run, state = _run(stores, at, head)
     limits = binding_run_limits(stores, at, line.value, run)
     # Before its first launch a cycle declares no wiring, so its campaign's declared cap binds.
     cap = (
@@ -286,10 +284,6 @@ def cycle_entry(
         else CycleSpawn.of(Subject(hop.campaign_id, parent_id, inside=inside).address, cut, fork)
     )
     task = None if index.spawned_by is None else index.spawned_by.task or None
-    # Run state is the head's under any moment: a replayed stop beside a live phase is no state.
-    state = HierarchyState.of(
-        run, head, lifecycle=campaign.lifecycle_status, admission=admitted(stores, at, run)
-    )
     facts = CycleEntryFacts(
         mint=mint,
         spawn=spawn,
@@ -318,7 +312,9 @@ def cycle_entry(
             cap,
             runs_with,
             on_live_cycle=hop == holder,
-            unreported_usd=spent_under(stores.charges, cycle_dir).total.unreported_usd,
+            unreported_usd=spent_under(
+                stores.charges, stores.campaigns.cycle_dir(hop)
+            ).total.unreported_usd,
             lives=None
             if (lives := None if line.value is None else line.value.optimization.lives) is None
             else stores.campaigns.standing_rounds(hop, moment=moment).lives(lives),
@@ -337,6 +333,18 @@ def cycle_entry(
             index.rounds[-1].health if index.rounds else None,
         ),
         children=[],
+    )
+
+
+def _run(
+    stores: Stores, at: CampaignCycle, head: CycleIndex | None
+) -> tuple[RunState, HierarchyState]:
+    """The producer as it is now and the run's state at the head under any moment: a moment
+    replays the record, never a process, and a replayed stop beside a live phase is no state."""
+    run = stores.campaigns.run_state(at.hop)
+    lifecycle = at.campaign.lifecycle_status
+    return run, HierarchyState.of(
+        run, head, lifecycle=lifecycle, admission=admitted(stores, at, run)
     )
 
 
@@ -427,7 +435,7 @@ def campaign_entry(
             stores,
             inside,
             campaign,
-            stores.campaigns.cycle_dir(hop),
+            hop,
             index,
             head=now,
             holder=holder,
@@ -439,16 +447,7 @@ def campaign_entry(
             bench=bench if hop == holder else None,
         )
     live = cycles.get(holder.cycle_id)
-    if live is None:
-        held_run = stores.campaigns.run_state(holder)
-        state = HierarchyState.of(
-            held_run,
-            None,
-            lifecycle=campaign.lifecycle_status,
-            admission=admitted(stores, live_at, held_run),
-        )
-    else:
-        state = live.state
+    state = _run(stores, live_at, None)[1] if live is None else live.state
     spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
     lifetime = spent.total
     return HierarchyCampaign(

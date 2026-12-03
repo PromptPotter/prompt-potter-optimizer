@@ -6,12 +6,8 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
+from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
 from promptpotter.application.hierarchy_subtree import line_retired
-from promptpotter.application.jobs.holds import (
-    next_launch_limits,
-    rounds_remainder,
-    spend_counts,
-)
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading
@@ -77,6 +73,7 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import (
@@ -575,7 +572,7 @@ def armed_caps(
     held = stores.campaigns.holder(hop) if run.producer.appending else None
     job = None if held is None else held.run
     started = None if job is None else epoch_seconds(job.started_at)
-    cycle, count = spend_counts(stores, hop, meter)
+    cycle, count = spend_counts(stores.campaigns, stores.charges, hop, meter)
     ceiling = stores.campaigns.read_ceiling(campaign.campaign_id)
     caps = _caps(
         limits,

@@ -12,11 +12,12 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle
+from promptpotter.application.bench.fork import stand_held_budget
 from promptpotter.application.bench.resume import resume_with_divergence_check
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.jobs.holds import move_campaign_money, stand_held_budget
+from promptpotter.application.jobs.launcher.admission import move_campaign_money
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin import launch_origin
