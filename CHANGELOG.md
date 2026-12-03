@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **dbllmbench cells run, and are paid by the key that sends them**: every dbllmbench cell had been refused before it ran (its `schema` setting was read as the wrong thing); a cell now sends on the account's own key where it holds one, and is billed to that payer; a dspy or harbor node naming `anthropic` is refused where it is admitted, not mid-run.
 - **A reply the provider stopped on an error is asked again**, as one cut at its token limit is, never patched into an answer with its missing fields filled.
 - **A head-to-head prices each arm at its own configuration**: two ladders of one optimizer no longer share a price, a round is priced at the cells its configuration bought, and a configuration no campaign has run reads "unpriced".
 - **A connector says which of its observations are pass/fail**, so a clamped 0/1 reward reads as two-valued everywhere it is scored; an upload on a connector that takes none is refused where it resolves, and an unset endpoint names the setting that is read.

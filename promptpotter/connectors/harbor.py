@@ -62,7 +62,7 @@ from promptpotter.infrastructure.docker_host import (
 )
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
-from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec, providers
+from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import (
     NOT_THE_PROMPT,
     FailedSendError,
@@ -458,12 +458,10 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
             f"{where} names a {'provider' if provider else 'model'} and no "
             f"{'model' if provider else 'provider'}, so its agent has nothing to send on."
         )
-    if provider not in providers():
-        raise OperatorInputError(
-            f"{where}: no LLM provider {provider!r}; have {sorted(providers())}."
-        )
-    spec = openai_compat_spec(provider)
-    if cfg.route_order and (spec is None or not spec.gateway):
+    # Its agent sends through an OpenAI-compatible client (`keyed_client`), never `anthropic`'s.
+    if (spec := openai_compat_spec(provider)) is None:
+        raise OperatorInputError(f"{where}: {provider!r} is no OpenAI-compatible provider.")
+    if cfg.route_order and not spec.gateway:
         raise OperatorInputError(
             f"{where} sets `route_order` on {provider!r}, which is no gateway: it has no host "
             "behind it to route to."

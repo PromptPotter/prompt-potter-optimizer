@@ -322,22 +322,22 @@ bill.
   own calls too. Decided: a model keeps its pin only where its
   realized cache share and effective $/M beat running uncached. **Rides with:** tune 3. **Re-test:**
   the `spend by node:` block at each twin's `readout.log` stop (`render/ansi.py::render_spend_breakdown`).
-- **dbllmbench's cells send on the box's key read off `settings`, not `sending_key`** (w9-payer):
-  `connectors/dbllmbench.py:182,205` hand the container `settings.<KEY>`, so an account's own key never
-  pays a dbllmbench cell, and `holds_own_sends=False` is what holds its payer at the box. Root: the
-  wallet's payer rule. Door: the container takes `sending_key(provider)`'s secret, it keys its own
-  sends, and `cells_paid_by` reads it as a library's. Symptom under it:
-  `infrastructure/backend.py::BackendClient.cells_paid_by` asks for the bound account even for a remote backend,
-  which never reads the keys. **Re-test:** `git grep -n "api_key_attr).get_secret_value\|ANTHROPIC_API_KEY.get_secret_value" -- promptpotter/connectors`
-  is empty. w11-connectors3 found the door blocked upstream: `llm/registry.py::providers()` holds no
-  `anthropic`, so `host_key_attr("anthropic")` raises a `KeyError` and `wallet.py::cells_paid_by` would
-  raise on an anthropic cell. Root: the wallet's providers include every provider a connector's container
-  sends on, and the send is admitted in-module as `harbor.py::_installed_run` does. x16-envdoor built both
-  halves as one held commit on `arc/x16-envdoor` (the container's `sending_key` and `anthropic` in
-  `providers()`): alone it hands the container the account's key while `cells_paid_by` files the cell
-  host-paid, so it lands only with `holds_own_sends=True` and a per-cell `paid_by` as harbor's. With it,
-  `connectors/dspy_module.py:109` and `harbor.py:459` would admit `anthropic`, whose `get_llm_client` raises
-  "Unknown LLM provider" later; they ask `openai_compat_spec`.
+- **`BackendClient.cells_paid_by` asks for the bound account on a remote backend** (w9-payer; x18-dbpay):
+  `infrastructure/backend.py::BackendClient.cells_paid_by` reads `bound_account` for every connector, though
+  only a `holds_own_sends` one reads the keys. Root: the payer rule asks for stores only where the connector
+  keys its own sends, as `sending_key` does. **Re-test:** `cells_paid_by` on a remote connector with no
+  account bound returns `"host"`.
+- **The free fence asks for every provider, not the ones the run's nodes name** (x18-dbpay, 12-03):
+  `free_tier.py::free_fence` reads `cells_paid_by(stores, connector, providers())` before any node is laid,
+  so a free-tier account is fenced unless it holds a key for every provider; `anthropic` joined
+  `providers()` with dbllmbench's payer. Root: the fence reads the providers the laid nodes name.
+  **Re-test:** a free-tier account holding keys for its task's providers, and no `anthropic` key, runs a
+  dspy task unfenced.
+- **A self-sending connector's raise carries a `spent` nothing reads** (x18-dbpay, 12-03):
+  `dbllmbench.py::_failure` raises `CellThrottledError(spent=...)`, but `backend.py` reads `exc.spent` only
+  where the backend holds the cell's admission, and a `holds_own_sends` connector bills in-module. Root:
+  `CellUnscoreableError.spent` belongs to connectors whose cell is one send. **Re-test:** `git grep -n
+  "spent=" -- promptpotter/connectors/dbllmbench.py` is empty.
 - **A lapse's bound is written and read by nothing** (11-30): a send that ends with no bill costs
   nothing, so `domain/records/money.py::Lapse.bound`, `spend_book.py::ReportedSpend.unknown`,
   `scoring/sample_measurement.py::_unreported_attempts` and `wallet_store.py::ChargeBook.settle`'s

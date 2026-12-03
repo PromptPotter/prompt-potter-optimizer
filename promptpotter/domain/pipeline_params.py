@@ -121,9 +121,11 @@ class NodeCall(FrozenModel):
     @model_serializer(mode="plain")
     def _dump(self, info: SerializationInfo) -> dict[str, object]:
         include, exclude = info.include, info.exclude or ()
+        # A backend's key is read off the extras, never `getattr`: `schema` would be pydantic's method.
+        laid = self.__dict__ | (self.model_extra or {})
         held = {
-            key: getattr(self, key)
-            for key in (*type(self).model_fields, *(self.model_extra or {}))
+            key: value
+            for key, value in laid.items()
             if key in self.model_fields_set
             and (include is None or key in include)
             and key not in exclude

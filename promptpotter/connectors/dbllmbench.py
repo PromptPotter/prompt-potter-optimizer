@@ -2,8 +2,8 @@
 
 The image (a pinned upstream commit, ``resources/dbllmbench.Dockerfile``) carries the dataset's
 assets, so its tag is measurement identity; ``_check_image`` refuses a mismatched build. A cell is
-billed off the harness's reported tokens (``_spent``), and one execution is read at every retry
-budget (``retry_levels``), never summed across them. A harness without a full verdict set measured
+admitted here on the wallet's paying key and billed off the harness's reported tokens (``_spent``);
+one execution is read at every retry budget (``retry_levels``), never summed across them. A harness without a full verdict set measured
 its provider or database (``_failure``), never the prompt; the database rides ``DBLLMBENCH_DB_*``.
 """
 
@@ -18,7 +18,7 @@ from uuid import uuid4
 import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 
-from promptpotter.config.settings import EnvBlock, settings
+from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, cell_envelope_of
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
@@ -39,6 +39,15 @@ from promptpotter.infrastructure.llm.base import sent_effort
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import cell_gateway_body
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
+from promptpotter.infrastructure.llm.send_failure import failed_send
+from promptpotter.infrastructure.llm.spend_book import (
+    Billed,
+    CallLabel,
+    admitted,
+    answered,
+    reservation_left,
+)
+from promptpotter.infrastructure.llm.wallet import sending_key
 from promptpotter.infrastructure.store.io import rmtree_robust
 from promptpotter.shared.errors import (
     CellInfrastructureError,
@@ -50,6 +59,7 @@ from promptpotter.shared.errors import (
 )
 
 WRITER_NODE = "query_writer"
+_CELL_SEND = CallLabel(WRITER_NODE, "backend")
 
 
 def retry_levels(cfg: NodeCall) -> tuple[int, ...]:
@@ -174,7 +184,7 @@ def _sent_spend_bound(
     )
 
 
-def _model_entry(cfg: NodeCall) -> tuple[dict[str, Any], dict[str, str]]:
+def _model_entry(cfg: NodeCall, key: SecretStr) -> tuple[dict[str, Any], dict[str, str]]:
     # The key rides the container's environment, never the config file: that is scratch on disk.
     model, provider, reply = cfg.model, cfg.provider, cfg.max_tokens
     assert model and provider and reply, "`_sent_spend_bound` refuses a call naming none"
@@ -185,9 +195,7 @@ def _model_entry(cfg: NodeCall) -> tuple[dict[str, Any], dict[str, str]]:
         claude: dict[str, Any] = {"model": model, "max_tokens": reply}
         if effort is not None:
             claude["effort"] = effort
-        return {"claude": claude}, {
-            "ANTHROPIC_API_KEY": settings.ANTHROPIC_API_KEY.get_secret_value()
-        }
+        return {"claude": claude}, {"ANTHROPIC_API_KEY": key.get_secret_value()}
     if spec is None:
         raise RuntimeError(
             f"dbllmbench connector: provider {provider!r} is neither {_ANTHROPIC!r} nor an "
@@ -208,9 +216,7 @@ def _model_entry(cfg: NodeCall) -> tuple[dict[str, Any], dict[str, str]]:
     }
     if extra:
         entry["extra_body"] = extra
-    return {"openai-compatible": entry}, {
-        _KEY_ENV: getattr(settings, spec.api_key_attr).get_secret_value()
-    }
+    return {"openai-compatible": entry}, {_KEY_ENV: key.get_secret_value()}
 
 
 def _asset(cfg: NodeCall, key: str) -> str:
@@ -220,7 +226,9 @@ def _asset(cfg: NodeCall, key: str) -> str:
     return f"{_DATA_ROOT}/{path}"
 
 
-def harness_config(cfg: NodeCall, prompt: str) -> tuple[dict[str, Any], dict[str, str]]:
+def harness_config(
+    cfg: NodeCall, prompt: str, key: SecretStr
+) -> tuple[dict[str, Any], dict[str, str]]:
     backend = _backend(cfg)
     db = str(backend["db"])
     entry: dict[str, Any] = {
@@ -244,7 +252,7 @@ def harness_config(cfg: NodeCall, prompt: str) -> tuple[dict[str, Any], dict[str
         entry["examples"] = _asset(cfg, "examples_dir")
     if prompt:
         entry["skills"] = f"{_WORK}/skills"
-    model, env = _model_entry(cfg)
+    model, env = _model_entry(cfg, key)
     return {
         "dbs": [{db: entry}],
         "models": [model],
@@ -258,11 +266,12 @@ def harness_config(cfg: NodeCall, prompt: str) -> tuple[dict[str, Any], dict[str
     }, env
 
 
-def _spent(records: list[dict[str, Any]], cfg: NodeCall) -> dict[str, dict[str, object]]:
-    if not records:
-        return {}
-    tokens = [r.get("tokens") or {} for r in records]
-    spent = TokenAccount(
+def _spent(records: list[dict[str, Any]]) -> TokenAccount | None:
+    """What the harness reported sending; ``None`` where a record reports nothing (unknown, never 0)."""
+    tokens: list[dict[str, Any]] = [t for r in records if (t := r.get("tokens"))]
+    if not tokens or len(tokens) < len(records):
+        return None
+    return TokenAccount(
         input=sum(int(t.get("input") or 0) for t in tokens),
         output=sum(int(t.get("output") or 0) for t in tokens),
         # Only the search image reports `cached`; upstream's build counts input and output alone.
@@ -272,7 +281,6 @@ def _spent(records: list[dict[str, Any]], cfg: NodeCall) -> dict[str, dict[str, 
             else None
         ),
     )
-    return {WRITER_NODE: StepUsage(spent, model=cfg.model).wire()}
 
 
 def _stalled(record: Mapping[str, Any]) -> str | None:
@@ -403,14 +411,19 @@ async def _in_process_run(
     query = sample.query
     question = _upstream_question(workload, sample)
     cfg = NodeCall.model_validate(payload.get("config") or {})
+    model, provider = cfg.model, cfg.provider
+    assert provider, "`_sent_spend_bound` refuses a call naming none"
     prompt = str(payload.get("prompt") or "")
     image = _backend(cfg)["runner_image"]
-    config, env = harness_config(cfg, prompt)
+    # The container sends on the wallet's key, the coupon's refusal included, before any machine.
+    paying = sending_key(provider)
+    config, env = harness_config(cfg, prompt, paying.secret)
     db = next(iter(config["dbs"][0]))
     template = _asset(cfg, "template")
     with machine_step():
         await _check_image(str(image))
 
+    levels = retry_levels(cfg)
     name = f"pp-dbllmbench-{uuid4().hex[:12]}"
     work = producer_scratch(cell_jobs_dir()) / name
     work.mkdir()
@@ -433,20 +446,35 @@ async def _in_process_run(
         for key in env:
             args += ["-e", key]
         args += ["-v", f"{work}:{_WORK}", str(image), "sh", "-c", cut, "sh", str(template)]
-        with machine_step():
-            code, log = await run_cell_container(name, *args, env=env, timeout=_CELL_ENVELOPE_S)
-        try:
-            written = json.loads((work / "out.json").read_text(encoding="utf-8"))
-            records = list(written["questions"][0]["dbs"][db]["results"])
-        except (OSError, ValueError, KeyError, IndexError, TypeError):
-            records = []
+        # One send here, settled on the harness's token read: its every attempt is the container's.
+        with admitted(
+            _CELL_SEND, reservation_left(), model=model, provider=provider, paid_by=paying.paid_by
+        ) as admission:
+            try:
+                with machine_step():
+                    code, log = await run_cell_container(
+                        name, *args, env=env, timeout=_CELL_ENVELOPE_S
+                    )
+            except Exception as exc:
+                admission.close(failed_send(exc))
+                raise
+            try:
+                written = json.loads((work / "out.json").read_text(encoding="utf-8"))
+                records = list(written["questions"][0]["dbs"][db]["results"])
+            except (OSError, ValueError, KeyError, IndexError, TypeError):
+                records = []
+            top = [r for r in records if r.get("maxRetries") == levels[-1]]
+            usage = _spent(top)
+            admission.close(
+                answered(
+                    None if usage is None else Billed(usage, None, model=model, provider=provider)
+                )
+            )
     finally:
         with contextlib.suppress(OSError):
             rmtree_robust(work)
 
-    levels = retry_levels(cfg)
-    top = [r for r in records if r.get("maxRetries") == levels[-1]]
-    spent = _spent(top, cfg)
+    spent = {} if usage is None else {WRITER_NODE: StepUsage(usage, model=model).wire()}
     if code != 0:
         raise _failure(query, log, spent)
     if stall := next((s for r in top if (s := _stalled(r)) is not None), None):
@@ -490,4 +518,5 @@ CONNECTOR = Connector(
     cells_hold_the_machine=True,
     required_observation_keys=(accuracy_key(0),),
     answer_key=ANSWER_KEY,
+    holds_own_sends=True,
 )

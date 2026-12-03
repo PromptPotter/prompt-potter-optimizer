@@ -21,8 +21,9 @@ from factories import (
     workspace,
 )
 from offline_world import Router
-from pydantic import Field
+from pydantic import Field, SecretStr
 
+from promptpotter.application.account import put_account_key
 from promptpotter.application.bench.children import SKILL_BODY_MAX_LINES, skill_body_failures
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.maintenance.landing import complete_registries
@@ -40,13 +41,20 @@ from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.records.money import TokenUsageRecord
 from promptpotter.domain.value_tree import Delivery
+from promptpotter.infrastructure import docker_host
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
+from promptpotter.infrastructure.llm.registry import host_key, providers
 from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import install_dataset
-from promptpotter.shared.errors import CellInfrastructureError
+from promptpotter.shared.errors import (
+    CellInfrastructureError,
+    CellUnscoreableError,
+    HostAllowanceExhaustedError,
+    OperatorInputError,
+)
 
 _TESTS = Path(__file__).resolve().parent
 
@@ -381,3 +389,105 @@ def test_an_unset_endpoint_names_the_key_its_env_block_reads() -> None:
     # nothing reads, and the backend stayed unreachable.
     refused = fake_connector(endpoint=Endpoint(_UnsetEnv())).unconfigured(None)
     assert refused is not None and refused.startswith("X_ENDPOINTS "), refused
+
+
+# 5. A dbllmbench cell is paid by the key that sends it, and filed as that payer's
+
+
+def _dbllmbench_cell(
+    provider: str, ledger: Path, monkeypatch: pytest.MonkeyPatch, handed: list[Any]
+) -> None:
+    """One cell through the backend's door, its container answering one accurate run on 7+3
+    tokens; *handed* gets the env each container was handed."""
+
+    async def container(_name: str, *args: str, env: Any, **_kw: Any) -> tuple[int, str]:
+        handed.append(dict(env))
+        work = Path(args[args.index("-v") + 1].rsplit(f":{dbllmbench._WORK}", 1)[0])
+        run = {"maxRetries": 0, "accurate": True, "tokens": {"input": 7, "output": 3}}
+        dbs = {"postgres": {"results": [run | {"attempts": [{"query": "SELECT 1"}]}]}}
+        (work / "out.json").write_text(json.dumps({"questions": [{"dbs": dbs}]}), encoding="utf-8")
+        return 0, ""
+
+    async def built(_image: str) -> None:
+        return None
+
+    monkeypatch.setattr(dbllmbench, "run_cell_container", container)
+    monkeypatch.setattr(dbllmbench, "_check_image", built)
+    docker_host.claim_machine(docker_host.cell_jobs_dir())
+    panel = dbllmbench.DbllmbenchPanel(questions=[{"question": "q"}])
+    client = BackendClient(
+        dbllmbench.CONNECTOR,
+        endpoint=None,
+        workload=InProcessWorkload(experiment=panel, experiment_dir=None, program=None),
+        jobs_dir=ledger.parent,
+    )
+    config = {"model": "m", "provider": provider, "max_tokens": 8, "runner_image": "i"}
+    config |= {"template": "t", "schema": "s", "db": "postgres", "examples": 0}
+    config |= {"retry_levels": [0], "repetitions": 1}
+    pairs = {dbllmbench.WRITER_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
+    jumping_clock(
+        client.run_query(
+            Sample(id=0, query="q", ground_truth=None),
+            PipelineParams().with_nodes({dbllmbench.WRITER_NODE: config}),
+            bound=SendBound(input_tokens=100, output_tokens=100, usd=0.5),
+            pairs=pairs,
+            billed=cell_billing(pipeline_schema([]), pairs, {}),
+        )
+    )
+
+
+@pytest.mark.usefixtures("offline")
+def test_a_dbllmbench_cell_sends_on_the_paying_key_and_files_its_bill_as_that_payers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stores = workspace()
+    box = host_key("groq")
+    assert box is not None, "the box holds no groq key"
+    assert "anthropic" in providers(), "an account may hold no anthropic key"
+    own = {p: f"sk-{p}-own-0123456789" for p in ("openai", "anthropic")}
+    for provider, key in own.items():
+        put_account_key(stores, provider, SecretStr(key))
+    # provider -> the env the harness reads its key off, the key it sends, who pays it
+    cases = (
+        ("openai", "DBLLMBENCH_API_KEY", own["openai"], "user"),
+        ("anthropic", "ANTHROPIC_API_KEY", own["anthropic"], "user"),
+        ("groq", "DBLLMBENCH_API_KEY", box.secret.get_secret_value(), "host"),
+    )
+    for provider, env, key, payer in cases:
+        ledger = tmp_path / provider / "cell.jsonl"
+        ledger.parent.mkdir()
+        handed: list[Any] = []
+        with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book(1.0)):
+            _dbllmbench_cell(provider, ledger, monkeypatch, handed)
+        assert handed == [{env: key}], f"{provider}: the container was handed another key"
+        bills = [r for r in ledger_records(ledger) if isinstance(r, TokenUsageRecord)]
+        # A replay's money is a price, keyed by no one.
+        filed = [
+            (b.input_tokens, b.output_tokens, getattr(b.money, "key_source", None)) for b in bills
+        ]
+        assert filed == [(7, 3, payer)], f"{provider}: {filed}"
+    # The box's key past the coupon: refused before any container is handed it.
+    ledger = tmp_path / "refused" / "cell.jsonl"
+    ledger.parent.mkdir()
+    handed = []
+    with (
+        scoped(ledger=CycleEventLog(ledger)),
+        scoped(book=spend_book(None, usd_reserve=0.0)),
+        pytest.raises(HostAllowanceExhaustedError),
+    ):
+        _dbllmbench_cell("groq", ledger, monkeypatch, handed)
+    assert handed == [], "a container was handed the box's key past the coupon"
+
+
+# 6. A provider reaches only the harness that sends it.
+
+
+def test_a_dspy_or_harbor_node_naming_anthropic_is_refused_where_its_sends_are_admitted() -> None:
+    # `anthropic` is a provider an account holds a key for, but only dbllmbench's harness sends it.
+    assert "anthropic" in providers(), "an account may hold no anthropic key"
+    call = NodeCall(model="claude-x", provider="anthropic", max_tokens=8)
+    panel = harbor.HarborPanel(tasks=[], agent={"name": "terminus-2", "environment": "docker"})
+    with pytest.raises(OperatorInputError, match="'anthropic'"):
+        harbor._sent_spend_bound(harbor.AGENT_NODE, call, ("claude-x", "anthropic"), panel)
+    with pytest.raises(CellUnscoreableError, match="'anthropic'"):
+        dspy_module._ProgramCalls(0, None, ("claude-x", "anthropic"))

@@ -41,14 +41,21 @@ def openai_compat_spec(provider: str) -> ProviderSpec | None:
     return _OPENAI_COMPAT_SPECS.get(provider)
 
 
+# Every provider a node may name, by the `.env` name of its HOST key: the box's wallet, which the
+# coupon meters. Anthropic is sent by a connector's own harness, never an OpenAI-compatible client.
+_HOST_KEY_ATTRS = {
+    **{name: spec.api_key_attr for name, spec in _OPENAI_COMPAT_SPECS.items()},
+    "anthropic": "ANTHROPIC_API_KEY",
+}
+
+
 def providers() -> frozenset[str]:
     """Every provider a node may name, and so every one an account may hold a key for."""
-    return frozenset(_OPENAI_COMPAT_SPECS)
+    return frozenset(_HOST_KEY_ATTRS)
 
 
 def host_key_attr(provider: str) -> str:
-    """The `.env` name of *provider*'s HOST key: the box's wallet, which the coupon meters."""
-    return _OPENAI_COMPAT_SPECS[provider].api_key_attr
+    return _HOST_KEY_ATTRS[provider]
 
 
 def host_key(provider: str) -> ProviderKey | None:

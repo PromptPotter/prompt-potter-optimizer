@@ -234,7 +234,7 @@ export const SERVED: ServedValues = {
    },
    "routes": [
     {
-     "provider": "groq",
+     "provider": "anthropic",
      "payer": "host",
      "key": null
     }
@@ -3101,7 +3101,7 @@ export const SERVED: ServedValues = {
    "silent_for_s": null
   },
   ProviderRoute: {
-   "provider": "groq",
+   "provider": "anthropic",
    "payer": "host",
    "key": null
   },
