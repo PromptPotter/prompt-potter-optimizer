@@ -73,7 +73,7 @@ class AbReport:
 
 def ab_replay_cycle(hop: CycleHop, session: Session) -> AbReport:
     """The walk is the CAMPAIGN's: a fork shares its parent's measurements."""
-    scorer = session.state.scoring.scorer
+    scorer = session.scoring.scorer
 
     record = load_mask_record(session.store, hop.campaign_id, lens=None, with_replay=True)
     round_0 = next(

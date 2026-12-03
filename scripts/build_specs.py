@@ -3,18 +3,17 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Annotated, Any, Union
+from typing import Any
 
 from processes import replace_changed
-from pydantic import Field, TypeAdapter
+from pydantic import TypeAdapter
 
 # ruff: noqa: E402 -- we import from promptpotter after adjusting sys.path
 _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
+from promptpotter.application.cycle_reads import StampedEnvelope
 from promptpotter.application.maintenance.landing_key import SHIPPED_KEY
-from promptpotter.domain.projection_envelope import ProjectionEnvelope
-from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.infrastructure.data_root import KINDS, pinned_schemas, row_schema
 from promptpotter.main import app
 from promptpotter.shared.hashing import stable_hash
@@ -37,8 +36,8 @@ this document IS the command contract.
 _ASYNCAPI_DESCRIPTION = f"""\
 {_REGENERATE}
 
-The outbound Server-Sent Events channel: every frame is a `ProjectionEnvelope`, and a
-record-derived frame's `payload` is the `CycleRecord` its `kind` names. The
+The outbound Server-Sent Events channel: every frame is a `StampedEnvelope`; the leading
+`stream_snapshot` frame's `payload` is the served dashboard, a record frame's is null. The
 subscription contract (snapshot first, then the live tail; gap recovery; no replay)
 is `docs/developer/stable-api.md` § The event stream.
 """
@@ -72,18 +71,11 @@ def openapi() -> dict[str, Any]:
 
 
 def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
-    # A value, not an alias: the arms are the registry's, known once its package is walked.
-    records: Any = Annotated[
-        Union[*RECORDS.registered().values()], Field(discriminator="record_type")
-    ]
     roots, defs = TypeAdapter.json_schemas(
-        [
-            ("frame", "serialization", TypeAdapter(ProjectionEnvelope)),
-            ("record", "serialization", TypeAdapter(records)),
-        ],
+        [("frame", "serialization", TypeAdapter(StampedEnvelope))],
         ref_template="#/components/schemas/{model}",
     )
-    schemas: dict[str, Any] = {**defs["$defs"], "CycleRecord": roots[("record", "serialization")]}
+    schemas: dict[str, Any] = defs["$defs"]
     return {
         "asyncapi": "3.0.0",
         "info": {

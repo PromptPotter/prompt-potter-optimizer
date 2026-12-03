@@ -29,6 +29,9 @@ export function SubjectFlips({
       <FlipSep />
       <span className="subject-flip-total">
         {coverage.scored} both measured
+        {coverage.excluded_unscored + coverage.excluded_faulted > 0
+          ? ` (left out: ${coverage.excluded_unscored} unscored, ${coverage.excluded_faulted} faulted)`
+          : ""}
         {partial
           ? ` — scoring, ${partial.scored}${partial.expected === null ? "" : ` of ${partial.expected}`} so far`
           : ""}

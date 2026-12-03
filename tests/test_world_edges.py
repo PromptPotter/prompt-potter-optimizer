@@ -17,7 +17,9 @@ from world import Shared, World, shared_run
 
 from promptpotter.application import served_dashboard as dashboard_module
 from promptpotter.application.bench.cycle import Cycle
+from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.cycle_reads import cycle_event_frames
 from promptpotter.application.datasets.ingest import ingest_draft
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.jobs.machine_status import machine_status
@@ -27,6 +29,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.library import LibraryAuthored, LibrarySnippet, library
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_responses import resolve_pipeline_at
+from promptpotter.application.read_params import CycleEventsParams
 from promptpotter.application.runner import loop
 from promptpotter.application.runner.round import RoundWalked, execute_round
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
@@ -52,6 +55,7 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.prompt_block import Authored, PromptPart, Snippet
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.llm_calls import LLMCallRecord
+from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.round_audit import build_node_block
 from promptpotter.domain.run_mode import RunMode
@@ -605,3 +609,25 @@ def test_a_roots_readers_read_its_home_whatever_the_env_says(
     assert [n.text for n in filed_notices(root)] == ["told"]
     assert len(visit_record_store(root).kept("requests")) == 1
     assert not (tmp_path / "b").exists(), "a reader wrote under the env's home, not its Root's"
+
+
+# 9. A cycle stream's snapshot carries the served dashboard, and a record frame no body
+
+
+async def test_a_cycle_streams_snapshot_serves_the_dashboard_and_a_record_frame_none(
+    world: World,
+) -> None:
+    # the snapshot parks the tail past its fold, so the record appended after it is the next frame
+    hop = await world.minted()
+    caller = Caller(world.stores)
+    params = CycleEventsParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
+    frames = cycle_event_frames(caller, params.viewed(caller))
+    try:
+        snapshot = await anext(frames)
+        world.stores.campaigns.append(hop, PricedKeyRecord(priced_key="after"))
+        record = await anext(frames)
+    finally:
+        await frames.aclose()
+    assert snapshot.kind == "stream_snapshot" and isinstance(snapshot.payload, ServedDashboard)
+    assert record.kind == "priced_key" and record.payload is None, record
+    assert record.sequence == snapshot.sequence, "the frame the snapshot parked on"

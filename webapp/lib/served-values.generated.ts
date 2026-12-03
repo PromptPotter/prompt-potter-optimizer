@@ -4055,7 +4055,6 @@ export const SERVED: ServedValues = {
    "current_query_payload": null,
    "backpressure": null,
    "measured_unit": "sample",
-   "round_cells_ceiling": 80,
    "defaults_drift": null,
    "backend_revision": null,
    "current_round": {

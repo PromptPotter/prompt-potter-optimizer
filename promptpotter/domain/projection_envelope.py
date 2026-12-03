@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import Field
 
@@ -17,7 +17,8 @@ else:
 
 
 class ProjectionEnvelope(FrozenModel):
-    """One outbound SSE frame; the served contract it is stamped with hashes its schema."""
+    """One outbound SSE frame's head. A record frame carries no body: its step is the step window's
+    at `sequence`; the served frame adds the snapshot's (`cycle_reads.py::StampedEnvelope`)."""
 
     kind: ProjectionKind = Field(
         description="Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot.",
@@ -28,10 +29,6 @@ class ProjectionEnvelope(FrozenModel):
     sequence: int = Field(
         ge=0,
         description="Ledger offset at append. Live-tail frames carry the record's offset; the leading stream_snapshot frame carries the offset captured at subscribe time.",
-    )
-    payload: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Per-kind body. For record-derived kinds, the record's model_dump; for stream_snapshot, the cycle's served dashboard.",
     )
     activity: ActivityState = Field(
         description="The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing.",

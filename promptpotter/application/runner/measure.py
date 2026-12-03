@@ -451,7 +451,7 @@ async def measure_population(
         folds=arm_folds(
             {key: read.state for key, read in filed.items()},
             {key: read.rows for key, read in filed.items()},
-            cycle.session.state.scoring.scorer,
+            cycle.session.scoring.scorer,
             cycle.session.bound_resolution.chain,
         ),
         vs_reference={key: read for key in arms if (read := readings.get(key)) is not None},
@@ -571,7 +571,7 @@ def _walked_arms(ctx: RoundContext) -> dict[ArmKey, ReadArm]:
     lines file them, read off the archive (a line holds a cell's address, never every fact an
     evaluator reads) by the scorer that reads the round, the one a lock just set."""
     session = ctx.cycle.session
-    scorer, stores = session.state.scoring.scorer, session.store
+    scorer, stores = session.scoring.scorer, session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None)
     return {
         key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), scorer))

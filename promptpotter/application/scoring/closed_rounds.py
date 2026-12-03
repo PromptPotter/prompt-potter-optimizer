@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
-from promptpotter.application.pipeline_resolve import drawn_partition
-from promptpotter.application.session import SessionState
+from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.domain.bank import Bank
+from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS
@@ -128,9 +128,9 @@ class RoundFileProjection(Projection):
     derives = "rounds/round_NNNN.json"
     takes = MOVES_ROUNDS
 
-    def __init__(self, stores: Stores, hop: CycleHop, state: SessionState) -> None:
-        self._stores, self._hop, self._state = stores, hop, state
-        self._layout = stores.campaigns.layout(hop)
+    def __init__(self, stores: Stores, at: CampaignCycle) -> None:
+        self._stores, self._at, self._hop = stores, at, at.hop
+        self._layout = stores.campaigns.layout(at.hop)
         # Each round's file by the offset of the close it holds; `None` until the first sync.
         self._written: dict[int, int] | None = None
 
@@ -151,7 +151,8 @@ class RoundFileProjection(Projection):
             held = {round_number(path) for path in on_disk}
             self._written = {n: at for n, at in landed.items() if n in held and at < self.at_offset}
         written = self._written = {n: at for n, at in self._written.items() if n in own}
-        scorer = self._state.scoring.scorer
+        # Off the records, as every outside reader: a criterion lock moves them, never a held session.
+        scorer = resolved(self._stores, self._at).scorer
         for n, at in landed.items():
             if written.get(n) == at:
                 continue

@@ -286,6 +286,10 @@ function ModelCard({ caps }: { caps: ModelCapability }) {
     ["max out", tok(caps.max_output_tokens)],
     ["price", price],
     ["modality", caps.modality || null],
+    // Null efforts: the catalogue never said, so the picker offers none rather than guessing.
+    ["efforts", caps.reasoning_efforts === null ? null : caps.reasoning_efforts.join(", ") || "none"],
+    ["refused", caps.refused_efforts.join(", ") || null],
+    ["same output", caps.indistinct_efforts?.join(", ") || null],
     ["source", caps.fetched_at ? `${caps.source} · ${caps.fetched_at.slice(0, 10)}` : caps.source],
   ];
   const shown = facts.filter((f): f is [string, string] => f[1] !== null);

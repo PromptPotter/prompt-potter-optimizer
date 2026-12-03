@@ -499,7 +499,7 @@ async def measure_sample(
 
         # Banked HERE and top-level: a replay never re-enters this function, and a formula names no nested value.
         terms = await materialize_sample_values(
-            pipeline_schema, result, extra=session.state.scoring.judges
+            pipeline_schema, result, extra=session.scoring.judges
         )
         return replace(
             result,

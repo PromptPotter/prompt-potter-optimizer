@@ -136,7 +136,7 @@ def close_cycle(
     store = session.store.campaigns
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:
-        scorer = session.state.scoring.scorer
+        scorer = session.scoring.scorer
         bench = declare_line_bench(session, launch=LaunchWord(ending=end.reason))
         picked = None if cycle is None else cycle.selection
         picked_sp = None if cycle is None else cycle.selected_sp

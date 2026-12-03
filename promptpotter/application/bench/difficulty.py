@@ -136,7 +136,7 @@ def restamped(store: RulerStore, stamp: RulerStamp, *, n_min: int) -> JudgingRul
 
 
 def session_ruler_scope(session: Session) -> RulerScope:
-    return RulerScope(scorer=session.state.scoring.scorer.id, dataset=session.measured_dataset)
+    return RulerScope(scorer=session.scoring.scorer.id, dataset=session.measured_dataset)
 
 
 def ruler_rows(
@@ -210,7 +210,7 @@ class DifficultyView:
         ]
         session.store.ruler.fold(
             session_ruler_scope(session),
-            ruler_rows(session.store, sheets, session.state.scoring.partition.admitted_keys),
+            ruler_rows(session.store, sheets, session.drawn.admitted_keys),
             campaign=session.campaign_id,
             own=ruler_clock(session).own,
         )
@@ -281,6 +281,6 @@ def _session_ruler(
         session_ruler_scope(session),
         reach,
         judged,
-        objective_id=session.state.scoring.scorer.id,
+        objective_id=session.scoring.scorer.id,
         n_min=n_min,
     )

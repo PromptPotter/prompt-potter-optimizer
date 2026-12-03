@@ -125,10 +125,9 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.optimizers.race import PoBBKnobs
-from promptpotter.application.read_params import HierarchySubtreeParams
+from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.application.views.measurement_log import cells_scope, measurement_log
 from promptpotter.config.paths import (
     MEASUREMENTS_DIR,
     PACKAGE_ROOT,
@@ -1169,24 +1168,15 @@ def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> None
             past = lines[:at]
             if not any(r.get("record_type") == "round_closed" and crowned(r) for r in past):
                 continue
-            scope = cells_scope(
-                stores,
-                DATASET,
+            log = DatasetCellsParams(
+                name=DATASET,
                 scope="cycle",
                 campaign_id=hop.campaign_id,
                 cycle_id=hop.cycle_id,
-                descend=(),
                 at=at,
+                limit=1000,
             )
-            read = measurement_log(
-                scope,
-                limit=10_000,
-                max_unmeasured=None,
-                order=None,
-                candidate_id=None,
-                round=None,
-                status=None,
-            )
+            read = log.logged(log.scoped(stores))
             label = {c.key: c.label for c in read.candidates}
             seen: dict[int, set[str]] = {}
             for cell in read.cells:

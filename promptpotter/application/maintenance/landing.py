@@ -120,7 +120,7 @@ def complete_registries() -> None:
     project_every_cycle(
         ReadoutProjection.on_cycle,
         lambda s: CycleIndexProjection(s.store.campaigns, s.hop),
-        lambda s: RoundFileProjection(s.store, s.hop, s.state),
+        lambda s: RoundFileProjection(s.store, s.at),
         lambda s: ExportProjection(s.store, s.at, s.dataset),
     )
     complete_durable(tuple(p for kind in KINDS if kind.durable for p in kind.patterns))

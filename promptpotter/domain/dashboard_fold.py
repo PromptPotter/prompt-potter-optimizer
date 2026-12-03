@@ -211,8 +211,6 @@ class DashboardFacts(StrictModel):
     backpressure: BackpressureReading | None = None
     measured_unit: MeasuredUnit
 
-    round_cells_ceiling: int
-
     defaults_drift: DefaultsDrift | None = Field(
         default=None,
         description="Set where the bench defaults or the treatment the campaign's declaration is a "
@@ -254,6 +252,8 @@ class LiveDashboard(DashboardFacts):
     cell_reserve_usd: float | None = None
     # `1` says the look-ahead control does not apply.
     max_cells_in_flight: int
+    # The look-ahead's ceiling between phases; served only as `lookahead_most`.
+    round_cells_ceiling: int
     # Each arm's latest verify and bench pass, in flight or ended; served on its `LineArm`.
     verification: list[VerificationMark] = Field(default_factory=list)
 

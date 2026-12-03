@@ -9,6 +9,7 @@ from typing import Literal
 from promptpotter.application.datasets.authored import campaign_framing
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.optimizer_contract import ReviewReading
+from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.served_dashboard import lookahead_axes
 from promptpotter.application.session import Session
@@ -202,7 +203,7 @@ class ReadoutProjection(Projection):
         # The lines a feed has said so far, mirrored at its end; ``None`` outside a feed.
         self._said: list[str] | None = None
         self._campaigns = session.store.campaigns
-        # The cycle it reads, bound at each opening: its seated scorer is the one the run grades with.
+        # The cycle it reads, bound at each opening.
         self._session: Session | None = None
         # Its index's one fold, bound at each opening: the election and a race speak in keys.
         self._cycle: CycleState
@@ -392,10 +393,10 @@ class ReadoutProjection(Projection):
         if self._folded is None or not (
             len(self._folded[0]) == len(stood) and all(map(operator.is_, self._folded[0], stood))
         ):
-            # The session's seated scorer: in a launch that locks dials, the locked one.
-            session = self._bound
-            scorer = session.state.scoring.scorer
-            self._folded = (stood, closed_rounds(self._stores, session.hop, scorer, moment=None))
+            # Off the records, where a launch that locks dials laid the locked one.
+            at = self._bound.at
+            scorer = resolved(self._stores, at).scorer
+            self._folded = (stood, closed_rounds(self._stores, at.hop, scorer, moment=None))
         return self._folded[1]
 
     def _reviewed(self) -> tuple[list[Round], list[RoundAudit | None], ReviewReading | None]:

@@ -38,6 +38,7 @@ from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
+from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.hierarchy import MAX_STEP_LIMIT
 from promptpotter.domain.money_fold import Money, MoneyFold, filed
@@ -516,6 +517,8 @@ class CycleState:
         self._own_entered: int | None = None
         # The standing launch's first entry, a rewind's or a fork's cut always: unset once it stops.
         self._launch_entered: int | None = None
+        # The basis this ledger last filed, which its walks' rows fold under: a fork files its own.
+        self.filed_basis: FoldBasis | None = None
 
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
@@ -618,11 +621,11 @@ class CycleState:
             if record.babysat:
                 self._intervene()
             return
-        if isinstance(
-            record, FoldBasisRecord | RunPhaseRecord | ProviderHoldRecord | ProviderEasedRecord
-        ):
-            # The basis a walk's rows fold under, and the holds a declaration starts or stops: the
-            # narration's alone.
+        if isinstance(record, FoldBasisRecord):
+            self.filed_basis = record.basis
+            return
+        if isinstance(record, RunPhaseRecord | ProviderHoldRecord | ProviderEasedRecord):
+            # The holds a declaration starts or stops: the narration's alone.
             return
         rnd = record.round
         if rnd is None:

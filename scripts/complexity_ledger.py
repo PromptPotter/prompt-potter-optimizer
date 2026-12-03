@@ -57,7 +57,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 115342,
+    "package_lines": 115329,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 139,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -89,8 +89,9 @@ BASELINE = {
     "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
-    # Served properties no surface reads by name; a payload field only the terminal sends is one.
-    "p_served": 192,
+    # Properties of the schemas a client is served (`_served`, never a request body) that no surface
+    # reads by name, nor the config map by path (`_knob_names`).
+    "p_served": 92,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     "p_unread_fields": 0,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
@@ -271,8 +272,12 @@ def _facts(rel: str, path: Path) -> dict[str, Any]:
     tests, or the names a site reads and, in the package, a module's counts besides."""
     text = path.read_text(encoding="utf-8")
     if rel == _CONTRACT:
-        schemas = json.loads(text)["components"]["schemas"]
-        return {"schemas": {name: list(s.get("properties", {})) for name, s in schemas.items()}}
+        contract = json.loads(text)
+        schemas = contract["components"]["schemas"]
+        return {
+            "schemas": {name: list(s.get("properties", {})) for name, s in schemas.items()},
+            "served": _served(contract),
+        }
     if rel.startswith(_TESTS):
         return {"over_150": _tests_over_150(text)}
     facts = _reads(rel, text)
@@ -507,6 +512,73 @@ def _read_names(sites: dict[str, dict[str, Any]]) -> set[str]:
     return read
 
 
+_SCHEMA_REF = "#/components/schemas/"
+
+
+def _served(contract: dict[str, Any]) -> list[str]:
+    """The schemas a client is SERVED: each an operation answers with (any part of it but its
+    request body) or no `$ref` names (a stream frame), and every schema those reach."""
+    schemas = contract["components"]["schemas"]
+
+    def refs(node: object) -> Iterator[str]:
+        if isinstance(node, dict):
+            if isinstance(ref := node.get("$ref"), str) and ref.startswith(_SCHEMA_REF):
+                yield ref.removeprefix(_SCHEMA_REF)
+            for value in node.values():
+                yield from refs(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from refs(value)
+
+    answers = [
+        {part: v for part, v in op.items() if part != "requestBody"}
+        for item in contract.get("paths", {}).values()
+        for op in item.values()
+        if isinstance(op, dict)
+    ]
+    todo = [*refs(answers), *(set(schemas) - set(refs(contract)))]
+    served: set[str] = set()
+    while todo:
+        if (name := todo.pop()) in schemas and name not in served:
+            served.add(name)
+            todo.extend(refs(schemas[name]))
+    return sorted(served)
+
+
+def _knob_names() -> set[str]:
+    """What the config map reads by PATH, never by name: each knob path's names, and every field of
+    a model a knob holds whole."""
+    from promptpotter.application.config_map import KNOBS, _unwrap_optional
+    from promptpotter.domain.campaign_config import CampaignConfig
+
+    names: set[str] = set()
+    held: list[object] = []
+    for path in KNOBS:
+        names.update(path)
+        holder: Any = CampaignConfig
+        for name in path[:-1]:
+            holder = _unwrap_optional(holder.model_fields[name].annotation)
+        held.append(holder.model_fields[path[-1]].annotation)
+    return names | {name for model in _models_within(held) for name in model.model_fields}
+
+
+def _models_within(held: Iterable[object]) -> list[Any]:
+    """Every model in *held* (models or annotations) and every model nested in their fields."""
+    import pydantic
+
+    seen: dict[type, None] = {}
+    stack = list(held)
+    while stack:
+        item = stack.pop()
+        if isinstance(item, type) and issubclass(item, pydantic.BaseModel):
+            if item not in seen:
+                seen[item] = None
+                stack.extend(info.annotation for info in item.model_fields.values())
+        else:
+            stack.extend(typing.get_args(getattr(item, "__value__", item)))
+    return list(seen)
+
+
 # A stamp says when a line or a file landed: read by a person off the file, never by code.
 _STAMPS = frozenset({"timestamp", "at", "created_at", "updated_at"})
 # A class pattern's keyword is a read: `case X(field=…)`.
@@ -516,23 +588,10 @@ _PATTERN_KEYWORD = re.compile(r"^\s*case\s.*", re.MULTILINE)
 def _declared_fields(schemas: dict[str, list[str]], recorded: list[object]) -> set[tuple[str, str]]:
     """Every field of a served model (a contract schema) or a recorded one (a ledger arm and
     every model nested in it), as (model, field)."""
-    import pydantic
-
     declared = {(name, prop) for name, props in schemas.items() for prop in props}
-    seen: set[type] = set()
-    stack: list[object] = list(recorded)
-    while stack:
-        held = stack.pop()
-        if isinstance(held, type) and issubclass(held, pydantic.BaseModel):
-            if held in seen:
-                continue
-            seen.add(held)
-            for name, info in held.model_fields.items():
-                declared.add((held.__name__, name))
-                stack.append(info.annotation)
-        else:
-            stack.extend(typing.get_args(getattr(held, "__value__", held)))
-    return declared
+    return declared | {
+        (m.__name__, name) for m in _models_within(recorded) for name in m.model_fields
+    }
 
 
 def _recorded_models() -> list[object]:
@@ -881,7 +940,8 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
     package = {rel: facts(rel) for rel in listed["package"]}
     sites = {**package, **{rel: facts(rel) for rel in (*listed["scripts"], *listed["browser"])}}
     source = _source_counts(root, package)
-    (schemas,) = (facts(rel)["schemas"] for rel in listed["contract"])
+    (contract,) = (facts(rel) for rel in listed["contract"])
+    schemas = contract["schemas"]
     arms = RECORDS.registered()
     # A module declaring arms is the roster itself, never a site the next arm must reach.
     declaring = {
@@ -900,7 +960,7 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
     priced: collections.Counter[str] = collections.Counter()
     for member in NODE_MEMBERS.table.values():
         priced.update(member.priced_surface)
-    read = _read_names(sites)
+    read = _read_names(sites) | _knob_names()
     imports = _imports(files)
 
     return {
@@ -919,7 +979,7 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
         "ladder_edges": _ladder_edges(files, imports),
         "p_record": records,
         "p_record_drift": records_left_out,
-        "p_served": sum(prop not in read for props in schemas.values() for prop in props),
+        "p_served": sum(prop not in read for name in contract["served"] for prop in schemas[name]),
         "p_unread_fields": len(_unread_fields(sites, schemas, _recorded_models())),
         "p_command": commands,
         "p_command_drift": commands_left_out,

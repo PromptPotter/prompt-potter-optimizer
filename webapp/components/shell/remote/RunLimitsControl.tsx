@@ -4,6 +4,7 @@ import {
   type Budget,
   type CapReading,
   type Overshoot,
+  type SpendCount,
   CAP_AXIS_INFO,
   CAP_BOOK_WORDS,
   CAP_CLAMP_WORDS,
@@ -45,6 +46,21 @@ function usedText({ axis, armed, used }: CapReading): string | null {
   return armed == null
     ? `${capWords(axis, used)} ${word}`
     : `${capWords(axis, used)} of ${capWords(axis, armed)} ${word}`;
+}
+
+// The cap's book by part (`SpendCount`): an unreported send's price is unknown, counted at its hold.
+export function countText(axis: CapAxis, count: SpendCount): string {
+  const part = (b: Budget, said: string) => {
+    const v = b[axis];
+    return typeof v === "number" && v > 0 ? `${capWords(axis, v)} ${said}` : null;
+  };
+  return [
+    part(count.billed, "billed"),
+    part(count.set_aside, "set aside for the bench"),
+    part(count.unreported, "unreported: price unknown, counted at its hold"),
+  ]
+    .filter((p) => p !== null)
+    .join(" · ");
 }
 
 function bookText({ axis, meter }: CapReading): string {
@@ -158,6 +174,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
               ) : null}
             </span>
             <small className="run-limits-book">{bookText(cap)}</small>
+            {cap.count ? <small className="run-limits-book">{countText(cap.axis, cap.count)}</small> : null}
             {cap.armed != null && files ? (
               <Button
                 className="run-limits-lift"

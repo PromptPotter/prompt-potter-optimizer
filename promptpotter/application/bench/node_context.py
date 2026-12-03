@@ -135,7 +135,7 @@ def line_series(
 def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submitted: bool) -> None:
     """Banked beside what they were composed from, so a resume asks whether that round still says the same."""
     cycle, rnd, session = round_.cycle, round_.round_num, round_.cycle.session
-    key_of = {int(s.id): s.key for s in session.state.scoring.partition.search}
+    key_of = {int(s.id): s.key for s in session.drawn.search}
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     append_record(
         RoundProposedRecord(
@@ -161,7 +161,7 @@ def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submi
 async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
     """A replayed walk makes the reads its first walk made, each a replay off the archive."""
     cycle = round_.cycle
-    pool = {s.key: s for s in cycle.session.state.scoring.partition.search}
+    pool = {s.key: s for s in cycle.session.drawn.search}
     for read in reads:
         arm = cycle.measured(read.individual_id)
         cells = [pool[key] for key in read.cells]
@@ -223,7 +223,7 @@ def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[
     cycle = round_.cycle
     if kind not in round_.optimizer.draws(member):
         return ()
-    demo = cycle.session.state.scoring.partition.demo
+    demo = cycle.session.drawn.demo
     return cycle.slices.get(kind).drawn({s.key: s for s in demo})
 
 
@@ -455,7 +455,7 @@ class BenchTarget(_BenchRead, Target):
 
     @property
     def demo_split(self) -> tuple[Sample, ...]:
-        return self._cycle.session.state.scoring.partition.demo
+        return self._cycle.session.drawn.demo
 
     @property
     def measured_unit(self) -> MeasuredUnit:
@@ -467,15 +467,15 @@ class BenchTarget(_BenchRead, Target):
         return session.backend_client.connector.prompt_delivery(session.pipeline_params)
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
-        return self._cycle.session.state.scoring.scorer.graded(cells)
+        return self._cycle.session.scoring.scorer.graded(cells)
 
     @property
     def cell_formula(self) -> str:
-        return self._cycle.session.state.scoring.scorer.cell_formula
+        return self._cycle.session.scoring.scorer.cell_formula
 
     @property
     def matcher(self) -> str | None:
-        return self._cycle.session.state.scoring.scorer.matcher
+        return self._cycle.session.scoring.scorer.matcher
 
     def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
         admitted = admits(self.schema, self.matcher)

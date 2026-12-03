@@ -389,6 +389,11 @@ function CallRun({
           ? `${usage.input}in / ${usage.output}out / ${block.tokens_total}t`
           : "not reported",
     },
+    // The provider's cache, apart from OUR archive: null is a provider that said nothing.
+    {
+      label: "cache r/w",
+      value: !usage ? "" : `${usage.cache_read ?? "not reported"} / ${usage.cache_write ?? "not reported"}`,
+    },
     // Never labelled "cached": app-wide that means OUR archive answered, the opposite fact.
     {
       label: "prefix cached",

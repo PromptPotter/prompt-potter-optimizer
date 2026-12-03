@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-import operator
 import time
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -59,7 +58,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     claim_campaign_price,
     current_round,
 )
-from promptpotter.infrastructure.run_scope import run_scope, scope_context
+from promptpotter.infrastructure.run_scope import scope_context
 from promptpotter.infrastructure.store.io import KeyHold
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
 from promptpotter.infrastructure.store.read_model import LedgerIndex
@@ -137,10 +136,10 @@ class WalkState:
 
     @property
     def scorer(self) -> Scorer:
-        return self.session.state.scoring.scorer
+        return self.session.scoring.scorer
 
     def scores(self, results: Sequence[GradedCell]) -> ScoreSummary:
-        return self.session.state.scoring.basis.fold(results)
+        return self.session.scoring.basis.fold(results)
 
     def file(self, cell: GradedCell) -> GradedCell:
         """Files a cell once, at whichever of its claim or take meets it first."""
@@ -163,7 +162,7 @@ class WalkState:
             output_keys={
                 n.name: tuple(n.output_keys) for n in session.bound_resolution.chain.running_nodes
             },
-            grading=session.state.scoring.grading,
+            grading=session.bound_resolution.grading,
         )
         return cell.filed(replace(cell.facts, answer=answer))
 
@@ -181,11 +180,10 @@ class WalkState:
             position=sample.id,
             result=cell,
         )
-        # Its basis first, once per seated scorer on each ledger: every reader folds the row under it.
-        state, filing = self.session.state, (run_scope().ledger, self.session.state.scoring.basis)
-        filed = state.filed_basis is not None and all(map(operator.is_, state.filed_basis, filing))
-        state.filed_basis = filing
-        append_record(*(() if filed else (FoldBasisRecord(basis=filing[1]),)), scored)
+        # Its basis first, where this ledger's last differs: every reader folds the row under it.
+        basis = self.session.scoring.basis
+        filing = () if self.line.filed_basis == basis else (FoldBasisRecord(basis=basis),)
+        append_record(*filing, scored)
 
     def claim_price(self, sample: Sample) -> bool:
         """True on its campaign's first reading of the cell, which this call claims: the one a
@@ -637,7 +635,7 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
         order=dataset,
         budget=len(dataset) if budget is None else budget,
         ctx=ctx,
-        checks=[*session.state.scoring.degradation_checks] if row.checks else [],
+        checks=[*session.scoring.degradation_checks] if row.checks else [],
         context=scope_context(measured=measuring),
         skip_at=skip_at,
     )

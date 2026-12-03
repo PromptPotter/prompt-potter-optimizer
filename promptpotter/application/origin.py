@@ -10,7 +10,6 @@ from promptpotter.application.bench.line import LaunchWord, bench_origin, declar
 from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
-from promptpotter.application.initialization.scoring_scope import scorer_setup
 from promptpotter.application.optimizer_contract import NodeContext, ReadArm
 from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan
 from promptpotter.application.pipeline_resolve import configured
@@ -88,7 +87,7 @@ def checkin_plan(cycle: Cycle) -> RoundPlan:
     """Round 0's, gated, then its noise floor, on the cells a fork's edge measured, else the
     search's prefix: it runs at any round number."""
     session, config = cycle.session, cycle.config
-    search = list(session.state.scoring.partition.search)
+    search = list(session.drawn.search)
     edge = edge_cells(session, cycle.origin)
     cells = (
         sample_dataset(search, config.sp_budget_origin)
@@ -141,7 +140,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
             decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num)
         )
     # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
-    if config.bench_trigger != "manual" and session.state.scoring.partition.bench:
+    if config.bench_trigger != "manual" and session.drawn.bench:
         book = require_spend_book("the bench's set-aside")
         cycle.bench_passes = await bench_origin(
             session, cycle.points.job(cycle.origin), origin_id=cycle.origin.id
@@ -184,10 +183,9 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
         cycle.config.model_copy(update={"scoring": locked})
     )
     cycle.session = session = replace(session, resolution=res)
-    session.state.scoring = scorer_setup(session, res, partition=session.state.scoring.partition)
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
     cycle.reopen_difficulty()
-    sheet = session.state.scoring.scorer.sheet(cell.facts for cell in read.rows)
+    sheet = session.scoring.scorer.sheet(cell.facts for cell in read.rows)
     return ReadArm(read.key, read.state, sheet)
 
 
@@ -213,7 +211,7 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
         session.store,
         parent_hop,
         named.round,
-        session.state.scoring.scorer,
+        session.scoring.scorer,
         # The parent as the fork cut it: its line through the FORK_CUT, which the mint names.
         moment=Moment(store.ledger(parent_hop), index.forked_at_offset - 1),
     )

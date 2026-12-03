@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearReadCache } from "@/lib/read-cache";
 import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace, anonymous } from "@/lib/test-utils/in-workspace";
-import { RunLimitsControl } from "../RunLimitsControl";
+import { RunLimitsControl, countText } from "../RunLimitsControl";
 
 // A spend read against another book than its cap's, or a clamp left unsaid, misleads a spend.
 describe("the finishing criteria read each cap against its own book", () => {
@@ -48,5 +48,19 @@ describe("the finishing criteria read each cap against its own book", () => {
     expect(
       screen.getByText(/asked \$20\.00 → armed \$10\.00: allowance/),
     ).toBeTruthy();
+  });
+
+  it("says an unreported send's price is unknown, never a zero, and omits a part never held", () => {
+    const count = {
+      billed: { usd: 0.4 },
+      unreported: { usd: 0.05 },
+      set_aside: {},
+      out: {},
+    };
+    const said = countText("usd", count);
+    expect(said).toMatch(/\$0\.400 billed/);
+    expect(said).toMatch(/\$0\.0500 unreported: price unknown/);
+    expect(said).not.toMatch(/set aside/);
+    expect(countText("usd", { ...count, unreported: {} })).not.toMatch(/unreported/);
   });
 });

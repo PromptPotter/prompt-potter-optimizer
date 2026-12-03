@@ -501,7 +501,7 @@ def _reads_before(session: Session) -> int:
     return bench_reads(
         session.store,
         bank=session.bank,
-        sample_keys=frozenset(s.key for s in session.state.scoring.partition.bench),
+        sample_keys=frozenset(s.key for s in session.drawn.bench),
     )
 
 
@@ -543,18 +543,14 @@ async def _send_on_bench(
         subject=subject,
         arm=arm,
         sp_hash=session.bound_resolution.chain.sp_hash(search_point.pipeline_params),
-        rows=len(session.state.scoring.partition.bench),
+        rows=len(session.drawn.bench),
         strategy=None,
     )
     with pass_bracket(PhaseRecord(phase=_BRACKET, step="enter", act=enter)):
         # Counted before the send, so the pass is never one of its own readers.
         reads_before = _reads_before(session)
         driven = await drive_pass(
-            {
-                arm.key: WalkOpening(
-                    search_point, list(session.state.scoring.partition.bench), arm.key
-                )
-            },
+            {arm.key: WalkOpening(search_point, list(session.drawn.bench), arm.key)},
             session,
             kind=MeasurementRole.BENCH,
         )
@@ -587,14 +583,14 @@ def _bench_pass(
     stop: PassStop | None,
     reads_before: int,
 ) -> BenchPass:
-    bench = session.state.scoring.partition.bench
+    bench = session.drawn.bench
     return BenchPass(
         arm=arm,
         sp_hash=sp_hash,
         cells=cells,
         sample_keys=[s.key for s in bench],
         stop=stop,
-        scorer_id=session.state.scoring.scorer.id,
+        scorer_id=session.scoring.scorer.id,
         reads_before=reads_before,
         measured_datasets={s.key: s.measured_dataset for s in bench if s.measured_dataset},
     )
@@ -611,11 +607,11 @@ def graded(
 ) -> None:
     """The one write a line's passes are folded from: a pass no call here follows is lost with the
     process. A *refusal* banks a pass that sent nothing, which the fold reads refused."""
-    tolerance = session.state.scoring.partition.split.tolerance
+    tolerance = session.drawn.split.tolerance
     read = _read_pass(
         session.store,
         bench_pass,
-        session.state.scoring.scorer,
+        session.scoring.scorer,
         reelection=reelection,
         tolerance=tolerance,
         refused=() if refusal is None else (bench_pass.arm.key,),
@@ -640,7 +636,7 @@ def _adoptions(
     """The final selection first, then under `every_adoption` each other one its line stood on, latest first; never the origin."""
     adopting = [_adopted(declared_selection(rounds))]
     if trigger == "every_adoption":
-        spans = line_spans(session.store, session.state.scoring.scorer, session.hop)
+        spans = line_spans(session.store, session.scoring.scorer, session.hop)
         adopting += reversed(_stood_on(spans))
     roster: dict[str, _Adopted] = {}
     for held in filter(None, adopting):
@@ -672,7 +668,7 @@ def reserve_selection_pass(cycle: Cycle) -> None:
     if not passes:
         return
     # One cell on top of the mean: the last row is admitted at the dearest bill, never the average.
-    usd = passes * (len(cycle.session.state.scoring.partition.bench) * fmean(costs) + max(costs))
+    usd = passes * (len(cycle.session.drawn.bench) * fmean(costs) + max(costs))
     if usd > aside.usd_amount:
         tokens = round(aside.token_amount * usd / aside.usd_amount)
         paid_by = cycle.session.backend_client.cells_paid_by(cycle.session.pipeline_params)
@@ -705,7 +701,7 @@ async def bench_selection(
         if held is not None and held.answers(
             session.bound_resolution.chain.sp_hash(sp.pipeline_params),
             origin.sample_keys,
-            session.state.scoring.scorer.id,
+            session.scoring.scorer.id,
         ):
             continue
         taken, stop = await _send_on_bench(
@@ -799,8 +795,8 @@ async def bench_origin(
     held = line_passes(stores, session.campaign)
     if held is not None and held.origin.answers(
         session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params),
-        [s.key for s in session.state.scoring.partition.bench],
-        session.state.scoring.scorer.id,
+        [s.key for s in session.drawn.bench],
+        session.scoring.scorer.id,
     ):
         passes = held
     else:
@@ -816,7 +812,7 @@ async def bench_origin(
         )
         after = _bench_counted(stores, hop)
         passes = BenchPasses(
-            tolerance=session.state.scoring.partition.split.tolerance,
+            tolerance=session.drawn.split.tolerance,
             origin=origin_pass,
             reserve_usd=after.usd_amount - before.usd_amount,
             reserve_tokens=after.token_amount - before.token_amount,
@@ -944,6 +940,6 @@ def declare_line_bench(session: Session, *, launch: LaunchWord | None) -> BenchS
     stores, at, config = session.store, session.at, session.bound_resolution.cycle.config
     run = live_cycle_run(stores, at.hop, launch=launch)
     passes = line_passes(stores, at.campaign)
-    score = bench_under(stores, at, passes, config, session.state.scoring.scorer, run=run)
+    score = bench_under(stores, at, passes, config, session.scoring.scorer, run=run)
     append_record(BenchScoredRecord(bench=score))
     return score

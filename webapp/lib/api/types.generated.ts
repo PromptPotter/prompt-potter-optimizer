@@ -1647,7 +1647,6 @@ export interface ServedDashboard {
   current_query_payload: string | null;
   backpressure: ServedBackpressure | null;
   measured_unit: 'sample' | 'cell';
-  round_cells_ceiling: number;
   /** Set where the bench defaults or the treatment the campaign's declaration is a
    * delta over moved since it was declared, under an unchanged origin: this
    * launch runs today's values. */
@@ -2553,13 +2552,11 @@ export interface StampedEnvelope {
    * leading stream_snapshot frame carries the offset captured at subscribe
    * time. */
   sequence: number;
-  /** Per-kind body. For record-derived kinds, the record's model_dump; for
-   * stream_snapshot, the cycle's served dashboard. */
-  payload: Record<string, unknown>;
   /** The run's current state as of this frame — what it is doing and what still
    * holds. Whole on every frame, so a client renders the newest one and folds
    * nothing. */
   activity: ActivityState;
+  payload: ServedDashboard | WarmingDashboard | null;
 }
 
 /** A run's current state: what it is doing, and what was said that still holds. */
@@ -5858,7 +5855,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "762324e5b238dbaa";
+export const SERVED_CONTRACT = "e3cdc7d4b391c08f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

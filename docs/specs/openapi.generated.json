@@ -16735,10 +16735,6 @@
           "round_axis": {
             "$ref": "#/components/schemas/RoundAxis"
           },
-          "round_cells_ceiling": {
-            "title": "Round Cells Ceiling",
-            "type": "integer"
-          },
           "rounds": {
             "items": {
               "$ref": "#/components/schemas/ServedRound"
@@ -16828,7 +16824,6 @@
           "display_metric",
           "backpressure",
           "measured_unit",
-          "round_cells_ceiling",
           "current_round",
           "sample_coverage",
           "run_limits",
@@ -17517,10 +17512,18 @@
             "type": "string"
           },
           "payload": {
-            "additionalProperties": true,
-            "description": "Per-kind body. For record-derived kinds, the record's model_dump; for stream_snapshot, the cycle's served dashboard.",
-            "title": "Payload",
-            "type": "object"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServedDashboard"
+              },
+              {
+                "$ref": "#/components/schemas/WarmingDashboard"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload"
           },
           "sequence": {
             "description": "Ledger offset at append. Live-tail frames carry the record's offset; the leading stream_snapshot frame carries the offset captured at subscribe time.",
@@ -17534,7 +17537,8 @@
           "kind",
           "cycle_id",
           "sequence",
-          "activity"
+          "activity",
+          "payload"
         ],
         "title": "StampedEnvelope",
         "type": "object"
@@ -20399,7 +20403,7 @@
     },
     "/api/v1/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe": {
       "get": {
-        "description": "Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (the served dashboard, ``sequence`` = the offset the tail picks up\nat), then every later record as a ``ProjectionEnvelope`` (``kind`` = its ``record_type``,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. It ends at the\nfirst tick its caller's session or token no longer stands.",
+        "description": "Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the offset the\ntail picks up at), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. It ends at the\nfirst tick its caller's session or token no longer stands.",
         "operationId": "cycle_events_api_v1_campaigns__campaign_id__cycles__cycle_id__events_subscribe_get",
         "parameters": [
           {

@@ -130,9 +130,14 @@ and `landing_key.py`; what it found is a row below).
 
 **Target:** The bench walks a manifest's `default` once per round and `initial_population` in a round entered
 with no population; it decides nothing an optimizer owns and imports none. Init writes a frozen `Session`, the
-runner only `Session.state`; one `RunScope`; a stop is a `StopReason` declared at one door; resume and fork
+runner only its span (`Launch.span`); one `RunScope`; a stop is a `StopReason` declared at one door; resume and fork
 read standing rounds off the ledger.
 
+- **A scorer's proof is a property read's side effect** (x18-scorer, 12-03): `initialization/open_cycle.py::open_launch`
+  and `initialization/scoring_scope.py::arm_diagnostic_scoring` read `session.scoring` (`# noqa: B018`) only so
+  `Resolution.proven_scorer` and the judge checks refuse before spend. Root: the proof is made where a resolution
+  meets its connector, `initialization/wiring.py::bind_resolution`. **Re-test:**
+  `git grep -c "noqa: B018" -- promptpotter` is 0.
 - **A resumed run's cycle is emptied under it** (W parity, 11-29): at `a94f68ad0` under a loaded desk, offline
   `capo/pressed-resumed` exited 1 at `runner/entry.py::close_cycle` → `bench/line.py::bench_line` →
   `pipeline_resolve.py::drawn_partition`: "cycle_cb299c43893b holds no bank partition". The cycle's directory was
@@ -286,10 +291,17 @@ optimizer node.
   `RulerScope`'s word, and the webapp renders `scopes` where the levels are null, or the state is refused at
   admission. **Rides with:** area 04's chain. **Re-test:** `git grep -n "BenchScope" -- promptpotter` is empty, and
   a two-dataset bench's per-dataset levels render.
-- **A hard-sample page resolves its own config** (tw-q; narrowed by w11-scoring2, 11-28): the round
-  close now hands `cycle_hard_samples` its config. The one `cycle_config` call left in
-  `views/measurement_log.py` is the page's own resolve. Root: the view is handed what its caller
-  resolved. **Rides with:** area 04's chain. **Re-test:** the hard-sample view resolves nothing.
+- **A log's scope is said twice** (x18-scorer, 12-03): `views/measurement_log.py::_leaderboard_page` branches
+  on `LogUnder.rows`' type while `CellsScope.hop` says the same (an `assert hop is not None`). Root: `CellsScope`
+  carries a typed scope (dataset or cycle) its `LogUnder` is built from. **Re-test:** no `assert hop is not
+  None` in `measurement_log.py`.
+- **A readout's stop digest reads the pre-lock resolution** (x18-scorer, 12-03, a symptom):
+  `views/readout.py::ReadoutProjection._stop_digest` reads the session's resolution held since `open_readout`;
+  a dials lock moves only `scoring`, so no shown value moves today. Root: it reads `cycle_config(stores, at)`
+  as `_rounds` reads `resolved`. **Re-test:** `_stop_digest` holds no resolution.
+- **`Narration.basis` restates `CycleState.filed_basis`** (x18-scorer, 12-03, a symptom): `domain/narration.py`
+  carries it, and `forked()` deep-copies it across a fork. Root: one fold clause. **Re-test:**
+  `git grep -n "basis" -- promptpotter/domain/narration.py` names no basis of its own.
 - **An unread pair has two builders: one memberless, one membered** (w11-scoring2, 11-28; narrowed by
   bb-pass, wr2-pairs, b8-doors): `_Paired.spec` defaults to `ROUND_LIFT_SPEC`, so no builder stamps it;
   `domain/paired_reading.py::UnreadPair.of` builds the memberless pair (`bench/line.py::read_bench`,
@@ -804,26 +816,26 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording; the stop box prints the `repr` of
   `pipeline_overlay`; a `\\?\` path prefix in a printed path; "identical origin already run" on head-to-head arms;
   "0 candidates on 40 cells". Root: each is a served row worded once. **Re-test:** none of the five strings prints.
-- **Adapters over a flat served shape** (webb-5's): `useCandidatesModel.ts` joins about twelve sources;
-  `.facts.` is opened at many sites; liveness is re-derived at each `phaseWalks(` site. Action: the
-  served rows carry what the adapters join. **Rides with:** webd. **Re-test:**
-  `git grep -c "\.facts\." -- webapp/components webapp/lib`. w11-web3: `HardSamplesPreview.tsx:27`
-  re-checks `walk.ids.length > 0`, though `served_dashboard.py::_walk` serves `None` when no arm walks.
-- **Served fields the browser never reads**: 157 of the 926 field names in
-  `webapp/lib/api/types.generated.ts` (17%) appear in no webapp source outside the generated types,
-  fixtures and tests: the whole `campaign_config` (`halt_at_fitness`, `origin_gate`, `panel_gate`,
-  `run_seed`, `task_framing`, `bench_trigger`, …), statistics (`se_clustered`, `kendall_w`,
-  `rank_agreement`, `snr`, `theta_se`, `delta_se`, `edit_effect_sd`, …), spend detail (`cache_read`,
-  `reserve_usd`, `incurred_usd_ratio`, `search_usd`, …) and refusals (`refused_efforts`,
-  `indistinct_efforts`); `ReadKind.HEAD_TO_HEAD_PRICE` is the one read no webapp
-  source calls, so a head-to-head launch never shows its price. Accumulated data reaches the dashboard
-  (operator), so each field is shown or deleted server-side; request fields of kinds the browser does
-  not press (`from_round`, …) come out of the count first. A stream frame's
-  `ProjectionEnvelope.payload` is `dict[str, Any]`, outside the contract's shape, and
-  `useCycleEvents.ts` reads only its `cycle_id` and `activity` (webd-3's report). Action: a gate check holds
-  every served response field to a webapp reader, or to its model naming why not (as `Verb.unspelled` /
-  `terminal_only` do for the CLI), on a baseline that only falls. **Rides with:** webd. **Re-test:**
-  the check's baseline is 0.
+- **Served fields the browser never reads** (narrowed by x18-unread, 12-03): `p_served` counts only the
+  schemas a client is served (`complexity_ledger.py::_served`, never a request body), less what the config
+  map reads by path. Of the 33 fields a person acts on, 13 are shown: the readings that say unknown or refused
+  (the spend count's unreported part, the unpriced-token buckets, a model's efforts, the provider cache, the
+  coverage exclusions). 20 wait on the operator's call on their phone rendering, or are deleted at the server:
+  θ and its ruler, an estimate's se, a winner's standing, an overlap's triggers. The rest have an engine reader
+  beyond an echo, so each leaves the served view by a served model of its own or a sentence built server-side:
+  `VerifySaturated.already_measured`, `ProducerReading.silent_for_s`, `RepairAttempt.broke`,
+  `PairGuard.controlled`, `NoiseBand.fresh_fitness`, `PassGradedRecord`'s reserves, and the like
+  (`complexity_ledger.py::_unread_fields` names some by hand). `DashboardFacts.defaults_drift` is served and
+  shown nowhere: a masthead reader. **Rides with:** webd. **Re-test:** `p_served` is 0.
+- **A stream frame's sequence has no client** (x18-unread, 12-03, a symptom): `useCycleEvents.ts` reads no
+  `sequence`, so the gap recovery `stable-api.md` documents has no client. **Re-test:** the hook resumes from
+  the last sequence it read.
+- **The plan's key grammar is narrower than an arm's name** (x18-unread, 12-03): `head_to_head_plan.py`'s
+  `_Key` refuses `-` where `ArmRequest.arm_key` takes it, so a typed `capo-b5` arm mints and its price refuses.
+  Root: one key grammar. **Re-test:** a `capo-b5` arm is priced.
+- **A draft's head-to-head price refuses until its dataset lands** (x18-unread, 12-03, a symptom): the draft's
+  slug names no dataset directory yet. Suspected root: the price reads the archive by dataset name, not by the
+  draft's hash. **Re-test:** a draft's arms are priced before it is committed.
 - **The MCP door's claude.ai connector is unproven on the box**: the door serves Streamable HTTP at
   `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/server.py::HttpDoor`). Action: the
   operator's step after the box update, a connector with the token as its `Authorization` request

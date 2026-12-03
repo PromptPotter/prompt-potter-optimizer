@@ -287,7 +287,7 @@ async def verify_candidate(
         prior = stores.archive.measurements_for_config(predicate)
         measured_keys = {m.cell.sample_key for m in prior} & session.bank.position_of.keys()
         # Search split only: `verify_on_saturation` runs inside the loop, which must decide on no bench row.
-        search = session.state.scoring.partition.search
+        search = session.drawn.search
         unmeasured = [s for s in search if s.key not in measured_keys]
         round_cells = session.bound_resolution.optimizer.round_cells(len(search))
         if not unmeasured:
@@ -328,7 +328,7 @@ async def verify_candidate(
             session_ruler_scope(session),
             ruler_clock(session),
             {sp_hash},
-            objective_id=session.state.scoring.scorer.id,
+            objective_id=session.scoring.scorer.id,
             n_min=campaign_config.optimization.elimination_n_min,
         ).ruler
         picked = pick_fresh(
@@ -371,11 +371,11 @@ async def verify_candidate(
                 cells=cells,
                 sample_keys=[s.key for s in picked],
                 stop=None,
-                scorer_id=session.state.scoring.scorer.id,
+                scorer_id=session.scoring.scorer.id,
                 strategy=strategy,
                 seed=seed,
             )
-            reading = read_verify(stores, hop, banked, session.state.scoring.scorer)
+            reading = read_verify(stores, hop, banked, session.scoring.scorer)
             if reading.fresh.fitness is None:
                 raise DiagnosticError(
                     f"the fresh cells of {label!r} produced no scoreable sample — there is "
@@ -464,7 +464,7 @@ async def measure_noise_floor(
     recorded_cells = round_file.cells[round_file.election.ended_on]
     sample_keys = {key for key, _, _ in recorded_cells}
     scoring_set = [s for s in session.bank.samples if s.key in sample_keys]
-    scorer = session.state.scoring.scorer
+    scorer = session.scoring.scorer
     kept = {s.key for s in scoring_set}
     # Re-folded on exactly the rows the band re-scores, never round 0's whole fold (bl3.B2).
     recorded = own_level(

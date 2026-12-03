@@ -3,12 +3,11 @@ from __future__ import annotations
 from collections.abc import Collection
 from itertools import islice
 from pathlib import Path
-from typing import Any, cast
 
 from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.projection_envelope import ProjectionEnvelope, ProjectionKind
+from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.infrastructure.store.io import (
     complete_lines,
     file_stat,
@@ -34,19 +33,14 @@ class CycleLedgerTail:
     def _chat(self, until: int | None = None) -> ActivityAt:
         return LedgerIndex.of(self._ledger_path).view(CycleState, until, read=CycleState.chat)
 
-    def snapshot_frame(self, body: dict[str, Any]) -> ProjectionEnvelope:
-        """Picks up one PAST ``at_offset``, not at EOF: records land after the dashboard fold it serves."""
-        folded = body.get("at_offset")
-        offset = self._park(
-            folded + 1
-            if isinstance(folded, int) and not isinstance(folded, bool) and folded >= -1
-            else None
-        )
+    def snapshot_frame(self, folded: int | None) -> ProjectionEnvelope:
+        """Picks up one PAST *folded*, the offset the served dashboard folded to, not at EOF:
+        records land after the fold it serves. A dashboard with no fold picks up at EOF."""
+        offset = self._park(None if folded is None else folded + 1)
         return ProjectionEnvelope(
             kind="stream_snapshot",
             cycle_id=self._cycle_id,
             sequence=offset,
-            payload=body,
             activity=self._chat(offset).read_by(self._kinds),
         )
 
@@ -66,25 +60,19 @@ class CycleLedgerTail:
         with open_bytes_robust(self._ledger_path) as fh:
             fh.seek(self._byte_pos)
             lines = list(islice(complete_lines(fh), head - self._line_index))
-        read: list[tuple[int, dict[str, Any]]] = []
+        read: list[tuple[int, str]] = []
         for raw in lines:
             self._byte_pos += len(raw)
             rec = ledger_record(line_dict, raw, ledger=self._ledger_path, offset=self._line_index)
             if rec is not None:
-                read.append((self._line_index, rec))
+                read.append((self._line_index, rec["record_type"]))
             self._line_index += 1
         if not read:
             return []
         activity = feed.read_by(self._kinds)
         return [
-            ProjectionEnvelope(
-                kind=cast(ProjectionKind, rec["record_type"]),
-                cycle_id=self._cycle_id,
-                sequence=sequence,
-                payload=rec,
-                activity=activity,
-            )
-            for sequence, rec in read
+            ProjectionEnvelope(kind=kind, cycle_id=self._cycle_id, sequence=at, activity=activity)
+            for at, kind in read
         ]
 
     def _park(self, line: int | None) -> int:

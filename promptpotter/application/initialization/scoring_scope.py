@@ -9,18 +9,13 @@ from typing import TYPE_CHECKING, assert_never
 from promptpotter.application.datasets.authored import campaign_framing
 from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
-from promptpotter.application.pipeline_resolve import Resolution, cycle_config
+from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.scoring.classification import build_degradation_checks
-from promptpotter.application.scoring.evaluators import campaign_owners
-from promptpotter.application.scoring.judges.registry import build_evaluators
-from promptpotter.application.session import ScorerSetup, Session, inner_spawn_of
+from promptpotter.application.session import Session, inner_spawn_of
 from promptpotter.domain.arms import PointContext
-from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
@@ -38,22 +33,6 @@ from promptpotter.shared.errors import DiagnosticError
 
 if TYPE_CHECKING:
     from promptpotter.application.scoring.search_point_scorer import DrivenPass
-
-
-def scorer_setup(session: Session, graded: Resolution, *, partition: BankPartition) -> ScorerSetup:
-    """What *session* scores under *graded*, built whole once per launch, pass or criterion lock."""
-    owners = campaign_owners(
-        session.backend_client.connector, session.bound_resolution.chain.observation_keys
-    )
-    scorer = graded.proven_scorer(owners)
-    return ScorerSetup(
-        scorer=scorer,
-        grading=graded.grading,
-        partition=partition,
-        degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
-        judges=build_evaluators(graded.cycle.config.judges, beside=owners),
-        basis=FoldBasis.of(scorer, session.bound_resolution.chain),
-    )
 
 
 def run_memory(session: Session) -> MemoryScope:
@@ -95,9 +74,8 @@ def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
     # A run is refused at its mint (`initialization/mint.py::refuse_unrunnable`); a pass outside one, here.
     refuse_below_reasoning_floor(session.pipeline_params.nodes.items())
     with session_scope(session):
-        session.state.scoring = scorer_setup(
-            session, session.bound_resolution, partition=session.drawn
-        )
+        # Read for its refusal: its proof and judges refuse before the pass spends.
+        session.scoring  # noqa: B018
         yield
 
 

@@ -131,7 +131,7 @@ class Cycle:
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
         key, rows = ArmKey(arm.individual.id), NO_CELLS
-        scorer, schema = session.state.scoring.scorer, session.bound_resolution.chain
+        scorer, schema = session.scoring.scorer, session.bound_resolution.chain
         seated = ended_on(
             Election(
                 leading=key,
@@ -173,7 +173,7 @@ class Cycle:
             path=(session.hop,),
             instrument_id=session.instrument_id,
             dataset_hash=session.bank.dataset_hash,
-            measurands=tuple(grade_measurands(session.state.scoring.scorer)),
+            measurands=tuple(grade_measurands(session.scoring.scorer)),
         )
 
     @property
@@ -377,7 +377,7 @@ class Cycle:
         if self.sample_index is None:
             return None
         if self._axes is None:
-            unit = self.session.state.scoring.scorer.fitness_unit
+            unit = self.session.scoring.scorer.fitness_unit
             self._axes = AxisIndex(self.sample_index, self.session.bound_resolution.chain, unit)
         self._axes.refresh(self.closed_rounds)
         return self._axes

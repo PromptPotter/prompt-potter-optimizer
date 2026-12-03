@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.resume import resume_with_divergence_check
-from promptpotter.application.initialization.scoring_scope import scorer_setup
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
@@ -79,8 +78,9 @@ async def open_launch(
     """Round 0's head before its walk (`origin.py::launch_origin`), and the framing it is read
     under, on the search split its cycle drew. No ceiling of its own: the held one rides the span
     (`LaunchSpan.run_budget`), so the value that halts is served."""
-    # First: every stop the launch can meet from here closes with it (`entry.py::close_cycle`).
-    session.state.scoring = scorer_setup(session, session.bound_resolution, partition=session.drawn)
+    # Read first, for its refusal: its proof and judges refuse before any spend, and every stop the
+    # launch can meet from here closes with it (`entry.py::close_cycle`).
+    session.scoring  # noqa: B018
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))
@@ -290,7 +290,7 @@ async def _enter_init(
         PhaseRecord(
             phase=CampaignPhase.INIT,
             step="enter",
-            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.state.scoring.scorer)),
+            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.scoring.scorer)),
         )
     )
 
@@ -323,11 +323,11 @@ def close_init(cycle: Cycle) -> None:
     session = cycle.session
     cycle.sample_index = SampleIndex.ensure_for(
         session.store,
-        scorer=session.state.scoring.scorer,
+        scorer=session.scoring.scorer,
         bank=session.bank,
-        sample_ids=session.state.scoring.partition.admitted_ids,
+        sample_ids=session.drawn.admitted_ids,
     )
-    partition = session.state.scoring.partition
+    partition = session.drawn
     # A RUNNING cycle's readout reads its formula off this bracket (`scorer_cell_formula`).
     append_record(
         PhaseRecord(
@@ -342,7 +342,7 @@ def close_init(cycle: Cycle) -> None:
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
                 framing_keys=len(cycle.framing),
-                formula=CellFormula.of(session.state.scoring.scorer),
+                formula=CellFormula.of(session.scoring.scorer),
             ),
         )
     )

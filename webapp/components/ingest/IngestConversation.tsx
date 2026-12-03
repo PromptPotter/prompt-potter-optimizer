@@ -335,6 +335,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
             onChange={setH2h}
             base={pipeline.optimizer}
             setup={pipeline.optimizer_setup}
+            dataset={draft.slug}
+            launch={launch}
           />
         )}
       </SetupStep>

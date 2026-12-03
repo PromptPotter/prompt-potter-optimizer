@@ -100,7 +100,7 @@ def replay_verdict(
     """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that
     produced it is the one loaded and every decision it recorded re-derives off its rows, each
     re-graded under the current scorer."""
-    scorer = session.state.scoring.scorer
+    scorer = session.scoring.scorer
     current = optimizer.prompt_hashes()
 
     def verdict(rnd: MaskRound) -> VerdictOutcome:
@@ -184,7 +184,7 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut |
         if rewind is None
         else campaign_store.rewind_enters(hop, rewind)
     )
-    scorer = session.state.scoring.scorer
+    scorer = session.scoring.scorer
     prior = closed_rounds(session.store, hop, scorer, before_round=resumed_from_round, moment=None)
     cycle.replay_priors(prior)
 

@@ -60,7 +60,6 @@ from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.identity import IdentityContext
 
 
 async def _read_backend_revision(
@@ -193,10 +192,7 @@ async def init_services(
     """A launch on *dataset*'s definition, read where its door resolved it; a campaign's own is
     bound by `bind_cycle_session`. *stores* relocates the tree (an L4 inner run's sandbox); *served*
     is a check-in Start's one backend read. Its backend client closes as the block exits."""
-    identity = stores.identity
-    async with _session(
-        stores, dataset, dataset.owner, identity=identity, program=program, served=served
-    ) as launch:
+    async with _session(stores, dataset, dataset.owner, program=program, served=served) as launch:
         yield launch
 
 
@@ -206,7 +202,6 @@ async def _session(
     dataset: RunnableDefinition,
     connector: Connector,
     *,
-    identity: IdentityContext,
     program: object | None = None,
     served: ServedPipeline | None = None,
 ) -> AsyncIterator[Launch]:
@@ -254,7 +249,6 @@ async def _session(
             answer_terms=answer_terms,
             dataset_name=dataset_name,
             dataset=dataset,
-            identity=identity,
         )
     finally:
         await client.aclose()
@@ -266,12 +260,7 @@ async def bind_cycle_session(
 ) -> AsyncIterator[Session]:
     """Bound, never configured: a resume's drift refusal reads the schema before the config lands.
     Its backend client closes as the block exits."""
-    async with _session(
-        stores,
-        dataset,
-        CONNECTORS.get(at.campaign.connector),
-        identity=stores.identity,
-    ) as launch:
+    async with _session(stores, dataset, CONNECTORS.get(at.campaign.connector)) as launch:
         yield launch.bound(at)
 
 

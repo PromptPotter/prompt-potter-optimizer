@@ -394,7 +394,7 @@ def warm(offline: Router) -> _Warm:  # ~0.5 s a fact
         drawing,
         graded_pool,
         drawing.cycle.session.optimizer.plan.sampler,
-        list(session.state.scoring.partition.search),
+        list(session.drawn.search),
     )
     made.folded("f", lambda s: 1.0 - (s.id + 0.5) / 40)
     assert drawing.cycle.difficulty.ruler is not None, "guard: the draw under test is the warm one"

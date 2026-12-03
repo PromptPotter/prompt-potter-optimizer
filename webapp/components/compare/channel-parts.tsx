@@ -2,6 +2,7 @@ import {
   type HeadToHeadRow,
   type MeteredSpend,
   type MeasuredLift,
+  type SpendBucket,
   READING_STATE_INFO,
   COST_ABSENCE_WORDS,
   STOP_REASON_INFO,
@@ -13,7 +14,17 @@ import {
   type LineStep,
 } from "@/lib/derivations";
 import { cx } from "@/lib/cx";
-import { fmtBand, fmtDuration, fmtLift, fmtMetric, fmtUnit, fmtUsd, PLACEHOLDER, sideTone } from "@/lib/format";
+import {
+  fmtBand,
+  fmtCompact,
+  fmtDuration,
+  fmtLift,
+  fmtMetric,
+  fmtUnit,
+  fmtUsd,
+  PLACEHOLDER,
+  sideTone,
+} from "@/lib/format";
 import { Badge, Term } from "@/components/ui";
 
 interface MetricFigure {
@@ -130,6 +141,21 @@ function LiftPerUsd({ bench }: { bench: HeadToHeadRow["bench"] }) {
   return per === null || lift === null ? PLACEHOLDER : `${fmtLift(lift.measurand.unit, per)} per $`;
 }
 
+// Each kind's tokens the bill alone hides: reasoning, cache writes, and those incurred at no price.
+function BucketTokens({ buckets }: { buckets: Record<string, SpendBucket> }) {
+  return Object.entries(buckets).map(([kind, b]) => (
+    <div key={kind}>
+      <dt>{kind} tokens</dt>
+      <dd>
+        {`${fmtCompact(b.reasoning_tokens)} reasoning · ${fmtCompact(b.cache_write_tokens)} cache write`}
+        {b.incurred_unpriced_tokens > 0
+          ? ` · ${fmtCompact(b.incurred_unpriced_tokens)} incurred at no price: cost unknown`
+          : ""}
+      </dd>
+    </div>
+  ));
+}
+
 export function HeadlineFacts({ row }: { row: HeadToHeadRow }) {
   return (
     <dl className="cmp-channel-facts cmp-channel-headline">
@@ -175,6 +201,7 @@ export function HeadlineFacts({ row }: { row: HeadToHeadRow }) {
         <dt>calls</dt>
         <dd>{row.calls ?? PLACEHOLDER}</dd>
       </div>
+      {row.spend ? <BucketTokens buckets={row.spend.by_kind} /> : null}
       <div>
         <dt>replayed</dt>
         <dd>{fmtUnit("rate", row.spend_metered?.replay_share)}</dd>

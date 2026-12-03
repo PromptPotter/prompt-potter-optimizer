@@ -14,6 +14,8 @@ import {
 } from "../ids";
 import { heldRead, readThrough, type ReadDescriptor, type ReadResult } from "../read-cache";
 import {
+  type Budget,
+  type ManifestNodeOverlay,
   type NestedPipelineRef,
   type NodeConfigParam,
   type NodeReach,
@@ -487,6 +489,30 @@ export function forkPreviewRead(
     load: async (signal) => ({
       kind: "ok",
       data: await jpost<ReadAnswers["cycle-fork-preview"]>(url, { pipeline_overlay: pipelineOverlay }, signal),
+      validator: null,
+    }),
+  };
+}
+
+// `domain/head_to_head_plan.py::HeadToHeadPlan`, the body a request-only schema the contract types
+// no answer by: each arm's `{optimizer, nodes}`, each budget point one head-to-head's budget.
+export interface HeadToHeadPlan {
+  head_to_head_id: string;
+  dataset_name: string;
+  arms: Record<string, { optimizer: string; nodes?: Record<string, ManifestNodeOverlay> }>;
+  replicates: number;
+  budgets: Record<string, Budget>;
+}
+
+// A read despite the POST: it prices what the archive and the catalogue say, minting nothing; a
+// draft edit is a new plan, so no store moves it.
+export function headToHeadPriceRead(plan: HeadToHeadPlan): ReadDescriptor<ReadAnswers["head-to-head-price"]> {
+  const url = readUrl("head-to-head-price", {});
+  return {
+    id: `head-to-head-price${SEP}${JSON.stringify(plan)}`,
+    load: async (signal) => ({
+      kind: "ok",
+      data: await jpost<ReadAnswers["head-to-head-price"]>(url, { plan }, signal),
       validator: null,
     }),
   };

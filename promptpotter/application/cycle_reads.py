@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -18,7 +18,11 @@ from promptpotter.application.jobs.machine_status import machine_version
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.served_dashboard import WarmingDashboard, served_dashboard
+from promptpotter.application.served_dashboard import (
+    ServedDashboard,
+    WarmingDashboard,
+    served_dashboard,
+)
 from promptpotter.application.views.render.export import ExportFiles, ExportProvenance, export_files
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
@@ -211,20 +215,27 @@ async def _signed_ticks(caller: Caller, every_s: float) -> AsyncIterator[None]:
         await asyncio.sleep(every_s)
 
 
-async def cycle_event_frames(
-    caller: Caller, cycle: ViewedCycle
-) -> AsyncIterator[ProjectionEnvelope]:
+class CycleFrame(ProjectionEnvelope):
+    """A cycle tail's frame: the leading snapshot's `payload` is the served dashboard; a record
+    frame's is null, its step the step window's at its `sequence`."""
+
+    payload: ServedDashboard | WarmingDashboard | None
+
+
+def _snapshot(tail: CycleLedgerTail, cycle: ViewedCycle) -> CycleFrame:
+    dash = served_dashboard(cycle.stores, cycle.hop)
+    folded = dash.at_offset if isinstance(dash, ServedDashboard) else None
+    return CycleFrame(**dict(tail.snapshot_frame(folded)), payload=dash)
+
+
+async def cycle_event_frames(caller: Caller, cycle: ViewedCycle) -> AsyncGenerator[CycleFrame]:
     tail = CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, filable(cycle.stores.identity))
-    yield await asyncio.to_thread(
-        lambda: tail.snapshot_frame(
-            served_dashboard(cycle.stores, cycle.hop).model_dump(mode="json")
-        )
-    )
+    yield await asyncio.to_thread(_snapshot, tail, cycle)
     async for _ in _signed_ticks(caller, _TAIL_POLL_INTERVAL_S):
         if not await asyncio.to_thread(_still_reads, caller, cycle):
             return
         for envelope in await asyncio.to_thread(tail.read_new):
-            yield envelope
+            yield CycleFrame(**dict(envelope), payload=None)
 
 
 def _still_reads(caller: Caller, cycle: ViewedCycle) -> bool:
@@ -242,7 +253,7 @@ class FrameStamp(StrictModel):
     )
 
 
-class StampedEnvelope(ProjectionEnvelope, FrameStamp):
+class StampedEnvelope(CycleFrame, FrameStamp):
     """A cycle tail's frame as the stream serves it."""
 
 

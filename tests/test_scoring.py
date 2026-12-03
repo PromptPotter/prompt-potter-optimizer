@@ -129,11 +129,7 @@ from promptpotter.application.host_surface import (
     TaskStatusOf,
 )
 from promptpotter.application.initialization import mint
-from promptpotter.application.initialization.scoring_scope import (
-    open_diagnostic,
-    scorer_setup,
-    verb_ledger,
-)
+from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.intelligence.rasch import (
     responses_of,
@@ -247,7 +243,7 @@ from promptpotter.application.scoring.race_protocol import Trigger, View, WalkVi
 from promptpotter.application.scoring.sample_measurement import measure_sample
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOutcome
-from promptpotter.application.session import Session
+from promptpotter.application.session import Session, scorer_setup
 from promptpotter.application.views.render.ansi import render_round_verdict
 from promptpotter.application.views.render.candidate import individual_summary
 from promptpotter.application.views.render.phase import round_verdict_basis
@@ -1097,9 +1093,7 @@ def _judge_refuses(session: Session, name: str) -> bool:
     )
     try:
         scorer_setup(
-            session,
-            session.bound_resolution.configured_as(config),
-            partition=partition_bank(session.bank.samples, config.dataset_split, seed=0),
+            session.bound_resolution.configured_as(config), session.backend_client.connector
         )
     except ValueError:
         return True
@@ -4842,7 +4836,7 @@ async def _bench_at(stores: Stores, hop: CycleHop, origin_pass: BenchPass) -> As
         CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))),
     )
     async with open_diagnostic(stores, at) as opened:
-        scorer = opened.session.state.scoring.scorer
+        scorer = opened.session.scoring.scorer
         rounds = closed_rounds.closed_rounds(stores, hop, scorer, moment=None)
         picked = rounds[-1]
         head, fold = picked.head, picked.fold
@@ -5116,7 +5110,7 @@ async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_co
         bench = read_bench(
             session.store,
             passes,
-            session.state.scoring.scorer,
+            session.scoring.scorer,
             line=bench_line(
                 taken.arm,
                 hop=session.hop,
@@ -5130,7 +5124,7 @@ async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_co
         assert (picked.fold.composite_fitness or 0) < max(
             fold.composite_fitness or 0 for fold in picked.picked.folds.values()
         ), "guard: a higher-composite arm stood beside the declared pick"
-        even = fmean(s.id % 2 == 0 for s in session.state.scoring.partition.bench)
+        even = fmean(s.id % 2 == 0 for s in session.drawn.bench)
         assert selected_accuracy.value == pytest.approx(even) and origin_fitness.value == 0.0
         # The close banks the result's round as the cycle's declared selection (`close_cycle`).
         assert cycle.selection.round == bench.selected.arm.round == 1, (
@@ -5187,7 +5181,7 @@ async def test_a_member_whose_point_moved_banks_its_pass_refused_and_the_roster_
         read = line_bench._read_pass(
             session.store,
             folded.selections[moved],
-            session.state.scoring.scorer,
+            session.scoring.scorer,
             reelection=None,
             tolerance=folded.tolerance,
             refused=folded.refused,
@@ -5380,7 +5374,7 @@ async def test_gepas_pareto_set_is_seeded_at_run_init_and_a_draw_only_reads_it(
     ) as opened:
         ctx = BenchContext(opened, sampler)
         seeded = list(ctx.slice(ParetoSet).keys)
-        pool = list(opened.cycle.session.state.scoring.partition.search)
+        pool = list(opened.cycle.session.drawn.search)
         with mock.patch.object(BenchContext, "put", side_effect=AssertionError("draw wrote")):
             draws = [sampler.draw(ctx, pool) for _ in range(2)]
     assert seeded == [s.key for s in pool[: len(seeded)]] != [], "run init seeded no Pareto set"

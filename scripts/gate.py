@@ -224,6 +224,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                 for m in (
                     "formula/",
                     "judges/",
+                    "classification.py",
                     "evaluators.py",
                     "paired.py",
                     "race_protocol.py",

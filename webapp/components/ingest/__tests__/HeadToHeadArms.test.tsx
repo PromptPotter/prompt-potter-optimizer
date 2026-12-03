@@ -6,6 +6,7 @@ import type { OptimizerSetup, NodeConfigParam } from "@/lib/api/types";
 import { fixture } from "@/lib/test-fixtures";
 import {
   HeadToHeadArms,
+  pricePlan,
   startOptions,
   type HeadToHeadDraft,
 } from "../HeadToHeadArms";
@@ -76,7 +77,7 @@ describe("HeadToHeadArms", () => {
     fireEvent.click(add);
     fireEvent.click(add);
     commit(
-      within(screen.getByRole("group", { name: "Arm capo-2" })).getByLabelText(
+      within(screen.getByRole("group", { name: "Arm capo_2" })).getByLabelText(
         "Arm key",
       ),
       "capo-b5",
@@ -123,6 +124,27 @@ describe("HeadToHeadArms", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(onStart).toHaveBeenLastCalledWith({ budget: { usd: 2 } });
+  });
+
+  it("prices what Start mints: one replicate per arm on the launch's one budget point", () => {
+    const h2h: HeadToHeadDraft = {
+      id: "duel",
+      arms: [
+        { key: "capo", optimizer: "capo", nodes: {} },
+        { key: "capo_b5", optimizer: "capo", nodes: { blocks: { config: { max_blocks: 5 } } } },
+      ],
+    };
+    expect(pricePlan("ds", { budget: { usd: 2 } }, h2h)).toEqual({
+      head_to_head_id: "duel",
+      dataset_name: "ds",
+      arms: {
+        capo: { optimizer: "capo" },
+        capo_b5: { optimizer: "capo", nodes: { blocks: { config: { max_blocks: 5 } } } },
+      },
+      replicates: 1,
+      budgets: { point: { usd: 2 } },
+    });
+    expect(pricePlan("ds", {}, { ...h2h, arms: h2h.arms.slice(1) })).toBeNull();
   });
 
   it("drops an arm's knobs when it switches optimizer: they were the other one's", () => {

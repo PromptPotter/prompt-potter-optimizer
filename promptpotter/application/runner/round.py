@@ -190,7 +190,7 @@ def run_init(cycle: Cycle, round_num: int) -> None:
     ctx, plan = round_context(cycle, round_num), cycle.session.optimizer.plan
     for initializer in plan.initializers:
         initializer.initialize(BenchContext(ctx, initializer))
-    search = list(cycle.session.state.scoring.partition.search)
+    search = list(cycle.session.drawn.search)
     plan.sampler.seed(BenchContext(ctx, plan.sampler), search)
 
 
@@ -473,7 +473,7 @@ async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Select
 async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[Sample], Proposals]:
     """A round's open through its banked walk: a measured round's prefix."""
     # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
-    pool = list(cycle.session.state.scoring.partition.search)
+    pool = list(cycle.session.drawn.search)
     ctx = round_context(cycle, round_num)
     # On the scale the round before opened on, which its critique reads.
     await open_round(ctx)
@@ -553,7 +553,7 @@ async def close_round(
     if cycle.sample_index is not None:
         cycle.sample_index.refresh(
             session.store,
-            scorer=session.state.scoring.scorer,
+            scorer=session.scoring.scorer,
         )
     return round_result
 

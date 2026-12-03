@@ -320,7 +320,7 @@ async def _run_inner_campaign(
             minted.append(session.hop)
             unrun.pop_all()
             ended, result = await run_held(held, readout_sink=None)
-            spans = line_spans(ended.store, ended.state.scoring.scorer, ended.hop)
+            spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
             declared = ended.store.campaigns.last(ended.hop, RunPhaseRecord)
     assert declared is not None and declared.stop_reading is not None, "an inner run ends declared"
     return result, [rr for span in spans for rr in span.own], declared.stop_reading.said

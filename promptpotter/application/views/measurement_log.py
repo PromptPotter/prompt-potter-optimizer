@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
 from promptpotter.application.datasets.authored import (
@@ -19,13 +19,7 @@ from promptpotter.application.intelligence.hard_sample_sorter import (
     rank_hard_samples,
 )
 from promptpotter.application.intelligence.rasch import Observation, build_observations
-from promptpotter.application.pipeline_resolve import (
-    cycle_config,
-    drawn_partition,
-    experiment_outside_run,
-    graded_scorer,
-    resolved,
-)
+from promptpotter.application.pipeline_resolve import experiment_outside_run, graded_scorer
 from promptpotter.application.scoring.closed_rounds import (
     LineCells,
     closed_rounds,
@@ -410,39 +404,55 @@ def _selected(
     return _trim_unmeasured(selection, set(in_view), max_unmeasured)[:limit]
 
 
+class LogUnder(NamedTuple):
+    """What a log is read under, resolved once by its caller (`read_params.py::DatasetCellsParams`):
+    the rows its scope stands on (a cycle's draw, a dataset's bank), the scorer it grades with and
+    the config its scale and order read."""
+
+    rows: PartitionRecord | Bank
+    scorer: Scorer
+    config: CampaignConfig
+
+    @classmethod
+    def dataset(cls, stores: Stores, name: str) -> LogUnder:
+        """No campaign and no draw: the definition's own declaration, read live."""
+        read = runnable_definition(resolve_dataset(stores, name))
+        bank = _dataset_bank(stores, read)
+        config = load_dataset_campaign_config(read)
+        scorer = graded_scorer(
+            Grading(scoring=config.scoring, judges=config.judges),
+            verifier_graded=bank.verifier_graded,
+            two_valued_observations=read.owner.two_valued_observations(
+                experiment_outside_run(stores, read)
+            ),
+        )
+        return cls(bank, scorer, config)
+
+
 def _leaderboard_page(
-    cells: CellsScope, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None
+    cells: CellsScope,
+    under: LogUnder,
+    *,
+    limit: int,
+    max_unmeasured: int | None,
+    order: HardSampleOrder | None,
 ) -> _LeaderboardPage:
     """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit."""
     art_store, hop = cells.art_store, cells.hop
-    if hop is None:
-        read = runnable_definition(resolve_dataset(cells.stores, cells.name))
-        bank = _dataset_bank(cells.stores, read)
-        config = load_dataset_campaign_config(read)
-        grading = Grading(scoring=config.scoring, judges=config.judges)
-        # No draw exists here: the definition's declaration, read live.
-        graded_under = graded_scorer(
-            grading,
-            verifier_graded=bank.verifier_graded,
-            two_valued_observations=read.owner.two_valued_observations(
-                experiment_outside_run(cells.stores, read)
-            ),
-        )
+    rows_of, graded_under, config = under
+    if isinstance(rows_of, Bank):
         n_min = config.optimization.elimination_n_min
-        view = _dataset_view(art_store, cells.name, bank, graded_under, n_min)
-        selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
-        shown = {sid: bank.samples[sid] for sid in selected}
+        view = _dataset_view(art_store, cells.name, rows_of, graded_under, n_min)
+        selected = _selected(view, range(len(rows_of.samples)), max_unmeasured, limit)
+        shown = {sid: rows_of.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, headline = _dataset_cells(art_store, graded_under, bank, wanted)
+        candidates, rows, headline = _dataset_cells(art_store, graded_under, rows_of, wanted)
     else:
-        drawn = drawn_partition(art_store.campaigns, hop)
-        at = art_store.campaigns.campaign_cycle(hop)
-        graded_under = resolved(art_store, at.campaign.root_cycle).scorer
+        assert hop is not None, "a draw is a cycle scope's"
         rounds = closed_rounds(art_store, hop, graded_under, moment=None)
-        config = cycle_config(art_store, at).config
         view = cycle_hard_samples(art_store, hop, rounds, config)
-        selected = _selected(view, drawn.bank_ids, max_unmeasured, limit)
-        shown = _drawn_rows(cells, drawn, selected)
+        selected = _selected(view, rows_of.bank_ids, max_unmeasured, limit)
+        shown = _drawn_rows(cells, rows_of, selected)
         wanted = {shown[sid].key: sid for sid in selected}
         candidates, rows, headline = _cycle_cells(art_store, hop, graded_under, wanted, cells.at)
 
@@ -561,6 +571,7 @@ def _level(cells: list[ScopeCell], scorer: Scorer) -> tuple[float | None, int]:
 
 def measurement_log(
     cells: CellsScope,
+    under: LogUnder,
     *,
     limit: int,
     max_unmeasured: int | None,
@@ -570,7 +581,7 @@ def measurement_log(
     status: SampleStatus | None,
 ) -> CellsResponse:
     """A cycle scope's ``at`` replays its ledger to that line, under the ranking as it stands NOW."""
-    page = _leaderboard_page(cells, limit=limit, max_unmeasured=max_unmeasured, order=order)
+    page = _leaderboard_page(cells, under, limit=limit, max_unmeasured=max_unmeasured, order=order)
     shown = page.shown
 
     round_of = {c.key: c.round for c in page.candidates}

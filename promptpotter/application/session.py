@@ -1,23 +1,24 @@
 """The run context at its two spans: a ``Launch``, what a door opened (its stores, backend client,
 read and bank) and the ``LaunchSpan`` its process moves; a ``Session``, that launch bound to one
-cycle, always, and the ``SessionState`` its runner moves. A fork is a new ``Session`` on the same
-launch span. Init writes both frozen; the runner writes only their spans."""
+cycle, always, scoring under what its own resolution derives. A fork is a new ``Session`` on the
+same launch span. Init writes both frozen; the runner writes only their span."""
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping
-from copy import copy
 from dataclasses import dataclass, field, fields, replace
+from functools import cached_property
 from typing import Any
 
 from promptpotter.application.datasets.authored import RunnableDefinition
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl
-from promptpotter.application.scoring.evaluators import SampleEvaluator
+from promptpotter.application.scoring.classification import build_degradation_checks
+from promptpotter.application.scoring.evaluators import SampleEvaluator, campaign_owners
+from promptpotter.application.scoring.judges.registry import build_evaluators
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import BankPartition
@@ -42,22 +43,31 @@ from promptpotter.infrastructure.store.read_model import Projecting, Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError
-from promptpotter.shared.identity import IdentityContext, default_identity
 
 
 @dataclass(frozen=True)
 class ScorerSetup:
-    """Built whole by `scoring_scope.py::scorer_setup`; `{}` judges declares none, never "keep"."""
+    """Built whole once per session (`Session.scoring`); `{}` judges declares none, never "keep"."""
 
     scorer: Scorer
-    # What `scorer` compiled from, filed with each answer it grades (`FiledAnswer.grading`).
-    grading: Grading
-    partition: BankPartition
     degradation_checks: tuple[StopRule, ...]
     # One per declared term, built once per run so every judge validation precedes spend.
     judges: tuple[SampleEvaluator, ...]
     # What `scorer`'s walks fold under on the session's chain, filed before their first row.
     basis: FoldBasis
+
+
+def scorer_setup(graded: Resolution, connector: Connector) -> ScorerSetup:
+    """What a session bound to *graded* scores under: a refused proof or judge raises here, before
+    the first spend that reads it."""
+    owners = campaign_owners(connector, graded.chain.observation_keys)
+    scorer = graded.proven_scorer(owners)
+    return ScorerSetup(
+        scorer=scorer,
+        degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
+        judges=build_evaluators(graded.cycle.config.judges, beside=owners),
+        basis=FoldBasis.of(scorer, graded.chain),
+    )
 
 
 @dataclass(frozen=True)
@@ -120,17 +130,6 @@ class LaunchSpan:
             self.hold.release()
 
 
-@dataclass
-class SessionState:
-    """What the runner moves on its bound cycle: a fork's starts as a copy of its parent's."""
-
-    # Seated once, before any cell is read: by run init (`initialization/open_cycle.py`) or a pass's opener.
-    scoring: ScorerSetup = field(init=False)
-    # The ledger the seated scorer's basis was last filed on, and that basis: a re-seat or a fork
-    # files it again.
-    filed_basis: tuple[object, FoldBasis] | None = None
-
-
 def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = None) -> Bank:
     """THE read of the bank a cycle drew, *held* where it is that one: a bank no longer held refuses."""
     if held is not None and drawn.dataset_hash == held.dataset_hash:
@@ -157,7 +156,6 @@ class Launch:
     bank: Bank = field(default_factory=lambda: Bank.of(()))
     # Ranked beside the bank's ground truths; empty where a connector owns the panel.
     answer_terms: tuple[str, ...] = ()
-    identity: IdentityContext = field(default_factory=default_identity)
     dataset_name: str | None = None
     # Where `dataset_name` resolved at init, read; `None` where a launch measures no definition.
     dataset: RunnableDefinition | None = None
@@ -171,8 +169,7 @@ class Launch:
     def bound(self, at: CampaignCycle) -> Session:
         """The bank and partition are what *at*'s chain drew, and the mint's own layers of the read
         what its mint laid: an account leaving the tier moves no minted run. Its resolution is
-        *at*'s own, which `wiring.py::bind_resolution` binds. A bound session's fork starts on a
-        copy of its state; a launch's first cycle on a fresh one."""
+        *at*'s own, which `wiring.py::bind_resolution` binds, and its scorer that one's."""
         hop = at.hop
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
@@ -189,7 +186,6 @@ class Launch:
             campaign=at.campaign,
             cycle_id=at.cycle_id,
             drawn=drawn.restored(bank.samples),
-            state=copy(self.state) if isinstance(self, Session) else SessionState(),
         )
 
     @property
@@ -226,7 +222,6 @@ class Session(Launch):
     cycle_id: str
     # What the bound cycle's chain drew.
     drawn: BankPartition
-    state: SessionState
 
     def record_resolved_run(self) -> None:
         self.store.campaigns.write_resolved_run(
@@ -261,8 +256,14 @@ class Session(Launch):
         return PointContext(
             schema=self.bound_resolution.chain,
             framing=framing,
-            demo=self.state.scoring.partition.demo,
+            demo=self.drawn.demo,
         )
+
+    @cached_property
+    def scoring(self) -> ScorerSetup:
+        """Derived from its own resolution, once per session object: a `replace` with another
+        resolution (a criterion lock) is a new session that scores under its own."""
+        return scorer_setup(self.bound_resolution, self.backend_client.connector)
 
 
 @dataclass(frozen=True)

@@ -39,6 +39,7 @@ from promptpotter.application.cycle_addressing import (
 )
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
 from promptpotter.application.cycle_reads import (
+    CycleFrame,
     FamilyRay,
     FeedFrame,
     RoundView,
@@ -83,6 +84,7 @@ from promptpotter.application.origin_listing import (
     dataset_index,
     origin_index,
 )
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.pipeline_responses import (
     CampaignPipelineResponse,
     ConfigMapResponse,
@@ -103,6 +105,7 @@ from promptpotter.application.served_dashboard import (
 )
 from promptpotter.application.views.measurement_log import (
     CellsScope,
+    LogUnder,
     cells_scope,
     measurement_log,
     open_cell,
@@ -129,7 +132,6 @@ from promptpotter.domain.hierarchy import (
     HierarchySteps,
     ListingLifecycle,
 )
-from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import SampleStatus
 from promptpotter.domain.strict_model import StrictModel
@@ -639,13 +641,13 @@ class CycleEventsParams(
     """Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.
 
     Not found only for an unknown cycle; a running, paused or finished one answers one
-    ``stream_snapshot`` frame (the served dashboard, ``sequence`` = the offset the tail picks up
-    at), then every later record as a ``ProjectionEnvelope`` (``kind`` = its ``record_type``,
+    ``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the offset the
+    tail picks up at), then every later record as a bodiless frame (``kind`` = its record_type,
     ``sequence`` = its ledger offset), with a heartbeat comment every 15 s. It ends at the
     first tick its caller's session or token no longer stands.
     """
 
-    def answer(self, caller: Caller) -> AsyncIterator[ProjectionEnvelope]:
+    def answer(self, caller: Caller) -> AsyncIterator[CycleFrame]:
         return cycle_event_frames(caller, self.viewed(caller))
 
 
@@ -1007,8 +1009,21 @@ class DatasetCellsParams(
         )
 
     def logged(self, cells: CellsScope) -> CellsResponse:
+        """Resolved here, lazily: `validated` builds the scope on every poll, an unmoved one
+        reads nothing more."""
+        store, hop = cells.art_store, cells.hop
+        if hop is None:
+            under = LogUnder.dataset(cells.stores, cells.name)
+        else:
+            at = store.campaigns.campaign_cycle(hop)
+            under = LogUnder(
+                drawn_partition(store.campaigns, hop),
+                resolved(store, at.campaign.root_cycle).scorer,
+                cycle_config(store, at).config,
+            )
         return measurement_log(
             cells,
+            under,
             limit=self.limit,
             max_unmeasured=self.max_unmeasured,
             order=self.order,

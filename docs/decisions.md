@@ -4,9 +4,9 @@ Each entry is a boundary and why it sits there. Paths are under `promptpotter/` 
 
 ## 0001 — M12 control plane
 
-- **The wire is declared, never handwritten.** Payload and record models generate the OpenAPI (inbound) and AsyncAPI (outbound) specs; a command or event kind declares its model before its handler lands.
+- **The wire is declared, never handwritten.** Payload and served models generate the OpenAPI (inbound) and AsyncAPI (outbound) specs; a command or event kind declares its model before its handler lands.
 - **Commands are records on one account log, never a second pipeline.** `application/commands/dispatcher.py::CommandDispatcher` files every `CommandRecord` under the subject it addressed, whichever door sent it; a cycle ledger keeps what happened, never what was asked, so no ledger move or delete reaches a command. `applied` is acked only when the effect happened; a client believes only acks.
-- **Outbound frames have no writer.** SSE tails the on-disk ledger; identity scope rides the ledger's path, never a per-record `tenant_id`.
+- **Outbound frames have no writer.** SSE tails the on-disk ledger; identity scope rides the ledger's path, never a per-record `tenant_id`. A frame carries no record body: only the leading snapshot carries one (the served dashboard), so the outbound contract is the served shapes', never every record arm's.
 
 ## 0002 — Identity foundation
 

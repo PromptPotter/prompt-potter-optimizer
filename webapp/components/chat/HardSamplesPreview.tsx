@@ -24,7 +24,7 @@ export function HardSamplesPreview() {
   const ranked = useMemo(() => items.map((it) => it.position), [items]);
 
   const walk = dash?.walk ?? null;
-  const running = walk != null && walk.ids.length > 0;
+  const running = walk != null;
   const ids = running ? walk.ids : ranked;
   const cursor = running ? walk.cursor : -1;
   const walkKey = walk?.key ?? "";

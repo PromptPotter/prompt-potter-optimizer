@@ -6,7 +6,7 @@
 
 ```
 shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
-  < G   grading: scoring/{formula,judges}/, scoring/{evaluators,paired,race_protocol,row_diagnostics,round_analysis}.py,
+  < G   grading: scoring/{formula,judges}/, scoring/{classification,evaluators,paired,race_protocol,row_diagnostics,round_analysis}.py,
         intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
   < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, free_tier.py, the datasets/ readers
@@ -24,7 +24,7 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
 A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, `config`'s types, grading, the contract, the toolkit (`optimizers/`' top-level modules, `variation/`) and its own package (`scripts/gate.py::_MEMBER_FENCE`); a setting reaches it through the face.
 
 - **`intelligence/` imports neither `bench/` nor an optimizer**; both import it at module level. A back-import moved into a function hides the cycle, it does not fix it. Nothing outside `optimizers/` imports an optimizer package (`scripts/gate.py::_IMPORTS_OPTIMIZER`).
-- **Init writes `Launch` and `Session`, frozen; the runner writes only their spans, `Launch.span` and `Session.state`.** A `Session` is a launch bound to one cycle, always (`session.py::Launch.bound`); a fork is a new one on the same `LaunchSpan`. <!-- probe: git grep -cE "^\s*session\.[a-z_]+ = " -- promptpotter/application/runner == 0 --> State that survives `new` / `resume` rides the ledger.
+- **Init writes `Launch` and `Session`, frozen; the runner writes only their span, `Launch.span`; a session's scorer derives from its resolution (`Session.scoring`).** A `Session` is a launch bound to one cycle, always (`session.py::Launch.bound`); a fork is a new one on the same `LaunchSpan`. <!-- probe: git grep -cE "^\s*session\.[a-z_]+ = " -- promptpotter/application/runner == 0 --> State that survives `new` / `resume` rides the ledger.
 
 ## Registries complete at import
 

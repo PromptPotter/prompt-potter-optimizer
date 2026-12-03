@@ -169,7 +169,7 @@ from promptpotter.application.initialization.mint import (
     upload_documents,
 )
 from promptpotter.application.initialization.open_cycle import drain_cycle, enter_cycle
-from promptpotter.application.initialization.scoring_scope import scorer_setup, verb_ledger
+from promptpotter.application.initialization.scoring_scope import verb_ledger
 from promptpotter.application.initialization.stages import Inline
 from promptpotter.application.initialization.wiring import (
     JUDGE_INSTRUMENT_KEY,
@@ -279,6 +279,7 @@ from promptpotter.application.pipeline_responses import (
     resolve_pipeline_at,
 )
 from promptpotter.application.preflight import refuse_off_contract
+from promptpotter.application.read_params import DatasetCellsParams
 from promptpotter.application.runner.entry import (
     completing,
     declare_run_stop,
@@ -289,7 +290,7 @@ from promptpotter.application.scoring.formula.compiler import auto_scorer_id, ca
 from promptpotter.application.scoring.formula.matchers import admits, matcher_of, reply_form
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
-from promptpotter.application.views.measurement_log import cells_scope, measurement_log
+from promptpotter.application.views.measurement_log import cells_scope
 from promptpotter.config import paths
 from promptpotter.config.paths import (
     PACKAGE_ROOT,
@@ -1662,7 +1663,7 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
         (tiered.tenant_datasets._bank_path(held_bank.dataset_hash), b'{"items": 3}', lambda: tiered.tenant_datasets.bank(held_bank.dataset_hash), ("bank_unreadable", 409)),
         (Path(stale.path), banked, lambda: built_stores.tenant_datasets.bank(stale.bank.dataset_hash), ("bank_unreadable", 409)),
         (Path(stale.path), banked, lambda: built_stores.tenant_datasets.rows(stale.bank.dataset_hash, [35]), ("bank_unreadable", 409)),
-        (Path(stale.path), banked, lambda: measurement_log(stale_scope, limit=5, max_unmeasured=None, order=None, candidate_id=None, round=None, status=None), ("bank_unreadable", 409)),
+        (Path(stale.path), banked, lambda: DatasetCellsParams(name="stalebank", limit=5).logged(stale_scope), ("bank_unreadable", 409)),
         (manifest_file, b"{not a manifest", lambda: tiered.campaigns.load_campaign(beside_id), ("manifest_unreadable", 409)),
         (manifest_file, json.dumps(manifest).encode(), beside_config, ("manifest_unreadable", 409)),
         (tiered.jobs_dir / "torn.json", b'{"job_id": 3}', lambda: JobRegistry.attach(tiered.jobs_dir).get("torn"), ("job_unreadable", 409)),
@@ -3394,7 +3395,6 @@ def held(built_stores: Stores, decl: _Declared) -> _Held:
     root = opened.bound(campaign.root_cycle)
     bound = bind_resolution(root, cycle_config(built_stores, campaign.root_cycle))
     assert bound.drawn is not None, "the mint drew no partition"
-    bound.state.scoring = scorer_setup(bound, bound.bound_resolution, partition=bound.drawn)
     return _Held(bound, campaign)
 
 
@@ -5439,7 +5439,7 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
         assert "TRUE 3 (75%)" in tally and "TRUE 7" not in tally, (
             f"the answer tally counts rows the parent never answered: {tally}"
         )
-        judging, scorer = seated.cycle.difficulty.judging, seated.cycle.session.state.scoring.scorer
+        judging, scorer = seated.cycle.difficulty.judging, seated.cycle.session.scoring.scorer
         theta = judging.frontier(scorer.graded(own))
         frontier = judging.frontier(scorer.graded([*own, *origin[4:]]))
         assert theta is not None and frontier is not None and theta.theta != frontier.theta, (
@@ -5626,7 +5626,7 @@ async def test_a_crossed_child_keeps_the_shots_its_parents_hold(
     ) as crossed_on:
         cycle = crossed_on.cycle
         origin, schema = cycle.parent, cycle.session.bound_resolution.chain
-        demo = [s.key for s in cycle.session.state.scoring.partition.demo]
+        demo = [s.key for s in cycle.session.drawn.demo]
         shots = Locus(schema.prompt_nodes()[0].name, SHOTS_KEY)
         held = Variation(node="operator", mode="operator")
         parents = [

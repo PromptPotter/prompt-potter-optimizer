@@ -454,7 +454,7 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     fork = asyncio.run(
         adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0))
     )
-    read_by = fork.session.state.scoring.scorer
+    read_by = fork.session.scoring.scorer
     walked = [
         rec.result
         for rec in adopted.records(fork.hop)
@@ -946,7 +946,7 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
 
     async def act(world: World) -> tuple[CycleHop, Scorer]:
         ran = await world.campaign(rounds=2, rows=32)
-        return ran.hop, ran.session.state.scoring.scorer
+        return ran.hop, ran.session.scoring.scorer
 
     return shared_run(tmp_path_factory, act)
 
