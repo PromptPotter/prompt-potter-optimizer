@@ -43,8 +43,7 @@ class BackendUnreachableError(PotterError):
         super().__init__(
             f"Backend '{connector}' is not ready: {detail}"
             if detail
-            else f"Backend '{connector}' at {backend_url} is not reachable. "
-            f"Start the backend and try again.",
+            else f"Backend '{connector}' at {backend_url} is not reachable. Start the backend and try again.",
             details={"connector": connector, "backend_url": backend_url},
         )
 
@@ -68,9 +67,7 @@ BACKEND_REACHABILITY_INFO: Worded[BackendReachability, BackendReachabilityInfo] 
 assert BACKEND_REACHABILITY_INFO.keys() == set(get_args(BackendReachability))
 
 
-def backend_reachability(
-    down: BackendUnreachableError | MissingExtraError | None,
-) -> BackendReachability:
+def backend_reachability(down: BackendUnreachableError | MissingExtraError | None) -> BackendReachability:
     """What the launch's own probe (`preflight.py::probe_backend`) read, as one status."""
     match down:
         case None:
@@ -82,11 +79,7 @@ def backend_reachability(
 
 
 class WireAdapter(Protocol):
-    def __call__(
-        self,
-        sample: Sample,
-        pipeline_params: PipelineParams,
-    ) -> dict[str, Any]: ...
+    def __call__(self, sample: Sample, pipeline_params: PipelineParams) -> dict[str, Any]: ...
 
 
 # A reply's JSON object -> the `data` of a `/matches` body; `None`: it holds nothing to read.
@@ -113,18 +106,11 @@ class SessionProtocol(Protocol):
     """Also how this backend's error replies READ, so ``BackendClient`` parses no backend's envelope."""
 
     async def open(
-        self,
-        http: httpx.AsyncClient,
-        base_url: str,
-        samples: Sequence[Sample],
-        library: Sequence[str],
-        /,
+        self, http: httpx.AsyncClient, base_url: str, samples: Sequence[Sample], library: Sequence[str], /
     ) -> None:
         """Once per launch, before a cell is sent: what the backend indexes it derives itself."""
 
-    async def recover(
-        self, http: httpx.AsyncClient, base_url: str, reply: httpx.Response, /
-    ) -> bool: ...
+    async def recover(self, http: httpx.AsyncClient, base_url: str, reply: httpx.Response, /) -> bool: ...
 
     def resend_refused(self, reply: httpx.Response, /) -> str | None: ...
 
@@ -148,8 +134,7 @@ PROBE_WORKLOAD = InProcessWorkload(experiment=None, experiment_dir=None, program
 
 # `(workload, sample, payload, the cell's pairs by node) -> {"data": {…}}`, a `/matches` body.
 InProcessRun = Callable[
-    [InProcessWorkload, Sample, dict[str, Any], Mapping[str, PricedPair]],
-    Awaitable[dict[str, Any]],
+    [InProcessWorkload, Sample, dict[str, Any], Mapping[str, PricedPair]], Awaitable[dict[str, Any]]
 ]
 
 # The NUMBER only; the bound it puts in force is `scoring/cell_envelope.py::CellEnvelope`.
@@ -159,9 +144,7 @@ CellHop = Callable[[InProcessWorkload, Sample, PipelineParams], CycleHop | None]
 # `(workload, the cell and the params it was sent with, its pipeline) -> what the run it ran said`,
 # read where it ran: `None` sent where no answer of this cycle's names them, `None` said where the
 # cell ran no run of its own.
-CellTranscript = Callable[
-    [InProcessWorkload, tuple[Sample, PipelineParams] | None, PipelineData], str | None
-]
+CellTranscript = Callable[[InProcessWorkload, tuple[Sample, PipelineParams] | None, PipelineData], str | None]
 
 # `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can
 # bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.

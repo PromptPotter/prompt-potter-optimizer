@@ -11,20 +11,9 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from promptpotter.application.datasets.authored import (
-    ConfigLayers,
-    RunnableDefinition,
-    dataset_experiment,
-)
-from promptpotter.application.datasets.loaders import (
-    build_panel,
-    fetch_bank,
-    held_bank,
-    samples_from_dicts,
-)
-from promptpotter.application.datasets.prompts import (
-    has_dataset_prompts,
-)
+from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
+from promptpotter.application.datasets.loaders import build_panel, fetch_bank, held_bank, samples_from_dicts
+from promptpotter.application.datasets.prompts import has_dataset_prompts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -34,10 +23,7 @@ from promptpotter.application.pipeline_resolve import (
     pipeline_read,
     served_pipeline,
 )
-from promptpotter.application.scoring.evaluators import (
-    connector_report_owner,
-    observation_key_refusals,
-)
+from promptpotter.application.scoring.evaluators import connector_report_owner, observation_key_refusals
 from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors import CONNECTORS
@@ -62,9 +48,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
 
-async def _read_backend_revision(
-    client: BackendClient[Connector], connector: Connector
-) -> BackendRevision | None:
+async def _read_backend_revision(client: BackendClient[Connector], connector: Connector) -> BackendRevision | None:
     """Each launch's wiring records it, and a drift is served (the dashboard, the readout), never
     refused: every contract a wrong number rides is checked on its own and raises — the schema,
     the observation keys, the package cache, harbor's trial layout (`harbor.py::_layout_fault`) —
@@ -81,11 +65,7 @@ async def _read_backend_revision(
     return BackendRevision(expected=expected, reported=reported, unread=None)
 
 
-def _verify_required_observation_keys(
-    schema: PipelineSchema,
-    connector: Connector,
-    dataset_name: str | None,
-) -> None:
+def _verify_required_observation_keys(schema: PipelineSchema, connector: Connector, dataset_name: str | None) -> None:
     """RAISES, unlike the served revision drift: a dropped term is a wrong number, not drift."""
     required = connector.required_observation_keys
     if not required:
@@ -103,11 +83,7 @@ def _verify_required_observation_keys(
         )
 
 
-def _verify_observation_names(
-    schema: PipelineSchema,
-    connector: Connector,
-    dataset_name: str | None,
-) -> None:
+def _verify_observation_names(schema: PipelineSchema, connector: Connector, dataset_name: str | None) -> None:
     """An observation named like another owner's term would give one name two values."""
     report = connector_report_owner(connector)
     if refused := observation_key_refusals(schema.observation_keys, report):
@@ -119,11 +95,7 @@ def _verify_observation_names(
         )
 
 
-def _verify_package_cache_scope(
-    connector: Connector,
-    experiment: BaseModel | None,
-    dataset_name: str,
-) -> None:
+def _verify_package_cache_scope(connector: Connector, experiment: BaseModel | None, dataset_name: str) -> None:
     # An extra or a declared field alike: the key is the panel's, whatever its model.
     scope = getattr(experiment, PACKAGE_CACHE_KEY, None)
     if scope is None or scope in connector.package_cache_scopes:
@@ -135,20 +107,12 @@ def _verify_package_cache_scope(
         + (f"honours only {honoured}." if honoured else "routes nothing through the package cache.")
         + f" Remove the key{' or name one of those' if honoured else ''}.",
         code="pipeline_config_invalid",
-        details={
-            "dataset_name": dataset_name,
-            PACKAGE_CACHE_KEY: scope,
-            "package_cache_scopes": honoured,
-        },
+        details={"dataset_name": dataset_name, PACKAGE_CACHE_KEY: scope, "package_cache_scopes": honoured},
     )
 
 
 async def session_bank(
-    stores: Stores,
-    dataset: RunnableDefinition,
-    *,
-    connector: Connector,
-    experiment: BaseModel | None,
+    stores: Stores, dataset: RunnableDefinition, *, connector: Connector, experiment: BaseModel | None
 ) -> tuple[Bank, tuple[str, ...]]:
     """The bank and its answer terms, empty where the connector owns the panel: the ONE build of
     an owned panel's bank, which a read outside a run takes as its newest mint labelled it."""
@@ -165,8 +129,7 @@ async def session_bank(
         except (KeyError, TypeError, AttributeError, IndexError) as exc:
             # Every guard above this seam catches `ValueError`; a raw `KeyError` walks through to a 500.
             raise ValueError(
-                f"Connector {connector.name!r} could not read {dataset.name!r}'s panel: "
-                f"{type(exc).__name__}: {exc}"
+                f"Connector {connector.name!r} could not read {dataset.name!r}'s panel: {type(exc).__name__}: {exc}"
             ) from exc
         return Bank.of(samples_from_dicts(rows)), ()
     if (bank := held_bank(stores, dataset)) is None:
@@ -183,11 +146,7 @@ async def session_bank(
 
 @asynccontextmanager
 async def init_services(
-    dataset: RunnableDefinition,
-    *,
-    stores: Stores,
-    program: object | None = None,
-    served: ServedPipeline | None = None,
+    dataset: RunnableDefinition, *, stores: Stores, program: object | None = None, served: ServedPipeline | None = None
 ) -> AsyncIterator[Launch]:
     """A launch on *dataset*'s definition, read where its door resolved it; a campaign's own is
     bound by `bind_cycle_session`. *stores* relocates the tree (an L4 inner run's sandbox); *served*
@@ -219,25 +178,19 @@ async def _session(
         connector,
         endpoint=dataset.endpoint,
         workload=InProcessWorkload(
-            experiment=experiment,
-            experiment_dir=None if panel is None else panel.directory,
-            program=program,
+            experiment=experiment, experiment_dir=None if panel is None else panel.directory, program=program
         ),
         jobs_dir=stores.jobs_dir,
     )
     try:
         if served is None:
-            served = await served_pipeline(
-                stores, connector, endpoint=dataset.endpoint, experiment=experiment
-            )
+            served = await served_pipeline(stores, connector, endpoint=dataset.endpoint, experiment=experiment)
         declaration = served.over(dataset.pipeline)
         pipeline_schema = parse_pipeline_response(declaration)
         _verify_required_observation_keys(pipeline_schema, connector, dataset_name)
         _verify_observation_names(pipeline_schema, connector, dataset_name)
         backend_revision = await _read_backend_revision(client, connector)
-        bank, answer_terms = await session_bank(
-            stores, dataset, connector=connector, experiment=experiment
-        )
+        bank, answer_terms = await session_bank(stores, dataset, connector=connector, experiment=experiment)
         # By hash, never a label: every answer this session files names a bank the store holds.
         stores.tenant_datasets.put_bank(bank)
         yield Launch(
@@ -255,9 +208,7 @@ async def _session(
 
 
 @asynccontextmanager
-async def bind_cycle_session(
-    stores: Stores, at: CampaignCycle, dataset: RunnableDefinition
-) -> AsyncIterator[Session]:
+async def bind_cycle_session(stores: Stores, at: CampaignCycle, dataset: RunnableDefinition) -> AsyncIterator[Session]:
     """Bound, never configured: a resume's drift refusal reads the schema before the config lands.
     Its backend client closes as the block exits."""
     async with _session(stores, dataset, CONNECTORS.get(at.campaign.connector)) as launch:
@@ -284,8 +235,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             defaults_drift=defaults_drift(
                 campaign,
                 running=selected.treatment(
-                    campaign_admits(campaign_config, session.bound_resolution.chain),
-                    session.store.block_packs,
+                    campaign_admits(campaign_config, session.bound_resolution.chain), session.store.block_packs
                 ),
             ),
             backend_revision=session.backend_revision,

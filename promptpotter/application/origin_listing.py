@@ -7,10 +7,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.dataset_start import StartBlock
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.dataset_access import (
-    DatasetTier,
-    list_readable_datasets,
-)
+from promptpotter.infrastructure.store.dataset_access import DatasetTier, list_readable_datasets
 from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -18,9 +15,7 @@ class DatasetIndexEntry(StrictModel):
     """One row in the dataset registry — backs the Dashboard ``New campaign`` view."""
 
     name: str = Field(description="The definition's path under its tier, `/`-separated.")
-    title: str | None = Field(
-        default=None, description="Display title: the definition's `card.title`."
-    )
+    title: str | None = Field(default=None, description="Display title: the definition's `card.title`.")
     tier: DatasetTier = Field(
         description=(
             "``yours`` = user-owned Origin under ``projects/{tenant}/datasets/{slug}/``. "
@@ -28,11 +23,10 @@ class DatasetIndexEntry(StrictModel):
             "(benchmarks, demos), readable by anyone using the install. ``research`` = a "
             "checkout's ``research/datasets/`` (L4's ``promptpotter-self``), resolved by name and "
             "never listed. A name reads from the first tier holding it: yours, install, research."
-        ),
+        )
     )
     summary: str | None = Field(
-        default=None,
-        description="What the dataset is, in one plain sentence: the definition's `card.summary`.",
+        default=None, description="What the dataset is, in one plain sentence: the definition's `card.summary`."
     )
     n_samples: int | None = Field(
         default=None,
@@ -45,11 +39,10 @@ class DatasetIndexEntry(StrictModel):
         description=(
             "``null`` = a check-in can open it here. Otherwise why not: the same reading "
             "``open-dataset-draft`` refuses with, worded by `START_BLOCK_WORDS`."
-        ),
+        )
     )
     refusal: Refusal | None = Field(
-        description="What refused its rows where a refusal says which field of its definition "
-        "is wrong; null otherwise."
+        description="What refused its rows where a refusal says which field of its definition is wrong; null otherwise."
     )
 
 
@@ -72,14 +65,8 @@ def list_datasets(stores: Stores) -> list[DatasetIndexEntry]:
 
 def no_dataset_hint(stores: Stores) -> str:
     """The terminal's note past a refusal naming no dataset: each offered name, its rows unread."""
-    names = [
-        f"  {ref.dataset.name}"
-        for ref in list_readable_datasets(stores)
-        if offered(stores, ref.dataset.name)
-    ]
-    return "Available datasets, by name:\n\n" + (
-        "\n".join(names) or "  (no datasets readable here)"
-    )
+    names = [f"  {ref.dataset.name}" for ref in list_readable_datasets(stores) if offered(stores, ref.dataset.name)]
+    return "Available datasets, by name:\n\n" + ("\n".join(names) or "  (no datasets readable here)")
 
 
 class OriginEntry(StrictModel):
@@ -88,13 +75,10 @@ class OriginEntry(StrictModel):
     origin_id: str = Field(description="Origin content identity — its campaigns' root_content_hash")
     dataset_name: str = Field(description="Dataset this origin starts from")
     label: str = Field(default="", description="Operator-supplied label, if any")
-    n_samples: int | None = Field(
-        default=None, description="Dataset sample count; ``null`` if unmaterialized"
-    )
+    n_samples: int | None = Field(default=None, description="Dataset sample count; ``null`` if unmaterialized")
     n_campaigns: int = Field(description="Active campaigns minted from this origin")
     origin_fitness: float | None = Field(
-        default=None,
-        description="The origin's C0 score, as the root cycle's standing round 0 closed",
+        default=None, description="The origin's C0 score, as the root cycle's standing round 0 closed"
     )
     created_at: str = Field(description="ISO 8601 — earliest campaign on this origin")
 
@@ -116,10 +100,7 @@ def canonical_origin_campaign(stores: Stores, origin_id: str) -> Campaign | None
 
 
 def list_origins(stores: Stores) -> list[OriginEntry]:
-    n_samples = {
-        r.dataset.name: dataset_reading(stores, r.dataset.name).n_held
-        for r in list_readable_datasets(stores)
-    }
+    n_samples = {r.dataset.name: dataset_reading(stores, r.dataset.name).n_held for r in list_readable_datasets(stores)}
     out: list[OriginEntry] = []
     for origin_id, group in _campaigns_by_origin(stores).items():
         canonical = _canonical(group)

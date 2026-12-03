@@ -20,27 +20,9 @@ from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import (
-    DASHBOARD,
-    LEDGER_SPEND,
-    VERIFY_LEDGER,
-    LedgerSpend,
-    VerifyLedger,
-)
-from promptpotter.domain.dashboard_fold import (
-    ActiveNode,
-    DashboardFacts,
-    LiveDashboard,
-    WaitingOn,
-)
-from promptpotter.domain.dashboard_rows import (
-    ArmedCaps,
-    CapReading,
-    LineArm,
-    RunLimits,
-    SampleCoverage,
-    run_said,
-)
+from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, VERIFY_LEDGER, LedgerSpend, VerifyLedger
+from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
+from promptpotter.domain.dashboard_rows import ArmedCaps, CapReading, LineArm, RunLimits, SampleCoverage, run_said
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import metered_line, usd_text
@@ -76,12 +58,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import (
-    Moment,
-    fork_line_owners,
-    money_on,
-    read_line,
-)
+from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, money_on, read_line
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
@@ -108,12 +85,9 @@ class SampleWalk(StrictModel):
     out. A race re-chooses its untaken rows at each decision, so nothing past the cells out is
     served as promised."""
 
-    ids: list[int] = Field(
-        description="The arm's rows it took, in the order it took them, then those out now."
-    )
+    ids: list[int] = Field(description="The arm's rows it took, in the order it took them, then those out now.")
     cursor: int = Field(
-        description="Where the walk stands in `ids`: the cell in flight, else the one after the "
-        "last taken."
+        description="Where the walk stands in `ids`: the cell in flight, else the one after the last taken."
     )
     key: str = Field(description="Changes when the walk does — a new arm is a new axis.")
 
@@ -128,8 +102,7 @@ class LookaheadDepth(StrictModel):
 
     cells: LookaheadCells
     fill: Literal["full", "part"] | None = Field(
-        description="`full` where that many calls are out now, `part` where the gauge allows that "
-        "many; null past both."
+        description="`full` where that many calls are out now, `part` where the gauge allows that many; null past both."
     )
     pickable: bool = Field(
         description="Whether a press of this depth is admitted now: the control applies, the run "
@@ -161,30 +134,21 @@ class SampleLookahead(StrictModel):
         "name, else the armed request bounded by `ceiling`."
     )
     abreast: LookaheadAbreast = Field(
-        description="How many candidates send ahead at once, counted from the one deciding: a "
-        "count, or `all`."
+        description="How many candidates send ahead at once, counted from the one deciding: a count, or `all`."
     )
     max_speed: bool = Field(
         description="Both axes at their right end, `max` per candidate and `all` candidates: the "
         "Max speed switch, which no press stores apart from them."
     )
-    auto: bool = Field(
-        description="Whether that press outlives its round — the operator's auto-arm."
-    )
-    ceiling: int = Field(
-        description="The backend's `max_cells_in_flight`; 1 says the control does not apply."
-    )
+    auto: bool = Field(description="Whether that press outlives its round — the operator's auto-arm.")
+    ceiling: int = Field(description="The backend's `max_cells_in_flight`; 1 says the control does not apply.")
     in_flight: int = Field(
-        description="Calls out now on the backend, every run's in this process; 0 once no "
-        "producer is appending."
+        description="Calls out now on the backend, every run's in this process; 0 once no producer is appending."
     )
     allowed: int = Field(description="Calls the gauge admits out now; 0 with `in_flight`.")
-    most: int = Field(
-        description="The most calls the stop rules allow out; between phases, the next round's."
-    )
+    most: int = Field(description="The most calls the stop rules allow out; between phases, the next round's.")
     scoring_now: bool = Field(
-        description="Whether a walk holds or admits any call now; otherwise `most` speaks for the "
-        "next round alone."
+        description="Whether a walk holds or admits any call now; otherwise `most` speaks for the next round alone."
     )
     pick_max: int = Field(description="The deepest press the next walk can take.")
     affordable: str | None = Field(
@@ -201,8 +165,7 @@ class SampleLookahead(StrictModel):
         "takes it for its relaunch; null where offered."
     )
     depths: list[LookaheadDepth] = Field(
-        description="Each depth the control draws, 1 to `ceiling`, then `max` where `ceiling` "
-        "exceeds 1."
+        description="Each depth the control draws, 1 to `ceiling`, then `max` where `ceiling` exceeds 1."
     )
     abreasts: list[LookaheadAbreastStep] = Field(
         description="Each count of candidates at once the control draws, 1 to `ceiling`, then "
@@ -229,9 +192,7 @@ class SampleLookahead(StrictModel):
 
 class KindSeries(StrictModel):
     label: str
-    billed_usd: list[float] = Field(
-        description="Its bill per round, in `SpendByRound.rounds` order."
-    )
+    billed_usd: list[float] = Field(description="Its bill per round, in `SpendByRound.rounds` order.")
 
 
 class SpendByRound(StrictModel):
@@ -240,32 +201,23 @@ class SpendByRound(StrictModel):
     rounds: list[int]
     series: list[KindSeries] = Field(description="Every kind, in `SPEND_KIND_LABELS` order.")
     readings: list[str] = Field(description="Each round's bill by kind in one line, as `rounds`.")
-    empty: str | None = Field(
-        description="Said in place of the series where no round billed anything; null otherwise."
-    )
+    empty: str | None = Field(description="Said in place of the series where no round billed anything; null otherwise.")
 
     @classmethod
     def of(cls, by_round: Mapping[int, SpendRollup]) -> SpendByRound:
         ordered = sorted(by_round.items())
-        billed = {
-            kind: [spent.by_kind[kind].used_usd for _, spent in ordered]
-            for kind in SPEND_KIND_LABELS
-        }
+        billed = {kind: [spent.by_kind[kind].used_usd for _, spent in ordered] for kind in SPEND_KIND_LABELS}
         return cls(
             empty=None
             if any(any(usd) for usd in billed.values())
             else "Nothing billed yet: a bill lands per round as a provider reports one, and a "
             "replay or our rate's price is never one.",
             rounds=[key for key, _ in ordered],
-            series=[
-                KindSeries(label=label, billed_usd=billed[kind])
-                for kind, label in SPEND_KIND_LABELS.items()
-            ],
+            series=[KindSeries(label=label, billed_usd=billed[kind]) for kind, label in SPEND_KIND_LABELS.items()],
             readings=[
                 f"round {key} · "
                 + " · ".join(
-                    f"{label.lower()} {usd_text(billed[kind][at])}"
-                    for kind, label in SPEND_KIND_LABELS.items()
+                    f"{label.lower()} {usd_text(billed[kind][at])}" for kind, label in SPEND_KIND_LABELS.items()
                 )
                 for at, (key, _) in enumerate(ordered)
             ],
@@ -292,11 +244,7 @@ def _round_axis(state: LiveDashboard, *, live: bool) -> RoundAxis:
     completed = [r.round for r in state.rounds if r.candidates]
     current = state.current_round.round
     in_flight = current if live and not state.round_closed() else None
-    return RoundAxis(
-        completed=completed,
-        live=in_flight,
-        unfiled=state.unfiled(),
-    )
+    return RoundAxis(completed=completed, live=in_flight, unfiled=state.unfiled())
 
 
 def _observed(state: LiveDashboard, *, live: bool) -> ArmName | None:
@@ -379,8 +327,7 @@ class ServedDashboard(DashboardFacts):
     )
     lookahead: SampleLookahead
     spend_metered: MeteredSpend = Field(
-        description="The cycle's spend under the campaign's ceiling meter, a manifest fact no "
-        "ledger record carries."
+        description="The cycle's spend under the campaign's ceiling meter, a manifest fact no ledger record carries."
     )
     spend_by_round: SpendByRound
     metered_line: str = Field(
@@ -435,12 +382,10 @@ class ServedDashboard(DashboardFacts):
         "and `line` holds the round in flight's arms alone, so no frame re-sends a closed round."
     )
     observed: ArmName | None = Field(
-        description="The arm a surface following the run shows (`_observed`); null before any "
-        "arm exists."
+        description="The arm a surface following the run shows (`_observed`); null before any arm exists."
     )
     walk: SampleWalk | None = Field(
-        description="The scoring walk in flight; null where no producer is appending, and on a "
-        "replay."
+        description="The scoring walk in flight; null where no producer is appending, and on a replay."
     )
     round_axis: RoundAxis
     held_call: Said | None = Field(
@@ -486,17 +431,13 @@ def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
     """A round's arm by its address on the cycle of *hop*'s fork chain that ran it."""
     ran = fork_line_owners(stores.campaigns.cycle_dir(hop)).candidates
     return lambda r, arm: (
-        stores.campaigns.subject(
-            hop if r not in ran else CycleHop(campaign_id=hop.campaign_id, cycle_id=ran[r].name)
-        )
+        stores.campaigns.subject(hop if r not in ran else CycleHop(campaign_id=hop.campaign_id, cycle_id=ran[r].name))
         ._replace(round=r, candidate_id=arm)
         .address
     )
 
 
-def _subset_readings(
-    stores: Stores, hop: CycleHop, samples: frozenset[int]
-) -> Mapping[str, MaskReading | None]:
+def _subset_readings(stores: Stores, hop: CycleHop, samples: frozenset[int]) -> Mapping[str, MaskReading | None]:
     """Each closed arm's reading on the pinned sample set, by the arm's address."""
     record = load_mask_record(stores, hop.campaign_id, samples, lens=None)
     return {
@@ -557,12 +498,7 @@ def _caps(
 
 
 def armed_caps(
-    stores: Stores,
-    at: CampaignCycle,
-    *,
-    limits: RunLimits,
-    run: RunState,
-    rounds_closed: int,
+    stores: Stores, at: CampaignCycle, *, limits: RunLimits, run: RunState, rounds_closed: int
 ) -> tuple[ArmedCaps, SpendCount]:
     """THE caps as they bind now, each against its own book: the campaign's spend count, this
     cycle's rounds closed after the origin, the clock of the launch in flight; and this cycle's
@@ -578,10 +514,7 @@ def armed_caps(
         limits,
         meter,
         asked=Budget() if ceiling is None else ceiling.asked,
-        used={
-            "rounds": rounds_closed,
-            "wall_clock_s": None if started is None else max(0.0, time.time() - started),
-        },
+        used={"rounds": rounds_closed, "wall_clock_s": None if started is None else max(0.0, time.time() - started)},
         count=count,
     )
     return caps, cycle
@@ -596,11 +529,7 @@ def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
     wired = stores.campaigns.run_limits(at) or RunLimits(budget=stores.campaigns.armed_budget(at))
     limits = next_launch_limits(stores, at, config, run, wired)
     caps, _ = armed_caps(
-        stores,
-        at,
-        limits=limits,
-        run=run,
-        rounds_closed=rounds_remainder(stores, hop, limits).rounds_closed,
+        stores, at, limits=limits, run=run, rounds_closed=rounds_remainder(stores, hop, limits).rounds_closed
     )
     return caps
 
@@ -618,12 +547,7 @@ def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbre
 
 
 def _lookahead(
-    state: LiveDashboard,
-    *,
-    run: RunState,
-    standing: _Present | None,
-    in_flight: int,
-    allowed: int,
+    state: LiveDashboard, *, run: RunState, standing: _Present | None, in_flight: int, allowed: int
 ) -> SampleLookahead:
     ceiling = state.max_cells_in_flight
     held = HeldLookahead(UNARMED) if standing is None else standing.lookahead
@@ -636,9 +560,7 @@ def _lookahead(
     # Both verdicts read the depth and the gauge as just corrected.
     held_by_money = (
         affordable
-        if standing is not None
-        and affordable is not None
-        and in_flight + affordable < min(window, allowed)
+        if standing is not None and affordable is not None and in_flight + affordable < min(window, allowed)
         else None
     )
     pick_max = max(1, min(ceiling, most)) if most > 0 else ceiling
@@ -766,10 +688,7 @@ def _serve(
     owners = _addresser(stores, hop)
 
     def line_arm(
-        round_: int,
-        reading: ArmReading,
-        subset: Mapping[str, MaskReading | None] | None,
-        in_flight: bool = False,
+        round_: int, reading: ArmReading, subset: Mapping[str, MaskReading | None] | None, in_flight: bool = False
     ) -> LineArm:
         key = reading.arm.key
         address = owners(round_, key)
@@ -827,15 +746,11 @@ def _serve(
         stop=run.stop,
         overlap_line=None if line_round is None else line_round.panel_reading,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
-        composite_fitness_weights=None
-        if dials is None
-        else {name: d.weight for name, d in dials.items()},
+        composite_fitness_weights=None if dials is None else {name: d.weight for name, d in dials.items()},
         composite_fitness_anchors=None
         if dials is None
         else {name: d.anchor for name, d in dials.items() if d.anchor is not None},
-        lookahead=_lookahead(
-            state, run=run, standing=standing, in_flight=in_flight, allowed=allowed
-        ),
+        lookahead=_lookahead(state, run=run, standing=standing, in_flight=in_flight, allowed=allowed),
         spend_metered=MeteredSpend.of(spend.spend, meter),
         spend_by_round=SpendByRound.of(spend.by_round),
         metered_line=metered_line(
@@ -860,9 +775,7 @@ def _serve(
             if cap.count is not None and cap.armed is not None
             for line in cap.lines()
         ],
-        caps=_caps(run_limits, meter, asked=Budget(), used={}, count=None)
-        if standing is None
-        else standing.caps,
+        caps=_caps(run_limits, meter, asked=Budget(), used={}, count=None) if standing is None else standing.caps,
         overshot=None if standing is None else standing.overshot,
         fork_remainder=None if standing is None else standing.fork_remainder,
         live=live,
@@ -884,12 +797,7 @@ def _serve(
         walk=_walk(state, hop, live=live),
         round_axis=axis,
         held_call=held_call(run.producer, state.waiting_on if live else None),
-        said=run_said(
-            state.error,
-            run,
-            rounds[-1].health if rounds else None,
-            producer_row(run.producer),
-        ),
+        said=run_said(state.error, run, rounds[-1].health if rounds else None, producer_row(run.producer)),
     )
 
 
@@ -947,9 +855,7 @@ def served_dashboard(
     config = cycle_config(stores, seat).config
     limits = next_launch_limits(stores, seat, config, run, folded)
     remainder = rounds_remainder(stores, hop, limits)
-    caps, spent = armed_caps(
-        stores, seat, limits=limits, run=run, rounds_closed=remainder.rounds_closed
-    )
+    caps, spent = armed_caps(stores, seat, limits=limits, run=run, rounds_closed=remainder.rounds_closed)
     return _serve(
         state,
         hop=hop,

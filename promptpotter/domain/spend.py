@@ -6,24 +6,12 @@ from dataclasses import dataclass, field
 from functools import reduce
 from typing import Annotated, Literal, NamedTuple, get_args
 
-from pydantic import (
-    Field,
-    GetJsonSchemaHandler,
-    SerializerFunctionWrapHandler,
-    model_serializer,
-    model_validator,
-)
+from pydantic import Field, GetJsonSchemaHandler, SerializerFunctionWrapHandler, model_serializer, model_validator
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
-from promptpotter.domain.strict_model import (
-    FrozenModel,
-    NonNegativeWireFloat,
-    PositiveWireFloat,
-    StrictModel,
-    WireInt,
-)
+from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, StrictModel, WireInt
 from promptpotter.domain.wire_record import ALWAYS, FLAT, WireRecord
 from promptpotter.shared.worded import Worded
 
@@ -139,9 +127,7 @@ class PrefixReading(FrozenModel):
 
     state: PrefixState
     share: float | None = Field(description="Null on `unreported` and `replayed`.")
-    badge: str = Field(
-        description="`c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖."
-    )
+    badge: str = Field(description="`c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖.")
 
 
 def prefix_reading(share: float | None, *, replayed: bool) -> PrefixReading:
@@ -150,9 +136,7 @@ def prefix_reading(share: float | None, *, replayed: bool) -> PrefixReading:
         return PrefixReading(state="replayed", share=None, badge="")
     if share is None:
         return PrefixReading(state="unreported", share=None, badge="c?")
-    return PrefixReading(
-        state="discounted" if share > 0 else "cold", share=share, badge=f"c{share:.0%}"
-    )
+    return PrefixReading(state="discounted" if share > 0 else "cold", share=share, badge=f"c{share:.0%}")
 
 
 # A bucket each, never an exemption: folded into a neighbour, a kind's cost reads as that one's.
@@ -160,13 +144,7 @@ type TokenUsageKind = Literal["optimizer", "backend", "judge", "diagnostic", "be
 
 #: In DISPLAY ORDER.
 SPEND_KIND_LABELS: Worded[TokenUsageKind, str] = Worded(
-    {
-        "backend": "Connector",
-        "optimizer": "Optimizer",
-        "judge": "Judge",
-        "diagnostic": "Diagnostic",
-        "bench": "Bench",
-    }
+    {"backend": "Connector", "optimizer": "Optimizer", "judge": "Judge", "diagnostic": "Diagnostic", "bench": "Bench"}
 )
 if set(SPEND_KIND_LABELS) != set(get_args(TokenUsageKind.__value__)):
     raise RuntimeError("SPEND_KIND_LABELS is out of step with TokenUsageKind (domain/spend.py)")
@@ -193,9 +171,7 @@ class LiftWord:
     """A budget axis's lift: ``None`` in memory, :data:`UNBOUNDED` on the wire (``Budget``'s
     validator and serializer translate), so its schema and TS type spell a lift by it, never null."""
 
-    def __get_pydantic_json_schema__(
-        self, core: CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
+    def __get_pydantic_json_schema__(self, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
         schema = handler(core)
         named = [arm for arm in schema["anyOf"] if arm != {"type": "null"}]
         return {**schema, "anyOf": [*named, {"const": UNBOUNDED, "type": "string"}]}
@@ -211,8 +187,7 @@ class Budget(FrozenModel):
     seconds are what each arm's money bought, and differ by arm."""
 
     usd: Annotated[NonNegativeWireFloat | None, LIFTED] = Field(
-        default=None,
-        description="The campaign's USD, in its ceiling meter: one book its live cycles share.",
+        default=None, description="The campaign's USD, in its ceiling meter: one book its live cycles share."
     )
     tokens: Annotated[WireInt | None, LIFTED] = Field(
         default=None,
@@ -247,15 +222,11 @@ class Budget(FrozenModel):
         """Named axes only, a lift spelled ``unbounded``: an unnamed one inherits on read back."""
         data: dict[str, object] = handler(self)
         return {
-            axis: UNBOUNDED if value is None else value
-            for axis, value in data.items()
-            if axis in self.model_fields_set
+            axis: UNBOUNDED if value is None else value for axis, value in data.items() if axis in self.model_fields_set
         }
 
     @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core: CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
+    def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
         """The wire omits what the input omits, so both directions are the fields' one schema."""
         return handler({key: value for key, value in core.items() if key != "serialization"})
 
@@ -275,9 +246,7 @@ class Budget(FrozenModel):
         return hash(self._axes())
 
     def over(self, *layers: Budget) -> Budget:
-        return Budget.model_validate(
-            reduce(operator.or_, (b.model_dump() for b in (self, *layers)))
-        )
+        return Budget.model_validate(reduce(operator.or_, (b.model_dump() for b in (self, *layers))))
 
     def only(self, axes: Iterable[str]) -> Budget:
         kept = frozenset(axes)
@@ -309,9 +278,7 @@ class Budget(FrozenModel):
         return cls(usd=round(usd, 6), tokens=tokens)
 
     def plus(self, other: Budget) -> Budget:
-        return Budget.amount(
-            self.usd_amount + other.usd_amount, self.token_amount + other.token_amount
-        )
+        return Budget.amount(self.usd_amount + other.usd_amount, self.token_amount + other.token_amount)
 
 
 class Remainder(NamedTuple):
@@ -324,9 +291,7 @@ class Remainder(NamedTuple):
     @property
     def run_out(self) -> bool:
         """Nothing left on some axis it bounds."""
-        return (self.usd is not None and self.usd <= 0) or (
-            self.tokens is not None and self.tokens <= 0
-        )
+        return (self.usd is not None and self.usd <= 0) or (self.tokens is not None and self.tokens <= 0)
 
     @property
     def budget(self) -> Budget:
@@ -363,9 +328,7 @@ class SpendCount(FrozenModel):
     def counted(self) -> Budget:
         # Unrounded, unlike `Budget.plus`: a send's room is compared against it to the cent's edge.
         parts = (self.billed, self.unreported, self.set_aside)
-        return Budget(
-            usd=sum(p.usd_amount for p in parts), tokens=sum(p.token_amount for p in parts)
-        )
+        return Budget(usd=sum(p.usd_amount for p in parts), tokens=sum(p.token_amount for p in parts))
 
     def plus(self, other: SpendCount) -> SpendCount:
         return SpendCount(**{part: mine.plus(getattr(other, part)) for part, mine in self})
@@ -404,14 +367,7 @@ class CapAxisInfo(NamedTuple):
 
 
 def _cap_axis(
-    axis: str,
-    title: str,
-    short: str,
-    book: CapBook,
-    used: str,
-    unit: str,
-    scale: float,
-    step: float,
+    axis: str, title: str, short: str, book: CapBook, used: str, unit: str, scale: float, step: float
 ) -> CapAxisInfo:
     """Integrality and floor are the axis's `Budget` field's, read off it."""
     field = Budget.model_fields[axis]
@@ -419,16 +375,7 @@ def _cap_axis(
     gt = [float(m.gt) for m in field.metadata if hasattr(m, "gt")]
     number = get_args(get_args(field.annotation)[0])[0]
     return CapAxisInfo(
-        title,
-        short,
-        book,
-        used,
-        unit,
-        scale,
-        step,
-        number is int,
-        ge[0] if ge else None,
-        gt[0] if gt else None,
+        title, short, book, used, unit, scale, step, number is int, ge[0] if ge else None, gt[0] if gt else None
     )
 
 
@@ -438,13 +385,9 @@ type CapAxis = Literal["usd", "tokens", "rounds", "wall_clock_s"]
 CAP_AXIS_INFO: Worded[CapAxis, CapAxisInfo] = Worded(
     {
         "usd": _cap_axis("usd", "Spend cap", "Spend", "campaign", "spent", "USD", 1, 0.01),
-        "tokens": _cap_axis(
-            "tokens", "Token cap", "Tokens", "campaign", "spent", "tokens", 1, 1000
-        ),
+        "tokens": _cap_axis("tokens", "Token cap", "Tokens", "campaign", "spent", "tokens", 1, 1000),
         "rounds": _cap_axis("rounds", "Round cap", "Rounds", "cycle", "done", "rounds", 1, 1),
-        "wall_clock_s": _cap_axis(
-            "wall_clock_s", "Wall-clock cap", "Clock", "launch", "elapsed", "minutes", 60, 5
-        ),
+        "wall_clock_s": _cap_axis("wall_clock_s", "Wall-clock cap", "Clock", "launch", "elapsed", "minutes", 60, 5),
     }
 )
 assert list(CAP_AXIS_INFO) == list(Budget.model_fields) == list(get_args(CapAxis.__value__))
@@ -453,9 +396,7 @@ assert list(CAP_AXIS_INFO) == list(Budget.model_fields) == list(get_args(CapAxis
 class CellPrice(FrozenModel):
     """What one cell of a bank cost on its models, as the archive measured it."""
 
-    usd: float = Field(
-        description="Mean USD over the archive's newest rows of this bank and models."
-    )
+    usd: float = Field(description="Mean USD over the archive's newest rows of this bank and models.")
     seconds: float | None = Field(
         description="Mean seconds producing one took (`MeasuredCell.cost_s`, which a replay "
         "keeps); null where no priced row carried a timing."

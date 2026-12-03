@@ -21,12 +21,7 @@ from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.presentation.api.middleware.oidc import Resolved
-from promptpotter.shared.errors import (
-    OperatorInputError,
-    PotterError,
-    ServiceUnavailableError,
-    UnauthorizedError,
-)
+from promptpotter.shared.errors import OperatorInputError, PotterError, ServiceUnavailableError, UnauthorizedError
 from promptpotter.shared.identity import IdentityContext
 
 
@@ -85,9 +80,7 @@ def require_identity_bundle(request: Request) -> IdentityBundle:
     """The install's sign-in configuration, set at startup; refused until it is."""
     bundle: IdentityBundle | None = getattr(request.app.state, "identity_bundle", None)
     if bundle is None:
-        raise ServiceUnavailableError(
-            "identity backend not initialised", code="identity_not_initialised"
-        )
+        raise ServiceUnavailableError("identity backend not initialised", code="identity_not_initialised")
     return bundle
 
 
@@ -106,10 +99,7 @@ def _caller(request: Request, stores: Stores, jobs: JobRegistry) -> Caller:
 
 
 def open_caller(
-    request: Request,
-    _rate: Annotated[None, Depends(_drawn)],
-    stores: StoresDep,
-    jobs: JobRegistryDep,
+    request: Request, _rate: Annotated[None, Depends(_drawn)], stores: StoresDep, jobs: JobRegistryDep
 ) -> Caller:
     """A session mount's gate: the request drawn on its rate first (`_drawn`, solved before the
     stores), then its caller on the request's one `StoresDep`."""
@@ -157,9 +147,7 @@ def read_input(model: type[ReadParams]) -> Any:
         )
     body: type[RequestBody] | None = None
     if carried:
-        body = create_model(
-            f"{model.__name__.removesuffix('Params')}Body", __base__=RequestBody, **carried
-        )
+        body = create_model(f"{model.__name__.removesuffix('Params')}Body", __base__=RequestBody, **carried)
         params.append(inspect.Parameter("body", inspect.Parameter.KEYWORD_ONLY, annotation=body))
 
     def build(**sent: Any) -> ReadParams:

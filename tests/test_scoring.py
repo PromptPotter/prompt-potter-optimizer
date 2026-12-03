@@ -14,21 +14,8 @@ import random
 import re
 import signal
 from collections import Counter
-from collections.abc import (
-    AsyncIterator,
-    Awaitable,
-    Callable,
-    Iterable,
-    Iterator,
-    Mapping,
-    Sequence,
-)
-from contextlib import (
-    AbstractAsyncContextManager,
-    AbstractContextManager,
-    asynccontextmanager,
-    contextmanager,
-)
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, AbstractContextManager, asynccontextmanager, contextmanager
 from itertools import count, product
 from math import comb, sqrt
 from pathlib import Path
@@ -89,34 +76,16 @@ from promptpotter.application import optimizer_contract as node_contract
 from promptpotter.application.bench import held_out
 from promptpotter.application.bench import line as line_bench
 from promptpotter.application.bench.cycle import Cycle, RoundContext
-from promptpotter.application.bench.difficulty import (
-    JudgingRuler,
-)
+from promptpotter.application.bench.difficulty import JudgingRuler
 from promptpotter.application.bench.held_out import verify_reading
-from promptpotter.application.bench.line import (
-    LineSpan,
-    line_round_budget,
-    pair_on_bench,
-    read_bench,
-    read_curve,
-)
+from promptpotter.application.bench.line import LineSpan, line_round_budget, pair_on_bench, read_bench, read_curve
 from promptpotter.application.bench.node_context import BenchContext, own_rows
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands import measuring
-from promptpotter.application.commands.dispatcher import (
-    Applier,
-    CommandCall,
-    CommandDispatcher,
-    RejectedError,
-)
+from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, RejectedError
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import defaults_config, runnable_definition
-from promptpotter.application.evidence.head_to_head import (
-    GuardDifference,
-    GuardMember,
-    GuardState,
-    pair_guard,
-)
+from promptpotter.application.evidence.head_to_head import GuardDifference, GuardMember, GuardState, pair_guard
 from promptpotter.application.hierarchy_listing import candidate_figures
 from promptpotter.application.host_surface import (
     IDEMPOTENCY_KEY,
@@ -129,40 +98,19 @@ from promptpotter.application.host_surface import (
 )
 from promptpotter.application.initialization import mint
 from promptpotter.application.initialization.wiring import init_services
-from promptpotter.application.intelligence.rasch import (
-    responses_of,
-)
-from promptpotter.application.jobs.launcher.admission import (
-    PassStoppedError,
-    paid_pass,
-)
+from promptpotter.application.intelligence.rasch import responses_of
+from promptpotter.application.jobs.launcher.admission import PassStoppedError, paid_pass
 from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.record import SpineCycle
-from promptpotter.application.optimizer_contract import (
-    NODE_MEMBERS,
-    Eliminator,
-    Lineage,
-    RoundSamples,
-    Sampler,
-)
+from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator, Lineage, RoundSamples, Sampler
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.optimizers.capo.members import (
-    seed_instructions,
-)
+from promptpotter.application.optimizers.capo.members import seed_instructions
 from promptpotter.application.optimizers.fence import FENCE_CLOSE
 from promptpotter.application.optimizers.gepa.members import ParetoSet
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import _how_won
-from promptpotter.application.optimizers.potter.dispatch.schemas import (
-    L1Edit,
-    fork_proposal_model,
-)
-from promptpotter.application.optimizers.potter.election import (
-    RoundDecision,
-    RoundWinner,
-    crowning_cells,
-    seated,
-)
+from promptpotter.application.optimizers.potter.dispatch.schemas import L1Edit, fork_proposal_model
+from promptpotter.application.optimizers.potter.election import RoundDecision, RoundWinner, crowning_cells, seated
 from promptpotter.application.optimizers.potter.escalation import (
     EscalationInputs,
     LadderAsk,
@@ -178,27 +126,14 @@ from promptpotter.application.optimizers.potter.escalation import (
 )
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.optimizers.potter.l1 import applied_edits, parse_population
-from promptpotter.application.optimizers.potter.records import (
-    Ladder,
-    LayerCounters,
-)
+from promptpotter.application.optimizers.potter.records import Ladder, LayerCounters
 from promptpotter.application.optimizers.potter.validators import (
     detect_invariants,
     l1_evidence_grounding,
     l1_prompt_fields_open,
 )
-from promptpotter.application.optimizers.race import (
-    MinibatchBar,
-    MinibatchBars,
-    PoBBCheck,
-    PoBBKnobs,
-    field_p_best,
-)
-from promptpotter.application.optimizers.variation.members import (
-    Cross,
-    donor_take,
-    most_donated,
-)
+from promptpotter.application.optimizers.race import MinibatchBar, MinibatchBars, PoBBCheck, PoBBKnobs, field_p_best
+from promptpotter.application.optimizers.variation.members import Cross, donor_take, most_donated
 from promptpotter.application.pipeline_resolve import drawn_partition, graded_scorer, resolved
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.run_stop import kept_end, panel_gate_tripped, standing_tripped
@@ -215,12 +150,7 @@ from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.closed_rounds import files_due
 from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.application.scoring.formula import compiler
-from promptpotter.application.scoring.formula.compiler import (
-    auto_scorer_id,
-    origin_anchors,
-    parse_dials,
-    realize_dials,
-)
+from promptpotter.application.scoring.formula.compiler import auto_scorer_id, origin_anchors, parse_dials, realize_dials
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.scoring.judges.registry import two_valued_terms
@@ -268,16 +198,9 @@ from promptpotter.domain.bench import (
     PassStop,
     partition_bank,
 )
-from promptpotter.domain.campaign import (
-    BenchSet,
-    Optimize,
-    StoppingRule,
-)
+from promptpotter.domain.campaign import BenchSet, Optimize, StoppingRule
 from promptpotter.domain.campaign_config import OptimizerChoice
-from promptpotter.domain.cell_fold import (
-    is_prior_dominated,
-    repairable_holes,
-)
+from promptpotter.domain.cell_fold import is_prior_dominated, repairable_holes
 from promptpotter.domain.cell_terms import CELL_TERMS, CellTerm
 from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.command_kinds import Door
@@ -350,10 +273,7 @@ from promptpotter.domain.phases import (
     stop_reason_outcome,
 )
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import (
-    ManifestNodeOverlay,
-    PipelineNode,
-)
+from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, PipelineNode
 from promptpotter.domain.records.passes import SampleStartedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
@@ -396,12 +316,7 @@ from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult, RunEnd, StopLoop
-from promptpotter.domain.verification import (
-    BenchPass,
-    BenchPasses,
-    VerifyPass,
-    VerifyStrategy,
-)
+from promptpotter.domain.verification import BenchPass, BenchPasses, VerifyPass, VerifyStrategy
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import run_scope, scoped
@@ -450,8 +365,7 @@ def _read_pair(a: MemberRows, b: MemberRows, panel: list[Sample], **asked: Any) 
 
 _LLM_ONLY = pipeline_schema(nodes=[PipelineNode(name="llm_only", tunes_llm=False)])
 _BLOCKSWORLD_GOLD = (
-    '{"below":{"red":"blue","yellow":"orange","blue":"table","orange":"table"},'
-    '"goal":[["orange","red"]]}'
+    '{"below":{"red":"blue","yellow":"orange","blue":"table","orange":"table"},"goal":[["orange","red"]]}'
 )
 _MEETING_GOLD = (
     '{"constraints":[["Marina District","9:00AM"],'
@@ -468,9 +382,7 @@ _MEETING_GOLD = (
 _SCORE = {name: m.score for name, m in MATCHERS.items()}
 
 
-def _assert_graded(
-    rows: tuple[tuple[Callable[..., Any], tuple[str, ...], float | None], ...],
-) -> None:
+def _assert_graded(rows: tuple[tuple[Callable[..., Any], tuple[str, ...], float | None], ...]) -> None:
     for match, args, expected in rows:
         assert match(*args) == expected, f"{match.__name__}{args!r} must grade {expected}"
 
@@ -559,11 +471,7 @@ def test_the_label_matcher_reads_the_last_bold_or_the_last_line() -> None:
             (label, ("**(b)**", "B"), 1.0),
             (label, ("**C**", "(D)"), 0.0),
             # Bolds nothing: the last non-empty line answers, the reasoning above it does not.
-            (
-                label,
-                ("The story is about a merger, a business matter.\n\nBusiness\n", "Business"),
-                1.0,
-            ),
+            (label, ("The story is about a merger, a business matter.\n\nBusiness\n", "Business"), 1.0),
             (label, ("The story is about a merger.\n\nBusiness\n\nWorld", "Business"), 0.0),
         )
     )
@@ -680,9 +588,7 @@ def wire_cell() -> _WireCell:
     return _WireCell(banked, stale, answered, plain, composed, channels)
 
 
-def test_a_cell_read_off_the_wire_keeps_its_facts_and_drops_any_grade_it_arrived_with(
-    wire_cell: _WireCell,
-) -> None:
+def test_a_cell_read_off_the_wire_keeps_its_facts_and_drops_any_grade_it_arrived_with(wire_cell: _WireCell) -> None:
     banked, stale, *_ = wire_cell
     facts = MeasuredCell.from_wire({**banked, **stale})
     assert facts.wire() == banked, "a fact was lost, or a grade reached the facts"
@@ -691,9 +597,7 @@ def test_a_cell_read_off_the_wire_keeps_its_facts_and_drops_any_grade_it_arrived
     )
 
 
-def test_a_cell_naming_a_category_this_build_does_not_know_is_refused_never_charged(
-    wire_cell: _WireCell,
-) -> None:
+def test_a_cell_naming_a_category_this_build_does_not_know_is_refused_never_charged(wire_cell: _WireCell) -> None:
     banked, *_ = wire_cell
     with pytest.raises(ValueError, match="NEWER_CATEGORY"):
         MeasuredCell.from_wire({**banked, "error": "e", "error_category": "NEWER_CATEGORY"})
@@ -722,9 +626,7 @@ def test_a_replys_lines_rank_only_under_the_formula_reading_them(wire_cell: _Wir
     )
 
 
-def test_grading_writes_no_fact_and_a_regrade_reads_only_its_own_formula(
-    wire_cell: _WireCell,
-) -> None:
+def test_grading_writes_no_fact_and_a_regrade_reads_only_its_own_formula(wire_cell: _WireCell) -> None:
     _, _, _, plain, composed, channels = wire_cell
     both = channels(skill_opened=1.0, env_reward=0.25)
     as_banked = json.dumps(both.wire(), sort_keys=True)
@@ -732,23 +634,17 @@ def test_grading_writes_no_fact_and_a_regrade_reads_only_its_own_formula(
     assert json.dumps(both.wire(), sort_keys=True) == as_banked, "grading wrote into the facts"
     assert (first.grade.fitness, first.grade.objective, first.scored) == (1.0, 0.5, True)
     second = plain.grade(first.facts)
-    assert (second.grade.fitness, second.grade.objective) == (0.25, 0.25), (
-        "a regrade read the formula before it"
+    assert (second.grade.fitness, second.grade.objective) == (0.25, 0.25), "a regrade read the formula before it"
+    assert (first.grade.fitness, first.grade.objective) == (1.0, 0.5), "a regrade moved the record it was taken from"
+    ordered = scorer_of("1.0", "fitness * (0.85 + 0.15 * skill_opened)", verifier_graded=True).grade(
+        channels(skill_opened=0.0)
     )
-    assert (first.grade.fitness, first.grade.objective) == (1.0, 0.5), (
-        "a regrade moved the record it was taken from"
-    )
-    ordered = scorer_of(
-        "1.0", "fitness * (0.85 + 0.15 * skill_opened)", verifier_graded=True
-    ).grade(channels(skill_opened=0.0))
     assert (ordered.grade.fitness, ordered.grade.objective) == (1.0, 0.85), (
         "the stamps are ORDERED: a composite naming `fitness` reads the one just landed"
     )
 
 
-def test_a_cell_the_formula_cannot_grade_is_unscored_and_a_regrade_recovers_it(
-    wire_cell: _WireCell,
-) -> None:
+def test_a_cell_the_formula_cannot_grade_is_unscored_and_a_regrade_recovers_it(wire_cell: _WireCell) -> None:
     _, _, _, plain, composed, channels = wire_cell
     # UNSCORED is a third state: ERRORED would stamp 0.0 and abandon the candidate's whole walk.
     first = composed.grade(channels(skill_opened=1.0, env_reward=0.25))
@@ -762,9 +658,7 @@ def test_a_cell_the_formula_cannot_grade_is_unscored_and_a_regrade_recovers_it(
     assert (recovered.grade.fitness, recovered.scored) == (1.0, True), "a regrade recovers it"
 
 
-def test_a_formula_that_raises_halts_loud_and_an_errored_row_never_evaluates_it(
-    wire_cell: _WireCell,
-) -> None:
+def test_a_formula_that_raises_halts_loud_and_an_errored_row_never_evaluates_it(wire_cell: _WireCell) -> None:
     channels = wire_cell.channels
     raising = scorer_of("1.0 / tokens", verifier_graded=True)
     with pytest.raises(ScoringFormulaError):
@@ -775,9 +669,7 @@ def test_a_formula_that_raises_halts_loud_and_an_errored_row_never_evaluates_it(
     )
 
 
-def test_formula_arithmetic_is_on_floats_so_a_tenant_buys_no_unbounded_cpu_or_memory(
-    wire_cell: _WireCell,
-) -> None:
+def test_formula_arithmetic_is_on_floats_so_a_tenant_buys_no_unbounded_cpu_or_memory(wire_cell: _WireCell) -> None:
     channels = wire_cell.channels
     for formula in ("'x' * 10**10", "abs('x')", "label_match(predicted, 'x' * 10**10)"):
         with pytest.raises(ScoringFormulaError):
@@ -786,19 +678,11 @@ def test_formula_arithmetic_is_on_floats_so_a_tenant_buys_no_unbounded_cpu_or_me
         with pytest.raises(ScoringFormulaError):
             scorer_of(formula).grade(channels())
     halved = scorer_of("label_match(predicted, 'p') * 2**-1")
-    assert halved.grade(channels()).grade.fitness == 0.5, (
-        "a helper's string argument or float arithmetic was refused"
-    )
+    assert halved.grade(channels()).grade.fitness == 0.5, "a helper's string argument or float arithmetic was refused"
 
 
 _FIELDS_GOLD = json.dumps(
-    {
-        "type_of_document": ["invoice"],
-        "requires_action": [True],
-        "extract_depth": [2, 3],
-        "who": [""],
-        "issuer": None,
-    }
+    {"type_of_document": ["invoice"], "requires_action": [True], "extract_depth": [2, 3], "who": [""], "issuer": None}
 )
 _FIELDS = ("type_of_document", "requires_action", "extract_depth", "who")
 _JOINT = "fields_match(predicted, ground_truth)"
@@ -812,14 +696,8 @@ def _classified(sid: int, said: str) -> MeasuredCell:
 def test_each_graded_field_is_matched_alone_and_the_cell_reads_its_share() -> None:
     joint = scorer_of(_JOINT)
     for said, missed in (
-        (
-            '{"type_of_document":" Invoice ","requires_action":"TRUE","extract_depth":3,"who":" "}',
-            [],
-        ),
-        (
-            '{"type_of_document":"invoice","requires_action":"yes","extract_depth":2.0,"who":""}',
-            ["requires_action"],
-        ),
+        ('{"type_of_document":" Invoice ","requires_action":"TRUE","extract_depth":3,"who":" "}', []),
+        ('{"type_of_document":"invoice","requires_action":"yes","extract_depth":2.0,"who":""}', ["requires_action"]),
         (
             '{"type_of_document":"invoice","requires_action":true,"extract_depth":1,"who":null}',
             ["extract_depth", "who"],
@@ -844,14 +722,8 @@ def test_theta_reads_each_cells_share_of_fields_and_the_fold_says_which_field_mo
     joint = scorer_of(_JOINT)
     walked = joint.sheet(
         [
-            _classified(
-                0,
-                '{"type_of_document":"invoice","requires_action":true,"extract_depth":3,"who":""}',
-            ),
-            _classified(
-                1,
-                '{"type_of_document":"receipt","requires_action":true,"extract_depth":1,"who":""}',
-            ),
+            _classified(0, '{"type_of_document":"invoice","requires_action":true,"extract_depth":3,"who":""}'),
+            _classified(1, '{"type_of_document":"receipt","requires_action":true,"extract_depth":1,"who":""}'),
         ]
     )
     assert sorted(responses_of(walked).values()) == [0.5, 1.0], (
@@ -882,23 +754,17 @@ class _TokenCells(NamedTuple):
 def token_cells() -> _TokenCells:
     """A `solve` cell priced by its tokens, and the per-sample and per-cell formulas grading it."""
 
-    def solve(
-        sid: int, said: str, tokens: int, usd: dict[str, float] | None = None, **wire: Any
-    ) -> MeasuredCell:
+    def solve(sid: int, said: str, tokens: int, usd: dict[str, float] | None = None, **wire: Any) -> MeasuredCell:
         steps = {"solve": {"input": tokens, "output": 0, **(usd or {})}}
         cell: dict[str, Any] = {"query": "q", "predicted": said, "ground_truth": "a", "error": None}
         return measurement(sid, None, pipeline_data={"step_tokens": steps}, **cell, **wire).facts
 
     return _TokenCells(
-        solve,
-        "label_match(predicted, ground_truth)",
-        "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))",
+        solve, "label_match(predicted, ground_truth)", "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"
     )
 
 
-def test_a_dial_reads_its_term_against_the_origin_and_never_sums_a_raw_unit(
-    token_cells: _TokenCells,
-) -> None:
+def test_a_dial_reads_its_term_against_the_origin_and_never_sums_a_raw_unit(token_cells: _TokenCells) -> None:
     solve, per_sample, _ = token_cells
 
     def composite(scorer: Scorer, *cells: MeasuredCell) -> float | None:
@@ -906,16 +772,10 @@ def test_a_dial_reads_its_term_against_the_origin_and_never_sums_a_raw_unit(
 
     core = CELL_TERMS
     anchors = origin_anchors(
-        sheet(
-            GradedCell.from_wire(solve(0, said, t).wire()) for said, t in (("a", 600), ("b", 784))
-        ),
-        core,
+        sheet(GradedCell.from_wire(solve(0, said, t).wire()) for said, t in (("a", 600), ("b", 784))), core
     )
     assert anchors["tokens"] == pytest.approx(692.0), "the anchor is the origin's mean"
-    dialled = scorer_of(
-        per_sample,
-        realize_dials(parse_dials("tokens=0.08, latency=0", core), anchors, core),
-    )
+    dialled = scorer_of(per_sample, realize_dials(parse_dials("tokens=0.08, latency=0", core), anchors, core))
     for tokens, expected in ((692, 1.0), (6920, 0.92 + 0.08 * 0.1), (100, 1.0)):
         assert composite(dialled, solve(0, "a", tokens)) == pytest.approx(expected), (
             f"a hit at {tokens} tokens reads its tokens against the origin's"
@@ -924,19 +784,13 @@ def test_a_dial_reads_its_term_against_the_origin_and_never_sums_a_raw_unit(
         realize_dials(parse_dials("tokens=0.08,cached=0.1,errored=0.2", core), anchors, core)
     )
     assert read_back is not None and read_back["tokens"].anchor == pytest.approx(692.0)
-    assert {name: dial.weight for name, dial in read_back.items()} == {
-        "tokens": 0.08,
-        "cached": 0.1,
-        "errored": 0.2,
-    }, "a dial reads back at the weight it was spelled"
-    assert anchored_criterion_dials("0.9 * fitness + 0.1 * (1 - tokens)") is None, (
-        "a hand-written formula is no dial"
+    assert {name: dial.weight for name, dial in read_back.items()} == {"tokens": 0.08, "cached": 0.1, "errored": 0.2}, (
+        "a dial reads back at the weight it was spelled"
     )
+    assert anchored_criterion_dials("0.9 * fitness + 0.1 * (1 - tokens)") is None, "a hand-written formula is no dial"
 
 
-def test_a_miss_is_charged_its_cost_and_a_solved_cell_scores_its_composite(
-    token_cells: _TokenCells,
-) -> None:
+def test_a_miss_is_charged_its_cost_and_a_solved_cell_scores_its_composite(token_cells: _TokenCells) -> None:
     solve, per_sample, per_cell = token_cells
     charged = scorer_of(per_sample, per_cell)
     walked = charged.sheet(
@@ -1001,9 +855,7 @@ def test_a_connectors_declared_dial_parses_and_anchors_as_a_core_one_does() -> N
 
     l4_anchors = origin_anchors(sheet([inner(0, 3), inner(1, 5)]), l4)
     assert l4_anchors["rounds"] == pytest.approx(4.0), "the inner rounds dial lost its anchor"
-    l4_dials = anchored_criterion_dials(
-        realize_dials(parse_dials("rounds=0.2", l4), l4_anchors, l4)
-    )
+    l4_dials = anchored_criterion_dials(realize_dials(parse_dials("rounds=0.2", l4), l4_anchors, l4))
     assert l4_dials is not None and l4_dials["rounds"].anchor == pytest.approx(4.0)
 
 
@@ -1064,17 +916,10 @@ def _judges_refused(world: World, names: Iterable[str]) -> set[str]:
 
 
 def _judge_refuses(session: Session, name: str) -> bool:
-    spec = JudgeSpec(
-        name="sealqa",
-        stages=[JudgeStage(role="grade", temperature=0.0, model="m", provider="openai")],
-    )
-    config = defaulted_config(
-        {"optimization": {"degradation_threshold": 0.4}, "judges": {name: spec.model_dump()}}
-    )
+    spec = JudgeSpec(name="sealqa", stages=[JudgeStage(role="grade", temperature=0.0, model="m", provider="openai")])
+    config = defaulted_config({"optimization": {"degradation_threshold": 0.4}, "judges": {name: spec.model_dump()}})
     try:
-        scorer_setup(
-            session.bound_resolution.configured_as(config), session.backend_client.connector
-        )
+        scorer_setup(session.bound_resolution.configured_as(config), session.backend_client.connector)
     except ValueError:
         return True
     return False
@@ -1105,9 +950,7 @@ def _observation_refuses(monkeypatch: pytest.MonkeyPatch, name: str) -> bool:
     raise AssertionError("an observation door admitted a dataset holding no rows")
 
 
-def _assert_owned(
-    monkeypatch: pytest.MonkeyPatch, world: World, owned: tuple[tuple[str, set[str]], ...]
-) -> None:
+def _assert_owned(monkeypatch: pytest.MonkeyPatch, world: World, owned: tuple[tuple[str, set[str]], ...]) -> None:
     doors: dict[str, Callable[[str], bool]] = {
         "connector term": lambda n: _connector_refuses(monkeypatch, cell_terms=(_probe_term(n),)),
         "reported key": lambda n: _connector_refuses(monkeypatch, reported_keys=(n,)),
@@ -1118,9 +961,7 @@ def _assert_owned(
     for name, admitted_at in owned:
         refused_at = {door for door, refuses in doors.items() if refuses(name)}
         refused_at |= {"campaign judge"} if name in judged else set()
-        assert refused_at == NAMESPACE_DOORS - admitted_at, (
-            f"{name!r} admitted where another owns it"
-        )
+        assert refused_at == NAMESPACE_DOORS - admitted_at, f"{name!r} admitted where another owns it"
 
 
 NAMESPACE_DOORS = frozenset(
@@ -1175,22 +1016,17 @@ def test_a_name_a_report_or_an_observation_may_fill_is_refused_only_where_anothe
     )
 
 
-def test_an_anchored_term_reading_higher_is_better_is_refused_at_registration(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    assert _connector_refuses(
-        monkeypatch, cell_terms=(_probe_term("probe_anchor", dial="anchored"),)
-    ), "an anchored term reading higher-is-better was registered: a dial reads it as a cost"
+def test_an_anchored_term_reading_higher_is_better_is_refused_at_registration(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _connector_refuses(monkeypatch, cell_terms=(_probe_term("probe_anchor", dial="anchored"),)), (
+        "an anchored term reading higher-is-better was registered: a dial reads it as a cost"
+    )
 
 
 def test_a_reported_core_channel_is_one_value_on_a_dial_and_in_a_formula() -> None:
     spent = measurement(
         0,
         1.0,
-        pipeline_data={
-            "cell_report": {"cost": 99.0},
-            "step_tokens": {"n": {"input": 1, "output": 1, "cost_usd": 2.0}},
-        },
+        pipeline_data={"cell_report": {"cost": 99.0}, "step_tokens": {"n": {"input": 1, "output": 1, "cost_usd": 2.0}}},
     )
     channel = cell_channels_of(spent.facts, spent.grade)["cost"]
     assert compiler.objective_namespace(spent.facts, spent.grade)["cost"] == channel == 2.0, (
@@ -1206,18 +1042,12 @@ def test_a_conversation_reaches_the_formula_only_as_projected_scalars() -> None:
         {"index": 3, "source": "agent", "step": "n", "tools": ["bash"]},
     ]
     scalars = turn_scalars(turns)  # type: ignore[arg-type]
-    assert scalars == {
-        "n_turns": 3.0,
-        "n_tool_calls": 3.0,
-        "retrieve_step_turns": 2.0,
-        "n_step_turns": 1.0,
-    }
+    assert scalars == {"n_turns": 3.0, "n_tool_calls": 3.0, "retrieve_step_turns": 2.0, "n_step_turns": 1.0}
     assert turn_scalars([]) == {}, "no conversation is absence, never a zeroed count"
     talked = measurement(0, 0.0, pipeline_data={"env_reward": 1.0, "turns": turns, **scalars})
     assert (
         scorer_of(
-            "env_reward * (1.0 if n_turns <= 4 else 0.5) * min(1.0, retrieve_step_turns / 2.0)",
-            verifier_graded=True,
+            "env_reward * (1.0 if n_turns <= 4 else 0.5) * min(1.0, retrieve_step_turns / 2.0)", verifier_graded=True
         )
         .grade(talked.facts)
         .grade.fitness
@@ -1225,9 +1055,7 @@ def test_a_conversation_reaches_the_formula_only_as_projected_scalars() -> None:
     ), "a formula reads the projected scalars"
 
 
-def test_the_scorer_id_names_the_grading_function(
-    token_cells: _TokenCells, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_the_scorer_id_names_the_grading_function(token_cells: _TokenCells, monkeypatch: pytest.MonkeyPatch) -> None:
     # A ruler must never pool grades across two grading functions.
     solve, per_sample, per_cell = token_cells
     defaulted = scorer_of(per_sample, None).grade(solve(2, "b", 692))
@@ -1301,24 +1129,17 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     # A CHARGED error with no label is still the prompt's answer: an L4 cell cut throughout is a 0.0.
     unlabelled = asked(0, "ERROR", ground_truth="", error="boom", error_category="HALTED")
     all_errored = compute_composite_fitness(sheet([unlabelled]), scorer_of(), _LLM_ONLY)
-    assert (all_errored.fitness, all_errored.composite_fitness, all_errored.total) == (
-        0.0,
-        0.0,
-        1,
-    ), "a verifier-graded cut left the fold, so its arm shed its own failure"
+    assert (all_errored.fitness, all_errored.composite_fitness, all_errored.total) == (0.0, 0.0, 1), (
+        "a verifier-graded cut left the fold, so its arm shed its own failure"
+    )
 
     # Only a provider fault leaves the count: a refusal and a cut cell are the prompt's own.
     labelled = scorer_of()
     cut: dict[str, Any] = {"error": "ran past its envelope", "error_category": "HALTED"}
     walked = [asked(i, "a") for i in range(5)]
     walked += [asked(5 + i, "I cannot help with that request.") for i in range(5)]
-    walked += [
-        asked(10, "ERROR", **cut),
-        asked(11, "ERROR", error="HTTP 502", error_category="SERVER"),
-    ]
-    scores = compute_composite_fitness(
-        labelled.sheet([c.facts for c in walked]), labelled, _LLM_ONLY
-    )
+    walked += [asked(10, "ERROR", **cut), asked(11, "ERROR", error="HTTP 502", error_category="SERVER")]
+    scores = compute_composite_fitness(labelled.sheet([c.facts for c in walked]), labelled, _LLM_ONLY)
     assert (scores.total, len(walked) - scores.total) == (11, 1), "only the provider fault left"
     assert scores.fitness == pytest.approx(5 / 11), "the prompt's own failures left the count"
     assert scores.composite_fitness == pytest.approx(scores.fitness), (
@@ -1354,11 +1175,7 @@ def test_an_arm_counts_its_own_walk_apart_from_the_cells_its_race_caught_it_up_o
         (arm_state("parent", total=34), 38, 4, 34, "34 +4 caught", False),
     ]
     keyed = {ArmKey(state.individual.id): (held, caught) for state, held, caught, *_ in rows}
-    folds = {
-        key: score_summary(total=held, walked=held)
-        for key, (held, _) in keyed.items()
-        if held is not None
-    }
+    folds = {key: score_summary(total=held, walked=held) for key, (held, _) in keyed.items() if held is not None}
     caught = {key: [f"k{i}" for i in range(n)] for key, (_, n) in keyed.items() if n}
     rr = round_result(1, arms=[s for s, *_ in rows], folds=folds, cells={}, caught=caught)
 
@@ -1380,9 +1197,7 @@ def test_an_arm_counts_its_own_walk_apart_from_the_cells_its_race_caught_it_up_o
             assert _how_won(rr, r.arm.key).startswith(f"locked in at {own} "), r.arm.label
 
 
-def test_a_judge_never_grades_or_bills_a_cell_whose_answer_is_the_no_result_sentinel(
-    offline: Router,
-) -> None:
+def test_a_judge_never_grades_or_bills_a_cell_whose_answer_is_the_no_result_sentinel(offline: Router) -> None:
     offline.llm.says = lambda _body: "A"
     # A cell that RAN and left a trace, so the no-trace arm cannot be what fired.
     traced = MeasuredCell(
@@ -1391,8 +1206,7 @@ def test_a_judge_never_grades_or_bills_a_cell_whose_answer_is_the_no_result_sent
         pipeline=PipelineData(reasoning_trace="searched the docs, found the founding date"),
     )
     spec = JudgeSpec(
-        name="answer_grounding",
-        stages=[JudgeStage(role="grade", temperature=0.0, model="m", provider="openai")],
+        name="answer_grounding", stages=[JudgeStage(role="grade", temperature=0.0, model="m", provider="openai")]
     )
 
     async def grounded() -> JudgeVerdict:
@@ -1406,9 +1220,7 @@ def test_a_judge_never_grades_or_bills_a_cell_whose_answer_is_the_no_result_sent
 
 def test_a_merge_never_shrinks_what_was_measured_and_joins_only_its_own_scorer() -> None:
     prior = sheet(measurements([1.0 if i < 10 else 0.0 for i in range(20)]))
-    winner = sheet(
-        measurements([1.0 if sid in {10, 12, 15} else 0.0 for sid in range(10, 18)], range(10, 18))
-    )
+    winner = sheet(measurements([1.0 if sid in {10, 12, 15} else 0.0 for sid in range(10, 18)], range(10, 18)))
     merged = prior.merged(winner)
     by_sid = {int(r.key): r for r in merged}
     assert set(by_sid) == set(range(20)), "a merge dropped a measured cell"
@@ -1445,10 +1257,7 @@ def test_a_walk_fill_keeps_the_paid_row_over_its_replay_and_the_scored_over_the_
 
 def _charged_by_length() -> tuple[CellSheet, CellSheet]:
     # A length-priced composite: 14 verdicts won and one lost; every tie is the longer answer's loss.
-    scorer = scorer_of(
-        "label_match(predicted, ground_truth)",
-        "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))",
-    )
+    scorer = scorer_of("label_match(predicted, ground_truth)", "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))")
 
     def walked(hits: set[int], tokens: int) -> CellSheet:
         steps = {"step_tokens": {"solve": {"input": tokens, "output": 0}}}
@@ -1469,24 +1278,13 @@ def _charged_by_length() -> tuple[CellSheet, CellSheet]:
 
 
 def _bench_pass(
-    stores: Stores,
-    individual: str,
-    reward: float | list[float],
-    *,
-    cells: int = 4,
-    stop: PassStop | None = None,
+    stores: Stores, individual: str, reward: float | list[float], *, cells: int = 4, stop: PassStop | None = None
 ) -> BenchPass:
     """*reward* is every row's, or each row's in turn."""
     held_out = samples(4, query="b")
     rewards = reward if isinstance(reward, list) else [reward] * len(held_out)
     rows = [
-        measurement(
-            s.id,
-            None,
-            query=s.query,
-            sample_key=f"key:{s.query}",
-            pipeline_data={"env_reward": paid},
-        )
+        measurement(s.id, None, query=s.query, sample_key=f"key:{s.query}", pipeline_data={"env_reward": paid})
         for s, paid in zip(held_out[:cells], rewards, strict=False)
     ]
     return bench_pass(
@@ -1508,11 +1306,7 @@ _PAIRS = RoundPairs(
     path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
     instrument_id="bank",
     dataset_hash="ds",
-    measurands=(
-        Measurand(
-            kind=MeasurandKind.GRADE, key="fitness", scorer_id="test", binary=True, unit="rate"
-        ),
-    ),
+    measurands=(Measurand(kind=MeasurandKind.GRADE, key="fitness", scorer_id="test", binary=True, unit="rate"),),
 )
 
 
@@ -1538,9 +1332,7 @@ def _winner(
     )
 
 
-def _decide(
-    vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], parent: CellSheet
-) -> RoundDecision:
+def _decide(vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], parent: CellSheet) -> RoundDecision:
     return vote.decide(vote.subjects(vote.pairings({**rows, vote.parent: parent}, {})))
 
 
@@ -1571,9 +1363,7 @@ def test_a_crowned_picks_lucky_cells_stay_out_of_every_race_it_judges() -> None:
         crowned_on.cells[0].key,
         crowned_on.cells[1].key,
     }, "a crowned pick's discordant wins stay out of every race it judges, a lone arm's included"
-    assert not crowning_cells([won], arm_key("c1"), {}), (
-        "an ancestor's are its child's own measurements"
-    )
+    assert not crowning_cells([won], arm_key("c1"), {}), "an ancestor's are its child's own measurements"
     unbanked = round_result(1, voted={"electable": 1}, cells={c0: crowned_on, PARENT: bar_rows})
     assert not crowning_cells([unbanked], c0, {}), "a crown read no pairing it never banked"
     # Under `overlap` the pair read the panel alone: a win off it is no crowning cell.
@@ -1586,17 +1376,14 @@ def test_a_crowned_picks_lucky_cells_stay_out_of_every_race_it_judges() -> None:
     )
     panel_won = won.model_copy(
         update={
-            "election": won.election
-            and won.election.model_copy(update={"deciding_pair": on_panel}),
+            "election": won.election and won.election.model_copy(update={"deciding_pair": on_panel}),
             "origin_panel": OriginPanel(
                 reading=won.origin_panel.reading.model_copy(update={"positions": (31, 32, 33)})
             ),
         }
     )
     key_of = {slot: str(slot) for slot in range(30, 35)}
-    assert crowning_cells([panel_won], c0, key_of) == {"31"}, (
-        "an overlap crown's draw-only wins left the next draw"
-    )
+    assert crowning_cells([panel_won], c0, key_of) == {"31"}, "an overlap crown's draw-only wins left the next draw"
 
 
 def test_a_round_crowned_on_the_origin_panel_heads_its_verdict_with_that_reading() -> None:
@@ -1618,11 +1405,7 @@ def test_a_round_crowned_on_the_origin_panel_heads_its_verdict_with_that_reading
     assert isinstance(pair, ReadPair)
     won = round_result(1, voted={"electable": 1, "deciding_pair": pair})
     won = won.model_copy(update={"folds": {**won.folds, c0: score_summary(fitness=0.25)}})
-    said = re.sub(
-        r"\x1b\[[0-9;]*m",
-        "",
-        render_round_verdict(won, round_verdict_basis(won), None, cell_formula=None),
-    )
+    said = re.sub(r"\x1b\[[0-9;]*m", "", render_round_verdict(won, round_verdict_basis(won), None, cell_formula=None))
     (selected,) = [line for line in said.splitlines() if "SELECTED" in line]
     assert pair.decided_text in selected and "25" not in selected, selected
     assert said.count("lift") == 1 and "stopped before" not in said, said
@@ -1635,18 +1418,10 @@ def test_a_re_election_onto_an_arm_under_the_arm_stood_on_is_declined_with_its_r
     def read(wins: int, on: range) -> PairedReading:
         return _PAIRS.read(
             _PAIRS.member(
-                PARENT,
-                sheet(measurements([1.0] * 14 + [0.0] * 6, range(20))),
-                name=None,
-                role=None,
-                cut=False,
+                PARENT, sheet(measurements([1.0] * 14 + [0.0] * 6, range(20))), name=None, role=None, cut=False
             ),
             _PAIRS.member(
-                c1,
-                sheet(measurements([1.0] * wins + [0.0] * (20 - wins), on)),
-                name=None,
-                role=None,
-                cut=False,
+                c1, sheet(measurements([1.0] * wins + [0.0] * (20 - wins), on)), name=None, role=None, cut=False
             ),
             cell_set=CellSetName.MEASURED_BY_BOTH,
             cells=None,
@@ -1699,9 +1474,7 @@ def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:
     flipped = {**rows, a: rows[parent], parent: rows[a]}
     for arms, on, crowned in (([a, b], rows, a), ([a], rows, a), ([a], flipped, None)):
         vote = _winner(arms, parent, bar=bar, cells=panel)
-        assert _crown(vote, on, on[parent]) == crowned, (
-            f"over {arms}: a net panel loss or the rank moved"
-        )
+        assert _crown(vote, on, on[parent]) == crowned, f"over {arms}: a net panel loss or the rank moved"
 
 
 def test_a_round_crowning_none_moves_on_only_to_a_leader_its_parent_did_not_beat() -> None:
@@ -1809,18 +1582,8 @@ def test_only_an_invalid_measurement_bars_an_arm_from_leading() -> None:
     for arm, eligible in (
         (arm_state("C1.3", cut="broken"), False),
         (arm_state("C1.5", invalid_reason=ValidationReason.NO_OP_VARIANT), False),
-        (
-            arm_state(
-                "C1.2",
-                cut="eliminated",
-                elimination={"p_best": 0.048, "epsilon": 0.05, "gate": "epsilon"},
-            ),
-            True,
-        ),
-        (
-            arm_state("C1.1", locked_in=True, elimination={"gate": "settled"}),
-            True,
-        ),
+        (arm_state("C1.2", cut="eliminated", elimination={"p_best": 0.048, "epsilon": 0.05, "gate": "epsilon"}), True),
+        (arm_state("C1.1", locked_in=True, elimination={"gate": "settled"}), True),
         (arm_state("C1.4"), True),
     ):
         assert is_leader_eligible(arm) is eligible, f"{arm.label} decides leading wrongly"
@@ -1836,9 +1599,9 @@ def test_a_survey_rounds_starts_and_reference_are_arms_and_its_matrix_their_cell
     )
     assert survey.results == starts[PARENT], "a held survey headlines its reference's cells"
     c1 = arm_key("c1")
-    assert [c.key for c in InRunCells([survey]).sheet(c1, RoleScope.DECISION)] == [
-        c.key for c in starts[c1]
-    ], "a decision reads a survey start off the same cells"
+    assert [c.key for c in InRunCells([survey]).sheet(c1, RoleScope.DECISION)] == [c.key for c in starts[c1]], (
+        "a decision reads a survey start off the same cells"
+    )
 
 
 class _Composition(NamedTuple):
@@ -1880,15 +1643,10 @@ def peer_composition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Compos
                     "available_models": capo["available_models"],
                     "main": [],
                     "nodes": nodes,
-                    "pipelines": {
-                        "run_init": init,
-                        "default": walk,
-                        "initial_population": seed,
-                    },
+                    "pipelines": {"run_init": init, "default": walk, "initial_population": seed},
                     "initial_population_walks": "before_default",
                     "resolved_prompts": {
-                        key: capo["resolved_prompts"][key]
-                        for key in ("capo_init/1", "capo_crossover/1")
+                        key: capo["resolved_prompts"][key] for key in ("capo_init/1", "capo_crossover/1")
                     },
                 }
             ),
@@ -1916,9 +1674,7 @@ def peer_composition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Compos
     return _Composition(name, walk, composed, crossover_says, crossed, composed_nodes)
 
 
-def test_potters_queue_in_a_peers_roster_sizes_its_panel_off_its_own_knobs(
-    peer_composition: _Composition,
-) -> None:
+def test_potters_queue_in_a_peers_roster_sizes_its_panel_off_its_own_knobs(peer_composition: _Composition) -> None:
     name, walk, composed, *_ = peer_composition
     with composed(["adaptive_queue", *walk[1:]]):
         queued = select_optimizer(
@@ -1955,8 +1711,7 @@ def test_a_crossover_donor_gives_a_minority_of_the_loci_the_two_differ_on() -> N
     for differing in range(1, len(PROMPT_FIELDS) + 1):
         pair = Cross(*(prompted(**dict.fromkeys(PROMPT_FIELDS[:differing], side)) for side in "md"))
         sizes = Counter(
-            None if (take := donor_take(pair, solve, random.Random(seed))) is None else len(take)
-            for seed in range(40)
+            None if (take := donor_take(pair, solve, random.Random(seed))) is None else len(take) for seed in range(40)
         )
         most = most_donated(differing)
         assert set(sizes) == ({None} if differing < 2 else set(range(1, most + 1))), (
@@ -1982,9 +1737,7 @@ def filed_cycle(world: World) -> _Filed:
     return _Filed(world.stores, asyncio.run(world.minted()))
 
 
-async def _held_pass(
-    filed: _Filed, stop: Callable[[], Awaitable[object]], acting: str | None = None
-) -> None:
+async def _held_pass(filed: _Filed, stop: Callable[[], Awaitable[object]], acting: str | None = None) -> None:
     stores = filed.stores
     async with paid_pass(
         stores=stores,
@@ -2015,9 +1768,7 @@ def _cancels(stores: Stores) -> list[object]:
     ]
 
 
-def _passing(
-    filed: _Filed, stop: Callable[[], Awaitable[object]]
-) -> Callable[[Any], Awaitable[Any]]:
+def _passing(filed: _Filed, stop: Callable[[], Awaitable[object]]) -> Callable[[Any], Awaitable[Any]]:
     async def _verify(dispatched: Any) -> Applier[None]:
         return Applier(lambda: _held_pass(filed, stop, dispatched.command_id))
 
@@ -2026,11 +1777,7 @@ def _passing(
 
 def _verify_call(hop: CycleHop, candidate_id: str) -> CommandCall[Any]:
     return CommandCall(
-        VerifyCandidatePayload(
-            campaign_id=hop.campaign_id,
-            cycle_id=hop.cycle_id,
-            candidate_id=candidate_id,
-        ),
+        VerifyCandidatePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, candidate_id=candidate_id),
         door=Door.HOST,
     )
 
@@ -2087,16 +1834,12 @@ def test_a_host_cancel_stops_a_pass_by_its_commands_cancel(
     assert asyncio.run(_cancel_command(stores, held_task["held"])) == "applied", (
         "a cancel of an ended command was refused"
     )
-    assert stores.commands.book().stop(held_task["held"]) is None, (
-        "a cancel after its pass ended stood"
-    )
+    assert stores.commands.book().stop(held_task["held"]) is None, "a cancel after its pass ended stood"
     with pytest.raises(NotFoundError):
         asyncio.run(_cancel_command(stores, "never-filed"))
 
 
-def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(
-    monkeypatch: pytest.MonkeyPatch, filed_cycle: _Filed
-) -> None:
+def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(monkeypatch: pytest.MonkeyPatch, filed_cycle: _Filed) -> None:
     stores, cycle_dir = filed_cycle.stores, filed_cycle.cycle_dir
     landed: list[str] = []
     pressed_call = _verify_call(filed_cycle.hop, "pressed")
@@ -2112,10 +1855,7 @@ def test_a_ctrl_c_stops_a_pass_by_its_commands_cancel(
     async def _ctrl_c() -> str:
         with monkeypatch.context() as patched:
             patched.setattr(measuring, "verify_candidate", _passing(filed_cycle, _press))
-            with (
-                pytest.raises(PassStoppedError) as ended,
-                ctrl_c_stops_pass(CommandDispatcher(stores), pressed_call),
-            ):
+            with pytest.raises(PassStoppedError) as ended, ctrl_c_stops_pass(CommandDispatcher(stores), pressed_call):
                 await CommandDispatcher(stores).dispatch(pressed_call)
         return str(ended.value)
 
@@ -2163,9 +1903,7 @@ def test_a_command_resolves_an_l4_leaf_by_the_rule_a_read_takes(
     addressed = Subject.parse(
         f"candidate:{leaf.campaign_id[:7]}/{leaf.cycle_id}/r1/c1;in={peer.campaign_id}::{peer.cycle_id}"
     )
-    verify = VerifyCandidatePayload.model_validate(
-        {**addressed.command_fields, "candidate_id": addressed.candidate_id}
-    )
+    verify = VerifyCandidatePayload.model_validate({**addressed.command_fields, "candidate_id": addressed.candidate_id})
     with monkeypatch.context() as patched:
         patched.setattr(measuring, "verify_candidate", _verify_reached)
         with pytest.raises(ConflictError):
@@ -2187,12 +1925,8 @@ def test_a_campaigns_command_by_a_prefix_acts_on_its_full_id_as_a_cycles_does(
     with monkeypatch.context() as patched:
         patched.setattr(measuring, "held_out", _bench_reached)
         with pytest.raises(ConflictError):
-            asyncio.run(
-                CommandDispatcher(stores).dispatch(CommandCall(bench_by_prefix, door=Door.HOST))
-            )
-    assert benched == [filed_cycle.hop.campaign_id], (
-        "a campaign's command acted on the typed prefix"
-    )
+            asyncio.run(CommandDispatcher(stores).dispatch(CommandCall(bench_by_prefix, door=Door.HOST)))
+    assert benched == [filed_cycle.hop.campaign_id], "a campaign's command acted on the typed prefix"
 
 
 def test_a_host_task_is_filed_at_the_address_its_dispatch_acted_on(
@@ -2249,30 +1983,16 @@ def _check_bench_row(
     passes: BenchPasses | None = None
     if banked is not None:
         origin_stop = banked.get("origin_stop")
-        origin = _bench_pass(
-            stores, "origin", 0.0, cells=4 - 4 * bool(origin_stop), stop=origin_stop
-        )
+        origin = _bench_pass(stores, "origin", 0.0, cells=4 - 4 * bool(origin_stop), stop=origin_stop)
         held_pick = banked.get("pick", pick.id)
         held = (
             []
             if held_pick == "origin"
-            else [
-                _bench_pass(
-                    stores,
-                    held_pick,
-                    1.0,
-                    cells=banked.get("cells", 4),
-                    stop=banked.get("stop"),
-                )
-            ]
+            else [_bench_pass(stores, held_pick, 1.0, cells=banked.get("cells", 4), stop=banked.get("stop"))]
         )
         passes = bench_passes(origin, *held, tolerance=banked.get("tolerance", 0))
     chosen = "origin" if banked and banked.get("pick") == "origin" else pick.id
-    line = bench_line(
-        ArmName(key=ArmKey(chosen), round=1, label="C1.1"),
-        on_live_cycle="held_by" not in run,
-        **run,
-    )
+    line = bench_line(ArmName(key=ArmKey(chosen), round=1, label="C1.1"), on_live_cycle="held_by" not in run, **run)
     bench = read_bench(stores, passes, scorer, line=line).score
     assert (bench.status.state, bench.status.can_run) == (state, can_run), case
     read = bench.vs_origin
@@ -2320,9 +2040,7 @@ def _adopting(rnd: int, individual: OptSearchPoint | None) -> Round:
     """Round *rnd* selecting *individual*, or selecting nothing."""
     if individual is None:
         return round_result(rnd, improved=False, cells={})
-    arm = arm_state(
-        f"C{rnd}.1", position=ArmPosition(round=rnd, idx=0, total=1), individual=individual
-    )
+    arm = arm_state(f"C{rnd}.1", position=ArmPosition(round=rnd, idx=0, total=1), individual=individual)
     return round_result(rnd, arms=[arm], cells={})
 
 
@@ -2342,9 +2060,7 @@ def test_the_held_out_area_averages_each_row_over_the_round_budget_against_the_o
     origin, first_pass, second_pass = _area_passes(stores, first.id, second.id)
     # Adopted at rounds 1 and 3 of a budget of 4: the second is held forward to round 4.
     spans = [LineSpan([_adopting(1, first), _adopting(2, None), _adopting(3, second)], None)]
-    curve = read_curve(
-        stores, bench_passes(origin, first_pass, second_pass), scorer, spans, budget=4
-    )
+    curve = read_curve(stores, bench_passes(origin, first_pass, second_pass), scorer, spans, budget=4)
     assert curve is not None and curve.area is not None
     area = curve.area.estimate
     assert curve.state is ReadingState.READ and area.value == pytest.approx(0.425), (
@@ -2352,9 +2068,7 @@ def test_the_held_out_area_averages_each_row_over_the_round_budget_against_the_o
     )
     assert area.ci_lo is not None and area.ci_hi is not None and area.ci_lo < 0.425 < area.ci_hi
     assert curve.levels == pytest.approx([0.6, 0.6, 0.85, 0.85]), "a level is not its standing's"
-    stopped = second_pass.model_copy(
-        update={"stop": PassStop(cause=StopReason.SPEND_BUDGET, warning=None)}
-    )
+    stopped = second_pass.model_copy(update={"stop": PassStop(cause=StopReason.SPEND_BUDGET, warning=None)})
     for passes, state in (
         (bench_passes(origin, first_pass, stopped), ReadingState.PASS_STOPPED),
         (bench_passes(origin, first_pass), ReadingState.NOT_ASKED),
@@ -2428,20 +2142,13 @@ def trailing() -> _Trailing:
     parent = ArmKey("parent")
 
     def behind_perfect_prior(n: int, misses: int, *, parent_cells: int = 28) -> Any:
-        check = PoBBCheck(
-            cfg,
-            n_min=6,
-            ruler=None,
-            parent=parent,
-        )
+        check = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent)
         field = {
             ArmKey("winner"): sheet(measurements([1.0] * n)),
             parent: sheet(measurements([1.0] * parent_cells)),
             ArmKey("arm"): sheet(measurements([0.0] * misses + [1.0] * (n - misses))),
         }
-        return check.check(field, dict.fromkeys([ArmKey("winner"), ArmKey("arm")], 28)).get(
-            ArmKey("arm")
-        )
+        return check.check(field, dict.fromkeys([ArmKey("winner"), ArmKey("arm")], 28)).get(ArmKey("arm"))
 
     return _Trailing(cfg, parent, behind_perfect_prior)
 
@@ -2451,32 +2158,18 @@ def test_epsilon_ramps_in_from_its_floor(trailing: _Trailing) -> None:
     graded = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent)
     for n, epsilon in ((6, 0.15), (9, 0.225), *((n, 0.30) for n in range(12, 29))):
         assert graded.epsilon_at(n) == pytest.approx(epsilon), f"ε at {n} cells"
-    flat = PoBBCheck(
-        pobb_knobs(epsilon=0.30, epsilon_floor=0.30),
-        n_min=6,
-        ruler=None,
-        parent=parent,
-    )
+    flat = PoBBCheck(pobb_knobs(epsilon=0.30, epsilon_floor=0.30), n_min=6, ruler=None, parent=parent)
     assert flat.epsilon_at(6) == pytest.approx(0.30), "a floor at ε does not ramp"
-    shipped = PoBBCheck(
-        pobb_knobs(),
-        n_min=6,
-        ruler=None,
-        parent=parent,
-    )
+    shipped = PoBBCheck(pobb_knobs(), n_min=6, ruler=None, parent=parent)
     assert shipped.epsilon_at(shipped.n_min) == pytest.approx(shipped.epsilon), (
         "the manifest sits floor and ε on the same value, so an untouched campaign never grades"
     )
 
 
-def test_an_arm_behind_a_perfect_prior_is_cut_on_the_epsilon_that_fired(
-    trailing: _Trailing,
-) -> None:
+def test_an_arm_behind_a_perfect_prior_is_cut_on_the_epsilon_that_fired(trailing: _Trailing) -> None:
     behind_perfect_prior = trailing.behind_perfect_prior
     # The field shares one fit, so a single adverse cell leaves the arm a share above the ramp.
-    assert behind_perfect_prior(6, 1) is None and behind_perfect_prior(9, 1) is None, (
-        "one adverse cell was cut"
-    )
+    assert behind_perfect_prior(6, 1) is None and behind_perfect_prior(9, 1) is None, "one adverse cell was cut"
     cut = behind_perfect_prior(9, 2)
     assert cut is not None and cut.check_result["epsilon"] == pytest.approx(0.225), (
         "the decision archives the bar that FIRED, never the configured ε"
@@ -2495,20 +2188,13 @@ def test_an_arm_behind_a_perfect_prior_is_cut_on_the_epsilon_that_fired(
 
 def test_an_arm_is_never_cut_on_cells_its_rival_never_sat(trailing: _Trailing) -> None:
     _, parent, _ = trailing
-    unpaired = PoBBCheck(
-        pobb_knobs(epsilon=0.05),
-        n_min=4,
-        ruler=None,
-        parent=parent,
-    )
+    unpaired = PoBBCheck(pobb_knobs(epsilon=0.05), n_min=4, ruler=None, parent=parent)
     field = {
         ArmKey("lucky_leader"): sheet(measurements([1.0] * 8, sample_ids=list(range(8)))),
         parent: sheet(measurements([0.0] * 20)),
         ArmKey("challenger"): sheet(measurements([0.0] * 5, sample_ids=[9, 12, 13, 14, 8])),
     }
-    assert not unpaired.check(field, {ArmKey("challenger"): 28}), (
-        "an arm was cut on cells its rival never sat"
-    )
+    assert not unpaired.check(field, {ArmKey("challenger"): 28}), "an arm was cut on cells its rival never sat"
 
 
 def test_a_cost_terms_tie_breaks_never_pin_p_best_at_a_coin(trailing: _Trailing) -> None:
@@ -2520,9 +2206,7 @@ def test_a_cost_terms_tie_breaks_never_pin_p_best_at_a_coin(trailing: _Trailing)
     assert standings[-1].p_best > 0.5, "a cost term's tie-breaks pinned p_best at a coin"
 
 
-def test_an_origin_reads_its_lift_over_the_constant_answer_on_the_labelled_cells_it_scored() -> (
-    None
-):
+def test_an_origin_reads_its_lift_over_the_constant_answer_on_the_labelled_cells_it_scored() -> None:
     truths = ["TRUE"] * 9 + ["FALSE"] * 3
     for said in (truths, ["TRUE"] * 12, ["FALSE"] * 12):
         walked = scorer_of().sheet(
@@ -2535,9 +2219,7 @@ def test_an_origin_reads_its_lift_over_the_constant_answer_on_the_labelled_cells
             f"the floor is not the modal truth's share: {floor}"
         )
         paired = fmean(float(p == t) - (t == "TRUE") for p, t in zip(said, truths, strict=True))
-        assert floor.lift.value == pytest.approx(paired), (
-            "the lift is not the origin paired per cell"
-        )
+        assert floor.lift.value == pytest.approx(paired), "the lift is not the origin paired per cell"
     assert origin_floor(scorer_of().sheet([unlabelled])) is None, "no label, no constant answer"
 
 
@@ -2545,10 +2227,7 @@ def _origin_read(per_sample: str, said: list[str], truths: list[str], **cells: i
     """Round 0 read as `round_analysis.py::ended_on` and the start's render read it; *cells* names
     the origin's ``errored`` and ``unsent`` ones past *said*."""
     scorer = scorer_of(per_sample)
-    errored = [
-        measurement(len(said) + i, None, error_category="SERVER")
-        for i in range(cells.get("errored", 0))
-    ]
+    errored = [measurement(len(said) + i, None, error_category="SERVER") for i in range(cells.get("errored", 0))]
     sheet = scorer.sheet(
         [
             measurement(i, None, predicted=p, ground_truth=t).facts
@@ -2574,9 +2253,7 @@ def test_an_origins_right_and_wrong_are_read_only_on_a_rate_or_a_two_valued_fitn
         ("2 * label_match(predicted, ground_truth)", ["FALSE", *truths[1:]]),
     ):
         health, start, _ = _origin_read(formula, said, truths)
-        assert health.grade == "healthy" and start is None, (
-            f"{formula} read the origin's cells right or wrong: {start}"
-        )
+        assert health.grade == "healthy" and start is None, f"{formula} read the origin's cells right or wrong: {start}"
     # The rate the readings assume: every reply wrong halts, every one right has no headroom.
     for said, key in ((([form] * 40), "none_right"), (truths, "origin_no_headroom")):
         health, _, says = _origin_read("label_match(predicted, ground_truth)", said, truths)
@@ -2599,21 +2276,15 @@ def test_a_graded_rate_and_a_two_valued_score_each_read_the_origin() -> None:
 def test_an_origin_with_none_right_names_the_cells_it_never_scored() -> None:
     truths, form = ["TRUE"] * 32 + ["FALSE"] * 2, "**{'ok': 1}**"
     for cells, named in (({"unsent": 6}, "6 never sent"), ({"errored": 6}, "6 errored")):
-        health, start, _ = _origin_read(
-            "label_match(predicted, ground_truth)", [form] * 34, truths, **cells
-        )
+        health, start, _ = _origin_read("label_match(predicted, ground_truth)", [form] * 34, truths, **cells)
         reading = health_reading(0, health)
         assert reading is not None and start is not None and start.none_right, health.cause
-        assert f"34 of 40 cells — {named}" in reading.advice, (
-            f"{cells} went unnamed: {reading.advice}"
-        )
+        assert f"34 of 40 cells — {named}" in reading.advice, f"{cells} went unnamed: {reading.advice}"
 
 
 def _answered(fitness: list[float], **over: Any) -> list[GradedCell]:
     return [
-        GradedCell.from_wire(
-            {"sample_key": str(i), "ground_truth": "", "predicted": "done", "fitness": f, **over}
-        )
+        GradedCell.from_wire({"sample_key": str(i), "ground_truth": "", "predicted": "done", "fitness": f, **over})
         for i, f in enumerate(fitness)
     ]
 
@@ -2640,15 +2311,10 @@ def _labelled_uncertain() -> list[GradedCell]:
 
 
 def _truthful_parent(labelled: list[GradedCell]) -> CellSheet:
-    return sheet(
-        GradedCell.from_wire({**cell.wire(), "predicted": cell.facts.ground_truth})
-        for cell in labelled
-    )
+    return sheet(GradedCell.from_wire({**cell.wire(), "predicted": cell.facts.ground_truth}) for cell in labelled)
 
 
-def test_one_label_on_an_n_min_prefix_read_against_no_parent_cuts_no_arm(
-    trailing: _Trailing,
-) -> None:
+def test_one_label_on_an_n_min_prefix_read_against_no_parent_cuts_no_arm(trailing: _Trailing) -> None:
     _, parent, _ = trailing
     unpaired_check = PoBBCheck(pobb_knobs(), n_min=6, ruler=None, parent=parent)
     constant = _answered([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
@@ -2662,22 +2328,18 @@ def test_one_label_on_an_n_min_prefix_read_against_no_parent_cuts_no_arm(
 def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_labels() -> None:
     constant = _answered([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
     apart = _parent_answering_apart(constant)
-    assert is_answer_collapsed(constant, apart), (
-        "a constant answerer is refused with no labels to read"
-    )
+    assert is_answer_collapsed(constant, apart), "a constant answerer is refused with no labels to read"
     assert not is_answer_collapsed(constant, sheet(constant)), (
         "one answer the parent gave on every same cell is the draw's, read by θ, not a collapse"
     )
     assert not is_answer_collapsed(constant, NO_CELLS), "with no parent answer there is no contrast"
-    assert not is_answer_collapsed(_answered([1.0] * 6), apart), (
-        "one answer that solves every cell is not a collapse"
+    assert not is_answer_collapsed(_answered([1.0] * 6), apart), "one answer that solves every cell is not a collapse"
+    assert not is_answer_collapsed(_answered([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], predicted="NO_RESULT"), apart), (
+        "an agent that wrote no answer file answered nothing, which is not one answer"
     )
-    assert not is_answer_collapsed(
-        _answered([1.0, 0.0, 0.0, 1.0, 0.0, 0.0], predicted="NO_RESULT"), apart
-    ), "an agent that wrote no answer file answered nothing, which is not one answer"
-    assert not is_answer_collapsed(
-        _answered([0.0] * 6, error_category=ErrorCategory.PIPELINE), apart
-    ), "a backend that broke on every cell is not a verdict on the idea"
+    assert not is_answer_collapsed(_answered([0.0] * 6, error_category=ErrorCategory.PIPELINE), apart), (
+        "a backend that broke on every cell is not a verdict on the idea"
+    )
 
 
 def test_replies_reasoning_apart_to_one_graded_answer_are_one_answer_collapsed() -> None:
@@ -2685,9 +2347,7 @@ def test_replies_reasoning_apart_to_one_graded_answer_are_one_answer_collapsed()
     truthful = _truthful_parent(labelled)
     assert is_answer_collapsed(labelled, truthful)
     reasoned = [
-        GradedCell.from_wire(
-            {**cell.wire(), "predicted": f"step {i}: **Uncertain**", "span": "Uncertain"}
-        )
+        GradedCell.from_wire({**cell.wire(), "predicted": f"step {i}: **Uncertain**", "span": "Uncertain"})
         for i, cell in enumerate(labelled)
     ]
     assert is_answer_collapsed(reasoned, truthful), (
@@ -2698,8 +2358,7 @@ def test_replies_reasoning_apart_to_one_graded_answer_are_one_answer_collapsed()
 def test_a_reply_with_no_graded_span_is_not_counted_as_the_answer() -> None:
     labelled = _labelled_uncertain()
     spanless = [
-        GradedCell.from_wire({**cell.wire(), "span": "" if i == 5 else "Uncertain"})
-        for i, cell in enumerate(labelled)
+        GradedCell.from_wire({**cell.wire(), "span": "" if i == 5 else "Uncertain"}) for i, cell in enumerate(labelled)
     ]
     assert not is_answer_collapsed(spanless, _truthful_parent(labelled)), (
         "a reply with no graded span was counted as the answer"
@@ -2741,9 +2400,7 @@ def test_a_fatal_row_ends_a_candidate_on_one_sighting_and_an_advisory_never_does
 
     degradation = DegradationCheck(threshold=0.4, min_samples=3)
     sig = degradation.check([measurement(0, 1.0), measurement(1, 1.0, **warned("structural"))])
-    assert sig is not None and sig.check_result["fatal"] is True, (
-        "a structural row is fatal at once"
-    )
+    assert sig is not None and sig.check_result["fatal"] is True, "a structural row is fatal at once"
     for kind in ("transient", None):
         advisory = [measurement(i, 1.0, **warned(kind)) for i in range(6)]
         assert degradation.check(advisory) is None, f"a {kind} warning is advisory, never a cut"
@@ -2804,14 +2461,10 @@ def test_an_empty_answer_cut_at_the_ceiling_reads_truncated_without_an_advisory(
 
 
 @on_jumping_clock
-async def test_a_rung_the_endpoint_refuses_reads_refused_on_its_arm_never_broken(
-    offline: Router,
-) -> None:
+async def test_a_rung_the_endpoint_refuses_reads_refused_on_its_arm_never_broken(offline: Router) -> None:
     said = {"detail": "Unsupported value: 'reasoning_effort' does not support 'high' here."}
     offline.backend.faults["/matches"] = [httpx.Response(400, json=said) for _ in range(12)]
-    async with opened_round(
-        workspace(), offline, samples(12, "TRUE"), optimization={"origin_gate": "off"}
-    ) as opened:
+    async with opened_round(workspace(), offline, samples(12, "TRUE"), optimization={"origin_gate": "off"}) as opened:
         origin = opened.cycle.rounds[0]
     arm = origin.origin
     assert isinstance(arm, Cut) and arm.reason == Refused(parameter="reasoning_effort"), (
@@ -2828,11 +2481,7 @@ def test_a_hole_is_neither_a_stop_nor_a_deprecated_row() -> None:
     def hole_row(sample_id: int, predicted: str = "TRUE", **extra: Any) -> GradedCell:
         return measurement(sample_id, None, predicted=predicted, **extra)
 
-    timed_out = {
-        "predicted": "ERROR",
-        "error_category": "SERVER",
-        "error": "504: no reply in 164s",
-    }
+    timed_out = {"predicted": "ERROR", "error_category": "SERVER", "error": "504: no reply in 164s"}
     holed = [hole_row(i) for i in range(4)] + [hole_row(4, **timed_out), hole_row(5, **timed_out)]
     assert repairable_holes(sheet(holed)) == 2, "two holes"
     assert repairable_holes(sheet(hole_row(i) for i in range(5))) == 0
@@ -2845,12 +2494,7 @@ def test_a_hole_is_neither_a_stop_nor_a_deprecated_row() -> None:
             "terminal_node": "llm_only",
             "diagnostics": {
                 "warnings": [
-                    {
-                        "step": "llm_only",
-                        "code": "content_empty",
-                        "message": "finish_reason=error",
-                        "kind": "transient",
-                    }
+                    {"step": "llm_only", "code": "content_empty", "message": "finish_reason=error", "kind": "transient"}
                 ]
             },
         },
@@ -2864,10 +2508,7 @@ def test_a_hole_is_neither_a_stop_nor_a_deprecated_row() -> None:
 
 def test_a_cell_a_declared_bound_cut_is_settled_and_never_re_measured() -> None:
     def holes(category: ErrorCategory) -> int:
-        rows = [
-            measurement(0, 1.0),
-            measurement(1, None, error="no verdict", error_category=category),
-        ]
+        rows = [measurement(0, 1.0), measurement(1, None, error="no verdict", error_category=category)]
         return repairable_holes(sheet(rows))
 
     assert holes(ErrorCategory.HALTED) == 0, (
@@ -2902,9 +2543,7 @@ def _line_read(
         return member_rows(
             arm.key,
             [
-                measurement(i, g)
-                if g is not None
-                else measurement(i, None, error_category="SERVER")
+                measurement(i, g) if g is not None else measurement(i, None, error_category="SERVER")
                 for i, g in enumerate(grades)
             ],
             bank,
@@ -2912,16 +2551,12 @@ def _line_read(
             address=MemberAddress(path=(hop,), individual_id=arm.key, arm=arm, pass_role=None),
         )
 
-    def read(
-        label: str, grades: Sequence[float | None], under: tuple[str, Sequence[float | None]]
-    ) -> PairedReading:
+    def read(label: str, grades: Sequence[float | None], under: tuple[str, Sequence[float | None]]) -> PairedReading:
         return _read_pair(
             member(*under),
             member(label, grades),
             bank,
-            measurands=grade_measurands(
-                dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")
-            ),
+            measurands=grade_measurands(dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")),
         )
 
     origin = ("C0", c0)
@@ -2974,9 +2609,7 @@ def test_a_layer_resets_on_a_later_reset_round_and_stalls_on_any_other() -> None
     assert read(3, LayerCounters(stall_count=4, entered_round=3)) == (5, 3), (
         "a RESETS round at the entry itself reset a layer it seeded"
     )
-    assert read(5, LayerCounters(stall_count=0, entered_round=3)) == (1, 3), (
-        "SKIPS and COUNTS after the entry stall it"
-    )
+    assert read(5, LayerCounters(stall_count=0, entered_round=3)) == (1, 3), "SKIPS and COUNTS after the entry stall it"
 
 
 def test_a_round_that_counts_for_l1_never_resets_l2_or_l3() -> None:
@@ -2986,11 +2619,7 @@ def test_a_round_that_counts_for_l1_never_resets_l2_or_l3() -> None:
         for rnd in range(1, 6):
             line.append(_stamped(rnd, effect))
             asked = ask_l2_escalation(
-                ladder,
-                rounds=line,
-                escalation_ladder=EscalationLadder.FULL,
-                l2_patience=2,
-                l3_patience=1,
+                ladder, rounds=line, escalation_ladder=EscalationLadder.FULL, l2_patience=2, l3_patience=1
             )
             actions.append(str(asked.next_action))
             if asked.next_action != NextAction.FIRE_L2:
@@ -3022,9 +2651,7 @@ def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_spac
         }
 
     assert actions(EscalationLadder.L1) == {NextAction.CONTINUE}, "the L1 arm escalated"
-    assert NextAction.FIRE_L2 in actions(EscalationLadder.FULL), (
-        "not vacuous: the full ladder fires"
-    )
+    assert NextAction.FIRE_L2 in actions(EscalationLadder.FULL), "not vacuous: the full ladder fires"
 
 
 # Each stretch climbs the ladder the one before it left.
@@ -3038,11 +2665,7 @@ def test_a_heal_fire_spends_no_l3_patience() -> None:
         while not asks or asks[-1].next_action is NextAction.FIRE_L2:
             line.append(_stamped(len(line), first if not asks else StallEffect.COUNTS))
             asked = ask_l2_escalation(
-                healed,
-                rounds=line,
-                escalation_ladder=EscalationLadder.FULL,
-                l2_patience=2,
-                l3_patience=1,
+                healed, rounds=line, escalation_ladder=EscalationLadder.FULL, l2_patience=2, l3_patience=1
             )
             asks.append(asked)
             if asked.next_action is NextAction.FIRE_L2:
@@ -3052,16 +2675,14 @@ def test_a_heal_fire_spends_no_l3_patience() -> None:
         return asks[-1]
 
     gate = stretch(StallEffect.COUNTS, heal_first=True)
-    assert gate.next_action is NextAction.FIRE_L3, (
-        "the heal wiped L2; the gate reached is L3's FIRST"
-    )
+    assert gate.next_action is NextAction.FIRE_L3, "the heal wiped L2; the gate reached is L3's FIRST"
     healed = l3_fired(healed, gate.l3)
     gate = stretch(StallEffect.RESETS, heal_first=True)
     assert gate.next_action is NextAction.FIRE_L3, "a later heal must not re-base the comparison"
     healed = l3_fired(healed, gate.l3)
-    assert (
-        stretch(StallEffect.COUNTS, heal_first=False).next_action is NextAction.STOP_L3_PATIENCE
-    ), "the patience a heal did not spend still binds a flat run"
+    assert stretch(StallEffect.COUNTS, heal_first=False).next_action is NextAction.STOP_L3_PATIENCE, (
+        "the patience a heal did not spend still binds a flat run"
+    )
 
 
 # Each fire lands on the ladder the fire before it left.
@@ -3086,11 +2707,7 @@ def test_a_landed_fire_moves_the_ladder_and_an_unlanded_one_moves_nothing() -> N
 
     def ask_at(upto: int) -> LadderAsk:
         return ask_l2_escalation(
-            landed,
-            rounds=line[: upto + 1],
-            escalation_ladder=EscalationLadder.FULL,
-            l2_patience=3,
-            l3_patience=2,
+            landed, rounds=line[: upto + 1], escalation_ladder=EscalationLadder.FULL, l2_patience=3, l3_patience=2
         )
 
     landed = l2_fired(landed, ask_at(1).l2)
@@ -3103,9 +2720,7 @@ def test_a_landed_fire_moves_the_ladder_and_an_unlanded_one_moves_nothing() -> N
         "the prompt that fire composed still reported the verdict that asked for it"
     )
     snapshot()
-    landed = l3_fired(
-        landed, LadderAsk.held(landed).l3
-    )  # a heal: it bumps L3, the patience ratchet stays unset
+    landed = l3_fired(landed, LadderAsk.held(landed).l3)  # a heal: it bumps L3, the patience ratchet stays unset
     snapshot()
     landed = l3_fired(landed, ask_at(3).l3)
     snapshot()
@@ -3163,9 +2778,7 @@ def test_the_l1_stall_and_the_lives_bank_read_the_same_rounds(stall_reads: _Stal
         RoundAdvance.NOT_SEPARATED,
         RoundAdvance.NOT_SEPARATED,
     ]
-    watched = _line_read(
-        True, ("C2.1", _TIED_PANEL), c0=_C0_PANEL, triggered=[("C2.2", _CLEAN_PANEL)]
-    )
+    watched = _line_read(True, ("C2.1", _TIED_PANEL), c0=_C0_PANEL, triggered=[("C2.2", _CLEAN_PANEL)])
     assert watched.advance is RoundAdvance.NOT_SEPARATED, "a triggered arm is read, never adopted"
     assert line_by_individual(watched)["c2.2"].rate == 1.0, "and served beside the line"
     held = close(2, improved=False).origin_panel.reading.stall
@@ -3181,9 +2794,7 @@ def test_the_l1_stall_and_the_lives_bank_read_the_same_rounds(stall_reads: _Stal
     )
 
 
-def test_a_reading_that_failed_moves_the_stall_clock_neither_way(
-    stall_reads: _StallReads,
-) -> None:
+def test_a_reading_that_failed_moves_the_stall_clock_neither_way(stall_reads: _StallReads) -> None:
     close, observed = stall_reads
     won = _line_read(True, ("C1.1", _CLEAN_PANEL), c0=_C0_PANEL)
     origin_close = close(0, improved=False, electable=0)
@@ -3219,9 +2830,7 @@ def test_a_reading_that_failed_moves_the_stall_clock_neither_way(
     assert observed([rr.origin_panel.reading.stall for rr in rounds[1:]]).l1_stall_count == 1, (
         "the live stall reads what the standing reads"
     )
-    unread_close = round_result(
-        3, improved=True, origin_panel=OriginPanel(reading=stopped), voted={"electable": 2}
-    )
+    unread_close = round_result(3, improved=True, origin_panel=OriginPanel(reading=stopped), voted={"electable": 2})
     assert stalls_left([origin_close, unread_close], (2, 4)) == 2, (
         "the life bank reads the stall column: an unread pick banks no life"
     )
@@ -3302,12 +2911,8 @@ def test_the_campaign_ends_only_where_the_objective_is_spent_and_the_round_resol
     readings = {
         RoundAdvance.ADVANCED: _line_read(True, ("C1.1", _CLEAN_PANEL), c0=_C0_PANEL),
         RoundAdvance.NOT_SEPARATED: _line_read(True, ("C1.1", _TIED_PANEL), c0=_C0_PANEL),
-        RoundAdvance.ADVANCED_UNPAIRED: OverlapReading.unpaired(
-            ReadingState.NOT_HELD, RoundEnding.CROWNED
-        ),
-        RoundAdvance.UNREAD: OverlapReading.unpaired(
-            ReadingState.PASS_STOPPED, RoundEnding.CROWNED
-        ),
+        RoundAdvance.ADVANCED_UNPAIRED: OverlapReading.unpaired(ReadingState.NOT_HELD, RoundEnding.CROWNED),
+        RoundAdvance.UNREAD: OverlapReading.unpaired(ReadingState.PASS_STOPPED, RoundEnding.CROWNED),
     }
     assert all(reading.advance is advance for advance, reading in readings.items())
 
@@ -3336,15 +2941,8 @@ def test_a_grounding_reads_its_quote_in_one_line_of_the_cited_rows_own_entry() -
     miss = "  [#156] δ=+0.10 | how many apples | true: 4"
     trace = "[#156] QUERY:\nhow many apples\nMODEL REASONING:\nI count three"
     other = "  [#032] δ=-0.20 | which colour | true: red"
-    rendered = {
-        "failing_samples": f"{miss}\n{other}",
-        "sample_transcripts": trace,
-        "x": "concatenate",
-    }
-    rows = {
-        156: {"failing_samples": miss, "sample_transcripts": trace},
-        32: {"failing_samples": other},
-    }
+    rendered = {"failing_samples": f"{miss}\n{other}", "sample_transcripts": trace, "x": "concatenate"}
+    rows = {156: {"failing_samples": miss, "sample_transcripts": trace}, 32: {"failing_samples": other}}
     for citation, row, panel, unmatched in (
         ("δ=+0.10 | how many apples", 156, "failing_samples", None),
         ("I count three", 156, "sample_transcripts", None),
@@ -3355,9 +2953,7 @@ def test_a_grounding_reads_its_quote_in_one_line_of_the_cited_rows_own_entry() -
         ("which colour", None, "failing_samples", None),
         ("conc", None, None, "conc"),  # whole words only
     ):
-        grounding, failures = l1_evidence_grounding(
-            citation, row, citable=list(rendered), rendered=rendered, rows=rows
-        )
+        grounding, failures = l1_evidence_grounding(citation, row, citable=list(rendered), rendered=rendered, rows=rows)
         assert (None if grounding is None else grounding.field) == panel, f"{citation!r} @ {row}"
         assert [f.value for f in failures] == ([] if unmatched is None else [unmatched]), (
             f"{citation!r} @ {row}: a refusal names the words no line of the entry held"
@@ -3372,42 +2968,30 @@ def test_an_l1_edit_lands_on_its_one_anchor_in_order_and_never_writes_answer_for
     missed = ValidationReason.EDIT_ANCHOR_NOT_ONE_SPAN
     for steps, written in (
         # Two edits on one field: the second anchors on the text the first left.
-        (
-            (("insert_after", parent_text, " Zq7."), ("replace", "Zq7.", "Check twice.")),
-            f"{parent_text} Check twice.",
-        ),
+        ((("insert_after", parent_text, " Zq7."), ("replace", "Zq7.", "Check twice.")), f"{parent_text} Check twice."),
         # A span the text holds twice names no place to edit.
         ((("insert_after", parent_text, " Zq7. Zq7."), ("replace", "Zq7.", "Check.")), missed),
         ((("replace", "a span the parent never held", "Check."),), missed),
         ((("replace", "", "Rewritten whole."),), "Rewritten whole."),
         # A hard-wrapped span quoted with its line break reflowed still names its one place.
-        (
-            (("insert_after", parent_text, " Zq7\n  Zq8."), ("replace", "Zq7 Zq8.", "Check.")),
-            f"{parent_text} Check.",
-        ),
+        ((("insert_after", parent_text, " Zq7\n  Zq8."), ("replace", "Zq7 Zq8.", "Check.")), f"{parent_text} Check."),
     ):
         at = "solve.instruction"
-        edits = [
-            L1Edit.model_validate({"at": at, "op": op, "anchor": a, "text": t})
-            for op, a, t in steps
-        ]
+        edits = [L1Edit.model_validate({"at": at, "op": op, "anchor": a, "text": t}) for op, a, t in steps]
         texts, failures = applied_edits(edits, parent, pooled=None)
         got = failures[0].reason if failures else texts[Locus("solve", "instruction")]
         assert got == written, f"{steps} wrote {got!r}, not {written!r}"
-    schema = pipeline_schema(
-        nodes=[PipelineNode(name="solve", tunes_llm=False, prompt_info=PROMPT_INFO)]
-    )
+    schema = pipeline_schema(nodes=[PipelineNode(name="solve", tunes_llm=False, prompt_info=PROMPT_INFO)])
     writes = {Locus("solve", "answer_format"): "Say anything.", Locus("solve", "instruction"): "x"}
     refused = l1_prompt_fields_open(writes, pipeline_schema=schema)
-    assert [(f.axis, f.reason) for f in refused] == [
-        ("solve.answer_format", ValidationReason.FORBIDDEN_AXIS)
-    ], "an L1 edit of answer_format, which the scorer parses, reached the backend"
+    assert [(f.axis, f.reason) for f in refused] == [("solve.answer_format", ValidationReason.FORBIDDEN_AXIS)], (
+        "an L1 edit of answer_format, which the scorer parses, reached the backend"
+    )
     edited = OptSearchPoint(prompts={"solve": NodePrompt(fields={**fields, "instruction": "x"})})
     checked = detect_invariants([Proposal(individual=c) for c in (parent, edited)], parent)
-    assert [[f.reason for f in c.validation_failures] for c in checked] == [
-        [ValidationReason.NO_OP_VARIANT],
-        [],
-    ], "a variant restating its parent was measured, or an edit refused as one"
+    assert [[f.reason for f in c.validation_failures] for c in checked] == [[ValidationReason.NO_OP_VARIANT], []], (
+        "a variant restating its parent was measured, or an edit refused as one"
+    )
 
 
 def test_a_fork_no_spine_node_may_take_is_declined_with_its_reason() -> None:
@@ -3424,9 +3008,7 @@ def test_a_fork_no_spine_node_may_take_is_declined_with_its_reason() -> None:
         ]
 
     def branch(theta: float | None, *, at: int = 2, changing: bool = False) -> int | ForkDecline:
-        return select_branch_round(
-            spine(theta), cycle_id="c", current_round=at, origin_id="C0", changing=changing
-        )
+        return select_branch_round(spine(theta), cycle_id="c", current_round=at, origin_id="C0", changing=changing)
 
     assert (branch(None), branch(0.4), branch(0.4, changing=True), branch(0.4, at=3)) == (
         ForkDecline.NO_THETA,
@@ -3443,14 +3025,10 @@ def _human_intervened(space: Any, hop: Any) -> bool:
 
 
 # Each press reads the inbox and the phase the run before it left.
-async def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_dropped(
-    world: World,
-) -> None:
+async def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_dropped(world: World) -> None:
     commanded = world.stores
 
-    async def press(
-        hop: CycleHop, payload: type[SkipSearchpointPayload | PauseCyclePayload], key: str
-    ) -> str:
+    async def press(hop: CycleHop, payload: type[SkipSearchpointPayload | PauseCyclePayload], key: str) -> str:
         address = payload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
         call = CommandCall(address, key, door=Door.HOST)
         outcome = await CommandDispatcher(commanded).dispatch(call)
@@ -3484,17 +3062,12 @@ async def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_neve
         with pytest.raises(ConflictError):
             await press(hop, late, key)
     inbox = commanded.campaigns.inbox(hop)
-    assert (inbox.skips, inbox.pauses) == ((), ()), (
-        "a press with no run to take it was left standing"
-    )
+    assert (inbox.skips, inbox.pauses) == ((), ()), "a press with no run to take it was left standing"
 
 
 def test_a_holed_panel_stops_as_no_interrupt_and_the_backends_hole_on_its_own_stop() -> None:
     # The dyck shape: one UNSCOREABLE row per arm, its error set.
-    holed = [
-        measurement(arm, None, error=f"arm {arm}: no evidence", error_category="UNSCOREABLE")
-        for arm in (0, 1)
-    ]
+    holed = [measurement(arm, None, error=f"arm {arm}: no evidence", error_category="UNSCOREABLE") for arm in (0, 1)]
     stop = panel_gate_tripped(holed, None, "strict")
     assert stop is not None and stop_reason_outcome(stop.reason) is not StopOutcome.PAUSED, (
         "a hole no signal made paused the run, so it read as an interrupt"
@@ -3532,29 +3105,19 @@ def test_a_budget_cut_trips_the_panel_gate_only_where_it_left_an_eligible_arm_sh
 
 
 def _reference_reading(
-    reference: Sequence[float | None],
-    arm: Sequence[float | None],
-    *,
-    cut: CutKind | None,
+    reference: Sequence[float | None], arm: Sequence[float | None], *, cut: CutKind | None
 ) -> PairedReading:
     bank = samples(len(reference), "t")
     scorer = scorer_of(per_cell="0.6 * fitness")
 
     def rows(grades: Sequence[float | None]) -> CellSheet:
         return sheet(
-            (
-                measurement(s.id, g, sample_key=s.key)
-                for s, g in zip(bank, grades, strict=True)
-                if g is not None
-            ),
+            (measurement(s.id, g, sample_key=s.key) for s, g in zip(bank, grades, strict=True) if g is not None),
             scorer.id,
         )
 
     bar = OptSearchPoint()
-    key, scored = (
-        ArmKey("c1"),
-        arm_state("C1.1", position=ArmPosition(round=1, idx=0, total=1), cut=cut),
-    )
+    key, scored = (ArmKey("c1"), arm_state("C1.1", position=ArmPosition(round=1, idx=0, total=1), cut=cut))
     reference_rows = rows(reference)
     pairs = RoundPairs(
         path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
@@ -3564,19 +3127,9 @@ def _reference_reading(
     )
     parent = arm_state("parent")
     return pairs.read(
+        pairs.member(ArmKey(bar.id), reference_rows, name=None, role=parent.role, cut=walked_short(parent)),
         pairs.member(
-            ArmKey(bar.id),
-            reference_rows,
-            name=None,
-            role=parent.role,
-            cut=walked_short(parent),
-        ),
-        pairs.member(
-            key,
-            rows(arm),
-            name=ArmName(key=key, round=1, label="C1.1"),
-            role=scored.role,
-            cut=walked_short(scored),
+            key, rows(arm), name=ArmName(key=key, round=1, label="C1.1"), role=scored.role, cut=walked_short(scored)
         ),
         cell_set=CellSetName.REFERENCE_CELLS,
         cells=[cell.key for cell in reference_rows],
@@ -3607,8 +3160,7 @@ def test_the_paired_t_matches_ttest_rel_and_brackets_the_evidence_it_tests() -> 
     assert paired_mean_t(prior, cand)[3] == p_two, "a two-sided p is symmetric"
     tight_p = paired_mean_t([0.5000001 * i for i in range(1, 7)], [0.5 * i for i in range(1, 7)])[3]
     assert tight_p is not None and tight_p > 0.05, (
-        "the SE is clipped at 1/(4n): a near-constant difference scipy calls significant "
-        "(p = 0.006) is not"
+        "the SE is clipped at 1/(4n): a near-constant difference scipy calls significant (p = 0.006) is not"
     )
     assert paired_mean_t([0.5], [0.1])[1:] == (None,) * 4, "one cell brackets nothing"
 
@@ -3632,30 +3184,20 @@ def test_a_level_band_covers_its_level_at_the_ends_of_its_support() -> None:
             lo, hi = band([1.0] * k + [0.0] * (20 - k), declared)
             assert lo is not None and hi is not None
             covered += comb(20, k) * 0.95**k * 0.05 ** (20 - k) * (lo <= 0.95 <= hi)
-        assert covered >= 0.95, (
-            f"declared={declared}: the band covered p = 0.95 at n = 20 {covered:.0%} of the time"
-        )
+        assert covered >= 0.95, f"declared={declared}: the band covered p = 0.95 at n = 20 {covered:.0%} of the time"
     assert band([1.0], False) == (None, None), "one graded cell brackets nothing"
 
 
 def _shared_pair() -> tuple[list[Sample], MemberRows, MemberRows, PairedReading]:
     # Samples 0 and 1 are one query under two truths: two cells, wherever a query would key one.
-    bank = [
-        Sample(id=i, query="same" if i < 2 else f"q{i}", ground_truth=f"t{i}") for i in range(7)
-    ]
+    bank = [Sample(id=i, query="same" if i < 2 else f"q{i}", ground_truth=f"t{i}") for i in range(7)]
     a = member_rows(
         "a",
-        [
-            *measurements([1.0, 0.0, 0.0, 1.0, 1.0]),
-            measurement(5, None, error_category="SERVER"),
-            measurement(6, 1.0),
-        ],
+        [*measurements([1.0, 0.0, 0.0, 1.0, 1.0]), measurement(5, None, error_category="SERVER"), measurement(6, 1.0)],
         bank,
     )
     b = member_rows(
-        "b",
-        [*measurements([1.0, 1.0, 1.0, 0.0, 1.0, 1.0]), measurement(6, None, unscored="no term")],
-        bank,
+        "b", [*measurements([1.0, 1.0, 1.0, 0.0, 1.0, 1.0]), measurement(6, None, unscored="no term")], bank
     )
     return bank, a, b, _read_pair(a, b, bank)
 
@@ -3673,9 +3215,7 @@ def test_a_pair_is_one_estimate_over_the_cells_both_members_scored() -> None:
     estimate = lift.estimate
     assert estimate.value == pytest.approx(t_mean), "the lift is the paired mean"
     assert (estimate.ci_lo, estimate.ci_hi) == pytest.approx((t_lo, t_hi))
-    assert lift.p_value == 1.0, (
-        "2 gained and 1 lost is the exact sign test's 1.0, never the t's 0.62"
-    )
+    assert lift.p_value == 1.0, "2 gained and 1 lost is the exact sign test's 1.0, never the t's 0.62"
 
     assert lift.side == "spans"
     assert lift.p_floor == 0.25, "three cells differ, so no exact test can read below 2/2**3"
@@ -3700,13 +3240,7 @@ def test_the_floor_gates_a_pair_claim_whose_interval_clears_zero() -> None:
 def test_a_measurand_beside_the_headline_is_read_over_the_same_scored_cells() -> None:
     bank, a, b, reading = _shared_pair()
     assert reading.state is ReadingState.READ
-    composite = Measurand(
-        kind=MeasurandKind.GRADE,
-        key="objective",
-        scorer_id="s",
-        binary=False,
-        unit="score",
-    )
+    composite = Measurand(kind=MeasurandKind.GRADE, key="objective", scorer_id="s", binary=False, unit="score")
     paired = _read_pair(a, b, bank, measurands=[reading.headline.measurand, composite])
     assert paired.state is ReadingState.READ
     (beside,) = paired.beside
@@ -3719,16 +3253,12 @@ def test_a_measurand_beside_the_headline_is_read_over_the_same_scored_cells() ->
 def test_a_tables_pairs_share_one_holm_correction() -> None:
     bank, _, _, reading = _shared_pair()
     clear = _read_pair(
-        member_rows("a", measurements([0.0] * 6), bank),
-        member_rows("b", measurements([1.0] * 6), bank),
-        bank,
+        member_rows("a", measurements([0.0] * 6), bank), member_rows("b", measurements([1.0] * 6), bank), bank
     )
     assert reading.state is ReadingState.READ and clear.state is ReadingState.READ
     p_wide, p_clear = reading.headline.p_value, clear.headline.p_value
     assert 2 * p_clear < p_wide
-    spanning, unheld, tight = as_family(
-        [reading, UnreadPair.of(ReadingState.PENDING), clear], "table"
-    )
+    spanning, unheld, tight = as_family([reading, UnreadPair.of(ReadingState.PENDING), clear], "table")
     assert unheld.state is not ReadingState.READ, "a pair nobody read is no test"
     assert spanning.state is ReadingState.READ and spanning.headline.family is not None
     assert tight.state is ReadingState.READ and tight.headline.family is not None
@@ -3794,18 +3324,14 @@ def test_a_cell_measured_twice_is_one_standing_row_to_every_reader() -> None:
         "paired against an individual that walked each cell once at those grades, nothing moved"
     )
     assert (lift.flips.gained, lift.flips.lost, lift.flips.unchanged) == (0, 0, 4)
-    ungraded = member_rows(
-        "ungraded", [*walked[:-1], measurement(3, None, unscored="no latency recorded")], four
-    )
+    ungraded = member_rows("ungraded", [*walked[:-1], measurement(3, None, unscored="no latency recorded")], four)
     assert ungraded.sheet.column(ROW_GRADES["fitness"]) == {
         four[sid].key: grade for sid, grade in by_slot.items() if sid < 3
     }
     level = level_band(ungraded.sheet, "fitness")
     assert level is not None and level.value == pytest.approx(2 / 3)
     short = _read_pair(once, ungraded, four)
-    assert short.state is ReadingState.READ and short.coverage.scored == 3, (
-        "an unscored cell left the pair"
-    )
+    assert short.state is ReadingState.READ and short.coverage.scored == 3, "an unscored cell left the pair"
     with pytest.raises(UngradedCellError):
         ROW_GRADES["fitness"].read(ungraded.sheet.cells[-1])
 
@@ -3816,9 +3342,7 @@ def test_a_pair_that_cannot_be_read_says_why_instead_of_reading_zero() -> None:
     left = member_rows("a", measurements([1.0, 0.0, 1.0, 0.0]), six)
 
     def right(rows: list[GradedCell] | None = None, **read_under: Any) -> MemberRows:
-        return member_rows(
-            "b", measurements([1.0, 1.0, 1.0, 0.0]) if rows is None else rows, six, **read_under
-        )
+        return member_rows("b", measurements([1.0, 1.0, 1.0, 0.0]) if rows is None else rows, six, **read_under)
 
     for member, asked, state in (
         (right(), {}, ReadingState.READ),
@@ -3829,11 +3353,7 @@ def test_a_pair_that_cannot_be_read_says_why_instead_of_reading_zero() -> None:
         (right(cell_set_id="another-split"), {}, ReadingState.CELL_SET_DIFFERS),
         (right(address=left.address), {}, ReadingState.SAME_INDIVIDUAL),
         (right(), {"cells": []}, ReadingState.NOT_HELD),
-        (
-            right([measurement(i, None, error_category="SERVER") for i in range(4)]),
-            {},
-            ReadingState.MEMBER_UNSCOREABLE,
-        ),
+        (right([measurement(i, None, error_category="SERVER") for i in range(4)]), {}, ReadingState.MEMBER_UNSCOREABLE),
         (right(measurements([1.0], [0])), {}, ReadingState.UNDER_TWO_CELLS),
         # Two members that measured nothing in common hold no set to be empty.
         (
@@ -3871,24 +3391,11 @@ def test_an_arm_is_read_on_the_cells_its_reference_was_read_on() -> None:
             None,
         ),
         # A walk that ran its panel and lost a cell is short without having been chosen.
-        (
-            whole_panel,
-            [1.0, 1.0, 1.0, 0.0, 1.0, None],
-            None,
-            CoverageState.PARTIAL,
-            5,
-            6,
-            (0.6, 0.8),
-            None,
-        ),
+        (whole_panel, [1.0, 1.0, 1.0, 0.0, 1.0, None], None, CoverageState.PARTIAL, 5, 6, (0.6, 0.8), None),
     ):
         on_reference = _reference_reading(ref_grades, arm_grades, cut=cast(CutKind | None, cut))
         assert on_reference.state is ReadingState.READ, coverage_state
-        lift, coverage, set_read = (
-            on_reference.headline,
-            on_reference.coverage,
-            on_reference.cell_set,
-        )
+        lift, coverage, set_read = (on_reference.headline, on_reference.coverage, on_reference.cell_set)
         assert (set_read.name, set_read.size) == (CellSetName.REFERENCE_CELLS, size), coverage_state
         assert (coverage.state, coverage.scored) == (coverage_state, scored), coverage_state
         assert (lift.rate_a, lift.rate_b) == rates, f"{coverage_state}: rates over the shared cells"
@@ -3901,11 +3408,7 @@ def test_the_origin_panel_holds_the_size_it_is_given_of_the_cells_c0_walked() ->
     # Unset, `round_origin_panel` passes the round's own size: every offline leg runs that default.
     for size in (20, 30, 40):
         held = origin_panel(
-            range(40),
-            line_cells=(),
-            poolable=range(50),
-            benchmark_of=dict.fromkeys(range(50)),
-            size=size,
+            range(40), line_cells=(), poolable=range(50), benchmark_of=dict.fromkeys(range(50)), size=size
         )
         assert len(held) == size and set(held) <= set(range(40)), f"a panel of {size} held {held}"
     with pytest.raises(ValidationError):
@@ -3914,42 +3417,19 @@ def test_the_origin_panel_holds_the_size_it_is_given_of_the_cells_c0_walked() ->
 
 def test_c0_is_topped_up_on_a_scope_the_line_drew_never_paired_on_its_own_scope_only() -> None:
     # C0 sat scope `a` alone; the line drew `b`.
-    seated = [
-        Sample(id=i, query=f"q{i}", ground_truth=None, measured_dataset=ds)
-        for i, ds in enumerate("aabb")
-    ]
+    seated = [Sample(id=i, query=f"q{i}", ground_truth=None, measured_dataset=ds) for i, ds in enumerate("aabb")]
     assert origin_panel(
-        [0, 1],
-        line_cells=range(4),
-        poolable=range(4),
-        benchmark_of=dict(enumerate("aabb")),
-        size=2,
+        [0, 1], line_cells=range(4), poolable=range(4), benchmark_of=dict(enumerate("aabb")), size=2
     ) == [0, 1, 2, 3], "a scope the line drew and C0 never sat was left off the panel"
     reader = dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")
-    pairs = RoundPairs(
-        path=(), instrument_id="i", dataset_hash=None, measurands=tuple(grade_measurands(reader))
-    )
+    pairs = RoundPairs(path=(), instrument_id="i", dataset_hash=None, measurands=tuple(grade_measurands(reader)))
     on_bench = pair_on_bench(
         pairs,
-        member_rows(
-            "c0",
-            measurements([0.0, 1.0, 0.0, 0.0]),
-            seated,
-            scope=RoleScope.BENCH,
-            dataset_hash=None,
-        ),
-        member_rows(
-            "c1",
-            measurements([1.0, 1.0, 1.0, 0.0]),
-            seated,
-            scope=RoleScope.BENCH,
-            dataset_hash=None,
-        ),
+        member_rows("c0", measurements([0.0, 1.0, 0.0, 0.0]), seated, scope=RoleScope.BENCH, dataset_hash=None),
+        member_rows("c1", measurements([1.0, 1.0, 1.0, 0.0]), seated, scope=RoleScope.BENCH, dataset_hash=None),
         sample_keys=[s.key for s in seated],
     ).lift("fitness")
-    assert on_bench is not None and on_bench.estimate.value == pytest.approx(0.5), (
-        "the lift lost its pairing"
-    )
+    assert on_bench is not None and on_bench.estimate.value == pytest.approx(0.5), "the lift lost its pairing"
 
 
 def _banked(strategy: VerifyStrategy = "random", round_num: int = 3) -> VerifyPass:
@@ -3987,26 +3467,18 @@ def _verify_rig() -> _VerifyRig:
     c0 = ArmName(key=ArmKey("c0"), round=0, label="C0")
 
     def verified(
-        pass_: VerifyPass,
-        fresh_rows: CellSheet = fresh,
-        recorded: CellSheet = recorded,
-        reader: Scorer = scorer,
+        pass_: VerifyPass, fresh_rows: CellSheet = fresh, recorded: CellSheet = recorded, reader: Scorer = scorer
     ) -> Any:
         arm = c0 if pass_.arm.round == 0 else pass_.arm
         pairs = RoundPairs(
-            path=(hop,),
-            instrument_id="bank",
-            dataset_hash=None,
-            measurands=tuple(grade_measurands(reader)),
+            path=(hop,), instrument_id="bank", dataset_hash=None, measurands=tuple(grade_measurands(reader))
         )
         return verify_reading(
             pass_,
             pairs=pairs,
             fresh=fresh_rows,
             recorded=recorded,
-            measured=pairs.member(
-                arm.key, recorded.merged(fresh_rows), name=arm, role=None, cut=False, report=10
-            ),
+            measured=pairs.member(arm.key, recorded.merged(fresh_rows), name=arm, role=None, cut=False, report=10),
             origin=pairs.member(c0.key, c0_rows, name=c0, role=None, cut=False, report=0),
         )
 
@@ -4026,16 +3498,12 @@ def test_a_verify_reads_its_fresh_cells_alone_and_pairs_its_lift_over_the_origin
     assert pair.headline.estimate.value == pytest.approx(0.5), (
         "paired per cell both scored, never the difference of two rates over different cells"
     )
-    assert verify.held is False, (
-        "the recorded level sits above the fresh band, so the round's claim did not survive"
-    )
+    assert verify.held is False, "the recorded level sits above the fresh band, so the round's claim did not survive"
 
 
 def test_a_verify_holds_where_the_fresh_band_reaches_the_recorded_level() -> None:
     rig = _verify_rig()
-    assert (
-        rig.verified(_banked(), rig.keyed(measurements([1.0] * 10, range(100, 110)))).held is True
-    )
+    assert rig.verified(_banked(), rig.keyed(measurements([1.0] * 10, range(100, 110)))).held is True
     # 14/20 against 20/20 is Fisher's p 0.020: two bands overlapping is a ~0.6% test, not a 5% one.
     for hits, held in ((14, False), (19, True)):
         fell = rig.keyed(measurements([1.0] * hits + [0.0] * (20 - hits), range(100, 120)))
@@ -4078,10 +3546,7 @@ def test_a_verify_of_the_origin_has_nothing_to_be_lifted_over() -> None:
 
 def test_an_individuals_cells_are_one_set_and_a_decision_never_reads_an_overlap_row() -> None:
     def walk(tag: str, graded: dict[int, float]) -> CellSheet:
-        return sheet(
-            measurement(sid, g, answer=f"{tag}.{sid}", sample_key=f"k{sid}")
-            for sid, g in graded.items()
-        )
+        return sheet(measurement(sid, g, answer=f"{tag}.{sid}", sample_key=f"k{sid}") for sid, g in graded.items())
 
     origin_sp, edit_sp = prompted(instruction="origin"), prompted(instruction="edit")
     as_origin = walk("r0", {0: 1.0, 1: 0.0, 2: 1.0})
@@ -4102,14 +3567,9 @@ def test_an_individuals_cells_are_one_set_and_a_decision_never_reads_an_overlap_
     def origin_read(scope: RoleScope) -> dict[str, float | None]:
         return {c.key: c.grade.fitness for c in in_run.sheet(origin_sp.id, scope)}
 
-    assert origin_read(RoleScope.REPORT) == {
-        "k0": 1.0,
-        "k1": 0.0,
-        "k2": 0.0,
-        "k3": 1.0,
-        "k4": 1.0,
-        "k5": 1.0,
-    }, "ONE set: the later reading of cell 2 stands, and the overlap rows are the origin's own"
+    assert origin_read(RoleScope.REPORT) == {"k0": 1.0, "k1": 0.0, "k2": 0.0, "k3": 1.0, "k4": 1.0, "k5": 1.0}, (
+        "ONE set: the later reading of cell 2 stands, and the overlap rows are the origin's own"
+    )
     assert origin_read(RoleScope.DECISION) == {"k0": 1.0, "k1": 0.0, "k2": 0.0, "k3": 1.0}, (
         "a decision reads 2/4, never the two bought after it"
     )
@@ -4117,9 +3577,7 @@ def test_an_individuals_cells_are_one_set_and_a_decision_never_reads_an_overlap_
     assert [cell.key for cell in rounds[1].sheet_of(origin_sp.id)] == ["k2", "k3"]
 
 
-def test_a_cell_is_its_samples_content_whatever_query_it_shares_or_slot_it_holds(
-    built_stores: Stores,
-) -> None:
+def test_a_cell_is_its_samples_content_whatever_query_it_shares_or_slot_it_holds(built_stores: Stores) -> None:
     asks_one_thing = [
         Sample(id=0, query="is it so?", ground_truth="yes"),
         Sample(id=1, query="is it so?", ground_truth="no"),
@@ -4128,9 +3586,7 @@ def test_a_cell_is_its_samples_content_whatever_query_it_shares_or_slot_it_holds
     def filed_cycle(cycle_id: str, slots: dict[int, Sample]) -> list[IndividualWalk[WalkedCell]]:
         cycle_hop = CycleHop(campaign_id="keyed", cycle_id=cycle_id)
         built_stores.campaigns.mint_cycle(cycle_hop)
-        rows = [
-            measurement(slot, None, query=s.query, sample_key=s.key) for slot, s in slots.items()
-        ]
+        rows = [measurement(slot, None, query=s.query, sample_key=s.key) for slot, s in slots.items()]
         arm_walk(
             CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(cycle_hop))),
             zip(
@@ -4153,9 +3609,9 @@ def test_a_cell_is_its_samples_content_whatever_query_it_shares_or_slot_it_holds
     second = filed_cycle("cycle_b", {7: asks_one_thing[1], 9: asks_one_thing[0]})
     folded = individual_cells([*first, *second], RoleScope.REPORT)
     later = individual_cells(second, RoleScope.REPORT)
-    assert {key: answer for key, answer, _ in folded} == {
-        key: answer for key, answer, _ in later
-    }, "the same two samples at other slots are still two cells, at the later read"
+    assert {key: answer for key, answer, _ in folded} == {key: answer for key, answer, _ in later}, (
+        "the same two samples at other slots are still two cells, at the later read"
+    )
     assert len(later) == 2
 
 
@@ -4208,35 +3664,16 @@ def standing_run() -> _StandingRun:
     reread = _line_read(False, ("C3.2", _CLEAN_PANEL), c0=_C0_PANEL, ids=ids)
     run = [
         closed(0, origin, "C0", selected="C0"),
-        closed(
-            1,
-            first_pick,
-            "C1.1",
-            "C1.2",
-            selected="C1.1",
-            origin_panel=OriginPanel(reading=first_line),
-        ),
+        closed(1, first_pick, "C1.1", "C1.2", selected="C1.1", origin_panel=OriginPanel(reading=first_line)),
         closed(2, first_pick, "C2.1"),  # held: nobody promoted, no line re-read
-        closed(
-            3,
-            second_pick,
-            "C3.1",
-            "C3.2",
-            selected="C3.2",
-            origin_panel=OriginPanel(reading=newest),
-        ),
+        closed(3, second_pick, "C3.1", "C3.2", selected="C3.2", origin_panel=OriginPanel(reading=newest)),
     ]
     return _StandingRun(run, closed, stands, first_line, newest, reread, second_pick, third_pick)
 
 
-def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_from(
-    standing_run: _StandingRun,
-) -> None:
+def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_from(standing_run: _StandingRun) -> None:
     run, closed, stands, first_line, newest, reread, second_pick, third_pick = standing_run
-    assert (first_line.advance, newest.advance) == (
-        RoundAdvance.NOT_SEPARATED,
-        RoundAdvance.ADVANCED,
-    )
+    assert (first_line.advance, newest.advance) == (RoundAdvance.NOT_SEPARATED, RoundAdvance.ADVANCED)
     at_c0 = stands(run[:1])
     assert at_c0.selection is not None
     assert at_c0.selection.label == "C0"
@@ -4247,16 +3684,10 @@ def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_f
     assert held.vs_origin == first_line.lead
     standing_now = stands(run)
     assert standing_now.selection is not None
-    assert standing_now.selection.model_dump() == {
-        "key": second_pick.id,
-        "round": 3,
-        "label": "C3.2",
-    }
-    assert (standing_now.rounds_closed, standing_now.improved, standing_now.advanced) == (
-        3,
-        2,
-        1,
-    ), "promotions and separations are counted apart: a promotion is a point estimate"
+    assert standing_now.selection.model_dump() == {"key": second_pick.id, "round": 3, "label": "C3.2"}
+    assert (standing_now.rounds_closed, standing_now.improved, standing_now.advanced) == (3, 2, 1), (
+        "promotions and separations are counted apart: a promotion is a point estimate"
+    )
     assert (at_c0.candidates_tested, standing_now.candidates_tested) == (0, 5), (
         "the climb's per-candidate divisor counts the arms rounds after the origin proposed, "
         "never the parent each re-read"
@@ -4266,9 +3697,7 @@ def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_f
     assert (vs_c0.coverage.scored, vs_c0.headline.rate_a, vs_c0.headline.rate_b) == (9, 0.0, 1.0), (
         "C0 on the reading its selection sat beside: rates differenced must have sat one exam"
     )
-    held_on = stands(
-        [*run, closed(4, second_pick, "C4.1", origin_panel=OriginPanel(reading=reread))]
-    )
+    held_on = stands([*run, closed(4, second_pick, "C4.1", origin_panel=OriginPanel(reading=reread))])
     assert held_on.selection == standing_now.selection
     assert held_on.vs_origin.state is ReadingState.READ
     assert held_on.vs_origin.headline.rate_a == pytest.approx(1 / 9), (
@@ -4276,16 +3705,7 @@ def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_f
     )
     pass_stopped = OverlapReading.unpaired(ReadingState.PASS_STOPPED, RoundEnding.CROWNED)
     unread = stands(
-        [
-            *run,
-            closed(
-                5,
-                third_pick,
-                "C5.1",
-                selected="C5.1",
-                origin_panel=OriginPanel(reading=pass_stopped),
-            ),
-        ]
+        [*run, closed(5, third_pick, "C5.1", selected="C5.1", origin_panel=OriginPanel(reading=pass_stopped))]
     )
     assert unread.selection is not None
     assert unread.selection.label == "C5.1"
@@ -4318,8 +3738,7 @@ def test_the_climb_prices_c0s_lift_by_what_the_line_paid_and_an_absent_denominat
     )
     priced = climb(2.0, 50.0)
     assert [value for value, _ in priced.values()] == ["+50.0\xa0pts", "+20.0\xa0pts", "0.5s"], (
-        "a rate's lift is priced in points per dollar, per candidate tested and in worked "
-        "seconds per point"
+        "a rate's lift is priced in points per dollar, per candidate tested and in worked seconds per point"
     )
     # Both legs come off one round reading: over C0 at round 1 they are one number.
     assert at_c0.vs_previous_pick is None
@@ -4335,9 +3754,7 @@ def _guarded(**moved: Any) -> GuardMember:
         instrument_id="i",
         dataset_hash="d",
         split=None,
-        bench_rows=CellSet.of(
-            CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k1"], dataset_hash="d"
-        ),
+        bench_rows=CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k1"], dataset_hash="d"),
         scorer_id="s",
         models={},
         origin="o",
@@ -4357,9 +3774,7 @@ def _guarded(**moved: Any) -> GuardMember:
 
 
 def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
-    other_rows = CellSet.of(
-        CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k2"], dataset_hash="d"
-    )
+    other_rows = CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k2"], dataset_hash="d")
     base = _guarded()
     assert base.bench_set is not None
     for moved, read_apart, differs_on in (
@@ -4389,28 +3804,16 @@ def test_an_arm_differences_each_rows_replicate_means_and_clusters_on_the_row() 
 
     def arm(*levels: tuple[float, float]) -> list[MemberRows]:
         return [
-            member_rows(
-                f"r{n}", [measurement(i, v, objective=v) for i, v in enumerate(seeded(*lv))], bank
-            )
+            member_rows(f"r{n}", [measurement(i, v, objective=v) for i, v in enumerate(seeded(*lv))], bank)
             for n, lv in enumerate(levels)
         ]
 
     older, newer = ((0.1, 0.0), (0.2, 0.0)), ((0.1, 0.4), (0.0, 0.4))
-    read = read_arms(
-        arm(*older),
-        arm(*newer),
-        cells=[s.key for s in bank],
-        measurand=measurand,
-    )
-    means = [
-        [fmean(col) for col in zip(*(seeded(*lv) for lv in side), strict=True)]
-        for side in (older, newer)
-    ]
+    read = read_arms(arm(*older), arm(*newer), cells=[s.key for s in bank], measurand=measurand)
+    means = [[fmean(col) for col in zip(*(seeded(*lv) for lv in side), strict=True)] for side in (older, newer)]
     known = {s.key: b - a for s, a, b in zip(bank, *means, strict=True)}
     assert read.differences == pytest.approx(known), "each row: b's replicate mean less a's"
-    assert read.lift is not None and read.lift.estimate.value == pytest.approx(
-        fmean(known.values())
-    )
+    assert read.lift is not None and read.lift.estimate.value == pytest.approx(fmean(known.values()))
     pairs = [
         y - x
         for i in range(len(bank))
@@ -4429,17 +3832,11 @@ def test_a_verifier_graded_charged_error_stays_paired_as_its_arms_miss() -> None
 
     def arm(name: str, failed: int | None) -> list[MemberRows]:
         cells = [
-            measurement(i, None, **cut) if i == failed else measurement(i, 1.0, objective=1.0)
-            for i in range(len(bank))
+            measurement(i, None, **cut) if i == failed else measurement(i, 1.0, objective=1.0) for i in range(len(bank))
         ]
         return [member_rows(name, cells, bank)]
 
-    read = read_arms(
-        arm("a", None),
-        arm("b", 0),
-        cells=[s.key for s in bank],
-        measurand=measurand,
-    )
+    read = read_arms(arm("a", None), arm("b", 0), cells=[s.key for s in bank], measurand=measurand)
     assert read.differences == {s.key: -1.0 if i == 0 else 0.0 for i, s in enumerate(bank)}, (
         "the arm shed its own failure: its cut cell left the pair instead of reading a miss"
     )
@@ -4488,9 +3885,7 @@ def test_a_two_valued_scorers_headline_separates_on_its_paired_flips() -> None:
         return member_rows(name, rows, bank)
 
     measurands = grade_measurands(dataclasses.replace(scorer_of(), id="s"))
-    read = _read_pair(
-        member("c0", [0.0] * 11 + [1.0]), member("c1", [1.0] * 12), bank, measurands=measurands
-    )
+    read = _read_pair(member("c0", [0.0] * 11 + [1.0]), member("c1", [1.0] * 12), bank, measurands=measurands)
     assert read.state is ReadingState.READ
     lift = read.headline
     assert lift.measurand.binary, "a matcher's 0/1 fitness read as graded"
@@ -4505,17 +3900,12 @@ _HARNESS_CONTRACT = {
     "output_schema": {"type": "object", "properties": {"requires_action": {"type": "string"}}},
     "answer_fields": ["requires_action"],
 }
-_HARNESS_CANDIDATE = {
-    "prompt": "## requires_action\nTrue when the sender asks for a reply.",
-    **_HARNESS_CONTRACT,
-}
+_HARNESS_CANDIDATE = {"prompt": "## requires_action\nTrue when the sender asks for a reply.", **_HARNESS_CONTRACT}
 _HARNESS_ROW = Sample(id=0, query='{"subject": "Invoice 1023"}', ground_truth=_HARNESS_GOLD)
 
 
 @pytest.fixture
-def harness_cell(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, world: World
-) -> Callable[..., MeasuredCell]:
+def harness_cell(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, world: World) -> Callable[..., MeasuredCell]:
     monkeypatch.setattr(n8n.env_block, "ENDPOINTS", {"classify": FakeHarness.URL})
     monkeypatch.setattr(settings, "N8N_WEBHOOK_SECRET", SecretStr("harness-secret"))
 
@@ -4527,9 +3917,7 @@ def harness_cell(
                     scoped(round=1),
                     scoped(book=spend_book(book_usd, usd_reserve=None)),
                 ):
-                    return await measure_sample(
-                        _HARNESS_ROW, session, PipelineParams.model_validate(params)
-                    )
+                    return await measure_sample(_HARNESS_ROW, session, PipelineParams.model_validate(params))
 
         return asyncio.run(measured())
 
@@ -4542,9 +3930,7 @@ def test_an_n8n_cell_delivers_the_candidate_and_reads_the_harnesss_answer(
     read = harness_cell({"harness": {**_HARNESS_CANDIDATE, "model": "another/model"}})
     headers, sent = offline.harness.asked[-1]
     rode = (headers.get("x-webhook-secret"), headers.get("authorization"))
-    assert rode == ("harness-secret", None), (
-        "the secret rode another header than every n8n webhook checks"
-    )
+    assert rode == ("harness-secret", None), "the secret rode another header than every n8n webhook checks"
     assert sent == {
         "case_id": _HARNESS_ROW.key,
         "input": json.loads(_HARNESS_ROW.query),
@@ -4552,9 +3938,7 @@ def test_an_n8n_cell_delivers_the_candidate_and_reads_the_harnesss_answer(
         "prompt": _HARNESS_CANDIDATE["prompt"],
         "params": _HARNESS_CONTRACT,
     }, "the harness was sent another candidate, or a model a dataset aimed it at"
-    assert (read.predicted, read.error_category) == ("true", None), (
-        "the harness's answer was not what the cell read"
-    )
+    assert (read.predicted, read.error_category) == ("true", None), "the harness's answer was not what the cell read"
     assert read.cost_s is not None, "a harness cell's round trip went unclocked"
 
 
@@ -4603,9 +3987,7 @@ def test_an_n8n_cell_no_rate_prices_is_refused_under_a_dollar_ceiling(
 
 
 def test_a_merge_of_two_reads_of_one_cell_fits_theta_on_one_row() -> None:
-    stamp = RulerStamp(
-        id="v", version=0, own=None, scope=RulerScope(scorer="s", dataset="ds"), excluded=()
-    )
+    stamp = RulerStamp(id="v", version=0, own=None, scope=RulerScope(scorer="s", dataset="ds"), excluded=())
     judging = JudgingRuler(None, stamp)
     first = sheet(measurements([float(i % 2) for i in range(10)]))
     merged = first.merged(sheet(measurements([1.0, 0.0], [0, 1])))
@@ -4624,10 +4006,7 @@ _PEER_BANK = samples(16, "TRUE")
 
 # Each search row's place in the order the search reads it, under the peer cycle's own split.
 _PEER_READ_ORDER = {
-    s.id: n
-    for n, s in enumerate(
-        partition_bank(_PEER_BANK, DatasetSplit(bench=0, demo=2, tolerance=0), seed=0).search
-    )
+    s.id: n for n, s in enumerate(partition_bank(_PEER_BANK, DatasetSplit(bench=0, demo=2, tolerance=0), seed=0).search)
 }
 
 
@@ -4662,7 +4041,7 @@ def _peer_round(
             "scoring": {
                 "per_sample": "label_match(predicted, ground_truth)",
                 "per_cell": "fitness * min(1.0, target_prompt_chars / 200.0)",
-            },
+            }
         },
     )
 
@@ -4687,45 +4066,31 @@ async def _cut_after(world: World, usd_past_origin: int, panel_gate: str) -> Cyc
     a fact: the archive is the dataset's, so a second campaign would read the first's cells free."""
     usd = (_ORIGIN_CELLS + usd_past_origin) * _CELL_USD - _CELL_USD / 2
     # The cut's stop and its spend under the share are `capped_leg`'s.
-    ran = await world.campaign(
-        rounds=3, cell_usd=_CELL_USD, panel_gate=panel_gate, budget=Budget(usd=usd)
-    )
+    ran = await world.campaign(rounds=3, cell_usd=_CELL_USD, panel_gate=panel_gate, budget=Budget(usd=usd))
     return ran.result
 
 
-async def test_a_round_the_budget_cuts_under_a_strict_panel_gate_halts_on_the_round_before_it(
-    world: World,
-) -> None:
+async def test_a_round_the_budget_cuts_under_a_strict_panel_gate_halts_on_the_round_before_it(world: World) -> None:
     # Cut in round 1: the origin alone stands.
-    assert (await _cut_after(world, 52, "strict")).n_rounds_after_origin == 0, (
-        "an arm was crowned on a holed panel"
-    )
+    assert (await _cut_after(world, 52, "strict")).n_rounds_after_origin == 0, "an arm was crowned on a holed panel"
 
 
-async def test_a_round_the_budget_cuts_past_an_off_panel_gate_elects_and_stands_once_closed(
-    world: World,
-) -> None:
+async def test_a_round_the_budget_cuts_past_an_off_panel_gate_elects_and_stands_once_closed(world: World) -> None:
     # The same cut under `off` elects what the round read, and the round stands.
     assert (await _cut_after(world, 52, "off")).n_rounds_after_origin == 1, (
         "a round closes at its election, so the stop that follows keeps it"
     )
 
 
-async def test_a_second_round_the_budget_cuts_halts_on_its_first_under_a_strict_panel_gate(
-    world: World,
-) -> None:
+async def test_a_second_round_the_budget_cuts_halts_on_its_first_under_a_strict_panel_gate(world: World) -> None:
     assert (await _cut_after(world, 70, "strict")).n_rounds_after_origin == 1
 
 
-async def test_a_second_round_the_budget_cuts_stands_once_closed_under_an_off_panel_gate(
-    world: World,
-) -> None:
+async def test_a_second_round_the_budget_cuts_stands_once_closed_under_an_off_panel_gate(world: World) -> None:
     assert (await _cut_after(world, 70, "off")).n_rounds_after_origin == 2
 
 
-async def test_a_round_cut_before_an_arm_was_read_stands_no_round_under_an_off_panel_gate(
-    world: World,
-) -> None:
+async def test_a_round_cut_before_an_arm_was_read_stands_no_round_under_an_off_panel_gate(world: World) -> None:
     # Cut 5 cells into round 1: no arm has a panel its selector could elect on.
     assert (await _cut_after(world, 16, "off")).n_rounds_after_origin == 0, (
         "a cut round stood with no arm its selector could read"
@@ -4760,13 +4125,7 @@ async def _peer_bench(offline: Router) -> AsyncIterator[Cycle]:
     }
     offline.llm.says = _bench_says
     async with _peer_round(
-        workspace(),
-        offline,
-        "capo",
-        bench_nodes,
-        _bench_solves,
-        bank=_BENCH_BANK,
-        bench=_BENCH_ROWS,
+        workspace(), offline, "capo", bench_nodes, _bench_solves, bank=_BENCH_BANK, bench=_BENCH_ROWS
     ) as ctx:
         yield ctx.cycle
 
@@ -4853,9 +4212,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
 
     # The critique lands: an authored round opens on it, and a critique that never lands halts.
     scripted_optimizer(offline)
-    async with _peer_round(
-        authored, offline, "potter", {}, operator_solves, arm_gate="author"
-    ) as ctx:
+    async with _peer_round(authored, offline, "potter", {}, operator_solves, arm_gate="author") as ctx:
         cycle, hop = ctx.cycle, ctx.cycle.session.hop
         measured.clear()
         held = asyncio.Event()
@@ -4864,9 +4221,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
             held.set()
             return await hold_for_operator(*args, **kwargs)
 
-        monkeypatch.setattr(
-            "promptpotter.application.runner.round.hold_for_operator", gate_declared
-        )
+        monkeypatch.setattr("promptpotter.application.runner.round.hold_for_operator", gate_declared)
 
         async def answer() -> None:
             await held.wait()
@@ -4880,17 +4235,10 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         assert isinstance(critique_node, node_contract.LlmNode)
         assert critique_node.response_model is not None
         critique = critique_node.response_model.__name__
-        asked = [
-            body.get("response_format", {}).get("json_schema", {}).get("name")
-            for body in offline.llm.sent
-        ]
-        assert all(name == critique for name in asked), (
-            f"an authored round called a model beside its critique: {asked}"
-        )
+        asked = [body.get("response_format", {}).get("json_schema", {}).get("name") for body in offline.llm.sent]
+        assert all(name == critique for name in asked), f"an authored round called a model beside its critique: {asked}"
     [arm] = closed.proposed.values()
-    assert arm.individual.prompts["llm_only"].fields["instruction"] == "Operator wrote this.", (
-        "the operator's arm ran"
-    )
+    assert arm.individual.prompts["llm_only"].fields["instruction"] == "Operator wrote this.", "the operator's arm ran"
     assert any("Operator wrote this." in prompt for prompt in measured), "it was measured"
     assert [made.mode for made in arm.individual.lineage.variations] == ["operator"]
 
@@ -4909,20 +4257,16 @@ async def test_gepas_gate_tests_each_arm_against_the_minibatch_scores_of_its_own
     weak_child, strong_child = (ArmKey(cid) for cid in bars.bars)
     gate = cast("Eliminator", NODE_MEMBERS.table["minibatch_gate"])
     minibatch = samples(2)
-    async with opened_round(
-        built_stores, offline, samples(60, "TRUE"), optimization={"optimizer": "gepa"}
-    ) as gated:
+    async with opened_round(built_stores, offline, samples(60, "TRUE"), optimization={"optimizer": "gepa"}) as gated:
         gated.cycle.emit(bars, gated.round_num)
-        race = gate.race(
-            BenchContext(gated, gate), RoundSamples(cells=minibatch, order=minibatch, block_size=2)
-        )
+        race = gate.race(BenchContext(gated, gate), RoundSamples(cells=minibatch, order=minibatch, block_size=2))
     assert race.priors == {}, "the gate paired a prior, so the bench would catch it up"
     level = [measurement(i, 1.0, objective=0.5) for i in range(2)]
     walk = WalkView(level, minibatch, 0, len(level))
     stops = race.decide(View(dict.fromkeys((weak_child, strong_child), walk), False)).stops
-    assert (
-        list(stops) == [strong_child] and stops[strong_child].check_result["parent_id"] == "p2"
-    ), "one arm's parent bar decided another arm's gate"
+    assert list(stops) == [strong_child] and stops[strong_child].check_result["parent_id"] == "p2", (
+        "one arm's parent bar decided another arm's gate"
+    )
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -4932,9 +4276,7 @@ async def test_gepas_pareto_set_is_seeded_at_run_init_and_a_draw_only_reads_it(
 ) -> None:
     # Fixed by INIT, never by whichever round draws first: a draw asked twice writes nothing.
     sampler = cast("Sampler", NODE_MEMBERS.table["minibatch"])
-    async with opened_round(
-        built_stores, offline, samples(60, "TRUE"), optimization={"optimizer": "gepa"}
-    ) as opened:
+    async with opened_round(built_stores, offline, samples(60, "TRUE"), optimization={"optimizer": "gepa"}) as opened:
         ctx = BenchContext(opened, sampler)
         seeded = list(ctx.slice(ParetoSet).keys)
         pool = list(opened.cycle.session.drawn.search)
@@ -4971,16 +4313,12 @@ async def test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_f
 
 @pytest.mark.usefixtures("optimizing_memory")
 @on_jumping_clock
-async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
-    offline: Router,
-) -> None:
+async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(offline: Router) -> None:
     # The round the fork hangs from is restated electing that arm, so the line continues from it.
     offline.llm.says = lambda _body: "ok"
     async with _peer_round(workspace(), offline, "potter", {}, lambda _p, _s: True) as ctx:
         cycle = ctx.cycle
-        origin_arm = arm_state(
-            "C0", position=ArmPosition(round=0, idx=0, total=1), individual=cycle.parent
-        )
+        origin_arm = arm_state("C0", position=ArmPosition(round=0, idx=0, total=1), individual=cycle.parent)
         # Walked on no cell this cycle's bank draws, so no panel renders a row the bank lacks.
         c0, c1, c2 = keys = [arm_key(f"c{i}") for i in range(3)]
         unwalked = dict.fromkeys(keys, sheet(()))
@@ -4988,10 +4326,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
             round_result(0, arms=[origin_arm], cells={}),
             round_result(1, candidates_scored=3, optimizer_state=optimizer_state(), cells=unwalked),
         ]
-        forking = BenchContext(
-            round_context(cycle, 2),
-            NODE_MEMBERS.get("l2_context"),
-        )
+        forking = BenchContext(round_context(cycle, 2), NODE_MEMBERS.get("l2_context"))
         set_cycle(cycle, line=line)
         assert PotterView(forking, Ladder()).reelect_offer == {}, (
             "an improving line, which builds on its parent, was offered a fork"
@@ -5000,19 +4335,12 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         session = cycle.session
         line[1] = await close_round(cycle, line[1], 1, session)
         stall = round_result(
-            2,
-            improved=False,
-            candidates_scored=1,
-            optimizer_state=optimizer_state(),
-            cells={c0: sheet(())},
+            2, improved=False, candidates_scored=1, optimizer_state=optimizer_state(), cells={c0: sheet(())}
         )
         set_cycle(cycle, line=[*line, stall])
         with scoped(round=2):
             await close_round(cycle, stall, 2, session)
-        forking = BenchContext(
-            round_context(cycle, 3),
-            NODE_MEMBERS.get("l2_context"),
-        )
+        forking = BenchContext(round_context(cycle, 3), NODE_MEMBERS.get("l2_context"))
         stalled = PotterView(forking, Ladder())
         offer = stalled.reelect_offer
         # c0 sits on both rounds' panels: one entry, its first listing.
@@ -5031,11 +4359,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         )
         # Its round's selector held on its parent: a re-election there promotes nothing.
         held = next(k for k, a in stall.arms.items() if a.position is not None)
-        by = Reelection(
-            by=Principal("l2_context/round_2", "l2_context"),
-            reason="r",
-            displaced=RoundEnding.HELD,
-        )
+        by = Reelection(by=Principal("l2_context/round_2", "l2_context"), reason="r", displaced=RoundEnding.HELD)
         rows = sheet(measurements([1.0] * 3 + [0.0], range(4)))
         reading = _PAIRS.read(
             _PAIRS.member(PARENT, rows, name=None, role=None, cut=False),
@@ -5047,18 +4371,14 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         assert isinstance(reading, ReadPair)
         hangs_from = forking.read(Lineage).reelected(RoundArm(round=2, arm=held), by, reading)
         assert hangs_from.election is not None
-        assert (hangs_from.election.selected, hangs_from.election.deciding_pair) == (
-            held,
-            reading,
-        ), "the restated round elects another arm, or not on the reading it stood on"
+        assert (hangs_from.election.selected, hangs_from.election.deciding_pair) == (held, reading), (
+            "the restated round elects another arm, or not on the reading it stood on"
+        )
         assert hangs_from.election.reelection == by, "a re-election is told from its selector's"
         assert (
-            round_clocks([line[0], hangs_from]).rounds_to_improved
-            == round_clocks([line[0], stall]).rounds_to_improved
+            round_clocks([line[0], hangs_from]).rounds_to_improved == round_clocks([line[0], stall]).rounds_to_improved
         ), "a re-election moved rounds_to_improved off where its selector put it"
-        stood_on_pick = rebase_request(
-            forking, "l2_context", standing(reason="r", stand_on="C1.1"), offer
-        )
+        stood_on_pick = rebase_request(forking, "l2_context", standing(reason="r", stand_on="C1.1"), offer)
         assert isinstance(stood_on_pick, RebaseRequest) and stood_on_pick.hangs_from is None, (
             "a fork on the round's own pick restated an election it already holds"
         )
@@ -5111,9 +4431,7 @@ def test_a_walk_cut_short_ranks_below_a_full_one_and_a_lock_in_is_never_partial(
 
 def test_an_l1_edit_adding_a_role_or_fence_tag_is_refused_and_a_held_tag_or_path_is_not() -> None:
     held = "Answer the query. <user> marks the asker's turn."
-    schema = pipeline_schema(
-        nodes=[PipelineNode(name="solve", tunes_llm=False, prompt_info=PROMPT_INFO)]
-    )
+    schema = pipeline_schema(nodes=[PipelineNode(name="solve", tunes_llm=False, prompt_info=PROMPT_INFO)])
     parent = OptSearchPoint(prompts={"solve": NodePrompt(fields={"instruction": held})})
     markup = ValidationReason.INJECTED_MARKUP
     for written, refused in (
@@ -5126,9 +4444,7 @@ def test_an_l1_edit_adding_a_role_or_fence_tag_is_refused_and_a_held_tag_or_path
         (f"{held} Write to /app/out.txt under $HOME.", False),
     ):
         child = OptSearchPoint(prompts={"solve": NodePrompt(fields={"instruction": written})})
-        (parsed,) = parse_population(
-            [Proposal(individual=child)], parent, schema, runtime_failures=[]
-        )
+        (parsed,) = parse_population([Proposal(individual=child)], parent, schema, runtime_failures=[])
         reasons = [f.reason for f in parsed.validation_failures]
         assert (markup in reasons) == refused, f"{written!r}: {reasons}"
         assert not refused or fatal_validation_failures(parsed.validation_failures), written
@@ -5143,17 +4459,11 @@ def test_a_clamp_over_a_declared_two_valued_observation_reads_two_valued() -> No
     # A 0/1 reward clamped read as graded, so every reader past the scorer drew a mean's CI.
     clamp = Grading(scoring="max(0.0, min(1.0, env_reward))", judges={})
     for declared, two_valued in (({"env_reward"}, True), (set(), False)):
-        scorer = graded_scorer(
-            clamp, verifier_graded=True, two_valued_observations=frozenset(declared)
-        )
-        assert ("fitness" in scorer.two_valued) == two_valued, (
-            f"{declared} read {scorer.two_valued}"
-        )
+        scorer = graded_scorer(clamp, verifier_graded=True, two_valued_observations=frozenset(declared))
+        assert ("fitness" in scorer.two_valued) == two_valued, f"{declared} read {scorer.two_valued}"
 
 
-async def test_a_connectors_declaration_rides_the_draw_every_reader_compiles_under(
-    world: World,
-) -> None:
+async def test_a_connectors_declaration_rides_the_draw_every_reader_compiles_under(world: World) -> None:
     # A reader holding no `Resolution` compiled another scale than the run, so a merge refused.
     declared = frozenset({"env_reward"})
     declaring = fake_connector("declaring", two_valued_observations=lambda _panel: declared)
@@ -5227,9 +4537,7 @@ def test_a_concluding_stop_over_rounds_that_elected_no_child_reads_nothing_kept(
 # 15. A walk names what it bought and none took, however it ended
 
 
-async def test_a_cancelling_connector_names_the_cells_its_decided_walks_bought_untaken(
-    world: World,
-) -> None:
+async def test_a_cancelling_connector_names_the_cells_its_decided_walks_bought_untaken(world: World) -> None:
     # Where a cancel stops the bill, no call is waited out, so the naming rides every exit.
     table, origins = connectors.CONNECTORS._loaded
     cancelling = {n: dataclasses.replace(c, cancel_stops_billing=True) for n, c in table.items()}
@@ -5247,9 +4555,7 @@ async def test_a_cancelling_connector_names_the_cells_its_decided_walks_bought_u
 # 16. A round's file is due where its standing close is not the one the file holds
 
 
-def test_a_round_file_is_written_where_its_close_moved_and_unlinked_where_it_stands_no_more() -> (
-    None
-):
+def test_a_round_file_is_written_where_its_close_moved_and_unlinked_where_it_stands_no_more() -> None:
     # own, landed (round -> close offset), on disk, written (None: the first sync), the landing line
     # -> stale, due, kept
     rows: list[tuple[Any, ...]] = [
@@ -5285,15 +4591,7 @@ def test_a_moved_member_is_banked_unsent_and_the_roster_sends_the_rest_in_order(
 def test_a_selection_pass_replaces_only_its_own_and_a_later_pass_clears_its_refusal() -> None:
     def taken(key: str) -> BenchPass:
         arm = ArmName(key=ArmKey(key), round=1, label="C1")
-        return BenchPass(
-            arm=arm,
-            sp_hash=key,
-            cells=[],
-            sample_keys=["s"],
-            stop=None,
-            scorer_id="",
-            reads_before=0,
-        )
+        return BenchPass(arm=arm, sp_hash=key, cells=[], sample_keys=["s"], stop=None, scorer_id="", reads_before=0)
 
     held, mine = taken("held"), taken("mine")
     banked = BenchPasses(
@@ -5304,10 +4602,7 @@ def test_a_selection_pass_replaces_only_its_own_and_a_later_pass_clears_its_refu
         selections={"held": held},
         refused={"mine": "moved", "other": "gone"},
     )
-    for refusal, refused in (
-        (None, {"other": "gone"}),
-        ("again", {"other": "gone", "mine": "again"}),
-    ):
+    for refusal, refused in ((None, {"other": "gone"}), ("again", {"other": "gone", "mine": "again"})):
         after = banked.with_selection(mine, refusal)
         assert after.selections == {"held": held, "mine": mine}, "a held pass beside it was dropped"
         assert after.selections["held"] is held and after.refused == refused, refusal

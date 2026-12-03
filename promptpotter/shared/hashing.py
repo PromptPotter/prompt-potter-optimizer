@@ -24,18 +24,13 @@ def _import_bindings(stmt: ast.stmt) -> list[tuple[str, str]] | None:
         return [(a.asname or a.name, a.name) for a in stmt.names]
     if isinstance(stmt, ast.Import):
         return [
-            (a.asname, a.name.rsplit(".", 1)[-1]) if a.asname else (a.name.split(".")[0], a.name)
-            for a in stmt.names
+            (a.asname, a.name.rsplit(".", 1)[-1]) if a.asname else (a.name.split(".")[0], a.name) for a in stmt.names
         ]
     return None
 
 
 def _is_prose(stmt: ast.stmt) -> bool:
-    return (
-        isinstance(stmt, ast.Expr)
-        and isinstance(stmt.value, ast.Constant)
-        and isinstance(stmt.value.value, str)
-    )
+    return isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str)
 
 
 def normalized_tree(tree: ast.AST) -> str:
@@ -61,9 +56,7 @@ def normalized_tree(tree: ast.AST) -> str:
 
 
 def module_source_digest(*modules: ModuleType) -> str:
-    return stable_hash(
-        [normalized_module(Path(str(m.__file__)).read_text("utf-8")) for m in modules]
-    )
+    return stable_hash([normalized_module(Path(str(m.__file__)).read_text("utf-8")) for m in modules])
 
 
 @functools.cache
@@ -88,12 +81,7 @@ def dataset_hash(dataset: Iterable[Any]) -> str:
     return stable_hash({"rows": [row.banked() for row in dataset]}, length=ADDRESS_HEX)
 
 
-def content_hash(
-    dataset: Iterable[Any],
-    pipeline_params: dict[str, Any] | None,
-    *,
-    answer_terms: Iterable[str],
-) -> str:
+def content_hash(dataset: Iterable[Any], pipeline_params: dict[str, Any] | None, *, answer_terms: Iterable[str]) -> str:
     """Each node's rendered ``prompt`` rides its config, so *pipeline_params* covers every prompt."""
     blob_dict: dict[str, Any] = {"dataset": dataset_hash(dataset)}
     if pipeline_params:

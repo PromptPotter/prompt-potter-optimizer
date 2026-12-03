@@ -12,17 +12,8 @@ from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.telemetry import bound_round
-from promptpotter.infrastructure.producer_lock import (
-    hold_cycle,
-    hold_pass,
-    release_cycle,
-    release_pass,
-)
-from promptpotter.infrastructure.store.command_log import (
-    CommandLog,
-    Controls,
-    PauseAsk,
-)
+from promptpotter.infrastructure.producer_lock import hold_cycle, hold_pass, release_cycle, release_pass
+from promptpotter.infrastructure.store.command_log import CommandLog, Controls, PauseAsk
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -135,9 +126,7 @@ class RunControl:
         """*stop* is a pause this control was asked, never a cancel of the task itself: the one stop
         a pass answers with the reading over what it banked."""
         task = asyncio.current_task()
-        cancelled = (
-            isinstance(stop, asyncio.CancelledError) and task is not None and task.cancelling()
-        )
+        cancelled = isinstance(stop, asyncio.CancelledError) and task is not None and task.cancelling()
         return not cancelled and self.pause_requested()
 
     def take_pause(self) -> tuple[PauseCause, str] | None:
@@ -188,9 +177,7 @@ class ProducerHold:
     """One producer's hold of a cycle, a run's or a scoring pass's, which holds the pass lock too.
     Its release voids what the producer never took: only a producer stopping on a pause takes it."""
 
-    def __init__(
-        self, stores: Stores, hop: CycleHop, *, scoring_pass: bool, acting: tuple[str, ...] = ()
-    ) -> None:
+    def __init__(self, stores: Stores, hop: CycleHop, *, scoring_pass: bool, acting: tuple[str, ...] = ()) -> None:
         self._stores, self._hop, self._pass = stores, hop, scoring_pass
         self._dir = stores.campaigns.cycle_dir(hop)
         (hold_pass if scoring_pass else hold_cycle)(self._dir)

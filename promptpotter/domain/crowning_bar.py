@@ -8,11 +8,7 @@ from typing import Literal, NamedTuple, get_args
 
 from promptpotter.domain.paired_reading import MeasuredLift
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.statistics import (
-    discordance_e_value,
-    holm_adjusted,
-    sign_test_p,
-)
+from promptpotter.shared.statistics import discordance_e_value, holm_adjusted, sign_test_p
 
 #: The point reading crowns on the green bar's value, its interval information; the others on a
 #: confidence the round's evidence must reach. Every one reads the paired fitness verdicts alone.
@@ -31,8 +27,7 @@ CROWNING_RULE: dict[CrowningStatistic, str] = {
     "most over the parent's, any net gain crowning",
     "sign_test": "by an arm winning more shared cells than it loses past an exact sign test on "
     "them, Holm-corrected across the round's arms",
-    "e_process": "by an arm winning more shared cells than it loses past an anytime-valid "
-    "e-process on them",
+    "e_process": "by an arm winning more shared cells than it loses past an anytime-valid e-process on them",
 }
 assert CROWNING_RULE.keys() == set(get_args(CrowningStatistic))
 
@@ -83,8 +78,5 @@ class CrowningBar(FrozenModel):
                 adjusted = holm_adjusted([sign_test_p(s.wins, s.losses) for s in subjects.values()])
                 read = {k: p <= alpha for k, p in zip(subjects, adjusted, strict=True)}
             case "e_process":
-                read = {
-                    k: discordance_e_value(s.wins, s.losses) >= m / alpha
-                    for k, s in subjects.items()
-                }
+                read = {k: discordance_e_value(s.wins, s.losses) >= m / alpha for k, s in subjects.items()}
         return {k: read[k] and s.wins > s.losses for k, s in subjects.items()}

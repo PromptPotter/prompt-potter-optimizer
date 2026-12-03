@@ -40,10 +40,7 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
 from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.draft_store import DraftClaim
-from promptpotter.infrastructure.store.stores import (
-    Stores,
-    resolve_cycle_path,
-)
+from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import (
     BadRequestError,
     ConflictError,
@@ -84,14 +81,11 @@ class CommandCall[P: CommandPayload]:
 
     def __post_init__(self) -> None:
         if not 0 < len(self.command_id) <= COMMAND_ID_CHARS:
-            raise BadRequestError(
-                f"A command id is 1 to {COMMAND_ID_CHARS} characters.", code="command_id_invalid"
-            )
+            raise BadRequestError(f"A command id is 1 to {COMMAND_ID_CHARS} characters.", code="command_id_invalid")
         key = self.idempotency_key.strip()
         if not key:
             raise BadRequestError(
-                "An idempotency key is required on every command a door sends.",
-                code="idempotency_key_missing",
+                "An idempotency key is required on every command a door sends.", code="idempotency_key_missing"
             )
         if len(key) > MAX_IDEMPOTENCY_KEY_CHARS:
             raise BadRequestError(
@@ -117,9 +111,7 @@ class Replaying[P: CommandPayload]:
 
     def misread(self, said: str) -> FileUnreadableError:
         """Its end acks another kind's effect: the account's command log that holds it."""
-        return FileUnreadableError(
-            FileKind.COMMAND_LOG, path=str(self.stores.commands.path), reason=said
-        )
+        return FileUnreadableError(FileKind.COMMAND_LOG, path=str(self.stores.commands.path), reason=said)
 
 
 type Replay[R] = Callable[[Replaying[Any]], Awaitable[R]]
@@ -211,9 +203,7 @@ class CommandOutcome[R, P: CommandPayload]:
     @property
     def launch(self) -> Launched:
         """A launch kind's one answer, its handler's `Applier[Launched]` (`command_answer`)."""
-        assert command_answer(self.payload.kind) is LaunchAnswer, (
-            f"{self.payload.kind} launches none"
-        )
+        assert command_answer(self.payload.kind) is LaunchAnswer, f"{self.payload.kind} launches none"
         return cast(Launched, self.result)
 
 
@@ -305,9 +295,7 @@ def command_answer(kind: CommandKind) -> object | None:
     arms = get_args(applied) if get_origin(applied) in (Union, types.UnionType) else (applied,)
     if arms == (Launched,):
         return LaunchAnswer
-    if all(
-        arm is type(None) or (isinstance(arm, type) and issubclass(arm, BaseModel)) for arm in arms
-    ):
+    if all(arm is type(None) or (isinstance(arm, type) and issubclass(arm, BaseModel)) for arm in arms):
         return cast(object, applied)
     raise TypeError(f"{kind} applies {applied!r}, which no wire model carries")
 
@@ -346,11 +334,7 @@ def replay_of(kind: CommandKind) -> Replay[Any]:
 
 class CommandDispatcher:
     def __init__(
-        self,
-        stores: Stores,
-        job_registry: JobRegistry | None = None,
-        *,
-        inline: Inline | None = None,
+        self, stores: Stores, job_registry: JobRegistry | None = None, *, inline: Inline | None = None
     ) -> None:
         self.stores = stores
         self.inline = inline
@@ -365,9 +349,7 @@ class CommandDispatcher:
     async def _applier(self, dispatched: Dispatched[Any]) -> Applier[Any]:
         return await handler_of(dispatched.payload.kind)(dispatched)
 
-    async def answer[R, P: CommandPayload](
-        self, handler: Handler[R], call: CommandCall[P]
-    ) -> CommandOutcome[R, P]:
+    async def answer[R, P: CommandPayload](self, handler: Handler[R], call: CommandCall[P]) -> CommandOutcome[R, P]:
         """`dispatch`, its answer typed by *handler*'s own `Applier[R]`: refused unless *handler*
         is the one the call's row names, so the type a caller reads is what the act answers."""
         if handler is not handler_of(call.kind):
@@ -389,8 +371,7 @@ class CommandDispatcher:
             call = replace(call, payload=acted)
         if not kind.pressed_at(call.door):
             raise BadRequestError(
-                f"command {kind.value!r} is not pressed at the {call.door} door.",
-                code="command_door_refused",
+                f"command {kind.value!r} is not pressed at the {call.door} door.", code="command_door_refused"
             )
         if (inner_refusal := _inner_refusal(call.payload)) is not None:
             raise OperatorInputError(inner_refusal, code="inner_cycle_unaddressed")
@@ -414,9 +395,7 @@ class CommandDispatcher:
             case DraftPayload():
                 return await self._on_draft(call, recorded)
             case _:
-                applier = await self._applier(
-                    Dispatched(self, call.payload, call.command_id, door=call.door)
-                )
+                applier = await self._applier(Dispatched(self, call.payload, call.command_id, door=call.door))
                 return await self._filed(WORKSPACE_SUBJECT, call, applier, recorded)
 
     async def _require_rung(self, payload: CommandPayload) -> None:
@@ -493,9 +472,7 @@ class CommandDispatcher:
         self, call: CommandCall[CampaignPayload], recorded: _Recorded
     ) -> Opened[object, CampaignPayload]:
         self.stores.campaigns.campaign(call.payload.campaign_id)
-        applier = await self._applier(
-            Dispatched(self, call.payload, call.command_id, door=call.door)
-        )
+        applier = await self._applier(Dispatched(self, call.payload, call.command_id, door=call.door))
         subject = Subject(call.payload.campaign_id).key
         return await self._filed(subject, call, applier, recorded)
 
@@ -504,58 +481,40 @@ class CommandDispatcher:
     ) -> Opened[object, LiveCyclePayload]:
         campaign = self.stores.campaigns.campaign(call.payload.campaign_id)
         at = CampaignCycle(campaign, self.stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
-        applier = await self._applier(
-            DispatchedToCycle(self, call.payload, call.command_id, at, door=call.door)
-        )
+        applier = await self._applier(DispatchedToCycle(self, call.payload, call.command_id, at, door=call.door))
         subject = self.stores.campaigns.subject(at.hop).key
         return await self._filed(subject, call, applier, recorded)
 
-    async def _on_cycle(
-        self, call: CommandCall[CyclePayload], recorded: _Recorded
-    ) -> Opened[object, CyclePayload]:
+    async def _on_cycle(self, call: CommandCall[CyclePayload], recorded: _Recorded) -> Opened[object, CyclePayload]:
         payload = call.payload
         hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
         tail = decode_cycle_path(payload.descend)
         leaf_stores, leaf = resolve_cycle_path(self.stores, (hop, *tail))
         if tail:
-            return await CommandDispatcher(
-                leaf_stores, job_registry=self._attached, inline=self.inline
-            )._on_cycle(replace(call, payload=_at_leaf(payload, leaf)), recorded)
+            return await CommandDispatcher(leaf_stores, job_registry=self._attached, inline=self.inline)._on_cycle(
+                replace(call, payload=_at_leaf(payload, leaf)), recorded
+            )
         at = self.stores.campaigns.campaign_cycle(hop)
         if self.stores.campaigns.load(hop, moment=None) is None:
-            raise NotFoundError(
-                f"cycle not found: {hop.campaign_id}/{hop.cycle_id}",
-                code="command_target_not_found",
-            )
-        applier = await self._applier(
-            DispatchedToCycle(self, payload, call.command_id, at, door=call.door)
-        )
+            raise NotFoundError(f"cycle not found: {hop.campaign_id}/{hop.cycle_id}", code="command_target_not_found")
+        applier = await self._applier(DispatchedToCycle(self, payload, call.command_id, at, door=call.door))
         subject = self.stores.campaigns.subject(hop).key
         return await self._filed(subject, call, applier, recorded)
 
-    async def _on_draft(
-        self, call: CommandCall[DraftPayload], recorded: _Recorded
-    ) -> Opened[Any, DraftPayload]:
+    async def _on_draft(self, call: CommandCall[DraftPayload], recorded: _Recorded) -> Opened[Any, DraftPayload]:
         # Under the draft's claim, which a Start holds until its mint closed: no command lands inside
         # a mint or writes a minted draft back. Owned first, so another user's held claim says nothing.
         draft_id = owned_draft(self.stores, call.payload.draft_id).draft_id
         claim = self.stores.drafts.claim(draft_id)
         try:
             # A queued Start's claim is its job on disk, its asker gone (`JobRegistry.draft_starts`).
-            if draft_id in self.job_registry.draft_starts(
-                user_id=str(self.stores.identity.user_id)
-            ):
+            if draft_id in self.job_registry.draft_starts(user_id=str(self.stores.identity.user_id)):
                 raise ConflictError(
-                    f"draft {draft_id!r} is held by a Start waiting for a slot; withdraw it or "
-                    "retry once it ran.",
+                    f"draft {draft_id!r} is held by a Start waiting for a slot; withdraw it or retry once it ran.",
                     code="draft_held",
                 )
-            applier = await self._applier(
-                DispatchedToDraft(self, call.payload, call.command_id, claim, door=call.door)
-            )
-            opened = await self._filed(
-                draft_subject(call.payload.draft_id), call, applier, recorded
-            )
+            applier = await self._applier(DispatchedToDraft(self, call.payload, call.command_id, claim, door=call.door))
+            opened = await self._filed(draft_subject(call.payload.draft_id), call, applier, recorded)
         except BaseException:
             claim.release()
             raise
@@ -610,16 +569,10 @@ class CommandDispatcher:
                 await asyncio.to_thread(log.append, _rejected(command_id, str(exc), exc))
                 raise
             effect = NoEffect() if applier.effect_fn is None else applier.effect_fn(applied[0])
-            kept = (
-                _answer_adapter(kind).dump_python(applied[0], mode="json")
-                if keeps_answer(kind)
-                else None
-            )
+            kept = _answer_adapter(kind).dump_python(applied[0], mode="json") if keeps_answer(kind) else None
             ended = True
             if not applier.erases_filing:
-                ack = CommandAckRecord(
-                    command_id=command_id, status=applier.ack, effect=effect, answer=kept
-                )
+                ack = CommandAckRecord(command_id=command_id, status=applier.ack, effect=effect, answer=kept)
                 await asyncio.to_thread(log.append, ack)
         except BaseException as exc:
             # Admitted and never handed on: what the answer holds is given back in this scope.
@@ -630,6 +583,4 @@ class CommandDispatcher:
                 await asyncio.to_thread(log.ack, command_id, "cancelled", interrupted)
             raise
 
-        return CommandOutcome(
-            payload=call.payload, accepted=accepted, result=applied[0], ack=applier.ack
-        )
+        return CommandOutcome(payload=call.payload, accepted=accepted, result=applied[0], ack=applier.ack)

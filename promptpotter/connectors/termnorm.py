@@ -9,12 +9,7 @@ import httpx
 from pydantic import Field, SecretStr
 
 from promptpotter.config.settings import EnvBlock
-from promptpotter.connectors.protocol import (
-    Connector,
-    Endpoint,
-    UploadDefaults,
-    cell_envelope_of,
-)
+from promptpotter.connectors.protocol import Connector, Endpoint, UploadDefaults, cell_envelope_of
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_params import STEPS_KEY, PipelineParams
 from promptpotter.shared.tls import tls_context
@@ -35,10 +30,7 @@ env_block = TermNormEnv()
 _CELL_ENVELOPE_S = 600.0
 
 
-def termnorm_wire_adapter(
-    sample: Sample,
-    pipeline_params: PipelineParams,
-) -> dict[str, Any]:
+def termnorm_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict[str, Any]:
     payload: dict[str, Any] = {"query": sample.query}
 
     if pipeline_params.steps is not None:
@@ -69,11 +61,7 @@ class TermNormSession:
         self._reposting: asyncio.Task[None] | None = None
 
     async def open(
-        self,
-        http: httpx.AsyncClient,
-        base_url: str,
-        samples: Sequence[Sample],
-        library: Sequence[str],
+        self, http: httpx.AsyncClient, base_url: str, samples: Sequence[Sample], library: Sequence[str]
     ) -> None:
         # The term index: every label a row answers with, and the answer terms.
         truths = {s.ground_truth for s in samples if s.ground_truth}
@@ -112,18 +100,13 @@ class TermNormSession:
 
 
 async def _termnorm_preflight(backend_url: str) -> str | None:
-    async with httpx.AsyncClient(
-        timeout=httpx.Timeout(5.0, connect=3.0), verify=tls_context()
-    ) as http:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), verify=tls_context()) as http:
         # Reachability, not health: a 5xx past the connect surfaces later on the ledger.
         await http.get(f"{backend_url}/status")
     return None
 
 
-async def _termnorm_version_check(
-    http: httpx.AsyncClient,
-    base_url: str,
-) -> str | None:
+async def _termnorm_version_check(http: httpx.AsyncClient, base_url: str) -> str | None:
     resp = await http.get(f"{base_url}/status")
     resp.raise_for_status()
     data: dict[str, Any] = resp.json()
@@ -174,6 +157,6 @@ CONNECTOR = Connector(
             # No `reasoning_effort`: a rung named here follows no model the tenant swaps in.
             "config": {"provider": "openrouter", "model": "openai/gpt-oss-20b", "temperature": 0.0},
             "prompt_info": {"rewrite_field": "instruction"},
-        },
+        }
     },
 )

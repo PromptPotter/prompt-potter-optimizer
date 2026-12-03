@@ -93,11 +93,7 @@ def checkin_plan(cycle: Cycle) -> RoundPlan:
     session, config = cycle.session, cycle.config
     search = list(session.drawn.search)
     edge = edge_cells(session, cycle.origin)
-    cells = (
-        sample_dataset(search, config.sp_budget_origin)
-        if edge is None
-        else [s for s in search if s.key in edge]
-    )
+    cells = sample_dataset(search, config.sp_budget_origin) if edge is None else [s for s in search if s.key in edge]
     member = CheckInSeat(cells)
     return replace(
         cycle.session.optimizer.plan,
@@ -131,24 +127,16 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
         said = origin_said(start, health)
         assert said is not None, "an origin that halts says why"
         words.append(f"{said.label}: {said.detail}")
-    if (
-        config.optimization.origin_gate == "strict"
-        and words
-        and not origin_gate_passed(session, ctx.round_num)
-    ):
+    if config.optimization.origin_gate == "strict" and words and not origin_gate_passed(session, ctx.round_num):
         halt = StopReason.ORIGIN_GATE
         if session.store.campaigns.read(session.hop, CYCLE_FACTS).resumed_ending is not halt:
             error = f" Last error: {health.last_error}" if health.last_error else ""
             raise StopLoop(halt, detail=" ".join(words) + error)
-        append_record(
-            decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num)
-        )
+        append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
     # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
     if config.bench_trigger != "manual" and session.drawn.bench:
         book = require_spend_book("the bench's set-aside")
-        cycle.bench_passes = await bench_origin(
-            session, cycle.points.job(cycle.origin), origin_id=cycle.origin.id
-        )
+        cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin_id=cycle.origin.id)
         if cycle.bench_passes is not None and book.binds("bench"):
             passes = cycle.bench_passes
             paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
@@ -177,15 +165,11 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
     if not isinstance(block, dict) or DIALS_KEY not in block:
         return read
     terms = campaign_terms(session.backend_client.connector)
-    formula = realize_dials(
-        parse_dials(block[DIALS_KEY], terms), origin_anchors(read.rows, terms), terms
-    )
+    formula = realize_dials(parse_dials(block[DIALS_KEY], terms), origin_anchors(read.rows, terms), terms)
     locked = {k: v for k, v in block.items() if k != DIALS_KEY} | {"per_cell": formula}
     append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
     # The lock is the cycle's resolution from here, as `cycle_config` reads the record back.
-    res = session.bound_resolution.configured_as(
-        cycle.config.model_copy(update={"scoring": locked})
-    )
+    res = session.bound_resolution.configured_as(cycle.config.model_copy(update={"scoring": locked}))
     cycle.session = session = replace(session, resolution=res)
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
     cycle.reopen_difficulty()
@@ -267,9 +251,7 @@ def resolve_origin_opt_search_point(
             changes_description=f"Origin from {laid} ({', '.join(starting.prompts)})"
         )
     if origin is None:
-        origin = OptSearchPoint().as_origin(
-            changes_description="Origin (no starting prompt — param-only optimization)"
-        )
+        origin = OptSearchPoint().as_origin(changes_description="Origin (no starting prompt — param-only optimization)")
     return configured(origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
 
 
@@ -296,9 +278,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
             code="pipeline_config_invalid",
         )
     scoring_set = sample_dataset(dataset, campaign_config.sp_budget_origin) if dataset else []
-    proposed = Proposed(
-        role=MeasurementRole.ORIGIN, position=ORIGIN_POSITION, individual=resolved_origin
-    )
+    proposed = Proposed(role=MeasurementRole.ORIGIN, position=ORIGIN_POSITION, individual=resolved_origin)
     unmeasured = measuring(
         proposed,
         sp,

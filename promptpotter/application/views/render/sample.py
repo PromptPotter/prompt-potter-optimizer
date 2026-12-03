@@ -1,11 +1,6 @@
 from __future__ import annotations
 
-from promptpotter.application.views.render.primitives import (
-    DIM,
-    RESET,
-    YELLOW,
-    _step_tag,
-)
+from promptpotter.application.views.render.primitives import DIM, RESET, YELLOW, _step_tag
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.l4.inner_facts import series_reason_head
@@ -37,12 +32,7 @@ def _miss_tag(grade: Grade) -> str:
 
 
 def fmt_query_result(
-    position: int,
-    facts: MeasuredCell,
-    grade: Grade,
-    *,
-    prefix: str = "",
-    display_tags: dict[str, str],
+    position: int, facts: MeasuredCell, grade: Grade, *, prefix: str = "", display_tags: dict[str, str]
 ) -> str:
     cached = facts.cached
     # One line is the CONTRACT: a multi-line answer splits the row of every one-line readout.
@@ -102,18 +92,11 @@ def fmt_query_result(
         held, se = scored.held_out_lift, scored.held_out_lift_se
         band = "" if se is None else f" ±{se * 100:.1f}"
         lift_col = "floored" if held is None else f"held-out lift {held * 100:+.1f}{band} pts"
-        line = (
-            f"{indent}{time_col} {sid_col} {lift_col}"
-            f"{delta_col}{fit_col}{step_block}{tok_col} q:{q!r}"
-        )
+        line = f"{indent}{time_col} {sid_col} {lift_col}{delta_col}{fit_col}{step_block}{tok_col} q:{q!r}"
         if inner.series_reason is None:
             return line
         return _append_annotation(
-            line,
-            " " * len(indent) or "      ",
-            DIM,
-            "Δ",
-            f"withheld: {series_reason_head(inner.series_reason)}",
+            line, " " * len(indent) or "      ", DIM, "Δ", f"withheld: {series_reason_head(inner.series_reason)}"
         )
 
     # A verifier-graded cell has no label: `predicted` is the `NO_RESULT` sentinel.

@@ -21,10 +21,7 @@ from typing import Any, NamedTuple
 import offline_world
 import pytest
 from factories import workspace
-from offline_world import (
-    Router,
-    refuse_network,
-)
+from offline_world import Router, refuse_network
 from world import Shared, World, offline_network, shared_run
 
 from promptpotter.application.maintenance.landing import complete_registries
@@ -143,9 +140,7 @@ def _start(name: str, code: str, tenant: str | None) -> Child:
             env={
                 **os.environ,
                 # The repo root first: the child imports the promptpotter this suite runs.
-                "PYTHONPATH": os.pathsep.join(
-                    (str(tests.parent), str(tests), str(tests.parent / "scripts"))
-                ),
+                "PYTHONPATH": os.pathsep.join((str(tests.parent), str(tests), str(tests.parent / "scripts"))),
                 "PROMPTPOTTER_HOME": str(out / "home"),
                 "PROMPTPOTTER_ENV_FILE": str(out / ".env"),
             },

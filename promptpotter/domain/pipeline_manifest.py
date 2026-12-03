@@ -6,18 +6,8 @@ from typing import Any, Literal, Self
 
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from promptpotter.domain.optimizer_template import (
-    PROMPT_FIELDS,
-    OptimizerPromptEdits,
-    OptimizerPromptTemplate,
-)
-from promptpotter.domain.pipeline_params import (
-    CALL_CONFIG_KEYS,
-    NodeCall,
-    lay_nodes,
-    node_config_path,
-    resolved_key,
-)
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptEdits, OptimizerPromptTemplate
+from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import OperatorInputError
@@ -50,12 +40,9 @@ def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]
         OptimizerPromptEdits.model_validate({f: laid[f] for f in prompt})
     except ValidationError as exc:
         raise OperatorInputError.refusing(
-            exc.errors(include_input=False, include_url=False),
-            under=node_config_path(node),
+            exc.errors(include_input=False, include_url=False), under=node_config_path(node)
         ) from exc
-    return NodeCall.model_validate(
-        {k: v for k, v in laid.items() if k in CALL_CONFIG_KEYS | prompt}
-    )
+    return NodeCall.model_validate({k: v for k, v in laid.items() if k in CALL_CONFIG_KEYS | prompt})
 
 
 class ManifestNode(FrozenModel):
@@ -94,8 +81,7 @@ class PipelineManifest(FrozenModel):
             {name: cfg for name, cfg in overlay.items() if name in self.nodes},
         )
         nodes = {
-            n: node.model_copy(update={"config": NodeCall.model_validate(laid[n])})
-            for n, node in self.nodes.items()
+            n: node.model_copy(update={"config": NodeCall.model_validate(laid[n])}) for n, node in self.nodes.items()
         }
         return self.model_copy(update={"nodes": nodes})
 
@@ -120,9 +106,7 @@ class ManifestSwitch(FrozenModel):
     main: list[str]
 
 
-AUTHORED_MANIFEST: TypeAdapter[PipelineManifest | ManifestSwitch] = TypeAdapter(
-    PipelineManifest | ManifestSwitch
-)
+AUTHORED_MANIFEST: TypeAdapter[PipelineManifest | ManifestSwitch] = TypeAdapter(PipelineManifest | ManifestSwitch)
 CHECKIN_NODE = "checkin"
 
 
@@ -138,8 +122,7 @@ class CheckinPipelineManifest(PipelineManifest):
         # A second node is one no reader of `config` would run.
         if list(self.nodes) != [CHECKIN_NODE] or self.nodes[CHECKIN_NODE].type is not NodeKind.LLM:
             raise ValueError(
-                f"the check-in manifest declares {sorted(self.nodes)}; it declares one llm node, "
-                f"{CHECKIN_NODE!r}"
+                f"the check-in manifest declares {sorted(self.nodes)}; it declares one llm node, {CHECKIN_NODE!r}"
             )
         _ = self.config
         return self

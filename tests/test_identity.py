@@ -91,33 +91,16 @@ from promptpotter.application.bench.children import (
     overlay_failures,
 )
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.bench.fork import (
-    cut_operator_fork,
-    declare_steered_values,
-)
+from promptpotter.application.bench.fork import cut_operator_fork, declare_steered_values
 from promptpotter.application.bench.line import cycle_bench
 from promptpotter.application.bench.node_context import BenchContext
-from promptpotter.application.bench.task_context import (
-    CheckinOutput,
-    OriginFinding,
-    checkin_output,
-)
+from promptpotter.application.bench.task_context import CheckinOutput, OriginFinding, checkin_output
 from promptpotter.application.commands import launching, origin_resolving
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
-from promptpotter.application.commands.launching import (
-    dispatch_start_checkin,
-    fork_preview,
-    parse_cycle_start,
-)
+from promptpotter.application.commands.launching import dispatch_start_checkin, fork_preview, parse_cycle_start
 from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.cycle_reads import served_round
-from promptpotter.application.datasets import (
-    ingest,
-    loaders,
-    origin_resolve,
-    startability,
-    tabular_ingest,
-)
+from promptpotter.application.datasets import ingest, loaders, origin_resolve, startability, tabular_ingest
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     campaign_file_block,
@@ -141,15 +124,9 @@ from promptpotter.application.datasets.draft_campaign import (
     owned_draft,
     upload_pipeline_json,
 )
-from promptpotter.application.datasets.draft_patch import (
-    _authored_contract,
-    patched_draft,
-)
+from promptpotter.application.datasets.draft_patch import _authored_contract, patched_draft
 from promptpotter.application.datasets.loaders import archive_entry, samples_from_dicts
-from promptpotter.application.datasets.origin_resolve import (
-    build_origin_consultation,
-    raised_commands,
-)
+from promptpotter.application.datasets.origin_resolve import build_origin_consultation, raised_commands
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.tabular_ingest import IngestError, read_tabular
 from promptpotter.application.embedded_run import run_campaign
@@ -177,16 +154,8 @@ from promptpotter.application.initialization.wiring import (
     laid_session,
 )
 from promptpotter.application.inner import spawn
-from promptpotter.application.inner.spawn import (
-    CONNECTOR,
-    inner_campaign_id,
-    promptpotter_wire_adapter,
-)
-from promptpotter.application.inner.tasks import (
-    InnerTasks,
-    ResolvedInnerPanel,
-    inner_instrument_config,
-)
+from promptpotter.application.inner.spawn import CONNECTOR, inner_campaign_id, promptpotter_wire_adapter
+from promptpotter.application.inner.tasks import InnerTasks, ResolvedInnerPanel, inner_instrument_config
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
@@ -213,23 +182,12 @@ from promptpotter.application.optimizer_manifest import (
     steered_selection,
 )
 from promptpotter.application.optimizers import member_files
-from promptpotter.application.optimizers.capo.members import (
-    ShotCrossover,
-    cross_shots,
-    mutate_shots,
-)
+from promptpotter.application.optimizers.capo.members import ShotCrossover, cross_shots, mutate_shots
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
-from promptpotter.application.optimizers.potter.dispatch.bundle import (
-    l1_target_schema,
-    offers_param,
-)
+from promptpotter.application.optimizers.potter.dispatch.bundle import l1_target_schema, offers_param
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
-from promptpotter.application.optimizers.potter.dispatch.injections.panels import (
-    clustered_sample_ids,
-)
-from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
-    build_l1_response_schema,
-)
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
+from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import build_l1_response_schema
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     VOLATILE_REGION,
@@ -277,11 +235,7 @@ from promptpotter.application.pipeline_responses import (
 from promptpotter.application.preflight import refuse_off_contract
 from promptpotter.application.read_params import DatasetCellsParams
 from promptpotter.application.run_stop import run_end
-from promptpotter.application.runner.entry import (
-    completing,
-    declare_run_stop,
-    run_optimization,
-)
+from promptpotter.application.runner.entry import completing, declare_run_stop, run_optimization
 from promptpotter.application.runner.round import round_context
 from promptpotter.application.scoring.formula.compiler import auto_scorer_id, campaign_terms
 from promptpotter.application.scoring.formula.matchers import admits, matcher_of, reply_form
@@ -289,22 +243,14 @@ from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.application.views.measurement_log import cells_scope
 from promptpotter.config import paths
-from promptpotter.config.paths import (
-    PACKAGE_ROOT,
-    install_datasets_root,
-)
+from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors import CONNECTORS, termnorm, upload_connector
 from promptpotter.connectors import harbor as harbor_connector
 from promptpotter.connectors.dbllmbench import DbllmbenchPanel
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import (
-    BankPartition,
-    DatasetSplit,
-    PassRefusal,
-    partition_bank,
-)
+from promptpotter.domain.bench import BankPartition, DatasetSplit, PassRefusal, partition_bank
 from promptpotter.domain.campaign import (
     Arm,
     Campaign,
@@ -335,11 +281,7 @@ from promptpotter.domain.command_payloads import (
     ResolveOriginPayload,
     StartCheckinPayload,
 )
-from promptpotter.domain.connector import (
-    BackendUnreachableError,
-    ConnectorName,
-    InProcessWorkload,
-)
+from promptpotter.domain.connector import BackendUnreachableError, ConnectorName, InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import DASHBOARD, RESOLVED_RUN
 from promptpotter.domain.dataset_source import Source
@@ -350,15 +292,7 @@ from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS, PinnedCell, Seat
-from promptpotter.domain.layer_fold import (
-    UNBOUNDED,
-    Folded,
-    Lay,
-    Layer,
-    fold_layers,
-    patch_between,
-    rules_of,
-)
+from promptpotter.domain.layer_fold import UNBOUNDED, Folded, Lay, Layer, fold_layers, patch_between, rules_of
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import (
     IndividualLineage,
@@ -422,9 +356,7 @@ from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilit
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache, hash_call
 from promptpotter.infrastructure.producer_lock import cycle_held
-from promptpotter.infrastructure.projections.live_dashboard import (
-    DashboardCheckout,
-)
+from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -442,17 +374,8 @@ from promptpotter.infrastructure.store.dataset_access import (
     write_own_definition,
 )
 from promptpotter.infrastructure.store.draft_store import DRAFT_FILE
-from promptpotter.infrastructure.store.io import (
-    rewrite_lines,
-    rmtree_robust,
-    write_json,
-    write_yaml,
-)
-from promptpotter.infrastructure.store.layout import (
-    CampaignLayout,
-    CycleLayout,
-    inner_sandboxes_dir,
-)
+from promptpotter.infrastructure.store.io import rewrite_lines, rmtree_robust, write_json, write_yaml
+from promptpotter.infrastructure.store.layout import CampaignLayout, CycleLayout, inner_sandboxes_dir
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, derived, file_sig
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
@@ -504,19 +427,13 @@ def _connector_config(**fields: Any) -> CampaignConfig:
 
 # 1. Hashes — what a measurement is filed under
 
-_CAPO_MUTATED = {
-    "capo_mutate": {"instruction": "Rephrase [{{instruction}}] to {{task_description}}."}
-}
+_CAPO_MUTATED = {"capo_mutate": {"instruction": "Rephrase [{{instruction}}] to {{task_description}}."}}
 _TERMNORM = {"pipeline": {"connector": "termnorm"}}
 
 
 def _unranked() -> PipelineSchema:
     return pipeline_schema(
-        [
-            PipelineNode(
-                name="solve", kind=NodeKind.LLM, current_config=NodeCall(model="m"), tunes_llm=False
-            )
-        ]
+        [PipelineNode(name="solve", kind=NodeKind.LLM, current_config=NodeCall(model="m"), tunes_llm=False)]
     )
 
 
@@ -530,10 +447,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
     schema = pipeline_schema(
         [
             PipelineNode(
-                name="llm_only",
-                kind=NodeKind.LLM,
-                current_config=NodeCall(model="m", provider="p"),
-                tunes_llm=False,
+                name="llm_only", kind=NodeKind.LLM, current_config=NodeCall(model="m", provider="p"), tunes_llm=False
             )
         ]
     )
@@ -547,9 +461,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
         return schema.sp_hash(sent.keyed_by(identity(judges)))
 
     def judge(name: str, model: str) -> JudgeSpec:
-        return JudgeSpec(
-            name=name, stages=[JudgeStage(role="grade", temperature=0.0, model=model, provider="p")]
-        )
+        return JudgeSpec(name=name, stages=[JudgeStage(role="grade", temperature=0.0, model=model, provider="p")])
 
     hashes = {
         "none": sp_hash({}),
@@ -561,13 +473,10 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
         "two_steps": sp_hash({"answer": judge("sealqa", "a"), "grounded": judge("simpleqa", "a")}),
     }
     assert len(set(hashes.values())) == len(hashes), f"judge identity collides: {hashes}"
-    assert sp_hash({"answer": judge("sealqa", "a")}) == hashes["sealqa@a"], (
-        "an unchanged judge must not move the key"
+    assert sp_hash({"answer": judge("sealqa", "a")}) == hashes["sealqa@a"], "an unchanged judge must not move the key"
+    assert sp_hash({"grounded": judge("simpleqa", "a"), "answer": judge("sealqa", "a")}) == hashes["two_steps"], (
+        "declaration order must not re-cut the measurement key"
     )
-    assert (
-        sp_hash({"grounded": judge("simpleqa", "a"), "answer": judge("sealqa", "a")})
-        == hashes["two_steps"]
-    ), "declaration order must not re-cut the measurement key"
     # The point sends `sent` under every judge: its cells file apart, its arm id stays.
     point = PointContext(schema=schema, framing=TaskDecomposition(), demo=[]).job(
         configured(OptSearchPoint(pipeline_params=sent), schema)
@@ -585,21 +494,16 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
     assert a.config_key != b.config_key, "two judges filed their cells under one archive address"
 
 
-def _armed(
-    optimizer: str, arm: dict[str, dict[str, Any]], drafted: dict[str, Any] | None = None
-) -> ManifestSelection:
+def _armed(optimizer: str, arm: dict[str, dict[str, Any]], drafted: dict[str, Any] | None = None) -> ManifestSelection:
     """*optimizer* as an L4 cell's seat selects it: the arm's edit laid last
     (`spawn.py::arm_layer`) over the cell's config, which a draft's node edits may already carry."""
     laid = {"optimizer": optimizer, "degradation_threshold": 0.0, "nodes": drafted or {}}
     return select_optimizer(
-        defaulted_config({"optimization": laid}).overlaid(spawn.arm_layer(arm)).optimization,
-        fact_root(),
+        defaulted_config({"optimization": laid}).overlaid(spawn.arm_layer(arm)).optimization, fact_root()
     )
 
 
-def test_an_l4_override_moves_the_prompt_and_the_hash_of_every_preset(
-    built_stores: Stores,
-) -> None:
+def test_an_l4_override_moves_the_prompt_and_the_hash_of_every_preset(built_stores: Stores) -> None:
     values = {"task_description": "sort the list", "instruction": "Sort it."}
     every = frozenset(Presumption)
 
@@ -644,8 +548,7 @@ def test_an_l4_override_moves_the_prompt_and_the_hash_of_every_preset(
     # An arm's model answers the inner node its edit names, and no other.
     answered = _armed("potter", {"l1_critique": {"model": "qwen/qwen3.7-flash"}})
     assert {n: answered.node_config(n).model for n in answered.llm_nodes} == {
-        n: "qwen/qwen3.7-flash" if n == "l1_critique" else potter.node_config(n).model
-        for n in answered.llm_nodes
+        n: "qwen/qwen3.7-flash" if n == "l1_critique" else potter.node_config(n).model for n in answered.llm_nodes
     }, "an L4 arm's model on l1_critique answered another inner node"
     # A drafted prompt edit rides the overlay: the node runs it, its hash reads it, L4's still wins.
     assert runs(_armed("capo", {}, reword)) == "Reword Sort it.", "a drafted edit never ran"
@@ -700,9 +603,9 @@ def test_a_selection_reads_the_shadow_of_the_root_it_is_handed(tmp_path: Path) -
     shadow.write_text(yaml.safe_dump({**authored, "version": "edited"}), "utf-8")
     assert manifest_file(other, directory) == shadow, "the root's shadow is not its manifest"
     assert select_optimizer(bench_choice("capo"), other).manifest.version == "edited"
-    assert (
-        select_optimizer(bench_choice("capo"), home).manifest.version == shipped.manifest.version
-    ), "a shadow under one root reached a selection under another"
+    assert select_optimizer(bench_choice("capo"), home).manifest.version == shipped.manifest.version, (
+        "a shadow under one root reached a selection under another"
+    )
 
 
 def test_a_steer_lands_capped_on_the_rounds_selection_never_on_the_configs() -> None:
@@ -759,10 +662,7 @@ def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Sto
     closed = ManifestNodeOverlay(config={"block_access": "closed"})
     select_optimizer(
         OptimizerChoice(
-            arm_gate="off",
-            call_target=BENCH_TARGET,
-            optimizer="potter",
-            nodes={"block_pool": earned_only},
+            arm_gate="off", call_target=BENCH_TARGET, optimizer="potter", nodes={"block_pool": earned_only}
         ),
         fact_root(),
     )
@@ -778,21 +678,12 @@ def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Sto
         )
     stray_shot = ManifestNodeOverlay(config={"active": ["not-a-sample-key"]})
     named = select_optimizer(
-        OptimizerChoice(
-            arm_gate="off",
-            call_target=BENCH_TARGET,
-            optimizer="capo",
-            nodes={"demo_pool": stray_shot},
-        ),
+        OptimizerChoice(arm_gate="off", call_target=BENCH_TARGET, optimizer="capo", nodes={"demo_pool": stray_shot}),
         fact_root(),
     )
     unranked = _unranked()
     assert named.pool_refusals(
-        mint=MintFacts(
-            [Sample(id=1, query="q", ground_truth="a")],
-            admits(unranked, None),
-            built_stores.block_packs,
-        )
+        mint=MintFacts([Sample(id=1, query="q", ground_truth="a")], admits(unranked, None), built_stores.block_packs)
     ), "a demo pool naming a key its partition lacks reached a mint"
 
 
@@ -803,33 +694,18 @@ class _Packs:
     def __init__(self, stores: Stores) -> None:
         self.stores = stores
         self.every = frozenset(Presumption)
-        self.ranking = {
-            "task_intent": "Pick the single best match.",
-            "answer_format": "End on the answer.",
-        }
+        self.ranking = {"task_intent": "Pick the single best match.", "answer_format": "End on the answer."}
         self.made = Authored(
-            kind="authored",
-            author="t",
-            date=date(2026, 1, 1),
-            experiment="t",
-            version=1,
-            supersedes=None,
-            notes=None,
+            kind="authored", author="t", date=date(2026, 1, 1), experiment="t", version=1, supersedes=None, notes=None
         )
         self.ranked = (
             self.snippet("task_intent", self.ranking["task_intent"], Presumption.RANKING),
-            self.snippet(
-                "answer_format", self.ranking["answer_format"], Presumption.LAST_LINE_ANSWER
-            ),
+            self.snippet("answer_format", self.ranking["answer_format"], Presumption.LAST_LINE_ANSWER),
         )
 
     def snippet(self, part: str, text: str, *presumes: Presumption) -> Snippet:
         return Snippet(
-            text=text,
-            suits=frozenset({PromptPart(part)}),
-            tags=(),
-            presumes=frozenset(presumes),
-            provenance=self.made,
+            text=text, suits=frozenset({PromptPart(part)}), tags=(), presumes=frozenset(presumes), provenance=self.made
         )
 
     def install(self, name: str, *snippets: Snippet) -> None:
@@ -841,18 +717,13 @@ class _Packs:
         overlay = ManifestNodeOverlay(config={"packs": names, "active": active})
         return select_optimizer(
             OptimizerChoice(
-                arm_gate="off",
-                call_target=BENCH_TARGET,
-                optimizer="potter",
-                nodes={"block_pool": overlay},
+                arm_gate="off", call_target=BENCH_TARGET, optimizer="potter", nodes={"block_pool": overlay}
             ),
             fact_root(),
         )
 
     def treated(self, names: list[str], active: list[str], admitted: Any = None) -> Any:
-        return self.drawing(names, active).treatment(
-            admitted or self.every, self.stores.block_packs
-        )
+        return self.drawing(names, active).treatment(admitted or self.every, self.stores.block_packs)
 
 
 @pytest.fixture
@@ -874,11 +745,7 @@ def test_potters_treatment_keys_only_its_own_files_and_the_toolkit_files_it_inst
     keyed = {path for node in roster for path in member_files(NODE_MEMBERS.table[node])}
     # Its own package, the library packages every manifest instances, and the toolkit's modules.
     own = [toolkit / package for package in ("potter", "pools", "variation")]
-    stray = [
-        path
-        for path in keyed
-        if path.parent != toolkit and not any(path.is_relative_to(at) for at in own)
-    ]
+    stray = [path for path in keyed if path.parent != toolkit and not any(path.is_relative_to(at) for at in own)]
     assert toolkit / "potter" / "members.py" in keyed and not stray, (
         f"potter's treatment keys {stray}: a commit there re-keys potter"
     )
@@ -898,9 +765,7 @@ def test_only_an_edit_to_a_snippet_active_keeps_re_keys_the_run(packs: _Packs) -
     )
 
 
-def test_only_an_edit_to_what_a_campaigns_chain_admits_re_keys_that_campaign(
-    packs: _Packs,
-) -> None:
+def test_only_an_edit_to_what_a_campaigns_chain_admits_re_keys_that_campaign(packs: _Packs) -> None:
     ranker = PipelineNode(
         name="rank",
         kind=NodeKind.LLM,
@@ -945,21 +810,12 @@ def test_a_block_presuming_what_the_run_lacks_refuses_the_mint(packs: _Packs) ->
 def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
     reuse = LLMReuseCache(tmp_path / "reuse", "optimizer_reuse")
 
-    def ask(
-        content: str,
-        clamp: DeterminismClamp | None = None,
-        *,
-        seed: int | None = None,
-        **laid: Any,
-    ) -> Any:
+    def ask(content: str, clamp: DeterminismClamp | None = None, *, seed: int | None = None, **laid: Any) -> Any:
         """One optimizer call as an entry sends it, *laid* on its node's config (a steer's
         temperature among them); the body that reached the provider."""
 
         async def entered() -> None:
-            with (
-                scoped(ledger=CycleEventLog(tmp_path / "asked.jsonl")),
-                scoped(book=spend_book()),
-            ):
+            with scoped(ledger=CycleEventLog(tmp_path / "asked.jsonl")), scoped(book=spend_book()):
                 await call_mod.llm_call(
                     [{"role": "user", "content": content}],
                     context=call_mod.LLMCallContext(
@@ -967,8 +823,7 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                         # Routed as a check-in's door routes it (`checkin_call_context`).
                         config=call_mod.routed(
                             NodeCall.model_validate(
-                                checkin_manifest(fact_root()).config.model_dump(exclude_unset=True)
-                                | laid
+                                checkin_manifest(fact_root()).config.model_dump(exclude_unset=True) | laid
                             ),
                             default_routes(),
                         ),
@@ -996,18 +851,12 @@ def test_the_determinism_clamp_outranks_every_other_layer_and_keys_the_bank(
         (None, "m", (0.7, None, None)),
     ):
         sent = ask("q", clamp, provider="openrouter", model=model, temperature=0.7)
-        assert (sent["temperature"], sent.get("seed"), sent["provider"].get("order")) == (
-            temperature,
-            seed,
-            route,
-        ), (
+        assert (sent["temperature"], sent.get("seed"), sent["provider"].get("order")) == (temperature, seed, route), (
             f"{clamp}: the node's file value or the per-call override beat the clamp — the "
             "campaign reports itself pinned and runs unpinned"
         )
     banked = tmp_path / "reuse" / "optimizer_reuse"
-    assert len(list(banked.glob("*.json"))) == 4, (
-        "the second route replayed the first route's banked answer"
-    )
+    assert len(list(banked.glob("*.json"))) == 4, "the second route replayed the first route's banked answer"
 
 
 def test_the_default_effort_rung_and_an_empty_route_key_as_the_request_that_asks_neither() -> None:
@@ -1050,12 +899,7 @@ def test_a_reply_is_keyed_by_the_schema_sent_and_a_miss_is_bought_once(tmp_path:
         key = hash_call(one, provider="p")
         with scoped(ledger=CycleEventLog(tmp_path / "asked.jsonl")):
             answered = await asyncio.gather(
-                *(
-                    cache.answer(
-                        key, send, node="checkin", kind="optimizer", provider="p", model="m"
-                    )
-                    for _ in range(2)
-                )
+                *(cache.answer(key, send, node="checkin", kind="optimizer", provider="p", model="m") for _ in range(2))
             )
         return [a.replayed for a in answered]
 
@@ -1083,9 +927,7 @@ def test_a_head_to_head_pins_one_seed_on_every_arm(ask: Callable[..., Any]) -> N
     assert run_clamp(pinned, Optimize()) == pinned, "a run outside a head-to-head moved its pin"
 
 
-def test_an_unpinned_node_is_filed_as_and_sent_to_the_host_it_is_pinned_to(
-    ask: Callable[..., Any],
-) -> None:
+def test_an_unpinned_node_is_filed_as_and_sent_to_the_host_it_is_pinned_to(ask: Callable[..., Any]) -> None:
     # A node left to the gateway's choice of host is filed as, and sent to, the host it is pinned to.
     routes = default_routes()
 
@@ -1109,9 +951,7 @@ def test_an_unpinned_node_is_filed_as_and_sent_to_the_host_it_is_pinned_to(
             routed,
         )
         job = PointContext(schema=routed, framing=TaskDecomposition(), demo=[]).job(point)
-        return archive_entry(
-            job, dataset_hash="d", pipeline_schema=routed, cell_identity={}
-        ).config_key
+        return archive_entry(job, dataset_hash="d", pipeline_schema=routed, cell_identity={}).config_key
 
     for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b:nitro"):
         bare = normalize_model_id(model)
@@ -1128,8 +968,7 @@ def test_an_unpinned_node_is_filed_as_and_sent_to_the_host_it_is_pinned_to(
         for opted, route in opts:
             sent = ask(model, provider=gateway, model=model, **opted)
             assert sent.get("provider", {}).get("order") == route, (
-                f"{model} {opted}: an optimizer call went to another host than the one it is "
-                "filed under"
+                f"{model} {opted}: an optimizer call went to another host than the one it is filed under"
             )
 
 
@@ -1154,21 +993,14 @@ def test_an_edit_on_the_second_prompt_node_is_scored_with_it_and_filed_apart() -
     two = configured(
         OptSearchPoint(
             prompts={
-                "extract": NodePrompt(
-                    fields={"instruction": "Pull the amount.", "answer_format": "N"}
-                ),
-                "classify": NodePrompt(
-                    fields={"persona": "You book.", "instruction": "Pick a code."}
-                ),
+                "extract": NodePrompt(fields={"instruction": "Pull the amount.", "answer_format": "N"}),
+                "classify": NodePrompt(fields={"persona": "You book.", "instruction": "Pick a code."}),
             }
         ),
         chain,
     )
     second = OptSearchPoint.derive(
-        [two],
-        schema=chain,
-        variation=_L1,
-        changes={Locus("classify", "instruction"): "Pick the four-digit code."},
+        [two], schema=chain, variation=_L1, changes={Locus("classify", "instruction"): "Pick the four-digit code."}
     )
     assert second.lineage.variations[0].loci == ["classify.instruction"], (
         "the variation wrote another locus than the second node's instruction"
@@ -1177,9 +1009,7 @@ def test_an_edit_on_the_second_prompt_node_is_scored_with_it_and_filed_apart() -
 
     def scored(point: OptSearchPoint) -> tuple[dict[str, Any], str]:
         job = PointContext(schema=chain, framing=TaskDecomposition(), demo=[]).job(point)
-        key = archive_entry(
-            job, dataset_hash="d", pipeline_schema=chain, cell_identity={}
-        ).config_key
+        key = archive_entry(job, dataset_hash="d", pipeline_schema=chain, cell_identity={}).config_key
         return job.pipeline_params.laid_nodes, key
 
     (before, before_key), (after, after_key) = scored(two), scored(second)
@@ -1194,9 +1024,7 @@ def test_an_edit_on_the_second_prompt_node_is_scored_with_it_and_filed_apart() -
 
 def test_a_question_alone_tells_two_banks_apart() -> None:
     # A bank is its rows' content.
-    asked_as = [
-        [Sample(id=0, query="q", ground_truth="g", question=question)] for question in ("a", "b")
-    ]
+    asked_as = [[Sample(id=0, query="q", ground_truth="g", question=question)] for question in ("a", "b")]
     assert dataset_hash(asked_as[0]) != dataset_hash(asked_as[1]), (
         "two banks differing only in their question share one identity"
     )
@@ -1205,9 +1033,7 @@ def test_a_question_alone_tells_two_banks_apart() -> None:
 def test_the_unframed_ablation_renders_no_framing_resumed_or_not(built_stores: Stores) -> None:
     # The unframed ablation renders no framing where one is committed, resumed or not.
     write_yaml(built_stores.install_datasets_root / "gsm8k" / DEFINITION_FILE, {"pipeline": {}})
-    built_stores.tenant_datasets.save_task_context(
-        "gsm8k", TaskDecomposition(domain="grade-school arithmetic")
-    )
+    built_stores.tenant_datasets.save_task_context("gsm8k", TaskDecomposition(domain="grade-school arithmetic"))
     gsm8k = read_dataset_definition(resolve_dataset(built_stores, "gsm8k"))
     framed = defaulted_config({"optimization": {"degradation_threshold": 0.05}})
     unframed = framed.model_copy(update={"task_framing": "off"})
@@ -1218,12 +1044,7 @@ def test_the_unframed_ablation_renders_no_framing_resumed_or_not(built_stores: S
         "the ablation arm rendered the committed framing it declared off"
     )
     declared = effective_config(
-        declare_run(
-            unframed,
-            dataset_hash="bank",
-            connector="termnorm",
-            bench_defaults_pin=bench_defaults_pin(),
-        )
+        declare_run(unframed, dataset_hash="bank", connector="termnorm", bench_defaults_pin=bench_defaults_pin())
     )
     assert not campaign_framing(built_stores, declared, gsm8k), (
         "the campaign manifest lost the declaration, so a resume of the ablation runs framed"
@@ -1239,14 +1060,12 @@ def test_a_task_text_on_the_unframed_ablation_pays_no_framing_and_writes_none(
     unframed = declaration_of(opened, _connector_config(task_framing="off"), Optimize())
     plan = resolve_cycle_plan(opened, effective_config(unframed.spec), Optimize(), rows_30)
     mint_now([plan], task_text="Sort these claims.")
-    assert committed_task_context(built_stores, opened.dataset) == TaskDecomposition(
-        domain="claims"
-    ), "a task text on the unframed ablation paid a check-in and overwrote the committed framing"
+    assert committed_task_context(built_stores, opened.dataset) == TaskDecomposition(domain="claims"), (
+        "a task text on the unframed ablation paid a check-in and overwrote the committed framing"
+    )
 
 
-def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
-    built_stores: Stores, offline: Router
-) -> None:
+def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(built_stores: Stores, offline: Router) -> None:
     # A cell is keyed by what its seat's session loads and no other cell's: adding an inner dataset
     # re-keys no banked cell, and an edit to a seat dataset's `task.md` re-keys every seat on it alone.
     launched_bank(built_stores, offline, samples(80, "TRUE", query="claim "))
@@ -1254,11 +1073,7 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     other_dataset = f"{LAUNCHED_DATASET}-copy"
     shutil.copytree(built_stores.install_datasets_root / LAUNCHED_DATASET, family / "d234-copy")
     seats = [{"kind": "seat", "id": f"seed-{s}", "run_seed": s} for s in (0, 1)]
-    panel: dict[str, Any] = {
-        "inner_benchmark": LAUNCHED_DATASET,
-        "inner_campaign": _GEOMETRY,
-        "tasks": seats,
-    }
+    panel: dict[str, Any] = {"inner_benchmark": LAUNCHED_DATASET, "inner_campaign": _GEOMETRY, "tasks": seats}
     identity_of = CONNECTOR.identity_config
     assert identity_of is not None
 
@@ -1295,9 +1110,7 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
         projects_root=inner_sandboxes_dir(built_stores.shared_root) / "cell",
         install_datasets_root=built_stores.install_datasets_root,
     )
-    assert resolve_dataset(sandbox, "innerbench").directory == tenant_copy, (
-        "the cell ran another tier"
-    )
+    assert resolve_dataset(sandbox, "innerbench").directory == tenant_copy, "the cell ran another tier"
 
 
 def test_an_l4_launch_whose_inner_backend_is_unaddressed_is_refused_before_its_mint(
@@ -1310,11 +1123,7 @@ def test_an_l4_launch_whose_inner_backend_is_unaddressed_is_refused_before_its_m
         built_stores.tenant_datasets.dataset_dir("outer") / DEFINITION_FILE,
         {
             "pipeline": {"connector": "promptpotter"},
-            "panel": {
-                "inner_benchmark": LAUNCHED_DATASET,
-                "inner_campaign": _GEOMETRY,
-                "tasks": [seat],
-            },
+            "panel": {"inner_benchmark": LAUNCHED_DATASET, "inner_campaign": _GEOMETRY, "tasks": [seat]},
         },
     )
     monkeypatch.setattr(termnorm.env_block, "ENDPOINTS", {})
@@ -1324,16 +1133,12 @@ def test_an_l4_launch_whose_inner_backend_is_unaddressed_is_refused_before_its_m
     assert built_stores.campaigns.list_campaign_ids() == [], "the refused launch minted"
 
 
-def test_a_fresh_embedded_launch_on_a_dead_backend_opens_no_session(
-    built_stores: Stores, offline: Router
-) -> None:
+def test_a_fresh_embedded_launch_on_a_dead_backend_opens_no_session(built_stores: Stores, offline: Router) -> None:
     launched_bank(built_stores, offline, samples(40, "TRUE", query="claim "))
     offline.backend.faults["/status"] = [httpx.ConnectError("offline: the backend is dead")]
     asked = len(offline.backend.asked)
     with pytest.raises(BackendUnreachableError):
-        asyncio.run(
-            run_campaign(LAUNCHED_DATASET, stores=built_stores, budget=Budget(), mode=RunMode())
-        )
+        asyncio.run(run_campaign(LAUNCHED_DATASET, stores=built_stores, budget=Budget(), mode=RunMode()))
     assert offline.backend.asked[asked:] == ["/status"], (
         "the refused launch opened a session on its backend before its probe"
     )
@@ -1344,9 +1149,7 @@ def test_an_embedded_launch_is_filed_as_its_command(world: World) -> None:
     ran = asyncio.run(world.campaign(rounds=0, rows=24))
     asyncio.run(world.resume(ran.hop))
     filed = [record.kind for _, record in world.stores.commands.book().lines()]
-    assert filed == [CommandKind.MINT_CAMPAIGN, CommandKind.START_RUN], (
-        f"an embedded launch went unfiled: {filed}"
-    )
+    assert filed == [CommandKind.MINT_CAMPAIGN, CommandKind.START_RUN], f"an embedded launch went unfiled: {filed}"
 
 
 def test_a_harbor_panel_reads_its_pinned_roster_and_never_dials_out(
@@ -1357,10 +1160,7 @@ def test_a_harbor_panel_reads_its_pinned_roster_and_never_dials_out(
         write_yaml(
             built_stores.tenant_datasets.dataset_dir(harbor_dataset) / DEFINITION_FILE,
             {
-                "pipeline": {
-                    "connector": "harbor",
-                    "nodes": {"agent": {"type": "agent", "config": {"model": "m"}}},
-                },
+                "pipeline": {"connector": "harbor", "nodes": {"agent": {"type": "agent", "config": {"model": "m"}}}},
                 "panel": {
                     "harbor_dataset": harbor_dataset,
                     "harbor_dataset_version": version,
@@ -1426,9 +1226,7 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
     hub_bank = Bank.of([Sample(id=0, query="q", ground_truth="g")])
     built_stores.tenant_datasets.record_cut(loaders.cut_identity(hub_source), hub_bank)
     held_cut = loaders.held_bank(built_stores, hubcut)
-    assert held_cut is not None and held_cut.dataset_hash == hub_bank.dataset_hash, (
-        "a recorded cut was not held"
-    )
+    assert held_cut is not None and held_cut.dataset_hash == hub_bank.dataset_hash, "a recorded cut was not held"
     # A held bank opens without its source's extra, which only a fetch needs; one not held is
     # refused for that extra before a fetch is tried.
     write_yaml(
@@ -1448,12 +1246,12 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
     )
     with monkeypatch.context() as uninstalled:
         uninstalled.setattr(startability, "installed", lambda _extra: False)
-        assert startability.dataset_reading(built_stores, "hubcut") == (
-            startability.DatasetReading(1, None)
-        ), "a held bank was refused for the extra only its fetch needs"
-        assert startability.checkin_bank(built_stores, hubcut).dataset_hash == (
-            hub_bank.dataset_hash
-        ), "a check-in on a held bank did not open on it"
+        assert startability.dataset_reading(built_stores, "hubcut") == (startability.DatasetReading(1, None)), (
+            "a held bank was refused for the extra only its fetch needs"
+        )
+        assert startability.checkin_bank(built_stores, hubcut).dataset_hash == (hub_bank.dataset_hash), (
+            "a check-in on a held bank did not open on it"
+        )
         fresh = startability.dataset_reading(built_stores, "hubfresh")
         assert fresh.block is StartBlock.MISSING_EXTRA, "an unheld bank listed as startable"
         hubfresh = runnable_definition(resolve_dataset(built_stores, "hubfresh"))
@@ -1488,10 +1286,7 @@ def tiered(tmp_path: Path) -> Stores:
     ):
         write_yaml(root / name / DEFINITION_FILE, definition)
     tiered = build_stores(
-        default_identity(),
-        root=fact_root(),
-        install_datasets_root=install_root,
-        research_datasets_root=research_root,
+        default_identity(), root=fact_root(), install_datasets_root=install_root, research_datasets_root=research_root
     )
     # An account's own written before the install shipped its name: a survivor, read as its own.
     write_yaml(tiered.tenant_datasets.dataset_dir("carded") / DEFINITION_FILE, _DECL)
@@ -1515,29 +1310,20 @@ def test_a_name_reads_from_the_first_tier_holding_it(tiered: Stores) -> None:
         "carded": "yours",
         "solo": "research",
     }, "a name was read from another tier than the first holding it"
-    assert runnable_definition(resolve_dataset(tiered, "twin")).connector == "termnorm", (
-        "a shadowed tier answered"
-    )
+    assert runnable_definition(resolve_dataset(tiered, "twin")).connector == "termnorm", "a shadowed tier answered"
 
 
 def test_a_names_second_holder_blocks_no_campaign_or_origin(tiered: Stores) -> None:
     # Every campaign lists, and so does every origin.
     sidebar = list_hierarchy(
-        tiered,
-        inside=(),
-        dataset=None,
-        lifecycle="all",
-        campaign_id=None,
-        attached_only=False,
-        depth=0,
+        tiered, inside=(), dataset=None, lifecycle="all", campaign_id=None, attached_only=False, depth=0
     )
     assert sorted(entry.label for entry in sidebar.entries) == ["carded", "miscarded"], (
         "a campaign on a shadowing name failed the sidebar, or hid its neighbour"
     )
-    assert sorted(origin.dataset_name for origin in list_origins(tiered)) == [
-        "carded",
-        "miscarded",
-    ], "the origins survey dropped an origin whose name another tier also holds"
+    assert sorted(origin.dataset_name for origin in list_origins(tiered)) == ["carded", "miscarded"], (
+        "the origins survey dropped an origin whose name another tier also holds"
+    )
 
 
 def test_a_root_holding_no_resolved_run_serves_its_own_refusal(built_stores: Stores) -> None:
@@ -1552,13 +1338,7 @@ def test_a_root_holding_no_resolved_run_serves_its_own_refusal(built_stores: Sto
     )
     for depth in (0, 1):
         [entry] = list_hierarchy(
-            unresolved,
-            inside=(),
-            dataset=None,
-            lifecycle="all",
-            campaign_id=None,
-            attached_only=False,
-            depth=depth,
+            unresolved, inside=(), dataset=None, lifecycle="all", campaign_id=None, attached_only=False, depth=depth
         ).entries
         assert [line.key for line in entry.lines].count("unresolved") == 1, (
             f"depth {depth}: a root that lost its resolved run served no refusal of its own"
@@ -1606,9 +1386,7 @@ def test_a_draft_naming_a_held_dataset_is_told_a_free_name(tmp_path: Path, tiere
     write_yaml(tiered.tenant_datasets.dataset_dir("own") / DEFINITION_FILE, _TERMNORM)
     for slug, free in (("miscarded", "miscarded-2"), ("solo", "solo-3"), ("own", "own-2")):
         with pytest.raises(SlugTakenError) as taken:
-            asyncio.run(
-                ingest.ingest_draft(stores=tiered, blob=b"a,b\n1,2\n", filename="t.csv", slug=slug)
-            )
+            asyncio.run(ingest.ingest_draft(stores=tiered, blob=b"a,b\n1,2\n", filename="t.csv", slug=slug))
         assert taken.value.suggested == free, f"an upload over {slug} was offered a held name"
 
 
@@ -1627,9 +1405,7 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
     card = tmp_path / "install" / "miscarded" / DEFINITION_FILE
     config_file = tmp_path / "install" / "badconfig" / DEFINITION_FILE
     checkin = (paths.checkin_assets_root() / "pipeline.yaml").read_text(encoding="utf-8")
-    typo = checkin.replace(
-        "{{consultation_instruction}}", "{{consultation_instruction}} {{no_such_slot}}"
-    )
+    typo = checkin.replace("{{consultation_instruction}}", "{{consultation_instruction}} {{no_such_slot}}")
     draft_file, grants_file = tiered.drafts.draft_dir("torn") / DRAFT_FILE, tmp_path / "g.json"
     blocklist, banked = tmp_path / "blocklist.json", Path(stale.path).read_bytes()
     _labelled(built_stores, "stalebank", stale.bank.dataset_hash)
@@ -1674,12 +1450,9 @@ def test_the_listing_reads_each_card_and_never_the_research_tier(tiered: Stores)
     write_yaml(tiered.tenant_datasets.dataset_dir("own") / DEFINITION_FILE, _TERMNORM)
     rmtree_robust(tiered.tenant_datasets.dataset_dir("carded"))
     cards = {ref.dataset.name: ref.card for ref in list_readable_datasets(tiered)}
-    assert cards == {
-        "own": None,
-        "twin": None,
-        "carded": DatasetCard("T", "Two words."),
-        "miscarded": None,
-    }, "the listing misread a card, or listed the research tier"
+    assert cards == {"own": None, "twin": None, "carded": DatasetCard("T", "Two words."), "miscarded": None}, (
+        "the listing misread a card, or listed the research tier"
+    )
 
 
 @pytest.fixture(scope="module")
@@ -1691,29 +1464,18 @@ def shipped_tiers(tmp_path_factory: pytest.TempPathFactory) -> tuple[Stores, lis
         checkout = build_stores(default_identity(), root=fact_root())
         research = checkout.research_datasets_root
         assert research is not None, "this checkout lost a tier"
-        as_install = build_stores(
-            default_identity("research"),
-            root=fact_root(),
-            install_datasets_root=research,
-        )
-    return checkout, [
-        {ref.dataset.name for ref in list_readable_datasets(stores)}
-        for stores in (checkout, as_install)
-    ]
+        as_install = build_stores(default_identity("research"), root=fact_root(), install_datasets_root=research)
+    return checkout, [{ref.dataset.name for ref in list_readable_datasets(stores)} for stores in (checkout, as_install)]
 
 
-def test_the_checkouts_shipped_tiers_hold_no_name_in_common(
-    shipped_tiers: tuple[Stores, list[set[str]]],
-) -> None:
+def test_the_checkouts_shipped_tiers_hold_no_name_in_common(shipped_tiers: tuple[Stores, list[set[str]]]) -> None:
     # No install name is shadowed by research and no research name by the install.
     _, shipped = shipped_tiers
     assert all(shipped), "this checkout lost a tier"
     assert not set.intersection(*shipped), f"both shipped tiers hold {set.intersection(*shipped)}"
 
 
-def test_an_unoffered_names_404_reads_as_an_absent_ones(
-    monkeypatch: pytest.MonkeyPatch, tiered: Stores
-) -> None:
+def test_an_unoffered_names_404_reads_as_an_absent_ones(monkeypatch: pytest.MonkeyPatch, tiered: Stores) -> None:
     # So the answer never says which it is.
     with monkeypatch.context() as unoffered:
         unoffered.setattr(startability, "offered", lambda _stores, _name: False)
@@ -1749,12 +1511,7 @@ def test_a_potter_template_filling_an_undeclared_slot_is_refused_as_its_prompt()
     with pytest.raises(PotterError) as typo:
         select_optimizer(
             OptimizerChoice.model_validate(
-                {
-                    "arm_gate": "off",
-                    "call_target": BENCH_TARGET,
-                    "optimizer": "potter",
-                    "nodes": typo_overlay,
-                }
+                {"arm_gate": "off", "call_target": BENCH_TARGET, "optimizer": "potter", "nodes": typo_overlay}
             ),
             fact_root(),
         )
@@ -1771,9 +1528,7 @@ def test_a_recipes_identity_reads_the_code_it_imports_and_no_other() -> None:
         assert set(loaders.recipe_modules(recipe)) == imported, why
 
 
-def test_a_paragraphs_row_renders_as_one_title_and_text_paragraph_per_entry(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_paragraphs_row_renders_as_one_title_and_text_paragraph_per_entry(monkeypatch: pytest.MonkeyPatch) -> None:
     class Split(list[dict[str, Any]]):
         features: ClassVar[dict[str, object]] = {"answer": object()}
 
@@ -1796,10 +1551,9 @@ def test_a_paragraphs_row_renders_as_one_title_and_text_paragraph_per_entry(
     src = Source.of(section)
     assert src is not None
     (sample,) = loaders.BANK_RECIPES["columns"](src).load()
-    assert (sample.query, sample.ground_truth) == (
-        "Question: Who?\n\nContext:\n\nOne: a. b.\n\nTwo: c.",
-        "Ada",
-    ), "paragraphs rendered another query than the title: text paragraphs of the context"
+    assert (sample.query, sample.ground_truth) == ("Question: Who?\n\nContext:\n\nOne: a. b.\n\nTwo: c.", "Ada"), (
+        "paragraphs rendered another query than the title: text paragraphs of the context"
+    )
     row["context"] = {"title": ["One"], "sentences": [["a."], ["b."]]}
     with pytest.raises(ValueError):
         loaders.BANK_RECIPES["columns"](src).load()
@@ -1813,13 +1567,9 @@ def test_a_derived_read_is_keyed_by_its_files_signature(tmp_path: Path) -> None:
     def sized() -> int:
         return len(probe.read_bytes()) if probe.exists() else 0
 
-    assert derived(("probe", probe), sig=file_sig(probe), compute=sized) == 0, (
-        "an absent file answered no value"
-    )
+    assert derived(("probe", probe), sig=file_sig(probe), compute=sized) == 0, "an absent file answered no value"
     probe.write_bytes(b"abc")
-    assert derived(("probe", probe), sig=file_sig(probe), compute=sized) == 3, (
-        "a written file kept its absent answer"
-    )
+    assert derived(("probe", probe), sig=file_sig(probe), compute=sized) == 3, "a written file kept its absent answer"
 
 
 def test_a_members_import_keys_the_names_it_binds_never_its_module_path() -> None:
@@ -1926,10 +1676,7 @@ _ROWS = [
 
 def _chain_schema() -> PipelineSchema:
     return pipeline_schema(
-        [
-            PipelineNode(name=n, kind=NodeKind.LLM, tunes_llm=False)
-            for n in ("web_search", "rerank", "llm_only")
-        ]
+        [PipelineNode(name=n, kind=NodeKind.LLM, tunes_llm=False) for n in ("web_search", "rerank", "llm_only")]
     )
 
 
@@ -1939,39 +1686,25 @@ def ds_draft(built_stores: Stores) -> DraftFile:
     write_yaml(
         built_stores.tenant_datasets.dataset_dir("ds") / DEFINITION_FILE,
         {
-            "pipeline": {
-                "connector": upload_connector().name,
-                "pipelines": dict(_chain_schema().pipelines),
-            },
-            "campaign": {
-                "optimization": dict(campaign_defaults()["optimization"]),
-                "scoring": _PINNED,
-            },
+            "pipeline": {"connector": upload_connector().name, "pipelines": dict(_chain_schema().pipelines)},
+            "campaign": {"optimization": dict(campaign_defaults()["optimization"]), "scoring": _PINNED},
         },
     )
-    return new_draft(
-        slug="ds",
-        basis=DatasetBasis(dataset="ds"),
-        n_samples=1,
-        sample_preview=[],
-        headers=[],
-    ).patch(config={"optimization": {"optimizer": "capo"}})
+    return new_draft(slug="ds", basis=DatasetBasis(dataset="ds"), n_samples=1, sample_preview=[], headers=[]).patch(
+        config={"optimization": {"optimizer": "capo"}}
+    )
 
 
 @pytest.fixture
 def planned(built_stores: Stores) -> Callable[..., CampaignConfig]:
     def planned(on: DraftFile, **patch: Any) -> CampaignConfig:
-        edited, _ = asyncio.run(
-            patched_draft(built_stores, on, EditDraftPatch.model_validate(patch))
-        )
+        edited, _ = asyncio.run(patched_draft(built_stores, on, EditDraftPatch.model_validate(patch)))
         return draft_config(built_stores, edited)
 
     return planned
 
 
-def test_the_drafts_chain_reaches_the_mint_on_a_reused_dataset(
-    built_stores: Stores, ds_draft: DraftFile
-) -> None:
+def test_the_drafts_chain_reaches_the_mint_on_a_reused_dataset(built_stores: Stores, ds_draft: DraftFile) -> None:
     pinned, schema, draft = _PINNED, _chain_schema(), ds_draft
     picked = draft.patch(config={**draft.config, "exclude_nodes": ["rerank", "web_search"]})
     chosen = draft_config(built_stores, picked)
@@ -1980,9 +1713,7 @@ def test_the_drafts_chain_reaches_the_mint_on_a_reused_dataset(
     )
     assert chosen.optimization.optimizer == "capo", "the draft's optimizer did not reach the mint"
     assert chosen.scoring == pinned, "a pinned criterion lost its anchors under another edit"
-    assert draft_config(built_stores, draft).exclude_nodes == [], (
-        "an untouched chain excluded a node"
-    )
+    assert draft_config(built_stores, draft).exclude_nodes == [], "an untouched chain excluded a node"
 
 
 def test_a_node_off_every_walk_runs_only_where_a_walk_fires_it() -> None:
@@ -2004,9 +1735,7 @@ def test_a_node_off_every_walk_runs_only_where_a_walk_fires_it() -> None:
     assert running_only(fired, exclude=["web_search"]).running == ("llm_only", "rerank"), (
         "an exclusion dropped a node the graph fires off every walk"
     )
-    alternative = off_chain.model_copy(
-        update={"pipelines": {**off_chain.pipelines, "rerank_only": ["rerank"]}}
-    )
+    alternative = off_chain.model_copy(update={"pipelines": {**off_chain.pipelines, "rerank_only": ["rerank"]}})
     assert running_only(alternative, exclude=[]).running == ("web_search", "llm_only"), (
         "a node only on an alternative walk ran beside the chain"
     )
@@ -2014,9 +1743,7 @@ def test_a_node_off_every_walk_runs_only_where_a_walk_fires_it() -> None:
 
 def test_l4s_outer_escalation_nodes_are_levers() -> None:
     # L4's outer graph: the escalation nodes walk nowhere, LEVI's seed walks its phase.
-    l4_graph = running_only(
-        parse_pipeline_response(inner_cells("potter", "levi").pipeline()), exclude=[]
-    )
+    l4_graph = running_only(parse_pipeline_response(inner_cells("potter", "levi").pipeline()), exclude=[])
     escalations = {"l2_context", "l3_plan", "levi_seed"}
     assert escalations <= set(l4_graph.node_config_schema(steer_bound=False, laid=Folded())), (
         "an outer node the inner run fires is no lever"
@@ -2034,9 +1761,7 @@ def test_an_upload_searches_the_model_axis_its_connectors_menu_bounds() -> None:
         frozenset(),
     )
     upload_graph = parse_pipeline_response(
-        served_termnorm.over(
-            with_node_templates(upload_pipeline_json(CONNECTORS.get("termnorm"), None, {}))
-        )
+        served_termnorm.over(with_node_templates(upload_pipeline_json(CONNECTORS.get("termnorm"), None, {})))
     )
     answering = upload_graph.get_node("llm_only")
     assert answering is not None and "model" in answering.param_keys, (
@@ -2060,10 +1785,7 @@ def test_a_check_in_picks_the_criterion_as_the_server_reads_it(
         "a pinned formula's anchors did not survive a round trip"
     )
     picked = planned(draft, config={"scoring": {"matcher": "em_match"}}).scoring
-    assert picked == {
-        **{k: v for k, v in pinned.items() if k != "per_sample"},
-        "matcher": "em_match",
-    }
+    assert picked == {**{k: v for k, v in pinned.items() if k != "per_sample"}, "matcher": "em_match"}
     assert draft_criterion(picked, campaign_terms(upload_connector())).matcher == "em_match", (
         "a matcher pick dropped the composite"
     )
@@ -2082,28 +1804,17 @@ def test_a_switch_drops_the_knobs_the_old_optimizer_was_edited_on(
     write_yaml(
         built_stores.tenant_datasets.dataset_dir("cap") / DEFINITION_FILE,
         {
-            "pipeline": {
-                "connector": upload_connector().name,
-                "pipelines": dict(schema.pipelines),
-            },
+            "pipeline": {"connector": upload_connector().name, "pipelines": dict(schema.pipelines)},
             "campaign": {"optimization": {**optimization, "optimizer": "capo"}, "scoring": pinned},
         },
     )
-    on_capo = new_draft(
-        slug="cap",
-        basis=DatasetBasis(dataset="cap"),
-        n_samples=1,
-        sample_preview=[],
-        headers=[],
-    )
+    on_capo = new_draft(slug="cap", basis=DatasetBasis(dataset="cap"), n_samples=1, sample_preview=[], headers=[])
     capo_knob = EditDraftPatch.model_validate(
         {"config": {"optimization": {"nodes": {"blocks": {"config": {"block_size": 20}}}}}}
     )
     knobbed, _ = asyncio.run(patched_draft(built_stores, on_capo, capo_knob))
     switched = planned(knobbed, config={"optimization": {"optimizer": "potter"}}).optimization
-    assert switched.optimizer == "potter" and "blocks" not in switched.nodes, (
-        "a switch kept the old optimizer's knobs"
-    )
+    assert switched.optimizer == "potter" and "blocks" not in switched.nodes, "a switch kept the old optimizer's knobs"
 
 
 @pytest.fixture
@@ -2117,59 +1828,37 @@ def frozen(built_stores: Stores) -> Callable[..., Any]:
             "campaign": _connector_config().model_dump(mode="json"),
         },
     )
-    edited = new_draft(
-        slug="d",
-        basis=DatasetBasis(dataset="d"),
-        n_samples=1,
-        sample_preview=[],
-        headers=[],
-    )
+    edited = new_draft(slug="d", basis=DatasetBasis(dataset="d"), n_samples=1, sample_preview=[], headers=[])
 
     def frozen(**patch: Any) -> Any:
-        patched, served = asyncio.run(
-            patched_draft(built_stores, edited, EditDraftPatch.model_validate(patch))
-        )
+        patched, served = asyncio.run(patched_draft(built_stores, edited, EditDraftPatch.model_validate(patch)))
         return draft_pipeline(built_stores, patched, served).cycle.config
 
     return frozen
 
 
-def test_a_draft_edit_sent_as_rows_freezes_the_space_the_overlay_spells(
-    frozen: Callable[..., Any],
-) -> None:
-    spelled = {
-        "param_keys": ["reasoning_effort"],
-        "param_allowed_values": {"reasoning_effort": ["low", "high"]},
-    }
+def test_a_draft_edit_sent_as_rows_freezes_the_space_the_overlay_spells(frozen: Callable[..., Any]) -> None:
+    spelled = {"param_keys": ["reasoning_effort"], "param_allowed_values": {"reasoning_effort": ["low", "high"]}}
     as_rows = frozen(node_narrowing={"llm_only": _ROWS}).optimizer_narrowing
-    assert as_rows == {"llm_only": NodeSearchNarrowing.model_validate(spelled)}, (
-        "rows froze another space"
-    )
+    assert as_rows == {"llm_only": NodeSearchNarrowing.model_validate(spelled)}, "rows froze another space"
     as_overlay = frozen(config={"optimizer_narrowing": {"llm_only": spelled}})
     assert as_rows == as_overlay.optimizer_narrowing, "rows and the overlay froze two spaces"
 
 
 def test_an_unnamed_answer_slot_is_the_last_field(frozen: Callable[..., Any]) -> None:
     # No field named `answer`, none named by the operator: the slot is the LAST, reasoning first.
-    answer_schema = {
-        "type": "object",
-        "properties": {"reasoning": {"type": "string"}, "code": {"type": "string"}},
-    }
-    authored = frozen(
-        node_output={"node": "llm_only", "output_schema": answer_schema}
-    ).pipeline_overlay
+    answer_schema = {"type": "object", "properties": {"reasoning": {"type": "string"}, "code": {"type": "string"}}}
+    authored = frozen(node_output={"node": "llm_only", "output_schema": answer_schema}).pipeline_overlay
     contract = {
         # An authored contract freezes as the wire holds it: every field said, the object closed.
         "output_schema": NodeOutputSchema.authored(answer_schema),
         "answer_fields": ["code"],
         "response_format": "json",
     }
-    assert (
-        authored == frozen(config={"pipeline_overlay": {"llm_only": contract}}).pipeline_overlay
-    ), "an authored output froze another contract than the overlay spells"
-    assert authored["llm_only"].laid_keys()["answer_fields"] == ["code"], (
-        "the answer slot is not the last field"
+    assert authored == frozen(config={"pipeline_overlay": {"llm_only": contract}}).pipeline_overlay, (
+        "an authored output froze another contract than the overlay spells"
     )
+    assert authored["llm_only"].laid_keys()["answer_fields"] == ["code"], "the answer slot is not the last field"
 
 
 def test_a_key_a_nodes_door_does_not_read_is_refused_at_the_mint() -> None:
@@ -2197,10 +1886,7 @@ def test_a_key_a_nodes_door_does_not_read_is_refused_at_the_mint() -> None:
     assert ranking is not None and only is not None
     assert "response_format" not in ranking.param_keys, "an axis its door refuses is offered"
     assert "response_format" in only.param_keys, "the axis its door reads is not offered"
-    answer_schema = {
-        "type": "object",
-        "properties": {"reasoning": {"type": "string"}, "answer": {"type": "string"}},
-    }
+    answer_schema = {"type": "object", "properties": {"reasoning": {"type": "string"}, "answer": {"type": "string"}}}
 
     def minted(node: str, answer_fields: list[str] | None) -> None:
         edit = NodeOutputEdit(node=node, output_schema=answer_schema, answer_fields=answer_fields)
@@ -2217,42 +1903,26 @@ def test_a_key_a_nodes_door_does_not_read_is_refused_at_the_mint() -> None:
 
 def test_a_reused_datasets_own_contract_reopens_no_axis(built_stores: Stores) -> None:
     # It is authored already.
-    answer_schema = {
-        "type": "object",
-        "properties": {"reasoning": {"type": "string"}, "code": {"type": "string"}},
-    }
+    answer_schema = {"type": "object", "properties": {"reasoning": {"type": "string"}, "code": {"type": "string"}}}
     contracted = {"model": "m", "output_schema": answer_schema, "answer_fields": ["reasoning"]}
     write_yaml(
         built_stores.tenant_datasets.dataset_dir("dj") / DEFINITION_FILE,
         {
-            "pipeline": {
-                "connector": "termnorm",
-                "nodes": {"llm_only": {**_DECLARED_NODE, "config": contracted}},
-            },
+            "pipeline": {"connector": "termnorm", "nodes": {"llm_only": {**_DECLARED_NODE, "config": contracted}}},
             "campaign": _connector_config().model_dump(mode="json"),
         },
     )
-    reused_contract = new_draft(
-        slug="dj",
-        basis=DatasetBasis(dataset="dj"),
-        n_samples=1,
-        sample_preview=[],
-        headers=[],
-    )
-    contract_edit = EditDraftPatch.model_validate(
-        {"node_output": {"node": "llm_only", "output_schema": answer_schema}}
-    )
-    edited_node = asyncio.run(patched_draft(built_stores, reused_contract, contract_edit))[
-        0
-    ].config["pipeline_overlay"]["llm_only"]
+    reused_contract = new_draft(slug="dj", basis=DatasetBasis(dataset="dj"), n_samples=1, sample_preview=[], headers=[])
+    contract_edit = EditDraftPatch.model_validate({"node_output": {"node": "llm_only", "output_schema": answer_schema}})
+    edited_node = asyncio.run(patched_draft(built_stores, reused_contract, contract_edit))[0].config[
+        "pipeline_overlay"
+    ]["llm_only"]
     assert "response_format" not in edited_node and edited_node["answer_fields"] == ["reasoning"], (
         "a reused dataset's declared contract read as unauthored"
     )
 
 
-def test_a_check_in_names_only_a_connector_that_runs_its_upload(
-    frozen: Callable[..., Any],
-) -> None:
+def test_a_check_in_names_only_a_connector_that_runs_its_upload(frozen: Callable[..., Any]) -> None:
     # A container one is never chosen there.
     for foreign in ("dbllmbench", "harbor", "dspy", "no-such"):
         with pytest.raises(PayloadInvalidError):
@@ -2268,45 +1938,32 @@ class _KnobbedUpload(NamedTuple):
 
 @pytest.fixture
 def knobbed_upload(built_stores: Stores) -> _KnobbedUpload:
-    landed = asyncio.run(
-        ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\nz,1\n", filename="up.csv")
-    )
+    landed = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\nz,1\n", filename="up.csv"))
     upload = owned_draft(built_stores, landed.draft_id).patch(
         raw_task_description="Map q to a.", column_query="q", column_ground_truth="a"
     )
     # The node edit is the definition's half; the halt edit is the campaign's, which a later
     # campaign on the uploaded dataset starts from, as a shipped dataset's `campaign` block.
     upload_knob = {
-        "config": {
-            "pipeline_overlay": {"llm_only": {"temperature": 0.3}},
-            "optimization": {"halt_at_fitness": 0.9},
-        }
+        "config": {"pipeline_overlay": {"llm_only": {"temperature": 0.3}}, "optimization": {"halt_at_fitness": 0.9}}
     }
-    knobbed, served = asyncio.run(
-        patched_draft(built_stores, upload, EditDraftPatch.model_validate(upload_knob))
-    )
+    knobbed, served = asyncio.run(patched_draft(built_stores, upload, EditDraftPatch.model_validate(upload_knob)))
     upload_laid = draft_pipeline(built_stores, knobbed, served)
     return _KnobbedUpload(landed.draft_id, served, knobbed, upload_laid)
 
 
-def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(
-    built_stores: Stores, offline: Router
-) -> None:
+def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(built_stores: Stores, offline: Router) -> None:
     # TermNorm serves a `default` beyond the upload chain (`llm_only`): a pick runs it, and the
     # definition its Start writes walks it.
     offline.backend.nodes = {
         "web_search": prompt_node("web_search", {"instruction": "Search it."}),
         "llm_only": LLM_ONLY_NODE,
     }
-    landed = asyncio.run(
-        ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\n", filename="up.csv")
-    )
+    landed = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\n", filename="up.csv"))
     upload = owned_draft(built_stores, landed.draft_id)
     assert list(
         draft_pipeline(
-            built_stores,
-            upload,
-            asyncio.run(source_served(built_stores, draft_source(built_stores, upload))),
+            built_stores, upload, asyncio.run(source_served(built_stores, draft_source(built_stores, upload)))
         ).chain.active_steps
     ) == ["llm_only"]
     picked, served = asyncio.run(
@@ -2316,22 +1973,16 @@ def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(
     assert list(laid.chain.active_steps) == ["web_search", "llm_only"], (
         "a check-in's mode pick left the upload on its connector's upload chain"
     )
-    assert draft_source(built_stores, picked).local["pipelines"] == {
-        "default": ["web_search", "llm_only"]
-    }, "the definition an upload's Start writes walks another chain than was picked"
+    assert draft_source(built_stores, picked).local["pipelines"] == {"default": ["web_search", "llm_only"]}, (
+        "the definition an upload's Start writes walks another chain than was picked"
+    )
 
 
 def test_a_check_in_offers_each_chain_under_one_mode_name() -> None:
     # Two names for one chain: a pick of the second read back as the first, a 200 undone.
     for declaration, offered in (
-        (
-            {"nodes": {"llm_only": {}}, "pipelines": {"llm_only": ["llm_only"]}},
-            {"default": ["llm_only"]},
-        ),
-        (
-            {"nodes": {"a": {}, "b": {}}, "pipelines": {"b_only": ["b"]}},
-            {"default": ["a", "b"], "b_only": ["b"]},
-        ),
+        ({"nodes": {"llm_only": {}}, "pipelines": {"llm_only": ["llm_only"]}}, {"default": ["llm_only"]}),
+        ({"nodes": {"a": {}, "b": {}}, "pipelines": {"b_only": ["b"]}}, {"default": ["a", "b"], "b_only": ["b"]}),
     ):
         assert draft_modes(declaration) == offered, f"{declaration} offered a chain twice"
 
@@ -2345,9 +1996,7 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     assert "pipeline_overlay" not in upload_laid.cycle.config.model_dump(exclude_defaults=True), (
         "an upload's check-in declares its definition's half into the campaign"
     )
-    temperature = next(
-        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "temperature"
-    )
+    temperature = next(r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "temperature")
     assert (temperature.value, temperature.source) == (0.3, "dataset"), (
         "an upload's node edit reads as another layer than the definition its Start writes"
     )
@@ -2361,9 +2010,7 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     named = asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name=knobbed.slug))
     by_name = owned_draft(built_stores, named.draft_id)
     again = draft_pipeline(
-        built_stores,
-        by_name,
-        asyncio.run(source_served(built_stores, draft_source(built_stores, by_name))),
+        built_stores, by_name, asyncio.run(source_served(built_stores, draft_source(built_stores, by_name)))
     )
     assert (again.cycle.config, again.params) == (upload_laid.cycle.config, upload_laid.params), (
         "a dataset named off an upload's Start declares or runs another config than its check-in"
@@ -2375,9 +2022,7 @@ def test_a_resolvers_model_proposal_is_one_edit_its_turn_raises_and_never_applie
 ) -> None:
     # The proposal is the one edit at its node's config path, applied as any edit.
     _, _, knobbed, upload_laid = knobbed_upload
-    menu = next(
-        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model"
-    ).options
+    menu = next(r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model").options
     model_found = OriginFinding(
         field="node.llm_only.model", proposed_value=menu[-1], confidence="high", evidence="row 1"
     )
@@ -2385,9 +2030,9 @@ def test_a_resolvers_model_proposal_is_one_edit_its_turn_raises_and_never_applie
         knobbed, CheckinOutput(task_intent="map", answer_format="a label", findings=[model_found])
     )
     proposed, served = asyncio.run(patched_draft(built_stores, knobbed, proposal.patch))
-    assert (
-        draft_pipeline(built_stores, proposed, served).params.nodes["llm_only"].model == menu[-1]
-    ), "a resolver's model proposal was dropped"
+    assert draft_pipeline(built_stores, proposed, served).params.nodes["llm_only"].model == menu[-1], (
+        "a resolver's model proposal was dropped"
+    )
     # ...and only as that edit: a node's model moves spend, so the turn raises it and applies none.
     answer = CheckinOutput(task_intent="map", answer_format="a label", findings=[model_found])
 
@@ -2396,9 +2041,7 @@ def test_a_resolvers_model_proposal_is_one_edit_its_turn_raises_and_never_applie
 
     monkeypatch.setattr(origin_resolve, "run_checkin", answered)
     monkeypatch.setattr(origin_resolve, "paid_call", lambda **_: contextlib.nullcontext())
-    turn = asyncio.run(
-        origin_resolve.resolve_origin_turn(stores=built_stores, draft=knobbed, pipeline=upload_laid)
-    )
+    turn = asyncio.run(origin_resolve.resolve_origin_turn(stores=built_stores, draft=knobbed, pipeline=upload_laid))
     assert turn.config == knobbed.config, "a resolver turn applied a node's model unpriced"
     assert [c.payload.patch for c in turn.resolution.raised] == [proposal.patch], (
         "a resolver turn dropped the model edit it may not apply"
@@ -2406,22 +2049,15 @@ def test_a_resolvers_model_proposal_is_one_edit_its_turn_raises_and_never_applie
 
 
 def test_a_menu_offers_no_model_its_start_refuses_until_a_host_prices_it(
-    monkeypatch: pytest.MonkeyPatch,
-    built_stores: Stores,
-    offline: Router,
-    knobbed_upload: _KnobbedUpload,
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores, offline: Router, knobbed_upload: _KnobbedUpload
 ) -> None:
     # The API's sweep re-asks an unpriced route, whichever process answered it.
     _, served, knobbed, upload_laid = knobbed_upload
-    menu = next(
-        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model"
-    ).options
+    menu = next(r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model").options
 
     def menu_now() -> list[str]:
         laid = draft_pipeline(built_stores, knobbed, served)
-        return next(
-            r for r in node_rows(built_stores, laid)["llm_only"] if r.key == "model"
-        ).options
+        return next(r for r in node_rows(built_stores, laid)["llm_only"] if r.key == "model").options
 
     unhosted = menu[-1]
     with monkeypatch.context() as aged:
@@ -2462,9 +2098,7 @@ def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
     # from the browser's empty Send or from a `new <file>` naming no task, and only the operator's
     # re-run buys one over it.
     draft_id, _, _, upload_laid = knobbed_upload
-    menu = next(
-        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model"
-    ).options
+    menu = next(r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model").options
     model_found = OriginFinding(
         field="node.llm_only.model", proposed_value=menu[-1], confidence="high", evidence="row 1"
     )
@@ -2491,26 +2125,19 @@ def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
     with pytest.raises(OriginIncompleteError):
         asyncio.run(
             cli_launch._hold_checkin(
-                cli_main._PARSER.parse_args(["new", "x"]),
-                CommandDispatcher(built_stores),
-                authored.draft_id,
-                None,
+                cli_main._PARSER.parse_args(["new", "x"]), CommandDispatcher(built_stores), authored.draft_id, None
             )
         )
     assert not turns, "an empty answer bought a turn the draft does not owe"
     asyncio.run(
         CommandDispatcher(built_stores).dispatch(
-            CommandCall(
-                ResolveOriginPayload(draft_id=authored.draft_id, rerun=True), door=Door.HOST
-            )
+            CommandCall(ResolveOriginPayload(draft_id=authored.draft_id, rerun=True), door=Door.HOST)
         )
     )
     assert len(turns) == 1, "the operator's re-run bought no turn"
 
 
-def test_an_edit_lays_over_the_drafts_config_depth_first(
-    built_stores: Stores, knobbed_upload: _KnobbedUpload
-) -> None:
+def test_an_edit_lays_over_the_drafts_config_depth_first(built_stores: Stores, knobbed_upload: _KnobbedUpload) -> None:
     # Keeping the node's other knobs; a scoring edit names only what one takes, and its criterion
     # compiles before it is kept.
     knobbed = knobbed_upload.knobbed
@@ -2518,41 +2145,25 @@ def test_an_edit_lays_over_the_drafts_config_depth_first(
         patched_draft(
             built_stores,
             knobbed,
-            EditDraftPatch.model_validate(
-                {"config": {"pipeline_overlay": {"llm_only": {"max_tokens": 64}}}}
-            ),
+            EditDraftPatch.model_validate({"config": {"pipeline_overlay": {"llm_only": {"max_tokens": 64}}}}),
         )
     )
-    assert capped.config["pipeline_overlay"]["llm_only"] == {
-        "temperature": 0.3,
-        "max_tokens": 64,
-    }, "an edit to one knob clobbered the node's other"
-    # A term no cell of the campaign carries is refused with the edit, never at every cell.
-    malformations = (
-        {"weights": "tokens=1"},
-        {"per_cell": "correct +"},
-        {"per_cell": "fitness - typo"},
+    assert capped.config["pipeline_overlay"]["llm_only"] == {"temperature": 0.3, "max_tokens": 64}, (
+        "an edit to one knob clobbered the node's other"
     )
+    # A term no cell of the campaign carries is refused with the edit, never at every cell.
+    malformations = ({"weights": "tokens=1"}, {"per_cell": "correct +"}, {"per_cell": "fitness - typo"})
     for malformed in malformations:
         with pytest.raises((PayloadInvalidError, ScoringFormulaError)):
             asyncio.run(
-                patched_draft(
-                    built_stores,
-                    knobbed,
-                    EditDraftPatch.model_validate({"config": {"scoring": malformed}}),
-                )
+                patched_draft(built_stores, knobbed, EditDraftPatch.model_validate({"config": {"scoring": malformed}}))
             )
 
 
 def test_a_row_reads_as_the_search_space_its_ticks_and_padlock_drew() -> None:
     params = [
         NodeConfigParam(
-            key="model",
-            kind="model",
-            options=["a", "b"],
-            permitted=["a"],
-            permitted_stated=True,
-            pickable="any",
+            key="model", kind="model", options=["a", "b"], permitted=["a"], permitted_stated=True, pickable="any"
         ),
         NodeConfigParam(key="effort", kind="enum", options=["low", "mid", "high"], pickable="any"),
         NodeConfigParam(key="temperature", kind="number", pickable="any"),
@@ -2585,9 +2196,7 @@ def test_a_row_reads_as_the_search_space_its_ticks_and_padlock_drew() -> None:
     )
 
 
-def test_a_campaign_runs_the_config_it_froze_whatever_its_dataset_file_says_later(
-    built_stores: Stores,
-) -> None:
+def test_a_campaign_runs_the_config_it_froze_whatever_its_dataset_file_says_later(built_stores: Stores) -> None:
     stores = built_stores
     definition = stores.tenant_datasets.dataset_dir("fz") / DEFINITION_FILE
     _account_dataset(stores, "fz", samples(4, "TRUE"))
@@ -2606,8 +2215,7 @@ def test_a_cycle_runs_its_origins_locked_criterion_and_each_start_over_its_paren
     # only what it names.
     dials = {"per_sample": "exact", "dials": "cost: 0.1"}
     declared = _connector_config(
-        optimizer_narrowing={"a": {"param_keys": ["temperature"]}, "b": {"param_keys": ["k"]}},
-        scoring=dials,
+        optimizer_narrowing={"a": {"param_keys": ["temperature"]}, "b": {"param_keys": ["k"]}}, scoring=dials
     )
     locked = {"per_sample": "exact", "per_cell": "correct - 0.1 * cost"}
     other = ScoringLockedRecord(declared={"dials": "other"}, locked={"per_cell": "0"})
@@ -2619,9 +2227,7 @@ def test_a_cycle_runs_its_origins_locked_criterion_and_each_start_over_its_paren
         ([LaidSpan(start=None, scoring_lock=other)], dials, None, [["temperature"], ["k"]]),
         (
             [
-                LaidSpan(
-                    start=None, scoring_lock=ScoringLockedRecord(declared=dials, locked=locked)
-                ),
+                LaidSpan(start=None, scoring_lock=ScoringLockedRecord(declared=dials, locked=locked)),
                 LaidSpan(start=start, scoring_lock=None),
             ],
             locked,
@@ -2654,9 +2260,7 @@ def test_a_steer_lays_over_the_campaigns_narrowing_by_part() -> None:
     )
     laid = CycleConfig.laid(probe, [LaidSpan(start=steering, scoring_lock=None)])
     assert laid.config.optimizer_narrowing["solve"] == NodeSearchNarrowing(
-        param_keys=[],
-        prompt_fields_held=["instruction"],
-        param_allowed_values={"model": ["x", "a", "b"]},
+        param_keys=[], prompt_fields_held=["instruction"], param_allowed_values={"model": ["x", "a", "b"]}
     ), "a steer reopened an axis, released a held field or dropped a permitted model"
     assert laid.steers_outside(probe.optimizer_narrowing), (
         "a start widening its own menu sanctioned the steer the campaign never did"
@@ -2665,22 +2269,16 @@ def test_a_steer_lays_over_the_campaigns_narrowing_by_part() -> None:
     # stays closed, and a held field joins the ones its line held.
     onward = CycleStart(
         config_overrides=ConfigOverrides(budget=Budget(rounds=2)),
-        optimizer_narrowing={
-            "solve": NodeSearchNarrowing(param_keys=["model"], prompt_fields_held=["persona"])
-        },
+        optimizer_narrowing={"solve": NodeSearchNarrowing(param_keys=["model"], prompt_fields_held=["persona"])},
     )
-    grand = CycleConfig.laid(
-        probe, [LaidSpan(start=s, scoring_lock=None) for s in (steering, onward)]
+    grand = CycleConfig.laid(probe, [LaidSpan(start=s, scoring_lock=None) for s in (steering, onward)])
+    assert (grand.start_overlay, grand.steers_outside(probe.optimizer_narrowing)) == (laid.start_overlay, True), (
+        "a fork of a steered fork ran without its parent's steer"
     )
-    assert (grand.start_overlay, grand.steers_outside(probe.optimizer_narrowing)) == (
-        laid.start_overlay,
-        True,
-    ), "a fork of a steered fork ran without its parent's steer"
     onward_laid = grand.config.optimizer_narrowing["solve"]
-    assert (onward_laid.param_keys, onward_laid.prompt_fields_held) == (
-        [],
-        ["instruction", "persona"],
-    ), "an onward seed reopened its parent's closed axis or released a field its line held"
+    assert (onward_laid.param_keys, onward_laid.prompt_fields_held) == ([], ["instruction", "persona"]), (
+        "an onward seed reopened its parent's closed axis or released a field its line held"
+    )
 
 
 _SERVED = LLM_ONLY_NODE["optimizer"]["param_allowed_values"]
@@ -2757,19 +2355,16 @@ def test_a_node_permits_what_its_recorded_schema_serves_under_the_line(steered: 
         "a model no layer permits forked clean"
     )
     at_fork = permitted_narrowing(stores, steered.fork)["llm_only"].param_allowed_values
-    assert (at_fork["reasoning_effort"], at_fork["model"]) == (
-        [*_SERVED["reasoning_effort"], "xhigh"],
-        _MODELS[:1],
-    ), "a fork's steer was checked against its root's menu, not its own"
+    assert (at_fork["reasoning_effort"], at_fork["model"]) == ([*_SERVED["reasoning_effort"], "xhigh"], _MODELS[:1]), (
+        "a fork's steer was checked against its root's menu, not its own"
+    )
     # A launch at the fork answers to its line's narrowing: the root-only model is the babysit act.
     assert fork_preview(stores, steered.fork.hop, plain).steer != "clean", (
         "a steer outside its fork's narrowing read clean off the root's"
     )
 
 
-def test_a_fork_preview_serves_the_refusal_its_press_meets(
-    steered: _Steered, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_fork_preview_serves_the_refusal_its_press_meets(steered: _Steered, monkeypatch: pytest.MonkeyPatch) -> None:
     # No key pays the fork's sends: the preview refuses as the cycle's own Start does.
     for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.setattr(settings, key, SecretStr(""))
@@ -2779,22 +2374,15 @@ def test_a_fork_preview_serves_the_refusal_its_press_meets(
     )
 
 
-def test_a_served_row_says_whether_its_reader_may_steer_it_past_permitted(
-    steered: _Steered,
-) -> None:
+def test_a_served_row_says_whether_its_reader_may_steer_it_past_permitted(steered: _Steered) -> None:
     # An account without `campaign.babysit` is held there on the route (model, provider), an axis
     # stays free, and an account that may babysit is held nowhere.
     stores = steered.stores
     unbabysat = replace(
-        stores,
-        identity=replace(
-            stores.identity, capabilities=stores.identity.capabilities - {CAMPAIGN_BABYSIT_CAP}
-        ),
+        stores, identity=replace(stores.identity, capabilities=stores.identity.capabilities - {CAMPAIGN_BABYSIT_CAP})
     )
     for reader, held_keys in ((unbabysat, {"model", "provider"}), (stores, set())):
-        served_rows = resolve_pipeline_at(
-            reader, steered.root.campaign.campaign_id, ""
-        ).node_config_schema
+        served_rows = resolve_pipeline_at(reader, steered.root.campaign.campaign_id, "").node_config_schema
         row_at = {row.key: row for row in served_rows["llm_only"]}
         assert {k for k, row in row_at.items() if row.pickable != "any"} == held_keys, (
             "a served row let its reader steer past what babysit binds, or held one it does not"
@@ -2802,9 +2390,7 @@ def test_a_served_row_says_whether_its_reader_may_steer_it_past_permitted(
         assert row_at["model"].permitted == _MODELS and row_at["temperature"].pickable == "any"
 
 
-def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(
-    steered: _Steered,
-) -> None:
+def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(steered: _Steered) -> None:
     # Never the layer today's definition would lay; an edit restating the dataset's value is the edit's.
     stores = steered.stores
     restated = {"optimization": {"nodes": {"l1_generate": {"config": {"n_variants": 3}}}}}
@@ -2845,17 +2431,13 @@ def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(
     )
 
 
-def test_a_bench_knob_names_the_layer_that_laid_it_even_at_the_default(
-    steered: _Steered,
-) -> None:
+def test_a_bench_knob_names_the_layer_that_laid_it_even_at_the_default(steered: _Steered) -> None:
     # The stamp, never a diff: an edit stating `defaults.yaml`'s own value is the edit's.
     restated = {"run_seed": campaign_defaults()["run_seed"], "hard_sample_order": "info_gain"}
     on_dataset = {"display_metric": campaign_defaults()["display_metric"]}
     laid = laid_config(
         steered.stores,
-        ConfigLayers(
-            (Layer("default", campaign_defaults()), Layer("dataset", on_dataset)), restated
-        ),
+        ConfigLayers((Layer("default", campaign_defaults()), Layer("dataset", on_dataset)), restated),
         connector=CONNECTORS.get("termnorm"),
         schema=None,
     )
@@ -2872,25 +2454,15 @@ def test_a_bench_knob_names_the_layer_that_laid_it_even_at_the_default(
 
 
 def test_a_steer_the_campaign_never_sanctioned_cannot_pass_as_a_clean_fork() -> None:
-    sanctioning = {
-        "l1_generate": NodeSearchNarrowing(param_allowed_values={"model": ["openai/gpt-oss-120b"]})
-    }
-    assert permitted_models_from_narrowing(sanctioning) == {
-        "l1_generate": ["openai/gpt-oss-120b"]
-    }, "the set served beside the verdict is not the set the verdict compares against"
+    sanctioning = {"l1_generate": NodeSearchNarrowing(param_allowed_values={"model": ["openai/gpt-oss-120b"]})}
+    assert permitted_models_from_narrowing(sanctioning) == {"l1_generate": ["openai/gpt-oss-120b"]}, (
+        "the set served beside the verdict is not the set the verdict compares against"
+    )
     sanctioned = {"model": "openai/gpt-oss-120b"}
     for steer, babysat, why in (
         ({"l1_generate": sanctioned}, False, "a sanctioned responder was graded a babysit act"),
-        (
-            {"l1_generate": {"temperature": 0.9}},
-            False,
-            "an axis edit read as a steer of WHO ANSWERS",
-        ),
-        (
-            {"l1_generate": {"model": "deepseek/deepseek-v4"}},
-            True,
-            "an unsanctioned responder passed",
-        ),
+        ({"l1_generate": {"temperature": 0.9}}, False, "an axis edit read as a steer of WHO ANSWERS"),
+        ({"l1_generate": {"model": "deepseek/deepseek-v4"}}, True, "an unsanctioned responder passed"),
         ({"l2_context": sanctioned}, True, "a node never narrowed sanctioned a model"),
         ({"l1_generate": {"route_order": ["a", "b"]}}, True, "a cost lever passed as clean"),
     ):
@@ -2913,25 +2485,17 @@ class _Declared(NamedTuple):
 
 
 _DECL = {
-    "pipeline": {
-        "connector": "termnorm",
-        "nodes": {"llm_only": {"config": {"model": "openai/gpt-oss-20b:nitro"}}},
-    },
+    "pipeline": {"connector": "termnorm", "nodes": {"llm_only": {"config": {"model": "openai/gpt-oss-20b:nitro"}}}},
     "campaign": {"optimization": {"degradation_threshold": 0.4}},
 }
 
 
-def _opened(
-    stores: Stores, name: str, rows: Sequence[Sample] | None = None
-) -> tuple[Launch, CampaignConfig]:
+def _opened(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> tuple[Launch, CampaignConfig]:
     """A launch on the account's *name* as every door opens one, and the config its definition
     lays; *rows* replace its labelled bank as a host's rows do (`embedded_run.py::run_campaign`)."""
 
     async def opening() -> tuple[Launch, CampaignConfig]:
-        async with init_services(
-            runnable_definition(resolve_dataset(stores, name)),
-            stores=stores,
-        ) as session:
+        async with init_services(runnable_definition(resolve_dataset(stores, name)), stores=stores) as session:
             dataset = session.dataset
             assert dataset is not None
             if rows is not None:
@@ -2964,36 +2528,25 @@ def decl(built_stores: Stores) -> _Declared:
     return _Declared(opened, rows_30, solve, door, declaration_of(opened, door, Optimize()))
 
 
-def test_every_door_declares_through_one_seam_as_a_delta_over_todays_defaults(
-    decl: _Declared,
-) -> None:
+def test_every_door_declares_through_one_seam_as_a_delta_over_todays_defaults(decl: _Declared) -> None:
     # A moved code default leaves the minted manifest alone and is named when it moves the origin.
     opened, rows_30, _, door, declared = decl
     assert effective_config(declared.spec).model_dump() == door.model_dump(), (
         "a seat runs another config than the one it declared"
     )
     plan = resolve_cycle_plan(opened, effective_config(declared.spec), declared.purpose, rows_30)
-    for unmeasured in (
-        {"optimization": {"budget": {"usd": 9.0, "rounds": 3}}},
-        {"display_metric": "composite"},
-    ):
+    for unmeasured in ({"optimization": {"budget": {"usd": 9.0, "rounds": 3}}}, {"display_metric": "composite"}):
         moved = declaration_of(opened, door.overlaid(Layer("edit", unmeasured)), Optimize())
         assert (
             moved != declared
-            and resolve_cycle_plan(
-                opened, effective_config(moved.spec), moved.purpose, rows_30
-            ).cycle_id
+            and resolve_cycle_plan(opened, effective_config(moved.spec), moved.purpose, rows_30).cycle_id
             == plan.cycle_id
         ), f"{unmeasured} — a key that bounds spend or display only — moved the root id"
     assert not declared.spec.budget.named and declared.spec.run_seed is None, (
         "a declaration restated a budget axis or a seed no layer set"
     )
-    armed = declaration_of(
-        opened, door, Compare(arm=Arm(head_to_head_id="h", arm_key="a", replicate=1))
-    )
-    twin = declaration_of(
-        opened, door, Compare(arm=Arm(head_to_head_id="h", arm_key="b", replicate=1))
-    )
+    armed = declaration_of(opened, door, Compare(arm=Arm(head_to_head_id="h", arm_key="a", replicate=1)))
+    twin = declaration_of(opened, door, Compare(arm=Arm(head_to_head_id="h", arm_key="b", replicate=1)))
     assert armed.spec.shared_part() == twin.spec.shared_part(), (
         "two arms of one declaration hold different shared parts"
     )
@@ -3003,9 +2556,7 @@ def test_every_door_declares_through_one_seam_as_a_delta_over_todays_defaults(
     )
     twin_plan = resolve_cycle_plan(opened, effective_config(twin.spec), twin.purpose, rows_30)
     run_ids = {plan.cycle_id, arm_plan.cycle_id, twin_plan.cycle_id}
-    assert len(run_ids) == 3, (
-        "two arms over one content, or an arm and a seat, share a run id every surface keys on"
-    )
+    assert len(run_ids) == 3, "two arms over one content, or an arm and a seat, share a run id every surface keys on"
 
 
 def test_a_declaration_lays_back_what_it_dropped_from_the_defaults() -> None:
@@ -3023,10 +2574,7 @@ def test_a_declaration_lays_back_what_it_dropped_from_the_defaults() -> None:
             "judges": under["judges"],
             "optimization": {
                 "optimizer": "potter",
-                "nodes": {
-                    "l1_generate": {"config": {"k": 1}},
-                    "l1_critique": {"config": {"transcripts": "unbounded"}},
-                },
+                "nodes": {"l1_generate": {"config": {"k": 1}}, "l1_critique": {"config": {"transcripts": "unbounded"}}},
             },
         },
     ):
@@ -3037,9 +2585,7 @@ def test_a_declaration_lays_back_what_it_dropped_from_the_defaults() -> None:
     for knob in ("temperature", "max_tokens", "reasoning_effort", "transcripts"):
         raw = {"optimization": {"nodes": {"l1_critique": {"config": {knob: None}}}}}
         config = ConfigLayers.over_defaults(raw).config(fact_root())
-        declared = declare_run(
-            config, dataset_hash="d", connector="llm_only", bench_defaults_pin="p"
-        )
+        declared = declare_run(config, dataset_hash="d", connector="llm_only", bench_defaults_pin="p")
         assert effective_config(declared) == config, f"a raw null {knob} ran another value declared"
 
 
@@ -3071,21 +2617,9 @@ def test_a_scoring_block_lays_key_by_key_and_each_key_clears_its_sibling() -> No
     rule = rules_of(CampaignConfig)
     for under, patch, laid in (
         ("a", {"dials": "x=1"}, {"per_sample": "a", "dials": "x=1"}),
-        (
-            {"per_sample": "a", "per_cell": "c"},
-            {"dials": "x=1"},
-            {"per_sample": "a", "dials": "x=1"},
-        ),
-        (
-            {"per_sample": "a", "dials": "d"},
-            {"per_cell": "c"},
-            {"per_sample": "a", "per_cell": "c"},
-        ),
-        (
-            {"matcher": "m", "per_cell": "c"},
-            {"per_sample": "p"},
-            {"per_cell": "c", "per_sample": "p"},
-        ),
+        ({"per_sample": "a", "per_cell": "c"}, {"dials": "x=1"}, {"per_sample": "a", "dials": "x=1"}),
+        ({"per_sample": "a", "dials": "d"}, {"per_cell": "c"}, {"per_sample": "a", "per_cell": "c"}),
+        ({"matcher": "m", "per_cell": "c"}, {"per_sample": "p"}, {"per_cell": "c", "per_sample": "p"}),
         ({"per_sample": "a", "per_cell": "c"}, {"per_cell": None}, "a"),
         ({"per_sample": "a", "per_cell": "c"}, "b", "b"),
     ):
@@ -3101,16 +2635,10 @@ def _arming(stores: Stores) -> tuple[Launch, ConfigLayers, list[Sample]]:
     _account_dataset(stores, "arms", rows)
     arming, door = _opened(stores, "arms")
     split = {"dataset_split": {"bench": 5, "demo": 0, "tolerance": 0}}
-    return (
-        arming,
-        ConfigLayers((), {**door.model_dump(mode="json", exclude_unset=True), **split}),
-        rows,
-    )
+    return (arming, ConfigLayers((), {**door.model_dump(mode="json", exclude_unset=True), **split}), rows)
 
 
-def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
-    built_stores: Stores,
-) -> None:
+def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(built_stores: Stores) -> None:
     stores = built_stores
     arming, door_layers, rows = _arming(stores)
     optimizer = door_layers.config(fact_root()).optimization.optimizer
@@ -3118,12 +2646,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
     def arm_of(key: str, budget: Budget, *, h2h: str = "h") -> list[CyclePlan]:
         request = HeadToHeadRequest(
             head_to_head_id=h2h,
-            arms=[
-                ArmRequest(
-                    arm_key=key,
-                    optimization=OptimizationOverrides(optimizer=optimizer),
-                )
-            ],
+            arms=[ArmRequest(arm_key=key, optimization=OptimizationOverrides(optimizer=optimizer))],
             budget=budget,
         )
         return asyncio.run(arm_plans(arming, door_layers, request, rows))
@@ -3151,8 +2674,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
     assert [
         campaign.declaration.spec.shared_part()
         for campaign in stores.campaigns.list_campaigns(lifecycle="all")
-        if isinstance(p := campaign.declaration.purpose, Compare)
-        and p.arm.head_to_head_id == "race"
+        if isinstance(p := campaign.declaration.purpose, Compare) and p.arm.head_to_head_id == "race"
     ] == [declared_race.shared], "one comparison holds arms of two shared parts"
     # An act on an id another act holds is refused before it pays or mints, never queued behind it.
     standing = stores.campaigns.list_campaigns(lifecycle="all")
@@ -3163,9 +2685,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
     )
 
 
-def test_a_replicate_is_numbered_at_the_mint_by_its_treatment_across_every_act(
-    built_stores: Stores,
-) -> None:
+def test_a_replicate_is_numbered_at_the_mint_by_its_treatment_across_every_act(built_stores: Stores) -> None:
     # A later act's arm on a standing treatment is its next replicate, on its own seed, and arms of
     # one replicate share theirs (common random numbers).
     stores = built_stores
@@ -3188,12 +2708,9 @@ def test_a_replicate_is_numbered_at_the_mint_by_its_treatment_across_every_act(
     on_potter = OptimizationOverrides(optimizer="potter")
     reps = act("reps", ("p1", on_potter), ("c1", OptimizationOverrides(optimizer="capo")))
     reps |= act("reps", ("p2", on_potter), ("p3", on_potter))
-    assert {key: purpose.arm.replicate for key, purpose in reps.items()} == {
-        "p1": 1,
-        "c1": 1,
-        "p2": 2,
-        "p3": 3,
-    }, "a later act's arm on a standing treatment was numbered as its first replicate"
+    assert {key: purpose.arm.replicate for key, purpose in reps.items()} == {"p1": 1, "c1": 1, "p2": 2, "p3": 3}, (
+        "a later act's arm on a standing treatment was numbered as its first replicate"
+    )
     seeded = DeterminismClamp(temperature=0.0, seed=7)
     seeds = {key: run_clamp(seeded, purpose) for key, purpose in reps.items()}
     assert seeds["p1"] != seeds["p2"] != seeds["p3"] != seeds["p1"], (
@@ -3201,9 +2718,7 @@ def test_a_replicate_is_numbered_at_the_mint_by_its_treatment_across_every_act(
     )
     assert seeds["p1"] == seeds["c1"], "two arms of one replicate drew apart"
     # A knob set to its default is no other treatment, so the evidence pools the two arms.
-    stated = OptimizationOverrides(
-        optimizer="potter", arm_gate=campaign_defaults()["optimization"]["arm_gate"]
-    )
+    stated = OptimizationOverrides(optimizer="potter", arm_gate=campaign_defaults()["optimization"]["arm_gate"])
     knob = act("knob", ("k1", on_potter), ("k2", stated))
     assert [knob[key].arm.replicate for key in ("k1", "k2")] == [1, 2], (
         "an arm stating a default knob ran as replicate 1 of a treatment it shares"
@@ -3218,9 +2733,7 @@ def test_an_arm_sets_an_operators_knobs_only() -> None:
         )
 
 
-def test_an_l4_seat_declares_through_the_door_every_campaign_takes(
-    built_stores: Stores, decl: _Declared
-) -> None:
+def test_an_l4_seat_declares_through_the_door_every_campaign_takes(built_stores: Stores, decl: _Declared) -> None:
     # An arm so declared runs what a campaign minted on that declaration resolves to.
     stores = built_stores
     opened, rows_30, solve, _, _ = decl
@@ -3237,22 +2750,16 @@ def test_an_l4_seat_declares_through_the_door_every_campaign_takes(
         seat_config.optimization.budget.rounds,
         None if clamp is None else clamp.temperature,
     )
-    assert laid == (
-        40,
-        DatasetSplit(bench=20, demo=0, tolerance=2),
-        "every_adoption",
-        2,
-        0.0,
-    ), "a seat ran another geometry than its panel's `inner_campaign` lays"
+    assert laid == (40, DatasetSplit(bench=20, demo=0, tolerance=2), "every_adoption", 2, 0.0), (
+        "a seat ran another geometry than its panel's `inner_campaign` lays"
+    )
     for unread in (
         {},
         {**_GEOMETRY, "bench_trigger": "at_end"},
         {**_GEOMETRY, "optimization": {"budget": {"rounds": 1}}},
     ):
         with pytest.raises(PayloadInvalidError):
-            InnerTasks(inner_benchmark="decl", inner_campaign=unread, tasks=seats).resolve_cells(
-                stores
-            )
+            InnerTasks(inner_benchmark="decl", inner_campaign=unread, tasks=seats).resolve_cells(stores)
     l4 = declaration_of(opened, seat_config, Optimize())
     assert effective_config(l4.spec).model_dump() == seat_config.model_dump(), (
         "an L4 seat runs another config than the one its seat declared"
@@ -3264,14 +2771,10 @@ def test_an_l4_seat_declares_through_the_door_every_campaign_takes(
     assert resolve_dataset(sandboxed, "decl") == resolve_dataset(stores, "decl"), (
         "an inner run resolved its seat's account dataset elsewhere than the panel that seated it"
     )
-    assert sandboxed.campaigns.campaign_root_dir("c").is_relative_to(
-        inner_sandboxes_dir(stores.shared_root)
-    ), "an inner run's campaign state left its sandbox for the account's"
-    l4_arm = declaration_of(
-        opened,
-        seat_config,
-        Compare(arm=Arm(head_to_head_id="h4", arm_key="a", replicate=1)),
+    assert sandboxed.campaigns.campaign_root_dir("c").is_relative_to(inner_sandboxes_dir(stores.shared_root)), (
+        "an inner run's campaign state left its sandbox for the account's"
     )
+    l4_arm = declaration_of(opened, seat_config, Compare(arm=Arm(head_to_head_id="h4", arm_key="a", replicate=1)))
     planned = resolve_cycle_plan(opened, effective_config(l4_arm.spec), l4_arm.purpose, rows_30)
     (minted,) = mint_now([planned])
     assert (
@@ -3291,9 +2794,7 @@ def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() ->
     laid = {
         (
             str(cell.campaign.scoring),
-            json.dumps(
-                cell.campaign.model_dump(mode="json")["optimization"]["nodes"]["escalation"]
-            ),
+            json.dumps(cell.campaign.model_dump(mode="json")["optimization"]["nodes"]["escalation"]),
             json.dumps(cell.optimizer.levers[cell.optimizer.measurement]["scoring"]),
             cell.optimizer.levers["escalation"]["ladder"]["l1_patience"],
         )
@@ -3301,17 +2802,15 @@ def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() ->
     }
     assert len(laid) == 1, "a seat's own scoring or stall ladder reached its inner run"
     ((scoring, escalation, named, patience),) = laid
-    assert (json.loads(named), json.loads(escalation)["config"]["l1_patience"]) == (
-        scoring,
-        patience,
-    ), "the outer's levers name another measurand or ladder than the inner runs"
+    assert (json.loads(named), json.loads(escalation)["config"]["l1_patience"]) == (scoring, patience), (
+        "the outer's levers name another measurand or ladder than the inner runs"
+    )
     some, cell = next(iter(cells.by_dataset.items()))
     levers = cell.optimizer.levers
     split = replace(
         cell,
         optimizer=replace(
-            cell.optimizer,
-            levers={**levers, "escalation": {**levers["escalation"], "ladder": {"l1": 5}}},
+            cell.optimizer, levers={**levers, "escalation": {**levers["escalation"], "ladder": {"l1": 5}}}
         ),
     )
     with pytest.raises(ValueError):
@@ -3336,16 +2835,13 @@ def test_an_account_dataset_stating_one_axis_of_its_split_reads_the_rest_from_th
     # An account definition is data no landing edits: one it cannot read loses every run on it.
     write_yaml(
         built_stores.tenant_datasets.dataset_dir("bench-only") / DEFINITION_FILE,
-        {
-            "pipeline": {"connector": "termnorm"},
-            "campaign": {"dataset_split": {"bench": 100}},
-        },
+        {"pipeline": {"connector": "termnorm"}, "campaign": {"dataset_split": {"bench": 100}}},
     )
     under = campaign_defaults()["dataset_split"]
     dataset = runnable_definition(resolve_dataset(built_stores, "bench-only"))
-    assert load_dataset_campaign_config(dataset).dataset_split == DatasetSplit(
-        **{**under, "bench": 100}
-    ), "a split stating its bench alone did not read its other axes off `defaults.yaml`"
+    assert load_dataset_campaign_config(dataset).dataset_split == DatasetSplit(**{**under, "bench": 100}), (
+        "a split stating its bench alone did not read its other axes off `defaults.yaml`"
+    )
     # A member's panel restating the bench keeps the tolerance its family's panel lays.
     panel = fold_layers(
         rules_of(InnerTasks),
@@ -3355,9 +2851,7 @@ def test_an_account_dataset_stating_one_axis_of_its_split_reads_the_rest_from_th
         ],
     ).document
     seats = [Seat(kind="seat", id="bench-only/seed-0", run_seed=0)]
-    cells, _ = InnerTasks(inner_benchmark="bench-only", tasks=seats, **panel).resolve_cells(
-        built_stores
-    )
+    cells, _ = InnerTasks(inner_benchmark="bench-only", tasks=seats, **panel).resolve_cells(built_stores)
     assert cells.held(cells.cells[0]).campaign.dataset_split == DatasetSplit(
         **{**_GEOMETRY["dataset_split"], "bench": 100}
     ), "a seat lost the tolerance its family's panel lays under a member's bench"
@@ -3387,12 +2881,8 @@ def test_a_minted_campaign_holds_its_declaration_and_no_drifted_origin_remints_i
 ) -> None:
     # Its banked rounds stand on the origin it holds; a resume past the mint moves no launch.
     stores, (opened, campaign) = built_stores, held
-    assert campaign.declaration == decl.declared, (
-        "the manifest holds another declaration than the door made"
-    )
-    manifest_path = CampaignLayout(
-        stores.campaigns.campaign_root_dir(campaign.campaign_id)
-    ).manifest
+    assert campaign.declaration == decl.declared, "the manifest holds another declaration than the door made"
+    manifest_path = CampaignLayout(stores.campaigns.campaign_root_dir(campaign.campaign_id)).manifest
     manifest = manifest_path.read_bytes()
     with pytest.raises(ConflictError):
         stores.campaigns.create_campaign(campaign.model_copy(update={"root_content_hash": "drift"}))
@@ -3435,38 +2925,30 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
     )
     running = select_optimizer(effective_config(declared.spec).optimization, fact_root())
     runs_under = running.treatment(
-        campaign_admits(effective_config(declared.spec), opened.pipeline_read.declared_schema()),
-        stores.block_packs,
+        campaign_admits(effective_config(declared.spec), opened.pipeline_read.declared_schema()), stores.block_packs
     )
     drift = defaults_drift(stale, running=runs_under)
     assert drift is not None and drift.moved() == ["bench"], (
         "a moved bench defaults pin drifted nothing, or blamed another part"
     )
     for on_disk, served_drift in ((stale, drift), (held_campaign, None)):
-        declare_run_wiring(
-            replace(opened, campaign=on_disk), effective_config(declared.spec).optimization.budget
-        )
+        declare_run_wiring(replace(opened, campaign=on_disk), effective_config(declared.spec).optimization.budget)
         served = stores.campaigns.read(held_campaign.root_hop, DASHBOARD)
         assert served is not None and served.defaults_drift == served_drift, (
             "a launch past moved bench defaults served no drift, or one on its own served one"
         )
     # The optimizer's defaults are its whole treatment: a part moved under one declaration is named.
     reshipped = held_campaign.treatment.model_copy(update={"manifest": "older"})
-    reshipped_drift = defaults_drift(
-        held_campaign.model_copy(update={"treatment": reshipped}), running=runs_under
-    )
+    reshipped_drift = defaults_drift(held_campaign.model_copy(update={"treatment": reshipped}), running=runs_under)
     assert reshipped_drift is not None and reshipped_drift.moved() == ["manifest"], (
-        "an optimizer whose manifest moved under one declaration drifted nothing, or blamed "
-        "another part"
+        "an optimizer whose manifest moved under one declaration drifted nothing, or blamed another part"
     )
 
 
 def test_one_call_target_moves_every_optimizer_llm_node_a_node_routing_its_own_keeps_it() -> None:
     target = CallTarget(provider="groq", model="other/model")
     for name in ("potter", "levi", "capo", "gepa"):
-        moved = select_optimizer(
-            bench_choice(name).model_copy(update={"call_target": target}), fact_root()
-        )
+        moved = select_optimizer(bench_choice(name).model_copy(update={"call_target": target}), fact_root())
         assert {(moved.node_config(n).provider, moved.model(n)) for n in moved.llm_nodes} == {
             ("groq", "other/model")
         }, f"{name}: a campaign's one call target left an llm node on another model"
@@ -3516,19 +2998,14 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
             "a resume under another grader than its cells were graded by ran, or named another leaf"
         )
     ran = BackendRevision(expected="r1", reported="r1", unread=None)
-    declare_run_wiring(
-        replace(opened, backend_revision=ran),
-        effective_config(decl.declared.spec).optimization.budget,
-    )
+    declare_run_wiring(replace(opened, backend_revision=ran), effective_config(decl.declared.spec).optimization.budget)
     bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
     assert refused(bumped, rows_30)["backend_revision_moved"], (
         "a resume on a backend that moved its revision under an unmoved origin ran"
     )
 
 
-async def test_a_resume_past_a_moved_card_refuses_only_where_it_moved_the_laid_floor(
-    world: World,
-) -> None:
+async def test_a_resume_past_a_moved_card_refuses_only_where_it_moved_the_laid_floor(world: World) -> None:
     # What the origin read of a card is the floor it laid: a card moving a leaf it never read
     # resumes; one moving the laid floor refuses, naming that leaf and no unmoved origin hash.
     root = await world.campaign(rounds=0)
@@ -3564,9 +3041,9 @@ def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(held:
         assert resolved.experiment == measured.model_dump(mode="json"), (
             "a later launch's roster displaced the one every round measured"
         )
-        assert resolved.moved_panel == (
-            None if panel is measured else moved.model_dump(mode="json")
-        ), "a launch on another panel than the measured one stood unreported, or never cleared"
+        assert resolved.moved_panel == (None if panel is measured else moved.model_dump(mode="json")), (
+            "a launch on another panel than the measured one stood unreported, or never cleared"
+        )
 
 
 class _Moved(NamedTuple):
@@ -3671,22 +3148,18 @@ def test_the_inner_door_refuses_a_continuing_seat_whose_connector_moved_as_the_c
     _unprobed(offline, moved)
 
 
-def test_the_served_bench_offers_no_grade_on_a_moved_connector(
-    built_stores: Stores, moved: _Moved
-) -> None:
+def test_the_served_bench_offers_no_grade_on_a_moved_connector(built_stores: Stores, moved: _Moved) -> None:
     # The served bench reads the one refusal its pass's admission raises.
     stores, held_campaign = built_stores, moved.campaign
     holder = stores.campaigns.live_cycle(held_campaign.root_hop)
-    bench_config = cycle_config(
-        stores, CampaignCycle(held_campaign, holder.cycle_id)
-    ).config.model_copy(update={"scoring": {"per_sample": "label_match(predicted, ground_truth)"}})
+    bench_config = cycle_config(stores, CampaignCycle(held_campaign, holder.cycle_id)).config.model_copy(
+        update={"scoring": {"per_sample": "label_match(predicted, ground_truth)"}}
+    )
     bench_read = cycle_bench(
         stores,
         CampaignCycle(held_campaign, holder.cycle_id),
         replace(
-            resolved(stores, CampaignCycle(held_campaign, holder.cycle_id)).configured_as(
-                bench_config
-            ),
+            resolved(stores, CampaignCycle(held_campaign, holder.cycle_id)).configured_as(bench_config),
             verifier_graded=False,
         ),
     ).status
@@ -3699,30 +3172,22 @@ def test_a_sandboxed_mint_moves_no_account_label(built_stores: Stores, decl: _De
     # An inner run reads the account's datasets and names none of its banks: the outer's mint does.
     stores = built_stores
     opened, rows_30, _, door, declared = decl
-    mint_now(
-        [resolve_cycle_plan(opened, effective_config(declared.spec), declared.purpose, rows_30)]
-    )
+    mint_now([resolve_cycle_plan(opened, effective_config(declared.spec), declared.purpose, rows_30)])
     labelled = stores.tenant_datasets.labels()
     assert "decl" in labelled, "a campaign's mint named no bank"
     sandboxed = sandbox_store(stores, CycleHop(campaign_id="outer__000000", cycle_id="cycle_outer"))
     inner_rows = rows_30[:-1]
     inner, _ = _opened(sandboxed, "decl", inner_rows)
     inner_declared = declaration_of(inner, door, Optimize())
-    inner_plan = resolve_cycle_plan(
-        inner, effective_config(inner_declared.spec), inner_declared.purpose, inner_rows
-    )
-    assert inner_plan.declaration.spec.dataset_hash != labelled["decl"], (
-        "the inner cut the same bank"
-    )
+    inner_plan = resolve_cycle_plan(inner, effective_config(inner_declared.spec), inner_declared.purpose, inner_rows)
+    assert inner_plan.declaration.spec.dataset_hash != labelled["decl"], "the inner cut the same bank"
     mint_now([inner_plan])
     assert stores.tenant_datasets.labels() == labelled, (
         "an inner mint moved the account's label off the bank its outer named"
     )
 
 
-def test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift(
-    steered: _Steered,
-) -> None:
+def test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift(steered: _Steered) -> None:
     # Never a waiver of the root's own drift: a fork the operator's door cut off a measured origin.
     stores, campaign = steered.stores, steered.root.campaign
     root = campaign.root_hop
@@ -3780,16 +3245,12 @@ def test_a_pause_filed_while_a_launch_claims_or_folds_its_cycle_is_that_launchs_
     # folds its ledger (bl1.B10), is that launch's to take.
     stores, opened = launch.stores, launch.opened
     queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
-    (claiming,) = request_jobs(
-        stores=stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=opened.hop
-    )
+    (claiming,) = request_jobs(stores=stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=opened.hop)
     claimed = launch.pause("claimed")
     folding: list[str] = []
     voids = CampaignStore.void_inbox
 
-    def void_after_a_pause(
-        held: CampaignStore, hop: CycleHop, *, sparing: str | None = None
-    ) -> None:
+    def void_after_a_pause(held: CampaignStore, hop: CycleHop, *, sparing: str | None = None) -> None:
         folding.append(launch.pause("fold"))
         voids(held, hop, sparing=sparing)
 
@@ -3807,9 +3268,7 @@ def test_a_pause_filed_while_a_launch_claims_or_folds_its_cycle_is_that_launchs_
 
 
 # One journey: each step's state is the next's input (the run's holders, then its stop and release).
-def test_a_launchs_observers_hold_its_ledgers_projections_only_while_the_run_lives(
-    launch: _Launch,
-) -> None:
+def test_a_launchs_observers_hold_its_ledgers_projections_only_while_the_run_lives(launch: _Launch) -> None:
     # Another holder joins the very ones they hold; one that drained leaves neither its ledger's
     # index nor its cycle held once released.
     stores, opened, ledger_path = launch.stores, launch.opened, launch.ledger.path
@@ -3839,9 +3298,7 @@ def test_a_launchs_observers_hold_its_ledgers_projections_only_while_the_run_liv
     assert launch.acked(late) == "voided", "a release took a pause no producer stopped on"
     # Outside a run, the store door holds its one-shot only while its line lands.
     stores.campaigns.append(root, ArmActRecord(act=ArmAct.SKIP))
-    assert not LedgerIndex.of(ledger_path).pinned, (
-        "a store-door append pinned its ledger's index past its own line"
-    )
+    assert not LedgerIndex.of(ledger_path).pinned, "a store-door append pinned its ledger's index past its own line"
 
 
 def test_a_build_that_raises_past_its_projections_checkout_lets_go_of_them(
@@ -3869,22 +3326,14 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
             run_optimization(
                 bind_resolution(launch.opened, cycle),
                 mode=RunMode(),
-                budget=HeldBudget(
-                    admitted=Budget(),
-                    standing=Budget(),
-                    job_id="",
-                    step_rounds=None,
-                    share=Budget(),
-                ),
+                budget=HeldBudget(admitted=Budget(), standing=Budget(), job_id="", step_rounds=None, share=Budget()),
             )
         )
     assert launch.let_go(), "a run whose exit unwound kept its ledger's projections or its cycle"
     assert not drained.called, "a run that raised drained its dashboard on the way out"
 
 
-def test_a_store_door_append_under_a_muted_scope_lands_nothing(
-    built_stores: Stores, held: _Held
-) -> None:
+def test_a_store_door_append_under_a_muted_scope_lands_nothing(built_stores: Stores, held: _Held) -> None:
     # A `MutedLog` is the declared mute of a probe render: the door answers it unopened.
     hop = held.campaign.root_hop
     ledger = built_stores.campaigns.ledger(hop)
@@ -3902,9 +3351,7 @@ def test_a_scope_ledger_of_none_is_unbound_and_refuses_a_record() -> None:
         append_record(ArmActRecord(act=ArmAct.SKIP))
 
 
-def test_a_store_door_append_on_the_scopes_own_cycle_lands_through_its_handle(
-    steered: _Steered,
-) -> None:
+def test_a_store_door_append_on_the_scopes_own_cycle_lands_through_its_handle(steered: _Steered) -> None:
     # A second handle on one file is a second appender; another cycle's append opens its own.
     stores, hop, other = steered.stores, steered.root.hop, steered.fork.hop
     lent: list[CycleRecord] = []
@@ -3972,11 +3419,7 @@ def test_a_verb_refuses_a_scope_it_would_not_land_on_before_it_opens_its_cycle(
     hop = CycleHop(campaign_id=held.campaign.campaign_id, cycle_id="cycle_unopened")
     elsewhere = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held.campaign.root_hop)))
     for bound in (elsewhere, MutedLog()):
-        with (
-            scoped(ledger=bound),
-            pytest.raises(RuntimeError),
-            verb_ledger(stores, hop),
-        ):
+        with scoped(ledger=bound), pytest.raises(RuntimeError), verb_ledger(stores, hop):
             pass
     assert not stores.campaigns.cycle_dir(hop).exists(), "a refused verb opened its cycle"
 
@@ -4029,11 +3472,7 @@ def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside
     counted = book.count()
     assert counted.unreported.usd_amount and counted.set_aside.usd_amount, "vacuous — nothing held"
     spent = stop.spend
-    assert (
-        spent.campaign.unreported.usd_amount,
-        spent.campaign.set_aside,
-        spent.cycle.unreported,
-    ) == (
+    assert (spent.campaign.unreported.usd_amount, spent.campaign.set_aside, spent.cycle.unreported) == (
         counted.unreported.usd_amount + bound.usd_amount,
         counted.set_aside,
         counted.unreported,
@@ -4081,9 +3520,7 @@ def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
     address = {"campaign_id": opened.hop.campaign_id, "cycle_id": opened.hop.cycle_id}
 
     def launch() -> str:
-        (job,) = request_jobs(
-            stores=stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=opened.hop
-        )
+        (job,) = request_jobs(stores=stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=opened.hop)
         enter_cycle(opened)
         return job.job_id
 
@@ -4124,13 +3561,8 @@ def test_a_projection_that_cannot_write_is_one_stale_file_warning(tmp_path: Path
     faulty = laid_ledger(tmp_path / "campaigns" / "c" / "cycles" / "faulty")
     with LedgerIndex.of(faulty.path).projecting() as held:
         held.add(_Unwritable())
-        offsets = [
-            faulty.append(RoundWarningRecord(kind="layer_parse_failure", message=str(n)))
-            for n in range(2)
-        ]
-    kinds = [
-        record.kind for record in ledger_records(faulty) if isinstance(record, RoundWarningRecord)
-    ]
+        offsets = [faulty.append(RoundWarningRecord(kind="layer_parse_failure", message=str(n))) for n in range(2)]
+    kinds = [record.kind for record in ledger_records(faulty) if isinstance(record, RoundWarningRecord)]
     assert offsets == [0, 2] and kinds.count("derived_file_stale") == 1 and len(kinds) == 3, (
         "a projection's write fault unwound a landed append, or went unreported, or stormed"
     )
@@ -4162,15 +3594,13 @@ def test_answering_in_text_sends_no_contract_to_answer_into() -> None:
     assert not {"output_schema", "answer_fields", description_key("answer")} & folded.keys(), (
         "a point answering in text still carries the contract it left"
     )
-    assert (
-        resolved_output_schemas(text_schema, PipelineParams().with_nodes(base))["llm_only"]
-        is not None
-    ), "a point answering in the contract was sent none"
+    assert resolved_output_schemas(text_schema, PipelineParams().with_nodes(base))["llm_only"] is not None, (
+        "a point answering in the contract was sent none"
+    )
     text_point = {**base, "llm_only": {**base["llm_only"], SCHEMA_TOGGLE_PARAM: ANSWER_AS_TEXT}}
-    assert (
-        resolved_output_schemas(text_schema, PipelineParams().with_nodes(text_point))["llm_only"]
-        is None
-    ), "a point answering in TEXT was sent a contract to answer INTO"
+    assert resolved_output_schemas(text_schema, PipelineParams().with_nodes(text_point))["llm_only"] is None, (
+        "a point answering in TEXT was sent a contract to answer INTO"
+    )
     joint_pipeline = copy.deepcopy(text_pipeline)
     joint_pipeline["nodes"]["llm_only"]["config"]["answer_fields"] = ["reasoning", "answer"]
     joint_schema = parse_pipeline_response(joint_pipeline)
@@ -4212,9 +3642,9 @@ def test_call_equality_reads_the_fields_alone_however_a_call_was_built() -> None
             "two calls with the same fields compared unequal, or a moved field compared equal"
         )
     nulled = PipelineParams.model_validate({"solve": {"model": "m", "seed": None}})
-    assert (
-        nulled.laid_nodes == PipelineParams.model_validate({"solve": {"model": "m"}}).laid_nodes
-    ), "a call laid `seed: null` hashed apart from one laid without it"
+    assert nulled.laid_nodes == PipelineParams.model_validate({"solve": {"model": "m"}}).laid_nodes, (
+        "a call laid `seed: null` hashed apart from one laid without it"
+    )
 
 
 def test_no_door_builds_a_mistyped_call_or_a_node_named_for_a_carrier_field() -> None:
@@ -4286,39 +3716,27 @@ def outer() -> _Outer:
         except DatasetAccessError:
             write_yaml(
                 stores.tenant_datasets.dataset_dir(seated) / DEFINITION_FILE,
-                {
-                    "pipeline": {"connector": "termnorm"},
-                    "campaign": {"optimization": {"degradation_threshold": 0.4}},
-                },
+                {"pipeline": {"connector": "termnorm"}, "campaign": {"optimization": {"degradation_threshold": 0.4}}},
             )
     definition = runnable_definition(dataset)
     served = served_pipeline(
-        stores,
-        definition.owner,
-        endpoint=definition.endpoint,
-        experiment=experiment_outside_run(stores, definition),
+        stores, definition.owner, endpoint=definition.endpoint, experiment=experiment_outside_run(stores, definition)
     )
     schema = parse_pipeline_response(asyncio.run(served).over(definition.pipeline))
     return _Outer(stores, dataset, declared_panel.panel, schema)
 
 
-def test_a_checkout_resolves_the_l4_panel_from_its_research_tier_and_refuses_an_unheld_seat(
-    outer: _Outer,
-) -> None:
+def test_a_checkout_resolves_the_l4_panel_from_its_research_tier_and_refuses_an_unheld_seat(outer: _Outer) -> None:
     assert (outer.dataset.tier, outer.dataset.tier_root) == ("research", _RESEARCH), (
         "a checkout did not resolve the L4 panel from its own research tier"
     )
     unheld = "unheld/seed-0"
     unheld_seat = {"kind": "seat", "id": unheld, "inner_dataset": "unheld", "run_seed": 0}
     with pytest.raises(PayloadInvalidError):
-        InnerTasks.model_validate({**outer.panel, "tasks": [unheld_seat]}).resolve_cells(
-            outer.stores
-        )
+        InnerTasks.model_validate({**outer.panel, "tasks": [unheld_seat]}).resolve_cells(outer.stores)
 
 
-def test_an_invented_or_mistyped_param_is_refused_by_the_schema_that_declares_none(
-    outer: _Outer,
-) -> None:
+def test_an_invented_or_mistyped_param_is_refused_by_the_schema_that_declares_none(outer: _Outer) -> None:
     for overlay, reasons in (
         ({"l1_generate": {"invented_knob": 1}}, [("l1_generate.invented_knob", "unknown_param")]),
         ({"l1_critique": {"layout": "hdr"}}, [("l1_critique.layout", "type_mismatch")]),
@@ -4333,40 +3751,27 @@ def test_an_invented_or_mistyped_param_is_refused_by_the_schema_that_declares_no
 def _graded(outer_schema: Any) -> Any:
     """The outer's schema with one more tuned LLM node, `grade`."""
     grade = PipelineNode(
-        name="grade",
-        kind=NodeKind.LLM,
-        current_config=NodeCall(model="m"),
-        prompt_info=PROMPT_INFO,
-        tunes_llm=True,
+        name="grade", kind=NodeKind.LLM, current_config=NodeCall(model="m"), prompt_info=PROMPT_INFO, tunes_llm=True
     )
     return pipeline_schema([*outer_schema.declared_nodes, grade])
 
 
-def test_an_individual_a_variation_wrote_an_invented_knob_on_is_refused_and_a_wipe_is_a_move(
-    outer: _Outer,
-) -> None:
+def test_an_individual_a_variation_wrote_an_invented_knob_on_is_refused_and_a_wipe_is_a_move(outer: _Outer) -> None:
     graded = _graded(outer.schema)
     # On the outer's origin: each inner node's served start, where its slots stand.
     parent = OptSearchPoint.derive(
         [resolve_origin_opt_search_point(pipeline_params=PipelineParams(), schema=graded)],
         schema=graded,
         variation=_L1,
-        changes={
-            Locus("grade", "persona"): "You grade.",
-            Locus("grade", "instruction"): "Answer {{combined_text}}.",
-        },
+        changes={Locus("grade", "persona"): "You grade.", Locus("grade", "instruction"): "Answer {{combined_text}}."},
     )
-    wiped = OptSearchPoint.derive(
-        [parent], schema=graded, variation=_L1, changes={Locus("grade", "persona"): ""}
-    )
+    wiped = OptSearchPoint.derive([parent], schema=graded, variation=_L1, changes={Locus("grade", "persona"): ""})
     assert wiped.lineage.variations[0].loci == ["grade.persona"], (
         "a deletion is a move like any other: an emptied field is a locus the variation wrote"
     )
     assert wiped.lineage.parent_ids == [parent.id], "a wiped field lost its parent"
     refusals = admission_failures(wiped, {"l1_generate": {"invented_knob": 1}}, graded, carried=[])
-    assert [f.axis for f in refusals] == ["l1_generate.invented_knob"], (
-        "an invented knob was admitted"
-    )
+    assert [f.axis for f in refusals] == ["l1_generate.invented_knob"], "an invented knob was admitted"
 
 
 def test_a_childs_delta_is_every_locus_it_moved_over_its_parent_each_at_its_empty_value() -> None:
@@ -4393,9 +3798,7 @@ def test_a_childs_delta_is_every_locus_it_moved_over_its_parent_each_at_its_empt
     assert delta.signature() == candidate_delta(child, parent).signature()
 
 
-def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_child(
-    outer: _Outer,
-) -> None:
+def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_child(outer: _Outer) -> None:
     # A prompt locus the node does not declare, a config key aimed at a prompt field, and a node the
     # pipeline lacks are all refused on the child.
     _, config, carried = carried_writes(
@@ -4409,11 +3812,9 @@ def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_c
         overlay={"grade": {"instruction": "Answer."}},
         demo=(),
     )
-    assert sorted(str(f.axis) for f in carried) == [
-        "ghost",
-        "grade.instruction",
-        "grade.invented_field",
-    ], "a write off its declared carrier reached the child"
+    assert sorted(str(f.axis) for f in carried) == ["ghost", "grade.instruction", "grade.invented_field"], (
+        "a write off its declared carrier reached the child"
+    )
     assert config == {}, "a prompt field rode the config overlay"
 
 
@@ -4424,9 +3825,7 @@ def _two_prompt_nodes() -> PipelineSchema:
             PipelineNode(
                 name="review",
                 kind=NodeKind.LLM,
-                prompt_info=NodePromptInfo(
-                    fields=("instruction", "rubric"), rewrite_field="instruction"
-                ),
+                prompt_info=NodePromptInfo(fields=("instruction", "rubric"), rewrite_field="instruction"),
                 tunes_llm=True,
             ),
         ]
@@ -4467,11 +3866,7 @@ def test_a_nested_lever_is_offered_only_on_a_node_the_wire_can_graft_it_on() -> 
     for name in ("solve", "l1_generate"):
         node = PipelineNode(name=name, kind=NodeKind.LLM, tunes_llm=True)
         schema = pipeline_schema([node])
-        for param, unlocked in (
-            ("layout", False),
-            (SCHEMA_RENAME_PARAM, False),
-            (SCHEMA_RENAME_PARAM, True),
-        ):
+        for param, unlocked in (("layout", False), (SCHEMA_RENAME_PARAM, False), (SCHEMA_RENAME_PARAM, True)):
             offered = offers_param(schema, node, param, schema_field_rename=unlocked)
             grafts = name in NODE_LAYOUTS and (param == "layout" or unlocked)
             assert offered == grafts, f"{name}.{param} (unlocked={unlocked}) offered={offered}"
@@ -4493,17 +3888,12 @@ def test_only_a_held_prompt_field_withdraws_it_from_l1() -> None:
     two = _two_prompt_nodes()
     gepa = select_optimizer(bench_choice("gepa"), fact_root())
     axes_only = two.narrow(
-        {
-            "review": NodeSearchNarrowing(
-                param_keys=["temperature", "max_tokens", "reasoning_effort"]
-            )
-        }
+        {"review": NodeSearchNarrowing(param_keys=["temperature", "max_tokens", "reasoning_effort"])}
     )
     axes_review = axes_only.get_node("review")
-    assert axes_review is not None and axes_review.open_prompt_fields == [
-        "instruction",
-        "rubric",
-    ], "a config-axis narrowing withdrew a prompt field from L1"
+    assert axes_review is not None and axes_review.open_prompt_fields == ["instruction", "rubric"], (
+        "a config-axis narrowing withdrew a prompt field from L1"
+    )
     one_held = two.narrow({"review": NodeSearchNarrowing(prompt_fields_held=["rubric"])})
     review = one_held.get_node("review")
     assert review is not None and review.open_prompt_fields == ["instruction"], (
@@ -4511,24 +3901,18 @@ def test_only_a_held_prompt_field_withdraws_it_from_l1() -> None:
     )
     # The child door refuses an optimizer's child the held field; the operator who held it writes it.
     both = {Locus("review", "rubric"): "x", Locus("review", "instruction"): "y"}
-    held_writes, _, held_refusals = carried_writes(
-        one_held, writer="llm", prompt_loci=both, overlay={}, demo=()
-    )
+    held_writes, _, held_refusals = carried_writes(one_held, writer="llm", prompt_loci=both, overlay={}, demo=())
     assert list(held_writes) == [Locus("review", "instruction")], "a held field was written"
     assert [(f.axis, f.reason) for f in held_refusals] == [("review.rubric", "forbidden_axis")], (
         "a held field's write carried no refusal"
     )
-    authored, _, authored_refusals = carried_writes(
-        one_held, writer="operator", prompt_loci=both, overlay={}, demo=()
-    )
+    authored, _, authored_refusals = carried_writes(one_held, writer="operator", prompt_loci=both, overlay={}, demo=())
     assert (list(authored), authored_refusals) == (list(both), []), (
         "the operator's own arm was refused the field they held"
     )
     # An operator's arm (`round.py::author_arm`) still writes nothing off the roster.
     stray = {Locus("review", "persona"): "x", Locus("ghost", "rubric"): "x"}
-    _, _, off_roster = carried_writes(
-        one_held, writer="operator", prompt_loci=stray, overlay={}, demo=()
-    )
+    _, _, off_roster = carried_writes(one_held, writer="operator", prompt_loci=stray, overlay={}, demo=())
     assert sorted(str(f.axis) for f in off_roster) == ["ghost", "review.persona"], (
         "an operator's arm writing off the roster was measured"
     )
@@ -4547,14 +3931,7 @@ def test_a_whole_prompt_rewrite_lands_in_the_slot_the_node_declares() -> None:
     two = _two_prompt_nodes()
     gepa = select_optimizer(bench_choice("gepa"), fact_root())
     rubric_only = pipeline_schema(
-        [
-            PipelineNode(
-                name="review",
-                kind=NodeKind.LLM,
-                prompt_info=NodePromptInfo(fields=("rubric",)),
-                tunes_llm=True,
-            )
-        ]
+        [PipelineNode(name="review", kind=NodeKind.LLM, prompt_info=NodePromptInfo(fields=("rubric",)), tunes_llm=True)]
     )
     # A whole-prompt rewrite lands in the slot the node declares: none, or a held one, refuses.
     unslotted = unfit_pipeline(gepa, rubric_only, "termnorm")
@@ -4568,29 +3945,21 @@ def test_a_whole_prompt_rewrite_lands_in_the_slot_the_node_declares() -> None:
 
 
 def test_a_members_panel_lays_over_its_familys_key_by_key_at_every_depth(tmp_path: Path) -> None:
-    family = {
-        "inner_campaign": {"optimization": {"budget": {"rounds": 4}, "seed": 7}},
-        "tasks": [1],
-    }
+    family = {"inner_campaign": {"optimization": {"budget": {"rounds": 4}, "seed": 7}}, "tasks": [1]}
     (tmp_path / "fam" / "m").mkdir(parents=True)
     (tmp_path / "fam" / "family.yaml").write_text(
         json.dumps({"pipeline": {"connector": "promptpotter"}, "panel": family})
     )
     member = {"inner_campaign": {"optimization": {"budget": {"rounds": 2}}}, "tasks": [2]}
     (tmp_path / "fam" / "m" / "dataset.yaml").write_text(json.dumps({"panel": member}))
-    read = read_dataset_definition(
-        ResolvedDataset("fam/m", tmp_path / "fam" / "m", "research", tmp_path)
-    )
+    read = read_dataset_definition(ResolvedDataset("fam/m", tmp_path / "fam" / "m", "research", tmp_path))
     assert read is not None and read.panel == {
         "inner_campaign": {"optimization": {"budget": {"rounds": 2}, "seed": 7}},
         "tasks": [2],
     }, "a member naming one nested key dropped the family's keys beside it"
 
 
-_EXPORTED_ROWS = [
-    {"query": "Café au lait?", "label": "Getränk"},
-    {"query": "Smørrebrød", "label": "Essen"},
-]
+_EXPORTED_ROWS = [{"query": "Café au lait?", "label": "Getränk"}, {"query": "Smørrebrød", "label": "Essen"}]
 
 
 def _split_bank() -> tuple[list[Sample], DatasetSplit, BankPartition]:
@@ -4613,23 +3982,11 @@ def _recut_banks(stores: Stores) -> tuple[list[Sample], Bank, Bank]:
 async def test_an_exported_table_reads_to_the_labels_it_holds() -> None:
     # A mis-decoded label grades every cell against text the person never wrote, with no error.
     for filename, blob in (
-        (
-            "excel.csv",
-            "query;label\r\nCafé au lait?;Getränk\r\nSmørrebrød;Essen\r\n".encode("cp1252"),
-        ),
-        (
-            "unicode.txt",
-            "query\tlabel\nCafé au lait?\tGetränk\nSmørrebrød\tEssen\n".encode("utf-16"),
-        ),
-        (
-            "bare.txt",
-            "query\tlabel\nCafé au lait?\tGetränk\nSmørrebrød\tEssen\n".encode("utf-16-le"),
-        ),
+        ("excel.csv", "query;label\r\nCafé au lait?;Getränk\r\nSmørrebrød;Essen\r\n".encode("cp1252")),
+        ("unicode.txt", "query\tlabel\nCafé au lait?\tGetränk\nSmørrebrød\tEssen\n".encode("utf-16")),
+        ("bare.txt", "query\tlabel\nCafé au lait?\tGetränk\nSmørrebrød\tEssen\n".encode("utf-16-le")),
         ("bom.csv", "query,label\nCafé au lait?,Getränk\nSmørrebrød,Essen\n".encode("utf-8-sig")),
-        (
-            "lines.json",
-            "\n".join(json.dumps(r, ensure_ascii=False) for r in _EXPORTED_ROWS).encode(),
-        ),
+        ("lines.json", "\n".join(json.dumps(r, ensure_ascii=False) for r in _EXPORTED_ROWS).encode()),
     ):
         table = await read_tabular(blob, filename)
         assert (table.headers, list(table.rows)) == (("query", "label"), _EXPORTED_ROWS), (
@@ -4641,10 +3998,7 @@ async def test_an_opendocument_repeat_count_is_the_files_claim() -> None:
     # Blanks keep their columns, tails stay unexpanded, and a valued repeat stops at the cap
     # instead of allocating what it declares.
     def ods(*rows: str) -> bytes:
-        ns = " ".join(
-            f'xmlns:{p}="urn:oasis:names:tc:opendocument:xmlns:{p}:1.0"'
-            for p in ("office", "table", "text")
-        )
+        ns = " ".join(f'xmlns:{p}="urn:oasis:names:tc:opendocument:xmlns:{p}:1.0"' for p in ("office", "table", "text"))
         body = f"<table:table>{''.join(rows)}</table:table>"
         content = f"<office:document-content {ns}>{body}</office:document-content>"
         out = io.BytesIO()
@@ -4678,9 +4032,7 @@ async def test_an_opendocument_repeat_count_is_the_files_claim() -> None:
             await read_tabular(refused, "s.ods")
     header_row = row(cell("query"), cell("label"))
     plain = ods(header_row, *(row(*map(cell, r.values())) for r in _EXPORTED_ROWS))
-    assert list((await read_tabular(plain, "s.ods")).rows) == _EXPORTED_ROWS, (
-        "an OpenDocument misread"
-    )
+    assert list((await read_tabular(plain, "s.ods")).rows) == _EXPORTED_ROWS, "an OpenDocument misread"
 
 
 async def test_an_excel_dimension_and_row_number_bound_no_walk() -> None:
@@ -4698,9 +4050,7 @@ async def test_an_excel_dimension_and_row_number_bound_no_walk() -> None:
             for info in src.infolist():
                 data = src.read(info)
                 if info.filename == "xl/worksheets/sheet1.xml":
-                    text = re.sub(
-                        r'<dimension ref="[^"]*"', f'<dimension ref="{dimension}"', data.decode()
-                    )
+                    text = re.sub(r'<dimension ref="[^"]*"', f'<dimension ref="{dimension}"', data.decode())
                     data = re.sub(r'r="([AB]?)3"', rf'r="\g<1>{last_row}"', text).encode()
                 dst.writestr(info, data)
         return out.getvalue()
@@ -4720,9 +4070,7 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
         "the partition held out another count than its split declares"
     )
     assert held.isdisjoint(s.id for s in part.search), "a held-out row sits on the search side"
-    assert {s.id for s in part.bench}.isdisjoint(s.id for s in part.demo), (
-        "a bench row is also a shot"
-    )
+    assert {s.id for s in part.bench}.isdisjoint(s.id for s in part.demo), "a bench row is also a shot"
     demo_ids = frozenset(s.id for s in part.demo)
     for leak in (part.search[0].id, part.bench[0].id):
         rejected = [
@@ -4733,12 +4081,10 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
         ]
         assert rejected == [str(leak)], f"a shot naming scored row {leak} was accepted"
     reversed_bench = partition_bank(bank[::-1], split, seed=0).bench
-    assert {s.id for s in reversed_bench} == {s.id for s in part.bench}, (
-        "the bench moved with the bank's row order"
+    assert {s.id for s in reversed_bench} == {s.id for s in part.bench}, "the bench moved with the bank's row order"
+    assert {s.id for s in partition_bank(bank, split, seed=1).bench} != {s.id for s in part.bench}, (
+        "the partition seed drew no other bench"
     )
-    assert {s.id for s in partition_bank(bank, split, seed=1).bench} != {
-        s.id for s in part.bench
-    }, "the partition seed drew no other bench"
     twins = [*bank, *(s.model_copy(update={"id": 60 + s.id}) for s in bank)]
     doubled = partition_bank(twins, split, seed=0)
     assert {s.key for s in doubled.bench}.isdisjoint(s.key for s in doubled.search), (
@@ -4747,12 +4093,10 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
     assert len(doubled.bench) == 2 * split.bench, "a held-out sample's copy was searched"
     # An L4 re-key moves every row's pin (its instrument), never its content: the draw stands.
     for instrument in ("i", "j"):
-        pinned = [
-            Sample(**{**s.model_dump(), "source_pin": {"instrument": instrument}}) for s in bank
-        ]
-        assert {s.id for s in partition_bank(pinned, split, seed=0).bench} == {
-            s.id for s in part.bench
-        }, f"pinning instrument {instrument!r} re-drew the bench"
+        pinned = [Sample(**{**s.model_dump(), "source_pin": {"instrument": instrument}}) for s in bank]
+        assert {s.id for s in partition_bank(pinned, split, seed=0).bench} == {s.id for s in part.bench}, (
+            f"pinning instrument {instrument!r} re-drew the bench"
+        )
 
 
 def test_a_shot_mutation_stays_in_the_demo_pool() -> None:
@@ -4768,9 +4112,9 @@ def test_a_shot_mutation_stays_in_the_demo_pool() -> None:
         )
         moves.add(len(out) - 2)
     assert moves == {-1, 0, 1}, "a shot mutation never adds, drops or keeps"
-    assert all(
-        len(mutate_shots(pool[:3], pool, k_max=3, rng=random.Random(s))) <= 3 for s in range(30)
-    ), "a full shot list grew past its k_max"
+    assert all(len(mutate_shots(pool[:3], pool, k_max=3, rng=random.Random(s))) <= 3 for s in range(30)), (
+        "a full shot list grew past its k_max"
+    )
     child = cross_shots([pool[:2], pool[2:6]], rng=random.Random(0))
     assert len(child) == 3 and set(child) <= demo_keys, "a crossed shot list left the demo pool"
 
@@ -4778,29 +4122,20 @@ def test_a_shot_mutation_stays_in_the_demo_pool() -> None:
 def test_a_declared_bench_row_moves_no_other_row() -> None:
     # So widening a bench keeps every paid cell's pool.
     bank, split, part = _split_bank()
-    extra = [
-        Sample(id=60 + i, query=f"held {i}", ground_truth="TRUE", held_out=True) for i in range(9)
-    ]
-    assert extra[0].key == extra[0].model_copy(update={"held_out": False}).key, (
-        "declaring a row bench-only re-keyed it"
-    )
+    extra = [Sample(id=60 + i, query=f"held {i}", ground_truth="TRUE", held_out=True) for i in range(9)]
+    assert extra[0].key == extra[0].model_copy(update={"held_out": False}).key, "declaring a row bench-only re-keyed it"
     wide = partition_bank([*bank, *extra], split, seed=0)
     assert (wide.search, wide.demo) == (part.search, part.demo), "a wider bench moved a paid cell"
     assert wide.bench == (*part.bench, *extra), "a declared bench row was not held out"
     with pytest.raises(ValueError):
-        partition_bank(
-            [*bank, bank[0].model_copy(update={"id": 60, "held_out": True})], split, seed=0
-        )
+        partition_bank([*bank, bank[0].model_copy(update={"id": 60, "held_out": True})], split, seed=0)
 
 
 def test_an_l4_pool_seats_a_held_out_environment_out_of_the_pin() -> None:
     # So the cell replays once searched, and a pool's zero split cannot draw it by mistake.
     task = {"kind": "seat", "id": "gsm_hard/8b", "inner_dataset": "gsm_hard", "inner_model": "m"}
     other = {**task, "id": "hotpotqa/8b", "inner_dataset": "hotpotqa"}
-    seats = {
-        "inner_benchmark": "gsm_hard",
-        "inner_campaign": _GEOMETRY,
-    }
+    seats = {"inner_benchmark": "gsm_hard", "inner_campaign": _GEOMETRY}
 
     def rows(*tasks: dict[str, Any]) -> list[Sample]:
         panel = ResolvedInnerPanel(inner_panel=InnerTasks.model_validate({**seats, "tasks": tasks}))
@@ -4815,14 +4150,10 @@ def test_an_l4_pool_seats_a_held_out_environment_out_of_the_pin() -> None:
     )
     # A seat's id is its label in the panel: renamed, its banked cells still replay.
     renamed = {**task, "id": "gsm_hard/renamed"}
-    relabelled = ResolvedInnerPanel(
-        inner_panel=InnerTasks.model_validate({**seats, "tasks": [renamed, other]})
-    )
+    relabelled = ResolvedInnerPanel(inner_panel=InnerTasks.model_validate({**seats, "tasks": [renamed, other]}))
     moved, _ = samples_from_dicts(relabelled.samples({renamed["id"]: "i", other["id"]: "j"}))
     assert moved.key == searched.key, "renaming a seat moved its cell key"
-    environments = partition_bank(
-        [seated, drawn], DatasetSplit(bench=0, demo=0, tolerance=0), seed=0
-    )
+    environments = partition_bank([seated, drawn], DatasetSplit(bench=0, demo=0, tolerance=0), seed=0)
     assert (environments.search, environments.bench) == ((drawn,), (seated,)), (
         "a held-out environment was drawn for the search"
     )
@@ -4877,9 +4208,7 @@ class _Stale(NamedTuple):
 def stale(built_stores: Stores) -> _Stale:
     _, drawn_bank, recut = _recut_banks(built_stores)
     rows = [
-        {"bench_only": True, **{k: v for k, v in row.items() if k != "held_out"}}
-        if "held_out" in row
-        else row
+        {"bench_only": True, **{k: v for k, v in row.items() if k != "held_out"}} if "held_out" in row else row
         for row in drawn_bank.banked()
     ]
     bank = Bank.of(Sample(id=i, query=f"stale {i}", ground_truth="T") for i in range(3))
@@ -4888,10 +4217,7 @@ def stale(built_stores: Stores) -> _Stale:
 
 
 def _labelled(stores: Stores, name: str, held_hash: str) -> None:
-    write_yaml(
-        stores.tenant_datasets.dataset_dir(name) / DEFINITION_FILE,
-        {"pipeline": {"connector": "termnorm"}},
-    )
+    write_yaml(stores.tenant_datasets.dataset_dir(name) / DEFINITION_FILE, {"pipeline": {"connector": "termnorm"}})
     stores.tenant_datasets.relabel(name, held_hash)
 
 
@@ -4911,9 +4237,7 @@ def test_the_listing_lists_a_stale_bank_and_a_broken_panel_unreadable_beside_the
     panel_file.write_text("cells: [unclosed", encoding="utf-8")
     listed = {entry.name: entry for entry in list_datasets(built_stores)}
     for unreadable in ("stalebank", "brokenpanel"):
-        assert listed[unreadable].start_block is StartBlock.UNREADABLE, (
-            f"{unreadable} listed readable"
-        )
+        assert listed[unreadable].start_block is StartBlock.UNREADABLE, f"{unreadable} listed readable"
     assert (listed["goodbank"].n_samples, listed["goodbank"].start_block) == (41, None), (
         "an unreadable dataset beside it hid a readable one"
     )
@@ -4947,16 +4271,13 @@ def test_a_dataset_picked_twice_reopens_its_one_open_check_in(built_stores: Stor
         encoding="utf-8",
     )
     first, second = (
-        asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name="twice"))
-        for _ in range(2)
+        asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name="twice")) for _ in range(2)
     )
     assert second.draft_id == first.draft_id, "a second pick minted a twin check-in"
     assert len(built_stores.drafts.draft_ids()) == 1, "a second pick kept a second draft"
 
 
-def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_checked(
-    built_stores: Stores,
-) -> None:
+def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_checked(built_stores: Stores) -> None:
     checkin_bank = samples(40, "TRUE", query="claim ")
     built_stores.tenant_datasets.put_bank(heldout := Bank.of(checkin_bank))
     built_stores.tenant_datasets.relabel("heldout", heldout.dataset_hash)
@@ -4971,21 +4292,13 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     cut = asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name="heldout"))
     draft = owned_draft(built_stores, cut.draft_id)
     served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
-    content = build_origin_consultation(
-        draft, draft_pipeline(built_stores, draft, served)
-    ).user_content
-    bench_rows = partition_bank(
-        checkin_bank, DatasetSplit(bench=30, demo=0, tolerance=0), seed=0
-    ).bench
-    assert not [s.id for s in bench_rows if f'"{s.query}"' in content], (
-        "a bench row reached the resolver"
-    )
+    content = build_origin_consultation(draft, draft_pipeline(built_stores, draft, served)).user_content
+    bench_rows = partition_bank(checkin_bank, DatasetSplit(bench=30, demo=0, tolerance=0), seed=0).bench
+    assert not [s.id for s in bench_rows if f'"{s.query}"' in content], "a bench row reached the resolver"
 
     async def opened_schema() -> object:
         with built_stores.drafts.hold(draft.draft_id) as claim:
-            async with init_mint.open_source(
-                built_stores, None, None, claim=claim, served=served
-            ) as opened:
+            async with init_mint.open_source(built_stores, None, None, claim=claim, served=served) as opened:
                 return opened.session.pipeline_read.declared_schema()
 
     checked = draft_pipeline(built_stores, draft, served).read.declared_schema()
@@ -4999,9 +4312,7 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
 ) -> None:
     # A refused Start takes no slug and its retry is refused the same way, never as a collision;
     # the draft each Start refuses is the one the next Start renames.
-    landed = asyncio.run(
-        ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\nz,1\n", filename="tiny.csv")
-    )
+    landed = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\nz,1\n", filename="tiny.csv"))
     uploaded = owned_draft(built_stores, landed.draft_id)
     starved = {"l1_generate": {"config": {"model": "deepseek/deepseek-v4-flash", "max_tokens": 64}}}
     built_stores.drafts.write_draft(
@@ -5010,7 +4321,7 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
             column_ground_truth="a",
             raw_task_description="Tag each row.",
             config={"optimization": {"optimizer": "potter", "nodes": starved}},
-        ),
+        )
     )
     monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
     for attempt in ("first", "retry"):
@@ -5018,9 +4329,7 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
             asyncio.run(
                 dispatch_start_checkin(
                     built_stores,
-                    CommandCall(
-                        StartCheckinPayload(draft_id=uploaded.draft_id), attempt, door=Door.HOST
-                    ),
+                    CommandCall(StartCheckinPayload(draft_id=uploaded.draft_id), attempt, door=Door.HOST),
                     inline=Inline(),
                 )
             )
@@ -5030,30 +4339,25 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     # A name the install gained since the draft claimed it is refused at Start, leaving nothing
     # behind: no cut, no bank, no definition.
     write_yaml(
-        built_stores.install_datasets_root / "email-tagging" / DEFINITION_FILE,
-        {"pipeline": {"connector": "termnorm"}},
+        built_stores.install_datasets_root / "email-tagging" / DEFINITION_FILE, {"pipeline": {"connector": "termnorm"}}
     )
-    built_stores.drafts.write_draft(
-        owned_draft(built_stores, uploaded.draft_id).patch(slug="email-tagging")
-    )
+    built_stores.drafts.write_draft(owned_draft(built_stores, uploaded.draft_id).patch(slug="email-tagging"))
     banks = built_stores.account_dir / "banks"
     held_before = sorted((p.name, p.read_bytes()) for p in banks.glob("*") if p.is_file())
     with pytest.raises(SlugTakenError):
         asyncio.run(
             dispatch_start_checkin(
                 built_stores,
-                CommandCall(
-                    StartCheckinPayload(draft_id=uploaded.draft_id), "onto-install", door=Door.HOST
-                ),
+                CommandCall(StartCheckinPayload(draft_id=uploaded.draft_id), "onto-install", door=Door.HOST),
                 inline=Inline(),
             )
         )
     assert not built_stores.tenant_datasets.dataset_dir("email-tagging").exists(), (
         "a Start landed an account's definition over the install's"
     )
-    assert (
-        sorted((p.name, p.read_bytes()) for p in banks.glob("*") if p.is_file()) == held_before
-    ), "a refused Start recorded a cut"
+    assert sorted((p.name, p.read_bytes()) for p in banks.glob("*") if p.is_file()) == held_before, (
+        "a refused Start recorded a cut"
+    )
 
 
 def test_a_mistyped_overlay_value_refuses_under_its_path_at_the_read() -> None:
@@ -5068,9 +4372,7 @@ def test_a_mistyped_overlay_value_refuses_under_its_path_at_the_read() -> None:
 
 def test_an_uploads_start_lands_nothing_before_its_first_plan(built_stores: Stores) -> None:
     rows = "".join(f"query {i},{i % 3}\n" for i in range(40)).encode()
-    landed = asyncio.run(
-        ingest.ingest_draft(stores=built_stores, blob=b"q,a\n" + rows, filename="rows.csv")
-    )
+    landed = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=b"q,a\n" + rows, filename="rows.csv"))
     draft = owned_draft(built_stores, landed.draft_id).patch(
         column_query="q", column_ground_truth="a", raw_task_description="Tag each row."
     )
@@ -5079,9 +4381,7 @@ def test_an_uploads_start_lands_nothing_before_its_first_plan(built_stores: Stor
 
     async def first_plan() -> None:
         with built_stores.drafts.hold(draft.draft_id) as claim:
-            async with init_mint.open_source(
-                built_stores, None, None, claim=claim, served=served
-            ) as opened:
+            async with init_mint.open_source(built_stores, None, None, claim=claim, served=served) as opened:
                 session, config = laid_session(opened.session, opened.layers)
                 resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
 
@@ -5094,9 +4394,7 @@ def test_an_uploads_start_lands_nothing_before_its_first_plan(built_stores: Stor
 def _labelled_upload(stores: Stores, **origin: str) -> DraftFile:
     """An upload whose truth is one of two labels, its check-in confirmed."""
     rows = "".join(f"query {i},{('TRUE', 'FALSE')[i % 2]}\n" for i in range(40)).encode()
-    landed = asyncio.run(
-        ingest.ingest_draft(stores=stores, blob=b"q,a\n" + rows, filename="tf.csv")
-    )
+    landed = asyncio.run(ingest.ingest_draft(stores=stores, blob=b"q,a\n" + rows, filename="tf.csv"))
     draft = owned_draft(stores, landed.draft_id).patch(
         column_query="q",
         column_ground_truth="a",
@@ -5137,9 +4435,7 @@ def test_a_closed_label_origin_holds_no_reply_form_and_sends_its_scorers(
     monkeypatch.setattr(origin_resolve, "paid_call", lambda **_: contextlib.nullcontext())
     served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
     pipeline = draft_pipeline(built_stores, draft, served)
-    turn = asyncio.run(
-        origin_resolve.resolve_origin_turn(stores=built_stores, draft=draft, pipeline=pipeline)
-    )
+    turn = asyncio.run(origin_resolve.resolve_origin_turn(stores=built_stores, draft=draft, pipeline=pipeline))
     built_stores.drafts.write_draft(turn)
     origin, sent = _sent_origin(built_stores, turn)
     assert REPLY_FORM_FIELD not in origin.prompt("llm_only").fields, "the individual holds a form"
@@ -5152,9 +4448,7 @@ def test_a_closed_label_origin_holds_no_reply_form_and_sends_its_scorers(
 
 def test_one_individual_under_two_scorers_files_under_two_keys_and_two_graders() -> None:
     # The form is spliced at render: one individual, never one cell under two forms.
-    chain = pipeline_schema(
-        [PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)]
-    )
+    chain = pipeline_schema([PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)])
     point = configured(prompted("llm_only", instruction="Tag the row."), chain)
     keys, graders = set(), set()
     for per_sample, labels in (
@@ -5170,9 +4464,7 @@ def test_one_individual_under_two_scorers_files_under_two_keys_and_two_graders()
     assert len(graders) == 2, "two scorers grade under one id"
 
 
-def test_a_reply_form_authored_where_the_scorer_declares_one_is_refused_by_one_def(
-    built_stores: Stores,
-) -> None:
+def test_a_reply_form_authored_where_the_scorer_declares_one_is_refused_by_one_def(built_stores: Stores) -> None:
     authored = {REPLY_FORM_FIELD: "Say **yes**."}
     dataset_dir = built_stores.tenant_datasets.dataset_dir("formed")
     dataset_dir.mkdir(parents=True)
@@ -5181,21 +4473,13 @@ def test_a_reply_form_authored_where_the_scorer_declares_one_is_refused_by_one_d
     formed = read_dataset_definition(resolve_dataset(built_stores, "formed"))
     assert formed is not None, "guard: the dataset reads"
     chain = laid_reply_form(
-        pipeline_schema(
-            [
-                PipelineNode(
-                    name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True
-                )
-            ]
-        ),
+        pipeline_schema([PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)]),
         reply_form("label_match", None),
     )
     points = PointContext(schema=chain, framing=TaskDecomposition(), demo=[])
     doors: dict[str, Callable[[], object]] = {
         "origin.yaml": lambda: declared_origin_prompts(formed, chain.prompt_nodes()),
-        "a check-in's Start": lambda: _sent_origin(
-            built_stores, _labelled_upload(built_stores, **authored)
-        ),
+        "a check-in's Start": lambda: _sent_origin(built_stores, _labelled_upload(built_stores, **authored)),
         "an individual's render": lambda: points.job(prompted("llm_only", **authored)),
     }
     for door, act in doors.items():
@@ -5213,11 +4497,9 @@ def test_a_critique_cluster_says_what_it_holds_before_its_id_list_opens() -> Non
     assert key is not None, "guard: the critique names no schema"
     sent = potter.resolved_schemas[key]
     cluster = sent["json_schema"]["schema"]["$defs"]["FailureCluster"]
-    assert list(cluster["properties"]) == [
-        "mechanism",
-        "claim",
-        "sample_ids",
-    ], "the schema opens a cluster's id list before it names the mechanism"
+    assert list(cluster["properties"]) == ["mechanism", "claim", "sample_ids"], (
+        "the schema opens a cluster's id list before it names the mechanism"
+    )
     layout = running_prompt("l1_critique", config, potter.manifest).answer_format or ""
     at = [layout.index(f'"{field}"') for field in ("mechanism", "claim", "sample_ids")]
     assert at == sorted(at), "the reply layout opens a cluster's id list before its mechanism"
@@ -5238,9 +4520,7 @@ def test_a_child_moving_its_main_parents_prompt_past_the_length_budget_is_refuse
         ("x" * (n - 1), "r" * n, True),
         ("x" * (3 * n), "r" * (n // 2), False),
     ):
-        child = prompted(instruction=instruction, persona=persona).model_copy(
-            update={"lineage": crossed}
-        )
+        child = prompted(instruction=instruction, persona=persona).model_copy(update={"lineage": crossed})
         booked = [(f.reason, f.axis) for f in length_failures(child, main, n)]
         assert booked == ([(ValidationReason.OVER_CEILING, wrote)] if refused else []), (
             f"a child of {len(instruction)}+{len(persona)} chars over a 30-char main was judged wrong"
@@ -5260,9 +4540,7 @@ async def test_gepas_reflection_round_robins_a_lineage_across_the_prompt_nodes(
     split = {"bench": 0, "demo": 1}
     narrowed = {"minibatch": {"config": {"size": 1, "pareto_size": 1}}}
     gepa = {"optimizer": "gepa", "nodes": narrowed}
-    async with opened_round(
-        built_stores, offline, samples(3, "TRUE"), optimization=gepa, split=split
-    ) as reflected_on:
+    async with opened_round(built_stores, offline, samples(3, "TRUE"), optimization=gepa, split=split) as reflected_on:
         origin = reflected_on.cycle.parent
         population = [origin]
         reflected = [await _reflected(reflected_on, offline, origin, population) for _ in range(3)]
@@ -5272,10 +4550,7 @@ async def test_gepas_reflection_round_robins_a_lineage_across_the_prompt_nodes(
 
 
 async def _reflected(
-    reflected_on: RoundContext,
-    offline: Router,
-    origin: OptSearchPoint,
-    population: list[OptSearchPoint],
+    reflected_on: RoundContext, offline: Router, origin: OptSearchPoint, population: list[OptSearchPoint]
 ) -> set[str]:
     """The nodes one reflection edits; its child joins *population*, measured as round 0 was."""
     points = reflected_on.cycle.points
@@ -5342,19 +4617,13 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
 ) -> None:
     # The origin misses rows 0-7; the elected parent ran 0-3 and was topped up on 4, so the frontier
     # keeps the origin's 5-7.
-    trace = "\n".join(
-        f"step {i}: premise {i * 7 % 13} rules out case {i * 5 % 11}" for i in range(140)
-    )
+    trace = "\n".join(f"step {i}: premise {i * 7 % 13} rules out case {i * 5 % 11}" for i in range(140))
     bank = samples(8, "TRUE")
     offline.backend.answers = lambda _prompt, _query: False
 
     def ran(sid: int, grade: float) -> GradedCell:
         return measurement(
-            sid,
-            grade,
-            objective=grade,
-            sample_key=bank[sid].key,
-            pipeline_data={"reasoning_trace": trace},
+            sid, grade, objective=grade, sample_key=bank[sid].key, pipeline_data={"reasoning_trace": trace}
         )
 
     grades = {0: 0.6, 1: 0.1, 2: 0.4, 3: 0.1, 4: 0.3}
@@ -5362,16 +4631,10 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
     unbounded = {"transcripts": "unbounded", "transcript_chars": "unbounded"}
     optimization = {"optimizer": "potter", "origin_gate": "off"}
     async with opened_round(
-        built_stores,
-        offline,
-        bank,
-        optimization=optimization | {"nodes": {"l1_critique": {"config": unbounded}}},
+        built_stores, offline, bank, optimization=optimization | {"nodes": {"l1_critique": {"config": unbounded}}}
     ) as seated:
         latest = round_result(
-            1,
-            arms=[arm_state("parent")],
-            cells={PARENT: sheet(own)},
-            panel_rows={PARENT: sheet([ran(4, grades[4])])},
+            1, arms=[arm_state("parent")], cells={PARENT: sheet(own)}, panel_rows={PARENT: sheet([ran(4, grades[4])])}
         )
         set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
         view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_critique")), Ladder())
@@ -5405,15 +4668,11 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
     def said(sid: int, answer: str) -> GradedCell:
         hit = float(answer == bank[sid].ground_truth)
         truth = bank[sid].ground_truth
-        return measurement(
-            sid, hit, objective=hit, sample_key=bank[sid].key, predicted=answer, ground_truth=truth
-        )
+        return measurement(sid, hit, objective=hit, sample_key=bank[sid].key, predicted=answer, ground_truth=truth)
 
     origin = [said(sid, "TRUE") for sid in range(8)]
     own = [said(sid, answer) for sid, answer in enumerate(("TRUE", "FALSE", "TRUE", "TRUE"))]
-    async with opened_round(
-        built_stores, offline, bank, optimization={"optimizer": "potter"}
-    ) as seated:
+    async with opened_round(built_stores, offline, bank, optimization={"optimizer": "potter"}) as seated:
         latest = round_result(1, arms=[arm_state("parent")], cells={PARENT: sheet(own)})
         set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
         view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
@@ -5425,9 +4684,7 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
         judging, scorer = seated.cycle.difficulty.judging, seated.cycle.session.scoring.scorer
         theta = judging.frontier(scorer.graded(own))
         frontier = judging.frontier(scorer.graded([*own, *origin[4:]]))
-        assert theta is not None and frontier is not None and theta.theta != frontier.theta, (
-            "vacuous"
-        )
+        assert theta is not None and frontier is not None and theta.theta != frontier.theta, "vacuous"
         measurand = DispatchHub.render("measurand", view)
     assert f"θ {theta.theta:+.3f}" in measurand, f"L1 is told another arm's θ: {measurand}"
 
@@ -5448,9 +4705,7 @@ async def test_the_l4_generator_and_its_steer_are_shown_the_inner_optimizer_prom
         grown_text = fields["instruction"] + ("\nRead every panel." * grown_by)[:grown_by]
         grown = NodePrompt(fields={**fields, "instruction": grown_text})
         origin = OptSearchPoint(prompts={**start.prompts, "l1_generate": grown})
-        shown = "".join(
-            i.text for i in DispatchHub.render_items("rendered_prompt", _view(outer, origin))
-        )
+        shown = "".join(i.text for i in DispatchHub.render_items("rendered_prompt", _view(outer, origin)))
         subject_chars = len(shown)
         assert grown_text in shown and subject_chars > 16_000, (
             f"a {start_chars + grown_by}c parent the length budget admits renders as {subject_chars}c"
@@ -5462,15 +4717,11 @@ async def test_the_l4_generator_and_its_steer_are_shown_the_inner_optimizer_prom
                 f"{node} was handed no subject — it acts on text it cannot see"
             )
             refused = set(filled.injections.dropped) & NODE_LAYOUTS[node].mandatory
-            assert not refused, (
-                f"{node}: mandatory panel(s) refused by the budget: {sorted(refused)}"
-            )
+            assert not refused, f"{node}: mandatory panel(s) refused by the budget: {sorted(refused)}"
 
 
 @on_jumping_clock
-async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
-    world: World, l4_outer: Shared
-) -> None:
+async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(world: World, l4_outer: Shared) -> None:
     adopted = world.adopt(l4_outer)
     async with _l4_round(adopted) as outer:
         view = _view(outer, outer.cycle.parent)
@@ -5485,20 +4736,14 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
         f"the panel laid another optimizer's nodes over its CAPO seat: {laid}"
     )
     base_text = base_optimizer_template(capo, "capo_mutate").instruction
-    assert f"[capo_mutate.instruction]\n{base_text}" in shown, (
-        "a CAPO inner's prompt was never shown"
-    )
-    potter_base = base_optimizer_template(
-        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate"
-    )
+    assert f"[capo_mutate.instruction]\n{base_text}" in shown, "a CAPO inner's prompt was never shown"
+    potter_base = base_optimizer_template(select_optimizer(bench_choice("potter"), fact_root()), "l1_generate")
     assert f"[l1_generate.instruction]\n{potter_base.instruction}" in shown, (
         "the potter cell's prompt was never shown beside the CAPO cell's"
     )
 
 
-def test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox(
-    l4_outer: Shared,
-) -> None:
+def test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox(l4_outer: Shared) -> None:
     # Through the connector's door, on the spawn its session's scope lays, in the cycle that ran the
     # cells (`l4_outer`'s own): unread, the optimizer is told only that.
     said = l4_outer.made
@@ -5513,12 +4758,8 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
     world: World, l4_outer: Shared
 ) -> None:
     # Each step reads the proposals the step before parsed: the edit, then what the inner cell sent.
-    base_text = base_optimizer_template(
-        select_optimizer(bench_choice("capo"), fact_root()), "capo_mutate"
-    ).instruction
-    potter_base = base_optimizer_template(
-        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate"
-    )
+    base_text = base_optimizer_template(select_optimizer(bench_choice("capo"), fact_root()), "capo_mutate").instruction
+    potter_base = base_optimizer_template(select_optimizer(bench_choice("potter"), fact_root()), "l1_generate")
     edit = {Locus("capo_mutate", "instruction"): base_text + " Keep the rewrite under 80 words."}
     severed = {Locus("capo_mutate", "instruction"): "Rewrite the prompt."}
     severed_potter = {
@@ -5530,30 +4771,20 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
     async with _l4_round(world.adopt(l4_outer)) as outer:
         parent, schema = outer.cycle.parent, outer.cycle.session.bound_resolution.chain
         proposing = BenchContext(outer, NODE_MEMBERS.get("l1_generate")).read(Children)
-        children = [
-            proposing.child([parent], prompt_loci=loci) for loci in (edit, severed, severed_potter)
-        ]
+        children = [proposing.child([parent], prompt_loci=loci) for loci in (edit, severed, severed_potter)]
         proposals = parse_population(children, parent, schema, runtime_failures=[])
     assert proposals[0].validation_failures == [], "a valid edit of CAPO's prompt was refused"
     for severing in proposals[1:]:
-        assert severing.validation_failures, (
-            "an edit severing a mixed panel cell's port was measured"
-        )
+        assert severing.validation_failures, "an edit severing a mixed panel cell's port was measured"
     assert proposals[0].individual.lineage.variations[0].loci == ["capo_mutate.instruction"], (
         "the edit's locus is missing from the variation that proposed it"
     )
-    sent_point = proposals[0].individual.to_job_search_point(
-        schema=schema, framing=TaskDecomposition(), demo=()
-    )
+    sent_point = proposals[0].individual.to_job_search_point(schema=schema, framing=TaskDecomposition(), demo=())
     payload = promptpotter_wire_adapter(
-        Sample(id=0, query="justlogic-d234/seed-0", ground_truth=None),
-        sent_point.pipeline_params,
+        Sample(id=0, query="justlogic-d234/seed-0", ground_truth=None), sent_point.pipeline_params
     )
     capo_seat = await inner_seat(
-        workspace(default_identity("outer")),
-        world.net,
-        "capo",
-        payload["optimizer_prompt_overrides"],
+        workspace(default_identity("outer")), world.net, "capo", payload["optimizer_prompt_overrides"]
     )
     sent = (
         BenchContext(capo_seat, NODE_MEMBERS.get("capo_mutate"))
@@ -5595,15 +4826,10 @@ def test_a_check_in_turn_its_model_answered_out_of_form_serves_a_typed_cause_not
 # ---------------------------------------------------------------------------
 
 
-async def test_a_crossed_child_keeps_the_shots_its_parents_hold(
-    built_stores: Stores, offline: Router
-) -> None:
+async def test_a_crossed_child_keeps_the_shots_its_parents_hold(built_stores: Stores, offline: Router) -> None:
     # CAPO's shot crossover draws no demo pool: its grant is what the parents it crosses hold, so
     # every crossed child was refused before it was measured.
-    capo = {
-        "optimizer": "capo",
-        "nodes": {"blocks": {"config": {"block_size": 2, "max_blocks": 1}}},
-    }
+    capo = {"optimizer": "capo", "nodes": {"blocks": {"config": {"block_size": 2, "max_blocks": 1}}}}
     async with opened_round(
         built_stores, offline, samples(8, "TRUE"), optimization=capo, split={"bench": 0, "demo": 4}
     ) as crossed_on:
@@ -5612,14 +4838,9 @@ async def test_a_crossed_child_keeps_the_shots_its_parents_hold(
         demo = [s.key for s in cycle.session.drawn.demo]
         shots = Locus(schema.prompt_nodes()[0].name, SHOTS_KEY)
         held = Variation(node="operator", mode="operator")
-        parents = [
-            origin.edited(held, schema=schema, changes={shots: keys})
-            for keys in (demo[:2], demo[2:])
-        ]
+        parents = [origin.edited(held, schema=schema, changes={shots: keys}) for keys in (demo[:2], demo[2:])]
         set_cycle(cycle, population=parents)
-        crossing = BenchContext(
-            round_context(cycle, crossed_on.round_num), NODE_MEMBERS.get("shot_crossover")
-        )
+        crossing = BenchContext(round_context(cycle, crossed_on.round_num), NODE_MEMBERS.get("shot_crossover"))
         mated = crossing.read(Children).child(parents)
         (child,) = (await ShotCrossover().propose(crossing, Proposals([mated]))).proposals
     assert child.individual.prompt(shots.node).shots and not child.validation_failures, (
@@ -5633,28 +4854,18 @@ async def test_a_crossed_child_keeps_the_shots_its_parents_hold(
 
 
 @on_jumping_clock
-async def test_an_l4_outer_offers_no_field_of_a_node_its_inner_cells_never_ran(
-    world: World, l4_outer: Shared
-) -> None:
+async def test_an_l4_outer_offers_no_field_of_a_node_its_inner_cells_never_ran(world: World, l4_outer: Shared) -> None:
     async with _l4_round(world.adopt(l4_outer)) as outer:
         target = BenchContext(outer, NODE_MEMBERS.get("l1_generate")).read(Target)
         schema, ran = target.schema, target.nodes_ran
-    assert ran is not None and "l1_generate" in ran, (
-        f"the inner cells filed no node they ran: {ran}"
-    )
+    assert ran is not None and "l1_generate" in ran, f"the inner cells filed no node they ran: {ran}"
     plan = "l3_plan"
     offered = l1_target_schema(schema, None)
     held = l1_target_schema(schema, frozenset({"l1_generate"}))
     fields = [{n.name: n.open_prompt_fields for n in s.prompt_nodes()} for s in (offered, held)]
-    assert fields[0][plan] and plan in offered.node_param_keys(), (
-        "vacuous — the outer's menu never offered the node"
-    )
-    assert offered.node_param_keys() == schema.node_param_keys(), (
-        "an unobserved node roster narrowed the menu"
-    )
-    assert not fields[1][plan] and plan not in held.node_param_keys(), (
-        "the menu offers a node no inner cell ran"
-    )
+    assert fields[0][plan] and plan in offered.node_param_keys(), "vacuous — the outer's menu never offered the node"
+    assert offered.node_param_keys() == schema.node_param_keys(), "an unobserved node roster narrowed the menu"
+    assert not fields[1][plan] and plan not in held.node_param_keys(), "the menu offers a node no inner cell ran"
     assert fields[1]["l1_generate"], "the node that ran was held"
 
 
@@ -5700,9 +4911,7 @@ def test_a_finding_the_draft_cannot_take_is_refused_by_its_reason() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_an_upload_on_a_connector_serving_no_uploads_is_refused_where_it_resolves(
-    built_stores: Stores,
-) -> None:
+def test_an_upload_on_a_connector_serving_no_uploads_is_refused_where_it_resolves(built_stores: Stores) -> None:
     # A `draft.json` naming any registered connector resolved, past the edit's own check.
     on_n8n = UploadBasis(connector=ConnectorName("n8n"), kept="x")
     with pytest.raises(PayloadInvalidError):
@@ -5716,10 +4925,7 @@ def test_a_steer_the_selection_refuses_stops_the_run_as_the_optimizers_output() 
     # A banked steer re-laid under a selection that moved raised a bare ValueError: `crashed`.
     earned_only = ManifestNodeOverlay(config={"active": [f"persona/{EARNED_SOURCE}"]})
     choice = OptimizerChoice(
-        arm_gate="off",
-        call_target=BENCH_TARGET,
-        optimizer="potter",
-        nodes={"block_pool": earned_only},
+        arm_gate="off", call_target=BENCH_TARGET, optimizer="potter", nodes={"block_pool": earned_only}
     )
     base = select_optimizer(choice, fact_root())
     steer = Steer().onto("l1_generate", {"block_access": "closed"})

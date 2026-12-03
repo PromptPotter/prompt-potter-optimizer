@@ -27,13 +27,7 @@ from promptpotter.application.optimizer_contract import (
     Target,
 )
 from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
-from promptpotter.application.optimizers.paper_templates import (
-    rewrite,
-    rewritten,
-    shown,
-    task_description,
-    unmarked,
-)
+from promptpotter.application.optimizers.paper_templates import rewrite, rewritten, shown, task_description, unmarked
 from promptpotter.application.optimizers.race import CapoObjective, PairedTTest, Race
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.domain.arm_reading import DisplayMetric
@@ -79,9 +73,7 @@ class PopulationKept(Replayed, kind="population_kept"):
 _SHOT_MOVES = ("add", "drop", "reorder")
 
 
-def mutate_shots(
-    shots: Sequence[str], pool: Sequence[str], *, k_max: int, rng: random.Random
-) -> list[str]:
+def mutate_shots(shots: Sequence[str], pool: Sequence[str], *, k_max: int, rng: random.Random) -> list[str]:
     """promptolution's three moves, drawn uniformly: add a pool shot, drop one, or only reorder."""
     out = list(shots)
     move = rng.choice(_SHOT_MOVES)
@@ -123,10 +115,7 @@ class FewShot(optimizer_contract.Proposer):
                     proposal,
                     prompt_loci={
                         Locus(node, SHOTS_KEY): mutate_shots(
-                            proposal.individual.prompt(node).shots,
-                            pool,
-                            k_max=k_max,
-                            rng=replay.rng(f":{i}"),
+                            proposal.individual.prompt(node).shots, pool, k_max=k_max, rng=replay.rng(f":{i}")
                         )
                     },
                 )
@@ -142,9 +131,7 @@ class BlocksKnobs(StrictModel):
         "paired t-test read on one block wants 30 or more.",
     )
     max_blocks: Annotated[int, Knob(Estimand.SELECTION)] = Field(
-        ge=1,
-        description="The most blocks a round's panel holds — fewer where the search split cannot "
-        "fill them.",
+        ge=1, description="The most blocks a round's panel holds — fewer where the search split cannot fill them."
     )
 
 
@@ -158,18 +145,13 @@ class Blocks(optimizer_contract.Sampler):
 
     def drawn(self, knobs: BlocksKnobs, search: int, _pipeline: str) -> optimizer_contract.DrawSize:
         n_blocks = min(knobs.max_blocks, search // knobs.block_size)
-        return optimizer_contract.DrawSize(
-            cells=n_blocks * knobs.block_size, block_size=knobs.block_size
-        )
+        return optimizer_contract.DrawSize(cells=n_blocks * knobs.block_size, block_size=knobs.block_size)
 
     def round_facts(self, selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         if not round_result.proposed:
             return []
         block_size = selected.knobs_of(self.name, BlocksKnobs).block_size
-        deepest = max(
-            (-(-len(round_result.rows(key)) // block_size) for key in round_result.proposed),
-            default=0,
-        )
+        deepest = max((-(-len(round_result.rows(key)) // block_size) for key in round_result.proposed), default=0)
         return [stat_fact("blocks", "Blocks raced", str(deepest), deepest)]
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
@@ -177,8 +159,7 @@ class Blocks(optimizer_contract.Sampler):
         n_blocks = min(knobs.max_blocks, len(pool) // knobs.block_size)
         if n_blocks == 0:
             raise ValueError(
-                f"blocks: the search split holds {len(pool)} rows, fewer than one block of "
-                f"{knobs.block_size}"
+                f"blocks: the search split holds {len(pool)} rows, fewer than one block of {knobs.block_size}"
             )
         return round_samples(pool[: n_blocks * knobs.block_size], knobs.block_size)
 
@@ -225,12 +206,8 @@ class CapoInit(optimizer_contract.Proposer):
     variation_mode: ClassVar[VariationMode] = "llm"
     knobs: ClassVar[type[StrictModel]] = CapoInitKnobs
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset(
-        {Calls, Children, Lineage, Replay, Target}
-    )
-    draws: ClassVar[Mapping[type[Pool], Draw]] = {
-        DemoPool: optimizer_contract.CountKnob(CapoInitKnobs, "k_max")
-    }
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
+    draws: ClassVar[Mapping[type[Pool], Draw]] = {DemoPool: optimizer_contract.CountKnob(CapoInitKnobs, "k_max")}
 
     def arms(self, selected: SelectedOptimizer) -> int:
         return selected.knobs_of(self.name, CapoInitKnobs).size
@@ -245,9 +222,7 @@ class CapoInit(optimizer_contract.Proposer):
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
         knobs, target, calls = ctx.knobs(CapoInitKnobs), ctx.read(Target), ctx.read(Calls)
         node = target.prompt_node
-        raw = await calls.ask(
-            calls.prompt().compile_prompt(task_description=task_description(ctx, node))
-        )
+        raw = await calls.ask(calls.prompt().compile_prompt(task_description=task_description(ctx, node)))
         listed = seed_instructions(raw)
         instructions = listed or []
         pool = [s.key for s in ctx.drawn(DemoPool)]
@@ -258,11 +233,7 @@ class CapoInit(optimizer_contract.Proposer):
         origin = ctx.read(Lineage).origin
         # Out of form, the reply is one child refused, as every text node's is (`paper_templates.py`).
         initial = optimizer_contract.Proposals(
-            (
-                []
-                if listed is not None
-                else [children.child([origin], failures=[unmarked(self.name, raw)])]
-            )
+            ([] if listed is not None else [children.child([origin], failures=[unmarked(self.name, raw)])])
             + [
                 children.child(
                     [origin],
@@ -280,10 +251,7 @@ class CapoInit(optimizer_contract.Proposer):
         ctx.put(
             CapoObjective(
                 length_penalty=knobs.length_penalty,
-                length_norm=max(
-                    len(ind.render_target(node, target.framing, demo=target.demo_split))
-                    for ind in live
-                ),
+                length_norm=max(len(ind.render_target(node, target.framing, demo=target.demo_split)) for ind in live),
             )
         )
         return initial
@@ -337,12 +305,7 @@ class ShotCrossover(optimizer_contract.Proposer):
         return optimizer_contract.Proposals(
             [
                 children.edit(
-                    p,
-                    prompt_loci={
-                        Locus(node, SHOTS_KEY): cross_shots(
-                            [m.prompt(node).shots for m in mates], rng=rng
-                        )
-                    },
+                    p, prompt_loci={Locus(node, SHOTS_KEY): cross_shots([m.prompt(node).shots for m in mates], rng=rng)}
                 )
                 for p, mates in zip(proposals.proposals, _mated(ctx, proposals), strict=True)
             ]
@@ -394,10 +357,7 @@ class PopulationRejoin(optimizer_contract.Proposer):
 
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         return optimizer_contract.Proposals(
-            [
-                *(Proposal(individual=m) for m in ctx.read(Lineage).population),
-                *proposals.proposals,
-            ]
+            [*(Proposal(individual=m) for m in ctx.read(Lineage).population), *proposals.proposals]
         )
 
 
@@ -411,12 +371,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
     elects_partial: ClassVar[bool] = True
     elects_on: ClassVar[DisplayMetric] = "fitness"
 
-    def parent_cells(
-        self,
-        ctx: NodeContext,
-        panel: RoundSamples,
-        rows: Mapping[ArmKey, CellSheet],
-    ) -> list[Sample]:
+    def parent_cells(self, ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         # The incumbent's reading is the cells it walked as a member; round 1's origin reads block one.
         walked = {cell.key for cell in rows.get(ArmKey(ctx.read(Lineage).parent.id), NO_CELLS)}
         return [s for s in panel.cells if s.key in walked] or panel.cells[: panel.block_size]
@@ -430,11 +385,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         earlier = {
             key: read
             for key in measured.electable
-            if (
-                read := {
-                    k: v for rr in lineage.rounds for k, v in _scores(rr.rows(key).cells).items()
-                }
-            )
+            if (read := {k: v for rr in lineage.rounds for k, v in _scores(rr.rows(key).cells).items()})
         }
         inputs = PopulationKept(survivors=measured.electable, earlier=earlier)
         ranked = ctx.read(Replay).decide(inputs, inputs.rank(measured.rows))
@@ -442,9 +393,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         # The incumbent races as an arm, so it stands on the score every arm does.
         means = inputs.means(measured.rows)
         return Ranking(
-            standing=means,
-            arms=means,
-            ranked=[measured.arms[key].individual for key in ranked] if ranked else carried,
+            standing=means, arms=means, ranked=[measured.arms[key].individual for key in ranked] if ranked else carried
         )
 
 

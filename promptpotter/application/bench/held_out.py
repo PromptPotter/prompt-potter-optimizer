@@ -7,17 +7,9 @@ import random
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
-from promptpotter.application.bench.difficulty import (
-    judging_ruler,
-    ruler_clock,
-    session_ruler_scope,
-)
+from promptpotter.application.bench.difficulty import judging_ruler, ruler_clock, session_ruler_scope
 from promptpotter.application.bench.line import cycle_verify, file_graded, one_pass, own_level
-from promptpotter.application.initialization.scoring_scope import (
-    diagnostic_pass,
-    open_diagnostic,
-    verb_ledger,
-)
+from promptpotter.application.initialization.scoring_scope import diagnostic_pass, open_diagnostic, verb_ledger
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
@@ -30,25 +22,12 @@ from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import VERIFY_LEDGER
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    ArmName,
-    CellSetName,
-    Estimate,
-    MeasurandUnit,
-    ReadingState,
-)
+from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
 from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.verification import (
-    NoiseBand,
-    NoiseFloorPass,
-    VerifyPass,
-    VerifyReading,
-    VerifyStrategy,
-)
+from promptpotter.domain.verification import NoiseBand, NoiseFloorPass, VerifyPass, VerifyReading, VerifyStrategy
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.read_model import line_walks
@@ -64,9 +43,7 @@ if TYPE_CHECKING:
 _VERIFY_LIFT_CAP = 5
 
 
-def derive_verify_samples(
-    *, round_cell_budget: int, rounds_unverified: int, unmeasured: int
-) -> int:
+def derive_verify_samples(*, round_cell_budget: int, rounds_unverified: int, unmeasured: int) -> int:
     lift = min(max(rounds_unverified, 1), _VERIFY_LIFT_CAP)
     return max(0, min(round_cell_budget * lift, unmeasured, MAX_PASS_ROWS))
 
@@ -80,12 +57,7 @@ def _verified(stores: Stores, hop: CycleHop) -> list[int]:
 
 
 def pick_fresh(
-    unmeasured: Sequence[Sample],
-    n: int,
-    *,
-    strategy: VerifyStrategy,
-    rng: random.Random,
-    delta: Mapping[str, float],
+    unmeasured: Sequence[Sample], n: int, *, strategy: VerifyStrategy, rng: random.Random, delta: Mapping[str, float]
 ) -> list[Sample]:
     if strategy == "random":
         return rng.sample(unmeasured, n)
@@ -94,9 +66,7 @@ def pick_fresh(
     return [*placed, *rng.sample(unplaced, len(unplaced))][:n]
 
 
-def _difference(
-    fresh: CellSheet, recorded: CellSheet, column: BenchColumn, unit: MeasurandUnit
-) -> Estimate | None:
+def _difference(fresh: CellSheet, recorded: CellSheet, column: BenchColumn, unit: MeasurandUnit) -> Estimate | None:
     """Fresh − recorded in *column*, with the band of the difference of two independent means
     (`difference_interval`); ``None`` where a side reads no cell."""
     grade = COLUMN_GRADE[column]
@@ -105,9 +75,7 @@ def _difference(
         return None
     lo, hi = difference_interval(a, b, binary=grade in fresh.two_valued) or (None, None)
     value = sum(a) / len(a) - sum(b) / len(b)
-    return Estimate(
-        value=value, ci_lo=lo, ci_hi=hi, n=len(a) + len(b), se=None, unit=unit, form="lift"
-    )
+    return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(a) + len(b), se=None, unit=unit, form="lift")
 
 
 def _held(strategy: VerifyStrategy, difference: Estimate | None) -> bool | None:
@@ -142,11 +110,7 @@ def verify_reading(
         fitness_difference=difference,
         composite_difference=_difference(fresh, recorded, "composite", "score"),
         vs_origin=pairs.read(
-            origin,
-            measured,
-            cell_set=CellSetName.MEASURED_BY_BOTH,
-            cells=None,
-            measurands=pairs.measurands,
+            origin, measured, cell_set=CellSetName.MEASURED_BY_BOTH, cells=None, measurands=pairs.measurands
         ),
         held=_held(strategy, difference),
     )
@@ -160,9 +124,7 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
     folded = LineCells(stores, walks, scorer).sheet
     fresh = walked_rows(stores, list(banked.walk().cells), scorer)
     if not fresh:
-        raise DiagnosticError(
-            f"the verify pass of {banked.arm.label} holds no answer in the archive."
-        )
+        raise DiagnosticError(f"the verify pass of {banked.arm.label} holds no answer in the archive.")
     standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
     if 0 not in standing:
         raise DiagnosticError(
@@ -185,26 +147,18 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
         fresh=fresh,
         recorded=folded(measured.key, RoleScope.DECISION),
         # A fold over every pass report scope may see, so no one pass names it.
-        measured=pairs.member(
-            measured.key, folded(measured.key), name=measured, role=None, cut=False, report=bought
-        ),
-        origin=pairs.member(
-            origin.key, folded(origin.key), name=origin, role=None, cut=False, report=0
-        ),
+        measured=pairs.member(measured.key, folded(measured.key), name=measured, role=None, cut=False, report=bought),
+        origin=pairs.member(origin.key, folded(origin.key), name=origin, role=None, cut=False, report=0),
     )
 
 
 def _scored_candidate(stores: Stores, hop: CycleHop, candidate_id: str) -> tuple[int, Concluded]:
     # Newest first: a repair re-measures an arm in place without re-proposing it.
-    for round_num, held in reversed(
-        stores.campaigns.standing_rounds(hop, moment=None).rounds.items()
-    ):
+    for round_num, held in reversed(stores.campaigns.standing_rounds(hop, moment=None).rounds.items()):
         arm = held.arms.get(ArmKey(candidate_id))
         if isinstance(arm, Concluded) and arm.role.is_proposal:
             return round_num, arm
-    raise DiagnosticError(
-        f"no round of {hop.campaign_id}/{hop.cycle_id} scored candidate {candidate_id!r}."
-    )
+    raise DiagnosticError(f"no round of {hop.campaign_id}/{hop.cycle_id} scored candidate {candidate_id!r}.")
 
 
 async def verify_candidate(
@@ -231,9 +185,7 @@ async def verify_candidate(
         jsp = opened.points.measured(entry)
         sp_hash = schema.sp_hash(jsp.pipeline_params)
         # Carries the prompt: keyed on config alone, candidates sharing a model read as one.
-        predicate = dict(
-            laid_chain(schema.node_configs(jsp.pipeline_params.keyed_by(session.cell_identity)))
-        )
+        predicate = dict(laid_chain(schema.node_configs(jsp.pipeline_params.keyed_by(session.cell_identity))))
 
         # By sample key under every bank: a re-cut bank re-measures none of the rows it kept.
         prior = stores.archive.measurements_for_config(predicate)
@@ -243,9 +195,7 @@ async def verify_candidate(
         unmeasured = [s for s in search if s.key not in measured_keys]
         round_cells = session.bound_resolution.optimizer.round_cells(len(search))
         if not unmeasured:
-            return VerifySaturated(
-                dataset_name=campaign.dataset_name, already_measured=len(measured_keys)
-            )
+            return VerifySaturated(dataset_name=campaign.dataset_name, already_measured=len(measured_keys))
 
         budget = derive_verify_samples(
             round_cell_budget=round_cells,
@@ -259,13 +209,7 @@ async def verify_candidate(
                 f"rounds run since the last verification, capped at {len(unmeasured)} unmeasured "
                 f"and at {MAX_PASS_ROWS} per pass). "
                 "Ask for fewer, or verify again after more rounds.",
-                next_acts=(
-                    NextAct(
-                        kind=CommandKind.VERIFY_CANDIDATE,
-                        field="samples",
-                        value=f"{budget} or fewer",
-                    ),
-                ),
+                next_acts=(NextAct(kind=CommandKind.VERIFY_CANDIDATE, field="samples", value=f"{budget} or fewer"),),
             )
         # The ruler the campaign's elections read now, less the candidate under verification.
         ruler = judging_ruler(
@@ -319,13 +263,7 @@ async def verify_candidate(
 
 
 async def verify_on_saturation(
-    *,
-    stores: Stores,
-    at: CampaignCycle,
-    round_num: int,
-    fitness: float | None,
-    winner_id: str | None,
-    seed: int,
+    *, stores: Stores, at: CampaignCycle, round_num: int, fitness: float | None, winner_id: str | None, seed: int
 ) -> None:
     """A verify the round owed and could not send banks its refusal on the pass, never stopping the run."""
     if fitness is None or fitness < 1.0 or not winner_id:
@@ -337,14 +275,7 @@ async def verify_on_saturation(
     if mine and round_num - max(mine) < _VERIFY_LIFT_CAP:
         return
     try:
-        await verify_candidate(
-            stores=stores,
-            at=at,
-            candidate_id=winner_id,
-            samples=None,
-            strategy="random",
-            seed=seed,
-        )
+        await verify_candidate(stores=stores, at=at, candidate_id=winner_id, samples=None, strategy="random", seed=seed)
     except (DiagnosticError, BankedSearchPointError) as exc:
         refused = VerifyPass(
             # No round may name the winner here, so its id is its label.
@@ -360,9 +291,7 @@ async def verify_on_saturation(
         file_graded(refused, None, ReadingState.MEMBER_UNSCOREABLE, refusal=str(exc))
 
 
-async def measure_noise_floor(
-    session: Session, origin_sp: JobSearchPoint, k: int
-) -> PassGradedRecord:
+async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: int) -> PassGradedRecord:
     """Round 0's origin re-scored *k* times fresh on the rows it recorded, one pass on the run's
     ledger; a band it cannot read files the pass unread, never stopping the run."""
     stores = session.store
@@ -375,9 +304,7 @@ async def measure_noise_floor(
     scorer = session.scoring.scorer
     kept = {s.key for s in scoring_set}
     # Re-folded on exactly the rows the band re-scores, never round 0's whole fold (bl3.B2).
-    recorded = own_level(
-        walked_rows(stores, [c for c in recorded_cells if c[0] in kept], scorer).standing()
-    )
+    recorded = own_level(walked_rows(stores, [c for c in recorded_cells if c[0] in kept], scorer).standing())
     arm = ArmName(key=ArmKey(origin.individual.id), round=0, label=origin.label)
     cells: list[WalkedCell] = []
     composites: list[float] = []
@@ -399,15 +326,7 @@ async def measure_noise_floor(
             if band is None or recorded.composite is None
             else NoiseBand(
                 raw=composites,
-                band=Estimate(
-                    value=band[0],
-                    ci_lo=band[1],
-                    ci_hi=band[2],
-                    n=k,
-                    se=band[4],
-                    unit="score",
-                    form="level",
-                ),
+                band=Estimate(value=band[0], ci_lo=band[1], ci_hi=band[2], n=k, se=band[4], unit="score", form="level"),
                 fresh_fitness=Estimate(
                     value=sum(fitnesses) / len(fitnesses),
                     ci_lo=None,

@@ -35,11 +35,7 @@ from promptpotter.application.jobs import spawning
 # Its registries complete as it imports: the manifests `optimizer` renders read them.
 from promptpotter.application.maintenance import landing  # noqa: F401
 from promptpotter.application.optimizer_contract import MANIFESTS
-from promptpotter.application.optimizer_manifest import (
-    bench_choice,
-    running_prompt,
-    select_optimizer,
-)
+from promptpotter.application.optimizer_manifest import bench_choice, running_prompt, select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
@@ -49,18 +45,8 @@ from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
-from promptpotter.infrastructure.llm.pricing import (
-    BUNDLED_PATH,
-    UPSTREAM_URL,
-    RatesFile,
-    compute_usd,
-)
-from promptpotter.infrastructure.llm.registry import (
-    default_routes,
-    keyed_specs,
-    openai_compat_spec,
-    providers,
-)
+from promptpotter.infrastructure.llm.pricing import BUNDLED_PATH, UPSTREAM_URL, RatesFile, compute_usd
+from promptpotter.infrastructure.llm.registry import default_routes, keyed_specs, openai_compat_spec, providers
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
@@ -117,12 +103,7 @@ OPENROUTER_RATE = (1e-7, 4e-7)
 
 
 def completion(
-    content: str,
-    *,
-    model: str,
-    id: str = "offline",
-    usage: dict[str, Any] | None = USAGE,
-    usd: float | None = None,
+    content: str, *, model: str, id: str = "offline", usage: dict[str, Any] | None = USAGE, usd: float | None = None
 ) -> dict[str, Any]:
     """A `chat.completion` as an OpenAI-compatible provider sends it; *usage* None reports none,
     *usd* is the cost the gateway bills it, the world's door for a price a fact states."""
@@ -134,13 +115,7 @@ def completion(
         "created": 0,
         "model": model,
         "provider": "OfflineHost",
-        "choices": [
-            {
-                "index": 0,
-                "message": {"role": "assistant", "content": content},
-                "finish_reason": "stop",
-            }
-        ],
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
         **({"usage": usage} if usage is not None else {}),
     }
 
@@ -187,10 +162,7 @@ class FakeLLM:
     it reports its tokens alone, as a metered account nothing prices."""
 
     def __init__(
-        self,
-        says: Callable[[dict[str, Any]], Said | Awaitable[Said]],
-        *,
-        openrouter_reports: bool = True,
+        self, says: Callable[[dict[str, Any]], Said | Awaitable[Said]], *, openrouter_reports: bool = True
     ) -> None:
         self.says = says
         self.openrouter_reports = openrouter_reports
@@ -215,11 +187,7 @@ class FakeLLM:
         return landed()
 
     def _wire(
-        self,
-        request: httpx.Request,
-        body: dict[str, Any],
-        said: Said,
-        hosts: Mapping[str, dict[str, Any]],
+        self, request: httpx.Request, body: dict[str, Any], said: Said, hosts: Mapping[str, dict[str, Any]]
     ) -> httpx.Response:
         if isinstance(said, httpx.Response):
             return said
@@ -227,10 +195,7 @@ class FakeLLM:
             said = completion(said, model=body["model"])
         if (
             said.get("usage") is USAGE
-            and (
-                usd := _priced(request, said["model"], body, hosts, reports=self.openrouter_reports)
-            )
-            is not None
+            and (usd := _priced(request, said["model"], body, hosts, reports=self.openrouter_reports)) is not None
         ):
             book = run_scope().book
             # The ledger the bill lands on: its book's root's, which a nested run spends under.
@@ -245,11 +210,7 @@ def throttled_once(
 ) -> Callable[[dict[str, Any]], Said | Awaitable[Said]]:
     """*says*, its first send answered a 429 the provider asks no wait for: its sender holds one
     cooldown and eases on the resend."""
-    held = [
-        httpx.Response(
-            429, headers={"Retry-After": "0"}, json={"error": {"message": "offline: throttled"}}
-        )
-    ]
+    held = [httpx.Response(429, headers={"Retry-After": "0"}, json={"error": {"message": "offline: throttled"}})]
 
     def said(body: dict[str, Any]) -> Said | Awaitable[Said]:
         return held.pop() if held else says(body)
@@ -272,12 +233,7 @@ def _policy_faults() -> Iterator[None]:
 
 
 def _priced(
-    request: httpx.Request,
-    model: str,
-    body: dict[str, Any],
-    hosts: Mapping[str, dict[str, Any]],
-    *,
-    reports: bool,
+    request: httpx.Request, model: str, body: dict[str, Any], hosts: Mapping[str, dict[str, Any]], *, reports: bool
 ) -> float | None:
     """What `USAGE` costs on *model* on the provider whose wire *request* is: production's rate
     table, or on OpenRouter, where it *reports* a cost, the world's own bill for *body*."""
@@ -286,8 +242,7 @@ def _priced(
         (
             p
             for p in providers()
-            if (spec := openai_compat_spec(p)) is not None
-            and urlsplit(spec.base_url).netloc == host
+            if (spec := openai_compat_spec(p)) is not None and urlsplit(spec.base_url).netloc == host
         ),
         None,
     )
@@ -312,10 +267,7 @@ def _openrouter_bill(body: dict[str, Any], listing: dict[str, Any]) -> float | N
 
 def _json(status: int, payload: Any, request: httpx.Request) -> httpx.Response:
     return httpx.Response(
-        status,
-        content=json.dumps(payload).encode(),
-        headers={"content-type": "application/json"},
-        request=request,
+        status, content=json.dumps(payload).encode(), headers={"content-type": "application/json"}, request=request
     )
 
 
@@ -341,22 +293,13 @@ LLM_ONLY_NODE: dict[str, Any] = {
         "response_format": "text",
     },
     "optimizer": {
-        "param_keys": [
-            "provider",
-            "model",
-            "temperature",
-            "max_tokens",
-            "reasoning_effort",
-            *PROMPT_FIELDS,
-        ],
+        "param_keys": ["provider", "model", "temperature", "max_tokens", "reasoning_effort", *PROMPT_FIELDS],
         "param_allowed_values": {
             "provider": ["openai", "groq", "openrouter"],
             "reasoning_effort": ["none", "default", "low", "medium", "high"],
         },
         "observation_name": "llm_only",
-        "observation_mappings": [
-            {"pipeline_key": "final_ranking", "output_field": "final_ranking", "is_llm": True}
-        ],
+        "observation_mappings": [{"pipeline_key": "final_ranking", "output_field": "final_ranking", "is_llm": True}],
     },
     "spend_bound": {"kind": "llm", "attempts": 3, "input_bytes": 31000, "max_tokens": 8192},
 }
@@ -375,10 +318,7 @@ def prompt_node(name: str, start: Mapping[str, str]) -> dict[str, Any]:
         },
         "optimizer": {
             **LLM_ONLY_NODE["optimizer"],
-            "param_keys": [
-                *(k for k in LLM_ONLY_NODE["optimizer"]["param_keys"] if k not in PROMPT_FIELDS),
-                *fields,
-            ],
+            "param_keys": [*(k for k in LLM_ONLY_NODE["optimizer"]["param_keys"] if k not in PROMPT_FIELDS), *fields],
             "observation_name": name,
         },
     }
@@ -474,9 +414,7 @@ class SchemaFiller:
             items = s.get("items", {})
             return [self.fill(items, (*path, str(i))) for i in range(s.get("minItems", 0))]
         if t == "string":
-            text = f"{'.'.join(path) or 'value'} {self.node} {self.call}".ljust(
-                s.get("minLength", 0), "x"
-            )
+            text = f"{'.'.join(path) or 'value'} {self.node} {self.call}".ljust(s.get("minLength", 0), "x")
             return text[: s["maxLength"]] if "maxLength" in s else text
         if t == "integer":
             return int(s.get("minimum", 0))
@@ -542,12 +480,7 @@ class ByCallIdentity:
     rewrites a second field, so any two arms differ on two loci a crossover swaps."""
 
     def __init__(
-        self,
-        capture: Path | None,
-        templates: Mapping[str, str],
-        *,
-        rebasing: bool = False,
-        crossing: bool = False,
+        self, capture: Path | None, templates: Mapping[str, str], *, rebasing: bool = False, crossing: bool = False
     ) -> None:
         self.capture = capture
         self.templates = templates
@@ -592,9 +525,7 @@ class ByCallIdentity:
         if schema:
             filler = SchemaFiller(schema["schema"], node=node, call=call)
             obj = filler.fill(schema["schema"], ())
-            content = json.dumps(
-                self._shape(node, call, turn, obj, filler, schema["schema"], prompt)
-            )
+            content = json.dumps(self._shape(node, call, turn, obj, filler, schema["schema"], prompt))
         else:
             content = self._text(node, call, prompt)
         key = f"{node}_{call}"
@@ -606,11 +537,7 @@ class ByCallIdentity:
         if attempt < len(script):
             said = invalid(script[attempt], content, model=body["model"])
             # Its bytes hash into the key, so a price (the rate table's, not the run's) stays off it.
-            shown = (
-                said.json()
-                if isinstance(said, httpx.Response)
-                else {k: v for k, v in said.items() if k != "usage"}
-            )
+            shown = said.json() if isinstance(said, httpx.Response) else {k: v for k, v in said.items() if k != "usage"}
             # An unhealed call's last send leaves the client no rung to retry it on.
             retried = key in self.heals or attempt + 1 < len(script)
             if schema and script[attempt] is not Heal.REFUSED and retried:
@@ -621,9 +548,7 @@ class ByCallIdentity:
         if self.capture is None:
             return said
         (self.capture / sent).write_text(
-            json.dumps(
-                {"request": body, "response": shown}, indent=1, sort_keys=True, ensure_ascii=False
-            ),
+            json.dumps({"request": body, "response": shown}, indent=1, sort_keys=True, ensure_ascii=False),
             encoding="utf-8",
             # Its bytes are the request's hash in a behaviour key: one platform's newline.
             newline="\n",
@@ -652,9 +577,7 @@ class ByCallIdentity:
             return f"```\n{fresh}\n```"
         if "array" in template:
             return json.dumps([_variant(f"{node}.{call}.{i}", rng) for i in range(LISTED)])
-        raise KeyError(
-            f"offline run: llm node {node!r}'s template asks for no form the fake writes"
-        )
+        raise KeyError(f"offline run: llm node {node!r}'s template asks for no form the fake writes")
 
     def _shape(
         self,
@@ -708,9 +631,7 @@ class ByCallIdentity:
                     "unlock_schema_field_rename": True,
                 }
         elif node.startswith("L3Plan"):
-            obj["plan"] = (
-                f"Replan {call}: L1 rewrites the instruction to track negation explicitly."
-            )
+            obj["plan"] = f"Replan {call}: L1 rewrites the instruction to track negation explicitly."
             obj["note"] = f"l3 note {call}"
             obj["rationale"] = f"L2 stalled twice (replan {call})"
             obj.pop("fork_proposal", None)
@@ -748,9 +669,7 @@ class ByCallIdentity:
             if f"{node}.{field}" in at
         ]
         # As a model would: one cluster line of the CRITIQUE panel, else the first rows any panel marks.
-        clusters = [
-            ids for line in prompt.splitlines() if " rows: " in line and (ids := _marks(line))
-        ]
+        clusters = [ids for line in prompt.splitlines() if " rows: " in line and (ids := _marks(line))]
         v["targets_rows"] = (clusters[i % len(clusters)] if clusters else _marks(prompt))[:2]
         v["mechanism"] = f"Rewrite the instruction (generation {generation}, variant {i})."
         return v
@@ -873,9 +792,7 @@ class FakeBackend:
             "pipelines": {next(iter(self.nodes)): list(self.nodes)},
         }
 
-    def respond(
-        self, request: httpx.Request, body: bytes
-    ) -> httpx.Response | Awaitable[httpx.Response] | None:
+    def respond(self, request: httpx.Request, body: bytes) -> httpx.Response | Awaitable[httpx.Response] | None:
         path = request.url.path
         self.asked.append(path)
         if script := self.faults.get(path):
@@ -887,11 +804,7 @@ class FakeBackend:
             return fault
         match path:
             case "/pipeline":
-                answer = {
-                    "status": "success",
-                    "message": "Pipeline configuration",
-                    "data": self.declared(),
-                }
+                answer = {"status": "success", "message": "Pipeline configuration", "data": self.declared()}
             case "/status":
                 answer = {"status": "ok"}
             case "/sessions":
@@ -1082,13 +995,7 @@ class Router:
         return cls(FakeLLM(lambda _body: "ok"), FakeBackend([]))
 
     def scripted(
-        self,
-        capture: Path,
-        templates: dict[str, str],
-        samples: list[Sample],
-        *,
-        crossing: bool = False,
-        **backend: Any,
+        self, capture: Path, templates: dict[str, str], samples: list[Sample], *, crossing: bool = False, **backend: Any
     ) -> ByCallIdentity:
         """The world answering a run's script: its LLM `answering` *templates*, a backend on
         *samples* (*backend* its knobs). Every journey's and every fact's script is laid here, so
@@ -1096,9 +1003,7 @@ class Router:
         self.backend = FakeBackend(samples, **backend)
         return self.answering(capture, templates, crossing=crossing)
 
-    def answering(
-        self, capture: Path | None, templates: dict[str, str], *, crossing: bool = False
-    ) -> ByCallIdentity:
+    def answering(self, capture: Path | None, templates: dict[str, str], *, crossing: bool = False) -> ByCallIdentity:
         """Every LLM call answered by its identity off *templates*, each request kept under
         *capture* (none: kept nowhere); the backend stays as it stands."""
         if capture is not None:
@@ -1107,9 +1012,7 @@ class Router:
         self.llm.says = said
         return said
 
-    def route(
-        self, request: httpx.Request, body: bytes
-    ) -> httpx.Response | Awaitable[httpx.Response]:
+    def route(self, request: httpx.Request, body: bytes) -> httpx.Response | Awaitable[httpx.Response]:
         u = urlsplit(str(request.url))
         answered = None
         if u.netloc == FakeBackend.AT:
@@ -1226,9 +1129,7 @@ def install_network(router: Router) -> Callable[[], None]:
         except TimeoutError:
             if not timer.expired():
                 raise
-            raise httpx.ReadTimeout(
-                "offline: no answer within the read timeout", request=request
-            ) from None
+            raise httpx.ReadTimeout("offline: no answer within the read timeout", request=request) from None
         except httpx.RequestError as dropped:
             dropped.request = request
             raise
@@ -1244,9 +1145,7 @@ def install_network(router: Router) -> Callable[[], None]:
             if router.openrouter_dead:
                 raise urllib.error.URLError("offline: OpenRouter's host list is unreachable")
             model = target.partition("/models/")[2].removesuffix("/endpoints")
-            return _Body(
-                json.dumps(router.hosts.get(model) or openrouter_endpoints(model)).encode()
-            )
+            return _Body(json.dumps(router.hosts.get(model) or openrouter_endpoints(model)).encode())
         if target == UPSTREAM_URL:
             router.rate_fetches += 1
             if router.upstream_dead:

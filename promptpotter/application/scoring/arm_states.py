@@ -38,11 +38,7 @@ def _abort_is_config_break(cr: DegradationContext) -> bool:
 
 
 def read_breakage(
-    signal: BrokenSignal,
-    *,
-    effective_pipeline_params: PipelineParams,
-    round_num: int,
-    changes_description: str,
+    signal: BrokenSignal, *, effective_pipeline_params: PipelineParams, round_num: int, changes_description: str
 ) -> Broken:
     cr = signal.check_result
     params = effective_pipeline_params
@@ -58,9 +54,7 @@ def read_breakage(
             degraded_rate=cr["degraded_rate"],
             degraded_count=cr["degraded_count"],
             total_scored=cr["total_scored"],
-            observed=params
-            if node is None
-            else PipelineParams.model_validate({node: params.node(node)}),
+            observed=params if node is None else PipelineParams.model_validate({node: params.node(node)}),
             first_seen_round=round_num,
             changes_description=changes_description,
             owner=NurseOwner.OPERATOR if operator_terminal else NurseOwner.L1,
@@ -100,9 +94,7 @@ def measuring(
 
 
 # What a walk carries into its end: every field the walked states share but their discriminator.
-_CARRIED = (
-    Measuring.model_fields.keys() & Cut.model_fields.keys() & Measured.model_fields.keys()
-) - {"state"}
+_CARRIED = (Measuring.model_fields.keys() & Cut.model_fields.keys() & Measured.model_fields.keys()) - {"state"}
 
 
 def _concluded_fields(arm: Measuring) -> dict[str, Any]:
@@ -115,15 +107,10 @@ def cut_invalid(arm: Measuring) -> Cut:
 
 def cut_past_draw(arm: Measured, elimination: Elimination) -> Cut:
     """Its race stopped it on the origin panel's top-up, past its draw's end."""
-    return Cut(
-        **{name: getattr(arm, name) for name in _CARRIED},
-        reason=Eliminated(elimination=elimination),
-    )
+    return Cut(**{name: getattr(arm, name) for name in _CARRIED}, reason=Eliminated(elimination=elimination))
 
 
-def conclude(
-    arm: Measuring, walk: Walk | None, *, round_num: int, elimination: Elimination | None = None
-) -> Concluded:
+def conclude(arm: Measuring, walk: Walk | None, *, round_num: int, elimination: Elimination | None = None) -> Concluded:
     """Every walk's end, a broken one's read here: an origin or a parent read breaks as an arm does.
     *walk* is ``None`` for an origin that measures no cell."""
     fields = _concluded_fields(arm)
@@ -139,9 +126,7 @@ def conclude(
         assert elimination is not None, "a lock-in is the eliminator's stop"
         return Measured(**fields, locked_in=elimination)
     if stop == "broken":
-        assert isinstance(signal, BrokenSignal) and walk is not None, (
-            "a broken stop is a `BrokenSignal`"
-        )
+        assert isinstance(signal, BrokenSignal) and walk is not None, "a broken stop is a `BrokenSignal`"
         if stopped is WalkEnd.PARAMETER_REFUSED:
             # An abort pads no tail, so the walk's last errored cell is the refusal it ended on.
             ended_on = next(c.facts for c in reversed(walk.sheet.cells) if c.facts.errored)

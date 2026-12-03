@@ -17,11 +17,7 @@ from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.io import DRAFTS_DIR
-from promptpotter.infrastructure.store.layout import (
-    SandboxOwner,
-    inner_sandboxes_dir,
-    sandbox_owner_rows,
-)
+from promptpotter.infrastructure.store.layout import SandboxOwner, inner_sandboxes_dir, sandbox_owner_rows
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import epoch_seconds
@@ -67,9 +63,7 @@ class _Trail:
             ):
                 self._stops.append((stop, record.timestamp))
             case AccountEventRecord():
-                self._found.append(
-                    TrailLine(record.timestamp, record.event, record.subject, record.user_id, "")
-                )
+                self._found.append(TrailLine(record.timestamp, record.event, record.subject, record.user_id, ""))
             case TombstoneRecord():
                 self._found.extend(_stop_line(record.inside, stop) for stop in record.stops)
             case RunPhaseRecord():
@@ -156,9 +150,7 @@ def bank_before_removal(
             cycle_id=subject.cycle_id,
             inside=subject.inside,
             replays_metered=replays_metered,
-            stops=tuple(
-                stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger)
-            ),
+            stops=tuple(stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger)),
         )
     )
 

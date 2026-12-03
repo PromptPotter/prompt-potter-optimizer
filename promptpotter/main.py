@@ -43,12 +43,7 @@ from promptpotter.infrastructure.identity.accounts import IdentityBundle, build_
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.presentation.api.deps import (
-    build_stores_from_identity,
-    mounted_caller,
-    open_caller,
-    resolve_identity,
-)
+from promptpotter.presentation.api.deps import build_stores_from_identity, mounted_caller, open_caller, resolve_identity
 from promptpotter.presentation.api.middleware.headers import ResponseHeadersMiddleware
 from promptpotter.presentation.api.middleware.oidc import install_oidc_middleware
 from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddleware
@@ -58,13 +53,7 @@ from promptpotter.presentation.api.routers.reads import READ_ROUTES, reads_route
 from promptpotter.presentation.mcp.server import HttpDoor
 from promptpotter.presentation.terminal.server_banner import render_server_banner
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import (
-    ContentTooLargeError,
-    PotterError,
-    RateLimitedError,
-    graceful,
-    served_status,
-)
+from promptpotter.shared.errors import ContentTooLargeError, PotterError, RateLimitedError, graceful, served_status
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -189,9 +178,7 @@ def _error_response(
         exc_info=exc_info,
     )
     facts = "".join(
-        f" {key}={value}"
-        for key, value in details.items()
-        if key != "reason" and isinstance(value, (str, int))
+        f" {key}={value}" for key, value in details.items() if key != "reason" and isinstance(value, (str, int))
     )
     if banked:
         _bank_refusal(
@@ -209,11 +196,7 @@ async def potter_error_handler(request: Request, exc: PotterError) -> JSONRespon
         request,
         Refusal.of(exc),
         status=exc.http_status,
-        headers=(
-            {"Retry-After": str(math.ceil(exc.retry_after_s))}
-            if isinstance(exc, RateLimitedError)
-            else None
-        ),
+        headers=({"Retry-After": str(math.ceil(exc.retry_after_s))} if isinstance(exc, RateLimitedError) else None),
         banked=not isinstance(exc, RateLimitedError),
     )
 
@@ -236,9 +219,7 @@ async def routing_error_handler(request: Request, exc: HTTPException) -> JSONRes
     asked = request.url.path.removeprefix(_COMMANDS)
     if request.url.path.startswith(_COMMANDS) and asked not in CommandKind:
         unknown = f"No command kind {asked!r}; the kinds are {', '.join(CommandKind)}."
-        return _error_response(
-            request, Refusal(code="command_kind_unknown", message=unknown, details={}), status=404
-        )
+        return _error_response(request, Refusal(code="command_kind_unknown", message=unknown, details={}), status=404)
     return _error_response(
         request,
         Refusal(code=HTTPStatus(exc.status_code).name.lower(), message=exc.detail, details={}),
@@ -251,10 +232,7 @@ async def routing_error_handler(request: Request, exc: HTTPException) -> JSONRes
 async def unhandled_exception_handler(request: Request, _exc: Exception) -> JSONResponse:
     # `exc_info` logs the traceback beside the `error_id`, the only way back to it.
     return _error_response(
-        request,
-        Refusal(code="internal_error", message="Internal server error", details={}),
-        status=500,
-        exc_info=True,
+        request, Refusal(code="internal_error", message="Internal server error", details={}), status=500, exc_info=True
     )
 
 
@@ -273,10 +251,7 @@ class HealthResponse(StrictModel):
 @_health.get("/health")
 async def health_check() -> HealthResponse:
     return HealthResponse(
-        status="healthy",
-        timestamp=utcnow_iso(),
-        version=APP_VERSION,
-        webapp=await asyncio.to_thread(health.stale_page),
+        status="healthy", timestamp=utcnow_iso(), version=APP_VERSION, webapp=await asyncio.to_thread(health.stale_page)
     )
 
 
@@ -321,11 +296,7 @@ API_ROUTERS: tuple[RouterMount, ...] = (
     RouterMount(auth_flow_router, _API, None),
     RouterMount(MCP_DOOR, "/mcp", mounted_caller),
     # A catch-all, so it MUST stay the last row: Starlette resolves in order.
-    *(
-        (RouterMount(StaticFiles(directory=WEBAPP_DIR, html=True), "", None),)
-        if WEBAPP_DIR.exists()
-        else ()
-    ),
+    *((RouterMount(StaticFiles(directory=WEBAPP_DIR, html=True), "", None),) if WEBAPP_DIR.exists() else ()),
 )
 _ROUTES = [route for mount in API_ROUTERS for route in mount.routes]
 
@@ -366,17 +337,14 @@ if _faults := [
     *(
         f"{mount.prefix or '/'} is gated by {mount.gate!r}"
         for mount in API_ROUTERS
-        if mount.gate is not None
-        and isinstance(mount.router, APIRouter) is (mount.gate is mounted_caller)
+        if mount.gate is not None and isinstance(mount.router, APIRouter) is (mount.gate is mounted_caller)
     ),
 ]:
     raise RuntimeError("the surface is out of the catalogue:\n  " + "\n  ".join(_faults))
 for _mount in API_ROUTERS:
     if isinstance(_mount.router, APIRouter):
         app.include_router(
-            _mount.router,
-            prefix=_mount.prefix,
-            dependencies=[] if _mount.gate is None else [Depends(_mount.gate)],
+            _mount.router, prefix=_mount.prefix, dependencies=[] if _mount.gate is None else [Depends(_mount.gate)]
         )
     else:
         gated = _mount.router if _mount.gate is None else _Gated(_mount.router, _mount.gate)
@@ -406,16 +374,12 @@ def _open_request_objects() -> set[str]:
 
 # A request object refuses an unknown key (`StrictModel`), or a misspelled knob runs as its default.
 assert not (_open := _open_request_objects()), f"request bodies keep unknown keys: {sorted(_open)}"
-_deferred = sorted(
-    {body.__name__ for body in _request_bodies() if not issubclass(body, RequestBody)}
-)
+_deferred = sorted({body.__name__ for body in _request_bodies() if not issubclass(body, RequestBody)})
 assert not _deferred, f"request bodies that are no `RequestBody`: {_deferred}"
 
 # The largest body any route accepts: an upload at its cap, beside the one form part bounded by the
 # `max_part_size` a route's form parse runs with (FastAPI calls `Request.form()` bare).
-MAX_REQUEST_BYTES = (
-    MAX_UPLOAD_BYTES + inspect.signature(Request.form).parameters["max_part_size"].default
-)
+MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + inspect.signature(Request.form).parameters["max_part_size"].default
 
 
 class BodyBoundMiddleware:

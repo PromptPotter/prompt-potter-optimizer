@@ -75,9 +75,7 @@ class Door(StrEnum):
 
 
 _MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
-_DRAFT_OPENED = (
-    "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
-)
+_DRAFT_OPENED = "Check-in {draft_id} is open: finish it in the browser, or drop it with `discard-draft`."
 
 # How a door answers a kind: inline with its applied answer, or as a task its door tracks.
 type Answering = Literal["inline", "task"]
@@ -237,22 +235,10 @@ class CommandKind(StrEnum):
     )
     # A verify SPENDS on real cells, so it sits with the verbs that buy measurement, not the step verbs.
     VERIFY_CANDIDATE = Row(
-        "verify-candidate",
-        "measuring:verify_candidate",
-        CAMPAIGN_RUN_CAP,
-        anyone("verify"),
-        False,
-        "task",
+        "verify-candidate", "measuring:verify_candidate", CAMPAIGN_RUN_CAP, anyone("verify"), False, "task"
     )
     # It restates the line's headline in place.
-    HELD_OUT = Row(
-        "held-out",
-        "measuring:held_out",
-        CAMPAIGN_RUN_CAP,
-        anyone("held-out"),
-        True,
-        "task",
-    )
+    HELD_OUT = Row("held-out", "measuring:held_out", CAMPAIGN_RUN_CAP, anyone("held-out"), True, "task")
     # Its act is asking: the pass it names reads it as its pause (`run_phase_control.py::RunControl`).
     # Acts under the rung of the command it stops (`dispatcher.py::_rung`); its own, for none filed.
     CANCEL = Row("cancel", "cancelling:cancel", CAMPAIGN_RUN_CAP, anyone("cancel"), True)
@@ -276,11 +262,7 @@ class CommandKind(StrEnum):
     )
     # A queued MINT has no cycle to address yet, and WHOSE launch it is `cancel_queued_run` checks.
     CANCEL_QUEUED = Row(
-        "cancel-queued",
-        "limits_and_queue:cancel_queued_run",
-        CAMPAIGN_RUN_CAP,
-        anyone("cancel-queued"),
-        True,
+        "cancel-queued", "limits_and_queue:cancel_queued_run", CAMPAIGN_RUN_CAP, anyone("cancel-queued"), True
     )
     DELETE_CYCLE = Row(
         "delete-cycle",
@@ -313,19 +295,11 @@ class CommandKind(StrEnum):
         True,
     )
     DELETE_CAMPAIGN = Row(
-        "delete-campaign",
-        "workspace_edits:campaign_lifecycle",
-        CAMPAIGN_LIFECYCLE_CAP,
-        anyone("delete-campaign"),
-        True,
+        "delete-campaign", "workspace_edits:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-campaign"), True
     )
     # The label is how every other surface addresses the campaign to a human.
     RENAME_CAMPAIGN = Row(
-        "rename-campaign",
-        "workspace_edits:set_campaign_label",
-        CAMPAIGN_LIFECYCLE_CAP,
-        anyone("rename-campaign"),
-        True,
+        "rename-campaign", "workspace_edits:set_campaign_label", CAMPAIGN_LIFECYCLE_CAP, anyone("rename-campaign"), True
     )
     # Its purge step destroys paid spend.
     COMPACT_ARCHIVE = Row(
@@ -346,20 +320,11 @@ class CommandKind(StrEnum):
     )
     # Its turn writes the draft's fields.
     RESOLVE_ORIGIN = Row(
-        "resolve-origin",
-        "origin_resolving:resolve_origin",
-        CAMPAIGN_CREATE_CAP,
-        anyone("new"),
-        True,
-        "task",
+        "resolve-origin", "origin_resolving:resolve_origin", CAMPAIGN_CREATE_CAP, anyone("new"), True, "task"
     )
     # Filed on the workspace: the draft it discards goes with its apply.
     DISCARD_DRAFT = Row(
-        "discard-draft",
-        "draft_editing:discard_draft",
-        CAMPAIGN_CREATE_CAP,
-        anyone("discard-draft"),
-        True,
+        "discard-draft", "draft_editing:discard_draft", CAMPAIGN_CREATE_CAP, anyone("discard-draft"), True
     )
     # The three doors a check-in draft opens by; each is filed on the workspace, as no draft is open yet.
     INGEST_UPLOAD = Row(
@@ -413,36 +378,18 @@ class CommandKind(StrEnum):
         "withdraw-bulletin",
         "bulletin_acts:withdraw_bulletin",
         ACCOUNT_SELF_CAP,
-        administered(
-            "withdraw-bulletin", no_browser="the host withdraws from its terminal or its bot"
-        ),
+        administered("withdraw-bulletin", no_browser="the host withdraws from its terminal or its bot"),
     )
     # Its account's own act: a host never dismisses one for its person.
     DISMISS_BULLETIN = Row(
-        "dismiss-bulletin",
-        "bulletin_acts:dismiss_bulletin",
-        ACCOUNT_SELF_CAP,
-        person("dismiss-bulletin"),
+        "dismiss-bulletin", "bulletin_acts:dismiss_bulletin", ACCOUNT_SELF_CAP, person("dismiss-bulletin")
     )
     # The host's administration of who may sign in and what each account holds: its terminal and its
     # admin bot file them, refused to any other (`account.py::require_host`), decisions § 0004.
-    BLOCK_EMAIL = Row(
-        "block-email",
-        "operator_acts:block_email",
-        ACCOUNT_SELF_CAP,
-        administered("block-email"),
-    )
-    UNBLOCK_EMAIL = Row(
-        "unblock-email",
-        "operator_acts:unblock_email",
-        ACCOUNT_SELF_CAP,
-        administered("unblock-email"),
-    )
+    BLOCK_EMAIL = Row("block-email", "operator_acts:block_email", ACCOUNT_SELF_CAP, administered("block-email"))
+    UNBLOCK_EMAIL = Row("unblock-email", "operator_acts:unblock_email", ACCOUNT_SELF_CAP, administered("unblock-email"))
     GRANT_DELEGATION = Row(
-        "grant-delegation",
-        "operator_acts:grant_delegation",
-        ACCOUNT_SELF_CAP,
-        administered("grant-delegation"),
+        "grant-delegation", "operator_acts:grant_delegation", ACCOUNT_SELF_CAP, administered("grant-delegation")
     )
     REVOKE_DELEGATION = Row(
         "revoke-delegation",
@@ -451,12 +398,7 @@ class CommandKind(StrEnum):
         administered("revoke-delegation"),
         True,
     )
-    SET_COUPON = Row(
-        "set-coupon",
-        "operator_acts:set_coupon",
-        ACCOUNT_SELF_CAP,
-        administered("set-coupon"),
-    )
+    SET_COUPON = Row("set-coupon", "operator_acts:set_coupon", ACCOUNT_SELF_CAP, administered("set-coupon"))
     # The host deletes any account; an account deletes itself at the browser, behind its typed
     # confirmation (Profile), as erasure on request is its right.
     DELETE_ACCOUNT = Row(
@@ -479,9 +421,7 @@ class CommandKind(StrEnum):
     )
     # Browser-only ON PURPOSE: the terminal is the host's own machine, and the host is refused on
     # the bearer door; its capability is never a token's, so no bearer reaches these three.
-    MINT_API_TOKEN = Row(
-        "mint-api-token", "workspace_edits:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER
-    )
+    MINT_API_TOKEN = Row("mint-api-token", "workspace_edits:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER)
     LIST_API_TOKENS = Row(
         "list-api-tokens",
         "workspace_edits:list_api_tokens",
@@ -489,13 +429,7 @@ class CommandKind(StrEnum):
         BROWSER,
         replay="workspace_edits:tokens_listed",
     )
-    REVOKE_API_TOKEN = Row(
-        "revoke-api-token",
-        "workspace_edits:revoke_api_token",
-        ACCOUNT_TOKENS_CAP,
-        BROWSER,
-        True,
-    )
+    REVOKE_API_TOKEN = Row("revoke-api-token", "workspace_edits:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True)
 
 
 class NextAct(PlainAct):

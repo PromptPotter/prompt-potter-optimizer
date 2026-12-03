@@ -26,9 +26,7 @@ def terminal_ranking(pipeline_data: Mapping[str, Any], schema: PipelineSchema | 
 class DegradationCheck:
     name = "degradation"
 
-    def __init__(
-        self, threshold: float = 0.4, min_samples: int = 3, *, fatal_fastpath: bool = True
-    ) -> None:
+    def __init__(self, threshold: float = 0.4, min_samples: int = 3, *, fatal_fastpath: bool = True) -> None:
         self.threshold = threshold
         self.min_samples = min_samples
         self.fatal_fastpath = fatal_fastpath
@@ -74,9 +72,7 @@ class DegradationCheck:
         )
 
     def earliest_stop(
-        self,
-        results: Sequence[GradedCell],
-        upcoming: Sequence[tuple[Sample, GradedCell | None]],
+        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, GradedCell | None]]
     ) -> int | None:
         """The RATE alone — the fatal fast-path fires on one row's content."""
         degraded = sum(1 for r in results if is_deprecated(r.facts))
@@ -92,9 +88,6 @@ def build_degradation_checks(config: CampaignConfig) -> list[StopRule]:
     checks: list[StopRule] = []
     if opt.degradation_threshold > 0:
         checks.append(
-            DegradationCheck(
-                threshold=opt.degradation_threshold,
-                fatal_fastpath=opt.degradation_fatal_fastpath,
-            )
+            DegradationCheck(threshold=opt.degradation_threshold, fatal_fastpath=opt.degradation_fatal_fastpath)
         )
     return checks

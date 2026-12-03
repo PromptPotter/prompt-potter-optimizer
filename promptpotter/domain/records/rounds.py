@@ -88,9 +88,7 @@ class RoundClosedRecord(Round, CycleRecord):
         learned (*optimizer_state*), with no rule left to act on, since its acts are in that state."""
         body = {name: getattr(self, name) for name in RoundClosedRecord.model_fields}
         del body["timestamp"], body["record_type"], body["at_offset"]
-        return RoundClosedRecord(
-            **body | {"optimizer_state": optimizer_state, "controller_rule": None}
-        )
+        return RoundClosedRecord(**body | {"optimizer_state": optimizer_state, "controller_rule": None})
 
 
 def line_standing(closes: Mapping[int, RoundClosedRecord]) -> RunStanding | None:

@@ -13,11 +13,7 @@ from promptpotter.shared.identity import Principal
 from promptpotter.shared.worded import Worded
 
 SUBJECT_KIND_LABELS: Worded[SubjectKind, str] = Worded(
-    {
-        "campaign": "origin",
-        "cycle": "branch head",
-        "candidate": "searchpoint",
-    }
+    {"campaign": "origin", "cycle": "branch head", "candidate": "searchpoint"}
 )
 assert SUBJECT_KIND_LABELS.keys() == SUBJECT_ARITY.keys()
 
@@ -170,12 +166,12 @@ class SubjectReading(StrictModel):
         "`proposed` / `measuring` = its walk is still open (or ended with its producer), so "
         "`n_cells`, `values` and `cell_means` cover only the cells it has scored SO FAR and every "
         "reading here is a prefix, of `expected_samples`. `cut` = its walk stopped short of its "
-        "panel; `measured` = its walk ended and these are all its cells.",
+        "panel; `measured` = its walk ended and these are all its cells."
     )
     expected_samples: int | None = Field(
         description="How many cells the point's walk was sized for — the denominator `n_cells` is "
         "read against. The score report's own once it lands; before that, what the walk last "
-        "announced, which a racing arm raises block by block. Null until its first cell lands.",
+        "announced, which a racing arm raises block by block. Null until its first cell lands."
     )
     # `None` where the point carries no score report — never 0, which means "it earned every cell".
     cached_samples: int | None

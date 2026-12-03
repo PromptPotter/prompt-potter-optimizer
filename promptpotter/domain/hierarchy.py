@@ -15,13 +15,7 @@ from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phases import (
-    RUN_PHASE_INFO,
-    STOP_REASON_INFO,
-    RunState,
-    StopReading,
-    worded_refusal,
-)
+from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said
@@ -32,15 +26,7 @@ from promptpotter.shared.worded import Worded
 
 type CycleMint = Literal["root", "fork", "inner"]
 type TagKind = Literal[
-    "dataset",
-    "optimizer",
-    "vendor",
-    "mint",
-    "lifecycle",
-    "self_optimization",
-    "arm",
-    "superseded",
-    "verdict",
+    "dataset", "optimizer", "vendor", "mint", "lifecycle", "self_optimization", "arm", "superseded", "verdict"
 ]
 type RankMove = Literal["up", "down", "unchanged"]
 DeleteKind = Literal[CommandKind.DELETE_CAMPAIGN, CommandKind.DISCARD_DRAFT]
@@ -90,9 +76,7 @@ class HierarchySpan(FrozenModel):
 READ_ONLY = worded_refusal("read_only", "You read this run; acting on it is not yours.")
 
 
-RUN_ACTION_WORDS: Worded[RunAction, str] = Worded(
-    {"pause": "Pause run", "resume": "Resume run", "start": "Start run"}
-)
+RUN_ACTION_WORDS: Worded[RunAction, str] = Worded({"pause": "Pause run", "resume": "Resume run", "start": "Start run"})
 
 
 class RunAdmission(FrozenModel):
@@ -119,13 +103,7 @@ class RunAdmission(FrozenModel):
         return action in CommandKind.START_RUN.run_actions
 
     @classmethod
-    def of(
-        cls,
-        run: RunState,
-        *,
-        launch_refusal: Refusal | None,
-        filable: tuple[CommandKind, ...],
-    ) -> RunAdmission:
+    def of(cls, run: RunState, *, launch_refusal: Refusal | None, filable: tuple[CommandKind, ...]) -> RunAdmission:
         """Read only through `admission.py::admitted`: a verb either input refuses is not offered."""
         info = RUN_PHASE_INFO[run.run_phase]
         pausing = info.action == "pause"
@@ -138,9 +116,7 @@ class RunAdmission(FrozenModel):
             # line moved on say their own refusal.
             own = pausing or run.inner or run.runs_on is not None
             refusal = worded_refusal("run_declined", declined) if own else info.refusal
-        refuses_launch = cls.launches(run) and (
-            launch_refusal is not None or run.runs_on is not None
-        )
+        refuses_launch = cls.launches(run) and (launch_refusal is not None or run.runs_on is not None)
         if refuses_launch and refusal is None and launch_refusal and (action := info.action):
             # A preflight refusal names the act it bars, the dock's collapsed line being its head.
             said = f"{RUN_ACTION_WORDS[action]} is refused: {launch_refusal.message}"
@@ -155,9 +131,7 @@ class RunAdmission(FrozenModel):
             refusal = Refusal(**{**dict(refusal), "next_acts": filed}) if filed else READ_ONLY
         stop = None if run.stop is None else run.stop.stop_reason
         named = () if stop is None else STOP_REASON_INFO[stop].next_acts
-        acts = acts_filed(
-            tuple(a for a in named if not refuses_launch or a.kind != "start-run"), filable
-        )
+        acts = acts_filed(tuple(a for a in named if not refuses_launch or a.kind != "start-run"), filable)
         offers = info.action if refusal is None else None
         return cls(
             offers=offers,
@@ -179,12 +153,7 @@ class HierarchyState(FrozenModel):
 
     @classmethod
     def of(
-        cls,
-        run: RunState,
-        index: CycleIndex | None,
-        *,
-        lifecycle: LifecycleStatus,
-        admission: RunAdmission,
+        cls, run: RunState, index: CycleIndex | None, *, lifecycle: LifecycleStatus, admission: RunAdmission
     ) -> HierarchyState:
         return cls(
             status=RunStatus.of(run, lifecycle=lifecycle),
@@ -234,9 +203,7 @@ class CycleSpawn(FrozenModel):
             tone="quiet",
             label=("✎" if steered else "") + ("↳" if supersede else ""),
             value=(f"steered by {by}" if by else "steered") if steered else None,
-            detail="↳ this branch is the line — the parent keeps what it was cut from"
-            if supersede
-            else None,
+            detail="↳ this branch is the line — the parent keeps what it was cut from" if supersede else None,
         )
         return cls(parent=parent, cut_round=cut_round, said=said)
 
@@ -254,9 +221,7 @@ class CycleEntryFacts(FrozenModel):
     bench: BenchScore | None = Field(
         description="The bench, on the cycle holding the line; null elsewhere and under a moment."
     )
-    verify: PassAdmission | None = Field(
-        description="Whether `verify-candidate` is admitted now; null under a moment."
-    )
+    verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
@@ -289,9 +254,7 @@ class LensFork(FrozenModel):
     def at(cls, round_: int, *, parts: bool) -> LensFork:
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
         way: LensForkWay = "parts" if parts else "held"
-        label, value, sub = (
-            w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way]
-        )
+        label, value, sub = (w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way])
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         return cls(round=round_, parts=parts, lede=lede)
 
@@ -322,8 +285,7 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
     {
         "no_candidates": "No candidate stands on this cycle yet: its rounds are read from the "
         "lineage, and it serves none here.",
-        "no_reading": "No candidate on this cycle has a served reading yet, so there is nothing "
-        "to draw.",
+        "no_reading": "No candidate on this cycle has a served reading yet, so there is nothing to draw.",
         "no_rounds": "No rounds on disk yet — the tree appears once round 1 lands.",
         "no_registry": "Evaluator registry loads with round 1, then candidates surface here as "
         "scoring completes — toggle these on/off to preview alternative scoring without "
@@ -351,9 +313,7 @@ NO_FIRST = "no standing candidate"
 
 
 class LineageDivergence(FrozenModel):
-    alternative: str | None = Field(
-        description="The candidate the lens would have elected; null where the round held."
-    )
+    alternative: str | None = Field(description="The candidate the lens would have elected; null where the round held.")
 
 
 class MainLineStep(FrozenModel):
@@ -475,9 +435,9 @@ class HierarchyCycle(_RunEntry):
     facts: CycleEntryFacts
     climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
-    children: list[
-        Annotated[HierarchyRound | HierarchyCampaign, Field(discriminator="entry_kind")]
-    ] = Field(description="Its rounds, then any unplaced inner campaign; empty in the listing.")
+    children: list[Annotated[HierarchyRound | HierarchyCampaign, Field(discriminator="entry_kind")]] = Field(
+        description="Its rounds, then any unplaced inner campaign; empty in the listing."
+    )
 
 
 class HierarchyCampaign(_RunEntry):
@@ -527,14 +487,11 @@ class HierarchySteps(FrozenModel):
     """One window of a family's chronology, oldest-first: a cycle, its forks and inner runs."""
 
     steps: list[HierarchyStep]
-    cursor_prev: str | None = Field(
-        description="The cursor of the next older window; null at the family's beginning."
-    )
+    cursor_prev: str | None = Field(description="The cursor of the next older window; null at the family's beginning.")
 
 
 HierarchyEntry = Annotated[
-    HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate,
-    Field(discriminator="entry_kind"),
+    HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate, Field(discriminator="entry_kind")
 ]
 
 

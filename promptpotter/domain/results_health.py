@@ -15,13 +15,7 @@ from promptpotter.domain.round_health import (
     OriginReading,
 )
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import (
-    NO_RESULT,
-    CellSheet,
-    GradedCell,
-    MeasuredCell,
-    NodeWarning,
-)
+from promptpotter.domain.scoring import NO_RESULT, CellSheet, GradedCell, MeasuredCell, NodeWarning
 from promptpotter.shared.errors import ErrorCategory
 
 STRUCTURAL_FLAG_RATE: float = 0.30
@@ -57,8 +51,7 @@ class ResultClassification:
 
 # Head-anchored: a refusal opens with the apology, and one mid-reasoning is not a refusal.
 _REFUSAL_PATTERN = re.compile(
-    r"^\s*(?:i'?m\s+sorry|i\s+apologi[sz]e|i\s+cannot|i\s+can'?t|i'?m\s+(?:not\s+able|unable))\b",
-    re.IGNORECASE,
+    r"^\s*(?:i'?m\s+sorry|i\s+apologi[sz]e|i\s+cannot|i\s+can'?t|i'?m\s+(?:not\s+able|unable))\b", re.IGNORECASE
 )
 
 
@@ -96,10 +89,7 @@ def ran_to_output_ceiling(facts: MeasuredCell) -> bool:
     """An answer cut at its token ceiling: a miss the prompt's length owns, never infra."""
     node = facts.pipeline.terminal_node
     return (
-        node is not None
-        and not facts.errored
-        and _answered(facts)
-        and _terminal_llm_shape(facts, node)[0] == "length"
+        node is not None and not facts.errored and _answered(facts) and _terminal_llm_shape(facts, node)[0] == "length"
     )
 
 
@@ -134,9 +124,7 @@ def classify_result(facts: MeasuredCell) -> ResultClassification:
     fatals: set[str] = set()
 
     node = facts.pipeline.terminal_node
-    finish_reason, reasoning_tokens = (
-        (None, None) if node is None else _terminal_llm_shape(facts, node)
-    )
+    finish_reason, reasoning_tokens = (None, None) if node is None else _terminal_llm_shape(facts, node)
     # A reply with no answer: every extractor reads it `none`. ``content_empty`` describes ONE
     # ATTEMPT (the backend retries, and that retry can answer); a cut at the ceiling is the result's.
     if (
@@ -148,14 +136,10 @@ def classify_result(facts: MeasuredCell) -> ResultClassification:
         # neither a reported zero nor an unreported count proves it.
         if reasoning_tokens:
             infra.add(
-                f"{node}:reasoning_budget_exhausted"
-                if finish_reason == "length"
-                else f"{node}:reasoning_only_response"
+                f"{node}:reasoning_budget_exhausted" if finish_reason == "length" else f"{node}:reasoning_only_response"
             )
         else:
-            infra.add(
-                f"{node}:{'output_truncated' if finish_reason == 'length' else 'empty_response'}"
-            )
+            infra.add(f"{node}:{'output_truncated' if finish_reason == 'length' else 'empty_response'}")
 
     for adv in advisories:
         if adv.endswith((":content_filtered", ":model_refusal")):
@@ -170,9 +154,7 @@ def classify_result(facts: MeasuredCell) -> ResultClassification:
         fatals.add("backend:client_error")
 
     return ResultClassification(
-        advisory_codes=frozenset(advisories),
-        infra_codes=frozenset(infra),
-        fatal_codes=frozenset(fatals),
+        advisory_codes=frozenset(advisories), infra_codes=frozenset(infra), fatal_codes=frozenset(fatals)
     )
 
 
@@ -221,11 +203,7 @@ def is_degraded(facts: MeasuredCell) -> bool:
 
 
 def evidence_starved_node(rates: dict[str, float]) -> str | None:
-    return max(
-        (n for n in rates if rates[n] >= EVIDENCE_STARVED_RATE),
-        key=lambda n: rates[n],
-        default=None,
-    )
+    return max((n for n in rates if rates[n] >= EVIDENCE_STARVED_RATE), key=lambda n: rates[n], default=None)
 
 
 @dataclass(frozen=True)
@@ -340,16 +318,13 @@ def _origin_unmeasured_finding(health: DegradationHealth) -> str:
     asked = health.samples + health.not_attempted
     # ``asked`` is 0 when the connector returned an empty list and the walk finished.
     measured = (
-        f"only {health.samples} of {asked} origin cells were measured"
-        if asked
-        else "the origin measured nothing"
+        f"only {health.samples} of {asked} origin cells were measured" if asked else "the origin measured nothing"
     )
     unsent = (
         f" {health.not_attempted} were never sent — the walk stopped early, so those "
         "cells did not fail, they never ran."
         if health.not_attempted
-        else " The pipeline/connector returned no result rows at all (a crash or "
-        "an empty return, not a wrong answer)."
+        else " The pipeline/connector returned no result rows at all (a crash or an empty return, not a wrong answer)."
     )
     ungraded = (
         f" {health.unscored} of the cells that DID run carry no verdict — the scoring "
@@ -390,9 +365,7 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
             )
         case "holed":
             # Counts, not a percentage: the rate is over cells SENT, and a round cut short sent few.
-            never_sent = (
-                f", and {health.not_attempted} more were never sent" if health.not_attempted else ""
-            )
+            never_sent = f", and {health.not_attempted} more were never sent" if health.not_attempted else ""
             return (
                 f"{health.hole_count} of the {sent} cells this round measured returned no "
                 f"measurement at all — they were attempted and errored{never_sent}. There is "
@@ -406,8 +379,7 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
         case "structural" | "structural_untested":
             pct = round(health.structural_count / sent * 100)
             return (
-                f"{where}failing structurally on {pct}% of samples — likely a config/schema "
-                f"fault, not noise.{reported}"
+                f"{where}failing structurally on {pct}% of samples — likely a config/schema fault, not noise.{reported}"
             )
         case "origin_incomplete":
             return (
@@ -425,10 +397,7 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
             )
         case "transient":
             pct = round(health.degraded_rate * 100)
-            return (
-                f"{where}degraded on {pct}% of samples, all transient — the numbers are soft but "
-                f"usable.{reported}"
-            )
+            return f"{where}degraded on {pct}% of samples, all transient — the numbers are soft but usable.{reported}"
 
 
 def _short_of(health: DegradationHealth) -> str:
@@ -454,9 +423,7 @@ def health_reading(round_num: int, health: DegradationHealth) -> HealthReading |
     info = HEALTH_CAUSE_INFO[cause]
     who = "Origin" if round_num == 0 else f"Round {round_num}"
     return HealthReading(
-        cause=cause,
-        title=f"{who}: {info.title}",
-        advice=f"{health_finding(health, cause)} {info.remedy}",
+        cause=cause, title=f"{who}: {info.title}", advice=f"{health_finding(health, cause)} {info.remedy}"
     )
 
 
@@ -580,10 +547,7 @@ def compute_round_health(
     unscored = sum(1 for r in results if r.grade.unscored is not None)
     structural_nodes: dict[str, int] = {}
     # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
-    last_error = next(
-        (msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")),
-        None,
-    )
+    last_error = next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None)
     for r in results:
         # Not on a verifier-graded cell, where NO_RESULT is the backend's SHAPE and every row would count.
         if r.facts.predicted == NO_RESULT and not r.facts.verifier_graded:
@@ -599,9 +563,7 @@ def compute_round_health(
                 structural_nodes[node] = structural_nodes.get(node, 0) + 1
         elif kind == "transient":
             transient += 1
-    dominant = (
-        max(structural_nodes, key=lambda k: structural_nodes[k]) if structural_nodes else None
-    )
+    dominant = max(structural_nodes, key=lambda k: structural_nodes[k]) if structural_nodes else None
 
     # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
     prior_clean = sum(1 for h in prior_healths if h.grade == "healthy")

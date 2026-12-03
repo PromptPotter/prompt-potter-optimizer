@@ -100,9 +100,7 @@ def read_grant(path: Path, sub_principal_user_id: str) -> PrincipalGrant | None:
     return list_grants(path).get(sub_principal_user_id)
 
 
-def resolve_effective_capabilities(
-    grant: PrincipalGrant, delegator_capabilities: frozenset[str]
-) -> frozenset[str]:
+def resolve_effective_capabilities(grant: PrincipalGrant, delegator_capabilities: frozenset[str]) -> frozenset[str]:
     """INTERSECTED with the delegator's own resolved set and with what a grant may carry: a
     hand-edited over-grant is clamped, not trusted, and a delegate never holds the account's keys."""
     return grant.capabilities & delegator_capabilities & DELEGABLE_CAPABILITIES
@@ -155,17 +153,13 @@ def grant_principal(
             {
                 **grants,
                 sub_principal_user_id: PrincipalGrant(
-                    delegated_by=delegated_by_user_id,
-                    capabilities=capabilities,
-                    note=note,
+                    delegated_by=delegated_by_user_id, capabilities=capabilities, note=note
                 ),
             },
         )
 
 
-def revoke_principal(
-    path: Path, *, sub_principal_user_id: str, actor: str, audit_path: Path
-) -> bool:
+def revoke_principal(path: Path, *, sub_principal_user_id: str, actor: str, audit_path: Path) -> bool:
     with write_lock(path):
         grants = list_grants(path)
         removed = sub_principal_user_id in grants
@@ -247,12 +241,7 @@ def block_email(path: Path, email: str, *, actor: str, audit_path: Path) -> list
         if added:
             current = sorted({*current, normalized})
         _append_audit(
-            audit_path,
-            action="block",
-            email=normalized,
-            actor=actor,
-            before_count=before,
-            after_count=len(current),
+            audit_path, action="block", email=normalized, actor=actor, before_count=before, after_count=len(current)
         )
         if added:
             _write_emails(path, current)
@@ -268,12 +257,7 @@ def unblock_email(path: Path, email: str, *, actor: str, audit_path: Path) -> li
         if removed:
             current = [e for e in current if e != normalized]
         _append_audit(
-            audit_path,
-            action="unblock",
-            email=normalized,
-            actor=actor,
-            before_count=before,
-            after_count=len(current),
+            audit_path, action="unblock", email=normalized, actor=actor, before_count=before, after_count=len(current)
         )
         if removed:
             _write_emails(path, current)

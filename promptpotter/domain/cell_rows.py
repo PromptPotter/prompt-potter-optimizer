@@ -13,23 +13,14 @@ from promptpotter.shared.worded import Worded
 
 # Ranks what the operator READS only: the engine's scoring order is `build_round_order`.
 HardSampleOrder = Literal["info_gain", "difficulty"]
-HARD_SAMPLE_ORDER_LABELS: Worded[HardSampleOrder, str] = Worded(
-    {
-        "info_gain": "Info gain",
-        "difficulty": "Hardness",
-    }
-)
+HARD_SAMPLE_ORDER_LABELS: Worded[HardSampleOrder, str] = Worded({"info_gain": "Info gain", "difficulty": "Hardness"})
 assert HARD_SAMPLE_ORDER_LABELS.keys() == set(get_args(HardSampleOrder))
 
 
 # The tier stops at dataset: samples differ per dataset, so a workspace scope would mean nothing.
 HeatmapScope = Literal["cycle", "campaign", "dataset"]
 HEATMAP_SCOPE_LABELS: Worded[HeatmapScope, str] = Worded(
-    {
-        "cycle": "This cycle",
-        "campaign": "This campaign",
-        "dataset": "All campaigns",
-    }
+    {"cycle": "This cycle", "campaign": "This campaign", "dataset": "All campaigns"}
 )
 assert HEATMAP_SCOPE_LABELS.keys() == set(get_args(HeatmapScope))
 
@@ -44,19 +35,10 @@ class SampleDifficulty(StrictModel):
 
     @classmethod
     def on(
-        cls,
-        ruler: RulerStanding,
-        held: tuple[float, float] | None,
-        *,
-        pick_score: float | None,
+        cls, ruler: RulerStanding, held: tuple[float, float] | None, *, pick_score: float | None
     ) -> SampleDifficulty:
         delta, delta_se = held if held is not None else (None, None)
-        return cls(
-            state=ruler.delta_state(held is not None),
-            delta=delta,
-            delta_se=delta_se,
-            pick_score=pick_score,
-        )
+        return cls(state=ruler.delta_state(held is not None), delta=delta, delta_se=delta_se, pick_score=pick_score)
 
     @property
     def label(self) -> str | None:
@@ -96,12 +78,7 @@ class HardSamples(StrictModel):
 type HitSpread = Literal["unmeasured", "never", "partly", "always"]
 
 HIT_SPREAD_LABELS: Worded[HitSpread, str] = Worded(
-    {
-        "unmeasured": "not measured yet",
-        "never": "never hit",
-        "partly": "partly hit",
-        "always": "always hit",
-    }
+    {"unmeasured": "not measured yet", "never": "never hit", "partly": "partly hit", "always": "always hit"}
 )
 
 
@@ -124,9 +101,7 @@ class CellCandidate(StrictModel):
         description="`C{round}.{n}` in a campaign; in dataset scope the role the configuration "
         "was first measured under, and the head of its key."
     )
-    candidate_id: str | None = Field(
-        default=None, description="The individual's lineage id. Null in dataset scope."
-    )
+    candidate_id: str | None = Field(default=None, description="The individual's lineage id. Null in dataset scope.")
     round: int | None = Field(default=None, description="Null in dataset scope.")
     cycle_id: str | None = Field(default=None, description="Null in dataset scope.")
     live: bool = Field(
@@ -135,8 +110,7 @@ class CellCandidate(StrictModel):
         "its producer, so its cells are a prefix of the walk.",
     )
     created_at: str | None = Field(
-        default=None,
-        description="When the configuration was first measured — dataset scope only.",
+        default=None, description="When the configuration was first measured — dataset scope only."
     )
 
 
@@ -147,9 +121,7 @@ class CellRow(StrictModel):
     answer: str = Field(description="The address of the answer this row read — what opens it.")
     candidate: str = Field(description="`CellCandidate.key` of the candidate that measured it.")
     status: SampleStatus
-    fitness: float | None = Field(
-        default=None, description="The graded per-cell score. Null on an ungraded row."
-    )
+    fitness: float | None = Field(default=None, description="The graded per-cell score. Null on an ungraded row.")
     cached: bool = False
     predicted: str = Field(default="", description="Trimmed for display.")
 
@@ -166,12 +138,9 @@ class CellSpan(StrictModel):
         "own node config and this sample — exactly the interpolation the measurement made, so nothing is "
         "stored twice. Null on a node configured with no prompt.",
     )
-    config: dict[str, Any] = Field(
-        default_factory=dict, description="The node's config, prompt excepted."
-    )
+    config: dict[str, Any] = Field(default_factory=dict, description="The node's config, prompt excepted.")
     outputs: dict[str, Any] = Field(
-        default_factory=dict,
-        description="The observation keys this node emits, as the row banked them.",
+        default_factory=dict, description="The observation keys this node emits, as the row banked them."
     )
     seconds: float | None = None
     input_tokens: int | None = None
@@ -182,12 +151,9 @@ class CellSpan(StrictModel):
     )
     rate_priced_usd: float | None = Field(
         default=None,
-        description="What our rate table prices the node's tokens where its provider reported no "
-        "bill. Never spent.",
+        description="What our rate table prices the node's tokens where its provider reported no bill. Never spent.",
     )
-    estimated: bool = Field(
-        default=False, description="Token counts from the chars/4 fallback, not the provider."
-    )
+    estimated: bool = Field(default=False, description="Token counts from the chars/4 fallback, not the provider.")
 
 
 class Cell(StrictModel):
@@ -216,12 +182,8 @@ class Cell(StrictModel):
     error: str | None = None
     terminal_node: str | None = None
     seconds: float | None = None
-    cached: bool = Field(
-        default=False, description="Replayed: the archive answered, so no provider was reached."
-    )
-    spans: list[CellSpan] = Field(
-        default_factory=list, description="One per pipeline node, in chain order."
-    )
+    cached: bool = Field(default=False, description="Replayed: the archive answered, so no provider was reached.")
+    spans: list[CellSpan] = Field(default_factory=list, description="One per pipeline node, in chain order.")
     other_outputs: dict[str, Any] = Field(
         default_factory=dict,
         description="Everything else the row banked — rankings, diagnostics, turns, evaluator "
@@ -232,8 +194,7 @@ class Cell(StrictModel):
 class DatasetItem(StrictModel):
     position: int
     sample_key: str = Field(
-        description="What the sample IS (`Sample.key`) — what an evidence comparison's "
-        "`gained` / `lost` name."
+        description="What the sample IS (`Sample.key`) — what an evidence comparison's `gained` / `lost` name."
     )
     query: str
     ground_truth: str | None = Field(
@@ -247,7 +208,7 @@ class DatasetItem(StrictModel):
         description="1-based position in the served hard-sample ranking under this response's "
         "`order`. THE ordering — a client renders rows in it and never re-derives one, since "
         "an ordering is a score and a locally-sorted one silently answers a different "
-        "question in the same slot. Rows measured in this scope rank first; the rest trail.",
+        "question in the same slot. Rows measured in this scope rank first; the rest trail."
     )
     delta_label: str | None = Field(
         description="What to print in place of the δ where the scope's ruler "
@@ -259,9 +220,7 @@ class DatasetItem(StrictModel):
         "for a new candidate centred on the scope's frontier ability, on the ruler's δ. Null "
         "off the ruler, and in a scope with no frontier ability (dataset scope)."
     )
-    delta: float | None = Field(
-        description="The ruler's difficulty δ for this sample (higher = harder)."
-    )
+    delta: float | None = Field(description="The ruler's difficulty δ for this sample (higher = harder).")
     delta_se: float | None = Field(description="SE of that δ (large = barely measured).")
     n_measured: int = Field(
         default=0,
@@ -276,7 +235,7 @@ class DatasetItem(StrictModel):
         "`partly` or `always` — `unmeasured` where they hold none of it. In cycle scope the "
         "headline is the individual the latest election ended on (`Election.ended_on`), so a "
         "sample only an earlier parent saw is no miss of it; in dataset scope, every "
-        "configuration. Served, because the two thresholds are the scorer's.",
+        "configuration. Served, because the two thresholds are the scorer's."
     )
 
 
@@ -291,7 +250,7 @@ class CellsResponse(StrictModel):
     order: HardSampleOrder = Field(
         description="The key `samples` are ranked by — the request's `order` when it named one, "
         "else the dataset's `CampaignConfig.hard_sample_order`; `difficulty` wherever the scope "
-        "holds no `pick_score` to rank on. Echoed so a client labels what it is showing.",
+        "holds no `pick_score` to rank on. Echoed so a client labels what it is showing."
     )
     ruler: RulerStanding = Field(
         description="The ONE δ ruler every `delta` and `pick_score` below is read on: "
@@ -304,12 +263,9 @@ class CellsResponse(StrictModel):
     candidates: list[CellCandidate]
     cells: list[CellRow]
     total_measurements: int = Field(
-        description="Graded cells across `samples` — the headline's denominator, served so the "
-        "reader adds nothing up."
+        description="Graded cells across `samples` — the headline's denominator, served so the reader adds nothing up."
     )
-    fitness_unit: MeasurandUnit = Field(
-        description="What every `fitness` here reads in: its scorer's."
-    )
+    fitness_unit: MeasurandUnit = Field(description="What every `fitness` here reads in: its scorer's.")
     mean_fitness: float | None = Field(
         description="Mean graded fitness across those cells; null when the scope holds none."
     )
@@ -317,7 +273,6 @@ class CellsResponse(StrictModel):
     partly_hit: int = Field(description="`samples` whose `hit_spread` is `partly`.")
     always_hit: int = Field(description="`samples` whose `hit_spread` is `always`.")
     measured_samples: int = Field(
-        description="`samples` the headline holds a graded cell of — every `hit_spread` but "
-        "`unmeasured`."
+        description="`samples` the headline holds a graded cell of — every `hit_spread` but `unmeasured`."
     )
     unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")

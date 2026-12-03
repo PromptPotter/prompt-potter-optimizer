@@ -35,8 +35,7 @@ class InnerCellFacts(FrozenModel):
     What was MEASURED alone: no word of its run's vocabulary and no address, which are run data."""
 
     origin_level: float | None = Field(
-        description="The origin's θ on the search split's level series; null where "
-        "`series_reason` names why"
+        description="The origin's θ on the search split's level series; null where `series_reason` names why"
     )
     final_lift: float | None = Field(
         description="The last round's level less the origin's; null where `series_reason` names why"
@@ -54,19 +53,14 @@ class InnerCellFacts(FrozenModel):
     )
     rounds_ran: int = Field(description="The rounds the inner cycle closed past its origin")
     round_budget: int = Field(description="The round budget, never below the rounds it ran")
-    bench_origin_level: float | None = Field(
-        description="The origin's headline on the held-out rows"
-    )
+    bench_origin_level: float | None = Field(description="The origin's headline on the held-out rows")
     bench_final_lift: float | None = Field(
         description="The last standing selection's held-out headline less the origin's"
     )
     sent_usd: float | None = Field(
-        description="Dollars sent, cumulative across attempts; reporting only, billed per call "
-        "and entering no ledger"
+        description="Dollars sent, cumulative across attempts; reporting only, billed per call and entering no ledger"
     )
-    tokens: int | None = Field(
-        description="Tokens used, cumulative across attempts; reporting only, as `sent_usd`"
-    )
+    tokens: int | None = Field(description="Tokens used, cumulative across attempts; reporting only, as `sent_usd`")
     calibration_model: CalibrationModel | None = Field(
         description="The model its level series' scale was fitted under; null where the series is "
         "absent or its ruler is cold"

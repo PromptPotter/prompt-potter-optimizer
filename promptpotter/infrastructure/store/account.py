@@ -18,8 +18,6 @@ class Account:
     reaches: str | None
 
 
-def open_account(
-    asker: IdentityContext, root: Root, inside: CyclePath = (), reaches: str | None = None
-) -> Account:
+def open_account(asker: IdentityContext, root: Root, inside: CyclePath = (), reaches: str | None = None) -> Account:
     """THE constructor of an `Account`."""
     return Account(asker, root, inside, reaches)

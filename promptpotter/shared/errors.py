@@ -66,11 +66,7 @@ class CellThrottledError(CellUnscoreableError):
 
 class CellSendRefusedError(CellInfrastructureError):
     def __init__(
-        self,
-        message: str,
-        *,
-        category: ErrorCategory,
-        spent: Mapping[str, Mapping[str, object]] | None,
+        self, message: str, *, category: ErrorCategory, spent: Mapping[str, Mapping[str, object]] | None
     ) -> None:
         super().__init__(message, spent=spent)
         self.category = category
@@ -260,20 +256,10 @@ class MachineBusyError(PotterError):
 
     code = "machine_busy"
 
-    def __init__(
-        self,
-        *,
-        holding: str,
-        holder_user: str,
-        started_at: str | None,
-    ) -> None:
+    def __init__(self, *, holding: str, holder_user: str, started_at: str | None) -> None:
         super().__init__(
             "Every run slot on this machine is taken. Try again once one finishes.",
-            details={
-                "holding": holding,
-                "holder_user": holder_user,
-                "started_at": started_at,
-            },
+            details={"holding": holding, "holder_user": holder_user, "started_at": started_at},
         )
 
 
@@ -281,14 +267,7 @@ class CycleBusyError(PotterError):
     code = "cycle_busy"
 
     def __init__(
-        self,
-        *,
-        job_id: str,
-        status: str,
-        holder_user: str,
-        campaign_id: str,
-        cycle_id: str,
-        started_at: str | None,
+        self, *, job_id: str, status: str, holder_user: str, campaign_id: str, cycle_id: str, started_at: str | None
     ) -> None:
         super().__init__(
             f"Cycle {cycle_id} of {campaign_id} already has a {status} run (job {job_id}, "
@@ -376,11 +355,7 @@ class BudgetUnenforceableError(SendRefusedError):
             f"it and nothing was sent. {remedy}",
             category=ErrorCategory.NO_RATE,
         )
-        self.details = {
-            "backend": backend,
-            "reason": LaunchRefusalReason.UNPRICED,
-            "binds": binds,
-        }
+        self.details = {"backend": backend, "reason": LaunchRefusalReason.UNPRICED, "binds": binds}
 
 
 class HostAllowanceExhaustedError(SendRefusedError):
@@ -440,11 +415,7 @@ class PayloadInvalidError(PotterError):
 
     @classmethod
     def refusing(
-        cls,
-        errors: Iterable[Mapping[str, Any]],
-        *,
-        model: type[BaseModel] | None = None,
-        under: tuple[str, ...] = (),
+        cls, errors: Iterable[Mapping[str, Any]], *, model: type[BaseModel] | None = None, under: tuple[str, ...] = ()
     ) -> PayloadInvalidError:
         """*model* names the form a union field expects, one entry for all its branches; *under*
         locates a model validated inside a larger payload."""
@@ -452,9 +423,7 @@ class PayloadInvalidError(PotterError):
         return cls(_said(found, shown=len(found)), details={"errors": found})
 
     @classmethod
-    def validating[M: BaseModel](
-        cls, model: type[M], fields: object, *, under: tuple[str, ...] = ()
-    ) -> M:
+    def validating[M: BaseModel](cls, model: type[M], fields: object, *, under: tuple[str, ...] = ()) -> M:
         """A payload a terminal or a host built, refused in the words the REST body's 422 carries."""
         try:
             return model.model_validate(fields)
@@ -512,15 +481,11 @@ def _resolved(node: Mapping[str, Any], defs: Mapping[str, Any]) -> Mapping[str, 
     return defs[node["$ref"].rsplit("/", 1)[-1]] if "$ref" in node else node
 
 
-def _field(
-    schema: Mapping[str, Any], loc: Iterable[object], defs: Mapping[str, Any]
-) -> tuple[int, Mapping[str, Any]]:
+def _field(schema: Mapping[str, Any], loc: Iterable[object], defs: Mapping[str, Any]) -> tuple[int, Mapping[str, Any]]:
     """How much of *loc* names fields, and the deepest one's schema; past it, a union's branch tag."""
     node, depth = _resolved(schema, defs), 0
     for part in loc:
-        branches = [
-            _resolved(branch, defs).get("properties", {}) for branch in node.get("anyOf", [node])
-        ]
+        branches = [_resolved(branch, defs).get("properties", {}) for branch in node.get("anyOf", [node])]
         if not (named := [fields[part] for fields in branches if part in fields]):
             break
         node, depth = _resolved(named[0], defs), depth + 1
@@ -544,9 +509,7 @@ _BOUNDS = (("minimum", "≥"), ("exclusiveMinimum", ">"), ("maximum", "≤"), ("
 
 
 def _said(found: list[dict[str, Any]], *, shown: int) -> str:
-    said = "; ".join(
-        f"{'.'.join(e['loc'])}: {e['msg']}" if e["loc"] else e["msg"] for e in found[:shown]
-    )
+    said = "; ".join(f"{'.'.join(e['loc'])}: {e['msg']}" if e["loc"] else e["msg"] for e in found[:shown])
     return said + (f"; and {len(found) - shown} more" if len(found) > shown else "")
 
 
@@ -561,8 +524,7 @@ class ServiceUnavailableError(PotterError):
 # The one remedy for a file this build cannot read that a reader cannot repair: the landing's, a
 # terminal verb alone (`gate.py`'s refusal-words scans the remedy's sentence).
 _LANDED = (
-    "Landing the data root drops run data this build cannot read, and refuses a survivor it "
-    "cannot.",
+    "Landing the data root drops run data this build cannot read, and refuses a survivor it cannot.",
     (PlainAct(field="land-data"),),
 )
 
@@ -579,8 +541,7 @@ class FileKind(enum.Enum):
     STORE = ("file_unreadable", "No reader repairs it.")
     BANK = (
         "bank_unreadable",
-        "No reader repairs it: delete it, and a dataset with a source re-fetches it on its next "
-        "start.",
+        "No reader repairs it: delete it, and a dataset with a source re-fetches it on its next start.",
     )
     EXPORT = ("export_unreadable", "An export is disposable: re-run the cycle to export it.")
     # The landing drops the run it belongs to whole.
@@ -597,14 +558,10 @@ class FileKind(enum.Enum):
     # An account's sealed keys (`wallet_store.py::TenantApiKeyStore`): no edit opens a seal.
     SEALED_KEYS = (
         "sealed_keys_unopened",
-        "Restore the box key (`BOX_KEY_FILE`), or delete the account's api_keys.json and re-add "
-        "its keys.",
+        "Restore the box key (`BOX_KEY_FILE`), or delete the account's api_keys.json and re-add its keys.",
     )
     # An optimizer prompt's manifest, the install's or the operator's copy shadowing it.
-    OPTIMIZER_PROMPT = (
-        "optimizer_prompt_invalid",
-        "Fix its template: it fills only the slots its node declares.",
-    )
+    OPTIMIZER_PROMPT = ("optimizer_prompt_invalid", "Fix its template: it fills only the slots its node declares.")
 
 
 def unknown_slots_said(name: str, unknown: set[str]) -> str:
@@ -637,13 +594,7 @@ class UngeneratedRequestError(PotterError):
 class RequestTooLargeError(UngeneratedRequestError):
     code = "request_too_large"
 
-    def __init__(
-        self,
-        *,
-        provider_name: str,
-        limit: int,
-        requested: int,
-    ) -> None:
+    def __init__(self, *, provider_name: str, limit: int, requested: int) -> None:
         self.provider_name = provider_name
         self.limit = limit
         self.requested = requested

@@ -21,10 +21,7 @@ from promptpotter.infrastructure.identity.oidc import (
     SignInClient,
 )
 from promptpotter.presentation.api.deps import require_identity_bundle, served_root
-from promptpotter.presentation.api.middleware.oidc import (
-    OWNER_DEVICE_COOKIE_NAME,
-    SESSION_COOKIE_NAME,
-)
+from promptpotter.presentation.api.middleware.oidc import OWNER_DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME
 from promptpotter.shared.errors import NotFoundError
 
 auth_flow_router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -43,18 +40,12 @@ def _require_provider_client(bundle: IdentityBundle, provider: str) -> tuple[str
             return name, client
     if provider in SUPPORTED_PROVIDERS:
         raise NotFoundError(
-            f"provider {provider!r} not configured",
-            code="provider_not_configured",
-            details={"provider": provider},
+            f"provider {provider!r} not configured", code="provider_not_configured", details={"provider": provider}
         )
-    raise NotFoundError(
-        f"unknown provider {provider!r}", code="provider_unknown", details={"provider": provider}
-    )
+    raise NotFoundError(f"unknown provider {provider!r}", code="provider_unknown", details={"provider": provider})
 
 
-def _set_auth_cookie(
-    response: Response, request: Request, *, key: str, value: str, max_age: int
-) -> None:
+def _set_auth_cookie(response: Response, request: Request, *, key: str, value: str, max_age: int) -> None:
     response.set_cookie(
         key=key,
         value=value,
@@ -114,28 +105,21 @@ def _redirect_with_error(code: account.SignInRefusal) -> RedirectResponse:
 
 @auth_flow_router.get("/login/{provider}")
 async def login(
-    request: Request,
-    provider: Annotated[str, Path(pattern=r"^[a-z]+$", max_length=16)],
+    request: Request, provider: Annotated[str, Path(pattern=r"^[a-z]+$", max_length=16)]
 ) -> RedirectResponse:
     name, client = _require_provider_client(require_identity_bundle(request), provider)
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
     response = RedirectResponse(url=client.authorize_url(state=state, nonce=nonce), status_code=307)
     _set_auth_cookie(
-        response,
-        request,
-        key=OAUTH_FLOW_COOKIE_NAME,
-        value=f"{name}.{state}.{nonce}",
-        max_age=_OAUTH_FLOW_TTL_S,
+        response, request, key=OAUTH_FLOW_COOKIE_NAME, value=f"{name}.{state}.{nonce}", max_age=_OAUTH_FLOW_TTL_S
     )
     return response
 
 
 @auth_flow_router.get("/callback/{provider}")
 async def callback(
-    request: Request,
-    background: BackgroundTasks,
-    provider: Annotated[str, Path(pattern=r"^[a-z]+$", max_length=16)],
+    request: Request, background: BackgroundTasks, provider: Annotated[str, Path(pattern=r"^[a-z]+$", max_length=16)]
 ) -> RedirectResponse:
     bundle: IdentityBundle | None = getattr(request.app.state, "identity_bundle", None)
     client = bundle.clients.get(provider) if bundle is not None else None
@@ -175,13 +159,7 @@ async def callback(
         return _redirect_with_error(signed.refusal)
 
     response = RedirectResponse(url="/", status_code=303)
-    _set_auth_cookie(
-        response,
-        request,
-        key=SESSION_COOKIE_NAME,
-        value=signed.session_id,
-        max_age=60 * 60 * 24 * 7,
-    )
+    _set_auth_cookie(response, request, key=SESSION_COOKIE_NAME, value=signed.session_id, max_age=60 * 60 * 24 * 7)
     response.delete_cookie(OAUTH_FLOW_COOKIE_NAME, path="/")
     if signed.host_admin:
         _mark_owner_device(response, request)

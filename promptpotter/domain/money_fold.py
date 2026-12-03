@@ -8,14 +8,7 @@ from pathlib import PurePosixPath
 from typing import ClassVar, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
-from promptpotter.domain.records.money import (
-    Bill,
-    CallPrice,
-    Hold,
-    Release,
-    SentPart,
-    TokenUsageRecord,
-)
+from promptpotter.domain.records.money import Bill, CallPrice, Hold, Release, SentPart, TokenUsageRecord
 from promptpotter.domain.spend import (
     NO_OVERSHOOT,
     NOTHING_METERED,
@@ -82,9 +75,7 @@ class Filed(NamedTuple):
         )
 
 
-NOTHING_FILED = Filed(
-    NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED), frozenset()
-)
+NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED), frozenset())
 
 
 class Sent(NamedTuple):
@@ -108,9 +99,7 @@ class NodeCalls(NamedTuple):
         return self.usd / self.calls, -(-self.tokens // self.calls)
 
     def plus(self, cost: UserSpend, *, first: bool) -> NodeCalls:
-        return NodeCalls(
-            self.calls + first, self.usd + cost.at_most_usd, self.tokens + cost.used_tokens
-        )
+        return NodeCalls(self.calls + first, self.usd + cost.at_most_usd, self.tokens + cost.used_tokens)
 
 
 NO_CALLS = NodeCalls(0, 0.0, 0)
@@ -158,11 +147,7 @@ class Money(NamedTuple):
         reads (`holders.py::in_flight`), and that root, holds nothing, its end filed or not; a
         claim holds while its job's hold does, and a ceiling stands. Every root on the account is
         a job's (`money_admit.py::job_hold`), so *ended* is asked of a job's alone."""
-        gone = {
-            h
-            for h, hold in self.open.items()
-            if hold.parent is None and hold.on == "account" and ended(h)
-        }
+        gone = {h for h, hold in self.open.items() if hold.parent is None and hold.on == "account" and ended(h)}
         if not gone and all(o.job in self.open for o in self.open.values() if o.job is not None):
             return self
 
@@ -205,9 +190,7 @@ class Money(NamedTuple):
         return drawn.host if host else drawn.total
 
     def _below(self, hold_id: str, host: bool) -> tuple[float, int]:
-        below = [
-            self.kept(child, host=host) for child in self.open.values() if child.parent == hold_id
-        ]
+        below = [self.kept(child, host=host) for child in self.open.values() if child.parent == hold_id]
         return sum(u for u, _ in below), sum(t for _, t in below)
 
     def kept(self, hold: Hold, *, host: bool) -> tuple[float, int]:
@@ -426,9 +409,7 @@ class MoneyFold:
         elif isinstance(price := usage.money, CallPrice):
             # A replay carries no charge: it meters at its own price where a meter prices it.
             for meter in self._metered:
-                self._metered[meter] = self._metered[meter].plus(
-                    metered(price.kind, price, 0, meter, billed=False)
-                )
+                self._metered[meter] = self._metered[meter].plus(metered(price.kind, price, 0, meter, billed=False))
             rollup = spend_slot(self._by_round, usage.spend_round, SpendRollup)
             rollup.bank(Part.of(usage), price.kind, price, billed=False)
         if usage.root_filing is not None:

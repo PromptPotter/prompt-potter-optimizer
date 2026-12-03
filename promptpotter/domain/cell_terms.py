@@ -46,13 +46,7 @@ CELL_TERMS: dict[str, CellTerm] = {
             description="Seconds the cell sat blocked (suspend, rate-limit queue).",
             dial="anchored",
         ),
-        CellTerm(
-            name="cost",
-            direction="low",
-            description="USD the cell cost.",
-            dial="anchored",
-            primary=True,
-        ),
+        CellTerm(name="cost", direction="low", description="USD the cell cost.", dial="anchored", primary=True),
         CellTerm(
             name="tokens",
             direction="low",
@@ -67,12 +61,7 @@ CELL_TERMS: dict[str, CellTerm] = {
             dial="anchored",
             primary=True,
         ),
-        CellTerm(
-            name="errored",
-            direction="low",
-            description="1 where the cell errored, else 0.",
-            dial="unit",
-        ),
+        CellTerm(name="errored", direction="low", description="1 where the cell errored, else 0.", dial="unit"),
         CellTerm(
             name="degraded",
             direction="low",
@@ -92,15 +81,7 @@ CELL_TERMS: dict[str, CellTerm] = {
 # What the formula namespace binds off the cell itself, beside the matchers
 # (`compiler.py::CELL_INTRINSIC_NAMES`): a report key named like one is refused at registration.
 CELL_BOUND_NAMES: frozenset[str] = frozenset(
-    {
-        "ground_truth_rank",
-        "error",
-        "predicted",
-        "ground_truth",
-        "n_candidates",
-        "input_tokens",
-        "output_tokens",
-    }
+    {"ground_truth_rank", "error", "predicted", "ground_truth", "n_candidates", "input_tokens", "output_tokens"}
 )
 
 
@@ -109,8 +90,7 @@ def misdeclared_connector_terms(terms: tuple[CellTerm, ...]) -> list[str]:
     name another owner binds is refused where every owner is known
     (`scoring/evaluators.py::connector_name_refusals`)."""
     return [
-        f"cell term {t.name!r} is anchored but not lower-is-better: a dial reads it against its "
-        "origin level"
+        f"cell term {t.name!r} is anchored but not lower-is-better: a dial reads it against its origin level"
         for t in terms
         if t.dial == "anchored" and t.direction != "low"
     ]

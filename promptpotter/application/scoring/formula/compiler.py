@@ -10,12 +10,7 @@ from collections.abc import Callable, Iterable, Mapping
 from types import SimpleNamespace
 from typing import Any, NamedTuple
 
-from promptpotter.application.scoring.formula.matchers import (
-    MATCHERS,
-    backend_rank,
-    fitness_scale_of,
-    matcher_of,
-)
+from promptpotter.application.scoring.formula.matchers import MATCHERS, backend_rank, fitness_scale_of, matcher_of
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.cell_terms import CELL_BOUND_NAMES, CELL_TERMS, CellTerm
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of
@@ -114,9 +109,7 @@ def _helper_arguments(tree: ast.AST) -> set[int]:
     return {
         id(arg)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in MATCHERS
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS
         for arg in (*node.args, *(kw.value for kw in node.keywords))
     }
 
@@ -136,9 +129,7 @@ def validate_ast(tree: ast.AST, *, source: str) -> None:
             said = f"disallowed syntax {kind.__name__!r} in {source}; arithmetic and helpers only"
             raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
         # Refused here: at eval a mistyped function reads as a term the record lacks.
-        if isinstance(node, ast.Call) and (
-            not isinstance(node.func, ast.Name) or node.func.id not in _CALLABLE_NAMES
-        ):
+        if isinstance(node, ast.Call) and (not isinstance(node.func, ast.Name) or node.func.id not in _CALLABLE_NAMES):
             called = ast.unparse(node.func)
             said = f"{called!r} in {source} is none of {sorted(_CALLABLE_NAMES)}"
             raise ScoringFormulaError(f"Scoring formula rejected — {said}.")
@@ -184,9 +175,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
             f"Scoring formula rejected — the {source} does not parse: {exc}.", details=said
         ) from exc
     except (RecursionError, MemoryError) as exc:
-        nests = (
-            f"Scoring formula rejected — the one in {source} nests past what this server parses."
-        )
+        nests = f"Scoring formula rejected — the one in {source} nests past what this server parses."
         raise ScoringFormulaError(nests, details=said) from exc
 
     def _evaluate(namespace: dict[str, Any], subject: str) -> float:
@@ -195,9 +184,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
         except NameError as exc:
             carried = sorted(k for k, v in namespace.items() if not callable(v))
             raise ScoringTermMissingError(
-                f"The {source} names a term {subject} does not carry: {exc}. "
-                f"{subject} carries {carried}.",
-                details=said,
+                f"The {source} names a term {subject} does not carry: {exc}. {subject} carries {carried}.", details=said
             ) from exc
         except Exception as exc:
             raise ScoringFormulaError(
@@ -207,9 +194,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
             value = float(raw)
         except (TypeError, ValueError) as exc:
             raise ScoringFormulaError(
-                f"The {source} returned non-numeric {raw!r} on {subject} — "
-                "it must evaluate to a number.",
-                details=said,
+                f"The {source} returned non-numeric {raw!r} on {subject} — it must evaluate to a number.", details=said
             ) from exc
         if not math.isfinite(value):
             raise ScoringFormulaError(
@@ -271,9 +256,7 @@ CELL_INTRINSIC_NAMES: frozenset[str] = CELL_BOUND_NAMES | frozenset(MATCHERS)
 PIPELINE_BOUND_NAMES: frozenset[str] = PIPELINE_KEYS - CELL_INTRINSIC_NAMES
 
 # Maximal: a thinner probe would under-report and let a real collision through.
-_INTRINSIC_PROBE = MeasuredCell.from_wire(
-    {"sample_key": "_", "pipeline_data": {"step_tokens": {"_": {}}}}
-)
+_INTRINSIC_PROBE = MeasuredCell.from_wire({"sample_key": "_", "pipeline_data": {"step_tokens": {"_": {}}}})
 _RANKED_PROBE = Grade(None, None, None, None, None, None, 0)
 
 assert (
@@ -302,9 +285,7 @@ def _refuse_label_formula(formula: str, names: frozenset[str], *, source: str) -
     """``label_match`` scores an empty prediction against the empty label as a PERFECT 1.0."""
     if _LABEL_TERM not in names:
         return
-    said = (
-        f"the {source} {formula!r} compares against {_LABEL_TERM}, but these cells carry no label"
-    )
+    said = f"the {source} {formula!r} compares against {_LABEL_TERM}, but these cells carry no label"
     fix = "score an observation the connector declares, clamped as `max(0.0, min(1.0, <key>))`"
     details = {"formula": formula, "source": source}
     raise OperatorInputError(f"{said}; {fix}.", code="pipeline_config_invalid", details=details)
@@ -374,9 +355,7 @@ def compile_scorer(
     )
 
 
-def auto_scorer_id(
-    per_sample: str | None, per_cell: str | None, *, judge_instrument: str | None
-) -> str:
+def auto_scorer_id(per_sample: str | None, per_cell: str | None, *, judge_instrument: str | None) -> str:
     """``per_cell`` and the judges are in the id: a δ ruler is fit on the grades cached under it."""
     if not per_sample:
         return DEFAULT_SCORER_ID
@@ -444,9 +423,7 @@ def origin_anchors(rows: Iterable[GradedCell], terms: Mapping[str, CellTerm]) ->
     return {name: round(level, 6) for name, level in levels.items() if level > 0.0}
 
 
-def realize_dials(
-    weights: Mapping[str, float], anchors: Mapping[str, float], terms: Mapping[str, CellTerm]
-) -> str:
+def realize_dials(weights: Mapping[str, float], anchors: Mapping[str, float], terms: Mapping[str, CellTerm]) -> str:
     dials: dict[str, Dial] = {}
     for name, weight in weights.items():
         if not weight:
@@ -462,9 +439,7 @@ def realize_dials(
     return anchored_criterion(dials)
 
 
-def split_scoring_block(
-    block: str | dict[str, str] | None, *, judge_instrument: str | None
-) -> ScoringSpec:
+def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument: str | None) -> ScoringSpec:
     if isinstance(block, dict):
         if unknown := sorted(set(block) - SCORING_BLOCK_KEYS):
             said = f"the scoring block names {unknown}; it carries {sorted(SCORING_BLOCK_KEYS)}"
@@ -483,7 +458,5 @@ def split_scoring_block(
         scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
         return ScoringSpec(per_sample, per_cell, scorer_id)
     if isinstance(block, str) and block:
-        return ScoringSpec(
-            block, None, auto_scorer_id(block, None, judge_instrument=judge_instrument)
-        )
+        return ScoringSpec(block, None, auto_scorer_id(block, None, judge_instrument=judge_instrument))
     return ScoringSpec(None, None, DEFAULT_SCORER_ID)

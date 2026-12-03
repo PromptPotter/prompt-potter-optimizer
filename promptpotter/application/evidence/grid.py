@@ -3,11 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Literal
 
-from promptpotter.application.evidence.metric_catalogue import (
-    MetricSpec,
-    merge_cells,
-    scale_refusal,
-)
+from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells, scale_refusal
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.domain.paired_reading import Estimate, MeasurandUnit
 from promptpotter.domain.strict_model import StrictModel
@@ -107,9 +103,7 @@ _DATASET_FACTOR = "dataset"
 _UNSET_LEVEL = "(unset)"
 
 
-def levels_by_subject(
-    rows: list[SubjectReading], configs: Mapping[str, dict[str, str]]
-) -> dict[str, dict[str, str]]:
+def levels_by_subject(rows: list[SubjectReading], configs: Mapping[str, dict[str, str]]) -> dict[str, dict[str, str]]:
     """A key only some subjects carry stays, at `_UNSET_LEVEL` for the rest: a missing param is a finding."""
     names: dict[str, set[str]] = {}
     for row in rows:
@@ -122,12 +116,8 @@ def levels_by_subject(
         candidates[row.key] = flat
 
     keys = {k for flat in candidates.values() for k in flat}
-    varying = sorted(
-        k for k in keys if len({flat.get(k, _UNSET_LEVEL) for flat in candidates.values()}) > 1
-    )
-    return {
-        key: {k: flat.get(k, _UNSET_LEVEL) for k in varying} for key, flat in candidates.items()
-    }
+    varying = sorted(k for k in keys if len({flat.get(k, _UNSET_LEVEL) for flat in candidates.values()}) > 1)
+    return {key: {k: flat.get(k, _UNSET_LEVEL) for k in varying} for key, flat in candidates.items()}
 
 
 def _pool_note(rows: list[SubjectReading], spec: MetricSpec) -> str:
@@ -142,16 +132,10 @@ def _pool_note(rows: list[SubjectReading], spec: MetricSpec) -> str:
     return scale_refusal(spec, (scale for r in rows for scale in r.scales.values()))
 
 
-def _pool(
-    members: list[str], by_key: Mapping[str, SubjectReading], note: str, spec: MetricSpec
-) -> Estimate | None:
+def _pool(members: list[str], by_key: Mapping[str, SubjectReading], note: str, spec: MetricSpec) -> Estimate | None:
     """Pools cells, never subject means; keyed `subject|cell` so one cell id on two datasets stays two readings."""
     return merge_cells(
-        {
-            f"{s}|{cell}": v
-            for s in members
-            for cell, v in (by_key[s].values if s in by_key else {}).items()
-        }
+        {f"{s}|{cell}": v for s in members for cell, v in (by_key[s].values if s in by_key else {}).items()}
         if not note
         else {},
         spec,
@@ -159,11 +143,7 @@ def _pool(
     )
 
 
-def factors(
-    rows: list[SubjectReading],
-    levels: Mapping[str, dict[str, str]],
-    spec: MetricSpec,
-) -> list[FactorReading]:
+def factors(rows: list[SubjectReading], levels: Mapping[str, dict[str, str]], spec: MetricSpec) -> list[FactorReading]:
     note = _pool_note(rows, spec)
     by_key = {r.key: r for r in rows}
     keys = sorted({k for lv in levels.values() for k in lv})
@@ -195,13 +175,7 @@ def factors(
         out.append(
             FactorReading(
                 key=key,
-                kind=(
-                    "dataset"
-                    if key == _DATASET_FACTOR
-                    else "config"
-                    if "." in key
-                    else "prompt_field"
-                ),
+                kind=("dataset" if key == _DATASET_FACTOR else "config" if "." in key else "prompt_field"),
                 levels=readings,
                 confounded_with=sorted(
                     other for other in keys if other != key and partitions[other] == partitions[key]
@@ -214,10 +188,7 @@ def factors(
 
 
 def grid_reading(
-    rows: list[SubjectReading],
-    levels: Mapping[str, dict[str, str]],
-    spec: MetricSpec,
-    axes: tuple[str, str],
+    rows: list[SubjectReading], levels: Mapping[str, dict[str, str]], spec: MetricSpec, axes: tuple[str, str]
 ) -> FactorGridReading:
     row_key, col_key = axes
     if row_key == col_key:
@@ -254,9 +225,5 @@ def grid_reading(
             )
         )
     return FactorGridReading(
-        row_key=row_key,
-        col_key=col_key,
-        cells=cells,
-        marginalised=[k for k in keys if k not in axes],
-        note=note,
+        row_key=row_key, col_key=col_key, cells=cells, marginalised=[k for k in keys if k not in axes], note=note
     )

@@ -44,12 +44,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     require_spend_book,
 )
-from promptpotter.infrastructure.llm.telemetry import (
-    call_price,
-    current_round,
-    emit_replay_usage,
-    rate_priced_usd,
-)
+from promptpotter.infrastructure.llm.telemetry import call_price, current_round, emit_replay_usage, rate_priced_usd
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellUnscoreableError, ErrorCategory, SendRefusedError
 
@@ -57,14 +52,7 @@ from promptpotter.shared.errors import CellUnscoreableError, ErrorCategory, Send
 _TEMPLATE_VAR_RE = re.compile(r"\{\{(\w+)\}\}")
 
 # Never interpolated into a prompt: answer leakage.
-_EXCLUDED_FIELDS: frozenset[str] = frozenset(
-    {
-        "ground_truth",
-        "fitness",
-        "error",
-        "source_sheet",
-    }
-)
+_EXCLUDED_FIELDS: frozenset[str] = frozenset({"ground_truth", "fitness", "error", "source_sheet"})
 
 
 def interpolate_prompt(text: str, variables: dict[str, Any]) -> str:
@@ -80,9 +68,7 @@ def interpolate_prompt(text: str, variables: dict[str, Any]) -> str:
     return text
 
 
-def interpolate_pipeline_params(
-    pipeline_params: PipelineParams, query_data: dict[str, Any]
-) -> PipelineParams:
+def interpolate_pipeline_params(pipeline_params: PipelineParams, query_data: dict[str, Any]) -> PipelineParams:
     return pipeline_params.with_nodes(
         {
             node: {**cfg, "prompt": interpolate_prompt(prompt, query_data)}
@@ -95,18 +81,9 @@ def interpolate_pipeline_params(
 
 # Kept whatever the schema declares; ``pipeline_params`` is NOT here: the archive lifts it onto the index entry.
 _INFRA_KEYS: frozenset[str] = frozenset(
-    {
-        "total_time",
-        "diagnostics",
-        "reasoning_trace",
-        "turns",
-        "outcome_note",
-        "step_phases",
-    }
+    {"total_time", "diagnostics", "reasoning_trace", "turns", "outcome_note", "step_phases"}
 )
-assert _INFRA_KEYS <= PIPELINE_KEYS, (
-    "an infra key PipelineData does not declare is filed as a dataset observation"
-)
+assert _INFRA_KEYS <= PIPELINE_KEYS, "an infra key PipelineData does not declare is filed as a dataset observation"
 
 _SPEND_KEYS = ("step_tokens", "step_timings")
 
@@ -119,16 +96,10 @@ def _reply_spend(data: Mapping[str, Any], pairs: Mapping[str, PricedPair]) -> Pi
 
 
 def _billed_steps(step_tokens: Mapping[str, StepUsage]) -> dict[str, StepUsage]:
-    return {
-        node_name: usage
-        for node_name, usage in step_tokens.items()
-        if usage.tokens.total or usage.cost_usd
-    }
+    return {node_name: usage for node_name, usage in step_tokens.items() if usage.tokens.total or usage.cost_usd}
 
 
-def _step_parts(
-    step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]
-) -> list[Billed]:
+def _step_parts(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]) -> list[Billed]:
     return [
         Billed(
             usage.tokens,
@@ -143,9 +114,7 @@ def _step_parts(
     ]
 
 
-def emit_replayed_step_tokens(
-    step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]
-) -> None:
+def emit_replayed_step_tokens(step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]) -> None:
     """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured."""
     for node_name, usage in _billed_steps(step_tokens).items():
         emit_replay_usage(
@@ -170,9 +139,7 @@ def _ran_last(pipeline_schema: PipelineSchema, ran: Mapping[str, Any]) -> str | 
     return reached[-1] if reached else None
 
 
-def cell_billing(
-    pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair]
-) -> CellBilling[PipelineData]:
+def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair]) -> CellBilling[PipelineData]:
     """``None`` where the reply reports no usage at all, closing at no cost; *unread* where a
     step's attempt left and reported none, which closes at unknown."""
 
@@ -185,11 +152,7 @@ def cell_billing(
         usd = web.get("usd") if isinstance(web, dict) else None
         if isinstance(usd, int | float) and not isinstance(usd, bool) and usd:
             searched = next(
-                (
-                    n.name
-                    for n in pipeline_schema.running_nodes
-                    if isinstance(n.spend_bound, WebSpendBound)
-                ),
+                (n.name for n in pipeline_schema.running_nodes if isinstance(n.spend_bound, WebSpendBound)),
                 "web_search",
             )
             parts.append(Billed(TokenAccount(), float(usd), node=searched))
@@ -230,16 +193,12 @@ def _node_spends(
 _PRICED_RUNS = 32
 
 
-def measured_cell_price(
-    stores: Stores, dataset_hash: str, wire_params: PipelineParams
-) -> CellPrice | None:
+def measured_cell_price(stores: Stores, dataset_hash: str, wire_params: PipelineParams) -> CellPrice | None:
     """What a cell BILLED on these models over the archive's newest rows; ``None`` before any."""
     on_models = {name: {"model": cfg.model} for name, cfg in wire_params.nodes.items() if cfg.model}
     costs: list[float] = []
     seconds: list[float] = []
-    for m in stores.archive.measurements_for_config(
-        on_models, dataset_hash=dataset_hash, newest=_PRICED_RUNS
-    ):
+    for m in stores.archive.measurements_for_config(on_models, dataset_hash=dataset_hash, newest=_PRICED_RUNS):
         # An archive row carries no grade, and the price is no formula's reading.
         channels = cell_channels_of(m.cell, None)
         if (cost := channels.get("cost")) is None:
@@ -249,9 +208,7 @@ def measured_cell_price(
             seconds.append(spent)
     if not costs:
         return None
-    return CellPrice(
-        usd=fmean(costs), seconds=fmean(seconds) if seconds else None, cells=len(costs)
-    )
+    return CellPrice(usd=fmean(costs), seconds=fmean(seconds) if seconds else None, cells=len(costs))
 
 
 async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | None:
@@ -286,10 +243,7 @@ async def _calls_bound(session: Launch, calls: Mapping[str, NodeCall]) -> SendBo
     if not (served and bounded):
         return SendBound(input_tokens=input_tokens, output_tokens=None, usd=None, unpriced=unpriced)
     return SendBound(
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        usd=None if unpriced else usd,
-        unpriced=unpriced,
+        input_tokens=input_tokens, output_tokens=output_tokens, usd=None if unpriced else usd, unpriced=unpriced
     )
 
 
@@ -303,15 +257,11 @@ def _compute_step_tokens(
     out = dict(reported)
     for node in pipeline_schema.nodes:
         if node.is_llm and node.name not in out:
-            out[node.name] = _estimated_usage(
-                node, resp_data, wire_params, pairs.get(node.name, _UNROUTED)
-            )
+            out[node.name] = _estimated_usage(node, resp_data, wire_params, pairs.get(node.name, _UNROUTED))
     return out
 
 
-def _reported_usage(
-    reported: Mapping[str, StepUsage], pairs: Mapping[str, PricedPair]
-) -> dict[str, StepUsage]:
+def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, PricedPair]) -> dict[str, StepUsage]:
     return {
         node_name: _at_our_rate(
             replace(
@@ -331,30 +281,20 @@ def _at_our_rate(usage: StepUsage) -> StepUsage:
     return replace(
         usage,
         rate_priced_usd=rate_priced_usd(
-            usage.tokens,
-            model=usage.model,
-            provider=usage.provider,
-            served_by=usage.served_by,
-            cost_usd=usage.cost_usd,
+            usage.tokens, model=usage.model, provider=usage.provider, served_by=usage.served_by, cost_usd=usage.cost_usd
         ),
     )
 
 
 def _estimated_usage(
-    node: PipelineNode,
-    resp_data: Mapping[str, Any],
-    wire_params: PipelineParams,
-    priced_as: PricedPair,
+    node: PipelineNode, resp_data: Mapping[str, Any], wire_params: PipelineParams, priced_as: PricedPair
 ) -> StepUsage:
     prompt = wire_params.node(node.name).laid_keys().get("prompt")
     in_text = prompt if isinstance(prompt, str) else ""
     out_text = " ".join(_observed_texts(node, resp_data))
     model, provider = priced_as
     return StepUsage(
-        TokenAccount(input=len(in_text) // 4, output=len(out_text) // 4),
-        estimated=True,
-        model=model,
-        provider=provider,
+        TokenAccount(input=len(in_text) // 4, output=len(out_text) // 4), estimated=True, model=model, provider=provider
     )
 
 
@@ -368,20 +308,14 @@ def _observed_texts(node: PipelineNode, resp_data: Mapping[str, Any]) -> list[st
         if field and isinstance(value, dict):
             texts.append(str(value.get(field, "")))
         elif field and isinstance(value, list):
-            texts.extend(
-                str(item[field]) for item in value if isinstance(item, dict) and field in item
-            )
+            texts.extend(str(item[field]) for item in value if isinstance(item, dict) and field in item)
         else:
             texts.append(str(value))
     return texts
 
 
 def _error_result(
-    sample: Sample,
-    error_msg: str,
-    *,
-    category: ErrorCategory,
-    refused_parameter: str | None = None,
+    sample: Sample, error_msg: str, *, category: ErrorCategory, refused_parameter: str | None = None
 ) -> MeasuredCell:
     return MeasuredCell(
         sample_key=sample.key,
@@ -407,18 +341,14 @@ def _said_detail(said: str) -> object:
 def _upstream(said: str) -> str:
     if not isinstance(detail := _said_detail(said), dict):
         return str(detail)[:300]
-    upstream = (
-        f"upstream={detail.get('upstream_provider') or '?'}:{detail.get('upstream_model') or '?'}"
-    )
+    upstream = f"upstream={detail.get('upstream_provider') or '?'}:{detail.get('upstream_model') or '?'}"
     if (ustatus := detail.get("upstream_status")) is not None:
         upstream = f"{upstream} {ustatus}"
     return f"{upstream} :: {detail.get('upstream_message') or detail.get('error_code') or '?'}"
 
 
 # The model ANSWERED and left nothing gradeable: a measured MISS of this configuration, never a hole.
-_OUTPUT_FAILURE_CODES = frozenset(
-    {"json_parse_failed", "schema_validation_failed", "output_truncated"}
-)
+_OUTPUT_FAILURE_CODES = frozenset({"json_parse_failed", "schema_validation_failed", "output_truncated"})
 
 
 def _answered_nothing(said: str) -> dict[str, Any] | None:
@@ -428,12 +358,7 @@ def _answered_nothing(said: str) -> dict[str, Any] | None:
     return {"step_tokens": detail.get("step_tokens") or {}}
 
 
-async def measure_sample(
-    sample: Sample,
-    session: Session,
-    pipeline_params: PipelineParams,
-    /,
-) -> MeasuredCell:
+async def measure_sample(sample: Sample, session: Session, pipeline_params: PipelineParams, /) -> MeasuredCell:
     """One cell's FACTS — ungraded; the walk grades every row it takes, fresh or replayed."""
     # A verifier-graded cell carries `""`, which no answer matches.
     ground_truth = sample.ground_truth or ""
@@ -441,9 +366,7 @@ async def measure_sample(
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         calls = wire_params.nodes
-        pairs = {
-            name: session.backend_client.connector.priced_as(cfg) for name, cfg in calls.items()
-        }
+        pairs = {name: session.backend_client.connector.priced_as(cfg) for name, cfg in calls.items()}
         data, spent, envelope = await _send_cell(sample, session, wire_params, calls, pairs)
 
         ranked = terminal_ranking(data, pipeline_schema)
@@ -468,16 +391,12 @@ async def measure_sample(
             pipeline=replace(
                 PipelineData.from_wire(pd),
                 step_timings=spent.step_timings,
-                step_tokens=_compute_step_tokens(
-                    spent.step_tokens, data, pipeline_schema, wire_params, pairs
-                ),
+                step_tokens=_compute_step_tokens(spent.step_tokens, data, pipeline_schema, wire_params, pairs),
             ),
         )
 
         # Banked HERE and top-level: a replay never re-enters this function, and a formula names no nested value.
-        terms = await materialize_sample_values(
-            pipeline_schema, result, extra=session.scoring.judges
-        )
+        terms = await materialize_sample_values(pipeline_schema, result, extra=session.scoring.judges)
         return replace(
             result,
             pipeline=replace(
@@ -517,9 +436,7 @@ async def _send_cell(
     client = session.backend_client
     bound = await _calls_bound(session, calls)
     envelope = CellEnvelope(
-        cell_budget_s(
-            client.connector.cell_envelope_s(client.workload, sample, wire_params), sample
-        ),
+        cell_budget_s(client.connector.cell_envelope_s(client.workload, sample, wire_params), sample),
         attempts=client.connector.cell_attempts,
         label=f"{sample.id}:{query[:40]}",
     )
@@ -529,9 +446,7 @@ async def _send_cell(
         heartbeat(
             CellBeat(sample.id),
             round_num=current_round(),
-            inner_fn=None
-            if cell_hop is None
-            else functools.partial(cell_hop, client.workload, sample, wire_params),
+            inner_fn=None if cell_hop is None else functools.partial(cell_hop, client.workload, sample, wire_params),
             on_suspend=envelope.on_suspend,
         ),
         envelope,
@@ -574,9 +489,7 @@ def _observations(
 
 def _cell_report(data: Mapping[str, Any], connector: Connector) -> dict[str, Any]:
     """The connector's declaration is the gate: a dataset observation of a term's name is no term."""
-    return {
-        key: value for key in connector.cell_report_keys if (value := data.get(key)) is not None
-    }
+    return {key: value for key in connector.cell_report_keys if (value := data.get(key)) is not None}
 
 
 def _candidate_and_sample_facts(
@@ -613,6 +526,4 @@ def _failed_row(sample: Sample, exc: Exception) -> MeasuredCell:
         error_msg = f"HTTP {outcome.status} {category}{f' :: {upstream}' if upstream else ''}"
     elif category is ErrorCategory.CONNECTION:
         error_msg = f"{error_msg} — Backend may be down or unreachable."
-    return _error_result(
-        sample, error_msg, category=category, refused_parameter=outcome.refused_parameter
-    )
+    return _error_result(sample, error_msg, category=category, refused_parameter=outcome.refused_parameter)

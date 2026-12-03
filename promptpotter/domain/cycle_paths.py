@@ -21,9 +21,7 @@ HOP_SEP = "~"
 UNIT_SEP = "::"
 # Fullmatched, case-folded; no escapes, so the browser's is byte-identical. A trailing dot (so every
 # all-dots traversal segment) and a Windows device name each open another file than the one spelled.
-ID_COMPONENT_PATTERN = (
-    r"(?!(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?![a-zA-Z0-9_-]))[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]"
-)
+ID_COMPONENT_PATTERN = r"(?!(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(?![a-zA-Z0-9_-]))[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]"
 
 ID_COMPONENT_RE = re.compile(ID_COMPONENT_PATTERN, re.IGNORECASE)
 
@@ -81,9 +79,7 @@ def decode_cycle_path(encoded: str | None) -> CyclePath:
     for seg in encoded.split(HOP_SEP):
         campaign, sep, cycle = seg.partition(UNIT_SEP)
         if not sep or not campaign or not cycle:
-            raise BadRequestError(
-                f"Malformed cycle-path hop: {seg!r} (expected 'campaign{UNIT_SEP}cycle')."
-            )
+            raise BadRequestError(f"Malformed cycle-path hop: {seg!r} (expected 'campaign{UNIT_SEP}cycle').")
         hops.append(CycleHop(campaign_id=campaign, cycle_id=cycle))
     return tuple(hops)
 
@@ -146,8 +142,7 @@ def _segments(
         name, _, value = segment.partition("=")
         if name not in allowed:
             raise BadRequestError(
-                f"Unknown segment {segment!r} on {spec!r} "
-                f"(expected {', '.join(f'{a}=' for a in sorted(allowed))})."
+                f"Unknown segment {segment!r} on {spec!r} (expected {', '.join(f'{a}=' for a in sorted(allowed))})."
             )
         if name == "in":
             inside = decode_cycle_path(value)

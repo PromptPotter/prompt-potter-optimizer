@@ -37,9 +37,7 @@ def cell_jobs_dir() -> Path:  # the bound account's, where every send-path reade
 
 def machine_producer(jobs_dir: Path) -> str:
     """The token a container started under *jobs_dir* carries; only a claimed machine starts one."""
-    if (token := producer_lock.minted_producer(jobs_dir)) and _claim_path(
-        jobs_dir / PRODUCERS_DIR, token
-    ).is_file():
+    if (token := producer_lock.minted_producer(jobs_dir)) and _claim_path(jobs_dir / PRODUCERS_DIR, token).is_file():
         return token
     raise RuntimeError("no machine claimed: `claim_machine` runs before any container starts")
 
@@ -64,10 +62,7 @@ _package_cache_running = False
 
 
 async def docker(
-    *args: str,
-    stdin: bytes | None = None,
-    env: Mapping[str, str] | None = None,
-    timeout: float = 30,
+    *args: str, stdin: bytes | None = None, env: Mapping[str, str] | None = None, timeout: float = 30
 ) -> tuple[int, str]:
     proc = await asyncio.create_subprocess_exec(
         "docker",
@@ -82,9 +77,7 @@ async def docker(
     except TimeoutError:
         proc.kill()
         await proc.wait()
-        raise TimeoutError(
-            f"`docker {' '.join(args[:2])}` did not answer in {timeout:.0f}s"
-        ) from None
+        raise TimeoutError(f"`docker {' '.join(args[:2])}` did not answer in {timeout:.0f}s") from None
     return proc.returncode or 0, (out or b"").decode(errors="replace").strip()
 
 
@@ -104,9 +97,7 @@ def machine_step() -> Iterator[None]:
         raise CellInfrastructureError(str(exc), spent={}) from exc
 
 
-async def run_cell_container(
-    name: str, *args: str, env: Mapping[str, str], timeout: float
-) -> tuple[int, str]:
+async def run_cell_container(name: str, *args: str, env: Mapping[str, str], timeout: float) -> tuple[int, str]:
     label = f"{_PRODUCER_LABEL}={machine_producer(cell_jobs_dir())}"
     try:
         return await docker(
@@ -134,9 +125,7 @@ async def ensure_package_cache() -> None:
                 timeout=600,
             )  # fmt: skip
             if code != 0:
-                raise CellInfrastructureError(
-                    f"building {PACKAGE_CACHE} failed: {out[-300:]}", spent={}
-                )
+                raise CellInfrastructureError(f"building {PACKAGE_CACHE} failed: {out[-300:]}", spent={})
         # Unchecked: a sibling racing this wins the name, and the re-inspect finds its container.
         await docker(
             "run", "--detach", "--name", PACKAGE_CACHE, "--restart", "unless-stopped",

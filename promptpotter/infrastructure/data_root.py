@@ -51,11 +51,7 @@ from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.infrastructure.identity.grants import (
-    Blocklist,
-    GrantsFile,
-    IdentityPaths,
-)
+from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
 from promptpotter.infrastructure.identity.oidc import ProviderConfigBundle, SessionData
 from promptpotter.infrastructure.identity.tokens import TokensFile
 from promptpotter.infrastructure.llm import capabilities as caps
@@ -128,17 +124,8 @@ from promptpotter.infrastructure.store.tenant_dataset_store import (
     read_bank,
     read_task_context,
 )
-from promptpotter.infrastructure.store.user_store import (
-    CONSENT_FILE,
-    USER_FILE,
-    ConsentLine,
-    User,
-)
-from promptpotter.infrastructure.store.visit_records import (
-    VISIT_RECORDS_DIR,
-    VisitRecord,
-    visit_record,
-)
+from promptpotter.infrastructure.store.user_store import CONSENT_FILE, USER_FILE, ConsentLine, User
+from promptpotter.infrastructure.store.visit_records import VISIT_RECORDS_DIR, VisitRecord, visit_record
 from promptpotter.infrastructure.store.wallet_store import (
     API_KEYS_FILE,
     CHARGES_FILE,
@@ -273,12 +260,8 @@ _INSTALL, _SURVIVOR = Scope.INSTALL, Fate.SURVIVOR
 
 # An install's shadows of a shipped manifest: their shape here, and their reader's proof in the
 # landing (`maintenance/landing.py`), which reads them as the API's boot does.
-OPTIMIZER_SHADOW = Kind(
-    "optimizer manifest", _INSTALL, "optimizers/*/pipeline.yaml", _SURVIVOR, AUTHORED_MANIFEST
-)
-CHECKIN_SHADOW = Kind(
-    "check-in manifest", _INSTALL, "checkin/pipeline.yaml", _SURVIVOR, CHECKIN_MANIFEST
-)
+OPTIMIZER_SHADOW = Kind("optimizer manifest", _INSTALL, "optimizers/*/pipeline.yaml", _SURVIVOR, AUTHORED_MANIFEST)
+CHECKIN_SHADOW = Kind("check-in manifest", _INSTALL, "checkin/pipeline.yaml", _SURVIVOR, CHECKIN_MANIFEST)
 
 INSTALL_KINDS: tuple[Kind, ...] = (
     Kind(
@@ -295,24 +278,10 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     # Who an account is: its API tokens survive as its keys do.
     Kind("api tokens", _INSTALL, _IDENTITY.tokens.as_posix(), _SURVIVOR, TypeAdapter(TokensFile)),
     # What the host told every account, and what each dismissed: a wipe it warns of must not take it.
-    Kind(
-        "bulletins", _INSTALL, _IDENTITY.bulletins.as_posix(), _SURVIVOR, TypeAdapter(BulletinBoard)
-    ),
-    Kind(
-        "session",
-        _INSTALL,
-        (_IDENTITY.sessions_dir / "*.json").as_posix(),
-        Fate.CACHE,
-        TypeAdapter(SessionData),
-    ),
+    Kind("bulletins", _INSTALL, _IDENTITY.bulletins.as_posix(), _SURVIVOR, TypeAdapter(BulletinBoard)),
+    Kind("session", _INSTALL, (_IDENTITY.sessions_dir / "*.json").as_posix(), Fate.CACHE, TypeAdapter(SessionData)),
     # The app's perimeter log, 90 days deep: no account is in it, so a reset takes it.
-    Kind(
-        "app visits",
-        _INSTALL,
-        f"{VISIT_RECORDS_DIR}/*.jsonl",
-        Fate.RUN,
-        Parsed(visit_record, VisitRecord),
-    ),
+    Kind("app visits", _INSTALL, f"{VISIT_RECORDS_DIR}/*.jsonl", Fate.RUN, Parsed(visit_record, VisitRecord)),
     # Every operator notice and its outcome (`outbound.py::notify_operator`): run data, a reset takes it.
     Kind("operator notices", _INSTALL, NOTICES_FILE, Fate.RUN, Parsed(filed_notice, FiledNotice)),
     Kind("install block pack", _INSTALL, _BLOCK_PACK, _SURVIVOR, TypeAdapter(BlockPack)),
@@ -332,18 +301,10 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     Kind("live-jobs index", _INSTALL, f"{JOBS_DIR}/{LIVE_JOBS_INDEX}", _SURVIVOR, LIVE_JOB_IDS),
     # A queued launch's ask is run data (decisions.md § 0011): one a landing drops leaves its job
     # read dead with its producer (`holders.py::in_flight`), which the sweep ends.
-    Kind(
-        "queued launch", _INSTALL, f"{JOBS_DIR}/{QUEUED_JOBS_DIR}/*.json", Fate.RUN, QUEUED_LAUNCH
-    ),
+    Kind("queued launch", _INSTALL, f"{JOBS_DIR}/{QUEUED_JOBS_DIR}/*.json", Fate.RUN, QUEUED_LAUNCH),
     Kind("ended job", _INSTALL, f"{JOBS_DIR}/{ENDED_JOBS_DIR}/*.json", Fate.RUN, JOB_ADAPTER),
     # Run data, never the job's: a survivor's model holds no served words.
-    Kind(
-        "launch refusal",
-        _INSTALL,
-        f"{JOBS_DIR}/{REFUSED_JOBS_DIR}/*.json",
-        Fate.RUN,
-        TypeAdapter(Refusal),
-    ),
+    Kind("launch refusal", _INSTALL, f"{JOBS_DIR}/{REFUSED_JOBS_DIR}/*.json", Fate.RUN, TypeAdapter(Refusal)),
     Kind("landing", _INSTALL, f"{JOBS_DIR}/{LANDING_FILE}", Fate.MACHINE, _HELD),
     Kind(
         "landed schema",
@@ -435,13 +396,9 @@ LEAF_INFO: Worded[Leaf, LeafInfo] = Worded(
         Leaf.STATE: LeafInfo("State", "Round checkouts, less their per-sample rows.", True),
         Leaf.TRACE: LeafInfo("Trace", "Loop telemetry: locks, a detached launch's log.", True),
         Leaf.HISTORY: LeafInfo("History", "The loop's event spine: its ledger.", True),
-        Leaf.REPORTS: LeafInfo(
-            "Reports", "Readable output: manifest, reports, hard samples.", True
-        ),
+        Leaf.REPORTS: LeafInfo("Reports", "Readable output: manifest, reports, hard samples.", True),
         Leaf.UNCLASSIFIED: LeafInfo(
-            "Unclassified",
-            "A file no data-root row names: no leaf claims it, and land-data refuses it.",
-            False,
+            "Unclassified", "A file no data-root row names: no leaf claims it, and land-data refuses it.", False
         ),
     }
 )
@@ -477,13 +434,7 @@ def _declared_rows(where: str, at: Path, layout: CycleLayout | CampaignLayout) -
         probe.export.name: Parsed(_export, PromptExport),
     }
     return [
-        CampaignRow(
-            f"{where} {p.name}",
-            p.as_posix(),
-            Leaf.REPORTS,
-            shapes.get(p.name, _FOR_A_PERSON),
-            keepsake=True,
-        )
+        CampaignRow(f"{where} {p.name}", p.as_posix(), Leaf.REPORTS, shapes.get(p.name, _FOR_A_PERSON), keepsake=True)
         for p in declared_files(layout, at)
     ]
 
@@ -493,9 +444,7 @@ def _cycle_rows(where: str, cycle: Path) -> tuple[CampaignRow, ...]:
     layout = CycleLayout(cycle)
     return (
         *_declared_rows(where, cycle, layout),
-        CampaignRow(
-            f"{where} round", f"{layout.rounds.as_posix()}/{ROUND_GLOB}", Leaf.STATE, _FOR_A_PERSON
-        ),
+        CampaignRow(f"{where} round", f"{layout.rounds.as_posix()}/{ROUND_GLOB}", Leaf.STATE, _FOR_A_PERSON),
         CampaignRow(f"{where} ledger", layout.ledger.as_posix(), Leaf.HISTORY, _LEDGER),
         CampaignRow(f"{where} producer lock", layout.producer_lock.as_posix(), Leaf.TRACE, _HELD),
         CampaignRow(f"{where} pass lock", layout.pass_lock.as_posix(), Leaf.TRACE, _HELD),
@@ -519,10 +468,9 @@ CAMPAIGN_ROWS: tuple[CampaignRow, ...] = (
 # A row is a path its writer takes from the layout, so a row no writer can reach fails here: a
 # glob spelled beside the layout is the row a deleted writer leaves behind.
 _WRITTEN = _layout_paths(CampaignLayout(Path())) | _layout_paths(CycleLayout(Path("cycles/*")))
-assert all(
-    any(row.glob == path or row.glob.startswith(f"{path}/") for path in _WRITTEN)
-    for row in CAMPAIGN_ROWS
-), "a campaign row names a path no layout declares, so nothing writes it"
+assert all(any(row.glob == path or row.glob.startswith(f"{path}/") for path in _WRITTEN) for row in CAMPAIGN_ROWS), (
+    "a campaign row names a path no layout declares, so nothing writes it"
+)
 
 
 def campaign_row(rel: PurePosixPath) -> CampaignRow | None:
@@ -537,19 +485,14 @@ def strip_to_keepsake(campaign_dir: Path) -> None:
     if not cycles_dir.is_dir():
         return
     for cdir in [c for c in cycles_dir.iterdir() if c.is_dir()]:
-        rows = [
-            (f, campaign_row(PurePosixPath(f.relative_to(campaign_dir).as_posix())))
-            for f, _ in iter_files(cdir)
-        ]
+        rows = [(f, campaign_row(PurePosixPath(f.relative_to(campaign_dir).as_posix()))) for f, _ in iter_files(cdir)]
         for path in [f for f, row in rows if row is None or not row.keepsake]:
             unlink_robust(path)
         prune_empty_dirs(cdir)
 
 
 def _run_rows(owner: str, rows: tuple[CampaignRow, ...]) -> tuple[Kind, ...]:
-    return tuple(
-        Kind(r.name, Scope.WORKSPACE, f"{owner}/{r.glob}", Fate.RUN, r.shape) for r in rows
-    )
+    return tuple(Kind(r.name, Scope.WORKSPACE, f"{owner}/{r.glob}", Fate.RUN, r.shape) for r in rows)
 
 
 _DRAFT, _STATE, _PANEL = f"{DRAFTS_DIR}/*", WORKSPACE_STATE_DIR, MATERIALIZED_PANEL
@@ -579,14 +522,12 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
 # `io.py` names every atomic write's temporary `.<random>.tmp`, beside the file it replaces, and
 # holds an OS lock on it until the write lands (Windows: until its close): first in `KINDS`, so a
 # crashed write under a survivor's tree is never read as the survivor.
-ATOMIC_WRITE = Kind(
-    "atomic write", _INSTALL, "**/.*.tmp", Fate.RUN, Opaque("a write a crash cut short")
-)
+ATOMIC_WRITE = Kind("atomic write", _INSTALL, "**/.*.tmp", Fate.RUN, Opaque("a write a crash cut short"))
 
 # What a wipe guards a file by: a live writer holds an OS lock on it (a producer, a write in flight).
-LIVE_LOCKS = frozenset(
-    kind for kind in (*_CAMPAIGN_KINDS, *_DRAFT_KINDS) if kind.name.endswith(" producer lock")
-) | {ATOMIC_WRITE}
+LIVE_LOCKS = frozenset(kind for kind in (*_CAMPAIGN_KINDS, *_DRAFT_KINDS) if kind.name.endswith(" producer lock")) | {
+    ATOMIC_WRITE
+}
 
 _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.INDEX: Parsed(index_row, tuple[str, ArchiveEntry]),
@@ -608,10 +549,7 @@ def _archive_glob(file: ArchiveFile) -> str:
 
 ARCHIVE_KINDS: tuple[Kind, ...] = _rows(
     Scope.ARCHIVE_HOME,
-    *(
-        (f"archive {f.name.lower()}", _archive_glob(f), Fate.CACHE, shape)
-        for f, shape in _ARCHIVE_SHAPES.items()
-    ),
+    *((f"archive {f.name.lower()}", _archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
     *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
 )
 
@@ -640,9 +578,7 @@ KINDS: tuple[Kind, ...] = (
 # Asked after every row and its write lock: a file under a campaign or a draft that nothing above
 # names is run data a retired writer left, which no reader takes, so a landing drops it.
 RETIRED_KINDS: tuple[Kind, ...] = _rows(
-    _WS,
-    ("retired run file", "campaigns/*/**", _RUN, _RETIRED),
-    ("retired draft file", f"{_DRAFT}/**", _RUN, _RETIRED),
+    _WS, ("retired run file", "campaigns/*/**", _RUN, _RETIRED), ("retired draft file", f"{_DRAFT}/**", _RUN, _RETIRED)
 )
 
 

@@ -45,10 +45,7 @@ class FileContentResponse(StrictModel):
     size: int
     mtime: str
     content_type: Literal["json", "markdown", "log", "text", "binary"]
-    content: str | None = Field(
-        default=None,
-        description="UTF-8 text content; None when binary or oversized",
-    )
+    content: str | None = Field(default=None, description="UTF-8 text content; None when binary or oversized")
 
 
 def _shown(relative: Path) -> bool:
@@ -97,21 +94,13 @@ def list_cycle_files(stores: Stores, path: CyclePath) -> FilesResponse:
     for f in CampaignLayout(campaign_dir).files():
         if (artifact := stat_optional(f)) is not None:
             entries.append(_entry(f.name, "campaign", artifact))
-    return FilesResponse(
-        campaign_id=path[0].campaign_id, cycle_id=path[0].cycle_id, entries=entries
-    )
+    return FilesResponse(campaign_id=path[0].campaign_id, cycle_id=path[0].cycle_id, entries=entries)
 
 
-def read_cycle_file(
-    stores: Stores, path: CyclePath, *, scope: FileScope, file: str
-) -> FileContentResponse:
+def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: str) -> FileContentResponse:
     """``content`` is ``None`` for a file past the preview cap or one that is not UTF-8 text."""
     cycle = view_cycle(stores, path)
-    scope_root = (
-        cycle.dir
-        if scope == "cycle"
-        else campaign_root_dir_for(cycle.stores.base_dir, cycle.hop.campaign_id)
-    )
+    scope_root = cycle.dir if scope == "cycle" else campaign_root_dir_for(cycle.stores.base_dir, cycle.hop.campaign_id)
     if not scope_root.exists():
         raise NotFoundError(f"Scope root not found: {path[0].campaign_id}/{path[0].cycle_id}")
 

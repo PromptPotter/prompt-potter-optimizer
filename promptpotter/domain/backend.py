@@ -12,9 +12,7 @@ class BackpressureReading(FrozenModel):
         description="Epoch seconds the provider began throttling; None once it answers again "
         "and only the cap, climbing back, still holds sends."
     )
-    resumes_at: float | None = Field(
-        description="Epoch seconds the episode's cooldown ends; past it, one send probes."
-    )
+    resumes_at: float | None = Field(description="Epoch seconds the episode's cooldown ends; past it, one send probes.")
     detail: str = Field(description="The provider's own words, from the throttle that opened it.")
 
 

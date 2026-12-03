@@ -5,13 +5,7 @@ from __future__ import annotations
 from collections import Counter
 
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
-from promptpotter.domain.scoring import (
-    GradedCell,
-    MeasuredCell,
-    PipelineData,
-    find_rank,
-    is_verifier_graded,
-)
+from promptpotter.domain.scoring import GradedCell, MeasuredCell, PipelineData, find_rank, is_verifier_graded
 
 
 def judge_readings(facts: MeasuredCell) -> list[tuple[str, str, str]]:
@@ -56,9 +50,7 @@ def extract_sample_diagnostics(facts: MeasuredCell, pipeline_schema: PipelineSch
 
 def _node_diagnostics(node: PipelineNode, pd: PipelineData, gt: str) -> Diagnostics:
     if node.role is NodeRole.ENRICHER:
-        held = [
-            m for m in node.observation_mappings if pd.observations.get(m.pipeline_key) is not None
-        ]
+        held = [m for m in node.observation_mappings if pd.observations.get(m.pipeline_key) is not None]
         return {"n_enriched_fields": len(held)}
     if node.role is NodeRole.CACHE:
         return {"cache_hit": node.name in pd.step_timings}
@@ -69,11 +61,7 @@ def _node_diagnostics(node: PipelineNode, pd: PipelineData, gt: str) -> Diagnost
     if node.role is NodeRole.CANDIDATE_SOURCE:
         # ``gt_in_source`` is ABSENT rather than ``False`` where there is no label.
         found = None if is_verifier_graded(gt) else pos is not None
-        return {
-            "gt_in_source": found,
-            "n_source_candidates": len(candidates),
-            "gt_source_rank": pos,
-        }
+        return {"gt_in_source": found, "n_source_candidates": len(candidates), "gt_source_rank": pos}
     # An item without a score contributes none: a gap against an invented 0.0 is not a gap.
     scores = [
         float(c["relevance_score"])

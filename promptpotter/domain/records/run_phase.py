@@ -8,14 +8,7 @@ from pydantic import Field
 
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.phase_acts import PhaseAct
-from promptpotter.domain.phases import (
-    STOP_REASON_INFO,
-    PauseCause,
-    RunPhase,
-    StopOutcome,
-    StopReading,
-    StopReason,
-)
+from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, RunPhase, StopOutcome, StopReading, StopReason
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.domain.strict_model import FrozenModel
@@ -57,9 +50,7 @@ class ArmsGate(FrozenModel):
     drafts: list[Proposal] = Field(default_factory=list)
 
 
-type DeclaredPhase = Annotated[
-    Running | Paused | Ended | ArmsGate, Field(discriminator="run_phase")
-]
+type DeclaredPhase = Annotated[Running | Paused | Ended | ArmsGate, Field(discriminator="run_phase")]
 
 
 class RunPhaseRecord(CycleRecord):

@@ -57,7 +57,7 @@ class AdaptiveQueueKnobs(StrictModel):
             "warm the ruler fastest; it thaws once the ruler locks. Off → "
             "the campaign-start selection (deterministic bank prefix) for every round, "
             "the whole campaign."
-        ),
+        )
     )
 
     strata: Annotated[CellStrata, Knob(Estimand.SELECTION)] = Field(
@@ -88,22 +88,18 @@ class TranscriptKnobs(PanelShareKnobs):
         description=(
             "The most rows ``sample_transcripts`` shows, the parent's lowest-scoring misses first; "
             "``unbounded`` shows every one."
-        ),
+        )
     )
-    transcript_chars: Annotated[Annotated[int, Field(ge=1)] | Unbounded, Knob(Estimand.SEARCH)] = (
-        Field(
-            description=(
-                "The most characters of one row's transcript, its head and tail kept around an "
-                "elided middle; ``unbounded`` shows each whole."
-            ),
+    transcript_chars: Annotated[Annotated[int, Field(ge=1)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
+        description=(
+            "The most characters of one row's transcript, its head and tail kept around an "
+            "elided middle; ``unbounded`` shows each whole."
         )
     )
 
 
 class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
-    n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(
-        ge=1, description="Candidates per round"
-    )
+    n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
     n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH), Omittable()] = Field(
         default=3, ge=1, description="The most a steer of ``n_variants`` lays, as times the knob's."
     )
@@ -134,13 +130,11 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
             "no-recombination run."
         ),
     )
-    recombination_host: Annotated[Literal["l1_generate", "l2_context"], Knob(Estimand.SEARCH)] = (
-        Field(
-            description=(
-                "Which call writes those children, the pool panel and the reply slot moving with it. "
-                "``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, "
-                "its children joining the next round's arms."
-            ),
+    recombination_host: Annotated[Literal["l1_generate", "l2_context"], Knob(Estimand.SEARCH)] = Field(
+        description=(
+            "Which call writes those children, the pool panel and the reply slot moving with it. "
+            "``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, "
+            "its children joining the next round's arms."
         )
     )
     block_access: Annotated[Access, Knob(Estimand.SEARCH)] = Field(
@@ -153,7 +147,7 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
             "on the wire listing them all, and withdraws every field the subset holds no entry "
             "for; a subset keeping no library entry is refused before any spend. ``off`` shows "
             "nothing, so the prompt is bit-for-bit a no-pool ablation run."
-        ),
+        )
     )
     schema_field_rename: Annotated[bool, Knob(Estimand.SEARCH)] = Field(
         description=(
@@ -171,7 +165,7 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
             "model fails to honour makes the round unparseable, scoring it "
             "``problem_rate = 1.0``. Unlocking changes the search space: it is ``policy`` "
             "and bound to ``Estimand.SEARCH``, so it must ride a fork, never a resume."
-        ),
+        )
     )
 
 
@@ -193,7 +187,7 @@ class ElectionKnobs(StrictModel):
             "the promotion alike. ``draw``: every cell the round raced. ``overlap``: the origin "
             "panel's cells alone, and only an arm the panel trigger seats there is electable. "
             "The statistic is the same under both."
-        ),
+        )
     )
     crown: Annotated[CrowningStatistic, Knob(Estimand.SELECTION)] = Field(
         description=(
@@ -204,7 +198,7 @@ class ElectionKnobs(StrictModel):
             "``sign_test``: an exact sign test on the discordant cells, Holm-corrected across "
             "the round's arms. ``e_process``: an anytime-valid e-process on the paired "
             "discordance."
-        ),
+        )
     )
     next_parent: Annotated[NextParent, Knob(Estimand.SELECTION)] = Field(
         description=(
@@ -213,7 +207,7 @@ class ElectionKnobs(StrictModel):
             "did not beat it on what the crown ranks (a neutral move), so on one fixed panel the "
             "line never falls below a crown. ``leading``: its leader whatever it read (comma "
             "selection). ``crowned``: the parent it held (plus selection)."
-        ),
+        )
     )
 
 
@@ -228,13 +222,11 @@ class EscalationKnobs(StrictModel):
             "How DEEP the ladder runs is ``escalation_ladder``, never a patience."
         ),
     )
-    l3_patience: Annotated[Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.CONTROLLER)] = (
-        Field(
-            description=(
-                "Consecutive non-improving L3 fires before the cycle stops on "
-                "``OPTIMIZER_EXHAUSTED``. ``unbounded`` replans without limit, leaving the round "
-                "and spend ceilings as the only stops."
-            ),
+    l3_patience: Annotated[Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.CONTROLLER)] = Field(
+        description=(
+            "Consecutive non-improving L3 fires before the cycle stops on "
+            "``OPTIMIZER_EXHAUSTED``. ``unbounded`` replans without limit, leaving the round "
+            "and spend ceilings as the only stops."
         )
     )
     escalation_ladder: Annotated[EscalationLadder, Knob(Estimand.CONTROLLER)] = Field(
@@ -251,7 +243,7 @@ class EscalationKnobs(StrictModel):
             "``rebase_capability`` / ``terminate_capability`` also have), so the arms "
             "differ in what the loop DOES and in nothing it says: a stalled ``l1`` round "
             "simply continues until ``budget.rounds`` / ``lives`` / spend binds."
-        ),
+        )
     )
     rebase_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
         description=(
@@ -265,7 +257,7 @@ class EscalationKnobs(StrictModel):
             "that need a fixed-trajectory baseline without the rebase prompt "
             "text distorting the input. The schema field itself is invariant "
             "(default None) so on-disk audit shape doesn't drift between modes."
-        ),
+        )
     )
     reelect_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
         description=(
@@ -277,7 +269,7 @@ class EscalationKnobs(StrictModel):
             "its round restated ``reelected`` onto that arm on the fork's ledger, unless the arm "
             "was cut or reads lower (``escalation.py::stand_decline``). When "
             "False, the table renders nowhere and the field is off the wire."
-        ),
+        )
     )
     terminate_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
         description=(
@@ -296,5 +288,5 @@ class EscalationKnobs(StrictModel):
             "for an ablation run whose input distribution must match a "
             "no-terminate baseline. The schema field is invariant (default "
             "None) so on-disk audit shape doesn't drift between modes."
-        ),
+        )
     )

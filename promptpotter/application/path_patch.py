@@ -52,15 +52,12 @@ def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str
     raise OperatorInputError(f"{path!r} reaches past a field that takes a value.")
 
 
-def _lay(
-    body: dict[str, Any], model: type[BaseModel], path: list[str], raw: str, whole: str
-) -> Any:
+def _lay(body: dict[str, Any], model: type[BaseModel], path: list[str], raw: str, whole: str) -> Any:
     head, *rest = path
     info = model.model_fields.get(head)
     if info is None and model.model_config.get("extra") != "allow":
         raise OperatorInputError(
-            f"{whole!r} names no field of {model.__name__}: {head!r} is not one of "
-            f"{', '.join(model.model_fields)}."
+            f"{whole!r} names no field of {model.__name__}: {head!r} is not one of {', '.join(model.model_fields)}."
         )
     body[head] = _laid(body.get(head), Any if info is None else info.annotation, rest, raw, whole)
     return body

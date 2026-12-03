@@ -108,40 +108,22 @@ class ReadingStateInfo(NamedTuple):
 
 READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
     {
-        ReadingState.READ: ReadingStateInfo(
-            "read",
-            "Read on the cells both members scored.",
-            False,
-        ),
+        ReadingState.READ: ReadingStateInfo("read", "Read on the cells both members scored.", False),
         ReadingState.NOT_ASKED: ReadingStateInfo(
-            "not asked",
-            "Nobody has asked for the pass this reading is taken on yet.",
-            False,
+            "not asked", "Nobody has asked for the pass this reading is taken on yet.", False
         ),
-        ReadingState.PENDING: ReadingStateInfo(
-            "pending",
-            "The pass this reading waits on has not finished.",
-            False,
-        ),
+        ReadingState.PENDING: ReadingStateInfo("pending", "The pass this reading waits on has not finished.", False),
         ReadingState.NOT_HELD: ReadingStateInfo(
-            "no cells held",
-            "The cell set this reading is taken on holds no cell.",
-            False,
+            "no cells held", "The cell set this reading is taken on holds no cell.", False
         ),
         ReadingState.NO_HOLDOUT: ReadingStateInfo(
-            "no rows held out",
-            "The campaign's dataset_split holds no rows out, so the bench has none to grade.",
-            False,
+            "no rows held out", "The campaign's dataset_split holds no rows out, so the bench has none to grade.", False
         ),
         ReadingState.HELD_ELSEWHERE: ReadingStateInfo(
-            "held elsewhere",
-            "The cycle holding this line takes the reading, not this one.",
-            False,
+            "held elsewhere", "The cycle holding this line takes the reading, not this one.", False
         ),
         ReadingState.PASS_STOPPED: ReadingStateInfo(
-            "pass stopped",
-            "The pass that measures a member stopped before its last cell, so it reads nothing.",
-            True,
+            "pass stopped", "The pass that measures a member stopped before its last cell, so it reads nothing.", True
         ),
         ReadingState.PAST_TOLERANCE: ReadingStateInfo(
             "past tolerance",
@@ -149,59 +131,35 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
             True,
         ),
         ReadingState.MEMBER_UNSCOREABLE: ReadingStateInfo(
-            "unscoreable",
-            "A member holds no scoreable cell on this set.",
-            True,
+            "unscoreable", "A member holds no scoreable cell on this set.", True
         ),
         ReadingState.UNDER_TWO_CELLS: ReadingStateInfo(
-            "under two cells",
-            "Fewer than two cells were scored by both members, so nothing was tested.",
-            False,
+            "under two cells", "Fewer than two cells were scored by both members, so nothing was tested.", False
         ),
         ReadingState.NO_SELECTION: ReadingStateInfo(
-            "no selection",
-            "No round closed past the origin, so no individual is selected to pair.",
-            False,
+            "no selection", "No round closed past the origin, so no individual is selected to pair.", False
         ),
         ReadingState.SAME_INDIVIDUAL: ReadingStateInfo(
-            "same individual",
-            "Both members are one individual on one pass, so there is no difference to read.",
-            False,
+            "same individual", "Both members are one individual on one pass, so there is no difference to read.", False
         ),
         ReadingState.RANKED: ReadingStateInfo(
-            "ranked",
-            "The selector ranked its arms by its own rule, so no pair decided the round.",
-            False,
+            "ranked", "The selector ranked its arms by its own rule, so no pair decided the round.", False
         ),
-        ReadingState.RUN_FAILED: ReadingStateInfo(
-            "run failed",
-            "The run failed before this reading was taken.",
-            True,
-        ),
+        ReadingState.RUN_FAILED: ReadingStateInfo("run failed", "The run failed before this reading was taken.", True),
         ReadingState.SCOPE_DIFFERS: ReadingStateInfo(
-            "scopes differ",
-            "The members were read in different scopes.",
-            False,
+            "scopes differ", "The members were read in different scopes.", False
         ),
         ReadingState.MEASURAND_DIFFERS: ReadingStateInfo(
-            "scorers differ",
-            "The members were graded by different scorers.",
-            False,
+            "scorers differ", "The members were graded by different scorers.", False
         ),
         ReadingState.DATASET_DIFFERS: ReadingStateInfo(
-            "datasets differ",
-            "The members were measured on different datasets.",
-            False,
+            "datasets differ", "The members were measured on different datasets.", False
         ),
         ReadingState.CELL_SET_DIFFERS: ReadingStateInfo(
-            "cell sets differ",
-            "The members were sent on different declared cell sets.",
-            False,
+            "cell sets differ", "The members were sent on different declared cell sets.", False
         ),
         ReadingState.INSTRUMENT_DIFFERS: ReadingStateInfo(
-            "instruments differ",
-            "The members were measured by different instruments.",
-            False,
+            "instruments differ", "The members were measured by different instruments.", False
         ),
     }
 )
@@ -259,21 +217,16 @@ class ArmName(FrozenModel):
     )
     round: int = Field(description="The round the arm was walked in; 0 is the origin.")
     label: str = Field(
-        description="`C0` or `C{round}.{n}`, off the slot it was walked in: a display "
-        "name, never a join."
+        description="`C0` or `C{round}.{n}`, off the slot it was walked in: a display name, never a join."
     )
 
 
 class MemberAddress(FrozenModel):
     """Where one member of a pair was read: the cycle, the individual, and the pass."""
 
-    path: tuple[CycleHop, ...] = Field(
-        min_length=1, description="The cycle the member was read in, root to leaf."
-    )
+    path: tuple[CycleHop, ...] = Field(min_length=1, description="The cycle the member was read in, root to leaf.")
     individual_id: str = Field(description="The individual's content id.")
-    arm: ArmName | None = Field(
-        description="The arm the individual was measured as; null for a pass that is no arm."
-    )
+    arm: ArmName | None = Field(description="The arm the individual was measured as; null for a pass that is no arm.")
     # Read by `scoring/paired.py::RoundPairs.read`'s address equality: one individual on two passes is a pair.
     pass_role: MeasurementRole | None = Field(
         description="Which pass, where the same individual is read by more than one."
@@ -286,8 +239,7 @@ class PairMember(FrozenModel):
     address: MemberAddress
     n: int = Field(description="Cells of the set this member holds a scoreable row on.")
     bought: int = Field(
-        description="Cells the round that took this reading measured fresh on this member; a "
-        "replayed cell is not one."
+        description="Cells the round that took this reading measured fresh on this member; a replayed cell is not one."
     )
 
 
@@ -343,23 +295,10 @@ class CellSet(FrozenModel):
         return self
 
     @classmethod
-    def of(
-        cls,
-        name: CellSetName,
-        basis: CellSetBasis,
-        keys: Collection[str],
-        *,
-        dataset_hash: str | None,
-    ) -> CellSet:
+    def of(cls, name: CellSetName, basis: CellSetBasis, keys: Collection[str], *, dataset_hash: str | None) -> CellSet:
         """*keys* are ``Sample.key`` content addresses, so a set re-cut or re-numbered elsewhere keeps its id."""
         members = sorted(set(keys))
-        return cls(
-            name=name,
-            basis=basis,
-            id=stable_hash(members),
-            dataset_hash=dataset_hash,
-            size=len(members),
-        )
+        return cls(name=name, basis=basis, id=stable_hash(members), dataset_hash=dataset_hash, size=len(members))
 
 
 class MeasurandKind(StrEnum):
@@ -379,8 +318,7 @@ class Measurand(FrozenModel):
     key: str = Field(description="The grade, the channel name or the expression text.")
     scorer_id: str
     binary: bool = Field(
-        description="DECLARED, never inferred from the values: every cell is 0 or 1, so a "
-        "cell can flip."
+        description="DECLARED, never inferred from the values: every cell is 0 or 1, so a cell can flip."
     )
     unit: MeasurandUnit
 
@@ -495,14 +433,10 @@ class Estimate(FrozenModel):
         return self
 
     @classmethod
-    def normal(
-        cls, value: float, se: float, *, unit: MeasurandUnit, form: EstimateForm, n: int | None
-    ) -> Estimate:
+    def normal(cls, value: float, se: float, *, unit: MeasurandUnit, form: EstimateForm, n: int | None) -> Estimate:
         """The z band ``value ± 1.96·se``."""
         half = _Z95 * se
-        return cls(
-            value=value, ci_lo=value - half, ci_hi=value + half, n=n, se=se, unit=unit, form=form
-        )
+        return cls(value=value, ci_lo=value - half, ci_hi=value + half, n=n, se=se, unit=unit, form=form)
 
     @property
     def band(self) -> str | None:
@@ -551,9 +485,7 @@ class TestFamily(FrozenModel):
 class FlipCounts(FrozenModel):
     """What moving from member `a` to member `b` did cell by cell, by the sign of each difference."""
 
-    gained: int = Field(
-        description="Cells `b` read above `a`: on a binary measurand, `a` missed and `b` hit."
-    )
+    gained: int = Field(description="Cells `b` read above `a`: on a binary measurand, `a` missed and `b` hit.")
     lost: int = Field(description="Cells `b` read below `a`.")
     unchanged: int
 
@@ -613,9 +545,7 @@ class Coverage(FrozenModel):
     excluded_unscored: int = Field(
         description="Shared cells dropped because the formula could not grade a member's row."
     )
-    excluded_faulted: int = Field(
-        description="Shared cells dropped because a member's row errored."
-    )
+    excluded_faulted: int = Field(description="Shared cells dropped because a member's row errored.")
 
     @model_validator(mode="after")
     def _partitions_shared(self) -> Self:
@@ -637,14 +567,11 @@ class ReadPair(_Paired):
     b: PairMember
     cell_set: CellSet
     instrument_id: str = Field(
-        description="What measured both members' cells: their dataset, and on the recursion "
-        "the inner origin."
+        description="What measured both members' cells: their dataset, and on the recursion the inner origin."
     )
     coverage: Coverage
     headline: MeasuredLift
-    beside: tuple[MeasuredLift, ...] = Field(
-        description="Other measurands over the SAME scored cells as `headline`."
-    )
+    beside: tuple[MeasuredLift, ...] = Field(description="Other measurands over the SAME scored cells as `headline`.")
 
     @property
     def on_whole_set(self) -> MeasuredLift | None:
@@ -652,9 +579,7 @@ class ReadPair(_Paired):
         return self.headline if self.coverage.state is CoverageState.COMPLETE else None
 
     def lift(self, key: str) -> MeasuredLift | None:
-        return next(
-            (lift for lift in (self.headline, *self.beside) if lift.measurand.key == key), None
-        )
+        return next((lift for lift in (self.headline, *self.beside) if lift.measurand.key == key), None)
 
     @property
     def decided_text(self) -> str:
@@ -685,9 +610,7 @@ class ReadPair(_Paired):
                 or lift.p_value < lift.p_floor
                 or lift.side != interval_side(lift.estimate.value, lift.p_value, self.spec.alpha)
             ):
-                raise ValueError(
-                    "a lift's side is read off its own test, and its p is never below its floor"
-                )
+                raise ValueError("a lift's side is read off its own test, and its p is never below its floor")
             if lift.flips.gained + lift.flips.lost + lift.flips.unchanged != self.coverage.scored:
                 raise ValueError("flips partition the scored cells")
         return self
@@ -724,8 +647,7 @@ class UnreadPair(_Paired):
     cell_set: CellSet | None
     instrument_id: str | None
     ranked_by: str | None = Field(
-        default=None,
-        description="The selector whose rule ranked the round's arms, where `state` is `ranked`.",
+        default=None, description="The selector whose rule ranked the round's arms, where `state` is `ranked`."
     )
 
     @classmethod
@@ -742,13 +664,7 @@ class UnreadPair(_Paired):
     ) -> UnreadPair:
         """The one builder: memberless, or with the members and set a tried read names."""
         return cls(
-            state=state,
-            a=a,
-            b=b,
-            cell_set=cell_set,
-            scope=scope,
-            instrument_id=instrument_id,
-            ranked_by=ranked_by,
+            state=state, a=a, b=b, cell_set=cell_set, scope=scope, instrument_id=instrument_id, ranked_by=ranked_by
         )
 
     @property
@@ -776,6 +692,4 @@ class UnreadPair(_Paired):
 
 type PairedReading = Annotated[ReadPair | UnreadPair, Field(discriminator="state")]
 
-assert {ReadingState.READ, *get_args(UnreadState)} == set(ReadingState), (
-    "every reading state is one arm's"
-)
+assert {ReadingState.READ, *get_args(UnreadState)} == set(ReadingState), "every reading state is one arm's"

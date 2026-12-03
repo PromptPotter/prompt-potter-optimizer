@@ -46,9 +46,7 @@ def _registered() -> list[Worktree]:
     for block in _git("worktree", "list", "--porcelain").strip().split("\n\n"):
         fields = {k: v for k, _, v in (line.partition(" ") for line in block.splitlines())}
         branch = fields.get("branch", "").removeprefix("refs/heads/") or None
-        found.append(
-            Worktree(Path(fields["worktree"]).resolve(), fields["HEAD"], branch, "locked" in fields)
-        )
+        found.append(Worktree(Path(fields["worktree"]).resolve(), fields["HEAD"], branch, "locked" in fields))
     main, *side = found
     if main.path != REPO:
         raise SystemExit(f"run this from the main tree {main.path}, not {REPO}")
@@ -80,9 +78,7 @@ def _save_patch(tree: Worktree, into: Path) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*", help="worktree directory names; none means all")
     parser.add_argument("--apply", action="store_true", help="remove them (default: list only)")
     args = parser.parse_args()

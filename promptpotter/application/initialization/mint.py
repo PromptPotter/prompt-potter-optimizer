@@ -21,11 +21,7 @@ from promptpotter.application.datasets.authored import (
     effective_config,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context
-from promptpotter.application.datasets.draft_campaign import (
-    draft_ledger,
-    mint_draft_id,
-    owned_draft,
-)
+from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.wiring import (
@@ -74,11 +70,7 @@ from promptpotter.domain.campaign import (
     RunDeclaration,
     RunSpec,
 )
-from promptpotter.domain.campaign_config import (
-    CampaignConfig,
-    CycleConfig,
-    LaidSpan,
-)
+from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_events import CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -95,11 +87,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrif
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import (
-    DefinitionDocuments,
-    own_definition,
-    write_own_definition,
-)
+from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
@@ -112,11 +100,7 @@ if TYPE_CHECKING:
 
 
 def origin_content_hash(
-    origin: OptSearchPoint,
-    points: PointContext,
-    dataset: list[Sample],
-    *,
-    answer_terms: Collection[str],
+    origin: OptSearchPoint, points: PointContext, dataset: list[Sample], *, answer_terms: Collection[str]
 ) -> str:
     """What the origin SENDS over its rows: a cell's identity is not in it, and is checked beside it
     off the cycle's drawn record (`CampaignSurvey.drawn`)."""
@@ -129,17 +113,13 @@ def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
     return f"cycle_{stable_hash([origin_hash, measured_address(declaration)], length=12)}"
 
 
-def refuse_unrunnable(
-    res: Resolution, dataset: Sequence[Sample], *, stores: Stores
-) -> BankPartition:
+def refuse_unrunnable(res: Resolution, dataset: Sequence[Sample], *, stores: Stores) -> BankPartition:
     """Every refusal a run owes on its connector, before anything is paid or written, asked of the
     selection its resolution makes."""
     campaign_config, schema, selected = res.cycle.config, res.chain, res.optimizer
     refuse_unfit_pipeline(res)
     refuse_off_contract(res.params, schema)
-    partition = partition_bank(
-        dataset, campaign_config.dataset_split, seed=campaign_config.run_seed
-    )
+    partition = partition_bank(dataset, campaign_config.dataset_split, seed=campaign_config.run_seed)
     refusal = check_search_split_holds_round(res, len(partition.search))
     if refusal is not None:
         raise OperatorInputError(refusal, code="search_split_below_round")
@@ -184,10 +164,7 @@ class CyclePlan:
         """The origin's content — merged params, framing, the search rows: what two declarations on one origin share."""
         points = PointContext(schema=self.schema, framing=self.framing, demo=self.partition.demo)
         return origin_content_hash(
-            self.origin,
-            points,
-            list(self.partition.search),
-            answer_terms=self.session.answer_terms,
+            self.origin, points, list(self.partition.search), answer_terms=self.session.answer_terms
         )
 
     @property
@@ -211,9 +188,7 @@ def resumed_session(plan: CyclePlan) -> Session:
     return plan.session
 
 
-def run_spec(
-    session: Launch, campaign_config: CampaignConfig, purpose: Purpose | ArmSeat
-) -> RunSpec:
+def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose | ArmSeat) -> RunSpec:
     """Every door's ONE spec; a compare run (an arm, seated or numbered) searches prompts alone and
     is benched."""
     if not isinstance(purpose, Optimize):
@@ -221,9 +196,7 @@ def run_spec(
             update={
                 "optimizer_narrowing": _prompt_axes_only(session, campaign_config),
                 "bench_trigger": (
-                    "at_end"
-                    if campaign_config.bench_trigger == "manual"
-                    else campaign_config.bench_trigger
+                    "at_end" if campaign_config.bench_trigger == "manual" else campaign_config.bench_trigger
                 ),
             }
         )
@@ -258,11 +231,7 @@ def resolve_cycle_plan(
 
 
 def _planned(
-    session: Launch,
-    spec: RunSpec,
-    purpose: Purpose | ArmSeat,
-    dataset: Sequence[Sample],
-    cycle: CycleConfig,
+    session: Launch, spec: RunSpec, purpose: Purpose | ArmSeat, dataset: Sequence[Sample], cycle: CycleConfig
 ) -> CyclePlan:
     """What *cycle* RUNS, as the configure lays it."""
     configured = bind_resolution(session, cycle)
@@ -276,10 +245,7 @@ def _planned(
         schema=schema,
         pipeline_params=pipeline_params,
         origin=resolve_origin_opt_search_point(
-            dataset=session.dataset,
-            start=cycle.origin,
-            pipeline_params=pipeline_params,
-            schema=schema,
+            dataset=session.dataset, start=cycle.origin, pipeline_params=pipeline_params, schema=schema
         ),
         framing=campaign_framing(session.store, cycle.config, session.dataset),
         admits=campaign_admits(cycle.config, res.chain),
@@ -315,9 +281,7 @@ class ConfigDriftError(ConflictError):
         stored = campaign.root_content_hash
         causes: list[str] = []
         if identity_moved:
-            causes.append(
-                f"the identity its cells were graded under moved at {', '.join(identity_moved)}"
-            )
+            causes.append(f"the identity its cells were graded under moved at {', '.join(identity_moved)}")
         if drift is not None:
             moved = ", ".join(drift.moved())
             causes.append(f"what its declaration is a delta over moved since the mint ({moved})")
@@ -326,8 +290,7 @@ class ConfigDriftError(ConflictError):
         if revision_moved is not None:
             causes.append(revision_moved)
         cause = "; ".join(causes) or (
-            "the dataset, its origin prompts, its answer terms or its framing changed, "
-            "not its declaration"
+            "the dataset, its origin prompts, its answer terms or its framing changed, not its declaration"
         )
         super().__init__(
             f"campaign {campaign.campaign_id} no longer runs as it was minted"
@@ -344,19 +307,11 @@ class ConfigDriftError(ConflictError):
                 "identity_moved": identity_moved,
             },
             # A fresh campaign on the same dataset, which every door words.
-            next_acts=(
-                NextAct(
-                    kind=CommandKind.MINT_CAMPAIGN,
-                    field="dataset_name",
-                    value=campaign.dataset_name,
-                ),
-            ),
+            next_acts=(NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=campaign.dataset_name),),
         )
 
 
-def _revision_moved(
-    recorded: BackendRevision | None, running: BackendRevision | None
-) -> str | None:
+def _revision_moved(recorded: BackendRevision | None, running: BackendRevision | None) -> str | None:
     """``None`` where nothing recorded one: an unknown revision names no move."""
     ran = None if recorded is None else recorded.reported
     now = None if running is None else running.reported
@@ -416,8 +371,7 @@ def standing_arms(stores: Stores, h2h_id: str) -> dict[str, Campaign]:
     return {
         purpose.arm.arm_key: other
         for other in stores.campaigns.list_campaigns(lifecycle="all")
-        if isinstance(purpose := other.declaration.purpose, Compare)
-        and purpose.arm.head_to_head_id == h2h_id
+        if isinstance(purpose := other.declaration.purpose, Compare) and purpose.arm.head_to_head_id == h2h_id
     }
 
 
@@ -434,17 +388,11 @@ def _record_of(plan: CyclePlan) -> Group:
     )
 
 
-def _refuse_off_record(
-    record: Group, plan: CyclePlan, arms: Mapping[str, str], *, stood_by: str
-) -> None:
+def _refuse_off_record(record: Group, plan: CyclePlan, arms: Mapping[str, str], *, stood_by: str) -> None:
     """*stood_by* names what *record* is: the stored declaration, or this act's first arm."""
     arm = _arm_of(plan)
     shared = plan.spec.shared_part()
-    differs = [
-        name
-        for name in RunSpec.model_fields
-        if getattr(record.shared, name) != getattr(shared, name)
-    ]
+    differs = [name for name in RunSpec.model_fields if getattr(record.shared, name) != getattr(shared, name)]
     if record.origin != plan.origin_hash:
         differs.append("origin")
     identity = moved_leaves(record.cell_identity, plan.drawn.cell_identity)
@@ -461,14 +409,11 @@ def _refuse_off_record(
             "a new head-to-head id.",
             code="arm_off_bench_set",
             details={"differs_on": differs, "declared_origin": record.origin, "arms": dict(arms)},
-            next_acts=(
-                NextAct(field="head_to_head.head_to_head_id", value="one no head-to-head holds"),
-            ),
+            next_acts=(NextAct(field="head_to_head.head_to_head_id", value="one no head-to-head holds"),),
         )
     if (taken := arms.get(arm.arm_key)) is not None:
         raise ConflictError(
-            f"arm {arm.arm_key} of {arm.head_to_head_id} is campaign {taken} already; nothing was "
-            "minted",
+            f"arm {arm.arm_key} of {arm.head_to_head_id} is campaign {taken} already; nothing was minted",
             code="arm_taken",
         )
 
@@ -478,11 +423,7 @@ def _declared_by(record: Group, arms: Mapping[str, str]) -> str:
     return f"its record, declared {record.created_at} on origin {record.origin} (arms: {held})"
 
 
-def _held_to_record(
-    plans: Sequence[CyclePlan],
-    stored: Group | None,
-    standing: Mapping[str, Campaign],
-) -> Group:
+def _held_to_record(plans: Sequence[CyclePlan], stored: Group | None, standing: Mapping[str, Campaign]) -> Group:
     """Every arm held to *stored*, else to this act's first arm, and to the arms *standing*."""
     first = _arm_of(plans[0])
     arms = {key: campaign.campaign_id for key, campaign in standing.items()}
@@ -527,13 +468,10 @@ async def arm_plans(
         armed, config = arm_config(session, layers, request, arm)
         if config.optimization.halt_at_fitness is not None:
             raise ConflictError(
-                "an arm stops on its budget, never on a fitness: drop the halt fitness",
-                code="arm_halt_refused",
+                "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
             )
         seat = request.seat(arm)
-        plans.append(
-            resolve_cycle_plan(armed, config, seat, dataset, origin_override=origin_override)
-        )
+        plans.append(resolve_cycle_plan(armed, config, seat, dataset, origin_override=origin_override))
     _held_to_record(
         plans,
         session.store.campaigns.load_group(request.head_to_head_id),
@@ -541,9 +479,7 @@ async def arm_plans(
     )
     for plan in plans:
         bound = await cell_bound(plan.session, plan.pipeline_params)
-        measured = measured_cell_price(
-            plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params
-        )
+        measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
         refuse_arm_below_round(
             _arm_of(plan),
             plan.session.bound_resolution,
@@ -561,13 +497,11 @@ async def arm_plans(
     return plans
 
 
-def _prompt_axes_only(
-    session: Launch, campaign_config: CampaignConfig
-) -> dict[str, NodeSearchNarrowing]:
+def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, NodeSearchNarrowing]:
     return {
-        node.name: campaign_config.optimizer_narrowing.get(
-            node.name, NodeSearchNarrowing()
-        ).model_copy(update={"param_keys": []})
+        node.name: campaign_config.optimizer_narrowing.get(node.name, NodeSearchNarrowing()).model_copy(
+            update={"param_keys": []}
+        )
         for node in session.pipeline_read.declared_schema().declared_nodes
     }
 
@@ -576,9 +510,7 @@ def fresh_campaign_id(session: Launch) -> str:
     return session.store.campaigns.claim_campaign_id(session.measured_dataset)
 
 
-def _minted(
-    plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening: Opening | None
-) -> Session:
+def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening: Opening | None) -> Session:
     """One plan's campaign written: *adopting* is a draft whose ledger paid toward this cycle
     before it existed; *opening*'s raise stamps the cycle from before anything of it is written,
     and its job lands on it once its ledger exists (a job-less mint is a test's)."""
@@ -598,9 +530,7 @@ def _minted(
         drafted = draft_subject(adopting)
         log = session.store.commands
         if log.book().subject_events(drafted):
-            log.append(
-                CommandLanded(subject=drafted, onto=session.store.campaigns.subject(hop).key)
-            )
+            log.append(CommandLanded(subject=drafted, onto=session.store.campaigns.subject(hop).key))
     # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
     # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
     campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
@@ -626,9 +556,7 @@ def _minted(
     campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; a sandbox's datasets are the account's.
     if not session.store.campaigns.inner:
-        session.store.tenant_datasets.relabel(
-            session.measured_dataset, declaration.spec.dataset_hash
-        )
+        session.store.tenant_datasets.relabel(session.measured_dataset, declaration.spec.dataset_hash)
     return session
 
 
@@ -688,9 +616,7 @@ async def mint(
     assert campaign_id is None or len(plans) == 1, "a caller's campaign id names one cycle"
     first = plans[0]
     description = (
-        _description_to_decompose(first.session, task_text)
-        if adopting is None and campaign_id is None
-        else None
+        _description_to_decompose(first.session, task_text) if adopting is None and campaign_id is None else None
     )
     drafts = first.session.store.drafts
     with _record_held(plans) as stored:
@@ -699,9 +625,7 @@ async def mint(
             if description is not None and draft_id is not None:
                 make_dirs(drafts.draft_dir(draft_id))
                 plans, adopting = await _framed(plans, description, draft_id), draft_id
-            minting = _mint_all(
-                plans, adopting=adopting, campaign_id=campaign_id, stored=stored, openings=openings
-            )
+            minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, stored=stored, openings=openings)
             # Each off the loop: one naming its job waits on the admission gate.
             while (cycle := await asyncio.to_thread(next, minting, None)) is not None:
                 yield cycle
@@ -732,14 +656,11 @@ async def _framed(plans: Sequence[CyclePlan], description: str, draft_id: str) -
                 session.dataset_name,
                 description,
                 prompt_fields=(
-                    f
-                    for node in session.pipeline_read.declared_schema().prompt_nodes()
-                    for f in node.prompt_fields
+                    f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields
                 ),
             )
     return [
-        replace(plan, framing=campaign_framing(session.store, plan.cycle.config, session.dataset))
-        for plan in plans
+        replace(plan, framing=campaign_framing(session.store, plan.cycle.config, session.dataset)) for plan in plans
     ]
 
 
@@ -770,9 +691,7 @@ class Hosted:
     rows: Sequence[Sample] | None = None
 
 
-def upload_documents(
-    stores: Stores, draft: DraftFile, pipeline: Resolution
-) -> DefinitionDocuments | None:
+def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> DefinitionDocuments | None:
     """What an upload's Start writes as its definition, built once: its session parses it
     (`authored.py::draft_definition`), its landing writes it. ``None`` for a reused dataset,
     which writes no definition."""

@@ -18,9 +18,7 @@ class StrictModel(BaseModel):
         refuses raises. Only the update's keys join what was set."""
         if not update:
             return super().model_copy(deep=deep)
-        if self.model_config.get("extra") != "allow" and (
-            unknown := update.keys() - type(self).model_fields.keys()
-        ):
+        if self.model_config.get("extra") != "allow" and (unknown := update.keys() - type(self).model_fields.keys()):
             raise ValueError(f"{type(self).__name__} has no field {sorted(unknown)}")
         # Fields alone: a model's `__iter__` also yields a `cached_property` it already computed.
         fields = {n: getattr(self, n) for n in type(self).model_fields} | (self.model_extra or {})
@@ -53,12 +51,8 @@ def _reject_bool(v: object) -> object:
 WireInt = Annotated[int, Field(strict=True)]
 # `allow_inf_nan=False` refuses `+inf`, which PASSES a bare `ge=` bound and disarms a `spent >= cap` ceiling.
 # The bound sits before the validator: after it, pydantic's JSON Schema writes a non-standard `ge`.
-NonNegativeWireFloat = Annotated[
-    float, Field(ge=0.0, allow_inf_nan=False), BeforeValidator(_reject_bool)
-]
-PositiveWireFloat = Annotated[
-    float, Field(gt=0.0, allow_inf_nan=False), BeforeValidator(_reject_bool)
-]
+NonNegativeWireFloat = Annotated[float, Field(ge=0.0, allow_inf_nan=False), BeforeValidator(_reject_bool)]
+PositiveWireFloat = Annotated[float, Field(gt=0.0, allow_inf_nan=False), BeforeValidator(_reject_bool)]
 
 # One file's bound at every door: each transport reads one byte past it, and the bytes' own
 # validation refuses that byte (`IngestUploadPayload.blob`, `EditDraftPatch.answer_terms_file`).

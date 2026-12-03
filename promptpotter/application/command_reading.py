@@ -39,13 +39,7 @@ _ENDED: dict[StopOutcome, TaskStatus] = {
     StopOutcome.PAUSED: "failed",
 }
 # One job held or working holds the task open; past that, the worst ending speaks for it.
-_PRECEDENCE: tuple[TaskStatus, ...] = (
-    "input_required",
-    "working",
-    "failed",
-    "cancelled",
-    "completed",
-)
+_PRECEDENCE: tuple[TaskStatus, ...] = ("input_required", "working", "failed", "cancelled", "completed")
 TERMINAL = frozenset[TaskStatus]({"completed", "failed", "cancelled"})
 # What a held task asks, the hold's own acts: one source with the run control's.
 _HOLDING = RUN_PHASE_INFO[RunPhase.GATE].refusal
@@ -53,9 +47,7 @@ assert _HOLDING is not None, "a gate's hold names the act that answers it"
 _HOLDING_ACTS = _HOLDING.next_acts
 
 
-def _ended(
-    what: str, ending: StopReason, stop: StopReading
-) -> tuple[TaskStatus, str, tuple[NextAct, ...]]:
+def _ended(what: str, ending: StopReason, stop: StopReading) -> tuple[TaskStatus, str, tuple[NextAct, ...]]:
     """*stop* in the words every door says it (`StopReading.said`), its raiser's own included."""
     info = STOP_REASON_INFO[ending]
     if stop.cause is PauseCause.STEP:

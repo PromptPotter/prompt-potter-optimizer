@@ -110,9 +110,7 @@ class RoundRace(Decider[ArmKey], Protocol):
         """The race walked on over the origin panel's top-up; ``None`` where it ends with the draw."""
         ...
 
-    def judge(
-        self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]
-    ) -> Elimination | None: ...
+    def judge(self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]) -> Elimination | None: ...
 
     def admit(self, _key: ArmKey, _results: Sequence[GradedCell]) -> None:
         """A decided arm's rows: it joins the priors."""

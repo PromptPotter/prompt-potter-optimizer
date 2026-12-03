@@ -51,7 +51,7 @@ class BlockPoolKnobs(PoolKnobs):
         "operator installs under the user-data root's `block_packs/`, none shipped, or one of the "
         f"run's account, whose edits bank into `{ACCOUNT_PACK}`. Of their "
         "snippets, the entries `active` keeps are the treatment's starting content, so campaigns drawing "
-        "different snippets never share an identity. Empty, the pool holds the earned blocks alone.",
+        "different snippets never share an identity. Empty, the pool holds the earned blocks alone."
     )
 
 
@@ -77,15 +77,12 @@ class BlockPoolInitializer(_PoolInitializer):
     pool: ClassVar[type[Pool]] = BlockPool
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({BlockPool})
 
-    def starting_content(
-        self, selected: SelectedOptimizer, admits: frozenset[Presumption], shelf: PackShelf
-    ) -> object:
+    def starting_content(self, selected: SelectedOptimizer, admits: frozenset[Presumption], shelf: PackShelf) -> object:
         # A snippet the run cannot admit is never drawn, so its edit re-keys nothing.
         knobs = selected.knobs_of(self.name, BlockPoolKnobs)
         held = shelf.entries(knobs.packs, admits=admits)
         return [
-            (list(held[i].group), held[i].text)
-            for i in kept(knobs.active, ((i, e.group) for i, e in held.items()))
+            (list(held[i].group), held[i].text) for i in kept(knobs.active, ((i, e.group) for i, e in held.items()))
         ]
 
     def held(self, selected: SelectedOptimizer, mint: MintFacts | None) -> list[PoolEntry]:
@@ -95,27 +92,21 @@ class BlockPoolInitializer(_PoolInitializer):
         packs = selected.knobs_of(self.name, BlockPoolKnobs).packs
         return list(mint.shelf.entries(packs, admits=mint.admits).values())
 
-    def refusal(
-        self, selected: SelectedOptimizer, closed: bool, mint: MintFacts | None
-    ) -> str | None:
+    def refusal(self, selected: SelectedOptimizer, closed: bool, mint: MintFacts | None) -> str | None:
         packs = selected.knobs_of(self.name, BlockPoolKnobs).packs
         # A pack resolves in the run's account, so a pool drawing one is judged at the mint alone.
         if packs and mint is None:
             return None
         if mint is not None and (absent := mint.shelf.missing(packs)):
             return f"{self.name}.packs names {absent}, which neither the install nor this account holds"
-        if mint is not None and (
-            refused := [r for r in mint.shelf.refusals() if r.details["pack"] in packs]
-        ):
+        if mint is not None and (refused := [r for r in mint.shelf.refusals() if r.details["pack"] in packs]):
             why = "; ".join(r.message for r in refused)
             return f"{self.name}.packs names a refused pack ({why})"
         paths = self.active(selected)
         held = [(e.id, e.group) for e in self.held(selected, mint)]
         named = [p for p in paths if p.partition("/")[2] != EARNED_SOURCE]
         if bad := unnamed(named, held):
-            return (
-                f"{self.name}.active names {bad}, which match no entry of {packs} this run admits"
-            )
+            return f"{self.name}.active names {bad}, which match no entry of {packs} this run admits"
         if closed and not kept(paths, held):
             return (
                 f"{self.name}.active keeps no pack entry, and a `closed` reader may write only "
@@ -130,10 +121,7 @@ class BlockPoolInitializer(_PoolInitializer):
             for field, texts in target.earned_blocks().items()
             for text in texts
         )
-        entries: Mapping[str, PoolEntry] = {
-            **{e.id: e for e in earned},
-            **target.pack_entries(knobs.packs),
-        }
+        entries: Mapping[str, PoolEntry] = {**{e.id: e for e in earned}, **target.pack_entries(knobs.packs)}
         active = kept(knobs.active, ((i, e.group) for i, e in entries.items()))
         ctx.put(BlockPool(entries=tuple(entries[i] for i in active)))
 
@@ -153,9 +141,7 @@ class DemoPoolInitializer(_PoolInitializer):
         demo = () if mint is None else mint.demo
         return [PoolEntry(id=s.key, group=(), text=s.query) for s in demo]
 
-    def refusal(
-        self, selected: SelectedOptimizer, _closed: bool, mint: MintFacts | None
-    ) -> str | None:
+    def refusal(self, selected: SelectedOptimizer, _closed: bool, mint: MintFacts | None) -> str | None:
         # A partition's size is its split's declaration, so only its names are refused.
         paths = self.active(selected)
         held = [(e.id, e.group) for e in self.held(selected, mint)]

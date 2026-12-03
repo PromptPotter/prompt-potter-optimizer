@@ -4,12 +4,7 @@ from __future__ import annotations
 
 import re
 
-from promptpotter.application.scoring.judges.call import (
-    absent,
-    graded,
-    judge_answer,
-    judge_question,
-)
+from promptpotter.application.scoring.judges.call import absent, graded, judge_answer, judge_question
 from promptpotter.domain.judges import Judge, JudgeSpec, JudgeVerdict
 from promptpotter.domain.scoring import MeasuredCell
 
@@ -132,9 +127,7 @@ def _rater(name: str, description: str, extra_rules: str) -> Judge:
             return absent(name, "this cell carries no answer text to grade against the gold.")
         question, target = judge_question(result), result.ground_truth
         prompt = rubric.format(question=question, target=target, predicted_answer=answer)
-        return await graded(
-            spec.stages[0], prompt, judge=name, parse=_parse, to_score=_LABEL_TO_SCORE
-        )
+        return await graded(spec.stages[0], prompt, judge=name, parse=_parse, to_score=_LABEL_TO_SCORE)
 
     labels, to_score = tuple(_LABEL_TO_SCORE), _LABEL_TO_SCORE
     return Judge(name, "1", description, rubric, grade, labels=labels, to_score=to_score)

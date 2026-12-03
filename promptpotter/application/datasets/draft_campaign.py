@@ -7,12 +7,7 @@ from typing import Any
 
 from pydantic import Field
 
-from promptpotter.application.scoring.formula.compiler import (
-    DIALS_KEY,
-    parse_dials,
-    spell_dials,
-    split_scoring_block,
-)
+from promptpotter.application.scoring.formula.compiler import DIALS_KEY, parse_dials, spell_dials, split_scoring_block
 from promptpotter.application.scoring.formula.matchers import matcher_of
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.cell_terms import CellTerm
@@ -85,9 +80,7 @@ class DraftCriterion(StrictModel):
     )
 
 
-def draft_criterion(
-    scoring: str | dict[str, str] | None, terms: Mapping[str, CellTerm]
-) -> DraftCriterion:
+def draft_criterion(scoring: str | dict[str, str] | None, terms: Mapping[str, CellTerm]) -> DraftCriterion:
     """*terms*: what the draft's backend lets a dial weigh (`compiler.py::campaign_terms`)."""
     spec = split_scoring_block(scoring, judge_instrument=None)
     if isinstance(scoring, dict) and DIALS_KEY in scoring:
@@ -161,7 +154,5 @@ def default_slug_from_filename(filename: str) -> str:
     one would be."""
     stem = re.split(r"[/\\]", filename)[-1]
     stem = stem.rsplit(".", 1)[0] if "." in stem else stem
-    cleaned = "".join(
-        c if c.isascii() and (c.isalnum() or c in "-_") else "-" for c in stem.lower()
-    )
+    cleaned = "".join(c if c.isascii() and (c.isalnum() or c in "-_") else "-" for c in stem.lower())
     return cleaned.strip("-_") or "upload"

@@ -11,13 +11,7 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.run_phase_control import Flight
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
-from promptpotter.application.scoring.race_protocol import (
-    BATCH,
-    Decider,
-    Decision,
-    RoundRace,
-    View,
-)
+from promptpotter.application.scoring.race_protocol import BATCH, Decider, Decision, RoundRace, View
 from promptpotter.application.scoring.sample_measurement import cell_bound
 from promptpotter.application.scoring.walk import (
     Acquired,
@@ -37,25 +31,16 @@ from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.provider import FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
-from promptpotter.domain.scoring import (
-    MAX_PASS_ROWS,
-    GradedCell,
-)
+from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.send_pacing import HELD_POLL_S
-from promptpotter.infrastructure.llm.spend_book import (
-    SendBound,
-    bound_book,
-    filed,
-)
+from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.store.command_log import effective_lookahead
-from promptpotter.shared.errors import (
-    SendRefusedError,
-)
+from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -163,9 +148,7 @@ async def run_walks[K: Hashable](
     # Every source is bounded where it is declared: a knob's `le=`, the held-out clamp, the mint
     # (`preflight.py::refuse_pass_too_large`).
     assert all(w is None or w.budget <= MAX_PASS_ROWS for w in walks.values()), "pass_too_large"
-    phase = _ScoringPhase(
-        list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided
-    )
+    phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided)
     if phase.trigger.reads == "arrival":
         phase.replaying = phase.filed_reads()
     phase.cell = _dearest(
@@ -258,9 +241,7 @@ class _ScoringPhase[K: Hashable]:
         self.gauge = self.session.span.flight
         self.client = self.session.backend_client
         self.cancels = self.client.connector.cancel_stops_billing
-        self.payer = self.client.cells_paid_by(
-            *(w.ctx.search_point.pipeline_params for w in self.walks if w)
-        )
+        self.payer = self.client.cells_paid_by(*(w.ctx.search_point.pipeline_params for w in self.walks if w))
         self.ceiling = self.client.connector.max_cells_in_flight
         self.book = bound_book()
         self.label = filed(CELL)
@@ -275,11 +256,7 @@ class _ScoringPhase[K: Hashable]:
         return book.fits(cell, paid_by=self.payer, kind=self.label.kind) - self.out()
 
     def racing(self) -> dict[int, Walk]:
-        return {
-            i: walk
-            for i, walk in enumerate(self.walks)
-            if walk is not None and walk.outcome is None
-        }
+        return {i: walk for i, walk in enumerate(self.walks) if walk is not None and walk.outcome is None}
 
     def filed_reads(self) -> list[tuple[int, int]]:
         """The rows, by walk and sample id, its arms' walks read this round before a pause, as
@@ -290,9 +267,7 @@ class _ScoringPhase[K: Hashable]:
             if walk is not None and walk.ctx.recorded is not None and PASSES[walk.ctx.kind].arm
         }
         standing = self.session.store.campaigns.standing_rounds(self.session.hop, moment=None)
-        return [
-            (arms[arm], sid) for arm, sid in standing.reads.get(bound_round(), ()) if arm in arms
-        ]
+        return [(arms[arm], sid) for arm, sid in standing.reads.get(bound_round(), ()) if arm in arms]
 
     def owed(self, i: int) -> int:
         """The calls decisions sent walk *i* that it has not read."""
@@ -313,10 +288,7 @@ class _ScoringPhase[K: Hashable]:
         keys = self.keys
         if not (racing := self.deciding()):
             return
-        view = View(
-            {keys[i]: walk.view(self.owed(i)) for i, walk in racing.items()},
-            opening=not self.opened,
-        )
+        view = View({keys[i]: walk.view(self.owed(i)) for i, walk in racing.items()}, opening=not self.opened)
         # Raceless, every walk is sent each row its budget takes, in its own order.
         decision = (
             Decision({}, {key: w.untaken[w.out : w.left] for key, w in view.walks.items()})
@@ -338,14 +310,14 @@ class _ScoringPhase[K: Hashable]:
         for i, walk in self.deciding().items():
             head, owed = len(walk.results), self.owed(i)
             if (order := decision.order.get(keys[i])) is not None:
-                assert [s.id for s in order[:owed]] == [
-                    s.id for s in walk.order[head : head + owed]
-                ], "a decision moved a call already out"
+                assert [s.id for s in order[:owed]] == [s.id for s in walk.order[head : head + owed]], (
+                    "a decision moved a call already out"
+                )
                 walk.rank(order)
             sends = decision.sends.get(keys[i], ())
-            assert [s.id for s in sends] == [
-                s.id for s in walk.order[head + owed : head + owed + len(sends)]
-            ], "a decision sends a walk's rows in the order it takes them"
+            assert [s.id for s in sends] == [s.id for s in walk.order[head + owed : head + owed + len(sends)]], (
+                "a decision sends a walk's rows in the order it takes them"
+            )
             self.sent += [(i, s.id) for s in sends]
             if i in self.handed:
                 self.hand(i)
@@ -453,11 +425,7 @@ class _ScoringPhase[K: Hashable]:
             self.gauge.touch()
 
     async def step(self) -> bool:
-        if (
-            self.trigger.reads == "arrival"
-            and (held := self.walks[self.turn])
-            and held.settling is None
-        ):
+        if self.trigger.reads == "arrival" and (held := self.walks[self.turn]) and held.settling is None:
             self.arrive()
         walk = self.walks[self.turn]
         assert walk is not None
@@ -542,9 +510,7 @@ class _ScoringPhase[K: Hashable]:
     def held(self, walk: Walk) -> int:
         """A walk's own calls out: its cells, and the catch-ups started on its cells not yet settled."""
         settling = walk.sent()[max(0, len(walk.results) - 1) :]
-        return len(walk.running) + sum(
-            not call.done() for sample in settling for call in self.catching_on(sample)
-        )
+        return len(walk.running) + sum(not call.done() for sample in settling for call in self.catching_on(sample))
 
     def others(self) -> int:
         """Calls out on this machine that every other run's phase holds."""
@@ -557,9 +523,7 @@ class _ScoringPhase[K: Hashable]:
         """The live walks that send ahead, counted from the turn's in walk order."""
         n = len(self.walks)
         turning = [
-            walk
-            for k in range(n)
-            if (walk := self.walks[(self.turn + k) % n]) is not None and walk.outcome is None
+            walk for k in range(n) if (walk := self.walks[(self.turn + k) % n]) is not None and walk.outcome is None
         ]
         return turning if armed.abreast == "all" else turning[: armed.abreast]
 
@@ -581,10 +545,7 @@ class _ScoringPhase[K: Hashable]:
         decided = self.owed(i)
         if not (unsent := walk.unsent(armed.cells, decided, self.trigger)):
             return
-        room = min(
-            self.room(walk, armed, ceiling),
-            max(self.affordable(), walk.rereads_ahead(unsent[0])),
-        )
+        room = min(self.room(walk, armed, ceiling), max(self.affordable(), walk.rereads_ahead(unsent[0])))
         for idx in walk.sendable(armed.cells, decided, self.trigger):
             if room <= 0:
                 break
@@ -706,11 +667,7 @@ class _ScoringPhase[K: Hashable]:
                 raise
             except Exception as fault:  # noqa: BLE001 -- the stop that ended the walk stands
                 said = "a stopped walk's returned cells were not banked"
-                append_record(
-                    RoundWarningRecord.handled(
-                        "cells_unbanked", fault, said=said, round=bound_round()
-                    )
-                )
+                append_record(RoundWarningRecord.handled("cells_unbanked", fault, said=said, round=bound_round()))
 
     def bank_catch_ups(self, samples: Sequence[Sample]) -> None:
         """Written UNGRADED and never admitted: cells a stopped round's walks were sure to take, so

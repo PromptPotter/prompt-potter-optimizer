@@ -44,10 +44,7 @@ def resolved_key(family: object, version: object) -> str | None:
 
 
 def moved_leaves(
-    recorded: Mapping[str, Mapping[str, object]],
-    running: Mapping[str, Mapping[str, object]],
-    *,
-    joint: str = ".",
+    recorded: Mapping[str, Mapping[str, object]], running: Mapping[str, Mapping[str, object]], *, joint: str = "."
 ) -> list[str]:
     """``outer{joint}inner`` of every leaf *running* moved, added or dropped against *recorded*."""
     return sorted(
@@ -133,9 +130,7 @@ class NodeCall(FrozenModel):
         held = {
             key: value
             for key, value in laid.items()
-            if key in self.model_fields_set
-            and (include is None or key in include)
-            and key not in exclude
+            if key in self.model_fields_set and (include is None or key in include) and key not in exclude
         }
         return {**{key: held[key] for key in self._laid if key in held}, **held}
 
@@ -165,9 +160,7 @@ def laid_chain(chain: NodeChain) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _call_keys_in(roster: _Roster) -> frozenset[str]:
-    return frozenset(
-        name for name, info in NodeCall.model_fields.items() if roster in info.metadata
-    )
+    return frozenset(name for name, info in NodeCall.model_fields.items() if roster in info.metadata)
 
 
 WHO_ANSWERS_KEYS: frozenset[str] = _call_keys_in(_Roster.WHO_ANSWERS)

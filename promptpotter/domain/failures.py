@@ -82,21 +82,21 @@ class ValidationFailure(FrozenModel):
             "(e.g. ``llm_only.model``), or ``l1_generate.output`` for a parse or shape failure "
             "of the generator's own output; null on a whole-candidate verdict (a no-op, "
             "duplicate or repeat mutation), which no one axis carries."
-        ),
+        )
     )
     value: str = Field(
         description=(
             "The offending value as rendered for the prompt; truncated to "
             "≤300 chars for raw LLM output. Always a string — original "
             "type is encoded into the rendering when relevant."
-        ),
+        )
     )
     allowed: list[str] = Field(
         description=(
             "The accept-set the validator checked against. Empty list "
             "when the failure is mode-based (parse error, forbidden axis) "
             "rather than membership-based."
-        ),
+        )
     )
     reason: ValidationReason
 
@@ -123,25 +123,23 @@ class RuntimeFailure(FrozenModel):
             "Failure family: ``degradation`` (mid-eval DegradationCheck "
             "fired on warning-rate) or ``scoring_error_abort`` (scoring "
             "raised mid-eval and the candidate was retired)."
-        ),
+        )
     )
     dominant_warning: str = Field(
         description=(
             "``{node_name}:{warning_type}`` of the most frequent warning "
             "across the candidate's measurements; the prefix selects the "
             "node whose call ``observed`` captures."
-        ),
+        )
     )
     node: str | None = Field(
         description=(
             "The node whose call ``observed`` captures: the ``dominant_warning`` prefix. "
             "``None`` on a ``scoring_error_abort``, which names an error, not a node, and "
             "captures the whole document."
-        ),
+        )
     )
-    degraded_rate: float = Field(
-        description="Fraction of scored samples that emitted any pipeline warning.",
-    )
+    degraded_rate: float = Field(description="Fraction of scored samples that emitted any pipeline warning.")
     degraded_count: int = Field(description="Sample count with at least one warning.")
     total_scored: int = Field(description="Sample count actually measured for the candidate.")
     observed: PipelineParams = Field(
@@ -149,15 +147,13 @@ class RuntimeFailure(FrozenModel):
             "Snapshot of the effective params: the failing node's call alone, or an abort's whole "
             "document — the (param, value) pairs the `l1_config_not_in_runtime_failures` "
             "validator scans on subsequent rounds to reject re-proposals."
-        ),
+        )
     )
     first_seen_round: int = Field(
-        default=0,
-        description="Round number that first recorded this failure (dedup key component).",
+        default=0, description="Round number that first recorded this failure (dedup key component)."
     )
     changes_description: str = Field(
-        default="",
-        description="What the originating candidate changed; informational, not a join key.",
+        default="", description="What the originating candidate changed; informational, not a join key."
     )
     owner: NurseOwner = Field(
         default=NurseOwner.L1,
@@ -236,9 +232,7 @@ class OptimizerPromptParseError(RuntimeError):
     def reproduced(self) -> bool:
         """Only meaningful after a clean re-ask."""
         first_empty = (self.first_content_chars or 0) < MIN_CONTENT_CHARS
-        return self.first_finish_reason == self.finish_reason and first_empty == (
-            self.raw_chars < MIN_CONTENT_CHARS
-        )
+        return self.first_finish_reason == self.finish_reason and first_empty == (self.raw_chars < MIN_CONTENT_CHARS)
 
     @property
     def is_empty(self) -> bool:

@@ -8,11 +8,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from promptpotter.domain.command_payloads import (
-    DESCEND_TAIL,
-    CliSpelled,
-    CycleAddressed,
-)
+from promptpotter.domain.command_payloads import DESCEND_TAIL, CliSpelled, CycleAddressed
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.hierarchy import ListingLifecycle
@@ -118,9 +114,7 @@ class HierarchyInput(CliSpelled):
     )
     campaign: str | None = Field(default=None, description="Filter to one campaign id")
     attached: bool = Field(default=False, description="Keep only the cycles a producer holds")
-    depth: int = Field(
-        default=1, ge=0, le=1, description="0 serves campaigns alone, 1 their cycles"
-    )
+    depth: int = Field(default=1, ge=0, le=1, description="0 serves campaigns alone, 1 their cycles")
 
 
 class CycleDashboardInput(CycleAddressed):
@@ -139,9 +133,7 @@ class CycleDashboardInput(CycleAddressed):
 class CycleExportInput(CycleAddressed):
     cli_spellings: ClassVar[dict[str, str]] = {"tier": "--tier"}
 
-    tier: ExportTier = Field(
-        description="; ".join(f"{tier}: {info.label}" for tier, info in EXPORT_TIER_INFO.items())
-    )
+    tier: ExportTier = Field(description="; ".join(f"{tier}: {info.label}" for tier, info in EXPORT_TIER_INFO.items()))
 
 
 class HeadToHeadPriceInput(CliSpelled):

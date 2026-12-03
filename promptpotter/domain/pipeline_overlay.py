@@ -5,12 +5,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, Rule, fold_layers
-from promptpotter.domain.pipeline_params import (
-    WHO_ANSWERS_KEYS,
-    NodeCall,
-    PipelineParams,
-    call_rule,
-)
+from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams, call_rule
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_TEXT,
     OUTPUT_CONTRACT_KEYS,
@@ -54,9 +49,7 @@ def overlay_is_locked_axis_only(overlay: Mapping[str, NodeCall]) -> bool:
     return bool(keys) and all(k in WHO_ANSWERS_KEYS for k in keys)
 
 
-def permitted_models_from_narrowing(
-    narrowing: Mapping[str, NodeSearchNarrowing],
-) -> dict[str, list[str]]:
+def permitted_models_from_narrowing(narrowing: Mapping[str, NodeSearchNarrowing]) -> dict[str, list[str]]:
     return {
         node: list(block.param_allowed_values["model"])
         for node, block in narrowing.items()
@@ -91,10 +84,7 @@ def normalize_model_id(model: str) -> str:
 
 
 def pinned_route(
-    model: object,
-    route_order: object,
-    provider: str | None,
-    routes: Mapping[str, Mapping[str, list[str]]],
+    model: object, route_order: object, provider: str | None, routes: Mapping[str, Mapping[str, list[str]]]
 ) -> list[str] | None:
     """The host a node left to the gateway gets; an explicit ``route_order``, ``[]`` included, opts out."""
     if route_order is not None or not isinstance(model, str):
@@ -114,9 +104,7 @@ def pin_default_routes(pp: PipelineParams, schema: PipelineSchema) -> PipelinePa
     return pp.with_nodes(out)
 
 
-def output_contract(
-    laid: Mapping[str, Mapping[str, object]], schema: PipelineSchema
-) -> dict[str, dict[str, object]]:
+def output_contract(laid: Mapping[str, Mapping[str, object]], schema: PipelineSchema) -> dict[str, dict[str, object]]:
     """The `output_contract` param layer over the nodes *laid* so far: each description key is
     cleared into the output schema it describes. The toggle is read, never WRITTEN: an unmoved
     node keeps a byte-identical payload, and so its banked hash."""
@@ -126,9 +114,7 @@ def output_contract(
         # In text, BOTH keys go: `answer_fields` read off a slotless response is "" (NO_RESULT).
         in_text = cfg.get(SCHEMA_TOGGLE_PARAM) == ANSWER_AS_TEXT
         cleared: dict[str, object] = {
-            key: None
-            for key in cfg
-            if description_path(key) is not None or (in_text and key in OUTPUT_CONTRACT_KEYS)
+            key: None for key in cfg if description_path(key) is not None or (in_text and key in OUTPUT_CONTRACT_KEYS)
         }
         if cleared:
             patch[node] = cleared

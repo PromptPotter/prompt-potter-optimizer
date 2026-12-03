@@ -18,22 +18,14 @@ from promptpotter.application.jobs.machine_status import machine_version
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.served_dashboard import (
-    ServedDashboard,
-    WarmingDashboard,
-    served_dashboard,
-)
+from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
 from promptpotter.application.views.render.export import ExportFiles, ExportProvenance, export_files
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.cycle_paths import (
-    CycleHop,
-    CyclePath,
-    encode_cycle_path,
-)
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, encode_cycle_path
 from promptpotter.domain.cycle_state import DASHBOARD
 from promptpotter.domain.dashboard_rows import ServedArm
 from promptpotter.domain.export import ExportTier
@@ -51,10 +43,7 @@ from promptpotter.infrastructure.store.family_ray_queries import (
 )
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.lineage_queries import (
-    FamilyCycle,
-    iter_family_cycles,
-)
+from promptpotter.infrastructure.store.lineage_queries import FamilyCycle, iter_family_cycles
 from promptpotter.infrastructure.store.read_model import Moment, round_audits
 from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, NotFoundError
@@ -111,33 +100,22 @@ class RoundView(StrictModel):
         "order, an unfiled one's as announced."
     )
     headline: ArmReading | None = Field(
-        description="The arm the round ENDED on (`election.ended_on`), read: the headline's "
-        "numbers are its own."
+        description="The arm the round ENDED on (`election.ended_on`), read: the headline's numbers are its own."
     )
-    unfiled: bool = Field(
-        description="No file holds it yet: its arms stream in, with no election or headline."
-    )
+    unfiled: bool = Field(description="No file holds it yet: its arms stream in, with no election or headline.")
 
 
-def _closed(
-    stores: Stores, at: CampaignCycle, round_num: int, *, moment: Moment | None
-) -> Round | None:
+def _closed(stores: Stores, at: CampaignCycle, round_num: int, *, moment: Moment | None) -> Round | None:
     scorer = resolved(stores, at.campaign.root_cycle).scorer
     return closed_round(stores, at.hop, round_num, scorer, moment=moment)
 
 
-def served_round(
-    stores: Stores, hop: CycleHop, round_num: int, *, moment: Moment | None
-) -> RoundView | None:
+def served_round(stores: Stores, hop: CycleHop, round_num: int, *, moment: Moment | None) -> RoundView | None:
     # One series: a round no file holds yet (the dashboard's `unfiled`) is the fold's, merged here.
     state = stores.campaigns.read(hop, DASHBOARD, moment=moment)
     if state is not None and state.unfiled() == round_num:
         return RoundView(
-            round=round_num,
-            election=None,
-            candidates=[*state.current_round.candidates],
-            headline=None,
-            unfiled=True,
+            round=round_num, election=None, candidates=[*state.current_round.candidates], headline=None, unfiled=True
         )
     campaign = stores.campaigns.campaign(hop.campaign_id)
     closed = _closed(stores, CampaignCycle(campaign, hop.cycle_id), round_num, moment=moment)
@@ -173,9 +151,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     closed = (
         None
         if selection is None
-        else _closed(
-            cycle.stores, CampaignCycle(campaign, hop.cycle_id), selection.round, moment=None
-        )
+        else _closed(cycle.stores, CampaignCycle(campaign, hop.cycle_id), selection.round, moment=None)
     )
     arm = None if closed is None or selection is None else closed.arms.get(selection.key)
     models = {} if arm is None else arm.individual.pipeline_params.models
@@ -248,9 +224,7 @@ def _still_reads(caller: Caller, cycle: ViewedCycle) -> bool:
 class FrameStamp(StrictModel):
     """What every frame of a stream carries beside its body: an `EventSource` reads no header."""
 
-    contract: str = Field(
-        description="The served contract (`X-Served-Contract`), compared as a fetch's answer is."
-    )
+    contract: str = Field(description="The served contract (`X-Served-Contract`), compared as a fetch's answer is.")
 
 
 class StampedEnvelope(CycleFrame, FrameStamp):
@@ -336,9 +310,7 @@ class _Owned:
                 found |= self.stores_found(inner, named)
         return found
 
-    def counted(
-        self, reader: _Reader, named: str, found: dict[str, tuple[object, ...]]
-    ) -> dict[str, FeedVersion]:
+    def counted(self, reader: _Reader, named: str, found: dict[str, tuple[object, ...]]) -> dict[str, FeedVersion]:
         mine = [s for r, s in self.held if r == reader]
         for gone in [s for s in mine if s.startswith(named) and s not in found]:
             del self.held[reader, gone]
@@ -378,9 +350,7 @@ def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[st
 
 def feed_versions_said(stores: Stores, jobs: JobRegistry, named: str = "") -> str:
     """What a read stands on: each subject one of *named*'s `,`-joined prefixes covers."""
-    stood = {
-        s: v for prefix in named.split(",") for s, v in feed_versions(stores, jobs, prefix).items()
-    }
+    stood = {s: v for prefix in named.split(",") for s, v in feed_versions(stores, jobs, prefix).items()}
     return to_json(stood).decode()
 
 
@@ -418,9 +388,7 @@ class FamilyRay:
         return build_family_ray(self.cycles, limit=self.limit, before=self.cursor)
 
 
-def open_family_ray(
-    stores: Stores, path: CyclePath, *, limit: int, before: str | None
-) -> FamilyRay:
+def open_family_ray(stores: Stores, path: CyclePath, *, limit: int, before: str | None) -> FamilyRay:
     """``before`` is a prior window's ``cursor_prev``; a mangled one is refused, never read as the head."""
     try:
         cursor = decode_ray_cursor(before)

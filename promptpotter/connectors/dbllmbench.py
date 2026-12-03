@@ -40,13 +40,7 @@ from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import cell_gateway_body
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import failed_send
-from promptpotter.infrastructure.llm.spend_book import (
-    Billed,
-    CallLabel,
-    admitted,
-    answered,
-    reservation_left,
-)
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, reservation_left
 from promptpotter.infrastructure.llm.wallet import sending_key
 from promptpotter.infrastructure.store.io import rmtree_robust
 from promptpotter.shared.errors import (
@@ -80,9 +74,7 @@ def _backend(cfg: NodeCall) -> dict[str, Any]:
 
 
 # Every value its dataset's file names (§0.5: a default is the dataset's, never this code's).
-_DECLARED_KEYS = frozenset(
-    {"runner_image", "template", "schema", "db", "examples", "retry_levels", "repetitions"}
-)
+_DECLARED_KEYS = frozenset({"runner_image", "template", "schema", "db", "examples", "retry_levels", "repetitions"})
 
 
 ANSWER_KEY = "generated_query"
@@ -148,8 +140,7 @@ def _upstream_question(workload: InProcessWorkload, sample: Sample) -> dict[str,
     questions = workload.experiment.questions
     if sample.id >= len(questions) or questions[sample.id].get("question") != sample.query:
         raise CellUnscoreableError(
-            f"dbllmbench question {sample.query[:80]!r} is not row {sample.id} of the "
-            "panel this run opened with.",
+            f"dbllmbench question {sample.query[:80]!r} is not row {sample.id} of the panel this run opened with.",
             spent={},
         )
     return dict(questions[sample.id])
@@ -165,9 +156,7 @@ def dbllmbench_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> 
     return payload
 
 
-def _sent_spend_bound(
-    node: str, cfg: NodeCall, pair: PricedPair, _experiment: object
-) -> LLMSpendBound | None:
+def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, _experiment: object) -> LLMSpendBound | None:
     if node != WRITER_NODE:
         return None
     where = f"dbllmbench connector: `nodes.{WRITER_NODE}.config`"
@@ -208,12 +197,7 @@ def _model_entry(cfg: NodeCall, key: SecretStr) -> tuple[dict[str, Any], dict[st
         extra |= body
     elif effort is not None:
         extra["reasoning_effort"] = effort
-    entry: dict[str, Any] = {
-        "model": model,
-        "base_url": spec.base_url,
-        "api_key_env": _KEY_ENV,
-        "max_tokens": reply,
-    }
+    entry: dict[str, Any] = {"model": model, "base_url": spec.base_url, "api_key_env": _KEY_ENV, "max_tokens": reply}
     if extra:
         entry["extra_body"] = extra
     return {"openai-compatible": entry}, {_KEY_ENV: key.get_secret_value()}
@@ -226,9 +210,7 @@ def _asset(cfg: NodeCall, key: str) -> str:
     return f"{_DATA_ROOT}/{path}"
 
 
-def harness_config(
-    cfg: NodeCall, prompt: str, key: SecretStr
-) -> tuple[dict[str, Any], dict[str, str]]:
+def harness_config(cfg: NodeCall, prompt: str, key: SecretStr) -> tuple[dict[str, Any], dict[str, str]]:
     backend = _backend(cfg)
     db = str(backend["db"])
     entry: dict[str, Any] = {
@@ -240,10 +222,7 @@ def harness_config(
         entry["database"] = database
     # The database's account is the operator's (`DBLLMBENCH_DB_*`): none set sends none.
     if env_block.DB_USERNAME:
-        auth: dict[str, Any] = {
-            "username": env_block.DB_USERNAME,
-            "password": env_block.DB_PASSWORD.get_secret_value(),
-        }
+        auth: dict[str, Any] = {"username": env_block.DB_USERNAME, "password": env_block.DB_PASSWORD.get_secret_value()}
         if db == "typedb":
             auth["tls"] = env_block.DB_TLS
         entry["auth"] = auth
@@ -275,11 +254,7 @@ def _spent(records: list[dict[str, Any]]) -> TokenAccount | None:
         input=sum(int(t.get("input") or 0) for t in tokens),
         output=sum(int(t.get("output") or 0) for t in tokens),
         # Only the search image reports `cached`; upstream's build counts input and output alone.
-        cache_read=(
-            sum(int(t["cached"] or 0) for t in tokens)
-            if all("cached" in t for t in tokens)
-            else None
-        ),
+        cache_read=(sum(int(t["cached"] or 0) for t in tokens) if all("cached" in t for t in tokens) else None),
     )
 
 
@@ -303,18 +278,14 @@ def _first_error(record: Mapping[str, Any]) -> str | None:
     return None if error is None else str(error)
 
 
-def project_records(
-    records: list[dict[str, Any]], levels: tuple[int, ...], runs: int
-) -> dict[str, float]:
+def project_records(records: list[dict[str, Any]], levels: tuple[int, ...], runs: int) -> dict[str, float]:
     by_level: dict[int, list[dict[str, Any]]] = {level: [] for level in levels}
     for record in records:
         if (level := record.get("maxRetries")) in by_level:
             by_level[level].append(record)
     short = {level: len(rows) for level, rows in by_level.items() if len(rows) != runs}
     if short:
-        raise ValueError(
-            f"{runs} repetitions expected at each of retry levels {levels}; found {short}"
-        )
+        raise ValueError(f"{runs} repetitions expected at each of retry levels {levels}; found {short}")
     out: dict[str, float] = {}
     for level, rows in by_level.items():
         if any(not isinstance(r.get("accurate"), bool) for r in rows):
@@ -373,17 +344,11 @@ async def _preflight(_backend_url: str) -> str | None:
 
 async def _check_image(image: str) -> None:
     # At every cell, not in `Connector.preflight`: that is handed no node config.
-    code, out = await docker(
-        "image", "inspect", "--format", f'{{{{index .Config.Labels "{_COMMIT_LABEL}"}}}}', image
-    )
-    built = (
-        "Build it from promptpotter/connectors/resources/dbllmbench.Dockerfile, whose header has "
-        "the command."
-    )
+    code, out = await docker("image", "inspect", "--format", f'{{{{index .Config.Labels "{_COMMIT_LABEL}"}}}}', image)
+    built = "Build it from promptpotter/connectors/resources/dbllmbench.Dockerfile, whose header has the command."
     if code != 0:
         raise CellInfrastructureError(
-            f"dbllmbench: the runner image {image!r} is not on this Docker host. {built}",
-            spent={},
+            f"dbllmbench: the runner image {image!r} is not on this Docker host. {built}", spent={}
         )
     named = image.rpartition(":")[2].partition("-")[0]
     if not named or not out.startswith(named):
@@ -452,9 +417,7 @@ async def _in_process_run(
         ) as admission:
             try:
                 with machine_step():
-                    code, log = await run_cell_container(
-                        name, *args, env=env, timeout=_CELL_ENVELOPE_S
-                    )
+                    code, log = await run_cell_container(name, *args, env=env, timeout=_CELL_ENVELOPE_S)
             except Exception as exc:
                 admission.close(failed_send(exc))
                 raise
@@ -465,11 +428,7 @@ async def _in_process_run(
                 records = []
             top = [r for r in records if r.get("maxRetries") == levels[-1]]
             usage = _spent(top)
-            admission.close(
-                answered(
-                    None if usage is None else Billed(usage, None, model=model, provider=provider)
-                )
-            )
+            admission.close(answered(None if usage is None else Billed(usage, None, model=model, provider=provider)))
     finally:
         with contextlib.suppress(OSError):
             rmtree_robust(work)
@@ -482,9 +441,7 @@ async def _in_process_run(
     try:
         observed = project_records(records, levels, repetitions(cfg))
     except ValueError as exc:
-        raise CellUnscoreableError(
-            f"dbllmbench question {query[:80]!r}: {exc}.", spent=spent
-        ) from exc
+        raise CellUnscoreableError(f"dbllmbench question {query[:80]!r}: {exc}.", spent=spent) from exc
 
     first = [r for r in records if r.get("maxRetries") == levels[0]]
     missed = next((n for n, r in enumerate(first) if not r.get("accurate")), 0)

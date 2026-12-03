@@ -5,11 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import NamedTuple, get_args
 
-from pydantic import (
-    Field,
-    PrivateAttr,
-    field_validator,
-)
+from pydantic import Field, PrivateAttr, field_validator
 
 from promptpotter.domain.money_text import (
     CEILING_METER_LABELS,
@@ -41,10 +37,7 @@ from promptpotter.domain.spend import (
     prefix_reading,
     spend_slot,
 )
-from promptpotter.domain.strict_model import (
-    FrozenModel,
-    StrictModel,
-)
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -82,9 +75,9 @@ class SpendBucket(StrictModel):
     @property
     def cache_share(self) -> float | None:
         """A 0 sum reads as unreported: a sum cannot tell "no hit" from "no breakdown"."""
-        return TokenAccount(
-            input=self.input_tokens, cache_read=self.cache_read_tokens or None
-        ).cache_share(replayed=False)
+        return TokenAccount(input=self.input_tokens, cache_read=self.cache_read_tokens or None).cache_share(
+            replayed=False
+        )
 
     @property
     def sent(self) -> bool:
@@ -191,9 +184,7 @@ class SpendRollup(StrictModel):
 
     @field_validator("by_kind")
     @classmethod
-    def _every_kind(
-        cls, held: dict[TokenUsageKind, SpendBucket]
-    ) -> dict[TokenUsageKind, SpendBucket]:
+    def _every_kind(cls, held: dict[TokenUsageKind, SpendBucket]) -> dict[TokenUsageKind, SpendBucket]:
         return _bucket_per_kind() | held
 
     def bank(self, part: Part, kind: TokenUsageKind, price: CallPrice, *, billed: bool) -> None:
@@ -252,8 +243,7 @@ class SpendRollup(StrictModel):
     def metered(self, meters: CeilingMeter) -> Budget:
         counted = [self.by_kind[k] for k in METER_KINDS[meters]]
         return Budget.amount(
-            sum(b.metered_usd(meters) for b in counted),
-            sum(b.input_tokens + b.output_tokens for b in counted),
+            sum(b.metered_usd(meters) for b in counted), sum(b.input_tokens + b.output_tokens for b in counted)
         )
 
     @property
@@ -327,17 +317,12 @@ class MeteredSpend(StrictModel):
         description="What our rate priced, said beside the bill; null where no call was."
     )
     replay_line: str = Field(description="What share of the search a replay served free.")
-    buckets_line: str = Field(
-        description="Each kind in the meter's units: those inside the caps, then those beside."
-    )
+    buckets_line: str = Field(description="Each kind in the meter's units: those inside the caps, then those beside.")
 
     @classmethod
     def of(cls, spend: SpendRollup, meter: CeilingMeter) -> MeteredSpend:
         counted = METER_KINDS[meter]
-        kinds = {
-            kind: KindSpend.of(b, meter, counted=kind in counted)
-            for kind, b in spend.by_kind.items()
-        }
+        kinds = {kind: KindSpend.of(b, meter, counted=kind in counted) for kind, b in spend.by_kind.items()}
         share = spend.search_replay_share
         return cls(
             meter=meter,
@@ -350,8 +335,7 @@ class MeteredSpend(StrictModel):
             replay_share=share,
             bill=bill_text(spend.total_used_usd, floor=bill_is_floor(spend.unpriced_tokens)),
             rate_priced_line=rate_priced_text(
-                spend.total_rate_priced_usd,
-                priced=calls_rate_priced(spend.total_rate_priced_usd),
+                spend.total_rate_priced_usd, priced=calls_rate_priced(spend.total_rate_priced_usd)
             ),
             replay_line="The search incurred nothing, so no share of it replayed"
             if share is None
@@ -402,17 +386,13 @@ class StopSpend(FrozenModel):
         lines = [metered_line(meter, count=self.cycle, cap=cap, share=self.share)]
         if cap.usd is not None:
             said = count_text(self.campaign, label) or label
-            lines.append(
-                f"campaign cap {usd_text(counted.usd_amount)} of {usd_text(cap.usd)} ({said})"
-            )
+            lines.append(f"campaign cap {usd_text(counted.usd_amount)} of {usd_text(cap.usd)} ({said})")
         if cap.tokens is not None:
             lines.append(f"campaign cap {counted.token_amount:,} of {cap.tokens:,} tokens {label}")
         return lines
 
 
-def metered(
-    kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool
-) -> Budget:
+def metered(kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool) -> Budget:
     """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: no
     USD where nothing prices it (its hold's bound holds it, `Money.unpriced`), and a replay's
     tokens none, which no wallet paid."""

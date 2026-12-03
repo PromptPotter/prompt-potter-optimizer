@@ -12,18 +12,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, assert_never
 
-from promptpotter.application.datasets.authored import (
-    DatasetDefinition,
-    RunnableDefinition,
-    runnable_definition,
-)
-from promptpotter.application.datasets.loaders import (
-    builds_bank,
-    cut_bank,
-    fetch_bank,
-    held_bank,
-    source_extra,
-)
+from promptpotter.application.datasets.authored import DatasetDefinition, RunnableDefinition, runnable_definition
+from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank, source_extra
 from promptpotter.application.datasets.origin_readiness import columns_confirmed
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.config.paths import install_datasets_root
@@ -55,12 +45,7 @@ from promptpotter.shared.extras import Extra, install_hint, installed
 
 def offered(stores: Stores, name: str) -> bool:
     offer = settings.dataset_offer
-    return (
-        offer is None
-        or name in offer
-        or stores.identity.host
-        or own_definition(stores, name) is not None
-    )
+    return offer is None or name in offer or stores.identity.host or own_definition(stores, name) is not None
 
 
 def offered_dataset(stores: Stores, name: str) -> RunnableDefinition:
@@ -76,11 +61,7 @@ def campaign_dataset(stores: Stores, campaign: Campaign) -> RunnableDefinition:
 
 
 def labelled_rows(samples: Sequence[Sample]) -> list[dict[str, str]]:
-    return [
-        {"query": s.query, "ground_truth": truth}
-        for s in samples
-        if s.query and (truth := s.ground_truth)
-    ]
+    return [{"query": s.query, "ground_truth": truth} for s in samples if s.query and (truth := s.ground_truth)]
 
 
 def _rows_block(bank: Bank) -> StartBlock | None:
@@ -149,12 +130,7 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
 
 def upload_source(draft: DraftFile, upload: UploadBasis) -> dict[str, Any]:
     """The definition names the kept upload and the cut; the rows stay in the upload alone."""
-    return {
-        "recipe": "table",
-        "upload": upload.kept,
-        "query": draft.column_query,
-        "truth": draft.column_ground_truth,
-    }
+    return {"recipe": "table", "upload": upload.kept, "query": draft.column_query, "truth": draft.column_ground_truth}
 
 
 def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | None) -> Bank | None:

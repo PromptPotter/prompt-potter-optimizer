@@ -62,9 +62,7 @@ class SampleIndex:
 
             hit = cell.hit
             # An errored row is not a bottleneck reading, so it carries no failure mode.
-            failure_mode = (
-                None if (hit or facts.errored) else facts.pipeline.terminal_node or UNKNOWN_STEP
-            )
+            failure_mode = None if (hit or facts.errored) else facts.pipeline.terminal_node or UNKNOWN_STEP
             cells.append((sid, hit, failure_mode))
 
         return cells, new_samples
@@ -115,9 +113,7 @@ class SampleIndex:
 
     def failure_clusters(self, max_clusters: int = 5) -> list[FailureModeCount]:
         """Each sample filed under its dominant failure mode, the largest cluster first."""
-        dominant = Counter(
-            Counter(modes).most_common(1)[0][0] for modes in self._failure_modes.values() if modes
-        )
+        dominant = Counter(Counter(modes).most_common(1)[0][0] for modes in self._failure_modes.values() if modes)
         total = dominant.total()
         return [
             FailureModeCount(failure_mode=mode, sample_count=n, fraction=n / total)
@@ -179,18 +175,11 @@ class SampleIndex:
         if moved or rows.keys() != self._rows.keys():
             self._rows = rows
             self._replay()
-            archive_queries.write_sample_fold(
-                stores, dataset_hash=self._bank.dataset_hash, rows=rows.values()
-            )
+            archive_queries.write_sample_fold(stores, dataset_hash=self._bank.dataset_hash, rows=rows.values())
 
     @classmethod
     def ensure_for(
-        cls,
-        stores: Stores | None,
-        *,
-        scorer: Scorer,
-        bank: Bank,
-        sample_ids: frozenset[int],
+        cls, stores: Stores | None, *, scorer: Scorer, bank: Bank, sample_ids: frozenset[int]
     ) -> SampleIndex | None:
         if stores is None:
             return None

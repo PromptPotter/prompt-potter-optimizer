@@ -12,11 +12,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, assert_never
 
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config, operator_start
-from promptpotter.application.datasets.authored import (
-    ConfigLayers,
-    RunnableDefinition,
-    effective_config,
-)
+from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, effective_config
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.initialization.mint import (
     CyclePlan,
@@ -44,12 +40,7 @@ from promptpotter.application.jobs.launcher.held import JobSpec, launched_as, sp
 from promptpotter.application.jobs.launcher.opening import Opening, slotless_opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import (
-    ServedPipeline,
-    cycle_config,
-    draft_config,
-    laid_config,
-)
+from promptpotter.application.pipeline_resolve import ServedPipeline, cycle_config, draft_config, laid_config
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.session import Session
 from promptpotter.connectors import CONNECTORS
@@ -245,28 +236,15 @@ class LaunchRequest:
         cycle = self.cycle
         assert isinstance(cycle, MintAsk), "a mint plans; a campaign's cycle resumes"
         hosted = None if cycle.arms is not None else self.hosted
-        source = open_source(
-            stores,
-            self.dataset,
-            cycle.layers,
-            claim=cycle.claim,
-            served=cycle.checkin,
-            hosted=hosted,
-        )
+        source = open_source(stores, self.dataset, cycle.layers, claim=cycle.claim, served=cycle.checkin, hosted=hosted)
         opened = await stack.enter_async_context(source)
         session, override = opened.session, opened.origin_override
         if cycle.arms is not None:
             samples = session.bank.samples
-            plans = await arm_plans(
-                session, opened.layers, cycle.arms, samples, origin_override=override
-            )
+            plans = await arm_plans(session, opened.layers, cycle.arms, samples, origin_override=override)
         else:
             laid, config = laid_session(session, opened.layers)
-            plans = [
-                resolve_cycle_plan(
-                    laid, config, Optimize(), laid.bank.samples, origin_override=override
-                )
-            ]
+            plans = [resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples, origin_override=override)]
         await asyncio.to_thread(opened.land)
         return plans
 
@@ -308,11 +286,7 @@ class LaunchRequest:
         async with AsyncExitStack() as source:
             plans = list(self.plans) or await self._plans(stores, source)
             minting = mint(
-                plans,
-                openings=openings,
-                task_text=cycle.task_text,
-                adopting=adopting,
-                campaign_id=cycle.campaign_id,
+                plans, openings=openings, task_text=cycle.task_text, adopting=adopting, campaign_id=cycle.campaign_id
             )
             yield [c async for c in minting]
 
@@ -348,9 +322,7 @@ class LaunchRequest:
         async with self.closing:
             return await run_each(await self.held(), act)
 
-    async def launched(
-        self, holding: Coroutine[Any, Any, list[HeldLaunch]] | None = None
-    ) -> Launched:
+    async def launched(self, holding: Coroutine[Any, Any, list[HeldLaunch]] | None = None) -> Launched:
         """*holding* — `handed`, or a held step that acts once the runs are held (a fork's cut on
         its parent, a press) — awaited where the runs go: inline or detached. A queued one answers
         its place: its own process holds it once a slot frees (`JobRegistry.promote`)."""
@@ -389,9 +361,7 @@ class HeldLaunch:
         stores = opening.stores
         launched = launched_as(stores, opening.job_registry.jobs_dir, opening.job_id)
         mode, budget = self.request.mode, opening.granted
-        return JobSpec(
-            **dict(launched), identity=stores.identity, hop=self.hop, mode=mode, budget=budget
-        )
+        return JobSpec(**dict(launched), identity=stores.identity, hop=self.hop, mode=mode, budget=budget)
 
     async def detach(self) -> asyncio.Task[None]:
         async with self.closing:
@@ -490,9 +460,7 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
     if request.arms is not None:
         assert not isinstance(holder, InnerRun), "an inner seat asks no head-to-head"
         sweep(stores.projects_root)
-        configs = [
-            (effective_config(p.spec), p.session.backend_client.connector) for p in request.plans
-        ]
+        configs = [(effective_config(p.spec), p.session.backend_client.connector) for p in request.plans]
         asks = [(c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
         openings = admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder)
         return replace(request, openings=tuple(openings))

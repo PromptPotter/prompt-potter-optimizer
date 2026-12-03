@@ -132,9 +132,7 @@ def budget_stop(book: SpendBook) -> StopLoop | None:
     return StopLoop(reason)
 
 
-def panel_gate_tripped(
-    holed_rows: Sequence[GradedCell], cut: StopLoop | None, mode: GateMode
-) -> StopLoop | None:
+def panel_gate_tripped(holed_rows: Sequence[GradedCell], cut: StopLoop | None, mode: GateMode) -> StopLoop | None:
     """A budget's cut stops in its own words; every other hole in its holed rows' category and error:
     a holed category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
     if mode == "off":

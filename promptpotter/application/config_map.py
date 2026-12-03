@@ -141,27 +141,19 @@ COUPLING_SEVERITY_INFO: Worded[CouplingSeverity, CouplingSeverityInfo] = Worded(
 COUPLINGS: tuple[Coupling, ...] = (
     Coupling(
         name="fatal_fastpath_needs_degradation",
-        knobs=(
-            "optimization.degradation_fatal_fastpath",
-            "optimization.degradation_threshold",
-        ),
+        knobs=("optimization.degradation_fatal_fastpath", "optimization.degradation_threshold"),
         relation="The fatal fast-path only runs while the degradation check is armed (degradation_threshold > 0).",
         consequence=(
             "degradation_fatal_fastpath is ON but degradation_threshold is 0, so the "
             "degradation check is disarmed and the fast-path never fires."
         ),
         severity="inert",
-        predicate=lambda c, _: (
-            c.optimization.degradation_fatal_fastpath and c.optimization.degradation_threshold == 0
-        ),
+        predicate=lambda c, _: c.optimization.degradation_fatal_fastpath and c.optimization.degradation_threshold == 0,
     ),
     Coupling(
         name="lives_no_headroom",
         knobs=("optimization.lives.start", "optimization.budget"),
-        relation=(
-            "lives stops a stalling run early, but only when the bank can empty before the "
-            "calendar cap does."
-        ),
+        relation=("lives stops a stalling run early, but only when the bank can empty before the calendar cap does."),
         consequence=(
             "lives.start ≥ budget.rounds, so hearts can never run out first: the run stops on "
             "the calendar. Lower lives.start to brake a stalling run early, or raise "
@@ -211,8 +203,7 @@ def _draw_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
         yield Coupling(
             name=f"{member.name}.shots_without_demo_pool",
             knobs=(".".join(node_config_path(member.name, draw.knob)), "dataset_split"),
-            relation="An individual's shots are drawn from the demo pool `dataset_split.demo` "
-            "holds out.",
+            relation="An individual's shots are drawn from the demo pool `dataset_split.demo` holds out.",
             consequence=f"The campaign holds out no demo pool, so {member.name} writes no shot "
             f"and its {draw.knob} is inert.",
             severity="inert",
@@ -228,9 +219,7 @@ def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
     return [*COUPLINGS, *_member_couplings(selected), *_draw_couplings(selected)]
 
 
-def check_couplings(
-    selected: ManifestSelection, config: CampaignConfig, budget: Budget
-) -> list[Coupling]:
+def check_couplings(selected: ManifestSelection, config: CampaignConfig, budget: Budget) -> list[Coupling]:
     return [c for c in declared_couplings(selected) if c.violated(config, budget)]
 
 

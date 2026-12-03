@@ -15,16 +15,12 @@ from promptpotter.domain.strict_model import FrozenModel
 class ActivityState(FrozenModel):
     """A run's current state: what it is doing, and what was said that still holds."""
 
-    status: Said | None = Field(
-        description="The one line saying what the run is doing; each new one replaces it."
-    )
+    status: Said | None = Field(description="The one line saying what the run is doing; each new one replaces it.")
     notices: list[Said] = Field(
-        description="Warnings and controls of the round the run is in, and any error of this "
-        "launch."
+        description="Warnings and controls of the round the run is in, and any error of this launch."
     )
     decision: ActivityDecision | None = Field(
-        description="What the run is holding for the operator to decide; null while it holds "
-        "for nothing."
+        description="What the run is holding for the operator to decide; null while it holds for nothing."
     )
 
 
@@ -45,12 +41,7 @@ class ActivityAt(NamedTuple):
 
     @classmethod
     def of(
-        cls,
-        at_offset: int,
-        narration: Narration,
-        live: int | None,
-        status: Narrated | None,
-        notices: list[Narrated],
+        cls, at_offset: int, narration: Narration, live: int | None, status: Narrated | None, notices: list[Narrated]
     ) -> ActivityAt:
         """The narration's latest status row and every other row still alive (`CycleState.chat`),
         while its *live* round holds."""
@@ -81,9 +72,7 @@ class ActivityAt(NamedTuple):
         return ActivityState(
             status=self.status,
             notices=self.notices,
-            decision=None
-            if held is None
-            else _arms_gate(*held, answers=CommandKind.SUBMIT_ARMS in kinds),
+            decision=None if held is None else _arms_gate(*held, answers=CommandKind.SUBMIT_ARMS in kinds),
         )
 
 

@@ -5,12 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from promptpotter.domain.cycle_paths import (
-    CycleHop,
-    PathComponent,
-    WorkspaceDir,
-    validate_path_component,
-)
+from promptpotter.domain.cycle_paths import CycleHop, PathComponent, WorkspaceDir, validate_path_component
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import (
@@ -50,9 +45,7 @@ class ArchiveHome:
     owner: ArchiveHomeOwner
 
 
-def archive_home(
-    identity: IdentityContext, shared_archive: str, *, shared_root: Path
-) -> ArchiveHome:
+def archive_home(identity: IdentityContext, shared_archive: str, *, shared_root: Path) -> ArchiveHome:
     if not shared_archive:
         tenant = identity.tenant_id
         return ArchiveHome(tenant, tenant_workspace(shared_root, tenant), "tenant")
@@ -296,8 +289,5 @@ def declared_files(layout: CycleLayout | CampaignLayout, root: Path) -> list[Pat
     return [
         p
         for name, attr in vars(type(layout)).items()
-        if isinstance(attr, property)
-        and isinstance(p := getattr(layout, name), Path)
-        and p.parent == root
-        and p.suffix
+        if isinstance(attr, property) and isinstance(p := getattr(layout, name), Path) and p.parent == root and p.suffix
     ]

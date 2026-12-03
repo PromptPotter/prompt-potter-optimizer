@@ -5,43 +5,18 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import (
-    Annotated,
-    Any,
-    Literal,
-    NamedTuple,
-    TypedDict,
-    cast,
-    get_args,
-)
+from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast, get_args
 
-from pydantic import (
-    PlainSerializer,
-    PlainValidator,
-    WithJsonSchema,
-)
+from pydantic import PlainSerializer, PlainValidator, WithJsonSchema
 from pydantic_core import core_schema
 
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO
 from promptpotter.domain.scoring_spec import CRITERION_BASE
 from promptpotter.domain.spend import StepUsage, TokenAccount
-from promptpotter.domain.wire_record import (
-    ALWAYS,
-    BY_HAND,
-    REST,
-    WireRecord,
-    always_as,
-    real,
-    text,
-    whole,
-)
+from promptpotter.domain.wire_record import ALWAYS, BY_HAND, REST, WireRecord, always_as, real, text, whole
 from promptpotter.shared.answer_text import AnswerForm, AnswerSpan
-from promptpotter.shared.errors import (
-    BadRequestError,
-    ErrorCategory,
-    is_error_result,
-)
+from promptpotter.shared.errors import BadRequestError, ErrorCategory, is_error_result
 from promptpotter.shared.worded import Worded
 
 # What a cell's `predicted` reads when its pipeline ran and emitted nothing parseable.
@@ -113,9 +88,7 @@ class NodeWarning:
         return _NODE_WARNING.write(self)
 
 
-_NODE_WARNING = WireRecord.of(
-    NodeWarning, "NodeWarningRecord", "A :class:`NodeWarning` on the wire."
-)
+_NODE_WARNING = WireRecord.of(NodeWarning, "NodeWarningRecord", "A :class:`NodeWarning` on the wire.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,9 +105,7 @@ class Diagnostics:
 
 
 _DIAGNOSTICS = WireRecord.of(
-    Diagnostics,
-    "DiagnosticsRecord",
-    "A :class:`Diagnostics` on the wire; a key is absent where it would be empty.",
+    Diagnostics, "DiagnosticsRecord", "A :class:`Diagnostics` on the wire; a key is absent where it would be empty."
 )
 
 
@@ -217,16 +188,7 @@ PIPELINE_KEYS: frozenset[str] = _PIPELINE.keys
 
 # The UNION of what the terminal tape and the dashboard render: the ledger holds what was shown.
 LEDGER_PIPELINE_KEYS: frozenset[str] = frozenset(
-    {
-        "total_time",
-        "terminal_node",
-        "step_timings",
-        "step_tokens",
-        "diagnostics",
-        "unworked_s",
-        "cell_report",
-        "error",
-    }
+    {"total_time", "terminal_node", "step_timings", "step_tokens", "diagnostics", "unworked_s", "cell_report", "error"}
 )
 
 assert LEDGER_PIPELINE_KEYS <= PIPELINE_KEYS, "a ledger key must be one PipelineData declares"
@@ -245,9 +207,7 @@ class MeasuredCell:
     error_category: ErrorCategory | None = field(default=None, metadata=BY_HAND)
     # Said with ``PARAMETER_REFUSED`` alone, as the send's outcome named it.
     refused_parameter: str | None = None
-    pipeline: PipelineData = field(
-        default_factory=PipelineData, metadata=always_as("pipeline_data")
-    )
+    pipeline: PipelineData = field(default_factory=PipelineData, metadata=always_as("pipeline_data"))
     cached: bool = field(default=False, metadata=ALWAYS)
     # The archive's address, ``{cell file}.{answer id}``; ``None`` where nothing was filed.
     answer: str | None = None
@@ -279,9 +239,7 @@ class MeasuredCell:
     def ledger_wire(self) -> dict[str, object]:
         out = self.wire()
         if isinstance(pipeline_data := out["pipeline_data"], dict):
-            out["pipeline_data"] = {
-                k: v for k, v in pipeline_data.items() if k in LEDGER_PIPELINE_KEYS
-            }
+            out["pipeline_data"] = {k: v for k, v in pipeline_data.items() if k in LEDGER_PIPELINE_KEYS}
         return out
 
     @property
@@ -326,9 +284,7 @@ class MeasuredCell:
 
 
 _CELL = WireRecord.of(
-    MeasuredCell,
-    "MeasuredCellRecord",
-    "A :class:`MeasuredCell` on the wire, as :meth:`MeasuredCell.wire` writes it.",
+    MeasuredCell, "MeasuredCellRecord", "A :class:`MeasuredCell` on the wire, as :meth:`MeasuredCell.wire` writes it."
 )
 # Each record as its row holds it, by wire key: what a reader of the file is promised.
 CELL_ROW, PIPELINE_ROW = _CELL.typed, _PIPELINE.typed
@@ -348,20 +304,12 @@ _SAYS_EVERYTHING = MeasuredCell(
         terminal_node="n",
         step_timings={"n": 1.5},
         step_tokens={
-            "n": StepUsage(
-                TokenAccount(input=3, output=4, reasoning=0),
-                estimated=True,
-                cost_usd=0.5,
-                model="m",
-            ),
+            "n": StepUsage(TokenAccount(input=3, output=4, reasoning=0), estimated=True, cost_usd=0.5, model="m"),
             "silent": StepUsage(),
         },
         diagnostics=Diagnostics(
             step_statuses={"n": "degraded"},
-            warnings=(
-                NodeWarning("n", "c", "m", "transient", (1, {"a": 2}), {"x": 1}),
-                NodeWarning(),
-            ),
+            warnings=(NodeWarning("n", "c", "m", "transient", (1, {"a": 2}), {"x": 1}), NodeWarning()),
         ),
         result_ranking=(),
         turns=({"index": 0},),
@@ -380,9 +328,7 @@ assert all(
 
 # What `archive_maintenance.py` may move to the cold store.
 # No ranking may join: a row cannot tell a MOVED ranking from an empty one, so it grades a miss.
-UNREAD_PIPELINE_KEYS: frozenset[str] = frozenset(
-    {"reasoning_trace", "total_time", "turns", "step_phases"}
-)
+UNREAD_PIPELINE_KEYS: frozenset[str] = frozenset({"reasoning_trace", "total_time", "turns", "step_phases"})
 
 assert UNREAD_PIPELINE_KEYS <= PIPELINE_KEYS, "an unread key must be one PipelineData declares"
 
@@ -435,9 +381,7 @@ class Grade(NamedTuple):
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
-        fitness, objective, unscored, span, form, rank, width, hits = (
-            row.get(key) for key in cls._fields
-        )
+        fitness, objective, unscored, span, form, rank, width, hits = (row.get(key) for key in cls._fields)
         return cls(
             None if fitness is None else real(fitness, "Grade.fitness"),
             None if objective is None else real(objective, "Grade.objective"),
@@ -474,12 +418,7 @@ assert not (GRADE_KEYS & _CELL.keys), "a grade is a formula's reading, never a f
 #: ERR and UNSC are states of their own, not a bad MISS; a re-grade recovers UNSC.
 SampleStatus = Literal["HIT", "MISS", "ERR", "UNSC"]
 SAMPLE_STATUS_LABELS: Worded[SampleStatus, str] = Worded(
-    {
-        "HIT": "Hit",
-        "MISS": "Miss",
-        "ERR": "Error",
-        "UNSC": "Unscored",
-    }
+    {"HIT": "Hit", "MISS": "Miss", "ERR": "Error", "UNSC": "Unscored"}
 )
 assert SAMPLE_STATUS_LABELS.keys() == set(get_args(SampleStatus))
 
@@ -612,8 +551,7 @@ class CellSheet:
     def _graded_alike(self, other: CellSheet) -> None:
         if (self.scorer_id, self.two_valued) != (other.scorer_id, other.two_valued):
             raise ValueError(
-                f"cells graded under {other.scorer_id!r} cannot join a sheet graded under "
-                f"{self.scorer_id!r}"
+                f"cells graded under {other.scorer_id!r} cannot join a sheet graded under {self.scorer_id!r}"
             )
 
     def filled_from(self, read: CellSheet) -> CellSheet:
@@ -632,9 +570,7 @@ class CellSheet:
         return [address for cell in self.cells if (address := cell.address) is not None]
 
     @classmethod
-    def __get_pydantic_core_schema__(
-        cls, _source: object, _handler: object
-    ) -> core_schema.CoreSchema:
+    def __get_pydantic_core_schema__(cls, _source: object, _handler: object) -> core_schema.CoreSchema:
         # Held as itself, serialized as its rows: no reader can hand a model rows nobody graded.
         return core_schema.is_instance_schema(
             cls,
@@ -851,6 +787,4 @@ def is_answer_collapsed(cells: Sequence[GradedCell], parent: CellSheet) -> bool:
     truth = enumerable_truth_labels(answered)
     if truth is not None:
         return len(truth) >= 2
-    return all_verifier_graded(c.facts.ground_truth for c in answered) and not all(
-        c.hit for c in answered
-    )
+    return all_verifier_graded(c.facts.ground_truth for c in answered) and not all(c.hit for c in answered)

@@ -16,11 +16,7 @@ from typing import Any
 from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.capacity import resolve_run_capacity
 from promptpotter.application.jobs.interlock import AdmissionGate
-from promptpotter.config.paths import (
-    ENDED_JOBS_DIR,
-    LIVE_JOBS_INDEX,
-    UNSWEPT_DIR,
-)
+from promptpotter.config.paths import ENDED_JOBS_DIR, LIVE_JOBS_INDEX, UNSWEPT_DIR
 from promptpotter.config.settings import CODE_REVISION, settings
 from promptpotter.domain.campaign import CampaignRefusedError
 from promptpotter.domain.command_events import QueuedLaunch
@@ -51,12 +47,7 @@ from promptpotter.infrastructure.store.io import (
 )
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.shared.clock import iso_z, utcnow_iso
-from promptpotter.shared.errors import (
-    ConflictError,
-    FileUnreadableError,
-    PotterError,
-    ServiceUnavailableError,
-)
+from promptpotter.shared.errors import ConflictError, FileUnreadableError, PotterError, ServiceUnavailableError
 
 # What runs a promoted launch's ask in its own process: a process boundary, never an import.
 _QUEUED_LAUNCH_MODULE = "promptpotter.application.queued_launch"
@@ -147,16 +138,9 @@ class JobRegistry:
         """Count, capacity and write stay under the gate with no ``await`` between them."""
         with self.admission_gate():
             live = len(self.list_running())
-            stage: LaunchStage = (
-                RunPhase.STARTING if live < self._capacity(live) else RunPhase.QUEUED
-            )
+            stage: LaunchStage = RunPhase.STARTING if live < self._capacity(live) else RunPhase.QUEUED
             return self.create(
-                user_id=user_id,
-                principal_id=principal_id,
-                workspace=workspace,
-                hop=hop,
-                holder=holder,
-                stage=stage,
+                user_id=user_id, principal_id=principal_id, workspace=workspace, hop=hop, holder=holder, stage=stage
             )
 
     def has_room(self, count: int) -> bool:
@@ -333,10 +317,7 @@ class JobRegistry:
         """Each of *job_ids* as *principal_id* launched it, a reaped one as its release stamped it;
         ``None`` where any is unknown or another's launch. Read as filed: whether one is still in
         flight is `in_flight`'s."""
-        jobs = [
-            self.get(job_id) or self._read(holders.ended_path(self._dir, job_id))
-            for job_id in job_ids
-        ]
+        jobs = [self.get(job_id) or self._read(holders.ended_path(self._dir, job_id)) for job_id in job_ids]
         known = [job for job in jobs if job is not None and job.principal_id == principal_id]
         if not job_ids or len(known) != len(jobs):
             return None

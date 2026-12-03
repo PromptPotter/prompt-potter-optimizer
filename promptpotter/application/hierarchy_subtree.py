@@ -24,10 +24,7 @@ from promptpotter.application.hierarchy_listing import (
 )
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
-from promptpotter.domain.arm_reading import (
-    ARM_VERDICT_LABELS,
-    arm_verdict,
-)
+from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners
@@ -55,19 +52,9 @@ from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
-from promptpotter.infrastructure.store.lineage_queries import (
-    MAX_CYCLE_DEPTH,
-    CycleArm,
-    CycleRoundsRead,
-    read_cycle,
-)
+from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
 from promptpotter.infrastructure.store.read_model import Moment
-from promptpotter.infrastructure.store.stores import (
-    Stores,
-    descend_store,
-    inner_sandbox_store,
-    resolve_cycle_path,
-)
+from promptpotter.infrastructure.store.stores import Stores, descend_store, inner_sandbox_store, resolve_cycle_path
 from promptpotter.shared.errors import NotFoundError
 
 
@@ -141,9 +128,7 @@ class Walked[T](NamedTuple):
     own_cycle: bool
 
 
-def measured_before[T](
-    rounds: Iterable[int], walked: Iterable[Walked[T]]
-) -> dict[int, dict[str, T]]:
+def measured_before[T](rounds: Iterable[int], walked: Iterable[Walked[T]]) -> dict[int, dict[str, T]]:
     """Per round of *rounds*, each individual's newest measurement in a round before it: one on the
     reader's line over one off it, then the later round, then one read in the reader's cycle; an
     invalid copy measured nothing. One sort, one sweep up the rounds."""
@@ -161,9 +146,7 @@ def measured_before[T](
     return out
 
 
-def inner_host[C](
-    spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C] | None
-) -> C | None:
+def inner_host[C](spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C] | None) -> C | None:
     """The candidate an inner run hangs on: the arm its spawn record names, looked up on its asking
     cycle's *ran* (None where that cycle is not listed), never searched for."""
     arm = None if spawned is None else spawned.arm
@@ -186,15 +169,11 @@ class _Read:
     def __post_init__(self, got: CycleRoundsRead) -> None:
         below = None if self.below is None else self.below.owner
         self.elections = got.rounds
-        self.owner = line_owners(
-            got.rounds, got.entered, self.cycle.index.cut_round or 0, below, self
-        )
+        self.owner = line_owners(got.rounds, got.entered, self.cycle.index.cut_round or 0, below, self)
         ran = self.owner.candidates
         self.arms = {(a.round, a.key): a for a in got.arms if ran.get(a.round) is self}
         self.rereads = got.rereads | {
-            (a.round, a.key): RoundArm(round=a.round, arm=a.key)
-            for a in got.arms
-            if ran.get(a.round) is not self
+            (a.round, a.key): RoundArm(round=a.round, arm=a.key) for a in got.arms if ran.get(a.round) is not self
         }
 
     def address(self, arm: RoundArm) -> str | None:
@@ -267,14 +246,7 @@ def _descents(everyone: list[_Candidate]) -> None:
     for group in by_read.values():
         line = group[0].read_in
         walked = (
-            Walked(
-                x,
-                x.individual.id,
-                x.round,
-                x.arm.state.invalid,
-                line.holds(x),
-                x.read_in.cycle is line.cycle,
-            )
+            Walked(x, x.individual.id, x.round, x.arm.state.invalid, line.holds(x), x.read_in.cycle is line.cycle)
             for x in everyone
         )
         earlier = measured_before((c.round for c in group), walked)
@@ -313,19 +285,13 @@ def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
             if (other := x.loci.get(locus)) is None:
                 continue
             # `real_quick_ratio`'s bound off the lengths alone: no matcher is built for a pair it rules out.
-            if (
-                isinstance(value, str)
-                and isinstance(other, str)
-                and _length_bound(len(value), len(other)) <= floor
-            ):
+            if isinstance(value, str) and isinstance(other, str) and _length_bound(len(value), len(other)) <= floor:
                 continue
             if (alike := _similarity(value, other)) > floor:
                 found.append((alike, x.round, x))
         if found:
             alike, _, x = max(found, key=lambda f: (f[0], f[1]))
-            c.gene_sources.append(
-                GeneSource(locus=name, source=x.address, similarity=round(alike, 3))
-            )
+            c.gene_sources.append(GeneSource(locus=name, source=x.address, similarity=round(alike, 3)))
 
 
 @dataclass
@@ -395,9 +361,7 @@ def _main_line(c: _Candidate) -> list[MainLineStep]:
     first = min(owned.keys() | {c.round})
     base = owned[first].cycle if first in owned else line.cycle
     hung = None if base.index.cut_round else base.hangs_from
-    crowns = {
-        r: line.crown(r) for r, o in line.owner.elections.items() if o.elections[r] is not None
-    }
+    crowns = {r: line.crown(r) for r, o in line.owner.elections.items() if o.elections[r] is not None}
     through = () if hung is None else line_through(_main_line(hung), hung.address)
     return main_line(c.round, c.address, crowns, through)
 
@@ -434,9 +398,7 @@ def _listed(held: CycleReads, inside: CyclePath) -> list[_ListedCycle]:
     ]
 
 
-def _place_lines(
-    stores: Stores, cycles: list[_ListedCycle], moment: Moment | None
-) -> dict[str, _Candidate]:
+def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | None) -> dict[str, _Candidate]:
     """Every line first, then every candidate's status as a function of those lines: the one
     verdict on what a supersede retired or a rewind re-ran. Every cycle is read once per offset."""
     by_address = {c.address: c for c in cycles}
@@ -448,9 +410,7 @@ def _place_lines(
     def read(cycle: _ListedCycle, offset: int | None) -> _Read:
         """*cycle* at its head, or as its ledger stood at a fork's cut, over its parent as of ITS cut."""
         if (got := cycle.at.get(offset)) is None:
-            at = (
-                moment if offset is None else Moment(stores.campaigns.ledger(cycle.hop), offset - 1)
-            )
+            at = moment if offset is None else Moment(stores.campaigns.ledger(cycle.hop), offset - 1)
             rounds = read_cycle(stores, cycle.hop, moment=at)
             cut, parent = cycle.index.forked_at_offset, cycle.parent
             below = None if parent is None or cut is None else read(parent, cut)
@@ -516,22 +476,14 @@ class _Build:
             deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
             filable=list(kinds),
             filable_refusal=FILABLE_REFUSAL,
-            candidates=sum(
-                isinstance(e, HierarchyCandidate) for c in children for e in entries_under(c)
-            ),
+            candidates=sum(isinstance(e, HierarchyCandidate) for c in children for e in entries_under(c)),
         )
         # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
         facts = entry.facts.model_copy(update={"deep": deep})
         return entry.model_copy(update={"children": children, "delete": None, "facts": facts})
 
     def _inner(
-        self,
-        sandbox: Stores,
-        inside: CyclePath,
-        cycle: _ListedCycle,
-        siblings: list[_ListedCycle],
-        *,
-        depth: int,
+        self, sandbox: Stores, inside: CyclePath, cycle: _ListedCycle, siblings: list[_ListedCycle], *, depth: int
     ) -> None:
         """Each run hangs under the candidate its spawn record names, looked up, never searched for."""
         by_cycle = {s.hop.cycle_id: s for s in siblings}
@@ -548,20 +500,14 @@ class _Build:
                 host.inner.append(nested.model_copy(update={"parent": host.address}))
                 continue
             under = asker or cycle
-            unplaced = caveat_row(
-                "unplaced", unplaced_reason(spawned, asker_listed=asker is not None)
-            )
+            unplaced = caveat_row("unplaced", unplaced_reason(spawned, asker_listed=asker is not None))
             under.unplaced.append(
-                nested.model_copy(
-                    update={"parent": under.address, "lines": [*nested.lines, unplaced]}
-                )
+                nested.model_copy(update={"parent": under.address, "lines": [*nested.lines, unplaced]})
             )
 
     def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> HierarchyCycle:
         head = cycle.head
-        crowned = [
-            c for c in cycle.candidates if c.status == "live" and c.arm.reading.election.selected
-        ]
+        crowned = [c for c in cycle.candidates if c.status == "live" and c.arm.reading.election.selected]
         stands = crowned[-1].address if crowned else None
         latest = next((c.address for c in reversed(cycle.candidates) if c.read_in is head), None)
         rounds: list[HierarchyRound] = []
@@ -572,13 +518,7 @@ class _Build:
             election = head.elections.get(round_)
             elects_on = None if election is None else election.elects_on
             members = [
-                self._candidate(
-                    cycle,
-                    c,
-                    stands=stands,
-                    latest=latest,
-                    stood_on=any(s.head.holds(c) for s in siblings),
-                )
+                self._candidate(cycle, c, stands=stands, latest=latest, stood_on=any(s.head.holds(c) for s in siblings))
                 for c in cycle.candidates
                 if c.round == round_
             ]
@@ -603,13 +543,7 @@ class _Build:
         return entry.model_copy(update={"children": [*rounds, *cycle.unplaced], "facts": facts})
 
     def _candidate(
-        self,
-        cycle: _ListedCycle,
-        c: _Candidate,
-        *,
-        stands: str | None,
-        latest: str | None,
-        stood_on: bool,
+        self, cycle: _ListedCycle, c: _Candidate, *, stands: str | None, latest: str | None, stood_on: bool
     ) -> HierarchyCandidate:
         retired = c.status != "live"
         reading = c.arm.reading
@@ -652,10 +586,7 @@ class _Build:
 
 
 def _read_under(
-    root: HierarchyCampaign,
-    lens: Lens | None,
-    samples: frozenset[int] | None,
-    moment: Moment | None,
+    root: HierarchyCampaign, lens: Lens | None, samples: frozenset[int] | None, moment: Moment | None
 ) -> HierarchyCampaign:
     """Every cycle says what re-read its stats, so a frozen copy never passes as the record."""
     samples = read_samples(lens, samples)
@@ -664,9 +595,7 @@ def _read_under(
     # (the tag a toolbar badge carries, the clause the sentence behind it reads)
     under: list[tuple[str, str]] = []
     if lens is not None:
-        under.append(
-            ("abort off" if lens.kind == "abort" else "re-scored", f"the {lens.spelling} lens")
-        )
+        under.append(("abort off" if lens.kind == "abort" else "re-scored", f"the {lens.spelling} lens"))
     if samples:
         under.append(("sample set", f"a {len(samples)}-sample set"))
     if instant is not None and math.isfinite(instant):
@@ -680,8 +609,7 @@ def _read_under(
         key="read_under",
         tone="attention",
         label=" · ".join(tag for tag, _ in under),
-        detail=f"Read under {' and '.join(clause for _, clause in under)}, not the realized "
-        "record.",
+        detail=f"Read under {' and '.join(clause for _, clause in under)}, not the realized record.",
     )
 
     def walk(entry: HierarchyEntry) -> HierarchyEntry:
@@ -694,12 +622,7 @@ def _read_under(
 
 
 def hierarchy_subtree(
-    stores: Stores,
-    address: str,
-    lens: Lens | None,
-    samples: frozenset[int] | None,
-    *,
-    moment: Moment | None,
+    stores: Stores, address: str, lens: Lens | None, samples: frozenset[int] | None, *, moment: Moment | None
 ) -> HierarchyEntry:
     """The entry at *address* with everything under it; *moment* replays the ledgers only."""
     campaign = stores.campaigns.campaign(Subject.parse_address(address).root_campaign_id)
@@ -720,9 +643,7 @@ def _root_path(stores: Stores, address: str) -> CyclePath:
     return (*inside, descend_store(stores, inside).campaigns.campaign(subject.campaign_id).root_hop)
 
 
-def subtree_moment(
-    stores: Stores, address: str, at: int | None, at_cycle: CyclePath
-) -> Moment | None:
+def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: CyclePath) -> Moment | None:
     """``at`` is a line of *at_cycle*'s own ledger; no cycle named, the campaign root's. A cycle off
     the address's own tree is not found: its ledger is no moment of this subtree."""
     if at is None:

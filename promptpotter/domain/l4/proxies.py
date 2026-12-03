@@ -49,19 +49,13 @@ INNER_FACTS_KEY = "inner"
 
 
 def _term(name: str, direction: str, description: str, **rest: object) -> CellTerm:
-    return CellTerm.model_validate(
-        {"name": name, "direction": direction, "description": description, **rest}
-    )
+    return CellTerm.model_validate({"name": name, "direction": direction, "description": description, **rest})
 
 
 # The `promptpotter` connector's cell vocabulary (`Connector.cell_terms`).
 INNER_CELL_TERMS: tuple[CellTerm, ...] = (
     _term("floored", "low", "1 where the optimizer prompt spoiled the inner campaign, else 0."),
-    _term(
-        "held_out_lift",
-        "high",
-        "The inner campaign's mean lift over its origin on its held-out rows.",
-    ),
+    _term("held_out_lift", "high", "The inner campaign's mean lift over its origin on its held-out rows."),
     _term("held_out_origin", "high", "The inner origin's headline on the held-out rows."),
     _term("held_out_final_lift", "high", "The held-out lift the inner campaign ended on."),
     _term("origin", "high", "The inner campaign's origin level."),
@@ -93,13 +87,7 @@ assert set(_FACT_OF_KEY.values()) <= set(InnerCellFacts.model_fields)
 BENCH_ROWS_KEY = "bench_rows"
 
 # What the connector reports beside its terms (`Connector.reported_keys`).
-INNER_REPORTED_KEYS: tuple[str, ...] = (
-    INNER_FACTS_KEY,
-    BENCH_ROWS_KEY,
-    "held_out_lift_se",
-    "cost",
-    "tokens",
-)
+INNER_REPORTED_KEYS: tuple[str, ...] = (INNER_FACTS_KEY, BENCH_ROWS_KEY, "held_out_lift_se", "cost", "tokens")
 assert {*OUTER_PROXY_KEYS, *_FACT_OF_KEY, INNER_FACTS_KEY, BENCH_ROWS_KEY} == {
     *(t.name for t in INNER_CELL_TERMS),
     *INNER_REPORTED_KEYS,
@@ -109,10 +97,7 @@ assert {*OUTER_PROXY_KEYS, *_FACT_OF_KEY, INNER_FACTS_KEY, BENCH_ROWS_KEY} == {
 def inner_cell_report(facts: InnerCellFacts, proxies: OuterSampleProxies) -> dict[str, object]:
     """An absent value is a key left out: a bound 0 would score a measurement nobody took."""
     dumped = facts.model_dump(mode="json")
-    reported = {
-        **proxies.model_dump(),
-        **{key: dumped[field] for key, field in _FACT_OF_KEY.items()},
-    }
+    reported = {**proxies.model_dump(), **{key: dumped[field] for key, field in _FACT_OF_KEY.items()}}
     return {
         **{key: value for key, value in reported.items() if value is not None},
         INNER_FACTS_KEY: {k: v for k, v in dumped.items() if k not in _FACT_OF_KEY.values()},
@@ -139,9 +124,7 @@ def inner_facts_of(pipeline: PipelineData) -> InnerCellFacts | None:
     raw: Any = report.get(INNER_FACTS_KEY)
     if raw is None:
         return None
-    return InnerCellFacts.model_validate(
-        {**raw, **{field: report.get(key) for key, field in _FACT_OF_KEY.items()}}
-    )
+    return InnerCellFacts.model_validate({**raw, **{field: report.get(key) for key, field in _FACT_OF_KEY.items()}})
 
 
 def outer_proxies_of(pipeline: PipelineData) -> OuterSampleProxies | None:
@@ -207,9 +190,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
         bench_origin_level=bench_origin,
-        bench_final_lift=(
-            None if bench_origin is None or bench_last is None else bench_last - bench_origin
-        ),
+        bench_final_lift=(None if bench_origin is None or bench_last is None else bench_last - bench_origin),
         sent_usd=result.spend.sent_usd,
         tokens=result.spend.total_tokens_used,
         # One scale for every level (`LevelSeries.stamp`): its first fitted reading names it.
@@ -253,12 +234,7 @@ class AbortOwner(StrEnum):
 def abort_owner(rounds: Sequence[Round]) -> AbortOwner:
     """UPSTREAM where a round its line spent filed a cell the configuration does not answer for
     (`MeasuredCell.hole`): a fault no framing refinement fixes, whatever the abort said."""
-    faulted = any(
-        cell.facts.hole
-        for rnd in rounds
-        for sheet in rnd.held_rows.cells.values()
-        for cell in sheet
-    )
+    faulted = any(cell.facts.hole for rnd in rounds for sheet in rnd.held_rows.cells.values() for cell in sheet)
     return AbortOwner.UPSTREAM if faulted else AbortOwner.PROMPT
 
 
@@ -281,10 +257,7 @@ def floor_words(stop: StopReason, spent: int) -> str:
     never filed with the cell: `floor_reason` asks the abort first, so a floored abort is one."""
     if stop is StopReason.OPTIMIZER_ABORT:
         return "its optimizer prompt terminated the inner campaign (optimizer_abort)"
-    return (
-        f"no proposal of its {spent} L1 round(s) reached a cell: a reply that yielded none, or "
-        "only invalid edits"
-    )
+    return f"no proposal of its {spent} L1 round(s) reached a cell: a reply that yielded none, or only invalid edits"
 
 
 def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> OuterSampleProxies:
@@ -304,9 +277,7 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
     curve = result.final.curve
     state = result.bench.status.state if curve is None else curve.state
     if curve is None or curve.area is None:
-        raise CellUnscoreableError(
-            f"its held-out area reads {state}: {READING_STATE_INFO[state].sentence}", spent={}
-        )
+        raise CellUnscoreableError(f"its held-out area reads {state}: {READING_STATE_INFO[state].sentence}", spent={})
     held = curve.area.estimate
     return OuterSampleProxies(floored=0, held_out_lift=held.value, held_out_lift_se=held.se)
 
@@ -334,9 +305,7 @@ def _lift_se(pipeline: PipelineData) -> float | None:
     return None if held is None else held.held_out_lift_se
 
 
-def cell_values(
-    rows: Iterable[GradedCell], read: Callable[[PipelineData], float | None]
-) -> dict[str, float]:
+def cell_values(rows: Iterable[GradedCell], read: Callable[[PipelineData], float | None]) -> dict[str, float]:
     """Keyed by QUERY: a per-campaign ``position`` names a different cell in each campaign."""
     acc: dict[str, list[float]] = {}
     for r in rows:
@@ -351,9 +320,7 @@ def outer_cells(rows: Iterable[GradedCell]) -> tuple[GradedCell, ...]:
     return tuple(r for r in rows if outer_proxies_of(r.facts.pipeline) is not None)
 
 
-def panel_precision(
-    variant_rows: Sequence[GradedCell], origin_rows: Sequence[GradedCell]
-) -> PanelPrecision | None:
+def panel_precision(variant_rows: Sequence[GradedCell], origin_rows: Sequence[GradedCell]) -> PanelPrecision | None:
     """``None`` below two cells both arms measured: a fabricated 0.0 would read as a perfect instrument."""
     # Two reads, not one tuple: an estimate can carry its lift and no SE.
     v_lift, o_lift = cell_values(variant_rows, _lift), cell_values(origin_rows, _lift)

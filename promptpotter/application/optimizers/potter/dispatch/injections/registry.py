@@ -10,10 +10,7 @@ from typing import Any, ClassVar
 
 from promptpotter.application.optimizer_contract import LlmNode
 from promptpotter.application.optimizers.potter.dispatch import injections as _injections_pkg
-from promptpotter.application.optimizers.potter.dispatch.bundle import (
-    _Injection,
-    injection_registry,
-)
+from promptpotter.application.optimizers.potter.dispatch.bundle import _Injection, injection_registry
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     layout_levers,
@@ -52,10 +49,7 @@ def injection_table() -> Mapping[str, _Injection]:
         )
     possible = frozenset().union(*(spec.possible for spec in NODE_LAYOUTS.values()))
     if not set(table) >= possible:
-        raise RuntimeError(
-            f"NODE_LAYOUTS possible names with no registered injection: "
-            f"{sorted(possible - set(table))}"
-        )
+        raise RuntimeError(f"NODE_LAYOUTS possible names with no registered injection: {sorted(possible - set(table))}")
     # L2/L4 may excise anything outside `mandatory`, so the citation contract must hold on the rail ALONE.
     if not any(table[n].citable for n in NODE_LAYOUTS["l1_generate"].mandatory):
         raise RuntimeError(
@@ -75,24 +69,13 @@ class LayoutNode(LlmNode):
 
     def lever_refusals(self, declared: Mapping[str, Any]) -> list[str]:
         _, breaches = resolve_layout_override(self.name, declared.get("layout"))
-        return (
-            [f"its layout edit breaks {sorted(o.validator_id for o in breaches)}"]
-            if breaches
-            else []
-        )
+        return [f"its layout edit breaks {sorted(o.validator_id for o in breaches)}"] if breaches else []
 
     def unknown_slots(self, template: OptimizerPromptTemplate) -> set[str]:
-        return template.unknown_slots(
-            injection_table().keys() | NODE_LAYOUTS[self.name].caller_extras
-        )
+        return template.unknown_slots(injection_table().keys() | NODE_LAYOUTS[self.name].caller_extras)
 
 
-def citable_fields(
-    layout: L1Layout,
-    *,
-    exploration_budget: str | None,
-    rendered: Mapping[str, str],
-) -> tuple[str, ...]:
+def citable_fields(layout: L1Layout, *, exploration_budget: str | None, rendered: Mapping[str, str]) -> tuple[str, ...]:
     """The panels a citation is found in, in order, narrowed to what RENDERED."""
     table = injection_table()
     names = [n for n in layout.all_placeholders() if table[n].citable and rendered.get(n)]

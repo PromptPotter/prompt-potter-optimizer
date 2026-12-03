@@ -87,9 +87,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
             "ack": sent.ack,
             **({"answer": answered} if answered else {}),
         },
-        human=" ".join(
-            filter(None, (f"{'/'.join(ids.values())} -> {kind} {sent.ack}.", follow_up))
-        ),
+        human=" ".join(filter(None, (f"{'/'.join(ids.values())} -> {kind} {sent.ack}.", follow_up))),
     )
 
 
@@ -100,9 +98,7 @@ REFUSED = 3
 async def cmd_reset(args: argparse.Namespace) -> CommandResult:
     plan = plan_reset(
         args.root.projects_root,
-        tenant_id=None
-        if args.all_tenants
-        else registered_or_default_identity(args.root, args.tenant).tenant_id,
+        tenant_id=None if args.all_tenants else registered_or_default_identity(args.root, args.tenant).tenant_id,
     )
     roots = [str(root) for root in plan.roots]
     drops = [str(drop.path) for drop in plan.drops]
@@ -110,9 +106,7 @@ async def cmd_reset(args: argparse.Namespace) -> CommandResult:
 
     if plan.refusal is not None:
         return CommandResult(
-            data={"roots": roots, "would_drop": drops, "refusal": plan.refusal},
-            human=summary,
-            exit_code=REFUSED,
+            data={"roots": roots, "would_drop": drops, "refusal": plan.refusal}, human=summary, exit_code=REFUSED
         )
     if args.dry_run:
         return CommandResult(
@@ -121,18 +115,14 @@ async def cmd_reset(args: argparse.Namespace) -> CommandResult:
         )
     if not drops:
         return CommandResult(
-            data={"roots": roots, "dropped": [], "kept": plan.kept},
-            human=summary + "\n\nnothing to drop.",
+            data={"roots": roots, "dropped": [], "kept": plan.kept}, human=summary + "\n\nnothing to drop."
         )
     if not args.yes:
         sys.stdout.write(summary + "\n\nproceed? [y/N]: ")
         sys.stdout.flush()
         reply = sys.stdin.readline().strip().lower()
         if reply not in ("y", "yes"):
-            return CommandResult(
-                data={"roots": roots, "dropped": [], "aborted": True},
-                human="aborted.",
-            )
+            return CommandResult(data={"roots": roots, "dropped": [], "aborted": True}, human="aborted.")
 
     apply_reset(plan)
     return CommandResult(
@@ -179,20 +169,14 @@ async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
     # A read, so off the command highway: a census filed as a `CommandRecord` bills a no-op.
     if mode == "inventory":
         inventory = inventory_measurement_archive(stores, dataset=dataset)
-        return CommandResult(
-            data=inventory.model_dump(mode="json"),
-            human=render_inventory(inventory, dataset=dataset),
-        )
-    payload = OperatorInputError.validating(
-        CompactArchivePayload, given_fields(args, CompactArchivePayload)
-    )
+        return CommandResult(data=inventory.model_dump(mode="json"), human=render_inventory(inventory, dataset=dataset))
+    payload = OperatorInputError.validating(CompactArchivePayload, given_fields(args, CompactArchivePayload))
     sent = await CommandDispatcher(stores).answer(
         archive_compaction.compact_archive, CommandCall(payload, door=Door.TERMINAL)
     )
     report = sent.result
     return CommandResult(
-        data=report.model_dump(mode="json"),
-        human=render_compaction(payload.mode, report, dataset=dataset),
+        data=report.model_dump(mode="json"), human=render_compaction(payload.mode, report, dataset=dataset)
     )
 
 

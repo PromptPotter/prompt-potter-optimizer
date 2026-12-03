@@ -54,9 +54,7 @@ def recall_at(results: Iterable[GradedCell]) -> dict[int, float]:
     if all(grade.n_candidates is None for grade in answered):
         return {}
     ranks = [grade.ground_truth_rank for grade in answered]
-    return {
-        k: sum(1 for rank in ranks if rank is not None and rank <= k) / len(ranks) for k in (1, 5)
-    }
+    return {k: sum(1 for rank in ranks if rank is not None and rank <= k) / len(ranks) for k in (1, 5)}
 
 
 def field_accuracy(scoreable: Iterable[GradedCell]) -> dict[str, float]:
@@ -75,7 +73,5 @@ def measured_cells(rows: Iterable[GradedCell]) -> set[str]:
 def is_prior_dominated(rows: Iterable[GradedCell]) -> bool:
     """All-miss or all-hit, on ``fitness``, never ``objective``: a ``per_cell`` composite charges a
     miss, so all-miss is not 0."""
-    graded = {
-        fitness for cell in rows if cell.scored and (fitness := cell.grade.fitness) is not None
-    }
+    graded = {fitness for cell in rows if cell.scored and (fitness := cell.grade.fitness) is not None}
     return bool(graded) and (max(graded) <= 0.0 or min(graded) >= 1.0)

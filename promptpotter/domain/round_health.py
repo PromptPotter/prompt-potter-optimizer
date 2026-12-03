@@ -58,12 +58,10 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
         ),
         "origin_incomplete": HealthCauseInfo(
             "cells missing",
-            "Re-score the origin before spending a round on top of it — errored cells are never "
-            "served from cache.",
+            "Re-score the origin before spending a round on top of it — errored cells are never served from cache.",
         ),
         "structural": HealthCauseInfo(
-            "failing structurally",
-            "Consider aborting and fixing the config before spending more rounds.",
+            "failing structurally", "Consider aborting and fixing the config before spending more rounds."
         ),
         "unscoreable": HealthCauseInfo(
             "no extractable answer",
@@ -77,17 +75,12 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
             "is upstream of the prompt — read the row's error before changing anything.",
         ),
         "evidence_starved": HealthCauseInfo(
-            "an enricher is starved",
-            "Restore the backend (its quota) and re-measure — don't burn rounds chasing it.",
+            "an enricher is starved", "Restore the backend (its quota) and re-measure — don't burn rounds chasing it."
         ),
         "structural_untested": HealthCauseInfo(
-            "failing structurally, never clean",
-            "Consider aborting and fixing the config before spending more rounds.",
+            "failing structurally, never clean", "Consider aborting and fixing the config before spending more rounds."
         ),
-        "persistent": HealthCauseInfo(
-            "degraded round after round",
-            "Consider aborting and fixing the config.",
-        ),
+        "persistent": HealthCauseInfo("degraded round after round", "Consider aborting and fixing the config."),
         "degraded": HealthCauseInfo(
             "degraded",
             "Read the node's error before trusting this round's numbers; no action is needed if the "
@@ -115,12 +108,8 @@ class ConstantFloor(FrozenModel):
 
     label: str = Field(description="The label the constant answer gives: the most common truth.")
     floor: float = Field(description="What the constant answer scores: the share of truths it is.")
-    lift: Estimate = Field(
-        description="The origin's mean per-cell fitness minus the floor's score on that cell."
-    )
-    below: bool = Field(
-        description="The lift's own verdict (`MeasuredLift.side`) reads the origin under the floor."
-    )
+    lift: Estimate = Field(description="The origin's mean per-cell fitness minus the floor's score on that cell.")
+    below: bool = Field(description="The lift's own verdict (`MeasuredLift.side`) reads the origin under the floor.")
 
 
 class OriginReading(FrozenModel):

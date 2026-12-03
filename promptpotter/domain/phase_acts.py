@@ -105,9 +105,7 @@ class Coupling(_Note):
     knobs: tuple[str, ...]
     relation: str
     consequence: str
-    predicate: SkipJsonSchema[Callable[..., bool] | None] = Field(
-        default=None, exclude=True, repr=False
-    )
+    predicate: SkipJsonSchema[Callable[..., bool] | None] = Field(default=None, exclude=True, repr=False)
 
     def violated(self, *facts: object) -> bool:
         assert self.predicate is not None, f"{self.name} is a record's: it asks nothing"
@@ -184,10 +182,7 @@ class CapUnderRound(_Note):
 
     @property
     def detail(self) -> str:
-        need, advice = (
-            usd_text(self.need),
-            "Raise its `budget.usd`, or narrow the round in `optimization.nodes`.",
-        )
+        need, advice = (usd_text(self.need), "Raise its `budget.usd`, or narrow the round in `optimization.nodes`.")
         if self.billed:
             return (
                 f"{self.costing}, so a full round is expected to cost {need} and this run to stop "
@@ -227,9 +222,7 @@ class InstrumentNovel(_Note):
 
     @property
     def title(self) -> str:
-        return (
-            f"instrument {self.instrument} is new — none of {self.campaigns} prior campaigns replay"
-        )
+        return f"instrument {self.instrument} is new — none of {self.campaigns} prior campaigns replay"
 
     @property
     def detail(self) -> str:
@@ -345,9 +338,7 @@ class SettingsFact(FrozenModel):
 
 
 # A step's fact, by its kind, which its renderer words; ``None`` is unmeasured, never said.
-type StepFact = Annotated[
-    CountFact | FitnessFact | TextFact | SettingsFact, Field(discriminator="kind")
-]
+type StepFact = Annotated[CountFact | FitnessFact | TextFact | SettingsFact, Field(discriminator="kind")]
 
 
 class ProposeOpened(FrozenModel):
@@ -417,13 +408,6 @@ class StepClosed(FrozenModel):
 
 
 type PhaseAct = Annotated[
-    InitOpened
-    | InitClosed
-    | ProposeOpened
-    | ProposeClosed
-    | MeasureOpened
-    | PassOpened
-    | StepOpened
-    | StepClosed,
+    InitOpened | InitClosed | ProposeOpened | ProposeClosed | MeasureOpened | PassOpened | StepOpened | StepClosed,
     Field(discriminator="act"),
 ]

@@ -17,11 +17,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.infrastructure.identity.accounts import host_user_id
 from promptpotter.infrastructure.outbound import notify_operator
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.identity import (
-    CAMPAIGN_CAP_BY_NAME,
-    acting_principal,
-    capabilities_from_names,
-)
+from promptpotter.shared.identity import CAMPAIGN_CAP_BY_NAME, acting_principal, capabilities_from_names
 
 
 def _host_acts[P: CommandPayload](dispatched: Dispatched[P]) -> str:
@@ -32,45 +28,33 @@ def _host_acts[P: CommandPayload](dispatched: Dispatched[P]) -> str:
 
 async def block_email(dispatched: Dispatched[BlockEmailPayload]) -> Applier[object]:
     actor, email = _host_acts(dispatched), dispatched.payload.email
-    return Applier.blocking(
-        lambda: account.block_email(dispatched.dispatcher.stores.root, email, actor=actor)
-    )
+    return Applier.blocking(lambda: account.block_email(dispatched.dispatcher.stores.root, email, actor=actor))
 
 
 async def unblock_email(dispatched: Dispatched[UnblockEmailPayload]) -> Applier[object]:
     actor, email = _host_acts(dispatched), dispatched.payload.email
-    return Applier.blocking(
-        lambda: account.unblock_email(dispatched.dispatcher.stores.root, email, actor=actor)
-    )
+    return Applier.blocking(lambda: account.unblock_email(dispatched.dispatcher.stores.root, email, actor=actor))
 
 
 async def grant_delegation(dispatched: Dispatched[GrantDelegationPayload]) -> Applier[object]:
     actor, payload = _host_acts(dispatched), dispatched.payload
     caps = capabilities_from_names(payload.capabilities.split(","))
     if not caps:
-        raise OperatorInputError(
-            f"Name at least one capability ({', '.join(sorted(CAMPAIGN_CAP_BY_NAME))})."
-        )
+        raise OperatorInputError(f"Name at least one capability ({', '.join(sorted(CAMPAIGN_CAP_BY_NAME))}).")
 
     def apply() -> None:
         stores = dispatched.dispatcher.stores
         delegator = host_user_id(stores.shared_root)
         if delegator is None:
-            raise OperatorInputError(
-                "No host account to delegate from: sign in once first.", code="host_unsigned"
-            )
-        account.grant(
-            stores.root, payload.user_id, delegator=delegator, capabilities=caps, actor=actor
-        )
+            raise OperatorInputError("No host account to delegate from: sign in once first.", code="host_unsigned")
+        account.grant(stores.root, payload.user_id, delegator=delegator, capabilities=caps, actor=actor)
 
     return Applier.blocking(apply)
 
 
 async def revoke_delegation(dispatched: Dispatched[RevokeDelegationPayload]) -> Applier[object]:
     actor, user_id = _host_acts(dispatched), dispatched.payload.user_id
-    return Applier.blocking(
-        lambda: account.revoke_grant(dispatched.dispatcher.stores.root, user_id, actor=actor)
-    )
+    return Applier.blocking(lambda: account.revoke_grant(dispatched.dispatcher.stores.root, user_id, actor=actor))
 
 
 async def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> Applier[object]:
@@ -96,9 +80,6 @@ async def set_coupon(dispatched: Dispatched[SetCouponPayload]) -> Applier[object
     payload = dispatched.payload
     return Applier.blocking(
         lambda: account.set_coupon(
-            dispatched.dispatcher.stores.shared_root,
-            payload.user_id,
-            payload.budget,
-            afresh=payload.afresh,
+            dispatched.dispatcher.stores.shared_root, payload.user_id, payload.budget, afresh=payload.afresh
         )
     )

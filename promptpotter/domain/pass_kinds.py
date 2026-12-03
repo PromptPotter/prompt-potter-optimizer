@@ -104,8 +104,7 @@ PASSES: dict[MeasurementRole, Pass] = {
 assert set(PASSES) == set(MeasurementRole), "a pass kind no row declares"
 
 SCOPE_ROLES: dict[RoleScope, frozenset[MeasurementRole]] = {
-    scope: frozenset(kind for kind, row in PASSES.items() if scope in row.scopes)
-    for scope in RoleScope
+    scope: frozenset(kind for kind, row in PASSES.items() if scope in row.scopes) for scope in RoleScope
 }
 
 
@@ -117,9 +116,7 @@ class IndividualWalk[C: tuple[Any, ...]](NamedTuple):
     cells: Sequence[C]
 
 
-def by_individual[C: tuple[Any, ...]](
-    walks: Iterable[IndividualWalk[C]],
-) -> dict[str, list[IndividualWalk[C]]]:
+def by_individual[C: tuple[Any, ...]](walks: Iterable[IndividualWalk[C]]) -> dict[str, list[IndividualWalk[C]]]:
     """Walks keyed once, so a reader of every individual never re-scans them per individual."""
     keyed: dict[str, list[IndividualWalk[C]]] = {}
     for walk in walks:
@@ -127,9 +124,7 @@ def by_individual[C: tuple[Any, ...]](
     return keyed
 
 
-def individual_cells[C: tuple[Any, ...]](
-    walks: Iterable[IndividualWalk[C]], scope: RoleScope
-) -> list[C]:
+def individual_cells[C: tuple[Any, ...]](walks: Iterable[IndividualWalk[C]], scope: RoleScope) -> list[C]:
     """One individual's walks' cells in *scope*; nothing is folded: the reader grades these and
     takes ``CellSheet.standing``."""
     visible = SCOPE_ROLES[scope]

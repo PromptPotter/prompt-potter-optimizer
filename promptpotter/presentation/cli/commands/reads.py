@@ -32,9 +32,7 @@ type Render = Callable[..., CommandResult]
 
 def rendered(params: type[ReadParams]) -> Render | None:
     """The row's renderer, imported; ``None`` where the row names none and answers its JSON."""
-    return (
-        None if params.render is None else cast("Render", imported("promptpotter", params.render))
-    )
+    return None if params.render is None else cast("Render", imported("promptpotter", params.render))
 
 
 def render_flags(params: type[ReadParams]) -> tuple[str, ...]:
@@ -106,11 +104,7 @@ async def cmd_health(args: argparse.Namespace) -> CommandResult:
 
 async def cmd_trail(args: argparse.Namespace) -> CommandResult:
     email = args.email.strip()
-    trail = (
-        trail_by_email(args.root, email)
-        if email
-        else tenant_trail(local_stores(args.root, tenant=args.tenant))
-    )
+    trail = trail_by_email(args.root, email) if email else tenant_trail(local_stores(args.root, tenant=args.tenant))
     nothing = "Nothing recorded yet." if trail.own else f"No account with email {email}."
     return CommandResult(
         data={
