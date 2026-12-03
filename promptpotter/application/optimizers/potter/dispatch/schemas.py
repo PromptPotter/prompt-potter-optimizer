@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import re
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, cast
+from typing import Annotated, Any, Literal, Self, cast
 
 from pydantic import (
     AfterValidator,
@@ -531,8 +531,6 @@ _leaky = sorted(
     if block.get("description") and (title := str(block.get("title", _model.__name__)))
 )
 
-if TYPE_CHECKING:
-    pass
 if _leaky:
     raise RuntimeError(
         "Optimizer response schemas carry a class-level `description` — a class docstring "

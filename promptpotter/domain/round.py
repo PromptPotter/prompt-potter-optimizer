@@ -257,22 +257,44 @@ class Round(FrozenModel):
     def vs_reference(self, key: ArmKey) -> PairedReading | None:
         return None if self.election is None else self.election.vs_reference.get(key)
 
-    def arm_readings(self) -> list[ArmReading]:
-        e = self.election
-        selected, leading, electable = (
-            (None, None, None) if e is None else (e.selected, e.leading, e.electable)
+    @staticmethod
+    def read_arm(
+        rnd: int,
+        key: ArmKey,
+        arm: ArmState,
+        *,
+        fold: ScoreSummary | None,
+        caught: int,
+        election: Election | None,
+    ) -> ArmReading:
+        """THE `ArmReading` of one arm of round *rnd*, closed or in flight: *election* is its
+        round's, ``None`` until held."""
+        e = election
+        return ArmReading.of(
+            arm_name(key, arm, rnd),
+            arm,
+            fold=fold,
+            caught=caught,
+            election=ArmElection.of(
+                key,
+                held=e is not None,
+                selected=None if e is None else e.selected,
+                leading=None if e is None else e.leading,
+                electable=None if e is None else e.electable,
+            ),
+            vs_reference=None if e is None else e.vs_reference.get(key),
         )
+
+    def arm_readings(self) -> list[ArmReading]:
         line = line_by_individual(self.origin_panel.reading)
         return [
-            ArmReading.of(
-                arm_name(key, arm, self.round),
+            self.read_arm(
+                self.round,
+                key,
                 arm,
                 fold=self.folds.get(key),
                 caught=len(self.caught.get(key, ())),
-                election=ArmElection.of(
-                    key, held=e is not None, selected=selected, leading=leading, electable=electable
-                ),
-                vs_reference=self.vs_reference(key),
+                election=self.election,
             ).on_line(line)
             for key, arm in self.arms.items()
         ]

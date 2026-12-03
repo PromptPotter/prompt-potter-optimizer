@@ -12,6 +12,7 @@ from promptpotter.application.scoring.formula.compiler import (
 from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of
 from promptpotter.domain.l4.proxies import THETA_TERMS, inner_facts_of
 from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
+from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.ruler import CalibrationModel
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.strict_model import StrictModel
@@ -20,8 +21,6 @@ from promptpotter.shared.statistics import paired_mean_t
 
 CUSTOM_METRIC_PREFIX = "expr:"
 CUSTOM_METRIC_KEY = "custom"
-
-MEASURAND = "measurand"
 
 
 class MetricSpec(StrictModel):

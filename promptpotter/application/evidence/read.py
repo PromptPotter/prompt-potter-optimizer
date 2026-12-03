@@ -46,7 +46,6 @@ from promptpotter.application.evidence.head_to_head import (
     head_to_head,
 )
 from promptpotter.application.evidence.metric_catalogue import (
-    MEASURAND,
     MetricSpec,
     available_channels,
     cell_channels,
@@ -103,6 +102,7 @@ from promptpotter.domain.paired_reading import (
     ReadingState,
     level_text,
 )
+from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import (
     NO_CELLS,

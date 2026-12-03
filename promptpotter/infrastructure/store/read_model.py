@@ -31,6 +31,7 @@ from typing import (
 from pydantic import TypeAdapter, ValidationError
 
 from promptpotter.config.paths import LEDGER_FOLDS_DIR, short_form
+from promptpotter.domain.cycle_index import LineOwners, line_owners
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
     CAMPAIGN_WALKS,
@@ -45,10 +46,10 @@ from promptpotter.domain.cycle_line import (
     LineScope,
     NamedSpan,
     RecordClasses,
-    last,
 )
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_state import (
+    CYCLE_FACTS,
     GRADED_PASSES,
     OWN_ROUNDS,
     SCREENED,
@@ -825,31 +826,17 @@ def read_line[V, L](at: Path, line: Line[V, L], *, moment: Moment | None = None)
     return held
 
 
-def _fork_prefix(cycle_dir: Path) -> list[LedgerSpan]:
-    prefix: list[LedgerSpan] = []
-    child_dir = cycle_dir
-    # By dir, never id: two trees can hold the same cycle id. A mint names its parent off the
-    # child's own path, so the spelling alone is compared, with no filesystem call per hop.
-    seen = {os.path.normcase(short_form(child_dir))}
-    while (minted := read_line(child_dir, _MINT)) is not None and (
-        parent_dir := minted.parent_cycle_dir(child_dir)
-    ) is not None:
-        cut = minted.forked_at_offset
-        assert cut is not None
-        if (spelled := os.path.normcase(short_form(parent_dir))) in seen:
-            raise ValueError(
-                f"{child_dir}: parent {parent_dir} is already on this fork chain — "
-                "the mints describe a cycle, which no walk can resolve."
-            )
-        seen.add(spelled)
-        child_dir = parent_dir
-        prefix.append(LedgerSpan(CycleLayout(child_dir).ledger, cut))
-    return prefix[::-1]
-
-
 def fork_chain(cycle_dir: Path) -> list[LedgerSpan]:
-    """A cycle's fork prefix, its root's first, each cut where its child forked, then its own."""
-    return [*_fork_prefix(cycle_dir), LedgerSpan(CycleLayout(cycle_dir).ledger)]
+    """A cycle's fork prefix, its root's first, each cut where its child forked, then its own. Mints
+    describing a cycle refuse as the child's fold starts (`_parent_state`)."""
+    chain = [LedgerSpan(CycleLayout(cycle_dir).ledger)]
+    while (minted := read_line(cycle_dir, CYCLE_FACTS).minted) is not None and (
+        parent := minted.parent_cycle_dir(cycle_dir)
+    ) is not None:
+        assert minted.forked_at_offset is not None, "a fork's mint names its cut"
+        cycle_dir = parent
+        chain.insert(0, LedgerSpan(CycleLayout(cycle_dir).ledger, minted.forked_at_offset))
+    return chain
 
 
 def _own_ledger(cycle_dir: Path) -> list[LedgerSpan]:
@@ -882,7 +869,7 @@ def supersede_line(cycle_dir: Path, moment: Moment | None = None) -> list[Path]:
 
 
 def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
-    minted = LedgerIndex.of(CycleLayout(cycle_dir).ledger).live(CycleState).facts.minted
+    minted = read_line(cycle_dir, CYCLE_FACTS).minted
     parent = None if minted is None else minted.parent
     lifted = parent is not None and sibling_cycle_id(parent) is None
     return fork_chain(cycle_dir) if lifted else _own_ledger(cycle_dir)
@@ -916,9 +903,6 @@ def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
     if not scope.enclosing:
         return spans
     return [one for span in spans for one in (span, *enclosed_spans(span))]
-
-
-_MINT = last(CycleMintedRecord, CYCLE)
 
 
 def line_walks(
@@ -1100,20 +1084,26 @@ def derived[T](key: Hashable, *, sig: Hashable, compute: Callable[[], T]) -> T:
 LedgerIndex.readers(*SCREENED, MoneyFold)
 
 
-def _ran_by(cycle_dir: Path, round_num: int) -> Path:
-    """The ledger of the cycle that RAN *round_num*: a fork's rounds below its cut are its parent's."""
-    while True:
-        ledger = CycleLayout(cycle_dir).ledger
-        minted = LedgerIndex.of(ledger).live(CycleState).facts.minted
-        entered = read_line(cycle_dir, OWN_ROUNDS).entered
-        parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
-        if parent is None or (entered is not None and round_num >= entered):
-            return ledger
-        cycle_dir = parent
+def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwners[Path]:
+    """`line_owners` over *cycle_dir*'s fork chain as its ledgers stand at *moment*: each parent
+    as of its child's cut."""
+    own = read_line(cycle_dir, OWN_ROUNDS, moment=moment)
+    minted = read_line(cycle_dir, CYCLE_FACTS, moment=moment).minted
+    parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
+    below = None
+    if minted is not None and parent is not None:
+        assert minted.forked_at_offset is not None, "a fork's mint names its cut"
+        cut = Moment(CycleLayout(parent).ledger, minted.forked_at_offset - 1)
+        below = fork_line_owners(parent, cut)
+    cut_round = 0 if minted is None else minted.cut_round or 0
+    return line_owners(own.rounds, own.entered, cut_round, below, cycle_dir)
 
 
 def round_audits(cycle_dir: Path, round_nums: list[int]) -> list[RoundAudit | None]:
+    ran = fork_line_owners(cycle_dir).candidates
     return [
-        LedgerIndex.of(_ran_by(cycle_dir, n)).view(CycleState, read=methodcaller("audit", n))
+        LedgerIndex.of(CycleLayout(ran.get(n, cycle_dir)).ledger).view(
+            CycleState, read=methodcaller("audit", n)
+        )
         for n in round_nums
     ]

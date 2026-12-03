@@ -30,7 +30,7 @@ from promptpotter.domain.arm_reading import (
 )
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
-from promptpotter.domain.cycle_index import CycleIndex
+from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.hierarchy import (
@@ -80,31 +80,10 @@ class _Retired:
 type _Status = Literal["live", "rewound"] | _Retired
 
 
-class LineOwners[T](NamedTuple):
-    """Which read owns each round of a line: whose candidates it names, whose election stands."""
-
-    candidates: dict[int, T]
-    elections: dict[int, T]
-
-
-def line_owners[T](
-    stated: Iterable[int], entered: int | None, cut: int, below: LineOwners[T] | None, me: T
-) -> LineOwners[T]:
-    """*me* every round it states, *below* (its parent's line as of the fork's cut) every other
-    round under *cut*. A round it states under *entered*, the first its ledger entered, it
-    re-elected and never ran: the election is *me*'s, the candidates *below*'s."""
-    stated = list(stated)
-    ran = stated if below is None else [r for r in stated if entered is None or r >= entered]
-    lifted = LineOwners[T]({}, {}) if below is None else below
-    return LineOwners(
-        {r: o for r, o in lifted.candidates.items() if r < cut} | dict.fromkeys(ran, me),
-        {r: o for r, o in lifted.elections.items() if r < cut} | dict.fromkeys(stated, me),
-    )
-
-
-def supersede_line[T](cycle: T, supersedes: Sequence[tuple[T, T]]) -> list[T]:
+def superseded_through[T](cycle: T, supersedes: Sequence[tuple[T, T]]) -> list[T]:
     """Every fork the line of *cycle* was superseded through, nearest link first, then newest:
-    *supersedes* is each supersede fork as (its parent, itself), in listing order."""
+    *supersedes* is each supersede fork as (its parent, itself), in listing order. Every one of a
+    parent's supersede forks, where the store's `supersede_line` walks its latest alone."""
     line: list[T] = []
     level = [cycle]
     while level := [child for parent, child in supersedes if any(parent is c for c in level)]:
@@ -399,7 +378,7 @@ def _superseding(cycle: _ListedCycle, cycles: list[_ListedCycle]) -> list[_Liste
         and (spec := child.index.fork)
         and spec.direction is ForkDirection.SUPERSEDE
     ]
-    return supersede_line(cycle, supersedes)
+    return superseded_through(cycle, supersedes)
 
 
 def _status(c: _Candidate, superseding: list[_ListedCycle]) -> _Status:

@@ -63,10 +63,6 @@ class EscalationEvent:
     # ``None`` where the FSM decided alone.
     rule: str | None = None
 
-    @property
-    def stop_reason(self) -> StopReason | None:
-        return NEXT_ACTION_STOP.get(self.next_action)
-
 
 @dataclass(frozen=True)
 class EscalationInputs:

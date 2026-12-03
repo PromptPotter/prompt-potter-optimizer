@@ -1644,7 +1644,7 @@ export interface ServedDashboard {
   rounds: ServedRound[];
   composite_fitness_formula: string | null;
   display_metric: 'fitness' | 'composite';
-  recent_backend_warnings: BackendWarning[];
+  recent_backend_warnings: BackendWarningRecord[];
   current_query_payload: string | null;
   backpressure: ServedBackpressure | null;
   measured_unit: 'sample' | 'cell';
@@ -1876,19 +1876,20 @@ export interface OptimizerFact {
   kind: 'stat' | 'note';
 }
 
-/** A backend transport or 5xx retry; a 429 is ``backpressure``, never one of
- * these. */
-export interface BackendWarning {
-  ts: string;
+/** An attempt that failed and will be retried: a transport fault or a 5xx, never
+ * a 429. */
+export interface BackendWarningRecord {
+  record_type: 'backend_warning';
   kind: string;
-  attempt: number | null;
-  max_attempts: number | null;
-  wait_s: number | null;
+  attempt: number;
+  max_attempts: number;
+  wait_s: number;
   error_class: string | null;
   status_code: number | null;
   final: boolean;
-  query: string | null;
-  detail: string | null;
+  query: string;
+  detail: string;
+  timestamp: string;
 }
 
 /** A provider hold as served: the banked reading's clocks read at the response,
@@ -2527,17 +2528,20 @@ export interface RoundAudit {
   /** Null until the round closes. */
   finished_at: string | null;
   nodes: Record<string, NodeBlock>;
-  warnings: LoopWarning[];
+  /** Each self-heal the round continued past, served as its ledger record. */
+  warnings: RoundWarningRecord[];
 }
 
-/** One optimizer-loop degradation the self-healing rails recovered from. */
-export interface LoopWarning {
-  ts: string;
+/** A SELF-HEAL the run continued past, mid-round or at its start; never re-add a
+ * kind with no emitter. */
+export interface RoundWarningRecord {
+  record_type: 'round_warning';
   kind: 'layer_parse_failure' | 'injection_budget_overrun' | 'derived_file_stale' | 'cells_unbanked';
   severity: 'warning' | 'error';
   message: string;
   round: number | null;
   detail: Record<string, unknown>;
+  timestamp: string;
 }
 
 /** A cycle tail's frame as the stream serves it. */
@@ -5239,9 +5243,8 @@ export interface AcceptTermsPayload {
 /** Flag a campaign archived: hidden from the default listing, restorable by
  * unarchive; the tree does not move. */
 export interface ArchiveCampaignPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   /** Recorded with the command. */
   reason: string;
@@ -5269,9 +5272,8 @@ export interface CancelQueuedRunPayload {
 
 /** Remove the stub cycles a mint left behind when it never reached round 0. */
 export interface CleanupEmptyCyclesPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
 }
@@ -5281,7 +5283,9 @@ export interface CleanupEmptyCyclesPayload {
  * rather than defaulted into. */
 export interface CompactArchivePayload {
   mode: 'compact' | 'restore' | 'purge-cold' | 'reclaim';
+  /** Scope to one dataset (default: every dataset). */
   dataset: string | null;
+  /** Write (default: report only). */
   apply: boolean;
 }
 
@@ -5294,9 +5298,8 @@ export interface DeleteAccountPayload {
 /** Delete a campaign for good; other campaigns still reuse its cached
  * measurements. */
 export interface DeleteCampaignPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   /** Recorded with the command. */
   reason: string;
@@ -5308,9 +5311,8 @@ export interface DeleteCampaignPayload {
 /** Remove ONE stub cycle, the singular of the empty-cycle sweep; refused for a
  * cycle holding rounds or a live producer (pause it first). */
 export interface DeleteCyclePayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
 }
@@ -5331,9 +5333,8 @@ export interface DismissBulletinPayload {
  * command. A parent a producer still holds is paused by the applier once the
  * fork's run is admitted. */
 export interface ForkCyclePayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
   /** The look-ahead this launch's walk starts at, pressed as `set-sample-
@@ -5413,9 +5414,8 @@ export interface GrantDelegationPayload {
 
 /** Grade the campaign's origin and its selection on the held-out bench rows. */
 export interface HeldOutPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
 }
 
@@ -5463,9 +5463,8 @@ export interface OpenOriginDraftPayload {
 
 /** Ask a running cycle to stop at its next checkpoint; it resumes from there. */
 export interface PauseCyclePayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
   /** Recorded with the command. */
@@ -5487,9 +5486,8 @@ export interface RemoveApiKeyPayload {
 
 /** Name a campaign wherever it is named to a human; its id still addresses it. */
 export interface SetCampaignLabelPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   /** `""` restores the dataset-name fallback. */
   label: string;
@@ -5545,9 +5543,8 @@ export interface SetCouponPayload {
  * allowance. On an arm of a head-to-head it moves that arm alone, and leaves
  * the comparison only when a ceiling or the switch moved. */
 export interface ChangeRunLimitsPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
   budget: Budget;
@@ -5561,9 +5558,8 @@ export interface ChangeRunLimitsPayload {
 /** Arm how many cells ahead each candidate sends and how many candidates send at
  * once. */
 export interface SetSampleLookaheadPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
   /** Samples per candidate: 1 is one at a time; `max` holds as many as the backend
@@ -5584,9 +5580,8 @@ export interface SetUserSettingsPayload {
 /** Cut the candidate being scored at its next sample boundary; the round carries
  * on with the rest. */
 export interface SkipSearchpointPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
 }
@@ -5609,9 +5604,8 @@ export interface StartCheckinPayload {
 /** A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and
  * the shape it takes (``mode``). */
 export interface StartRunPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
   /** The look-ahead this launch's walk starts at, pressed as `set-sample-
@@ -5625,9 +5619,8 @@ export interface StartRunPayload {
 /** Answer a cycle holding for a round's arms (`optimization.arm_gate`) with arms
  * of its own, drafts kept, or both. */
 export interface SubmitArmsPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
   /** Each an edit of the round's parent: `changes_description` and at least one of
@@ -5653,9 +5646,8 @@ export interface SubmittedArm {
 
 /** Restore an archived campaign to active. */
 export interface UnarchiveCampaignPayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   /** Recorded with the command. */
   reason: string;
@@ -5672,14 +5664,19 @@ export interface UnblockEmailPayload {
  * is what keeps one click on a million-row dataset from being a million-cell
  * bill. */
 export interface VerifyCandidatePayload {
-  /** The campaign acted on, by its id or a prefix naming one, resolved by the
-   * dispatcher for every door; the root of a `descend` chain is named by its
-   * full id. */
+  /** The campaign, by its id or a prefix naming one; the root of a `descend` chain
+   * is named by its full id. */
   campaign_id: string;
   cycle_id: string;
   candidate_id: string;
+  /** Additional samples to score; omitted, derived. Samples this candidate already
+   * has in the cross-cycle archive are skipped. */
   samples: number | null;
+  /** Which unseen cells to buy: 'random', or 'hard' — the highest-δ cells on the
+   * cycle's ruler first, which read BELOW the candidate's level by
+   * construction, so the paired lift is the number to read there. */
   strategy: 'random' | 'hard';
+  /** RNG seed for reproducible sample picks (default: random). */
   seed: number | null;
 }
 
@@ -5856,7 +5853,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "db081f2d0b6f07c0";
+export const SERVED_CONTRACT = "e2c9c268f1a789a2";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5875,9 +5872,6 @@ export interface ReadQueries {
     at?: string;
   };
   "cycle-dashboard": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
     /** A line of the leaf cycle's own ledger */
     at?: number | null;
     /** The `series_version` of the closed series the asker holds: matching, the
@@ -5886,41 +5880,21 @@ export interface ReadQueries {
     /** A comma-separated sample-id set each arm's overlap is read on */
     samples?: string | null;
   };
-  "cycle-events": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
-  };
   "cycle-export": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
+    /** chat: Chat — the candidates as compact text; report: Report — that text under
+     * its provenance header; notebook: Notebook — candidates.jsonl and its
+     * dataset card; deploy: Deploy — export.json; package: Package — a skill
+     * folder for another agent */
     tier: 'chat' | 'report' | 'notebook' | 'deploy' | 'package';
   };
   "cycle-file": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
     scope: 'cycle' | 'campaign';
     /** Relative path under the chosen scope root */
     path: string;
   };
-  "cycle-files": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
-  };
   "cycle-round": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
     /** A line of the leaf cycle's own ledger */
     at?: number | null;
-  };
-  "cycle-round-audit": {
-    /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
-     * the hierarchy address's `inside` byte-exact. */
-    descend?: string | null;
   };
   "dataset-cells": {
     /** Samples per page. */

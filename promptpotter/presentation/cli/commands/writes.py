@@ -45,16 +45,22 @@ from promptpotter.shared.extras import require_extra
 _ADDRESS = ("campaign_id", "cycle_id")
 
 
+def given_fields(args: argparse.Namespace, model: type[BaseModel]) -> dict[str, Any]:
+    """The fields of *model* its verb's arguments gave, a structured one named by a YAML file; a
+    flag left unsaid leaves the model's own default."""
+    return {
+        name: read_payload_file(value) if isinstance(value, Path) else value
+        for name, value in vars(args).items()
+        if name in model.model_fields
+    }
+
+
 async def cmd_command(args: argparse.Namespace) -> CommandResult:
     """Every verb `cli/main.py::command_verb` derives from a payload model runs here."""
     kind = next(kind for kind in CommandKind if kind.cli_verb == args.command)
     model = PAYLOAD_MODELS[kind]
     stores = local_stores(args.root, tenant=args.tenant)
-    fields: dict[str, Any] = {
-        name: read_payload_file(value) if isinstance(value, Path) else value
-        for name, value in vars(args).items()
-        if name in model.model_fields
-    }
+    fields = given_fields(args, model)
     if "budget" in model.model_fields:
         fields["budget"] = budget_from_args(args)
     if issubclass(model, CyclePayload):
@@ -169,8 +175,7 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
 async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
     stores = local_stores(args.root, tenant=args.tenant)
     mode = str(args.mode)
-    dataset: str | None = args.dataset
-    apply = bool(args.apply)
+    dataset: str | None = getattr(args, "dataset", None)
     # A read, so off the command highway: a census filed as a `CommandRecord` bills a no-op.
     if mode == "inventory":
         inventory = inventory_measurement_archive(stores, dataset=dataset)
@@ -179,7 +184,7 @@ async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
             human=render_inventory(inventory, dataset=dataset),
         )
     payload = OperatorInputError.validating(
-        CompactArchivePayload, {"mode": mode, "dataset": dataset, "apply": apply}
+        CompactArchivePayload, given_fields(args, CompactArchivePayload)
     )
     sent = await CommandDispatcher(stores).answer(
         archive_compaction.compact_archive, CommandCall(payload, door=Door.TERMINAL)

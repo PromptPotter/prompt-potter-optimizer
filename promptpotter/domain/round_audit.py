@@ -7,20 +7,9 @@ from typing import Any
 from pydantic import Field
 
 from promptpotter.domain.records.llm_calls import LLMCallRecord
-from promptpotter.domain.records.rounds import RoundWarningKind, RoundWarningSeverity
+from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-
-
-class LoopWarning(StrictModel):
-    """One optimizer-loop degradation the self-healing rails recovered from."""
-
-    ts: str
-    kind: RoundWarningKind
-    severity: RoundWarningSeverity
-    message: str
-    round: int | None = None
-    detail: dict[str, Any] = Field(default_factory=dict)
 
 
 class NodeInput(FrozenModel):
@@ -96,7 +85,9 @@ class RoundAudit(StrictModel):
     )
     finished_at: str | None = Field(description="Null until the round closes.")
     nodes: dict[str, NodeBlock]
-    warnings: list[LoopWarning]
+    warnings: list[RoundWarningRecord] = Field(
+        description="Each self-heal the round continued past, served as its ledger record."
+    )
 
 
 def build_node_block(record: LLMCallRecord) -> NodeBlock:

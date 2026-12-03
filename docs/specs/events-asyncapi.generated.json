@@ -580,33 +580,18 @@
         "title": "BackendRevision",
         "type": "object"
       },
-      "BackendWarning": {
+      "BackendWarningRecord": {
         "additionalProperties": false,
-        "description": "A backend transport or 5xx retry; a 429 is ``backpressure``, never one of these.",
+        "description": "An attempt that failed and will be retried: a transport fault or a 5xx, never a 429.",
         "properties": {
           "attempt": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Attempt"
+            "title": "Attempt",
+            "type": "integer"
           },
           "detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Detail"
+            "default": "",
+            "title": "Detail",
+            "type": "string"
           },
           "error_class": {
             "anyOf": [
@@ -630,28 +615,19 @@
             "type": "string"
           },
           "max_attempts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Max Attempts"
+            "title": "Max Attempts",
+            "type": "integer"
           },
           "query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Query"
+            "default": "",
+            "title": "Query",
+            "type": "string"
+          },
+          "record_type": {
+            "const": "backend_warning",
+            "default": "backend_warning",
+            "title": "Record Type",
+            "type": "string"
           },
           "status_code": {
             "anyOf": [
@@ -665,28 +641,22 @@
             "default": null,
             "title": "Status Code"
           },
-          "ts": {
-            "title": "Ts",
+          "timestamp": {
+            "title": "Timestamp",
             "type": "string"
           },
           "wait_s": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Wait S"
+            "title": "Wait S",
+            "type": "number"
           }
         },
         "required": [
-          "ts",
-          "kind"
+          "kind",
+          "attempt",
+          "max_attempts",
+          "wait_s"
         ],
-        "title": "BackendWarning",
+        "title": "BackendWarningRecord",
         "type": "object"
       },
       "BenchReading": {
@@ -4208,7 +4178,7 @@
           },
           "recent_backend_warnings": {
             "items": {
-              "$ref": "#/components/schemas/BackendWarning"
+              "$ref": "#/components/schemas/BackendWarningRecord"
             },
             "title": "Recent Backend Warnings",
             "type": "array"

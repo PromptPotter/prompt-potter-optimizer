@@ -3,11 +3,12 @@ of its own; `CycleState.dashboard` composes it with the rounds, arms and holds t
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import NamedTuple, get_args
 
 from pydantic import ConfigDict, Field
 
-from promptpotter.domain.arm_reading import ArmElection, ArmReading, DisplayMetric
+from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.bench import BenchReading
@@ -39,7 +40,6 @@ from promptpotter.domain.records.llm_calls import (
     LLMCallStartRecord,
 )
 from promptpotter.domain.records.passes import (
-    BenchScoredRecord,
     PassGradedRecord,
     SampleScoredRecord,
     SampleStartedRecord,
@@ -48,8 +48,8 @@ from promptpotter.domain.records.provider import BackendWarningRecord, FlightRec
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
 from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
-from promptpotter.domain.round import Election
-from promptpotter.domain.round_audit import NodeBlock, build_node_block
+from promptpotter.domain.round import Election, Round
+from promptpotter.domain.round_audit import NodeBlock
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import (
@@ -117,19 +117,13 @@ def build_candidate_rows(
     for key in announced:
         if not (arm := narration.state(round_num, key)).role.is_proposal:
             continue
-        reading = ArmReading.of(
-            arm_name(key, arm, round_num),
+        reading = Round.read_arm(
+            round_num,
+            key,
             arm,
             fold=narration.fold(round_num, key),
             caught=len(narration.caught(round_num, key)),
-            election=ArmElection.of(
-                key,
-                held=election is not None,
-                selected=None if election is None else election.selected,
-                leading=None if election is None else election.leading,
-                electable=None if election is None else election.electable,
-            ),
-            vs_reference=None if election is None else election.vs_reference.get(key),
+            election=election,
         )
         rows.append(
             LiveCandidate.in_flight(
@@ -140,21 +134,6 @@ def build_candidate_rows(
             )
         )
     return rows
-
-
-class BackendWarning(StrictModel):
-    """A backend transport or 5xx retry; a 429 is ``backpressure``, never one of these."""
-
-    ts: str
-    kind: str
-    attempt: int | None = None
-    max_attempts: int | None = None
-    wait_s: float | None = None
-    error_class: str | None = None
-    status_code: int | None = None
-    final: bool = False
-    query: str | None = None
-    detail: str | None = None
 
 
 class WaitingOn(StrictModel):
@@ -204,7 +183,7 @@ class DashboardFacts(StrictModel):
     composite_fitness_formula: str | None = None
     display_metric: DisplayMetric
 
-    recent_backend_warnings: list[BackendWarning] = Field(default_factory=list)
+    recent_backend_warnings: list[BackendWarningRecord] = Field(default_factory=list)
 
     current_query_payload: str | None = None
 
@@ -290,7 +269,7 @@ class LiveDashboard(DashboardFacts):
 # What each launch's wiring declares (`LiveDashboard.declared`), and clears of what the last left.
 _LAUNCHED = (
     *("round_walk_cells_ceiling", "display_metric", "elects_on", "max_cells_in_flight"),
-    *("measured_unit", "defaults_drift", "backend_revision", "phase", "optimizer_step", "error"),
+    *("measured_unit", "defaults_drift", "backend_revision", "phase", "optimizer_step"),
 )
 
 
@@ -304,7 +283,6 @@ _Dashboarded = (
     | RunPhaseRecord
     | BackendWarningRecord
     | PhaseRecord
-    | BenchScoredRecord
     | PassGradedRecord
     | ArmRecord
     | SampleStartedRecord
@@ -314,7 +292,6 @@ _Dashboarded = (
     | LLMCallProgressRecord
     | CellBeatRecord
     | LLMCallRecord
-    | ErrorRecord
 )
 _DASHBOARDED = get_args(_Dashboarded)
 
@@ -334,9 +311,6 @@ class DashboardFold:
         self._unwired: list[tuple[_Dashboarded, int]] | None = []
         self.state: LiveDashboard
         self._measurement_node: str
-        # Each round's held-out reading, kept until its round is entered again.
-        self._bench_readings: dict[int, BenchReading] = {}
-        self._sticky_llm_calls: dict[str, tuple[int, NodeBlock]] = {}
         self._launch()
 
     def _launch(self) -> None:
@@ -384,10 +358,6 @@ class DashboardFold:
                 self._backend_warning(record)
             case PhaseRecord():
                 self._phase(record)
-            case BenchScoredRecord():
-                for reading in (record.bench.origin, record.bench.selected):
-                    if reading is not None:
-                        self._bench_readings[reading.arm.round] = reading
             case PassGradedRecord():
                 self._pass_graded(record)
             case ArmRecord():
@@ -411,10 +381,7 @@ class DashboardFold:
                 if record.inner is not None:
                     self._inner = record.inner
             case LLMCallRecord():
-                self._sticky_llm_calls[record.node] = (live, build_node_block(record))
                 self._open_calls.pop(record.call_id, None)
-            case ErrorRecord():
-                self.state.error = record
 
     def _set_phase(self, phase: CampaignPhase, *, step: str | None = None) -> None:
         self.state.phase = phase
@@ -432,30 +399,13 @@ class DashboardFold:
         if self.state.declared_phase == record.state.run_phase:
             return
         self.state.declared_phase = record.state.run_phase
-        if isinstance(record.state, Ended):
-            self._ended = True
-        else:
-            # A run declared again is past its failed stop, as `cycle_state.py::CycleFacts` folds it.
-            self.state.error = None
+        self._ended = isinstance(record.state, Ended) or self._ended
 
     def _backend_warning(self, record: BackendWarningRecord) -> None:
-        warning = BackendWarning(
-            ts=record.timestamp,
-            kind=record.kind,
-            attempt=record.attempt,
-            max_attempts=record.max_attempts,
-            wait_s=record.wait_s,
-            error_class=record.error_class,
-            status_code=record.status_code,
-            final=record.final,
-            query=record.query,
-            detail=record.detail,
-        )
-        self.state.recent_backend_warnings = [*self.state.recent_backend_warnings, warning][-10:]
+        self.state.recent_backend_warnings = [*self.state.recent_backend_warnings, record][-10:]
 
-    def enter(self, round_num: int) -> None:
-        """The fold entered *round_num* (a fork's mint enters its cut): its cells walk anew."""
-        self._bench_readings = {n: r for n, r in self._bench_readings.items() if n < round_num}
+    def enter(self) -> None:
+        """The fold entered a round (a fork's mint enters its cut): its cells walk anew."""
         self._samples = {}
 
     def _phase(self, record: PhaseRecord) -> None:
@@ -493,7 +443,6 @@ class DashboardFold:
             case None:
                 ended = opened.ended(scored=len(taken.cells), level=None, failed_as=record.state)
             case BenchReading():
-                self._bench_readings[read.arm.round] = read
                 ended = opened.ended(scored=read.n, level=read.level, failed_as=None)
             case VerifyReading(fresh=fresh):
                 ended = opened.ended(scored=fresh.n, level=fresh.fitness, failed_as=None)
@@ -574,10 +523,15 @@ class DashboardFold:
         rounds: dict[int, RoundClosedRecord],
         series: dict[int, LevelSeries],
         live: int,
+        *,
         formula: str | None,
+        error: ErrorRecord | None,
+        nodes: dict[str, NodeBlock],
+        bench: Mapping[int, BenchReading],
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the
-        fold replaces a field, never changes one in place, so what it shares stands."""
+        fold replaces a field, never changes one in place, so what it shares stands. The keywords
+        are what its `CycleState` folds: the live round's node calls and each round's bench."""
         if self._unwired is not None:
             return None
         s = self.state
@@ -611,11 +565,7 @@ class DashboardFold:
                 None if (close := rounds.get(live)) is None else close.election,
                 open_cells,
             ),
-            nodes={
-                node: block
-                for node, (fired_in, block) in self._sticky_llm_calls.items()
-                if fired_in == live
-            },
+            nodes=nodes,
         )
         # The run stands where its LATEST round's last statement says, whichever round was stated last.
         last = series.get(max(rounds)) if rounds else None
@@ -623,9 +573,8 @@ class DashboardFold:
             update={
                 "round": live,
                 "composite_fitness_formula": formula,
-                "rounds": served_rounds(
-                    list(rounds.values()), last, self._bench_readings, narration.outer
-                ),
+                "error": error,
+                "rounds": served_rounds(list(rounds.values()), last, bench, narration.outer),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,

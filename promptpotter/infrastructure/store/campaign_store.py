@@ -32,6 +32,7 @@ from promptpotter.domain.cycle_paths import (
 from promptpotter.domain.cycle_state import (
     ARM_ACTS,
     CAMPAIGN_METERED,
+    CYCLE_FACTS,
     CYCLE_HOLDS,
     CYCLE_INDEX,
     CYCLE_METERED,
@@ -214,7 +215,7 @@ class CampaignStore:
         lock = layout.producer_lock
 
         def ends(*, own_hold: bool) -> bool:
-            facts = LedgerIndex.of(layout.ledger).live(CycleState).facts
+            facts = self.read(hop, CYCLE_FACTS, moment=None)
             if facts.minted is None or facts.ended is not None:
                 return False
             if reason is not StopReason.PRODUCER_VANISHED:
@@ -577,7 +578,7 @@ class CampaignStore:
         if minted.parent is None:
             make_dirs(self.campaign_root_dir(hop.campaign_id))
         make_dirs(self.cycle_dir(hop))
-        held = LedgerIndex.of(self.ledger(hop)).live(CycleState).facts.minted
+        held = self.read(hop, CYCLE_FACTS, moment=None).minted
         if held is None:
             self.append(hop, minted)
         elif held != minted.model_copy(update={"timestamp": held.timestamp}):
@@ -673,7 +674,7 @@ class CampaignStore:
             return f"closed {len(own)} round(s) of its own — cycle ran real work"
         here = Path(os.path.normpath(cycle_dir))
         for other in self.campaign_cycle_dirs(hop.campaign_id):
-            minted = LedgerIndex.of(CycleLayout(other).ledger).live(CycleState).facts.minted
+            minted = read_line(other, CYCLE_FACTS).minted
             if minted is not None and minted.parent_cycle_dir(other) == here:
                 return f"has descendant {other.name}"
         return None

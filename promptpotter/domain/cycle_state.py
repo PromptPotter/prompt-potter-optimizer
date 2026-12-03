@@ -44,7 +44,7 @@ from promptpotter.domain.hierarchy import MAX_STEP_LIMIT
 from promptpotter.domain.money_fold import Money, MoneyFold, filed
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phase_acts import InitClosed, InitOpened
+from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
@@ -102,7 +102,7 @@ from promptpotter.domain.records.run_wiring import (
     ScoringLockedRecord,
 )
 from promptpotter.domain.round import Election
-from promptpotter.domain.round_audit import LoopWarning, NodeBlock, RoundAudit, build_node_block
+from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
 from promptpotter.domain.scoring import CellSheet, WalkedCell
@@ -181,10 +181,10 @@ _Audited = LLMCallRecord | RoundClosedRecord | RoundWarningRecord | RunPhaseReco
 _AUDITED: RecordClasses = get_args(_Audited)
 
 
-def _init_formula(record: PhaseRecord) -> str | None:
+def _init_formula(record: PhaseRecord) -> CellFormula | None:
     match record.act:
         case InitOpened(formula=formula) | InitClosed(formula=formula):
-            return formula.formula
+            return formula
     return None
 
 
@@ -480,10 +480,12 @@ class CycleState:
         # (`value` fills in its arms).
         self.standing = StandingRounds.none()
         # The chain's last init formula, which a fork's own facts never restate.
-        self.formula: str | None = None
+        self.formula: CellFormula | None = None
         # Every round's arms and the run's holds: each narrated line is read once, here.
         self.narration = Narration()
         self._dashboard = DashboardFold()
+        # Each round's held-out reading, the chain's, kept until its round is entered again.
+        self._benched: dict[int, BenchReading] = {}
         # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
         # Each closed round's arms as its close left them, built once: a later record of one thaws it.
@@ -505,7 +507,7 @@ class CycleState:
         # entry; a call after a close is its round's), when it was entered and closed, and the rounds
         # that answer: closed, left for the next or stopped in (`audit`).
         self._calls: dict[int, dict[str, NodeBlock]] = {}
-        self._warned: dict[int, list[LoopWarning]] = {}
+        self._warned: dict[int, list[RoundWarningRecord]] = {}
         self._opened: dict[int, str] = {}
         self._closed: dict[int, str] = {}
         self._answers: set[int] = set()
@@ -558,6 +560,16 @@ class CycleState:
             self._audit(cast("_Audited", record))
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
+        benched = (
+            (record.bench.origin, record.bench.selected)
+            if isinstance(record, BenchScoredRecord)
+            else (record.reading,)
+            if isinstance(record, PassGradedRecord)
+            else ()
+        )
+        for reading in benched:
+            if isinstance(reading, BenchReading):
+                self._benched[reading.arm.round] = reading
         self._dashboard.feed(record, self.narration, self.live or 0)
 
     def _audit(self, record: _Audited) -> None:
@@ -577,15 +589,7 @@ class CycleState:
             case LLMCallRecord():
                 self._calls.setdefault(rnd, {})[record.node] = build_node_block(record)
             case RoundWarningRecord():
-                warning = LoopWarning(
-                    ts=record.timestamp,
-                    kind=record.kind,
-                    severity=record.severity,
-                    message=record.message,
-                    round=record.round,
-                    detail=dict(record.detail),
-                )
-                self._warned.setdefault(rnd, []).append(warning)
+                self._warned.setdefault(rnd, []).append(record)
             case _:
                 assert_never(record)
 
@@ -678,7 +682,8 @@ class CycleState:
         if rnd not in self._answers or rnd not in self._opened:
             self._opened[rnd] = at
         self.narration.enter(rnd, self.live)
-        self._dashboard.enter(rnd)
+        self._dashboard.enter()
+        self._benched = _before(self._benched, rnd)
         held = self.standing
         self.standing = held.displaced(rnd, rnd if rewound else None)._replace(
             entered=_earliest(held.entered, rnd)
@@ -747,9 +752,17 @@ class CycleState:
 
     def dashboard(self) -> LiveDashboard | None:
         """`dashboard.json`: ``None`` before the first `RunWiringRecord`."""
-        held = self.standing
+        held, live = self.standing, self.live or 0
         return self._dashboard.composed(
-            self.narration, self.at_offset, held.rounds, held.series, self.live or 0, self.formula
+            self.narration,
+            self.at_offset,
+            held.rounds,
+            held.series,
+            live,
+            formula=None if self.formula is None else self.formula.formula,
+            error=self.facts.error,
+            nodes=dict(self._calls.get(live, {})),
+            bench=self._benched,
         )
 
     def ray(self) -> tuple[RayTail, RayTail]:
@@ -1096,7 +1109,7 @@ BENCH_READINGS: Line[list[PassGradedRecord], dict[tuple[int, ArmKey], BenchReadi
 class CycleView(NamedTuple):
     facts: CycleFacts
     rounds: StandingRounds
-    formula: str | None
+    formula: CellFormula | None
     intervened_at: int | None
 
 
@@ -1137,7 +1150,7 @@ def _index_of(_held: CycleIndex | None, own: CycleView, span: NamedSpan) -> Cycl
         cut_round=minted.cut_round,
         fork=facts.fork,
         spawned_by=facts.spawned_by,
-        scorer_cell_formula=formula,
+        scorer_cell_formula=None if formula is None else formula.formula,
         intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
         rounds=[

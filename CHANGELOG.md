@@ -9,8 +9,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - **A head-to-head shows its price before Start**, per arm, at the one budget point it launches with.
+- **`cycles` takes `--dataset` and `--depth`, and `dashboard` takes `--series` and `--samples`**: every read's
+  terminal flags now match the API's query, with the same help.
 
 ### Fixed
+
+- **A fork resumed below its cut shows the rounds it re-ran as its own**; its dashboard line had dropped them.
+- **A rewound or forked round no longer shows its parent's last LLM calls** on the dashboard, and a run's error clears
+  when the run is declared again. Served warnings now carry `timestamp` (was `ts`).
 
 - **A run whose rounds kept nothing ends "nothing kept"**, drawn as a warning, instead of reading as a plain success.
 - **A steer the optimizer's selection refuses stops the run as a refused optimizer output**, not as a crash.

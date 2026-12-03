@@ -79,19 +79,17 @@ from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.hierarchy_listing import candidate_lines, list_hierarchy
 from promptpotter.application.hierarchy_subtree import (
-    LineOwners,
     Reach,
     Walked,
     _Build,
     hierarchy_subtree,
     inner_host,
-    line_owners,
     line_through,
     main_line,
     measured_before,
     retired_by,
     subtree_cycle,
-    supersede_line,
+    superseded_through,
     unplaced_reason,
 )
 from promptpotter.application.initialization.stages import Inline, Launched
@@ -166,6 +164,7 @@ from promptpotter.domain.command_payloads import (
     StartRunPayload,
 )
 from promptpotter.domain.crowning_bar import CrowningBar
+from promptpotter.domain.cycle_index import LineOwners, line_owners
 from promptpotter.domain.cycle_paths import (
     CycleDir,
     CycleHop,
@@ -2758,7 +2757,9 @@ def test_a_supersede_retires_exactly_what_is_off_its_line_within_its_reach() -> 
         ([], trunk, []),
     ]
     for supersedes, of, line in lines:
-        assert supersede_line(of, supersedes) == line, "a supersede line misses or misorders a link"
+        assert superseded_through(of, supersedes) == line, (
+            "a supersede line misses or misorders a link"
+        )
     rows: list[tuple[int, list[Reach[str]], str | None]] = [
         (2, [], None),
         (2, [Reach("k", 2, 3, False)], "k"),
@@ -3295,3 +3296,24 @@ def test_a_theta_merge_over_two_cells_scales_refuses_and_says_so() -> None:
         estimate = merge_cells(values, metric, scales)
         refusal = scale_refusal(metric, scales.values())
         assert (estimate is not None, refusal == "") == (pools, pools), why
+
+
+# 11. A round's arm is addressed on the cycle that ran it
+
+
+# A fork rewound below its cut re-runs the rounds its parent ran there: the dashboard's line
+# addresses them as the fork's own, as the tree lists them, never on the parent below the cut.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_fork_rewound_below_its_cut_addresses_the_rounds_it_reran_as_its_own(
+    world: World, displaced: Shared
+) -> None:
+    ran = world.adopt(displaced)
+    _, fork, _ = displaced.made
+    asyncio.run(ran.resume(fork, from_round=0))
+    dash = served_dashboard(ran.stores, fork)
+    assert isinstance(dash, ServedDashboard), "guard"
+    own = Subject.of((fork,)).address
+    reran = [a.address for a in dash.line if Subject.parse_address(a.address).round == 1]
+    assert reran and all(a.startswith(own) for a in reran), (
+        "a round the fork re-ran below its cut is addressed on its parent, so off its line"
+    )

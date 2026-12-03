@@ -13,18 +13,15 @@ export function BackendRetries() {
         {warnings.slice().reverse().map((w, i) => {
           const code = w.status_code != null ? ` HTTP ${w.status_code}` : "";
           const err = w.error_class ? ` ${w.error_class}` : "";
-          const wait = w.wait_s != null ? ` · wait ${fmtUnit("seconds", w.wait_s)}` : "";
           const final = w.final ? " · FINAL" : "";
-          const attempts =
-            w.attempt != null ? ` (attempt ${w.attempt}/${w.max_attempts ?? "?"})` : "";
           return (
             <div key={i} className="dash-log-row">
-              <span className="dash-log-dim">{fmtClock(w.ts)}</span>{" "}
+              <span className="dash-log-dim">{fmtClock(w.timestamp)}</span>{" "}
               <span className="dash-log-warn">{w.kind}</span>
               {code}
               {err}
-              {attempts}
-              {wait}
+              {` (attempt ${w.attempt}/${w.max_attempts})`}
+              {` · wait ${fmtUnit("seconds", w.wait_s)}`}
               {final}
             </div>
           );

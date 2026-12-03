@@ -504,7 +504,7 @@
         "description": "Flag a campaign archived: hidden from the default listing, restorable by unarchive; the tree\ndoes not move.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -1523,31 +1523,18 @@
         "title": "BackendRevision",
         "type": "object"
       },
-      "BackendWarning": {
+      "BackendWarningRecord": {
         "additionalProperties": false,
-        "description": "A backend transport or 5xx retry; a 429 is ``backpressure``, never one of these.",
+        "description": "An attempt that failed and will be retried: a transport fault or a 5xx, never a 429.",
         "properties": {
           "attempt": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Attempt"
+            "title": "Attempt",
+            "type": "integer"
           },
           "detail": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Detail"
+            "default": "",
+            "title": "Detail",
+            "type": "string"
           },
           "error_class": {
             "anyOf": [
@@ -1570,26 +1557,19 @@
             "type": "string"
           },
           "max_attempts": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Attempts"
+            "title": "Max Attempts",
+            "type": "integer"
           },
           "query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Query"
+            "default": "",
+            "title": "Query",
+            "type": "string"
+          },
+          "record_type": {
+            "const": "backend_warning",
+            "default": "backend_warning",
+            "title": "Record Type",
+            "type": "string"
           },
           "status_code": {
             "anyOf": [
@@ -1602,27 +1582,22 @@
             ],
             "title": "Status Code"
           },
-          "ts": {
-            "title": "Ts",
+          "timestamp": {
+            "title": "Timestamp",
             "type": "string"
           },
           "wait_s": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wait S"
+            "title": "Wait S",
+            "type": "number"
           }
         },
         "required": [
-          "ts",
-          "kind"
+          "kind",
+          "attempt",
+          "max_attempts",
+          "wait_s"
         ],
-        "title": "BackendWarning",
+        "title": "BackendWarningRecord",
         "type": "object"
       },
       "BenchPass": {
@@ -3867,7 +3842,7 @@
             "default": {}
           },
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -3889,6 +3864,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
           "overshoot": {
@@ -3965,7 +3941,7 @@
         "description": "Remove the stub cycles a mint left behind when it never reached round 0.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -3987,6 +3963,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           }
         },
@@ -4163,6 +4140,7 @@
         "properties": {
           "apply": {
             "default": false,
+            "description": "Write (default: report only).",
             "title": "Apply",
             "type": "boolean"
           },
@@ -4177,6 +4155,7 @@
                 "type": "null"
               }
             ],
+            "description": "Scope to one dataset (default: every dataset).",
             "title": "Dataset"
           },
           "mode": {
@@ -5767,7 +5746,7 @@
         "description": "Delete a campaign for good; other campaigns still reuse its cached measurements.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -5798,7 +5777,7 @@
         "description": "Remove ONE stub cycle, the singular of the empty-cycle sweep; refused for a cycle holding\nrounds or a live producer (pause it first).",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -5820,6 +5799,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           }
         },
@@ -7596,7 +7576,7 @@
             "description": "Bounds the fork's first launch, as a start-run's; an axis left out is the fork's config's, inherited from its parent."
           },
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -7624,6 +7604,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
           "keep_rounds": {
@@ -8194,7 +8175,8 @@
         "additionalProperties": false,
         "properties": {
           "plan": {
-            "$ref": "#/components/schemas/HeadToHeadPlan"
+            "$ref": "#/components/schemas/HeadToHeadPlan",
+            "description": "The head-to-head plan (`HeadToHeadPlan`)."
           }
         },
         "required": [
@@ -8566,7 +8548,7 @@
         "description": "Grade the campaign's origin and its selection on the held-out bench rows.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -10264,62 +10246,6 @@
           "cells"
         ],
         "title": "LookaheadPress",
-        "type": "object"
-      },
-      "LoopWarning": {
-        "additionalProperties": false,
-        "description": "One optimizer-loop degradation the self-healing rails recovered from.",
-        "properties": {
-          "detail": {
-            "additionalProperties": true,
-            "title": "Detail",
-            "type": "object"
-          },
-          "kind": {
-            "enum": [
-              "layer_parse_failure",
-              "injection_budget_overrun",
-              "derived_file_stale",
-              "cells_unbanked"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "message": {
-            "title": "Message",
-            "type": "string"
-          },
-          "round": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Round"
-          },
-          "severity": {
-            "enum": [
-              "warning",
-              "error"
-            ],
-            "title": "Severity",
-            "type": "string"
-          },
-          "ts": {
-            "title": "Ts",
-            "type": "string"
-          }
-        },
-        "required": [
-          "ts",
-          "kind",
-          "severity",
-          "message"
-        ],
-        "title": "LoopWarning",
         "type": "object"
       },
       "MachineQueueEntry": {
@@ -13958,7 +13884,7 @@
         "description": "Ask a running cycle to stop at its next checkpoint; it resumes from there.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -13980,6 +13906,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
           "reason": {
@@ -15262,8 +15189,9 @@
             "title": "Started At"
           },
           "warnings": {
+            "description": "Each self-heal the round continued past, served as its ledger record.",
             "items": {
-              "$ref": "#/components/schemas/LoopWarning"
+              "$ref": "#/components/schemas/RoundWarningRecord"
             },
             "title": "Warnings",
             "type": "array"
@@ -15472,6 +15400,67 @@
           "unfiled"
         ],
         "title": "RoundView",
+        "type": "object"
+      },
+      "RoundWarningRecord": {
+        "additionalProperties": false,
+        "description": "A SELF-HEAL the run continued past, mid-round or at its start; never re-add a kind with no emitter.",
+        "properties": {
+          "detail": {
+            "additionalProperties": true,
+            "title": "Detail",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "layer_parse_failure",
+              "injection_budget_overrun",
+              "derived_file_stale",
+              "cells_unbanked"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "record_type": {
+            "const": "round_warning",
+            "default": "round_warning",
+            "title": "Record Type",
+            "type": "string"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Round"
+          },
+          "severity": {
+            "default": "warning",
+            "enum": [
+              "warning",
+              "error"
+            ],
+            "title": "Severity",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "message"
+        ],
+        "title": "RoundWarningRecord",
         "type": "object"
       },
       "RulerOwn": {
@@ -16692,7 +16681,7 @@
           },
           "recent_backend_warnings": {
             "items": {
-              "$ref": "#/components/schemas/BackendWarning"
+              "$ref": "#/components/schemas/BackendWarningRecord"
             },
             "title": "Recent Backend Warnings",
             "type": "array"
@@ -17008,7 +16997,7 @@
         "description": "Name a campaign wherever it is named to a human; its id still addresses it.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -17087,7 +17076,7 @@
             "type": "boolean"
           },
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -17113,6 +17102,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           }
         },
@@ -17157,7 +17147,7 @@
         "description": "Cut the candidate being scored at its next sample boundary; the round carries on with the rest.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -17179,6 +17169,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           }
         },
@@ -17605,7 +17596,7 @@
             "default": {}
           },
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -17627,6 +17618,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
           "lookahead": {
@@ -18224,7 +18216,7 @@
             "type": "array"
           },
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -18246,6 +18238,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
           "keep": {
@@ -18589,7 +18582,7 @@
         "description": "Restore an archived campaign to active.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -19220,7 +19213,7 @@
         "description": "``samples`` omitted is the ANSWER, not an absence: the count is derived from the\nper-candidate round budget and the rounds run since this cycle's last verification. A larger\nexplicit count is\nrefused, naming the budget — which is what keeps one click on a million-row dataset from being\na million-cell bill.\n\nAddressed as the ``evidence`` read addresses a searchpoint — cycle, descent, ``candidate_id``\n— so an L4 inner candidate is as reachable as a top-level one.",
         "properties": {
           "campaign_id": {
-            "description": "The campaign acted on, by its id or a prefix naming one, resolved by the dispatcher for every door; the root of a `descend` chain is named by its full id.",
+            "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
             "maxLength": 128,
             "minLength": 1,
             "title": "Campaign Id",
@@ -19248,6 +19241,7 @@
                 "type": "null"
               }
             ],
+            "description": "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the hierarchy address's `inside` byte-exact.",
             "title": "Descend"
           },
           "samples": {
@@ -19261,6 +19255,7 @@
                 "type": "null"
               }
             ],
+            "description": "Additional samples to score; omitted, derived. Samples this candidate already has in the cross-cycle archive are skipped.",
             "title": "Samples"
           },
           "seed": {
@@ -19272,10 +19267,12 @@
                 "type": "null"
               }
             ],
+            "description": "RNG seed for reproducible sample picks (default: random).",
             "title": "Seed"
           },
           "strategy": {
             "default": "random",
+            "description": "Which unseen cells to buy: 'random', or 'hard' — the highest-δ cells on the cycle's ruler first, which read BELOW the candidate's level by construction, so the paired lift is the number to read there.",
             "enum": [
               "random",
               "hard"
@@ -20338,6 +20335,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -20383,6 +20381,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -20518,6 +20517,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -20585,6 +20585,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -20625,7 +20626,8 @@
             "name": "tier",
             "required": true,
             "schema": {
-              "$ref": "#/components/schemas/ExportTier"
+              "$ref": "#/components/schemas/ExportTier",
+              "description": "chat: Chat — the candidates as compact text; report: Report — that text under its provenance header; notebook: Notebook — candidates.jsonl and its dataset card; deploy: Deploy — export.json; package: Package — a skill folder for another agent"
             }
           }
         ],
@@ -20665,6 +20667,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -20763,6 +20766,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -20837,6 +20841,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -20903,6 +20908,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -21005,6 +21011,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -21097,6 +21104,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -21153,6 +21161,7 @@
             "name": "campaign_id",
             "required": true,
             "schema": {
+              "description": "The campaign, by its id or a prefix naming one; the root of a `descend` chain is named by its full id.",
               "maxLength": 128,
               "minLength": 1,
               "title": "Campaign Id",
@@ -24400,6 +24409,7 @@
             "name": "command_id",
             "required": true,
             "schema": {
+              "description": "The command's id, as its door answered it or was sent it.",
               "maxLength": 64,
               "minLength": 1,
               "title": "Command Id",

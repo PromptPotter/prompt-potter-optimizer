@@ -3,15 +3,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import NamedTuple
 
-from promptpotter.domain.arm_reading import ArmElection, ArmReading
-from promptpotter.domain.arms import ArmState, arm_name
+from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.arms import ArmState
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import BENCH_READINGS, RECORD_ROUNDS, VERIFY_LEDGER
 from promptpotter.domain.origin_panel import line_by_individual, overlap_line
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.round import Election
+from promptpotter.domain.round import Election, Round
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, resolve_cycle_path
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -138,9 +138,6 @@ class CycleRoundsRead(NamedTuple):
     entered: int | None
 
 
-_NO_ELECTION = ArmElection(held=False, selected=False, leading=False, crown=None)
-
-
 def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> CycleRoundsRead:
     """One cycle's own record: its arms in round and position order, read, and each round's election."""
     standing = stores.campaigns.read(hop, RECORD_ROUNDS, moment=moment)
@@ -174,22 +171,8 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
             if (position := held.state.position) is not None:
                 rereads[rnd, key] = RoundArm(round=position.round, arm=key)
             continue
-        election = election_of(rnd)
-        reading = ArmReading.of(
-            arm_name(key, held.state, rnd),
-            held.state,
-            fold=held.fold,
-            caught=len(held.caught),
-            election=_NO_ELECTION
-            if election is None
-            else ArmElection.of(
-                key,
-                held=True,
-                selected=election.selected,
-                leading=election.leading,
-                electable=election.electable,
-            ),
-            vs_reference=None if election is None else election.vs_reference.get(key),
+        reading = Round.read_arm(
+            rnd, key, held.state, fold=held.fold, caught=len(held.caught), election=election_of(rnd)
         )
         arms.append(
             CycleArm(

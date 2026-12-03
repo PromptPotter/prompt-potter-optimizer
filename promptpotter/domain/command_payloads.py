@@ -47,6 +47,9 @@ from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.named_rows import require_own_docstring
 from promptpotter.shared.worded import Worded
 
+# A dataset a payload names, as long as a store's path segment may run.
+PayloadDatasetName = Annotated[DatasetName, Field(min_length=1, max_length=64)]
+
 # The longest command id a door sends or names; `CommandCall` mints a uuid's 36.
 COMMAND_ID_CHARS = 64
 
@@ -54,24 +57,13 @@ COMMAND_ID_CHARS = 64
 PAYLOAD_MODELS: dict[CommandKind, type[CommandPayload]] = {}
 
 
-class CommandPayload(RequestBody):
-    """Base of every payload on the generic ``POST /commands/{kind}`` route; THE MODEL IS the accepted-key set.
-    A payload's address base is the subject it is filed on."""
+class CliSpelled(StrictModel):
+    """A model the terminal spells, a command's payload or a read's input: each field by its
+    dotted path, a flag or (no dash) a positional, where it is not the default `cli_spelling`
+    gives; each model up the line declares its own `cli_spellings`. The terminal builds its
+    arguments from `cli_spelling` and spells an act's."""
 
-    kind: ClassVar[CommandKind]
-    # A secret's text enters no digest, so a retry under a key acts again; declared by each payload holding a `SecretStr`.
-    unmatched: ClassVar[bool] = False
-    # What the terminal prints after the ack; a `{field}` in it reads that field of the applied answer.
-    follow_up: ClassVar[str] = ""
-    # A field's terminal spelling by its dotted path, a flag or (no dash) a positional, where it is
-    # not the default `cli_spelling` gives; each model up the line declares its own. The terminal
-    # builds its arguments from `cli_spelling` and spells an act's.
-    cli_spellings: ClassVar[Mapping[str, str]] = {
-        "budget.usd": "--max-usd",
-        "budget.tokens": "--max-tokens",
-        "budget.rounds": "--max-rounds",
-        "budget.wall_clock_s": "--max-wall-clock",
-    }
+    cli_spellings: ClassVar[Mapping[str, str]] = {}
 
     @classmethod
     def cli_spelling(cls, path: str) -> str:
@@ -88,6 +80,65 @@ class CommandPayload(RequestBody):
             if held is not None and held.is_required()
             else f"--{path.rpartition('.')[2].replace('_', '-')}"
         )
+
+
+DESCEND_TAIL = (
+    "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the "
+    "hierarchy address's `inside` byte-exact."
+)
+
+
+class CampaignAddressed(CliSpelled):
+    """A campaign's address, a command's or a read's."""
+
+    campaign_id: str = Field(
+        min_length=1,
+        max_length=128,
+        description="The campaign, by its id or a prefix naming one; the root of a `descend` "
+        "chain is named by its full id.",
+    )
+
+
+class CycleAddressed(CampaignAddressed):
+    """A cycle's address, a command's or a read's: the root hop, plus the ``?descend=`` tail."""
+
+    cycle_id: str = Field(min_length=1, max_length=128)
+    # Excluded: the dispatcher spends it resolving the leaf, so a recorded tail addresses it twice.
+    descend: str | None = Field(
+        default=None, max_length=512, exclude=True, description=DESCEND_TAIL
+    )
+
+    cli_spellings: ClassVar[Mapping[str, str]] = {
+        "campaign_id": "--campaign",
+        "cycle_id": "--cycle",
+    }
+
+
+class CommandAddressed(CliSpelled):
+    """A command's address, a cancel's or a read's."""
+
+    command_id: str = Field(
+        min_length=1,
+        max_length=COMMAND_ID_CHARS,
+        description="The command's id, as its door answered it or was sent it.",
+    )
+
+
+class CommandPayload(CliSpelled, RequestBody):
+    """Base of every payload on the generic ``POST /commands/{kind}`` route; THE MODEL IS the accepted-key set.
+    A payload's address base is the subject it is filed on."""
+
+    kind: ClassVar[CommandKind]
+    # A secret's text enters no digest, so a retry under a key acts again; declared by each payload holding a `SecretStr`.
+    unmatched: ClassVar[bool] = False
+    # What the terminal prints after the ack; a `{field}` in it reads that field of the applied answer.
+    follow_up: ClassVar[str] = ""
+    cli_spellings: ClassVar[Mapping[str, str]] = {
+        "budget.usd": "--max-usd",
+        "budget.tokens": "--max-tokens",
+        "budget.rounds": "--max-rounds",
+        "budget.wall_clock_s": "--max-wall-clock",
+    }
 
     def __init_subclass__(cls, kind: CommandKind | None = None, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -123,31 +174,17 @@ class ReasonedPayload(CommandPayload):
     reason: str = Field(default="", max_length=512, description="Recorded with the command.")
 
 
-class CampaignPayload(CommandPayload):
-    campaign_id: str = Field(
-        min_length=1,
-        max_length=128,
-        description="The campaign acted on, by its id or a prefix naming one, resolved by the "
-        "dispatcher for every door; the root of a `descend` chain is named by its full id.",
-    )
+class CampaignPayload(CampaignAddressed, CommandPayload):
+    """Filed on a campaign, whose prefix the dispatcher resolves for every door."""
 
 
-class CyclePayload(CampaignPayload):
-    """A cycle's address: the root hop, plus the ``?descend=`` tail the reads take; ``inner_refusal`` is each
-    kind's own answer to whether it acts on an inner run."""
-
-    cycle_id: str = Field(min_length=1, max_length=128)
-    # Excluded: the dispatcher spends it resolving the leaf, so a recorded tail addresses it twice.
-    descend: str | None = Field(default=None, max_length=512, exclude=True)
+class CyclePayload(CycleAddressed, CampaignPayload):
+    """``inner_refusal`` is each kind's own answer to whether it acts on an inner run."""
 
     # ``None`` = acts on an inner run. Undeclared here, so a new kind fails at declaration until it answers.
     inner_refusal: ClassVar[str | None]
     # False: a terminal names the cycle, never defaulting to the active one.
     implied_target: ClassVar[bool] = True
-    cli_spellings: ClassVar[Mapping[str, str]] = {
-        "campaign_id": "--campaign",
-        "cycle_id": "--cycle",
-    }
 
 
 class LoopPayload(CyclePayload):
@@ -466,9 +503,22 @@ class VerifyCandidatePayload(CyclePayload, kind=CommandKind.VERIFY_CANDIDATE):
     inner_refusal: ClassVar[str | None] = None
 
     candidate_id: str = Field(min_length=1, max_length=128)
-    samples: WireInt | None = Field(default=None, ge=1, le=MAX_PASS_ROWS)
-    strategy: VerifyStrategy = "random"
-    seed: WireInt | None = None
+    samples: WireInt | None = Field(
+        default=None,
+        ge=1,
+        le=MAX_PASS_ROWS,
+        description="Additional samples to score; omitted, derived. Samples this candidate "
+        "already has in the cross-cycle archive are skipped.",
+    )
+    strategy: VerifyStrategy = Field(
+        default="random",
+        description="Which unseen cells to buy: 'random', or 'hard' — the highest-δ cells on the "
+        "cycle's ruler first, which read BELOW the candidate's level by construction, so the "
+        "paired lift is the number to read there.",
+    )
+    seed: WireInt | None = Field(
+        default=None, description="RNG seed for reproducible sample picks (default: random)."
+    )
 
 
 class LiveCyclePayload(CampaignPayload):
@@ -533,15 +583,9 @@ class CancelQueuedRunPayload(CommandPayload, kind=CommandKind.CANCEL_QUEUED):
     )
 
 
-class CancelPayload(CommandPayload, kind=CommandKind.CANCEL):
+class CancelPayload(CommandAddressed, CommandPayload, kind=CommandKind.CANCEL):
     """Stop a command still acting, by its id: a verify or bench pass stops at its next cell and
     answers over what it measured. One that ended is left as it ended."""
-
-    command_id: str = Field(
-        min_length=1,
-        max_length=COMMAND_ID_CHARS,
-        description="The command's id, as its door answered it or was sent it.",
-    )
 
 
 class SetConcurrentCyclesPayload(CommandPayload, kind=CommandKind.SET_CONCURRENT_CYCLES):
@@ -594,8 +638,10 @@ class CompactArchivePayload(CommandPayload, kind=CommandKind.COMPACT_ARCHIVE):
     the operator consents on, so the write has to be asked for rather than defaulted into."""
 
     mode: ArchiveMode
-    dataset: DatasetName | None = Field(default=None, min_length=1, max_length=64)
-    apply: bool = False
+    dataset: PayloadDatasetName | None = Field(
+        default=None, description="Scope to one dataset (default: every dataset)."
+    )
+    apply: bool = Field(default=False, description="Write (default: report only).")
 
 
 class EditDraftCampaignPayload(DraftPayload, kind=CommandKind.EDIT_DRAFT_CAMPAIGN):
@@ -712,7 +758,7 @@ class MintHeadToHeadPayload(CommandPayload, kind=CommandKind.HEAD_TO_HEAD):
     """Mint arms of one head-to-head on a dataset in one act and launch each — every arm planned,
     priced and admitted before any is minted, so a refused arm leaves none behind."""
 
-    dataset_name: DatasetName = Field(min_length=1, max_length=64)
+    dataset_name: PayloadDatasetName
     head_to_head: HeadToHeadRequest
     campaign_config: Sent[CampaignLayer] | None = Field(
         default=None, description=f"{_STATED}, every arm's"
@@ -728,7 +774,7 @@ class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
     """Mint a campaign on an authored dataset and launch its root cycle."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset"}
-    dataset_name: DatasetName = Field(min_length=1, max_length=64)
+    dataset_name: PayloadDatasetName
     budget: Budget = Budget()
     step_rounds: StepRounds = None
     optimization: Sent[OptimizationOverrides] | None = Field(
@@ -754,9 +800,7 @@ class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
     model_config = ConfigDict(val_json_bytes="base64", ser_json_bytes="base64")
 
     filename: str = Field(default="", max_length=256)
-    slug: DatasetName | None = Field(
-        default=None, max_length=64, description="Optional slug override."
-    )
+    slug: PayloadDatasetName | None = Field(default=None, description="Optional slug override.")
     # The bytes ride the act, never its record: the upload store keeps them (`record_upload`).
     blob: UploadBytes = Field(
         exclude=True,
@@ -776,7 +820,7 @@ class OpenDatasetDraftPayload(CommandPayload, kind=CommandKind.OPEN_DATASET_DRAF
 
     follow_up: ClassVar[str] = _DRAFT_OPENED
 
-    dataset_name: DatasetName = Field(min_length=1, max_length=64)
+    dataset_name: PayloadDatasetName
 
 
 class OpenOriginDraftPayload(CommandPayload, kind=CommandKind.OPEN_ORIGIN_DRAFT):

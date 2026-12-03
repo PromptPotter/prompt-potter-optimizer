@@ -81,7 +81,12 @@ from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, money_on, read_line
+from promptpotter.infrastructure.store.read_model import (
+    Moment,
+    fork_line_owners,
+    money_on,
+    read_line,
+)
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
@@ -568,15 +573,12 @@ def held_call(producer: ProducerReading, waiting: WaitingOn | None) -> Said | No
 
 
 def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
-    """A round's arm by its address on the cycle of *hop*'s fork chain that ran it: a fork its
-    rounds from its cut, its parent's below."""
-    chain: list[tuple[int, CycleHop]] = []
-    while (index := stores.campaigns.load(hop, moment=None)) and (up := index.parent_cycle_id):
-        chain.append((index.cut_round or 0, hop))
-        hop = CycleHop(campaign_id=hop.campaign_id, cycle_id=up)
-    chain.append((0, hop))
+    """A round's arm by its address on the cycle of *hop*'s fork chain that ran it."""
+    ran = fork_line_owners(stores.campaigns.cycle_dir(hop)).candidates
     return lambda r, arm: (
-        stores.campaigns.subject(next(h for cut, h in chain if r >= cut))
+        stores.campaigns.subject(
+            hop if r not in ran else CycleHop(campaign_id=hop.campaign_id, cycle_id=ran[r].name)
+        )
         ._replace(round=r, candidate_id=arm)
         .address
     )

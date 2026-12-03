@@ -20,6 +20,7 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, ReadingState
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
+from promptpotter.presentation.cli.commands.writes import given_fields
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import BadRequestError, OperatorInputError
 
@@ -97,11 +98,9 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
         )
     stores = local_stores(args.root, tenant=args.tenant)
     fields = {
+        **given_fields(args, VerifyCandidatePayload),
         **spec.command_fields,
         "candidate_id": spec.candidate_id,
-        "samples": args.samples,
-        "strategy": args.strategy,
-        "seed": args.seed,
     }
     payload = OperatorInputError.validating(VerifyCandidatePayload, fields)
     call = CommandCall(payload, door=Door.TERMINAL)

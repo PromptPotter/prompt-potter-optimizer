@@ -574,6 +574,63 @@ export const SERVED: ServedValues = {
      "finish_reason": "stop",
      "schema_repair_errors": []
     },
+    "l2_context": {
+     "input": {
+      "template_name": "l2_context",
+      "template_fields": {
+       "persona": "You are L2, the attention layer. You never author a candidate prompt yourself — your whole influence on the next round is what L1 is shown, and how far it may roam.",
+       "task_intent": "Decide what L1 LOOKS AT next round and how hard it explores. Your levers are l1_layout and l1_overrides, and recombinations where a RECOMBINATION POOL is shown — nothing else.",
+       "instruction": "PRIMARY: pull ONE lever below, grounded in a named data point — or pull none and say why. An L2 fire that changes nothing L1 reads is a wasted escalation and is scored as one (l2_targets_l1_surface).\n  l1_layout — add a panel CURRENT L1 LAYOUT does not list, when the failures need evidence it lacks. It renders with L1's other evidence, and no later fire removes it.\n  l1_overrides — rare; temperature / n_variants only, when the stall is breadth-shaped rather than direction-shaped.\n\nAXIS PICK: a semantic failure (wrong reasoning, missed case, refusal) routes to a prompt-field axis; a quantitative failure with a runtime_failures signature routes to a param axis. Name it in axis_targeted.\n\nTHE FRAMING IS EVIDENCE. It is what the OPERATOR measured across many runs, so OBEY it: where it says an approach backfires here, routing L1 into it anyway is the failure this rule exists to prevent.\n\nL3 NOTE (if present): a sticky pointer — honor it unless the data contradicts it.",
+       "thinking_style": "Work in this order: the failure cluster you are attacking (from critique.failure_highlights) first, then the L1 axis it routes to, then the lever — never the reverse. A lever picked before a cluster is noise wearing a rationale.",
+       "answer_format": "Return JSON. Set only the LEVER you pull, null for the rest — but ALWAYS write both reason\nfields, on every fire, including one that pulls no lever.\n{\n  \"l1_layout\": {\"problem_description\": [\"<panel>\", ...]},\n  \"l1_overrides\": {\"temperature\": <number or null>, \"n_variants\": <integer or null>},\n  \"axis_targeted\": \"<node>.<field> or <param>\",   // ALWAYS — where the cluster's fix lands in the TARGET prompt, even when it shares a layout slot's name\n  \"rationale\": \"1-2 sentences\"  // ALWAYS — the cluster you are attacking and the sample id / count / yield number behind it\n}\nL1 owns pipeline_params; your output is attention and exploration, never candidate values.",
+       "problem_description": "ELECTION — a round is won by the arm whose verdicts on the cells it shares with the parent gain the most over the parent's, any net gain crowning, a verdict being the cell's correctness alone: the formula below reaches θ, never the crown; the parent's θ +1.997 ±0.392 (20 cells, 1PL — each sample's latest cell of the parent itself).\nREPORTED FITNESS — the headline number and the degradation scale:\n  composite_fitness = 0.9023\n  formula:  fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))\n    fitness=0.920  tokens=1257.000\n\nLIVE CAVEATS — states where the numbers above are not what they look like:\n  θ is plain fitness here — Every sample of this dataset rates as equally hard, so θ ranks candidates exactly as fitness does. No round can change that. This round's samples span 0.42 logits on a ruler spanning 0.42.\n\nROUND 4 of 4 · spend $0.00126 of $1000.00\n\nCURRENT PROMPTS — each node's fields, concatenated verbatim in this order; the operator's upstream/downstream framing is spliced around problem_description.\n\n[llm_only.persona]\nYou evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.\n\n[llm_only.task_intent]\nDecide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.\n\n[llm_only.instruction]\nVariant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\n\n[llm_only.thinking_style]\nDeliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.\n\nEVOLUTION — L1 stall: 2 rounds since the best-so-far line last advanced on the origin panel.\n  r1 advanced · r2 held · r3 held\n  origin panel, 14 fixed rows: C0 29% → C1.1 86%\n  standing pick vs C0: lift [+19.8, +94.5], separated above\n  read, never adopted: C1.2 79%\n\nAXIS MEMORY (loci ranked over this run's measured arms — CRITIQUE IS SEMANTIC: config-axis rankings hidden, target a prompt-field axis):\n  axis rankings: llm_only.instruction (effect=0.365, consistently_impactful); llm_only.persona (effect=0.000, dead); llm_only.task_intent (effect=0.000, dead); llm_only.thinking_style (effect=0.000, dead)\n  persistent failures: 5 chronic (recently failing but hit_rate > 0)\n\nCRITIQUE (last round's failures, distilled):\nFix: llm_only.instruction: track every negation explicitly (critique 3)\nAxes: llm_only.instruction, llm_only.persona, llm_only.task_intent\nClusters (target ONE by its rows; the edit must hold for every row it spans):\n  negation tracking 3.0 (2 rows: [#030] [#136]) — critique 3: the chain breaks at a negation; said and truth differ\n  negation tracking 3.1 (2 rows: [#168] [#145]) — critique 3: the chain breaks at a negation; said and truth differ\n\nCURRENT L1 LAYOUT — each slot of l1_generate's OWN prompt, and the panels it reads there today:\n  \"persona\": []\n  \"task_intent\": [\"task_context\"]\n  \"thinking_style\": []\n  \"problem_description\": [\"rendered_prompt\", \"pipeline_param_catalogue\", \"measurand\", \"detectable_move\", \"confounds\", \"demo_pool\", \"answer_distribution\", \"critique\", \"failing_samples\", \"mutation_memory\", \"escalation_panel\", \"budget_state\", \"sample_transcripts\"]\n  in no slot; to place one, add it to a slot's list — 'problem_description' unless the failures need it read earlier: [\"axis_memory\", \"diagnostics\"]\n\nL1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal enum; pick from there and invent nothing.\n  The one rule it cannot state: after your edit is applied, each of these must still sit under SOME slot, or the whole edit rolls back —\n    answer_distribution, confounds, critique, demo_pool, failing_samples, measurand, pipeline_param_catalogue, rendered_prompt, task_context\n\nFORK PROPOSAL — fork_proposal = {\"reason\": \"<1-2 sentences>\"} only when this lineage is exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the individual it stands on and keeps this layer's memory. A fork changing nothing that only rewinds to where the line stands, or to the origin, is refused; its rounds count against the same budget. Default omit. It may set stand_on = an arm label from STAND ON: the fork then continues from that arm, its round re-elected to it, instead of where the engine would stand it — only where that arm's cells contradict the pick that stands. An arm cut before its draw's end, or reading below the arm the line stands on, is declined.\n\nELECTIONS — each round's pick and how it won (locked in on part of its panel, or on the full panel), else the leader the line moved on to uncrowned, its reads as the parent in the rounds after, and the arms it beat; fitness on cells read.\n  r1: elected C1.1, on the full panel, 90% on 20 · as parent: r2 83% on 24, r3 92% on 25 · unelected: C1.2 80% on 20, C1.3 17% on 6\n  r2: none elected (the parent read 83% on 24) · unelected: C2.1 20% on 10, C2.2 20% on 10\n  r3: none elected (the parent read 92% on 25) · unelected: C3.1 65% on 20, C3.3 17% on 6\nSTAND ON — each label stand_on may name, read against the arm the line stands on now, on the cells both hold:\n  C1.1: the arm the line stands on\n  C1.2: 80% against 90% on the cells both measured, lift -10.0 pts [-30.9, +10.9] (1 won, 3 lost, n=20 of 20, incidental)\n  C1.3: 17% against 83% on the cells both measured, lift -66.7 pts [-152.4, +19.0] (1 won, 5 lost, n=6 of 6, incidental)\n  C2.1: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C2.2: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C3.1: 58% against 92% on the cells both measured, lift -34.6 pts [-54.2, -15.0] (0 won, 9 lost, n=26 of 26, incidental)\n  C3.3: 17% against 67% on the cells both measured, lift -50.0 pts [-107.5, +7.5] (0 won, 3 lost, n=6 of 6, incidental)"
+      },
+      "messages": []
+     },
+     "output": {
+      "response": {
+       "fork_proposal": null,
+       "axis_targeted": "instruction",
+       "l1_layout": {},
+       "l1_overrides": {
+        "temperature": null,
+        "n_variants": null
+       },
+       "rationale": "L2 fire 0: L1 stalled on the instruction axis."
+      },
+      "reasoning": null,
+      "error": null
+     },
+     "timestamp": "2026-01-01T00:00:04Z",
+     "config": {
+      "model": "minimax/minimax-m3.1-flash",
+      "reasoning_effort": "low",
+      "max_tokens": 8000,
+      "seed": 1639626070,
+      "temperature": 0.3,
+      "route_order": [
+       "Together"
+      ]
+     },
+     "model": "minimax/minimax-m3.1-flash",
+     "asked_model": "minimax/minimax-m3.1-flash",
+     "usage": {
+      "input": 1000,
+      "output": 200,
+      "reasoning": 0,
+      "cache_read": 0,
+      "cache_write": 0
+     },
+     "tokens_total": 1200,
+     "prefix": {
+      "state": "cold",
+      "share": 0.0,
+      "badge": "c0%"
+     },
+     "duration_s": 0.0,
+     "finish_reason": "stop",
+     "schema_repair_errors": []
+    },
     "l1_generate": {
      "input": {
       "template_name": "l1_generate",
@@ -622,63 +679,6 @@ export const SERVED: ServedValues = {
       "max_tokens": 20000,
       "seed": 2065822602,
       "temperature": 0.4,
-      "route_order": [
-       "Together"
-      ]
-     },
-     "model": "minimax/minimax-m3.1-flash",
-     "asked_model": "minimax/minimax-m3.1-flash",
-     "usage": {
-      "input": 1000,
-      "output": 200,
-      "reasoning": 0,
-      "cache_read": 0,
-      "cache_write": 0
-     },
-     "tokens_total": 1200,
-     "prefix": {
-      "state": "cold",
-      "share": 0.0,
-      "badge": "c0%"
-     },
-     "duration_s": 0.0,
-     "finish_reason": "stop",
-     "schema_repair_errors": []
-    },
-    "l2_context": {
-     "input": {
-      "template_name": "l2_context",
-      "template_fields": {
-       "persona": "You are L2, the attention layer. You never author a candidate prompt yourself — your whole influence on the next round is what L1 is shown, and how far it may roam.",
-       "task_intent": "Decide what L1 LOOKS AT next round and how hard it explores. Your levers are l1_layout and l1_overrides, and recombinations where a RECOMBINATION POOL is shown — nothing else.",
-       "instruction": "PRIMARY: pull ONE lever below, grounded in a named data point — or pull none and say why. An L2 fire that changes nothing L1 reads is a wasted escalation and is scored as one (l2_targets_l1_surface).\n  l1_layout — add a panel CURRENT L1 LAYOUT does not list, when the failures need evidence it lacks. It renders with L1's other evidence, and no later fire removes it.\n  l1_overrides — rare; temperature / n_variants only, when the stall is breadth-shaped rather than direction-shaped.\n\nAXIS PICK: a semantic failure (wrong reasoning, missed case, refusal) routes to a prompt-field axis; a quantitative failure with a runtime_failures signature routes to a param axis. Name it in axis_targeted.\n\nTHE FRAMING IS EVIDENCE. It is what the OPERATOR measured across many runs, so OBEY it: where it says an approach backfires here, routing L1 into it anyway is the failure this rule exists to prevent.\n\nL3 NOTE (if present): a sticky pointer — honor it unless the data contradicts it.",
-       "thinking_style": "Work in this order: the failure cluster you are attacking (from critique.failure_highlights) first, then the L1 axis it routes to, then the lever — never the reverse. A lever picked before a cluster is noise wearing a rationale.",
-       "answer_format": "Return JSON. Set only the LEVER you pull, null for the rest — but ALWAYS write both reason\nfields, on every fire, including one that pulls no lever.\n{\n  \"l1_layout\": {\"problem_description\": [\"<panel>\", ...]},\n  \"l1_overrides\": {\"temperature\": <number or null>, \"n_variants\": <integer or null>},\n  \"axis_targeted\": \"<node>.<field> or <param>\",   // ALWAYS — where the cluster's fix lands in the TARGET prompt, even when it shares a layout slot's name\n  \"rationale\": \"1-2 sentences\"  // ALWAYS — the cluster you are attacking and the sample id / count / yield number behind it\n}\nL1 owns pipeline_params; your output is attention and exploration, never candidate values.",
-       "problem_description": "ELECTION — a round is won by the arm whose verdicts on the cells it shares with the parent gain the most over the parent's, any net gain crowning, a verdict being the cell's correctness alone: the formula below reaches θ, never the crown; the parent's θ +1.997 ±0.392 (20 cells, 1PL — each sample's latest cell of the parent itself).\nREPORTED FITNESS — the headline number and the degradation scale:\n  composite_fitness = 0.9023\n  formula:  fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))\n    fitness=0.920  tokens=1257.000\n\nLIVE CAVEATS — states where the numbers above are not what they look like:\n  θ is plain fitness here — Every sample of this dataset rates as equally hard, so θ ranks candidates exactly as fitness does. No round can change that. This round's samples span 0.42 logits on a ruler spanning 0.42.\n\nROUND 4 of 4 · spend $0.00126 of $1000.00\n\nCURRENT PROMPTS — each node's fields, concatenated verbatim in this order; the operator's upstream/downstream framing is spliced around problem_description.\n\n[llm_only.persona]\nYou evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.\n\n[llm_only.task_intent]\nDecide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.\n\n[llm_only.instruction]\nVariant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\n\n[llm_only.thinking_style]\nDeliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.\n\nEVOLUTION — L1 stall: 2 rounds since the best-so-far line last advanced on the origin panel.\n  r1 advanced · r2 held · r3 held\n  origin panel, 14 fixed rows: C0 29% → C1.1 86%\n  standing pick vs C0: lift [+19.8, +94.5], separated above\n  read, never adopted: C1.2 79%\n\nAXIS MEMORY (loci ranked over this run's measured arms — CRITIQUE IS SEMANTIC: config-axis rankings hidden, target a prompt-field axis):\n  axis rankings: llm_only.instruction (effect=0.365, consistently_impactful); llm_only.persona (effect=0.000, dead); llm_only.task_intent (effect=0.000, dead); llm_only.thinking_style (effect=0.000, dead)\n  persistent failures: 5 chronic (recently failing but hit_rate > 0)\n\nCRITIQUE (last round's failures, distilled):\nFix: llm_only.instruction: track every negation explicitly (critique 3)\nAxes: llm_only.instruction, llm_only.persona, llm_only.task_intent\nClusters (target ONE by its rows; the edit must hold for every row it spans):\n  negation tracking 3.0 (2 rows: [#030] [#136]) — critique 3: the chain breaks at a negation; said and truth differ\n  negation tracking 3.1 (2 rows: [#168] [#145]) — critique 3: the chain breaks at a negation; said and truth differ\n\nCURRENT L1 LAYOUT — each slot of l1_generate's OWN prompt, and the panels it reads there today:\n  \"persona\": []\n  \"task_intent\": [\"task_context\"]\n  \"thinking_style\": []\n  \"problem_description\": [\"rendered_prompt\", \"pipeline_param_catalogue\", \"measurand\", \"detectable_move\", \"confounds\", \"demo_pool\", \"answer_distribution\", \"critique\", \"failing_samples\", \"mutation_memory\", \"escalation_panel\", \"budget_state\", \"sample_transcripts\"]\n  in no slot; to place one, add it to a slot's list — 'problem_description' unless the failures need it read earlier: [\"axis_memory\", \"diagnostics\"]\n\nL1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal enum; pick from there and invent nothing.\n  The one rule it cannot state: after your edit is applied, each of these must still sit under SOME slot, or the whole edit rolls back —\n    answer_distribution, confounds, critique, demo_pool, failing_samples, measurand, pipeline_param_catalogue, rendered_prompt, task_context\n\nFORK PROPOSAL — fork_proposal = {\"reason\": \"<1-2 sentences>\"} only when this lineage is exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the individual it stands on and keeps this layer's memory. A fork changing nothing that only rewinds to where the line stands, or to the origin, is refused; its rounds count against the same budget. Default omit. It may set stand_on = an arm label from STAND ON: the fork then continues from that arm, its round re-elected to it, instead of where the engine would stand it — only where that arm's cells contradict the pick that stands. An arm cut before its draw's end, or reading below the arm the line stands on, is declined.\n\nELECTIONS — each round's pick and how it won (locked in on part of its panel, or on the full panel), else the leader the line moved on to uncrowned, its reads as the parent in the rounds after, and the arms it beat; fitness on cells read.\n  r1: elected C1.1, on the full panel, 90% on 20 · as parent: r2 83% on 24, r3 92% on 25 · unelected: C1.2 80% on 20, C1.3 17% on 6\n  r2: none elected (the parent read 83% on 24) · unelected: C2.1 20% on 10, C2.2 20% on 10\n  r3: none elected (the parent read 92% on 25) · unelected: C3.1 65% on 20, C3.3 17% on 6\nSTAND ON — each label stand_on may name, read against the arm the line stands on now, on the cells both hold:\n  C1.1: the arm the line stands on\n  C1.2: 80% against 90% on the cells both measured, lift -10.0 pts [-30.9, +10.9] (1 won, 3 lost, n=20 of 20, incidental)\n  C1.3: 17% against 83% on the cells both measured, lift -66.7 pts [-152.4, +19.0] (1 won, 5 lost, n=6 of 6, incidental)\n  C2.1: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C2.2: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C3.1: 58% against 92% on the cells both measured, lift -34.6 pts [-54.2, -15.0] (0 won, 9 lost, n=26 of 26, incidental)\n  C3.3: 17% against 67% on the cells both measured, lift -50.0 pts [-107.5, +7.5] (0 won, 3 lost, n=6 of 6, incidental)"
-      },
-      "messages": []
-     },
-     "output": {
-      "response": {
-       "fork_proposal": null,
-       "axis_targeted": "instruction",
-       "l1_layout": {},
-       "l1_overrides": {
-        "temperature": null,
-        "n_variants": null
-       },
-       "rationale": "L2 fire 0: L1 stalled on the instruction axis."
-      },
-      "reasoning": null,
-      "error": null
-     },
-     "timestamp": "2026-01-01T00:00:04Z",
-     "config": {
-      "model": "minimax/minimax-m3.1-flash",
-      "reasoning_effort": "low",
-      "max_tokens": 8000,
-      "seed": 1639626070,
-      "temperature": 0.3,
       "route_order": [
        "Together"
       ]
@@ -4389,6 +4389,63 @@ export const SERVED: ServedValues = {
       "finish_reason": "stop",
       "schema_repair_errors": []
      },
+     "l2_context": {
+      "input": {
+       "template_name": "l2_context",
+       "template_fields": {
+        "persona": "You are L2, the attention layer. You never author a candidate prompt yourself — your whole influence on the next round is what L1 is shown, and how far it may roam.",
+        "task_intent": "Decide what L1 LOOKS AT next round and how hard it explores. Your levers are l1_layout and l1_overrides, and recombinations where a RECOMBINATION POOL is shown — nothing else.",
+        "instruction": "PRIMARY: pull ONE lever below, grounded in a named data point — or pull none and say why. An L2 fire that changes nothing L1 reads is a wasted escalation and is scored as one (l2_targets_l1_surface).\n  l1_layout — add a panel CURRENT L1 LAYOUT does not list, when the failures need evidence it lacks. It renders with L1's other evidence, and no later fire removes it.\n  l1_overrides — rare; temperature / n_variants only, when the stall is breadth-shaped rather than direction-shaped.\n\nAXIS PICK: a semantic failure (wrong reasoning, missed case, refusal) routes to a prompt-field axis; a quantitative failure with a runtime_failures signature routes to a param axis. Name it in axis_targeted.\n\nTHE FRAMING IS EVIDENCE. It is what the OPERATOR measured across many runs, so OBEY it: where it says an approach backfires here, routing L1 into it anyway is the failure this rule exists to prevent.\n\nL3 NOTE (if present): a sticky pointer — honor it unless the data contradicts it.",
+        "thinking_style": "Work in this order: the failure cluster you are attacking (from critique.failure_highlights) first, then the L1 axis it routes to, then the lever — never the reverse. A lever picked before a cluster is noise wearing a rationale.",
+        "answer_format": "Return JSON. Set only the LEVER you pull, null for the rest — but ALWAYS write both reason\nfields, on every fire, including one that pulls no lever.\n{\n  \"l1_layout\": {\"problem_description\": [\"<panel>\", ...]},\n  \"l1_overrides\": {\"temperature\": <number or null>, \"n_variants\": <integer or null>},\n  \"axis_targeted\": \"<node>.<field> or <param>\",   // ALWAYS — where the cluster's fix lands in the TARGET prompt, even when it shares a layout slot's name\n  \"rationale\": \"1-2 sentences\"  // ALWAYS — the cluster you are attacking and the sample id / count / yield number behind it\n}\nL1 owns pipeline_params; your output is attention and exploration, never candidate values.",
+        "problem_description": "ELECTION — a round is won by the arm whose verdicts on the cells it shares with the parent gain the most over the parent's, any net gain crowning, a verdict being the cell's correctness alone: the formula below reaches θ, never the crown; the parent's θ +1.997 ±0.392 (20 cells, 1PL — each sample's latest cell of the parent itself).\nREPORTED FITNESS — the headline number and the degradation scale:\n  composite_fitness = 0.9023\n  formula:  fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))\n    fitness=0.920  tokens=1257.000\n\nLIVE CAVEATS — states where the numbers above are not what they look like:\n  θ is plain fitness here — Every sample of this dataset rates as equally hard, so θ ranks candidates exactly as fitness does. No round can change that. This round's samples span 0.42 logits on a ruler spanning 0.42.\n\nROUND 4 of 4 · spend $0.00126 of $1000.00\n\nCURRENT PROMPTS — each node's fields, concatenated verbatim in this order; the operator's upstream/downstream framing is spliced around problem_description.\n\n[llm_only.persona]\nYou evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.\n\n[llm_only.task_intent]\nDecide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.\n\n[llm_only.instruction]\nVariant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\n\n[llm_only.thinking_style]\nDeliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.\n\nEVOLUTION — L1 stall: 2 rounds since the best-so-far line last advanced on the origin panel.\n  r1 advanced · r2 held · r3 held\n  origin panel, 14 fixed rows: C0 29% → C1.1 86%\n  standing pick vs C0: lift [+19.8, +94.5], separated above\n  read, never adopted: C1.2 79%\n\nAXIS MEMORY (loci ranked over this run's measured arms — CRITIQUE IS SEMANTIC: config-axis rankings hidden, target a prompt-field axis):\n  axis rankings: llm_only.instruction (effect=0.365, consistently_impactful); llm_only.persona (effect=0.000, dead); llm_only.task_intent (effect=0.000, dead); llm_only.thinking_style (effect=0.000, dead)\n  persistent failures: 5 chronic (recently failing but hit_rate > 0)\n\nCRITIQUE (last round's failures, distilled):\nFix: llm_only.instruction: track every negation explicitly (critique 3)\nAxes: llm_only.instruction, llm_only.persona, llm_only.task_intent\nClusters (target ONE by its rows; the edit must hold for every row it spans):\n  negation tracking 3.0 (2 rows: [#030] [#136]) — critique 3: the chain breaks at a negation; said and truth differ\n  negation tracking 3.1 (2 rows: [#168] [#145]) — critique 3: the chain breaks at a negation; said and truth differ\n\nCURRENT L1 LAYOUT — each slot of l1_generate's OWN prompt, and the panels it reads there today:\n  \"persona\": []\n  \"task_intent\": [\"task_context\"]\n  \"thinking_style\": []\n  \"problem_description\": [\"rendered_prompt\", \"pipeline_param_catalogue\", \"measurand\", \"detectable_move\", \"confounds\", \"demo_pool\", \"answer_distribution\", \"critique\", \"failing_samples\", \"mutation_memory\", \"escalation_panel\", \"budget_state\", \"sample_transcripts\"]\n  in no slot; to place one, add it to a slot's list — 'problem_description' unless the failures need it read earlier: [\"axis_memory\", \"diagnostics\"]\n\nL1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal enum; pick from there and invent nothing.\n  The one rule it cannot state: after your edit is applied, each of these must still sit under SOME slot, or the whole edit rolls back —\n    answer_distribution, confounds, critique, demo_pool, failing_samples, measurand, pipeline_param_catalogue, rendered_prompt, task_context\n\nFORK PROPOSAL — fork_proposal = {\"reason\": \"<1-2 sentences>\"} only when this lineage is exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the individual it stands on and keeps this layer's memory. A fork changing nothing that only rewinds to where the line stands, or to the origin, is refused; its rounds count against the same budget. Default omit. It may set stand_on = an arm label from STAND ON: the fork then continues from that arm, its round re-elected to it, instead of where the engine would stand it — only where that arm's cells contradict the pick that stands. An arm cut before its draw's end, or reading below the arm the line stands on, is declined.\n\nELECTIONS — each round's pick and how it won (locked in on part of its panel, or on the full panel), else the leader the line moved on to uncrowned, its reads as the parent in the rounds after, and the arms it beat; fitness on cells read.\n  r1: elected C1.1, on the full panel, 90% on 20 · as parent: r2 83% on 24, r3 92% on 25 · unelected: C1.2 80% on 20, C1.3 17% on 6\n  r2: none elected (the parent read 83% on 24) · unelected: C2.1 20% on 10, C2.2 20% on 10\n  r3: none elected (the parent read 92% on 25) · unelected: C3.1 65% on 20, C3.3 17% on 6\nSTAND ON — each label stand_on may name, read against the arm the line stands on now, on the cells both hold:\n  C1.1: the arm the line stands on\n  C1.2: 80% against 90% on the cells both measured, lift -10.0 pts [-30.9, +10.9] (1 won, 3 lost, n=20 of 20, incidental)\n  C1.3: 17% against 83% on the cells both measured, lift -66.7 pts [-152.4, +19.0] (1 won, 5 lost, n=6 of 6, incidental)\n  C2.1: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C2.2: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C3.1: 58% against 92% on the cells both measured, lift -34.6 pts [-54.2, -15.0] (0 won, 9 lost, n=26 of 26, incidental)\n  C3.3: 17% against 67% on the cells both measured, lift -50.0 pts [-107.5, +7.5] (0 won, 3 lost, n=6 of 6, incidental)"
+       },
+       "messages": []
+      },
+      "output": {
+       "response": {
+        "fork_proposal": null,
+        "axis_targeted": "instruction",
+        "l1_layout": {},
+        "l1_overrides": {
+         "temperature": null,
+         "n_variants": null
+        },
+        "rationale": "L2 fire 0: L1 stalled on the instruction axis."
+       },
+       "reasoning": null,
+       "error": null
+      },
+      "timestamp": "2026-01-01T00:00:04Z",
+      "config": {
+       "model": "minimax/minimax-m3.1-flash",
+       "reasoning_effort": "low",
+       "max_tokens": 8000,
+       "seed": 1639626070,
+       "temperature": 0.3,
+       "route_order": [
+        "Together"
+       ]
+      },
+      "model": "minimax/minimax-m3.1-flash",
+      "asked_model": "minimax/minimax-m3.1-flash",
+      "usage": {
+       "input": 1000,
+       "output": 200,
+       "reasoning": 0,
+       "cache_read": 0,
+       "cache_write": 0
+      },
+      "tokens_total": 1200,
+      "prefix": {
+       "state": "cold",
+       "share": 0.0,
+       "badge": "c0%"
+      },
+      "duration_s": 0.0,
+      "finish_reason": "stop",
+      "schema_repair_errors": []
+     },
      "l1_generate": {
       "input": {
        "template_name": "l1_generate",
@@ -4437,63 +4494,6 @@ export const SERVED: ServedValues = {
        "max_tokens": 20000,
        "seed": 2065822602,
        "temperature": 0.4,
-       "route_order": [
-        "Together"
-       ]
-      },
-      "model": "minimax/minimax-m3.1-flash",
-      "asked_model": "minimax/minimax-m3.1-flash",
-      "usage": {
-       "input": 1000,
-       "output": 200,
-       "reasoning": 0,
-       "cache_read": 0,
-       "cache_write": 0
-      },
-      "tokens_total": 1200,
-      "prefix": {
-       "state": "cold",
-       "share": 0.0,
-       "badge": "c0%"
-      },
-      "duration_s": 0.0,
-      "finish_reason": "stop",
-      "schema_repair_errors": []
-     },
-     "l2_context": {
-      "input": {
-       "template_name": "l2_context",
-       "template_fields": {
-        "persona": "You are L2, the attention layer. You never author a candidate prompt yourself — your whole influence on the next round is what L1 is shown, and how far it may roam.",
-        "task_intent": "Decide what L1 LOOKS AT next round and how hard it explores. Your levers are l1_layout and l1_overrides, and recombinations where a RECOMBINATION POOL is shown — nothing else.",
-        "instruction": "PRIMARY: pull ONE lever below, grounded in a named data point — or pull none and say why. An L2 fire that changes nothing L1 reads is a wasted escalation and is scored as one (l2_targets_l1_surface).\n  l1_layout — add a panel CURRENT L1 LAYOUT does not list, when the failures need evidence it lacks. It renders with L1's other evidence, and no later fire removes it.\n  l1_overrides — rare; temperature / n_variants only, when the stall is breadth-shaped rather than direction-shaped.\n\nAXIS PICK: a semantic failure (wrong reasoning, missed case, refusal) routes to a prompt-field axis; a quantitative failure with a runtime_failures signature routes to a param axis. Name it in axis_targeted.\n\nTHE FRAMING IS EVIDENCE. It is what the OPERATOR measured across many runs, so OBEY it: where it says an approach backfires here, routing L1 into it anyway is the failure this rule exists to prevent.\n\nL3 NOTE (if present): a sticky pointer — honor it unless the data contradicts it.",
-        "thinking_style": "Work in this order: the failure cluster you are attacking (from critique.failure_highlights) first, then the L1 axis it routes to, then the lever — never the reverse. A lever picked before a cluster is noise wearing a rationale.",
-        "answer_format": "Return JSON. Set only the LEVER you pull, null for the rest — but ALWAYS write both reason\nfields, on every fire, including one that pulls no lever.\n{\n  \"l1_layout\": {\"problem_description\": [\"<panel>\", ...]},\n  \"l1_overrides\": {\"temperature\": <number or null>, \"n_variants\": <integer or null>},\n  \"axis_targeted\": \"<node>.<field> or <param>\",   // ALWAYS — where the cluster's fix lands in the TARGET prompt, even when it shares a layout slot's name\n  \"rationale\": \"1-2 sentences\"  // ALWAYS — the cluster you are attacking and the sample id / count / yield number behind it\n}\nL1 owns pipeline_params; your output is attention and exploration, never candidate values.",
-        "problem_description": "ELECTION — a round is won by the arm whose verdicts on the cells it shares with the parent gain the most over the parent's, any net gain crowning, a verdict being the cell's correctness alone: the formula below reaches θ, never the crown; the parent's θ +1.997 ±0.392 (20 cells, 1PL — each sample's latest cell of the parent itself).\nREPORTED FITNESS — the headline number and the degradation scale:\n  composite_fitness = 0.9023\n  formula:  fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))\n    fitness=0.920  tokens=1257.000\n\nLIVE CAVEATS — states where the numbers above are not what they look like:\n  θ is plain fitness here — Every sample of this dataset rates as equally hard, so θ ranks candidates exactly as fitness does. No round can change that. This round's samples span 0.42 logits on a ruler spanning 0.42.\n\nROUND 4 of 4 · spend $0.00126 of $1000.00\n\nCURRENT PROMPTS — each node's fields, concatenated verbatim in this order; the operator's upstream/downstream framing is spliced around problem_description.\n\n[llm_only.persona]\nYou evaluate a claim against a short paragraph of logical premises. The premises are programmatically constructed with no hidden background knowledge — every fact you need is stated explicitly. Your job is to determine whether the claim is provably TRUE, provably FALSE, or genuinely Uncertain given only those premises.\n\n[llm_only.task_intent]\nDecide whether the claim follows from the premises alone. Answer TRUE if the premises entail the claim, FALSE if they entail its negation, and Uncertain only if they determine neither.\n\n[llm_only.instruction]\nVariant g0v0llm_only: modus symbol check disjunction commit audit premise confirm count decide claim split open trace goal scope closed chain.\n\n[llm_only.thinking_style]\nDeliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration. Recheck each step against the stated premises before moving on.\n\nEVOLUTION — L1 stall: 2 rounds since the best-so-far line last advanced on the origin panel.\n  r1 advanced · r2 held · r3 held\n  origin panel, 14 fixed rows: C0 29% → C1.1 86%\n  standing pick vs C0: lift [+19.8, +94.5], separated above\n  read, never adopted: C1.2 79%\n\nAXIS MEMORY (loci ranked over this run's measured arms — CRITIQUE IS SEMANTIC: config-axis rankings hidden, target a prompt-field axis):\n  axis rankings: llm_only.instruction (effect=0.365, consistently_impactful); llm_only.persona (effect=0.000, dead); llm_only.task_intent (effect=0.000, dead); llm_only.thinking_style (effect=0.000, dead)\n  persistent failures: 5 chronic (recently failing but hit_rate > 0)\n\nCRITIQUE (last round's failures, distilled):\nFix: llm_only.instruction: track every negation explicitly (critique 3)\nAxes: llm_only.instruction, llm_only.persona, llm_only.task_intent\nClusters (target ONE by its rows; the edit must hold for every row it spans):\n  negation tracking 3.0 (2 rows: [#030] [#136]) — critique 3: the chain breaks at a negation; said and truth differ\n  negation tracking 3.1 (2 rows: [#168] [#145]) — critique 3: the chain breaks at a negation; said and truth differ\n\nCURRENT L1 LAYOUT — each slot of l1_generate's OWN prompt, and the panels it reads there today:\n  \"persona\": []\n  \"task_intent\": [\"task_context\"]\n  \"thinking_style\": []\n  \"problem_description\": [\"rendered_prompt\", \"pipeline_param_catalogue\", \"measurand\", \"detectable_move\", \"confounds\", \"demo_pool\", \"answer_distribution\", \"critique\", \"failing_samples\", \"mutation_memory\", \"escalation_panel\", \"budget_state\", \"sample_transcripts\"]\n  in no slot; to place one, add it to a slot's list — 'problem_description' unless the failures need it read earlier: [\"axis_memory\", \"diagnostics\"]\n\nL1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal enum; pick from there and invent nothing.\n  The one rule it cannot state: after your edit is applied, each of these must still sit under SOME slot, or the whole edit rolls back —\n    answer_distribution, confounds, critique, demo_pool, failing_samples, measurand, pipeline_param_catalogue, rendered_prompt, task_context\n\nFORK PROPOSAL — fork_proposal = {\"reason\": \"<1-2 sentences>\"} only when this lineage is exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the individual it stands on and keeps this layer's memory. A fork changing nothing that only rewinds to where the line stands, or to the origin, is refused; its rounds count against the same budget. Default omit. It may set stand_on = an arm label from STAND ON: the fork then continues from that arm, its round re-elected to it, instead of where the engine would stand it — only where that arm's cells contradict the pick that stands. An arm cut before its draw's end, or reading below the arm the line stands on, is declined.\n\nELECTIONS — each round's pick and how it won (locked in on part of its panel, or on the full panel), else the leader the line moved on to uncrowned, its reads as the parent in the rounds after, and the arms it beat; fitness on cells read.\n  r1: elected C1.1, on the full panel, 90% on 20 · as parent: r2 83% on 24, r3 92% on 25 · unelected: C1.2 80% on 20, C1.3 17% on 6\n  r2: none elected (the parent read 83% on 24) · unelected: C2.1 20% on 10, C2.2 20% on 10\n  r3: none elected (the parent read 92% on 25) · unelected: C3.1 65% on 20, C3.3 17% on 6\nSTAND ON — each label stand_on may name, read against the arm the line stands on now, on the cells both hold:\n  C1.1: the arm the line stands on\n  C1.2: 80% against 90% on the cells both measured, lift -10.0 pts [-30.9, +10.9] (1 won, 3 lost, n=20 of 20, incidental)\n  C1.3: 17% against 83% on the cells both measured, lift -66.7 pts [-152.4, +19.0] (1 won, 5 lost, n=6 of 6, incidental)\n  C2.1: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C2.2: 20% against 80% on the cells both measured, lift -60.0 pts [-96.9, -23.1] (0 won, 6 lost, n=10 of 10, incidental)\n  C3.1: 58% against 92% on the cells both measured, lift -34.6 pts [-54.2, -15.0] (0 won, 9 lost, n=26 of 26, incidental)\n  C3.3: 17% against 67% on the cells both measured, lift -50.0 pts [-107.5, +7.5] (0 won, 3 lost, n=6 of 6, incidental)"
-       },
-       "messages": []
-      },
-      "output": {
-       "response": {
-        "fork_proposal": null,
-        "axis_targeted": "instruction",
-        "l1_layout": {},
-        "l1_overrides": {
-         "temperature": null,
-         "n_variants": null
-        },
-        "rationale": "L2 fire 0: L1 stalled on the instruction axis."
-       },
-       "reasoning": null,
-       "error": null
-      },
-      "timestamp": "2026-01-01T00:00:04Z",
-      "config": {
-       "model": "minimax/minimax-m3.1-flash",
-       "reasoning_effort": "low",
-       "max_tokens": 8000,
-       "seed": 1639626070,
-       "temperature": 0.3,
        "route_order": [
         "Together"
        ]

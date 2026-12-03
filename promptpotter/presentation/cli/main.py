@@ -14,7 +14,8 @@ import json
 import sys
 from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, Literal, TypeAliasType, cast, get_args, get_origin
+from types import UnionType
+from typing import Annotated, Any, Literal, TypeAliasType, Union, cast, get_args, get_origin
 
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
@@ -24,8 +25,10 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct, ReadKind
 from promptpotter.domain.command_payloads import (
     PAYLOAD_MODELS,
     ArchiveMode,
-    CampaignPayload,
+    CliSpelled,
     CommandPayload,
+    CompactArchivePayload,
+    CycleAddressed,
     CyclePayload,
     ForkCyclePayload,
     LaunchPayload,
@@ -34,19 +37,14 @@ from promptpotter.domain.command_payloads import (
     LookaheadPress,
     StartCheckinPayload,
     StartRunPayload,
+    VerifyCandidatePayload,
 )
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.terminal_grammar import (
-    ACTIVE_CAMPAIGN,
-    ACTIVE_CYCLE,
-    READ_VERBS,
-    Arg,
-)
-from promptpotter.domain.verification import VerifyStrategy
+from promptpotter.domain.terminal_grammar import READ_VERBS, Arg
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PotterError
 from promptpotter.shared.named_rows import imported
@@ -211,8 +209,14 @@ def lookahead_from_args(args: argparse.Namespace) -> LookaheadPress | None:
     )
 
 
-CAMPAIGN_ID = Arg(
-    CampaignPayload.cli_spelling("campaign_id"), help="Target campaign id ({dataset}__{rand6_hex})"
+# A cycle's address, the active one's where a terminal names none (`cycle_target`).
+ACTIVE_CAMPAIGN = Arg(
+    CycleAddressed.cli_spelling("campaign_id"),
+    default="",
+    help="Campaign id, 6-hex suffix, or unambiguous prefix (default: the active one).",
+)
+ACTIVE_CYCLE = Arg(
+    CycleAddressed.cli_spelling("cycle_id"), default="", help="Cycle id (default: the active one)."
 )
 
 
@@ -264,6 +268,77 @@ def _switch_arg(raw: str) -> bool:
     if raw not in ("on", "off"):
         raise argparse.ArgumentTypeError(f"expected `on` or `off`, got {raw!r}")
     return raw == "on"
+
+
+def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[Arg, ...]:
+    annotation: Any = field.annotation
+    # A `type` alias is spelled by what it stands for.
+    while isinstance(annotation, TypeAliasType):
+        annotation = annotation.__value__
+    if annotation is Budget:
+        return BUDGET_AXES
+    spelled = model.cli_spelling(name)
+    spec: dict[str, Any] = {"help": field.description}
+    # Never `is bool`: past a final class, mypy narrows `type[Any]` away and drops every later arm.
+    if isinstance(annotation, type) and issubclass(annotation, bool):
+        return (Arg(spelled, dest=name, action="store_true", **spec),)
+    if annotation == LookaheadCells.__value__:
+        spec |= {"type": _cells_arg, "metavar": "N|max"}
+    elif annotation == LookaheadAbreast.__value__:
+        spec |= {"type": _cells_arg, "metavar": "N|all"}
+    elif annotation == bool | None:
+        spec |= {"type": _switch_arg, "metavar": "on|off"}
+    else:
+        # An optional value is spelled as the value, an `Annotated` one as what it annotates.
+        while get_origin(annotation) in (Union, UnionType, Annotated) or isinstance(
+            annotation, TypeAliasType
+        ):
+            if isinstance(annotation, TypeAliasType):
+                annotation = annotation.__value__
+            else:
+                annotation = next(a for a in get_args(annotation) if a is not type(None))
+        if get_origin(annotation) is Literal:
+            spec["choices"] = get_args(annotation)
+        elif annotation is int:
+            spec["type"] = int
+        elif isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            spec |= {"type": Path, "metavar": "FILE.YAML"}
+        elif get_origin(annotation) is list:
+            (item,) = get_args(annotation)
+            if item is str:
+                spec["action"] = "append"
+            elif isinstance(item, type) and issubclass(item, BaseModel):
+                spec |= {"type": Path, "metavar": "FILE.YAML"}
+            else:
+                spec |= {"type": _int_list_arg, "metavar": "0,2"}
+        elif annotation is not str:
+            raise TypeError(f"`{name}` has no terminal spelling: {annotation}")
+    if spelled.startswith("-"):
+        held = {"required": True} if field.is_required() else {"default": argparse.SUPPRESS}
+        return (Arg(spelled, dest=name, **held, **spec),)
+    if annotation is str and not any(getattr(m, "min_length", 0) for m in field.metadata):
+        # `''` is a value here, and PowerShell drops an empty argument before argparse sees it.
+        return (Arg(spelled, nargs="?", default="", **spec),)
+    return (Arg(spelled, **spec),)
+
+
+def _model_args(model: type[CliSpelled], *skip: str) -> tuple[Arg, ...]:
+    """The arguments spelling *model*'s fields but *skip*, each said by its description."""
+    return tuple(
+        arg
+        for name, field in model.model_fields.items()
+        if name not in skip
+        for arg in _field_args(model, name, field)
+    )
+
+
+def _addressed(model: type[CliSpelled], *, implied: bool = True) -> tuple[Arg, ...]:
+    """*model*'s arguments, a cycle's address as the terminal names one: the active cycle's
+    unless not *implied*."""
+    if not issubclass(model, CycleAddressed):
+        return _model_args(model)
+    cycle = ACTIVE_CYCLE if implied else Arg(*ACTIVE_CYCLE.flags, required=True)
+    return (ACTIVE_CAMPAIGN, cycle, *_model_args(model, *CycleAddressed.model_fields))
 
 
 _WRITTEN_VERBS: tuple[Verb, ...] = (
@@ -462,19 +537,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "the CURRENT engine + scorer, and report where the change stops carrying over — "
         "which branches survive it and where a fork is needed. Zero LLM calls — run a "
         "cycle under one engine/scorer, then `ab` under another to diff.",
-        args=(
-            Arg(
-                "--campaign",
-                default="",
-                help="Campaign id, 6-hex suffix, or unambiguous prefix (default: the active one).",
-            ),
-            Arg(
-                "--cycle",
-                default="",
-                help="Cycle whose round 0 calibrates the δ ruler (default: the active cycle, or the "
-                "named campaign's root cycle).",
-            ),
-        ),
+        args=(ACTIVE_CAMPAIGN, ACTIVE_CYCLE),
     ),
     Verb(
         "reset",
@@ -524,32 +587,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "'candidate:<campaign>/<cycle>/r<round>/<candidate_id>', with ';in=<c::y~…>' for an L4 inner "
                 "cycle. The id is the key of its row in the round file's `arms`.",
             ),
-            Arg(
-                "--strategy",
-                dest="strategy",
-                choices=get_args(VerifyStrategy),
-                default="random",
-                help="Which unseen cells to buy: 'random', or 'hard' — the highest-δ cells on the "
-                "cycle's ruler first, which read BELOW the candidate's level by construction, so the "
-                "paired lift is the number to read there.",
-            ),
-            Arg(
-                "--samples",
-                dest="samples",
-                type=int,
-                default=None,
-                help="Number of additional samples to score. Default: DERIVED — the per-candidate "
-                "round budget, lifted by the rounds run since this cycle's last verification and "
-                "capped by what is still unmeasured. A larger explicit count is REFUSED, naming the "
-                "budget. Samples this candidate already has in the cross-cycle archive are skipped.",
-            ),
-            Arg(
-                "--seed",
-                dest="seed",
-                type=int,
-                default=None,
-                help="RNG seed for reproducible sample picks (default: random).",
-            ),
+            *_model_args(VerifyCandidatePayload, *CycleAddressed.model_fields, "candidate_id"),
         ),
     ),
     Verb(
@@ -589,12 +627,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 choices=["inventory", *get_args(ArchiveMode.__value__)],
                 help="Which step to run.",
             ),
-            Arg("--dataset", default=None, help="Scope to one dataset (default: every dataset)."),
-            Arg(
-                "--apply",
-                action="store_true",
-                help="Write (default: report only). `inventory` never writes and ignores it.",
-            ),
+            *_model_args(CompactArchivePayload, "mode"),
         ),
     ),
     Verb(
@@ -696,71 +729,23 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
 
 
 def read_verb(read: ReadKind) -> Verb:
-    """The read's terminal verb, its row's (`terminal_grammar.py::READ_VERBS`)."""
+    """The read's terminal verb, its row's (`terminal_grammar.py::READ_VERBS`): its fields model's
+    flags, then the renderer's."""
     said = READ_VERBS[read]
-    return Verb(said.name, "cli.commands.reads:cmd_read", help=said.help, args=said.args, read=read)
-
-
-def _field_args(model: type[CommandPayload], name: str, field: FieldInfo) -> tuple[Arg, ...]:
-    annotation: Any = field.annotation
-    # A `type` alias is spelled by what it stands for.
-    while isinstance(annotation, TypeAliasType):
-        annotation = annotation.__value__
-    if annotation is Budget:
-        return BUDGET_AXES
-    spelled = model.cli_spelling(name)
-    spec: dict[str, Any] = {"help": field.description}
-    # Never `is bool`: past a final class, mypy narrows `type[Any]` away and drops every later arm.
-    if isinstance(annotation, type) and issubclass(annotation, bool):
-        return (Arg(spelled, dest=name, action="store_true", **spec),)
-    if annotation == LookaheadCells.__value__:
-        spec |= {"type": _cells_arg, "metavar": "N|max"}
-    elif annotation == LookaheadAbreast.__value__:
-        spec |= {"type": _cells_arg, "metavar": "N|all"}
-    elif get_origin(annotation) is Literal:
-        spec["choices"] = get_args(annotation)
-    elif annotation is int:
-        spec["type"] = int
-    elif annotation == bool | None:
-        spec |= {"type": _switch_arg, "metavar": "on|off"}
-    elif get_origin(annotation) is list:
-        (item,) = get_args(annotation)
-        if isinstance(item, type) and issubclass(item, BaseModel):
-            spec |= {"type": Path, "metavar": "FILE.YAML"}
-        else:
-            spec |= {"type": _int_list_arg, "metavar": "0,2"}
-    elif annotation is not str:
-        raise TypeError(f"`{name}` has no terminal spelling: {annotation}")
-    if spelled.startswith("-"):
-        held = {"required": True} if field.is_required() else {"default": argparse.SUPPRESS}
-        return (Arg(spelled, dest=name, **held, **spec),)
-    if annotation is str and not any(getattr(m, "min_length", 0) for m in field.metadata):
-        # `''` is a value here, and PowerShell drops an empty argument before argparse sees it.
-        return (Arg(spelled, nargs="?", default="", **spec),)
-    return (Arg(spelled, **spec),)
+    fields = () if said.fields is None else _addressed(said.fields)
+    args = (*fields, *said.args)
+    return Verb(said.name, "cli.commands.reads:cmd_read", help=said.help, args=args, read=read)
 
 
 def command_verb(kind: CommandKind) -> Verb:
     """The kind's payload model IS the verb: its docstring the help, its fields the arguments."""
     model = PAYLOAD_MODELS[kind]
-    address: tuple[Arg, ...] = ()
-    if issubclass(model, CyclePayload):
-        cycle = ACTIVE_CYCLE if model.implied_target else Arg(*ACTIVE_CYCLE.flags, required=True)
-        address = (ACTIVE_CAMPAIGN, cycle)
-    elif issubclass(model, CampaignPayload):
-        address = (CAMPAIGN_ID,)
-    fields = (
-        arg
-        for name, field in model.model_fields.items()
-        if name not in CyclePayload.model_fields
-        for arg in _field_args(model, name, field)
-    )
     assert kind.cli_verb is not None
     return Verb(
         kind.cli_verb,
         "cli.commands.writes:cmd_command",
         help=" ".join((model.__doc__ or "").split()),
-        args=(*address, *fields),
+        args=_addressed(model, implied=not issubclass(model, CyclePayload) or model.implied_target),
     )
 
 

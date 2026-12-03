@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Literal
+from collections.abc import Iterable
+from typing import Literal, NamedTuple
 
 from pydantic import Field
 
@@ -29,6 +30,30 @@ class IndexRound(FrozenModel):
     round: int
     fitness: float | None
     health: RoundHealth
+
+
+class LineOwners[T](NamedTuple):
+    """Which cycle of a fork chain owns each round of its line: whose candidates it names, whose
+    election stands."""
+
+    candidates: dict[int, T]
+    elections: dict[int, T]
+
+
+def line_owners[T](
+    stated: Iterable[int], entered: int | None, cut: int, below: LineOwners[T] | None, me: T
+) -> LineOwners[T]:
+    """THE walk up a fork chain: *me* every round it states, *below* (its parent's line as of the
+    fork's cut) every other round under *cut*. A round it states under *entered*, the first its
+    ledger entered, it re-elected and never ran: the election is *me*'s, the candidates *below*'s;
+    one it entered under *cut* (a rewind past its cut) it re-ran, so both are *me*'s."""
+    stated = list(stated)
+    ran = stated if below is None else [r for r in stated if entered is None or r >= entered]
+    lifted = LineOwners[T]({}, {}) if below is None else below
+    return LineOwners(
+        {r: o for r, o in lifted.candidates.items() if r < cut} | dict.fromkeys(ran, me),
+        {r: o for r, o in lifted.elections.items() if r < cut} | dict.fromkeys(stated, me),
+    )
 
 
 class CycleIndex(FrozenModel):

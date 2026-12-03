@@ -55,7 +55,6 @@ from promptpotter.application.cycle_reads import (
     view_cycle,
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
-from promptpotter.application.evidence.metric_catalogue import MEASURAND
 from promptpotter.application.evidence.read import Evidence, evidence_version, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_head_to_head
@@ -113,7 +112,12 @@ from promptpotter.application.views.measurement_log import (
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.domain.cell_rows import Cell, CellsResponse, HardSampleOrder, HeatmapScope
 from promptpotter.domain.command_kinds import ReadKind
-from promptpotter.domain.command_payloads import COMMAND_ID_CHARS
+from promptpotter.domain.command_payloads import (
+    DESCEND_TAIL,
+    CampaignAddressed,
+    CommandAddressed,
+    CycleAddressed,
+)
 from promptpotter.domain.cycle_paths import (
     CyclePath,
     Subject,
@@ -122,15 +126,19 @@ from promptpotter.domain.cycle_paths import (
     parse_sample_ids,
 )
 from promptpotter.domain.dataset_name import DatasetName
-from promptpotter.domain.export import ExportTier
-from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.hierarchy import (
     DEFAULT_STEP_LIMIT,
     MAX_STEP_LIMIT,
     HierarchyEntry,
     HierarchyResponse,
     HierarchySteps,
-    ListingLifecycle,
+)
+from promptpotter.domain.read_inputs import (
+    CycleDashboardInput,
+    CycleExportInput,
+    EvidenceInput,
+    HeadToHeadPriceInput,
+    HierarchyInput,
 )
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import SampleStatus
@@ -139,12 +147,6 @@ from promptpotter.infrastructure.store.lineage_queries import iter_family_cycles
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.named_rows import require_own_docstring
-
-_DESCEND = (
-    "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the "
-    "hierarchy address's `inside` byte-exact."
-)
-
 
 # Filled as each model declares the row it answers: the ONE row → params table.
 PARAMS_FOR_READ: dict[ReadKind, type[ReadParams]] = {}
@@ -227,11 +229,7 @@ class ReadParams(StrictModel):
         return await off_loop(self.answer, caller)
 
 
-class _CycleAddressed(ReadParams):
-    campaign_id: str = Field(min_length=1, max_length=128)
-    cycle_id: str = Field(min_length=1, max_length=128)
-    descend: str | None = Field(default=None, max_length=512, description=_DESCEND)
-
+class _CycleRead(CycleAddressed, ReadParams):
     @property
     def path(self) -> CyclePath:
         return Subject.below(self.campaign_id, self.cycle_id, self.descend).path
@@ -243,7 +241,7 @@ class _CycleAddressed(ReadParams):
         return view_cycle(self.stores(caller), self.path)
 
 
-class _LeafServed(_CycleAddressed):
+class _LeafServed(_CycleRead):
     """A read served off its viewed cycle, stamped by its campaign's version in the leaf store,
     whose feed frame re-asks it: it covers the derived phase's edges."""
 
@@ -343,6 +341,7 @@ class MachineStatusParams(
 
 
 class CommandParams(
+    CommandAddressed,
     ReadParams,
     read=ReadKind.COMMAND,
     route="/commands/{command_id}",
@@ -350,8 +349,6 @@ class CommandParams(
 ):
     """One command the caller filed, by its id: where it stands, at the address it was filed
     on; a launch's by the jobs it launched. Not found for another's."""
-
-    command_id: str = Field(min_length=1, max_length=COMMAND_ID_CHARS)
 
     def answer(self, caller: Caller) -> CommandReading:
         return read_command(caller.stores, caller.jobs, self.command_id)
@@ -396,6 +393,7 @@ class BackendHealthParams(
 
 
 class HierarchyParams(
+    HierarchyInput,
     ReadParams,
     read=ReadKind.HIERARCHY,
     route="/hierarchy",
@@ -405,19 +403,6 @@ class HierarchyParams(
 
     ``descend`` enters an inner store exactly as every per-cycle read does.
     """
-
-    descend: str | None = Field(default=None, max_length=512, description=_DESCEND)
-    dataset: str | None = Field(default=None, description="Filter to one dataset")
-    lifecycle: ListingLifecycle = Field(
-        default="active",
-        description="'active' (default), 'archived' or 'deleted' — the visibility intent; "
-        "'unstarted' — the open check-ins; or 'all'",
-    )
-    campaign: str | None = Field(default=None, description="Filter to one campaign id")
-    attached: bool = Field(default=False, description="Keep only the cycles a producer holds")
-    depth: int = Field(
-        default=1, ge=0, le=1, description="0 serves campaigns alone, 1 their cycles"
-    )
 
     @property
     def inside(self) -> CyclePath:
@@ -530,6 +515,7 @@ class HierarchySubtreeParams(
 
 
 class CycleDashboardParams(
+    CycleDashboardInput,
     _LeafServed,
     read=ReadKind.CYCLE_DASHBOARD,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/dashboard",
@@ -543,17 +529,6 @@ class CycleDashboardParams(
     offset in the LEAF cycle's own ledger, the moment a hierarchy step's ``facts.offset``
     carries: the state as of that line.
     """
-
-    at: int | None = Field(default=None, ge=0, description="A line of the leaf cycle's own ledger")
-    series: str | None = Field(
-        default=None,
-        max_length=64,
-        description="The `series_version` of the closed series the asker holds: matching, the "
-        "answer does not re-send it (`series_held`)",
-    )
-    samples: str | None = Field(
-        default=None, description="A comma-separated sample-id set each arm's overlap is read on"
-    )
 
     def served(self, cycle: ViewedCycle) -> ServedDashboard | WarmingDashboard:
         """Off a cycle already viewed, which a door reads its validator from first."""
@@ -596,7 +571,7 @@ class CycleRoundParams(
 
 
 class CycleRoundAuditParams(
-    _CycleAddressed,
+    _CycleRead,
     read=ReadKind.CYCLE_ROUND_AUDIT,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}/audit",
 ):
@@ -613,7 +588,8 @@ class CycleRoundAuditParams(
 
 
 class CycleExportParams(
-    _CycleAddressed,
+    CycleExportInput,
+    _CycleRead,
     read=ReadKind.CYCLE_EXPORT,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/export",
     framing="file",
@@ -626,14 +602,12 @@ class CycleExportParams(
     conflict until the cycle has written ``export.json``.
     """
 
-    tier: ExportTier
-
     def answer(self, caller: Caller) -> ExportFiles:
         return export_cycle(self.stores(caller), self.path, self.tier)
 
 
 class CycleEventsParams(
-    _CycleAddressed,
+    _CycleRead,
     read=ReadKind.CYCLE_EVENTS,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe",
     frame=StampedEnvelope,
@@ -659,7 +633,7 @@ class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFee
 
 
 class CycleFilesParams(
-    _CycleAddressed,
+    _CycleRead,
     read=ReadKind.CYCLE_FILES,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/files",
 ):
@@ -671,7 +645,7 @@ class CycleFilesParams(
 
 
 class CycleFileParams(
-    _CycleAddressed,
+    _CycleRead,
     read=ReadKind.CYCLE_FILE,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/file",
 ):
@@ -691,6 +665,7 @@ class CycleFileParams(
 
 
 class EvidenceParams(
+    EvidenceInput,
     ReadParams,
     read=ReadKind.EVIDENCE,
     route="/evidence",
@@ -699,87 +674,6 @@ class EvidenceParams(
     """The cross-subject read: the bench head-to-head, roster, comparability, replicates and
     decomposition, then a merged interval per subject with every pairwise test under the selected
     metric."""
-
-    subject: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Subjects to pool, one per repetition of the parameter: "
-            "`campaign:<campaign_id>` (its root origin), `cycle:<campaign_id>/<cycle_id>` "
-            "(one branch, read at its last elected winner) or "
-            "`candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span "
-            "campaigns and datasets, which the comparability verdict then reports on.\n\n"
-            "An L4 inner run is addressed like any other, plus the sandbox chain it lives "
-            "in: `;in=<campaign>::<cycle>`, root-first and `~`-joined, the same codec as "
-            "`?descend=` because it is the same question. A sandbox is structurally an "
-            "ordinary projects tree, so every kind above resolves inside one unchanged.\n\n"
-            "A MASK rides the address, `;`-separated, so the record and the "
-            "counterfactual can be two channels of one read: `;samples=3,7,11` restricts "
-            "every value to those samples, and `;lens=score:<formula>` (cycles only) "
-            "re-decides the branch's elections under another criterion and reads it at the "
-            "winner that would have stood. The response carries what that changed in "
-            "`subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail."
-        ),
-    )
-    dataset: str = Field(
-        default="",
-        description=(
-            "Expand to one `campaign:` subject per campaign measuring the bank this dataset "
-            "name labels now, in addition to any named by `subject`. Matched on the bank hash "
-            "each manifest declares, so it catches an A/B arm, a fork and a rename, and two "
-            "banks under one name never pool."
-        ),
-    )
-    ranking: bool = Field(
-        default=False,
-        description=(
-            "Also rank every SEARCHPOINT measured in the selection's CAMPAIGN subjects against "
-            "its own campaign's origin, keyed on `sp_hash` so a prompt-only edit ranks like a "
-            "config one. Rows pool within ONE campaign and never across two — they share no "
-            "anchor to be compared through. OFF by default because it is the widest walk here: "
-            "the roster half reads one document per subject, while this opens EVERY round of "
-            "every campaign selected. Scored on the SELECTED metric, in its units."
-        ),
-    )
-    winner_chain: bool = Field(
-        default=False,
-        description=(
-            "Also serve the branch standing behind each cycle / candidate subject — the "
-            "winner chain from its origin to its head, each point read on its own cells. "
-            "OFF by default for the same reason as `ranking`: every point past the origin "
-            "opens a round file. A campaign subject serves none, having no branch."
-        ),
-    )
-    config: bool = Field(
-        default=False,
-        description=(
-            "Also serve WHAT each searchpoint is — one flat `key -> value` map over its "
-            "RESOLVED node config plus its prompt fields, which is what lines two of them "
-            "up against each other. OFF by default because a prompt field is the largest "
-            "thing this read puts on the wire and a four-channel comparison carries four."
-        ),
-    )
-    metric: str = Field(
-        default=MEASURAND,
-        description=(
-            "Which number to compare on: a key from the catalogue the response echoes "
-            "back, or `expr:<formula>` composed over `metric.namespace`. Both are resolved "
-            "against THIS selection: a metric no selected subject carries is not offered, "
-            "and `measurand` is the seed's own lift where the cells carry one and the cell's "
-            "own fitness where a cell is a sample."
-        ),
-    )
-    grid: str = Field(
-        default="",
-        description=(
-            "Cross two of the factors in `factors` and serve the POOLED value at each "
-            "coordinate — `dataset,llm_only.model`. Answers 'which combination', where the "
-            "factor marginals answer 'which level on average'. Every other factor is "
-            "marginalised into the cells and named in `grid.marginalised`; to hold one fixed, "
-            "narrow `subject` to its level instead, so the server pools over what is actually "
-            "being looked at. Requested rather than served for all pairs because a roster "
-            "varying on fifteen keys has 105 of them. Two axes at any number of factors."
-        ),
-    )
 
     def validated(self, caller: Caller) -> Validated:
         stores = caller.stores
@@ -803,6 +697,7 @@ class EvidenceParams(
 
 
 class HeadToHeadPriceParams(
+    HeadToHeadPriceInput,
     ReadParams,
     read=ReadKind.HEAD_TO_HEAD_PRICE,
     route="/head-to-head/price",
@@ -814,8 +709,6 @@ class HeadToHeadPriceParams(
 
     A read despite the POST: no LLM call is made and nothing is minted.
     """
-
-    plan: HeadToHeadPlan
 
     async def answer(self, caller: Caller) -> HeadToHeadPrice:
         return await price_head_to_head(caller.stores, self.plan)
@@ -832,6 +725,7 @@ class DraftParams(ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}"):
 
 
 class CampaignPipelineParams(
+    CampaignAddressed,
     ReadParams,
     read=ReadKind.CAMPAIGN_PIPELINE,
     route="/campaigns/{campaign_id}/pipeline",
@@ -840,7 +734,6 @@ class CampaignPipelineParams(
     """What this campaign runs, the one server-owned answer; ownership-gated, not found on a
     cross-tenant read but the exhibit's (`exhibit.py::read_stores`)."""
 
-    campaign_id: str = Field(min_length=1, max_length=128)
     at: str = Field(
         default="",
         description="Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root",
@@ -852,7 +745,7 @@ class CampaignPipelineParams(
 
 
 class ForkPreviewParams(
-    _CycleAddressed,
+    _CycleRead,
     read=ReadKind.CYCLE_FORK_PREVIEW,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview",
     method="POST",
@@ -873,7 +766,10 @@ class ForkPreviewParams(
 
 
 class ConfigMapParams(
-    ReadParams, read=ReadKind.CONFIG_MAP, route="/campaigns/{campaign_id}/config-map"
+    CampaignAddressed,
+    ReadParams,
+    read=ReadKind.CONFIG_MAP,
+    route="/campaigns/{campaign_id}/config-map",
 ):
     """One campaign's knob coupling and provenance map: what moves which estimand, what
     overwrites what, which knobs collide.
@@ -881,19 +777,18 @@ class ConfigMapParams(
     Read over the config its root runs under; not found on a cross-user read.
     """
 
-    campaign_id: str = Field(min_length=1, max_length=128)
-
     def answer(self, caller: Caller) -> ConfigMapResponse:
         return campaign_config_map(caller.stores, self.campaign_id)
 
 
 class CampaignStorageParams(
-    ReadParams, read=ReadKind.CAMPAIGN_STORAGE, route="/campaigns/{campaign_id}/storage"
+    CampaignAddressed,
+    ReadParams,
+    read=ReadKind.CAMPAIGN_STORAGE,
+    route="/campaigns/{campaign_id}/storage",
 ):
     """On-disk size of the campaign tree, split into its MECE leaves. Not found on a
     cross-user read."""
-
-    campaign_id: str = Field(min_length=1, max_length=128)
 
     def answer(self, caller: Caller) -> LeafBytes:
         return campaign_storage(caller.stores, self.campaign_id)
@@ -969,7 +864,7 @@ class DatasetCellsParams(
     descend: str | None = Field(
         default=None,
         max_length=512,
-        description=f"{_DESCEND} Present, every scope is read from the inner sandbox; needs "
+        description=f"{DESCEND_TAIL} Present, every scope is read from the inner sandbox; needs "
         "campaign_id + cycle_id (the root hop) to walk from.",
     )
     order: HardSampleOrder | None = Field(

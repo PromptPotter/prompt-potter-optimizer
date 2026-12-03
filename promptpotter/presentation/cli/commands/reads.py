@@ -8,30 +8,27 @@ import argparse
 import asyncio
 import inspect
 from collections.abc import Callable
-from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application import health, notices
 from promptpotter.application.account import local_stores, tenant_trail, trail_by_email
 from promptpotter.application.caller import Caller
-from promptpotter.application.commands.loop_commands import read_payload_file
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
+from promptpotter.domain.command_payloads import CycleAddressed
+from promptpotter.domain.terminal_grammar import READ_VERBS
+from promptpotter.presentation.cli.commands.writes import given_fields
 from promptpotter.presentation.cli.main import VERBS
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.named_rows import imported
 
 type Render = Callable[..., CommandResult]
-
-_CYCLE = frozenset({"campaign_id", "cycle_id"})
-# The flags a per-cycle row's verb addresses its cycle by (`cycle_target`).
-_ADDRESSING = frozenset({"campaign", "cycle"})
 
 
 def rendered(params: type[ReadParams]) -> Render | None:
@@ -51,16 +48,14 @@ def render_flags(params: type[ReadParams]) -> tuple[str, ...]:
 
 
 def _unread_flags() -> list[str]:
-    """Every read verb's flag that lands on no field of its row's model, no flag its renderer
-    reads and no cycle address: a value `cmd_read` would drop unsaid."""
+    """Every read verb whose fields its row's model does not extend, or whose own flag its
+    renderer does not read: a value `cmd_read` would drop unsaid."""
     unread: list[str] = []
-    for verb in VERBS:
-        if verb.read is None:
-            continue
-        params = PARAMS_FOR_READ[verb.read]
-        fields = params.model_fields.keys()
-        taken = {*fields, *render_flags(params), *(_ADDRESSING if fields >= _CYCLE else ())}
-        unread += [f"{verb.name} {a.dest}" for a in verb.args if a.dest not in taken]
+    for read, said in READ_VERBS.items():
+        params = PARAMS_FOR_READ[read]
+        if said.fields not in (None, *params.__mro__):
+            unread.append(f"{said.name} {said.fields}")
+        unread += [f"{said.name} {a.dest}" for a in said.args if a.dest not in render_flags(params)]
     return unread
 
 
@@ -74,13 +69,8 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     assert verb.read is not None
     model = PARAMS_FOR_READ[verb.read]
     stores = local_stores(args.root, tenant=args.tenant)
-    # A flag left unset leaves the row's own default; a structured field is named by a YAML file.
-    fields: dict[str, Any] = {
-        name: read_payload_file(value) if isinstance(value, Path) else value
-        for name, value in vars(args).items()
-        if name in model.model_fields and value is not None
-    }
-    if model.model_fields.keys() >= _CYCLE:
+    fields = given_fields(args, model)
+    if CycleAddressed in model.__mro__:
         hop = cycle_target(stores, args.campaign, args.cycle)
         fields |= {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
     params = OperatorInputError.validating(model, fields)

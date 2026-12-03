@@ -55,6 +55,7 @@ from promptpotter.application.views.render.primitives import (
     _node_top,
     _round_rule,
     display_tags,
+    said_text,
 )
 from promptpotter.application.views.render.review import (
     render_cycle_review,
@@ -78,13 +79,11 @@ from promptpotter.domain.cycle_state import (
     STANDING_ROSTER,
     CycleState,
 )
-from promptpotter.domain.dashboard_rows import served_rounds
+from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import (
-    CellFormula,
     InitClosed,
-    InitOpened,
     ProposeClosed,
     ProposeOpened,
 )
@@ -188,8 +187,6 @@ class ReadoutProjection(Projection):
         # The fold of `closed_rounds` over the statements it was read at.
         self._folded: tuple[tuple[RoundClosedRecord, ...], list[Round]] | None = None
         self.sample_counter = 0
-        # Folded off the launch's INIT, and the wiring's display metric.
-        self._formula: CellFormula | None = None
         # The look-ahead last read: cells per candidate, candidates at once, whether it expires.
         self._sample_lookahead: tuple[int, int | Literal["all"], bool] | None = None
         self._round_started_at: float | None = None
@@ -280,8 +277,6 @@ class ReadoutProjection(Projection):
         if record.phase == CampaignPhase.ORIGIN and record.step == "enter":
             self._write("\n" + _round_rule("ROUND 0 — ORIGIN", "C0 · campaign root"))
         act = record.act
-        if isinstance(act, InitOpened | InitClosed):
-            self._formula = act.formula
         match act:
             # Round 0's PROPOSE bracket opens on no close: its ORIGIN rule above narrates it.
             case None | ProposeOpened() | ProposeClosed() if act is None or record.round == 0:
@@ -333,6 +328,10 @@ class ReadoutProjection(Projection):
         standing = self._cycle.standing.rounds
         return [standing[n] for n in sorted(standing)]
 
+    def _served(self) -> list[ServedRound]:
+        """The closed rounds as the cycle's fold serves them."""
+        return [] if (dash := self._cycle.dashboard()) is None else dash.rounds
+
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
         if record.spend is not None:
             self._write(render_run_spend(record.spend))
@@ -368,8 +367,7 @@ class ReadoutProjection(Projection):
         standing = self._cycle.standing
         if not self._seated or not standing.rounds:
             return
-        last_scale = standing.series[max(standing.rounds)]
-        for line in render_holds(served_rounds(self._closes(), last_scale, {}, {})):
+        for line in render_holds(self._served()):
             self._write(line)
         _, audits, review = self._reviewed()
         for line in render_cycle_review(review, audits, config.optimization.optimizer):
@@ -444,13 +442,11 @@ class ReadoutProjection(Projection):
         )
 
     def _say(self) -> None:
-        """The fold's row of the line just fed, as one line: its tone's glyph, its label, then its
-        detail."""
+        """The fold's row of the line just fed, as one line: its tone's glyph, then its words."""
         if (row := self.told.said) is not None:
             said = row.said
             ink = YELLOW if said.tone in ("attention", "warn", "danger") else DIM
-            tail = "" if said.detail is None else f" · {said.detail}"
-            self._write(f"  {ink}{GLYPH[said.tone]} {said.label}{tail}{RESET}")
+            self._write(f"  {ink}{GLYPH[said.tone]} {said_text(said)}{RESET}")
 
     def _handle_sample_started(self, record: SampleStartedRecord) -> None:
         window = (record.sample_lookahead, record.sample_abreast)
@@ -614,7 +610,7 @@ class ReadoutProjection(Projection):
                     round_result,
                     round_verdict_basis(round_result),
                     series.levels[rn],
-                    cell_formula=self._formula,
+                    cell_formula=self._cycle.formula,
                 )
             )
         self._write("")
@@ -631,8 +627,9 @@ class ReadoutProjection(Projection):
         for line in self._render_block_lines():
             self._write(_node_line(line))
         self._block_racing, self._block_decided, self._headed = {}, {}, set()
-        formula_short = None if self._formula is None else self._formula.short
-        formula_full = None if self._formula is None else self._formula.formula
+        formula = self._cycle.formula
+        formula_short = None if formula is None else formula.short
+        formula_full = None if formula is None else formula.formula
         fold, election = round_result.fold, round_result.election
         composite = None if fold is None else fold.composite_fitness
         if (
@@ -658,7 +655,7 @@ class ReadoutProjection(Projection):
             for line in stats.split("\n"):
                 if line:
                     self._write(line)
-        served = next(r for r in served_rounds(closes, series, {}, {}) if r.round == rn)
+        served = next(r for r in self._served() if r.round == rn)
         for line in render_round_block(served):
             self._write(line)
         rounds, audits, review = self._reviewed()
