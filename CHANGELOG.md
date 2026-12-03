@@ -6,83 +6,37 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-03
+
+> **0.9.0 → 0.9.1.** A run now spends what its providers bill, kept in one book, and each session acts only as the account that holds it. A stop, a refusal or a number nobody measured now says what it is, on every screen and in the terminal. Upgrading wipes run data. 37 commits since `v0.9.0`; the commits carry the detail.
+
 ### Added
 
-- **A head-to-head shows its price before Start**, per arm, at the one budget point it launches with.
-- **`cycles` takes `--dataset` and `--depth`, and `dashboard` takes `--series` and `--samples`**: every read's
-  terminal flags now match the API's query, with the same help.
+- **A head-to-head shows its price before Start**, each arm at its own configuration; an arm nothing has measured reads "unpriced". (3a8cf8823, 1d31b4450, a1d745546)
+- **Each sample says how its answer was read**: in the form the prompt asked for, by a fallback, or not at all; the prompt asks for the form its scorer reads. (6eac663ba, 882efc640)
+- **Terminal reads take the API's flags** (`cycles --dataset --depth`, `dashboard --series --samples`), and `evidence` prints every number it serves, a missing one as `unknown`. (b65e4343e, 456d6985c)
 
 ### Changed
 
-- **One way to print a duration, a fitness and a bench headline** everywhere: durations read `12m` or `4.2s`,
-  fitness two places, and `verify` prints one line.
-- **Served config knobs have one shape.** The config map's knobs and a setup's node rows are the pipeline's own
-  param rows: a knob's `path` is its `key`, a coupling is one `Coupling`, and a pipeline read serves every node's
-  rows, optimizer nodes included, in one `node_config_schema`.
-- **`evidence` in a terminal prints every number it serves**, a section per subject, a missing value as `unknown`;
-  the old ranking tables and `--top` are gone, since nothing is cut any more.
-- **`ab --json` serves the report's own fields.**
-- **The campaign tree's deeper facts sit under one `facts.deep`** (candidates, deletable stubs, what can be filed,
-  the lens and the origin), and its bench figure reads the bench's own sentence.
-- **The readout's look-ahead line is the same line the chat shows**, and the progress table's header lines up.
+- **A run spends what its providers bill**: it stops on billed spend, not on what its open calls might cost, waits for them before it ends, and a run that died frees its allowance at once. (7d7db809c, 311773f07)
+- **A session acts only as who holds it**: an MCP session is keyed by the account acting in it, a delegated token dies with its grant, an unsigned API request is refused while sign-in is on, and a follower reads only the campaign shared with it. (311773f07, 2a207aec6)
+- **A campaign named alone answers its live line**: its page, `dashboard`, `set-limits` and `resume --campaign` follow its forks. (e76cfdbec)
+- **A candidate is read at the samples it was decided on**, and reads short only of the samples it was itself asked. (6316fc9f3, 2ea33a954)
+- **API shapes moved**: config knobs are the pipeline's own param rows, the campaign tree's deeper facts sit under `facts.deep`, warnings carry `timestamp` (was `ts`), `ab --json` serves the report's own fields, `evidence --top` is gone, and a malformed draft id is a 422. (a1d745546, 456d6985c, b65e4343e)
+- **No migration ships**: upgrading wipes run data. (311773f07)
 
 ### Fixed
 
-- **`GET /drafts/{draft_id}` refuses a malformed id with 422**, not 404.
-- **A head-to-head arm no round of its optimizer has measured is priced as unknown**, not at a bound.
-
-- **A fork resumed below its cut shows the rounds it re-ran as its own**; its dashboard line had dropped them.
-- **A rewound or forked round no longer shows its parent's last LLM calls** on the dashboard, and a run's error clears
-  when the run is declared again. Served warnings now carry `timestamp` (was `ts`).
-
-- **A run whose rounds kept nothing ends "nothing kept"**, drawn as a warning, instead of reading as a plain success.
-- **A steer the optimizer's selection refuses stops the run as a refused optimizer output**, not as a crash.
-- **A terminal head-to-head prints each arm's own end and exits on the worst of them**: 1 when an arm failed, 130 when one paused or filed no end.
-- **A spend cap is checked against what a round's arm walks can really buy**: the bound now counts the parent's reads off the pool, so a cap that admits a round no longer lets it buy past the number it was admitted on.
-- **A cancelled or crashed walk names the cells it bought and no walk took**, as a walk that lands does, so they no longer count toward what the campaign has sampled.
-- **What the run reports as unknown or refused is shown**: the spend cap's book by part, with a send no provider billed reading "price unknown" rather than nothing; tokens incurred at no price; a model's refused and indistinct reasoning efforts; the provider cache's reads and writes ("not reported" where it said nothing); and the rows a comparison left out as unscored or faulted.
-- **dbllmbench cells run, and are paid by the key that sends them**: every dbllmbench cell had been refused before it ran (its `schema` setting was read as the wrong thing); a cell now sends on the account's own key where it holds one, and is billed to that payer; a dspy or harbor node naming `anthropic` is refused where it is admitted, not mid-run.
-- **A reply the provider stopped on an error is asked again**, as one cut at its token limit is, never patched into an answer with its missing fields filled.
-- **A head-to-head prices each arm at its own configuration**: two ladders of one optimizer no longer share a price, a round is priced at the cells its configuration bought, and a configuration no campaign has run reads "unpriced".
-- **A connector says which of its observations are pass/fail**, so a clamped 0/1 reward reads as two-valued everywhere it is scored; an upload on a connector that takes none is refused where it resolves, and an unset endpoint names the setting that is read.
-- **A draft names what the check-in could not take, and a model id no list holds before Start**: an origin finding the draft drops is served with its reason, and a draft naming an unlisted model shows the refusal the launch would give.
-- **A steer fork's prompt edit keeps the snippet version it supersedes**, as a draft's edit does; the separate bank-snippet command is gone.
-- **Dataset text cannot break out of its fence, and an edit that adds a role tag is refused**: text a dataset supplies is typed apart from the optimizer's own and cannot close the fence around it; an L1 edit that adds a `<system>`-style or fence tag is refused; a skill body that would write a file over the spec's 500 lines is refused before it is measured.
-- **An L4 outer edits only what its inner runs ran**: a field of a node no inner cell called is not offered, a merge of θ over two calibration scales refuses and says why, and the estimator's key is the hash of a committed corpus anyone can open.
-- **A shared campaign shows only that campaign**: a follower's reads stand on the one campaign shared, and a sandbox whose owner file cannot be read is listed to the host with its size and reason.
-- **Each process paces its sends under the install's rate caps**, server and job alike, read once where the process starts.
-- **Every round says which rule crowned it**: CAPO, GEPA and LEVI file the ranking they decided by, an arm that walked short of its own rows ranks partial (never ahead of a full one), and a held-out reading names the arm it graded and whether a layer re-elected it.
-- **A campaign's views stand while another campaign runs**: evidence, cells and the dashboard re-read only when their own campaign writes, the live feed no longer walks every store for sandboxes, and the launch panel re-reads only on a change to the account.
-- **The node surface shows what the server decided**: each config value's flags and the node's lock, the model a node actually asked and its token total, an authored output contract closed by the server, and an invalid arm's words.
-- **A launch that cannot run is refused before it spends**: a model's refused effort levels live in the model catalogue alone, and an optimizer is never sent one (CAPO, GEPA and LEVI no longer pin `none`); a walk asking more rows per pass than the search split holds, and a model id no provider lists, are refused at launch with the nearest listed id; a crossed CAPO child keeps the examples its parents hold.
-- **The candidates tree says how each arm ended**: a refused arm reads "refused", not "eliminated"; a fork names what started it and which way it went; a lane's rounds, a sample seen in every round and the arms still running come from the server; a lens shift names its arms; a short walk's node shows n of N, and the overlap line holds even when older rounds are folded away.
-- **A campaign's page leads with its dataset and model**: the masthead's first line names the dataset and the model ids the run resolved, and holds them whole on a phone. A fork shows the leader it inherited and compares it with the origin; an L4 inner campaign has its own address; the files pane names the cycle it shows.
-- **Two campaigns compare when they measured the same rows**, not when their datasets share a name: a renamed dataset still pools, another bank under the same name does not, and replicates also need the same target models. A dry-run landing no longer writes into the data root.
-- **A refusal names the act it bars and keeps its next steps**: the run dock says "Start run is refused: …", a refusal read a second time still offers its next steps, a free account's off-tier pick reads one sentence per pick with its doors as links, a check-in's Propose is disabled on a draft it would refuse and a failed one says why without parser text, and a setting you can't change says why from the server.
-- **A proposed variant names the row it quotes**, so a quote with its row id in front of it is no longer refused, two joined lines are, a cut quote shows `…`, and a refusal names the words it could not find. GEPA's Pareto set is fixed when the run starts, not by whichever round draws first.
-- **A look-ahead press set for every round reads as standing** and no longer flips to "back to sequential" mid-round; a wait is said once with the time it started, not every ten seconds.
-- **A parent resumed after a superseding fork reads live in the tree**, as it already did in the sidebar; a line's head-to-head row counts the line's rounds, not only its first cycle's; the population table shows each arm's own changed fields.
-- **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
-- **A terminal launch writes what it runs on into its readout's header** (connector, dataset and query count, campaign), not only on stderr; `ab --campaign X` replays the line's live cycle, not its root.
-- **A parent read again as the reference no longer re-buys the cells its walk already scored**, and a rate dataset's fitness level reads in its rate unit.
-- **A stop on a refused input says whose it was**: your config, dataset or command ("fix it there, then resume"), an optimizer's output (your input stands; fork the cycle), or the backend's answer (resume once it answers).
-- **Each sample says how its answer was read**: in the form the prompt asked for, by a fallback, or not at all. A start that misses because its replies ignore the form says so and points at the form, and an empty reply cut at its length reads as cut, not wrong.
-- **A round's headline is the reading it was decided on**, the same pair everywhere it shows.
-- **A re-election is its own round ending**, never a crown, and a fork never stands on a candidate measured on fewer samples or reading lower than the one it would replace.
-- **A campaign's page follows its forks**: a campaign named alone (its page, `dashboard`, `set-limits`, `resume --campaign`) answers its live line, so a fork no longer strands the page on a retired cycle or refuses "has 4 cycles; name one".
-- **A reply cut off at its token limit is asked again**, never repaired into an answer.
-- **A resume refuses only where the model's settings the run used moved**, and names that setting; a change elsewhere on the model's card, such as its context length, no longer refuses with two equal hashes.
-- **A start reads apart from whether its pipeline ran clean**: a start that got nothing right while some samples errored reads both, so a later round no longer counts it as a clean run, and a graded or yes/no score now says whether the start beats always giving one answer.
-- **A prompt asks for the answer in the form its scorer reads**: the form comes from the scoring matcher, with the dataset's labels listed where they are a closed set, so two scorers no longer share one prompt, and a check-in or origin can no longer set an answer form the scorer could never match.
-- **A candidate decided early is read at the samples it was decided on**: one locked in at 20 samples and caught up to 38 afterwards reads "locked in at 20", in the readout and in what the optimizer is told, and a resumed round replays the samples each candidate was asked, in their order.
-- **A run stops when its budget is spent, not when its open calls might spend it**: it counts what is billed and waits for the calls out before it ends, so it no longer halts up to one sample's worst case short of its budget.
-- **A run that died frees its share of the allowance at once**: its cycle offers Run again instead of reading the allowance as held until the next cleanup.
-- **Changing a run's limits as it ends answers the new limits**, never an error.
-- **A queued Run or Resume starts when its turn comes**: it was always refused as if another run of the cycle were going.
-- **The candidates chart marks a value that sits between gaps**: with many candidates drawn as lines, a lead whose neighbours have no value showed nothing; it now keeps its dot.
-- **The candidates chart shows each bar's overlap as the server read it**: with a sample set pinned, a bar shows its rate on that set, or nothing where it did not answer all of it; a bar's partial-panel caption reads "measured/asked", and the same sentence shows in the candidate's headline.
-- **A start that gets no sample right stops and says why**: where the score is right-or-wrong, every reply parses, none matches and one constant answer would do better, the run halts before spending on candidates, points at the answer format or the matcher, and names any cells that never ran.
-- **A stop says what stopped it**: an input refused after some rounds no longer reads "nothing was searched", a spend or token stop names what it counted on its own axis, tokens included, a failed run files the round it failed in, a pause shows its cause, and a command's status says the stop in the same words. A start with every sample right is only marked as having no room to improve.
+- **A stop says what stopped it**, counted on its own axis, tokens included; a run that kept nothing says so, and a failed run files the round it failed in. (aed9284b6, 7d64181f9)
+- **A start that gets no sample right halts and says why**, pointing at the answer format or the matcher. (c2895fbe2)
+- **What the run doesn't know reads as unknown**: a send no provider billed, a provider cache that reported nothing, the rows a comparison left out. (3a8cf8823, 311773f07)
+- **A launch that cannot run is refused before it spends**: a model id no provider lists (with the nearest listed id), a refused effort level, a walk wider than its split. (43c484413)
+- **A refusal names the act it bars and keeps its next steps.** (50d282f5a)
+- **A reply cut at its token limit or stopped by a provider error is asked again**, never patched into an answer. (e76cfdbec, 1d31b4450)
+- **Dataset text cannot break out of its fence**, and an edit that adds a role tag is refused. (2a207aec6)
+- **dbllmbench cells run**, paid by the key that sends them. (db6024c6f)
+- **A queued Run or Resume starts when its turn comes.** (2ea33a954)
+- **On a phone, the masthead's figures hold one row**, so the account menu no longer opens over them. (456d6985c)
 
 ## [0.9.0] — 2026-11-30
 
