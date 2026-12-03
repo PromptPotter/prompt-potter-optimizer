@@ -25,7 +25,7 @@ from promptpotter.domain.job import (
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
-from promptpotter.shared.errors import LaunchRefusalReason, OperatorInputError, QuotaExceededError, RateLimitedError
+from promptpotter.shared.errors import LaunchRefusalReason, OperatorInputError, PotterError, RateLimitedError
 from promptpotter.shared.identity import CAMPAIGN_BUDGET_CAP, IdentityContext, acting_principal, has_capability
 from promptpotter.shared.worded import Worded
 
@@ -126,7 +126,7 @@ def check_launch_quotas(
     # A scoring pass does not: the limit is on campaigns, and a pass that finds no slot is refused.
     in_flight = len(job_registry.list_launches(user_id=user.user_id))
     if in_flight + launches > user.max_concurrent_cycles:
-        raise QuotaExceededError(
+        raise PotterError(
             code="quota_exceeded",
             message=(
                 f"Concurrent-cycles ceiling reached ({in_flight}/{user.max_concurrent_cycles}{asking}); stop or cancel "
@@ -137,7 +137,7 @@ def check_launch_quotas(
     if _new_campaign(stores, holder, hop):
         today = campaigns_today(stores, job_registry, user.user_id)
         if today + launches > user.max_campaigns_per_day:
-            raise QuotaExceededError(
+            raise PotterError(
                 code="quota_exceeded",
                 message=(
                     f"Daily campaigns ceiling reached ({today}/{user.max_campaigns_per_day} today{asking}); resets at "

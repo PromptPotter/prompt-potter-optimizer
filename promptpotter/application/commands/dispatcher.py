@@ -53,11 +53,6 @@ from promptpotter.shared.errors import (
 from promptpotter.shared.identity import acting_principal, require_capability
 from promptpotter.shared.named_rows import imported, returned
 
-
-class RejectedError(ConflictError):
-    code = "command_rejected"
-
-
 _HANDLER_PACKAGE = "promptpotter.application.commands"
 # A retry polls: the first call's end may land from another process, which no signal carries.
 _ACTING_POLL_S = 0.25
@@ -114,8 +109,8 @@ class Replaying[P: CommandPayload]:
 type Replay[R] = Callable[[Replaying[Any]], Awaitable[R]]
 
 
-async def _no_body(_: Replaying[Any]) -> None:
-    """What a deduped retry answers for a command whose applied form answers nothing either."""
+# What a deduped retry answers for a command whose applied form answers nothing either.
+async def _no_body(_: Replaying[Any]) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,17 +130,9 @@ class Applier[R]:
     erases_filing: bool = False
 
     @staticmethod
-    def silent(run: Callable[[], Awaitable[object]]) -> Applier[object]:
-        return Applier(run)
-
-    @staticmethod
     def blocking[T](act: Callable[[], T]) -> Applier[T]:
         """A sync act, which may wait on a gate or a store's lock: off the loop, its one offload."""
-
-        async def _off_loop() -> T:
-            return await asyncio.to_thread(act)
-
-        return Applier(_off_loop)
+        return Applier(lambda: asyncio.to_thread(act))
 
     @staticmethod
     def for_loop(dispatched: DispatchedToCycle[Any], refusal: str) -> Applier[object]:
@@ -156,7 +143,7 @@ class Applier[R]:
 
         async def _guard() -> None:
             if refusal:
-                raise RejectedError(refusal)
+                raise ConflictError(refusal, code="command_rejected")
 
         return Applier(_guard, effect_fn=lambda _: standing, ack="accepted")
 
@@ -256,8 +243,7 @@ def _inner_refusal(payload: CommandPayload) -> str | None:
 
 def _at_leaf[P: CyclePayload](payload: P, leaf: CycleHop) -> P:
     """A payload sent down a ``descend`` chain as its leaf files it."""
-    update = {"campaign_id": leaf.campaign_id, "cycle_id": leaf.cycle_id, "descend": None}
-    return payload.model_copy(update=update)
+    return payload.model_copy(update={"campaign_id": leaf.campaign_id, "cycle_id": leaf.cycle_id, "descend": None})
 
 
 def _rejected(command_id: str, detail: str, refused: Exception) -> CommandAckRecord:
@@ -307,7 +293,6 @@ def _answer_adapter(kind: CommandKind) -> TypeAdapter[Any]:
 
 
 def kept_answer(kind: CommandKind, end: CommandAckRecord) -> object:
-    """What the act answered, as its end kept it (`keeps_answer`)."""
     return _answer_adapter(kind).validate_python(end.answer)
 
 
@@ -353,7 +338,6 @@ class CommandDispatcher:
         return cast(CommandOutcome[R, P], await self.dispatch(call))
 
     async def dispatch(self, call: CommandCall[Any]) -> CommandOutcome[object, Any]:
-        """`open`, then its act run to its end; `answer` types what it answers."""
         return await (await self.open(call)).act
 
     async def open(self, call: CommandCall[Any]) -> Opened[object, Any]:
@@ -396,8 +380,7 @@ class CommandDispatcher:
 
     async def _require_rung(self, payload: CommandPayload) -> None:
         acts_under = await asyncio.to_thread(_rung, self.stores, payload)
-        subject = f"command {payload.kind.value!r}"
-        require_capability(self.stores.identity, acts_under, subject=subject)
+        require_capability(self.stores.identity, acts_under, subject=f"command {payload.kind.value!r}")
 
     async def act_claimed(self, record: CommandRecord, door: Door) -> Launched:
         """A queued launch's act, in the process its promoted job runs in (`queued_launch.py`): its filing's handler run
@@ -567,8 +550,6 @@ class CommandDispatcher:
             if applied and applier.rides is not None:
                 await applier.rides(applied[0], exc)
             if not ended:
-                interrupted = f"interrupted: {type(exc).__name__}"
-                await asyncio.to_thread(log.ack, command_id, "cancelled", interrupted)
+                await asyncio.to_thread(log.ack, command_id, "cancelled", f"interrupted: {type(exc).__name__}")
             raise
-
         return CommandOutcome(payload=call.payload, accepted=accepted, result=applied[0], ack=applier.ack)

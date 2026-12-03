@@ -282,8 +282,11 @@ read standing rounds off the ledger.
   Root: `ReadBench` carries its `ReadPair` (or `bench_status` takes the pair and a READ selection's absent pair is
   unrepresentable). **Re-test:** `git grep -c "isinstance(status, UnreadBench)" -- promptpotter` 1 → 0.
 - **A bench column's own level is read by name beside its grade map** (x23-readings, 12-03, a symptom):
-  `domain/bench.py::OwnLevel.of` is a `getattr` by column name, and `COLUMN_GRADE` maps the same columns to grades.
-  Root: one column row carries both. **Re-test:** `git grep -n "COLUMN_GRADE\|\.of(headline)" -- promptpotter`.
+  `domain/bench.py::BenchReading` reads its headline column by `getattr`, and `COLUMN_GRADE` maps the same columns to
+  grades. Root: one column row carries both. **Re-test:** `git grep -n "COLUMN_GRADE\|getattr(own" -- promptpotter`.
+- **`bench/line.py::line_launches` is a forwarder** (x24-sweepapp, 12-03): its callers are
+  `evidence/head_to_head.py` and `head_to_head_price.py`. Root: inline it at both callers. **Re-test:**
+  `git grep -cw line_launches -- promptpotter` is 0.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -327,10 +330,6 @@ optimizer node.
   all ties, about [0.66, 1] for all wins), replacing the floor. Action: the operator names which;
   if the bound, it replaces `floored_se`'s body and the offline run names every moved pick.
   **Rides with:** area 04's chain. **Re-test:** `statistics.py` holds one constant-side rule, the one decided.
-- **`BenchLine.dataset` has no reader** (x19-walkend, 12-03): written at `bench/line.py` (`dataset=campaign.dataset_name`)
-  and by `tests/factories.py`; `_read_scopes`, its only reader, went with `BenchScore.scopes`. Root: delete it with
-  the factories line. **Re-test:** `git grep -n "dataset=campaign.dataset_name" -- promptpotter/application/bench/line.py`
-  is empty.
 - **A read bench with no pair is unrepresentable only by an assert** (x19-walkend, 12-03, a symptom):
   `bench/line.py`'s `assert isinstance(status, UnreadBench)`. Suspected root: `_Graded.vs_origin` is optional
   where a READ selection always pairs. **Re-test:** the assert is gone and the type carries the pair.
@@ -498,20 +497,17 @@ written under the gate.
   sites); a non-launching gate taken inside another instance's on the same jobs dir, in one thread, waits forever
   on `flock`. No path does today (whole suite under a nesting probe: 0). Root: one gate per jobs dir per process.
   **Re-test:** two `attach`es on one dir, nested, return.
-- **Five errors differ from their base only by a code** (x23-rows, 12-03; fenced there, landed by x23-land1 and
-  x23-land2): `TaskUncancellableError` and `RejectedError` (raised in `commands/launching.py`), `MachineBusyError`,
-  `ServiceUnavailableError` and `QuotaExceededError` (pinned by type in `tests/test_spend.py`). Their files'
-  chains (LAUNCHVERBS, BOOK) have landed, so the next chain owning `shared/errors.py` takes them. Root: each is its
-  base raised with its code. **Re-test:** `git grep -nw <Class> -- promptpotter tests` shows only raises.
 - **A kept refusal stores a status no door re-raises** (x23-land1, 12-03; filed by x23-land3):
   `command_events.py::KeptRefusal` keeps and serves `http_status` beside its `Refusal`, but `KeptRefusal.raised`
   has no caller, so the status is written for a re-raise that never happens. Root: the kept refusal is its
   `Refusal` alone, its status derived from its code (`shared/errors.py::served_status`) where a door serves it.
   **Re-test:** `git grep -n "def raised" -- promptpotter` names no `KeptRefusal` method.
-- **A terminal payload-file reader lives among the acts** (x23-merge, 12-03): `cycle_acts.py::read_payload_file`.
+- **A terminal payload-file reader lives among the acts** (x23-merge, 12-03): `cycle_acts.py::read_payload_file`'s
+  one caller is `presentation/cli/commands/writes.py::given_fields`. Root: the reader moves into `writes.py`.
   **Re-test:** `git grep -c read_payload_file -- promptpotter/application/commands` is 0.
-- **`Applier.silent` is `Applier(run)`** (x23-merge, 12-03): `dispatcher.py::Applier`.
-  **Re-test:** `git grep -c "Applier.silent" -- promptpotter` is 0.
+- **A launch kind's ack effect is spelled at every launch handler** (x24-sweepapp, 12-03):
+  `launching.py::_launched_effect` is passed as `effect_fn` five times. Root: `Applier` defaults it for a launch
+  kind. **Re-test:** `git grep -c "effect_fn=_launched_effect" -- promptpotter` is 0.
 
 ## 07 · Config, pipeline, datasets
 
@@ -690,9 +686,11 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
-- **An installed agent's tokens are read twice** (x23-connect, 12-03, a symptom): `harbor.py::_trial_tokens` runs in
-  `container_send` and again for `_Ran.usage`; dbllmbench re-reads `_spent(top)` the same way. Root:
-  `protocol.py::container_send` returns its usage. **Re-test:** `git grep -c "_trial_tokens(" -- promptpotter/connectors/harbor.py` 2 → 1.
+- **A backend query's retry answer is implicit** (x24-sweepinfra, 12-03, a symptom): `infrastructure/backend.py::_post_until_answered`'s
+  retry loop binds `data`/`spent` only on its answered branch and returns them from another, and `_wait_out_outage`
+  takes an `(exc, outcome)` tuple whose `outcome` is already in scope at its one call. Root: each send's answer is a
+  value one call returns, and the outage wait takes the outage alone. **Re-test:** `git grep -c "_wait_out_outage(\*"
+  -- promptpotter` 1 → 0.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -895,6 +893,16 @@ never a copy of history.
   cycle stats reach only `readout.log` (`optimizer_contract.py::Reviewer`, one caller in `views/readout.py`). Root: a
   read of the round's audits and the campaign framing at `runner/round.py::close_round`, so potter's `round_facts`
   emits the checks onto `Round.optimizer_facts`. **Re-test:** `git grep -c "class Reviewer" -- promptpotter` 1 → 0.
+- **`RankAgreement` serves two fields nothing reads** (x24-readings2b, 12-03, a symptom):
+  `evidence/comparison.py::RankAgreement` serves `df` and `kendall_w`, which no webapp or package reader names; only
+  its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a reader
+  shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or the
+  fields are gone.
+- **A keyed word table proves it covers its enum by hand, five times** (x24-sweepdomain, 12-03): the same
+  `set(Enum) - set(TABLE)` check raising `RuntimeError` sits at `domain/phases.py` (`PRODUCER_STATE_INFO`,
+  `RUN_PHASE_INFO`, `STOP_REASON_INFO`) and `domain/ruler.py` (`THETA_CAVEAT_INFO`, `DELTA_STATE_LABEL`). Root:
+  `shared/worded.py::Worded` takes the enum and refuses an incomplete table at build; the two plain-dict tables
+  become `Worded`. **Re-test:** `git grep -c "missing rows" -- promptpotter/domain` 5 → 0.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 

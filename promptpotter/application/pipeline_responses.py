@@ -131,8 +131,7 @@ class ProposerRow(StrictModel):
 
 
 class OptimizerSetup(PipelineGraph):
-    """What the selected optimizer runs under a config, derived once for check-in and campaign:
-    its graph, knobs, prompts and pools as that config selects them."""
+    """What the selected optimizer runs under a config: its graph, knobs, prompts and pools."""
 
     measurement_node: str = Field(description="The node of `view` a campaign's pipeline nests under")
     node_output_schema: dict[str, NodeOutputSchema | None]
@@ -146,9 +145,7 @@ class OptimizerSetup(PipelineGraph):
 
 
 class CampaignPipelineResponse(PipelineGraph):
-    """One campaign's pipeline at one searchpoint — the body of ``GET /campaigns/{id}/pipeline``.
-    The peer of ``resolve_dataset`` one question up: that seam answers which bytes are on disk,
-    this one which values a campaign runs (``architecture.md`` § Two resolution seams)."""
+    """One campaign's pipeline at one searchpoint: which values it runs (``architecture.md`` § Two resolution seams)."""
 
     campaign_id: str
     cycle_id: str
@@ -198,8 +195,7 @@ class ForkPreviewResponse(StrictModel):
 
 
 class DatasetPipelineResponse(PipelineGraph):
-    """One dataset's pipeline as DECLARED — the body of ``GET /datasets/{name}/pipeline``. Topology
-    only: the level a ``nests`` pointer names, which no campaign has to have run."""
+    """One dataset's pipeline as DECLARED, topology only: no campaign has to have run it."""
 
     connector: str = Field(description="The connector the definition declares")
     nests: list[NestedPipeline] = Field(description="The pipelines this one nests, read whole")
@@ -501,8 +497,7 @@ def resolve_pipeline_at(stores: Stores, campaign_id: str, at: str) -> CampaignPi
 
 
 def campaign_config_map(stores: Stores, campaign_id: str) -> ConfigMapResponse:
-    res = resolved(stores, stores.campaigns.campaign(campaign_id).root_cycle)
-    return config_map(res)
+    return config_map(resolved(stores, stores.campaigns.campaign(campaign_id).root_cycle))
 
 
 async def resolve_pipeline_for_dataset(
@@ -632,26 +627,15 @@ LAYER_SET_BY: Worded[ParamLayer, str | None] = Worded(
 class ConfigEstimandGroup(StrictModel):
     key: str = Field(description="Estimand key (selection, difficulty, ability, …)")
     label: str = Field(description="Human-readable estimand name")
-    knobs: list[NodeConfigParam] = Field(
-        description="Knobs that move this estimand, in declared order, each keyed by its dotted "
-        "CampaignConfig path; `value` null where an opt-in submodel is off, `source` the layer "
-        "that laid it, `unset` on an optimizer node's knob none laid, as its manifest declares it"
-    )
+    knobs: list[NodeConfigParam] = Field(description="Knobs moving this estimand, by dotted config path")
 
 
 class ConfigMapResponse(StrictModel):
-    """Built off the couplings the pre-run preflight warning reads, so no surface disagrees with
-    the engine on which knobs collide."""
+    """Off the couplings the preflight warning reads, so no surface disagrees on which knobs collide."""
 
     groups: list[ConfigEstimandGroup] = Field(description="Estimand groups, in declared order")
-    couplings: list[Coupling] = Field(
-        description="Declared couplings in reading order: the ones this config violates first, "
-        "then gravest severity first, declaration order within a severity"
-    )
-    active: list[str] = Field(
-        description="The names of `couplings` this campaign's config is in the violating "
-        "combination of: what the preflight notes"
-    )
+    couplings: list[Coupling] = Field(description="Declared couplings: violated first, then gravest severity first")
+    active: list[str] = Field(description="The `couplings` this config violates: what the preflight notes")
 
 
 _MISSING = object()

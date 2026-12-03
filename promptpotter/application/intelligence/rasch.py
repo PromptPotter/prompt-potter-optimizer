@@ -70,7 +70,7 @@ def _newton_step(
 
 @dataclass
 class RaschPosterior:
-    """MAP + Laplace-SE for a hierarchical Rasch fit. ``mean(theta) == 0``; ``sigma_*`` / ``mu_delta`` are EB-estimated."""
+    """MAP + Laplace SE of a hierarchical Rasch fit; ``mean(theta) == 0``, ``sigma_*``/``mu_delta`` EB-estimated."""
 
     theta: dict[str, float]
     theta_se: dict[str, float]
@@ -84,7 +84,7 @@ class RaschPosterior:
     discrimination: dict[str, float] = field(default_factory=dict)
 
     def anchored(self, calibration_model: CalibrationModel) -> DeltaRuler:
-        """Carries the fit's priors, without which an extension bends the scale; the anchor id is stamped once, here."""
+        """Carries the fit's priors, lest an extension bend the scale; the anchor id is stamped once, here."""
         return DeltaRuler(
             delta=dict(self.delta),
             delta_se=dict(self.delta_se),
@@ -174,7 +174,7 @@ def _map_fit(
     return _Fit(theta, delta, a, se_theta, se_delta, converged)
 
 
-def _fit_models(observations: list[Observation], *, free_a: bool) -> RaschPosterior:
+def fit_rasch(observations: list[Observation], *, free_a: bool = False) -> RaschPosterior:
     """The 1PL fit with its empirical-Bayes priors; *free_a* then frees a from that fit."""
     if not observations:
         return RaschPosterior(theta={}, theta_se={}, delta={}, delta_se={})
@@ -222,17 +222,9 @@ def _fit_models(observations: list[Observation], *, free_a: bool) -> RaschPoster
     )
 
 
-def fit_rasch(observations: list[Observation]) -> RaschPosterior:
-    return _fit_models(observations, free_a=False)
-
-
-def fit_rasch_2pl(observations: list[Observation]) -> RaschPosterior:
-    return _fit_models(observations, free_a=True)
-
-
 def fit_theta(responses: Mapping[str, float], delta: Ruler | None, *, binary: bool) -> tuple[float, float] | None:
     """``delta=None`` is the cold ruler (θ = logit-fitness); a cell off a live ruler enters no fit, never at δ=0.
-    The prior is N(0, 1.5²). *binary* is the scorer's declaration that the responses are 0/1 (`CellSheet.two_valued`)."""
+    Prior N(0, 1.5²). *binary*: the scorer declares the responses 0/1 (`CellSheet.two_valued`)."""
     graded = _cell_parameters(responses.keys(), delta)
     rows = [(*graded[key], y) for key, y in responses.items() if key in graded]
     if not rows:
@@ -334,7 +326,7 @@ def _cv_loglik(observations: list[Observation]) -> tuple[float, float] | None:
         train = [o for j, f in enumerate(folds) if j != k for o in f]
         if not test or not train:
             continue
-        f1, f2 = fit_rasch(train), fit_rasch_2pl(train)
+        f1, f2 = fit_rasch(train), fit_rasch(train, free_a=True)
         for o in test:
             if o.candidate_id not in f1.theta or o.key not in f1.delta:
                 continue
@@ -348,7 +340,7 @@ def graduate_ruler_model(observations: list[Observation]) -> tuple[CalibrationMo
     base = fit_rasch(observations)
     if len(base.delta) < 2:
         return "1PL", base
-    full_2pl = fit_rasch_2pl(observations)
+    full_2pl = fit_rasch(observations, free_a=True)
     n_obs, n_s = len(observations), len(full_2pl.delta)
     bic_gain = 2.0 * (_loglik(observations, full_2pl) - _loglik(observations, base))
     if bic_gain <= n_s * float(np.log(max(n_obs, 2))):
@@ -372,7 +364,7 @@ def build_observations(rounds: Sequence[Round]) -> list[Observation]:
 
 
 def theta_cells[V](own: Mapping[str, V], parent: Collection[str], ruler: DeltaRuler | None) -> dict[str, V]:
-    """The cells an arm's θ is read on, which every coverage floor counts: warm, those the ruler carries; cold, those the parent answered too."""
+    """The cells θ is read on, which every coverage floor counts: warm, the ruler's; cold, those the parent answered."""
     carried: Collection[str] = parent if ruler is None else ruler.delta
     return {key: value for key, value in own.items() if key in carried}
 

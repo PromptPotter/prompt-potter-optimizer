@@ -11,7 +11,7 @@ from pathlib import Path
 from promptpotter.config.paths import ADMISSION_LOCK, LANDING_FILE
 from promptpotter.config.settings import CODE_REVISION, LOCK_TIMEOUT
 from promptpotter.infrastructure.store.io import read_text_optional, refuse_on_event_loop, take_lock, write_text
-from promptpotter.shared.errors import ServiceUnavailableError
+from promptpotter.shared.errors import PotterError
 
 
 class AdmissionGate:
@@ -40,7 +40,7 @@ class AdmissionGate:
             lock = None
             wait_s = LOCK_TIMEOUT if launching else math.inf
             if self._depth == 0 and (lock := take_lock(self._path, wait_s=wait_s)) is None:
-                raise ServiceUnavailableError(
+                raise PotterError(
                     "The machine's admission gate is held by another process that has not "
                     "released it. Nothing was started; retry shortly.",
                     code="admission_gate_stuck",

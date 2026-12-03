@@ -93,24 +93,16 @@ def hit_spread(graded: Sequence[float]) -> HitSpread:
 class CellCandidate(StrictModel):
     """Who measured a cell: a round's candidate or, in dataset scope, a configuration."""
 
-    key: str = Field(
-        description="What `CellRow.candidate` joins on. Opaque — never parse it; every field it "
-        "was built from is served beside it."
-    )
-    label: str = Field(
-        description="`C{round}.{n}` in a campaign; in dataset scope the role the configuration "
-        "was first measured under, and the head of its key."
-    )
+    key: str = Field(description="What `CellRow.candidate` joins on; opaque, never parsed.")
+    label: str = Field(description="`C{round}.{n}` in a campaign; in dataset scope its first-measured role.")
     candidate_id: str | None = Field(default=None, description="The individual's lineage id. Null in dataset scope.")
     round: int | None = Field(default=None, description="Null in dataset scope.")
     cycle_id: str | None = Field(default=None, description="Null in dataset scope.")
     live: bool = Field(
-        default=False,
-        description="No score report has landed for it: its walk is still open, or ended with "
-        "its producer, so its cells are a prefix of the walk.",
+        default=False, description="No score report has landed for it, so its cells are a prefix of the walk."
     )
     created_at: str | None = Field(
-        default=None, description="When the configuration was first measured — dataset scope only."
+        default=None, description="When the configuration was first measured; dataset scope only."
     )
 
 
@@ -133,10 +125,7 @@ class CellSpan(StrictModel):
     model: str | None = None
     provider: str | None = None
     input: str | None = Field(
-        default=None,
-        description="The prompt this node was sent, RENDERED at read time from the configuration's "
-        "own node config and this sample — exactly the interpolation the measurement made, so nothing is "
-        "stored twice. Null on a node configured with no prompt.",
+        default=None, description="The prompt this node was sent, rendered at read time; null on a node with no prompt."
     )
     config: dict[str, Any] = Field(default_factory=dict, description="The node's config, prompt excepted.")
     outputs: dict[str, Any] = Field(
@@ -147,11 +136,10 @@ class CellSpan(StrictModel):
     output_tokens: int | None = None
     cache_read_tokens: int | None = None
     cost_usd: float | None = Field(
-        default=None, description="What the node's provider reported it billed. Null where none."
+        default=None, description="What the node's provider reported it billed; null where none."
     )
     rate_priced_usd: float | None = Field(
-        default=None,
-        description="What our rate table prices the node's tokens where its provider reported no bill. Never spent.",
+        default=None, description="Our rate table's price of an unbilled node's tokens; never spent."
     )
     estimated: bool = Field(default=False, description="Token counts from the chars/4 fallback, not the provider.")
 
@@ -168,14 +156,8 @@ class Cell(StrictModel):
         default=None, description="The configuration's address (a measured arm's `sp_hash`)."
     )
     query: str
-    ground_truth: str | None = Field(
-        description="The label the answer was graded against; null where the cell is "
-        "verifier-graded, as `DatasetItem.ground_truth` declares it."
-    )
-    ground_truth_text: str = Field(
-        description="That label as a surface shows it: itself, or the one sentence for a "
-        "verifier-graded cell (`domain/scoring.py::ground_truth_text`)."
-    )
+    ground_truth: str | None = Field(description="The label the answer was graded against; null if verifier-graded.")
+    ground_truth_text: str = Field(description="That label as a surface shows it (`scoring::ground_truth_text`).")
     predicted: str
     status: SampleStatus
     fitness: float | None = None
@@ -185,91 +167,46 @@ class Cell(StrictModel):
     cached: bool = Field(default=False, description="Replayed: the archive answered, so no provider was reached.")
     spans: list[CellSpan] = Field(default_factory=list, description="One per pipeline node, in chain order.")
     other_outputs: dict[str, Any] = Field(
-        default_factory=dict,
-        description="Everything else the row banked — rankings, diagnostics, turns, evaluator "
-        "values — keyed as stored. Attributed to no node because no node declares it.",
+        default_factory=dict, description="Everything else the row banked, keyed as stored; no node declares it."
     )
 
 
 class DatasetItem(StrictModel):
     position: int
-    sample_key: str = Field(
-        description="What the sample IS (`Sample.key`) — what an evidence comparison's `gained` / `lost` name."
-    )
+    sample_key: str = Field(description="What the sample is (`Sample.key`), as evidence's `gained`/`lost` name it.")
     query: str
     ground_truth: str | None = Field(
-        default=None,
-        description="The row's label, or `null` where the cell is VERIFIER-GRADED — a harbor episode graded by its own "
-        "task verifier, an L4 inner cycle graded by its proxies. Same declaration `Sample.ground_truth` makes; a "
-        "placeholder string would read as a miss on every row of such a bank.",
+        default=None, description="The row's label; null where the cell is verifier-graded."
     )
-    hard_sample_rank: int = Field(
-        description="1-based position in the served hard-sample ranking under this response's "
-        "`order`. THE ordering — a client renders rows in it and never re-derives one, since "
-        "an ordering is a score and a locally-sorted one silently answers a different "
-        "question in the same slot. Rows measured in this scope rank first; the rest trail."
-    )
-    delta_label: str | None = Field(
-        description="What to print in place of the δ where the scope's ruler "
-        "(`CellsResponse.ruler`) holds none for this sample — the ruler is not fitted, or does "
-        "not carry it. The three numbers below are then null, never 0; null where `delta` stands."
-    )
-    pick_score: float | None = Field(
-        description="The acquisition score (`adaptive_queue_mechanism.pick_value`) of this sample "
-        "for a new candidate centred on the scope's frontier ability, on the ruler's δ. Null "
-        "off the ruler, and in a scope with no frontier ability (dataset scope)."
-    )
+    hard_sample_rank: int = Field(description="1-based position in the served ranking under `order`; never re-derived.")
+    delta_label: str | None = Field(description="Printed in place of δ where the ruler has none; null otherwise.")
+    pick_score: float | None = Field(description="The sample's acquisition score at the frontier, or null.")
     delta: float | None = Field(description="The ruler's difficulty δ for this sample (higher = harder).")
     delta_se: float | None = Field(description="SE of that δ (large = barely measured).")
     n_measured: int = Field(
-        default=0,
-        description="GRADED cells of this sample in scope (errored and unscored cells excluded) "
-        "— the denominator of `mean_fitness`.",
+        default=0, description="Graded cells of this sample in scope: the denominator of `mean_fitness`."
     )
     mean_fitness: float | None = Field(
         default=None, description="Mean graded fitness over those cells; null when none."
     )
-    hit_spread: HitSpread = Field(
-        description="How often the headline's graded cells got the sample right: `never`, `partly` or `always` — "
-        "`unmeasured` where they hold none of it. In cycle scope the headline is the individual the latest election "
-        "ended on (`Election.ended_on`), so a sample only an earlier parent saw is no miss of it; in dataset scope, "
-        "every configuration. Served, because the two thresholds are the scorer's."
-    )
+    hit_spread: HitSpread = Field(description="How often the headline's graded cells got it right, or `unmeasured`.")
 
 
 class CellsResponse(StrictModel):
-    """The measurement log of one scope, in served order.
-
-    Samples are ranked, candidates chronological, cells by candidate then walk order. A client
-    groups the served lists and never re-sorts them: an ordering is a score."""
+    """The measurement log of one scope, in served order: a client never re-sorts it."""
 
     name: str
     scope: HeatmapScope
-    order: HardSampleOrder = Field(
-        description="The key `samples` are ranked by — the request's `order` when it named one, "
-        "else the dataset's `CampaignConfig.hard_sample_order`; `difficulty` wherever the scope "
-        "holds no `pick_score` to rank on. Echoed so a client labels what it is showing."
-    )
-    ruler: RulerStanding = Field(
-        description="The ONE δ ruler every `delta` and `pick_score` below is read on: the ruler of the cycle the scope "
-        "reads, whose walks `cells` are — the requested cycle in cycle scope, the one campaign scope names "
-        "(`application/views/measurement_log.py::campaign_scope_cycle`); in dataset scope one anchored per request on "
-        "the dataset's archived cells, which no θ was read on."
-    )
+    order: HardSampleOrder = Field(description="The key `samples` are ranked by, echoed so a client labels it.")
+    ruler: RulerStanding = Field(description="The one δ ruler every `delta` and `pick_score` below is read on.")
     samples: list[DatasetItem]
     candidates: list[CellCandidate]
     cells: list[CellRow]
-    total_measurements: int = Field(
-        description="Graded cells across `samples` — the headline's denominator, served so the reader adds nothing up."
-    )
+    total_measurements: int = Field(description="Graded cells across `samples`: the headline's denominator.")
     fitness_unit: MeasurandUnit = Field(description="What every `fitness` here reads in: its scorer's.")
-    mean_fitness: float | None = Field(
-        description="Mean graded fitness across those cells; null when the scope holds none."
-    )
+    mean_fitness: float | None = Field(description="Mean graded fitness across those cells; null when none.")
     never_hit: int = Field(description="`samples` whose `hit_spread` is `never`.")
     partly_hit: int = Field(description="`samples` whose `hit_spread` is `partly`.")
     always_hit: int = Field(description="`samples` whose `hit_spread` is `always`.")
-    measured_samples: int = Field(
-        description="`samples` the headline holds a graded cell of — every `hit_spread` but `unmeasured`."
-    )
+    measured_samples: int = Field(description="`samples` the headline holds a graded cell of.")
     unmeasured_samples: int = Field(description="`samples` whose `hit_spread` is `unmeasured`.")

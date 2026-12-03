@@ -16,33 +16,11 @@ class DatasetIndexEntry(StrictModel):
 
     name: str = Field(description="The definition's path under its tier, `/`-separated.")
     title: str | None = Field(default=None, description="Display title: the definition's `card.title`.")
-    tier: DatasetTier = Field(
-        description=(
-            "``yours`` = user-owned Origin under ``projects/{tenant}/datasets/{slug}/``. ``install`` = content that "
-            "ships with the product at ``assets/datasets/{name}/`` (benchmarks, demos), readable by anyone using the "
-            "install. ``research`` = a checkout's ``research/datasets/`` (L4's ``promptpotter-self``), resolved by "
-            "name and never listed. A name reads from the first tier holding it: yours, install, research."
-        )
-    )
-    summary: str | None = Field(
-        default=None, description="What the dataset is, in one plain sentence: the definition's `card.summary`."
-    )
-    n_samples: int | None = Field(
-        default=None,
-        description=(
-            "Rows held without a fetch (the connector's panel, else the materialized bank); "
-            "``null`` when none are, which is not the same as a dataset holding zero usable rows."
-        ),
-    )
-    start_block: StartBlock | None = Field(
-        description=(
-            "``null`` = a check-in can open it here. Otherwise why not: the same reading "
-            "``open-dataset-draft`` refuses with, worded by `START_BLOCK_WORDS`."
-        )
-    )
-    refusal: Refusal | None = Field(
-        description="What refused its rows where a refusal says which field of its definition is wrong; null otherwise."
-    )
+    tier: DatasetTier = Field(description="Where it is read from: the first of yours, install, research holding it.")
+    summary: str | None = Field(default=None, description="What the dataset is: the definition's `card.summary`.")
+    n_samples: int | None = Field(default=None, description="Rows held without a fetch; null when none are.")
+    start_block: StartBlock | None = Field(description="Why a check-in cannot open it here; null where one can.")
+    refusal: Refusal | None = Field(description="What refused its rows, naming its definition's field; null otherwise.")
 
 
 def list_datasets(stores: Stores) -> list[DatasetIndexEntry]:
@@ -76,9 +54,7 @@ class OriginEntry(StrictModel):
     label: str = Field(default="", description="Operator-supplied label, if any")
     n_samples: int | None = Field(default=None, description="Dataset sample count; ``null`` if unmaterialized")
     n_campaigns: int = Field(description="Active campaigns minted from this origin")
-    origin_fitness: float | None = Field(
-        default=None, description="The origin's C0 score, as the root cycle's standing round 0 closed"
-    )
+    origin_fitness: float | None = Field(default=None, description="The origin's C0 score, as its round 0 closed")
     created_at: str = Field(description="ISO 8601 — earliest campaign on this origin")
 
 
@@ -133,14 +109,5 @@ class OriginListResponse(StrictModel):
     total: int = Field(description="Number of origins")
 
 
-def origin_index(stores: Stores) -> OriginListResponse:
-    origins = list_origins(stores)
-    return OriginListResponse(origins=origins, total=len(origins))
-
-
 class DatasetIndexResponse(StrictModel):
     datasets: list[DatasetIndexEntry]
-
-
-def dataset_index(stores: Stores) -> DatasetIndexResponse:
-    return DatasetIndexResponse(datasets=list_datasets(stores))

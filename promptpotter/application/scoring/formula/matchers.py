@@ -31,9 +31,7 @@ from promptpotter.shared.answer_text import (
 def _gsm8k_match(predicted: str, ground_truth: str) -> float:
     gt = span_number(extract_gsm8k_number(ground_truth))
     pred = span_number(extract_gsm8k_number(predicted))
-    if gt is None or pred is None:
-        return 0.0
-    return 1.0 if gt == pred else 0.0
+    return 1.0 if gt is not None and gt == pred else 0.0
 
 
 def _rr(k: int | None) -> float:
@@ -57,8 +55,7 @@ def _aime_match(predicted: str, ground_truth: str) -> float:
 
 
 def _list_rr(predicted: str, ground_truth: str) -> float:
-    rank = text_list_rank(predicted, ground_truth)
-    return 1.0 / rank if rank else 0.0
+    return _rr(text_list_rank(predicted, ground_truth))
 
 
 def _ranking_rank(facts: MeasuredCell) -> tuple[int | None, int]:
@@ -122,9 +119,7 @@ def _squad_normalize(text: str) -> str:
 def _em_match(predicted: str, ground_truth: str) -> float:
     """SQuAD's ``normalize_answer`` on both sides, read off the span ``label_match`` reads; a reply with no span misses."""
     span = extract_last_bold(predicted).text
-    if not span:
-        return 0.0
-    return 1.0 if _squad_normalize(span) == _squad_normalize(ground_truth) else 0.0
+    return 1.0 if span and _squad_normalize(span) == _squad_normalize(ground_truth) else 0.0
 
 
 _MATH_TEXT_RE = re.compile(r"\\(?:text|textbf|mathrm|mbox)\{([^{}]*)\}")

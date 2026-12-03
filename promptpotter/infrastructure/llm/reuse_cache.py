@@ -36,28 +36,23 @@ def hash_call(request: ChatRequest, *, provider: str) -> str:
     return stable_hash({k: v for k, v in payload.items() if v is not None}, length=ADDRESS_HEX)
 
 
-class _Claims:
+_CLAIMS: dict[Path, tuple[asyncio.Lock, int]] = {}
+
+
+@contextlib.asynccontextmanager
+async def _claim(path: Path) -> AsyncIterator[None]:
     """A miss claims its key; a second asker of it waits on the claim, then reads the bank."""
-
-    def __init__(self) -> None:
-        self._held: dict[Path, tuple[asyncio.Lock, int]] = {}
-
-    @contextlib.asynccontextmanager
-    async def claim(self, path: Path) -> AsyncIterator[None]:
-        lock, askers = self._held.get(path, (asyncio.Lock(), 0))
-        self._held[path] = (lock, askers + 1)
-        try:
-            async with lock:
-                yield
-        finally:
-            lock, askers = self._held[path]
-            if askers == 1:
-                del self._held[path]
-            else:
-                self._held[path] = (lock, askers - 1)
-
-
-_CLAIMS = _Claims()
+    lock, askers = _CLAIMS.get(path, (asyncio.Lock(), 0))
+    _CLAIMS[path] = (lock, askers + 1)
+    try:
+        async with lock:
+            yield
+    finally:
+        lock, askers = _CLAIMS[path]
+        if askers == 1:
+            del _CLAIMS[path]
+        else:
+            _CLAIMS[path] = (lock, askers - 1)
 
 
 @dataclass(frozen=True)
@@ -108,7 +103,7 @@ class LLMReuseCache:
         cost stays invariant to cache history; a fresh reply is kept unless empty, or a transient
         failure replays tenant-wide. A send that raises keeps and meters nothing."""
         started = time.monotonic()
-        async with _CLAIMS.claim(self._path(key)):
+        async with _claim(self._path(key)):
             if (banked := self._replay(key)) is None:
                 response = await send()
                 # The send metered itself: a later replay of its reply in this campaign meters nothing.

@@ -94,8 +94,7 @@ class ConfigOverrides(FrozenModel):
 
 
 class ForkRemainder(FrozenModel):
-    """What a cycle's rounds cap has left, which an offshoot takes as its own. Spend is no
-    remainder: the ceiling is the campaign's, and its book already counts every cycle's."""
+    """What a cycle's rounds cap has left, which an offshoot takes as its own."""
 
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — what `budget.rounds` counts")
     parent_rounds: int | None = Field(description="The cycle's rounds cap; null where it has none")

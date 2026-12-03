@@ -18,8 +18,8 @@ from promptpotter.shared.errors import BadRequestError, NotFoundError, PotterErr
 
 _MAX_PREVIEW_BYTES = 2 * 1024 * 1024
 _MAX_FILE_ENTRIES = 5000
-
-_TEXT_SUFFIXES = {".txt", ".jsonl", ""}
+# Any other suffix previews as text.
+_SUFFIX_TYPES: dict[str, Literal["json", "markdown", "log"]] = {".json": "json", ".md": "markdown", ".log": "log"}
 
 FileScope = Literal["cycle", "campaign"]
 
@@ -68,18 +68,6 @@ def _resolve_safe_file(scope_root: Path, raw_path: str) -> Path:
     return resolved
 
 
-def _classify_suffix(suffix: str) -> Literal["json", "markdown", "log", "text"] | None:
-    if suffix == ".json":
-        return "json"
-    if suffix == ".md":
-        return "markdown"
-    if suffix == ".log":
-        return "log"
-    if suffix in _TEXT_SUFFIXES:
-        return "text"
-    return None
-
-
 def list_cycle_files(stores: Stores, path: CyclePath) -> FilesResponse:
     """The ids echoed are the ROOT hop's — the address the caller named; the files are the leaf's."""
     cycle = view_cycle(stores, path)
@@ -110,8 +98,8 @@ def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: 
     if held is None or not _shown(resolved.relative_to(scope_root.resolve())):
         raise NotFoundError(f"File not found: {file}")
     raw = None if held.st_size > _MAX_PREVIEW_BYTES else read_bytes_optional(resolved)
-    content_type: Literal["json", "markdown", "log", "text", "binary"] = (
-        _classify_suffix(resolved.suffix.lower()) or "text"
+    content_type: Literal["json", "markdown", "log", "text", "binary"] = _SUFFIX_TYPES.get(
+        resolved.suffix.lower(), "text"
     )
     content: str | None = None
     if raw is not None:

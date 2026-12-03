@@ -13,7 +13,6 @@ from pydantic import BaseModel
 
 from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
 from promptpotter.application.datasets.loaders import build_panel, fetch_bank, held_bank, samples_from_dicts
-from promptpotter.application.datasets.prompts import has_dataset_prompts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -51,8 +50,7 @@ from promptpotter.shared.errors import OperatorInputError
 async def _read_backend_revision(client: BackendClient[Connector], connector: Connector) -> BackendRevision | None:
     """Served, never refused: every contract a wrong number rides is checked on its own and raises,
     so a revision gate would only stop a backend upgrade that moved none of them."""
-    expected = connector.expected_revision
-    check = connector.version_check
+    expected, check = connector.expected_revision, connector.version_check
     if not expected or check is None:
         return None
     try:
@@ -199,9 +197,7 @@ async def bind_cycle_session(stores: Stores, at: CampaignCycle, dataset: Runnabl
 
 def declare_run_wiring(session: Session, budget: Budget) -> None:
     """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
-    campaign = session.campaign
-    campaign_config = session.bound_resolution.cycle.config
-    selected = session.bound_resolution.optimizer
+    campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
     session.store.campaigns.append(
         session.hop,
         RunWiringRecord(
@@ -214,7 +210,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             budget=budget,
             optimizer_limits=list(selected.limits),
             defaults_drift=defaults_drift(
-                campaign,
+                session.campaign,
                 running=selected.treatment(
                     campaign_admits(campaign_config, session.bound_resolution.chain), session.store.block_packs
                 ),
@@ -263,9 +259,8 @@ def identity_layer(
 
 def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     """THE resolution of a launch: *session* bound to what *cycle* runs over its own read and bank."""
-    dataset_name = session.measured_dataset
-    dataset = session.dataset
-    ships_prompts = dataset is not None and has_dataset_prompts(dataset)
+    dataset_name, dataset = session.measured_dataset, session.dataset
+    ships_prompts = dataset is not None and bool(dataset.origin)
     res = Resolution(
         verifier_graded=session.bank.verifier_graded,
         two_valued_observations=session.backend_client.connector.two_valued_observations(
@@ -279,9 +274,8 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         bank=session.bank,
         prompted_by=dataset if ships_prompts else None,
     )
-    schema = res.schema
+    schema, params = res.schema, res.params
     refuse_unreached_prompts(schema, ships_prompts=ships_prompts, dataset=dataset_name)
-    params = res.params
     refuse_unowned_models(params, schema, dataset=dataset_name)
     client = session.backend_client
     # Asked here so a channel the connector cannot run stops init, not every cell of the origin.

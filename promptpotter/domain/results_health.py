@@ -95,26 +95,7 @@ def ran_to_output_ceiling(facts: MeasuredCell) -> bool:
 
 def classify_result(facts: MeasuredCell) -> ResultClassification:
     """Truncation and an empty answer are INFRA, row-deterministic at best; a backend 4xx is FATAL at once.
-
-    A fatal code is one row of the failure map: every failure is two axes. The DETECTION POINT picks the
-    record, its score effect and lifecycle (parse-time → `ValidationFailure`, synthetic 0, per
-    candidate; mid-eval → `RuntimeFailure`, a real score and rate, accumulated and deduped;
-    post-parse → `ValidatorOutcome`, no score effect, per round). The NURSE OWNER falls out of the
-    record: only a `RuntimeFailure` carries a choice, `owner: NurseOwner` ∈ {L1, OPERATOR}.
-
-    | | Failure 1 | Failure 2 | Failure 3 | Failure 4 |
-    |---|---|---|---|---|
-    | Producer → Nurse | L1 → L1 | L1 → L1 / OPERATOR | L2 → L3 | L2 → L3 |
-    | Detector | `children.py::overlay_failures`, potter's `validators.py`, at parse | `DegradationCheck`, mid-eval | L2's patience (`escalation.py::decide_heal`) | `layout.py::validate_l1_layout`, post-parse |
-    | Record | `ValidationFailure` | `RuntimeFailure` | (patience event) | `ValidatorOutcome` |
-    | Storage | the arm's `validation_failures`; a round with no arm, `L1Readout.l1_parse_failure` | `Cycle.runtime_failures`, off the banked rounds | the ladder's L2 `stall_count` | `L2Memory.guard_breaches` |
-    | Nurse's writeback | L1 re-proposes a valid override | L1 retunes the node · or the operator trims schema/model | `L3Memory.plan` | `L3Memory.plan` |
-    | Score effect | synthetic 0 | real score, candidate eliminated mid-eval | none | none: fires after L2 ran |
-
-    Two rules a new row keeps: every `content_empty` row is gated on the result not having answered (the advisory
-    describes one ATTEMPT; the backend's retry beside it can succeed), and a fatal code is deterministic for the whole
-    config, so a rule that could fire on a row that answered correctly eliminates a good one.
-    """
+    The failure map it is one row of: docs/concepts/scoring-and-memory.md § Deprecated samples."""
     advisories = _collect_advisories(facts)
     # A warning with no ``kind`` is NOT structural: under-count, never over-eliminate.
     warnings = facts.pipeline.diagnostics.warnings
@@ -206,9 +187,8 @@ def evidence_starved_node(rates: dict[str, float]) -> str | None:
 
 
 def _grade(counted: DegradationHealth, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
-    """Ordered by severity, so a cause never masks one graded above it; every rate divides by the
-    cells sent, so the coverage precondition passed first. Never add a PRECISION clause: a Wilson
-    width is not a failure RATE, and grades every small-n round degraded."""
+    """Ordered by severity, so a cause never masks one above it; every rate divides by the cells sent. Never add a
+    PRECISION clause: a Wilson width is not a failure RATE, and grades every small-n round degraded."""
     sent = counted.samples
     if counted.structural_count / sent >= STRUCTURAL_FLAG_RATE:
         return "critical", "structural"

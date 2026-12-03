@@ -51,8 +51,7 @@ class CampaignSurvey:
                 yield standing
 
 
-# The long fields (instruction, problem_description) are task-specific, not transferable; the
-# reply form is its scorer's (`matchers.py::reply_form`), never a block.
+# instruction/problem_description are task-specific; the reply form is its scorer's (`matchers.py::reply_form`).
 _REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
 assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
 

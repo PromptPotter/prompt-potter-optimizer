@@ -265,7 +265,6 @@ class RouterMount(NamedTuple):
 
     @property
     def routes(self) -> list[APIRoute]:
-        """Its router's routes; an ASGI app declares none."""
         if not isinstance(self.router, APIRouter):
             return []
         return [route for route in self.router.routes if isinstance(route, APIRoute)]

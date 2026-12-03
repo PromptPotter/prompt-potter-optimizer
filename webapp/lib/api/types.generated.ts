@@ -7,31 +7,20 @@
 export interface ErrorEnvelope {
   /** The code a client branches on: the refusal's kind. */
   code: string;
-  /** The sentence an operator reads, naming its remedy and the Account tab it lives
-   * in, where it names one; never a verb or a flag, which its acts carry. */
+  /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
   details: Record<string, unknown>;
-  /** The acts past it, as a stop's: each door spells one its own way (the
-   * terminal's verb and flag, the browser's control, the MCP tool its kind
-   * names). */
+  /** The acts past it, as a stop's; each door spells its own. */
   next_acts: NextAct[];
-  /** What the refusal's path left past its sentence, each line as said (a fork stub
-   * its withdrawal kept, the datasets a name could have been). */
+  /** What the refusal's path left past its sentence, each line as said. */
   notes: string[];
   /** Names the server log line that holds this failure. */
   error_id: string;
 }
 
-/** A remedy past a stop or a refusal: a *kind* a door presses and the one payload
- * field it fills (dotted into a model); with no kind, a declared *field* the
- * operator sets; or a file it *reads*. *value* is the JSON scalar a `start-
- * run`'s field takes, sent as typed; any other act's describes what goes in
- * the field. Each door words its own spelling from it: the terminal its verb
- * and flag (`views/render/phase.py::acts_line`), the API and the webapp the
- * kind, MCP the tool of that name; so no sentence beside it names a verb or a
- * flag. A field its kind's payload lacks is refused by the gate's refusal-
- * words check. */
+/** A remedy past a stop or refusal: a kind and its one payload field, a field, or
+ * a file it reads. */
 export interface NextAct {
   field: string;
   value: string | number | boolean;
@@ -72,16 +61,14 @@ export interface MeResponse {
   connected_accounts: ConnectedAccount[];
   available_providers: string[];
   capabilities: string[];
-  /** The kinds this account may file (`command_kinds.py::filable`): what an act on
-   * the account (its campaigns' lifecycle, its usage, its keys) is drawn by. */
+  /** The kinds this account may file (`command_kinds.py::filable`). */
   filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
   /** What a control for a kind outside `filable` says. */
   filable_refusal: Said;
   access_state: 'active' | 'blocked';
   terms_version: string;
   terms_accepted_version: string | null;
-  /** Whether this account may delete itself: an opened account, never the host's
-   * (`delete_account`). */
+  /** Whether this account may delete itself: opened, never the host's. */
   deletable: boolean;
 }
 
@@ -129,12 +116,9 @@ export interface QuotaStatus {
 
 /** The host's allowance for this account, and who pays a send on each provider. */
 export interface CouponStatus {
-  /** The allowance in one line: its state's label, what the box's keys drew of the
-   * face on the unit drawn nearest it (else the state's word), and the
-   * providers the account's own keys pay. */
+  /** The allowance in one line: its state, what is drawn, who pays past it. */
   headline: Said;
-  /** What is drawn over the face on the unit drawn nearest it, at most 1; null
-   * where no unit is bounded. */
+  /** Drawn over face on the nearest-drawn unit, at most 1; null: unbounded */
   used_share: number | null;
   /** What the box's keys paid for this account. */
   host_key_spend: LifetimeSpend;
@@ -158,8 +142,7 @@ export interface LifetimeSpend {
 /** Who pays this account's sends on one provider. */
 export interface ProviderRoute {
   provider: string;
-  /** `user` where the account holds a key for it, else `host` where the box does,
-   * under the allowance; null where neither does, so a send on it is refused. */
+  /** Whose key pays a send on it; null where none does: refused. */
   payer: 'host' | 'user' | null;
   /** The account's own key for it, if it holds one. */
   key: AccountKey | null;
@@ -176,17 +159,14 @@ export interface AccountKey {
 export interface ActivityResponse {
   window: '15m' | '30m' | '1h' | '3h' | '1d' | '2d' | '1w' | '1mo' | '1y';
   buckets: ActivityBucket[];
-  /** Every series in the window, in first-seen order — one colour per label, stable
-   * across the buckets. A call outside the optimizer's own carries its kind. */
+  /** Every series in the window, in first-seen order. */
   series_labels: string[];
-  /** What providers reported they billed in the window, `≥` where a call carries
-   * neither a bill nor a rate's price, then what our rate table prices the
-   * calls no provider billed: never spent, and in no series. */
+  /** What providers billed in the window, then our rate's price of the unbilled
+   * calls. */
   bill: string;
   total_tokens: number;
   total_requests: number;
-  /** The tallest bucket's billed USD — the scale the spend bars are drawn against.
-   * Null where no bucket was billed anything, so there is no bar to scale. */
+  /** The tallest bucket's billed USD; null where none was billed. */
   peak_spend_usd: number | null;
   /** `peak_spend_usd`'s twin over a bucket's tokens. */
   peak_tokens: number | null;
@@ -196,9 +176,7 @@ export interface ActivityResponse {
 
 /** One time bucket of the Activity pane's three stacked bar charts. */
 export interface ActivityBucket {
-  /** Billed USD per `series_labels` entry. A call no provider billed adds nothing
-   * here and still counts in the other two; one no rate prices either marks
-   * the response's `bill` a floor. */
+  /** Billed USD per `series_labels` entry; an unbilled call adds 0. */
   series_spend: Record<string, number>;
   series_tokens: Record<string, number>;
   series_requests: Record<string, number>;
@@ -230,23 +208,21 @@ export interface MachineStatusResponse {
   bound: 'throttle' | 'machine' | null;
   /** Slots held machine-wide, whoever holds them; `running` may list fewer. */
   occupied: number;
-  /** The held slots this caller may see, oldest first: every slot under
-   * `MACHINE_STATUS_SCOPE=all` or to the host, else the caller's own. */
+  /** Its own held slots, oldest first; all to the host or scope `all`. */
   running: MachineSlot[];
   /** Launches waiting for a slot, machine-wide; `queue` lists the caller's own. */
   queued: number;
   /** True iff `occupied` reaches `capacity`: a launch then queues. */
   busy: boolean;
-  /** The CALLER's own waiting launches, oldest first. */
+  /** Caller's waiting launches, oldest first. */
   queue: MachineQueueEntry[];
-  /** The CALLER's own launches refused today, newest first. */
+  /** Caller's refusals today, newest first. */
   refused: MachineRefusal[];
-  /** Each job file no count includes, with why it does not load. */
+  /** Each job file no count includes, and why. */
   unloadable: string[];
-  /** Each periodic step whose last pass left a fault, with what. */
+  /** Each periodic step whose last pass left a fault. */
   unswept: string[];
-  /** A landing, `busy` or the caller's place in `queue`: a fact about the NEXT
-   * launch; else null. */
+  /** The NEXT launch's fact: a landing, `busy` or the caller's queue place. */
   notice: Said | null;
 }
 
@@ -326,9 +302,7 @@ export interface CommandReading {
   holds: ArmsHold[];
 }
 
-/** What a launch answers of one job it launched: the job, the cycle it holds or
- * will (``None`` where a queued mint names none yet) and the words every
- * surface names it by. */
+/** One job a launch launched: the job, the cycle it holds or will, and its words. */
 export interface LaunchedJob {
   job_id: string;
   hop: CycleHop | null;
@@ -372,11 +346,9 @@ export interface LibraryResponse {
   parts: ('persona' | 'task_intent' | 'problem_description' | 'instruction' | 'thinking_style' | 'answer_format')[];
   /** Every work a cited snippet names, once, in first-named order */
   sources: LibrarySource[];
-  /** The install's packs by name, then the account's, each in its own order */
+  /** The install's packs by name, then the account's */
   snippets: LibrarySnippet[];
-  /** Each pack held but served none of, then each snippet of the account's skipped
-   * as an install pack's, and why, its pack in `details.pack`: the rest serve
-   * on */
+  /** Each pack or account snippet held but not served, and why */
   refused: Refusal[];
 }
 
@@ -394,23 +366,19 @@ export interface LibrarySource {
 
 /** One snippet of one pack the account reads, as a library surface lists it. */
 export interface LibrarySnippet {
-  /** Its content id, the suffix of each pool entry `{part}.{id}` it expands into;
-   * one on the shelf, since a pack repeating another's text is refused */
+  /** Its content id, the suffix of each pool entry `{part}.{id}` it expands into */
   id: string;
   text: string;
-  /** The prompt parts it suits, in `PROMPT_FIELDS` order: a drop onto another part
-   * is allowed and shown as such */
+  /** The prompt parts it suits, in `PROMPT_FIELDS` order */
   suits: ('persona' | 'task_intent' | 'problem_description' | 'instruction' | 'thinking_style' | 'answer_format')[];
-  /** What it takes for granted of the run it lands in: a run whose chain or matcher
-   * lacks one never draws it into a pool */
+  /** What it takes for granted of the run it lands in */
   presumes: ('ranking' | 'last_line_answer')[];
   /** Free labels for search alone; nothing else reads them */
   tags: string[];
   /** The pack holding it, as a `packs` knob names it */
   pack: string;
   provenance: LibraryCited | LibraryAuthored;
-  /** The `source` its lineage's first snippet cites, walked up `supersedes` through
-   * the snippets served; `authored` where that first snippet cites none */
+  /** The `source` its lineage's first snippet cites, else `authored` */
   lineage_source: string;
 }
 
@@ -430,7 +398,7 @@ export interface LibraryAuthored {
   author: string;
   /** One past the snippet it supersedes, a cited one counting 0 */
   version: number;
-  /** The `id` of the snippet it was edited from; null for one written from nothing */
+  /** The `id` of the snippet it was edited from; null for a new one */
   supersedes: string | null;
 }
 
@@ -438,32 +406,26 @@ export interface LibraryAuthored {
 export interface Refusal {
   /** The code a client branches on: the refusal's kind. */
   code: string;
-  /** The sentence an operator reads, naming its remedy and the Account tab it lives
-   * in, where it names one; never a verb or a flag, which its acts carry. */
+  /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
   details: Record<string, unknown>;
-  /** The acts past it, as a stop's: each door spells one its own way (the
-   * terminal's verb and flag, the browser's control, the MCP tool its kind
-   * names). */
+  /** The acts past it, as a stop's; each door spells its own. */
   next_acts: NextAct[];
-  /** What the refusal's path left past its sentence, each line as said (a fork stub
-   * its withdrawal kept, the datasets a name could have been). */
+  /** What the refusal's path left past its sentence, each line as said. */
   notes: string[];
 }
 
 export interface BackendResponse {
   /** The connector's name, as `dataset.yaml::pipeline.connector` names it */
   id: string;
-  /** Its wire kind: only a `remote_http` one has a connection to secure */
+  /** Its wire kind: only a `remote_http` one has a connection */
   execution: 'remote_http' | 'in_process';
   /** False where a `remote_http` one names no address, so every call refuses */
   configured: boolean;
-  /** Each address the operator configured, by the name a dataset's
-   * `pipeline.endpoint` gives; empty where none is */
+  /** Each configured address, by its `pipeline.endpoint` name */
   endpoints: Record<string, string>;
-  /** The header the operator's credential rides in on every request; null where
-   * operator config holds none */
+  /** The header the operator's credential rides in; null where none */
   auth_header: string | null;
 }
 
@@ -565,7 +527,7 @@ export interface StopReading {
 }
 
 /** What the one run control offers: a cycle's run verbs, its campaign's refusal
- * and its reader's kinds joined. */
+ * and its reader's kinds. */
 export interface RunAdmission {
   /** The verb offered; null where none is. */
   offers: 'pause' | 'resume' | 'start' | null;
@@ -573,11 +535,11 @@ export interface RunAdmission {
   label: string | null;
   /** Why none is offered; null where one is. */
   refusal: Refusal | null;
-  /** What the offered start or resume sends beside the address, as served. */
+  /** What the offered start or resume sends, as served. */
   payload: Record<string, Record<string, string | number | boolean>>;
-  /** The acts past the stop its reader files; no `start-run` where launch refuses. */
+  /** Acts past the stop its reader files, `start-run` if admitted. */
   stop_acts: NextAct[];
-  /** How the last claim ended before any run; null once a later job claims it. */
+  /** How the last claim ended before a run; null once a job claims. */
   refused_with: Refusal | null;
 }
 
@@ -599,7 +561,7 @@ export interface CampaignFacts {
   /** The cycle holding the line: the root or a supersede. */
   live_cycle: string;
   lifecycle: 'active' | 'archived' | 'deleted';
-  /** What the root cycle runs with; null where its pipeline did not resolve. */
+  /** What the root cycle runs with; null where unresolved. */
   runs_with: CampaignRunsWith | null;
   /** The subtree read's facts; null in the listing. */
   deep: CampaignDeep | null;
@@ -608,14 +570,13 @@ export interface CampaignFacts {
 /** What a campaign's root cycle runs with — the root's pipeline resolution, cut
  * to settings. */
 export interface CampaignRunsWith {
-  /** Scalar settings in active-step order, `model` included; no prompt text */
+  /** Scalar settings in active-step order, `model` included */
   params: RunsWithParam[];
-  /** Every model in `params`, grouped under its vendor in first-seen order */
+  /** Every model in `params`, grouped by vendor in first-seen order */
   vendors: VendorModels[];
   /** The optimizer manifest the root cycle runs */
   optimizer: string;
-  /** The DECLARED `budget.rounds`, not the armed one: 0 = origin only, null = no
-   * rounds axis */
+  /** The declared `budget.rounds`: 0 origin only, null no rounds axis */
   budget_rounds: number | null;
 }
 
@@ -630,16 +591,14 @@ export interface RunsWithParam {
 
 /** The models of one vendor that a campaign's root cycle runs. */
 export interface VendorModels {
-  /** Who TRAINED them: the namespace of the model id, or the bare id where it names
-   * none. Lowercased, routing suffix dropped. */
+  /** Who trained them: the model id's namespace, lowercased, suffix dropped. */
   vendor: string;
-  /** Full ids, de-duplicated, routing suffix kept: it routes and bills, so it names
-   * a different run. */
+  /** Full ids, de-duplicated, routing suffix kept: it routes and bills. */
   models: string[];
 }
 
 export interface CampaignDeep {
-  /** What `cleanup-empty-cycles` deletes now; 0 where its reader may not file it. */
+  /** What `cleanup-empty-cycles` deletes now; 0 where its reader may not. */
   deletable_stubs: number;
   /** The kinds this read's reader may file. */
   filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
@@ -692,11 +651,11 @@ export interface CycleEntryFacts {
   standing: RunStanding | null;
   /** Rounds closed AFTER the origin. */
   rounds_closed: number;
-  /** The column its newest election elected on; null before its first. */
+  /** The column its newest election elected on; null before one. */
   elects_on: 'fitness' | 'composite' | null;
   /** Its line's bill at the moment: fork prefix, then own. */
   spend: MeteredSpend;
-  /** The bench, on the cycle holding the line; null elsewhere and under a moment. */
+  /** The bench, on the cycle holding the line; null elsewhere. */
   bench: BenchScore | null;
   /** Whether `verify-candidate` is admitted now; null under a moment. */
   verify: PassAdmission | null;
@@ -714,64 +673,43 @@ export interface CycleSpawn {
   said: Said;
 }
 
-/** Where the run stands after a round: its selection, over whom, and how it reads
- * against C0, folded off the line's closes alone; its life bank is its
- * reader's (`StandingRounds.lives`). */
+/** Where the run stands after a round: its selection and how it reads against C0,
+ * off the line's closes alone. */
 export interface RunStanding {
   rounds_without_advance: number;
-  /** The optimizer's declared pick (`declared_selection`), as the arm it was first
-   * measured as: the origin until a round selects. Null before round 0
-   * closes. */
+  /** The declared pick, as first measured; null before round 0 closes. */
   selection: ArmName | null;
-  /** How a layer re-elected `selection` onto the round that picked it last; null
-   * where that round's selector picked it. */
+  /** How a layer re-elected `selection`; null where its selector did. */
   reelection: Reelection | null;
-  /** What `selection` changed, in its proposer's words (its lineage's
-   * `changes_description`). Empty while it is the origin, which changed
-   * nothing. */
+  /** What `selection` changed, in its proposer's words; empty on the origin. */
   changes: string;
-  /** `selection` (`b`) over C0 (`a`) on the origin panel — the newest overlap
-   * reading of that pair. The state says why where there is none:
-   * `same_individual` while the selection is the origin. */
+  /** `selection` (`b`) over C0 (`a`): the newest origin-panel reading. */
   vs_origin: ReadPair | UnreadPair;
-  /** `selection` (`b`) over the declared pick it displaced (`a`), which its lineage
-   * parent is only where the line never moved uncrowned between them, on the
-   * origin panel, from the round reading `vs_origin` comes from
-   * (`OverlapReading.vs_previous_pick`); `vs_origin` itself where the
-   * previous pick is C0. Null while the selection is the origin, or where
-   * that reading pairs no such two. */
+  /** `selection` (`b`) over the pick it displaced (`a`). */
   vs_previous_pick: ReadPair | UnreadPair | null;
   /** Rounds closed AFTER the origin — the unit a rounds cap counts. */
   rounds_closed: number;
-  /** Of those, how many PROMOTED an arm. A bare point estimate (lift > 0, no
-   * interval), so it is the promotion clock and never a result; read
-   * `advanced`. */
+  /** Of those, how many PROMOTED an arm: a bare point estimate, never a result. */
   improved: number;
-  /** Of those, how many closed `advanced`: their pick separated from C0 on the
-   * origin panel — the verdict clock. Never summed with `improved`. */
+  /** Of those, how many separated from C0 on the origin panel; never summed. */
   advanced: number;
-  /** The lift-per-candidate denominator: the proposals those rounds scored
-   * (`Round.candidates_scored`), a re-read leader once per read. */
+  /** Proposals those rounds scored, a re-read leader once per read. */
   candidates_tested: number;
-  /** USD the SEARCH had incurred at this close, every cycle of the line read whole
-   * (`SpendRollup.search_incurred_usd`); null on unpriced search tokens. */
+  /** USD the SEARCH had incurred at this close; null on unpriced tokens. */
   search_usd: number | null;
-  /** Worked seconds of the line's launches to this close
-   * (`domain/campaign.py::worked_seconds`), the closing launch's to now; null
-   * where no launch's endpoints parsed. */
+  /** Worked seconds of the line's launches; null where none parsed. */
   worked_s: number | null;
 }
 
 /** One arm of the run: its key, and where it was walked (a re-read: its latest
  * walk). */
 export interface ArmName {
-  /** THE join: the individual's content id, or the slot hash of a proposal rejected
-   * before it cost a cell. */
+  /** THE join: the content id, or the slot hash of a proposal rejected before a
+   * cell. */
   key: string;
   /** The round the arm was walked in; 0 is the origin. */
   round: number;
-  /** `C0` or `C{round}.{n}`, off the slot it was walked in: a display name, never a
-   * join. */
+  /** `C0` or `C{round}.{n}`, off its slot: a display name, never a join. */
   label: string;
 }
 
@@ -808,9 +746,8 @@ export interface ReadPair {
   beside: MeasuredLift[];
 }
 
-/** How a lift's two-sided interval and test were taken, against no change; the
- * estimate is the mean paired difference. The test is the measurand's: exact
- * sign where it is declared binary. */
+/** How a lift's two-sided interval and test were taken against no change: exact
+ * sign on a binary measurand. */
 export interface EstimatorSpec {
   alpha: number;
 }
@@ -869,12 +806,9 @@ export interface MeasuredLift {
   rate_b: number;
   estimate: Estimate;
   side: 'above' | 'below' | 'spans';
-  /** The Student-t p, never below `p_floor`: where the two are equal the floor
-   * binds, and the cells that differ are what limits the claim. */
+  /** The Student-t p, never below `p_floor`. */
   p_value: number;
-  /** The smallest p an exact sign test can reach on the cells that differ from the
-   * null. Above the spec's `alpha`, `side` is `spans` whatever the interval
-   * says. */
+  /** The least p an exact sign test reaches on the differing cells. */
   p_floor: number;
   flips: FlipCounts;
   family: TestFamily | null;
@@ -892,14 +826,11 @@ export interface Measurand {
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
 }
 
-/** THE estimate off cells — a level or a lift, in its unit, with its two-sided
- * 95% interval. It holds facts alone, so a stored or hashed estimate never
- * reads a word; a surface words it where it prints it (`text`, or `band`, the
- * interval alone), never a bound of its own. */
+/** THE estimate off cells, a level or a lift in its unit with its 95% band: facts
+ * alone, worded by `text`. */
 export interface Estimate {
   value: number;
-  /** The 95% interval on `value`; both bounds are null where the estimate has no
-   * spread (under two cells). */
+  /** The 95% interval on `value`; both bounds null with no spread. */
   ci_lo: number | null;
   ci_hi: number | null;
   /** The cells it was read on; null where none was counted. */
@@ -989,20 +920,16 @@ export interface PrefixReading {
  * node read. */
 export interface BenchScore {
   bench_size: number;
-  /** The grader every number here was read under. A stored copy is a cache of that
-   * reading: a reader under another grader reads the passes again, never
-   * this. */
+  /** The grader every number here was read under; another grader re-reads. */
   scorer_id: string;
   /** Which column the headline reads; `vs_origin.headline` is its lift. */
   headline: 'fitness' | 'composite';
   status: ReadBench | UnreadBench;
   /** The origin's own level; `None` where its pass read nothing. */
   origin: BenchReading | null;
-  /** The selection's own level — the headline. `None` where its pass read nothing. */
+  /** The selection's level, the headline; `None` if it read nothing. */
   selected: BenchReading | null;
-  /** `selected` over `origin`, paired on the bench rows both scored.
-   * `same_individual` where the origin is the selection: nothing was
-   * compared. */
+  /** `selected` over `origin`, paired on the bench rows both scored. */
   vs_origin: ReadPair | UnreadPair;
   cost: LiftCost;
 }
@@ -1012,8 +939,7 @@ export interface ReadBench {
   can_run: boolean;
   /** Why not, exactly where `can_run` is false. */
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
-  /** Whether the grade control shows: admitted, or a pass still waited on. Never on
-   * an inner run, whose line no command grades. */
+  /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
   offered: boolean;
   /** Whose pass `state` names, where one pass decides it. */
   subject: 'origin' | 'selected' | null;
@@ -1022,17 +948,14 @@ export interface ReadBench {
   stop: PassStop | null;
   scored: number | null;
   expected: number | null;
-  /** Individuals the archive had graded on these held-out rows when the selection's
-   * pass was sent: each one chosen off a headline spent the holdout. `None`
-   * where no pass of the selection stands. */
+  /** Individuals graded on these rows before the selection's pass. */
   reads_before: number | null;
   state: 'read';
 }
 
 /** Why a bench pass holds fewer rows than it was sent on. */
 export interface PassStop {
-  /** The walk's own end, or the run stop that cut the pass: a pause mid-walk, a
-   * spent budget before it was sent. */
+  /** The walk's own end, or the run stop that cut the pass. */
   cause: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | 'skip' | 'stop_rule' | 'budget' | 'client_error' | 'parameter_refused' | 'pipeline_error' | 'consecutive_errors';
   /** The backend's dominant warning, where errors ended the pass. */
   warning: string | null;
@@ -1043,8 +966,7 @@ export interface UnreadBench {
   can_run: boolean;
   /** Why not, exactly where `can_run` is false. */
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
-  /** Whether the grade control shows: admitted, or a pass still waited on. Never on
-   * an inner run, whose line no command grades. */
+  /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
   offered: boolean;
   /** Whose pass `state` names, where one pass decides it. */
   subject: 'origin' | 'selected' | null;
@@ -1053,43 +975,35 @@ export interface UnreadBench {
   stop: PassStop | null;
   scored: number | null;
   expected: number | null;
-  /** Individuals the archive had graded on these held-out rows when the selection's
-   * pass was sent: each one chosen off a headline spent the holdout. `None`
-   * where no pass of the selection stands. */
+  /** Individuals graded on these rows before the selection's pass. */
   reads_before: number | null;
   state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 }
 
 /** One individual's bench pass, read under a named scorer. */
 export interface BenchReading {
-  /** Mean per-row fitness — the hit rate under a scorer that grades each row 0 or 1
-   * — in the reading scorer's unit: a `rate` where its formula is one
-   * matcher's call. */
+  /** Mean per-row fitness in the reading scorer's unit. */
   fitness: Estimate | null;
-  /** Under the reading scorer's formula, which charges cost and length — so it is
-   * never the change in the hit rate. */
+  /** Under the formula, which charges cost and length: never hit rate. */
   composite: Estimate | null;
-  /** Rows carrying a verdict — a miss the prompt caused included: the population
-   * both columns are read over. */
+  /** Rows carrying a verdict, a prompt-caused miss included: both columns'
+   * population. */
   n: number;
   /** The arm graded, as its pass names it; round 0 is the origin. */
   arm: ArmName;
-  /** Where a layer re-elected `arm` onto its round after its selector closed it:
-   * who, and why. Null on an arm its selector picked. */
+  /** Who re-elected `arm` past its selector, and why; else null. */
   reelection: Reelection | null;
   /** The searchpoint scored — the archive's `prompt_fields_id`. */
   sp_hash: string;
   /** Which column the headline reads. */
   headline: 'fitness' | 'composite';
-  /** The headline: this reading in its `headline` column, chosen here so no surface
-   * selects a column of its own. Stamped by :meth:`read` alone. */
+  /** The headline: this reading in its `headline` column, chosen here. */
   level: Estimate | null;
 }
 
 /** The headline lift per USD its SEARCH incurred, or why there is none. */
 export interface LiftCost {
-  /** Priced on INCURRED spend, never the bill — a replayed cell is billed nothing,
-   * which would price arriving second — and never on the bench's own pass. */
+  /** Priced on INCURRED search spend, never the bill nor the bench's. */
   lift_per_usd: number | null;
   absent: 'no_lift' | 'unpriced_tokens' | 'zero_spend' | null;
 }
@@ -1104,15 +1018,15 @@ export interface PassAdmission {
 }
 
 export interface CycleDeep {
-  /** The `per_cell` formula the request's lens reads it under; null without one. */
+  /** The `per_cell` formula the request's lens reads it under, or null. */
   lens_criterion: string | null;
-  /** How the lens reorders its candidates; null without one or where none ranked. */
+  /** How the lens reorders its candidates; null without a rank. */
   lens_shift: LensShift | null;
-  /** Where a fork applying the lens or sample mask cuts; null without one. */
+  /** Where a fork applying the lens or sample mask cuts, or null. */
   lens_fork: LensFork | null;
-  /** The round-0 arm its standing pairs against; null on a branch cut before it. */
+  /** The round-0 arm its standing pairs against; null on a branch cut before. */
   origin: string | null;
-  /** The candidate a fork hangs from, where its line ran it; null on a root. */
+  /** The candidate a fork hangs from, if its line ran it, or null. */
   from_candidate: string | null;
 }
 
@@ -1150,7 +1064,7 @@ export interface HierarchyRound {
 
 export interface RoundFacts {
   round: number;
-  /** The column its election elected on; null on a round never elected. */
+  /** The column its election elected on; null if never elected. */
   elects_on: 'fitness' | 'composite' | null;
 }
 
@@ -1191,21 +1105,21 @@ export interface CandidateFacts {
   stands: boolean;
   /** The newest candidate its cycle proposed. */
   cycle_latest: boolean;
-  /** The line to it, origin first, read off crowns, never `parent_ids`. */
+  /** The line to it, origin first, read off crowns. */
   main_line: MainLineStep[];
-  /** Its main parent, last measured before it; null at an origin or unmeasured. */
+  /** Its main parent, last measured before it; null at an origin. */
   descends_from: string | null;
-  /** Its crossover donor, last measured before it; null without one or unmeasured. */
+  /** Its crossover donor, last measured before it; null without one. */
   donor: string | null;
   /** The loci the donor gave and none later rewrote. */
   donated_loci: string[];
-  /** Per other moved locus, the earlier candidate closest to it over its main. */
+  /** Per other moved locus, the earlier candidate closest to it. */
   gene_sources: GeneSource[];
-  /** Its composite under the `score:` lens; null without one or a verdict. */
+  /** Its composite under the `score:` lens; null without one or verdict. */
   lens_value: number | null;
-  /** Its rank by `lens_value` against composite; null where either is. */
+  /** Its rank by `lens_value` vs composite; null where either is. */
   lens_rank_move: 'up' | 'down' | 'unchanged' | null;
-  /** On a crowned candidate the request's lens would have replaced. */
+  /** On a crowned candidate the request's lens would replace. */
   divergence: LineageDivergence | null;
   /** Inside the counterfactual below a divergence. */
   divergent: boolean;
@@ -1214,121 +1128,84 @@ export interface CandidateFacts {
 /** One variation node's act: which node ran, whether it asked a model, and the
  * loci it wrote. */
 export interface Variation {
-  /** `{manifest}:{node}` of the variation node that ran; `operator` where a person
-   * wrote it. */
+  /** `{manifest}:{node}` of the variation node that ran; `operator` for a person. */
   node: string;
-  /** `deterministic`: a function of its inputs and the run's seed. `llm`: a model's
-   * reply. `operator`: a person's own edit, submitted at the arm gate. */
+  /** `deterministic`, `llm` (a model's reply) or `operator` (a person's edit). */
   mode: 'deterministic' | 'llm' | 'operator';
-  /** The loci it left different from what it was handed, as `node.key`: the first
-   * one's against the first parent, a later one's against the variation
-   * before it. */
+  /** The loci it changed from what it was handed, as `node.key`. */
   loci: string[];
-  /** Of `loci`, those it wrote with the donor's value by its recombination `take`,
-   * as `node.key`: what the donor gave, recorded as the act, never read off a
-   * value that happens to equal the donor's. */
+  /** Of `loci`, those it wrote with the donor's value, recorded as the act. */
   donated: string[];
 }
 
-/** One arm of one round, read: the one carrier every surface that lists or ranks
- * arms embeds. */
+/** One arm of one round, read: every part lands when its fact exists, so an arm
+ * in flight sets fewer. */
 export interface ArmReading {
   /** THE key, and where the arm was walked. */
   arm: ArmName;
-  /** What the arm IS in this round: its origin, one of its proposals, or a `parent`
-   * re-read on its cells as a reference — never one of the round's proposals,
-   * whatever round `arm` names. */
+  /** The origin, a proposal, or a `parent` re-read as a reference on its cells. */
   role: 'origin' | 'panel' | 'parent';
-  /** This arm's id, what it sends (the archive's `prompt_fields_id`; its address is
-   * `config_key`). Not a key: a re-proposed configuration shares it across
-   * rounds. Empty before it is measured. */
+  /** What it sends; not a key, a re-proposal shares it. Empty before measured. */
   sp_hash: string;
   changes_description: string;
-  /** Where the arm's walk stands: proposed, being measured, or ended — cut short
-   * against it, or measured. */
+  /** Where the arm's walk stands: proposed, being measured, or ended. */
   state: 'proposed' | 'measuring' | 'cut' | 'measured';
-  /** How its walk ended short of its panel: cut against it (`invalid` refused it
-   * before a cell), or `locked_in` — settled FOR it by the eliminator. Null
-   * on a walk still running and one that ran its panel. */
+  /** How its walk ended short of its panel; null while running or run whole. */
   end: 'invalid' | 'skipped' | 'broken' | 'refused' | 'eliminated' | 'locked_in' | null;
-  /** `end` names a stop of its walk, for it or against it: false on an `invalid`
-   * arm, which never started one. */
+  /** `end` names a stop of its walk; false on `invalid`, which never started. */
   walked_short: boolean;
-  /** The request parameter the endpoint refused, where `end` is `refused`; null on
-   * every other arm. */
+  /** The parameter the endpoint refused, where `end` is `refused`. */
   refused_parameter: string | null;
-  /** The arm's own level on its round's cells: fitness with the band the gateway
-   * folds per cell, the composite beside it, over `n` rows carrying a
-   * verdict. Null before the first row is graded, and on an `invalid` arm,
-   * which holds no cell. */
+  /** Its own level on its round's cells; null before a grade, or `invalid`. */
   own: OwnLevel | null;
-  /** The round mean of each term the scoring formula reads, `fitness` aside, over
-   * the cells that answered it: an L4 outer arm's `held_out_lift` and
-   * `floored` share. */
+  /** Round mean of each formula term, `fitness` aside. */
   fitness_terms: Record<string, number>;
   samples: ArmSamples;
-  /** What measuring it consumed, the BACKEND bucket alone, replayed rows excluded;
-   * null until its score report folds an account. */
+  /** The BACKEND bucket, replays excluded; null until a report folds. */
   tokens: TokenAccount | null;
-  /** The provider's prefix-cache reading of `tokens.input`; null beside a null
-   * `tokens`. */
+  /** The prefix-cache reading of `tokens.input`; null beside `tokens`. */
   prefix: PrefixReading | null;
-  /** This arm (`b`) over the individual it was judged against (`a`), on the cells
-   * both scored. Null on the origin and until the election stamps it. */
+  /** Over the individual it was judged against; null on C0. */
   vs_reference: ReadPair | UnreadPair | null;
   election: ArmElection;
-  /** This arm's individual on the held-out bench set; null unless a pass graded it. */
+  /** On the held-out bench set; null unless a pass graded it. */
   bench: BenchReading | null;
   /** Its last `verify` pass, on search cells its rounds never bought. */
   verify: VerifyReading | null;
-  /** Its individual's rate on the origin panel, as the newest overlap reading holds
-   * it: the one level two arms of different rounds may be differenced on.
-   * Null for an arm neither on the best-so-far line nor triggered, and where
-   * it does not hold the whole panel. */
+  /** Its rate on the origin panel, per the newest overlap reading. */
   on_origin_panel: LineRate | null;
-  /** SERVED: `vs_reference`'s lift named: over the parent, on the cells its own
-   * reading was read on. Null beside a null `vs_reference`. */
+  /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
   vs_reference_name: string | null;
 }
 
 /** One individual's own level on one set of rows, in both columns; never one side
  * of a pair. */
 export interface OwnLevel {
-  /** Mean per-row fitness — the hit rate under a scorer that grades each row 0 or 1
-   * — in the reading scorer's unit: a `rate` where its formula is one
-   * matcher's call. */
+  /** Mean per-row fitness in the reading scorer's unit. */
   fitness: Estimate | null;
-  /** Under the reading scorer's formula, which charges cost and length — so it is
-   * never the change in the hit rate. */
+  /** Under the formula, which charges cost and length: never hit rate. */
   composite: Estimate | null;
-  /** Rows carrying a verdict — a miss the prompt caused included: the population
-   * both columns are read over. */
+  /** Rows carrying a verdict, a prompt-caused miss included: both columns'
+   * population. */
   n: number;
 }
 
-/** The cells one arm holds, beside the walk its round asked of it: its own
- * walk's, and those its race caught it up on, as its lines drew them. The one
- * owner of its count sentence. */
+/** The cells one arm holds beside the walk its round asked of it; the one owner
+ * of its count sentence. */
 export interface ArmSamples {
-  /** Cells the arm holds, those its race caught it up on past its own walk
-   * included. Null on an arm with no score report — never measured, which is
-   * not a walk of zero cells. */
+  /** Cells the arm holds, catch-ups included; null on an arm never measured. */
   scored: number | null;
   /** The walk's length; null until its first cell announces it. */
   expected: number | null;
-  /** Of `scored`, how many were replayed from the archive rather than measured.
-   * Null on an arm never measured. */
+  /** Of `scored`, those replayed from the archive; null if never measured. */
   cached: number | null;
-  /** `cached` over `scored`. Null where either is, and on a walk holding no cell. */
+  /** `cached` over `scored`; null where either is, or `scored` is 0. */
   cached_share: number | null;
   /** Of `scored`, the cells its own walks drew. Null on an arm never measured. */
   own: number | null;
-  /** Of `scored`, the cells its race caught it up on past its own walk, as their
-   * lines drew them. Null on an arm never measured: unknown, never 0. */
+  /** Of `scored`, the cells its race caught it up on; null if never measured. */
   caught: number | null;
-  /** Its count sentence: `value` the caption, `detail` the sentence. Null where its
-   * own walk took all it was asked and nothing was caught up, and on an arm
-   * never measured. Never whether a stop ended the walk (`walked_short`). */
+  /** Its count sentence: `value` the caption, `detail` the sentence. */
   count: Said | null;
 }
 
@@ -1344,16 +1221,13 @@ export interface TokenAccount {
 
 /** What one arm's round decided about it. Built by :meth:`of` alone. */
 export interface ArmElection {
-  /** The arm's round has held its election. `selected: false` reads the same on a
-   * round still scoring and on one that crowned nobody; only this tells them
-   * apart. */
+  /** The round has held its election: what tells a crownless round from a scoring
+   * one. */
   held: boolean;
   selected: boolean;
-  /** The ONE arm its round is read off, as the selector named it
-   * (`Election.leading`); false until the election. */
+  /** The ONE arm its round is read off (`Election.leading`); false until then. */
   leading: boolean;
-  /** How a selected arm advanced, read off the election's electable count; null on
-   * every arm the election did not select. */
+  /** How a selected arm advanced; null on every arm not selected. */
   crown: 'elected' | 'uncontested' | null;
 }
 
@@ -1361,35 +1235,21 @@ export interface ArmElection {
  * decided ones. */
 export interface VerifyReading {
   label: string;
-  /** The grader every number here was read under. A stored copy is a cache of that
-   * reading: a reader under another grader reads the pass again, never this. */
+  /** The grader every number here was read under; another grader re-reads. */
   scorer_id: string;
-  /** How the fresh cells were picked: `random` from the unmeasured search split, or
-   * `hard` — its highest-δ cells first, which read BELOW the level by
-   * construction. */
+  /** `random` from the unmeasured split, or `hard`: highest-δ first. */
   strategy: 'random' | 'hard';
   /** The level on the fresh cells alone, with its band. */
   fresh: OwnLevel;
-  /** The level on every cell a round's decision read this candidate on — its own
-   * walk and each re-score as a parent — re-read under this scorer: the
-   * number the fresh cells are a check on. */
+  /** The level on every cell a round's decision read it on, re-read here. */
   recorded: OwnLevel;
-  /** `fresh` minus `recorded`, hit rate, with the band `held` reads. Unpaired — the
-   * two are different cells. */
+  /** `fresh` minus `recorded`, hit rate; unpaired cells. */
   fitness_difference: Estimate | null;
-  /** `fresh` minus `recorded` on the composite, with its band under the same rule. */
+  /** `fresh` minus `recorded` on the composite. */
   composite_difference: Estimate | null;
-  /** This candidate over the campaign origin, on every cell the cycle measured both
-   * on outside the bench — the fresh ones and the overlap pass's included.
-   * `same_individual` on the origin itself. */
+  /** Over the campaign origin, on every non-bench cell both measured. */
   vs_origin: ReadPair | UnreadPair;
-  /** Whether the fresh cells leave the recorded hit rate standing: the 95% band of
-   * fresh minus recorded reaches 0 (Newcombe's under a two-valued fitness; a
-   * graded one reads Welch's where both sides spread, else Newcombe's
-   * construction over each side's band, a constant side's SE floored at
-   * 1/(4n)). `None`: `hard` picks sit below the level whatever the candidate
-   * is worth, and a side too short for that band (no cell two-valued, under
-   * two graded) has none; read `vs_origin` there. */
+  /** Whether the 95% band of fresh minus recorded reaches 0. */
   held: boolean | null;
 }
 
@@ -1425,9 +1285,8 @@ export interface LineageDivergence {
   alternative: string | null;
 }
 
-/** An open check-in, listed as a campaign: no Start has minted it, so it has no
- * cycle, cycle, line or run. Its `address` is the draft id Start mints from
- * and its `delete` discards. */
+/** An open check-in listed as a campaign: no Start has minted it; its `address`
+ * is the draft id. */
 export interface UnstartedCampaign {
   /** Server-minted and stable: the key of every row and open set. */
   address: string;
@@ -1479,13 +1338,8 @@ export interface StepFacts {
   arm: string | null;
 }
 
-/** A cycle's dashboard as it is SERVED: the fold's facts, and beside them what
- * only the serving seam can say — the run phase and its producer, the
- * controls armed now, the campaign's own meter, and every reading a surface
- * would otherwise decide for itself. Nothing here reaches disk, and every
- * field is required: one builder (``_serve``) states them all, for the head
- * and for a replay alike. What the banked state holds as an INPUT to one of
- * those readings (``LiveDashboard``'s own fields) is not served beside it. */
+/** A cycle's dashboard as SERVED: the fold's facts and what only the serving seam
+ * can say, all required. */
 export interface ServedDashboard {
   at_offset: number;
   phase: 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
@@ -1507,123 +1361,80 @@ export interface ServedDashboard {
   backend_revision: BackendRevision | null;
   current_round: CurrentRound;
   sample_coverage: SampleCoverage;
-  /** What binds the cycle (`CampaignStore.run_limits`): its launch's limits, its
-   * standing budget and its campaign's ceiling laid over; a next launch's
-   * budget where none runs. */
+  /** What binds the cycle (`CampaignStore.run_limits`). */
   run_limits: RunLimits;
   campaign_id: string;
   cycle_id: string;
-  /** The cycle's phase, derived at the read (`derive_run_state`) — never the
-   * runner's own `declared_phase`, which says `running` forever after a kill. */
+  /** The cycle's phase, derived at the read, never the runner's declared one. */
   run_phase: 'queued' | 'starting' | 'running' | 'scoring' | 'paused' | 'gate' | 'detached' | 'terminal';
   /** The cycle's producer, derived with the phase. */
   producer: ProducerReading;
-  /** The verb the run control offers now, its campaign's refusal joined
-   * (`admission.py::admitted`), or the sentence where it offers none. */
+  /** The verb the run control offers now, or why it offers none. */
   admission: RunAdmission;
-  /** What a pause asked now waits on, as one sentence: the optimizer's step by its
-   * served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`). */
+  /** What a pause asked now waits on, as one sentence. */
   pausing_note: string;
-  /** Why `skip-searchpoint` is refused, off the run (`RunState`), which no campaign
-   * moves, and its reader (`command_kinds.py::filable`); empty where it is
-   * admitted. */
+  /** Why `skip-searchpoint` is refused; empty where it is admitted. */
   skip_refusal: string;
-  /** Why the cycle reads `paused` or `terminal` — what caused it, the stop it was
-   * left on and what said so (`RunState.stop`); null in every other phase. */
+  /** Why the cycle reads `paused` or `terminal`; null otherwise. */
   stop: StopReading | null;
-  /** The newest overlap line that was read (its round's `panel_reading`) — the one
-   * set of cells its members' rates may be set side by side on; served whole,
-   * `rounds` elided or not. */
+  /** The newest overlap line that was read, served whole. */
   overlap_line: OverlapReading | null;
-  /** The rows the line's bench passes send, where they all send one count; null
-   * where none ran or they differ. */
+  /** The rows every bench pass sends; null where none ran or they differ. */
   bench_line_n: number | null;
-  /** `composite_fitness_formula` as `{term: weight}`, where it IS an anchored
-   * criterion — what a scoring form's dials seed from. Null says the formula
-   * cannot carry them, so the form opens on its expression rather than
-   * guessing. */
+  /** An anchored formula's `{term: weight}`. */
   composite_fitness_weights: Record<string, number> | null;
-  /** The level each anchored dial in it is read against, by term. */
+  /** Each anchored dial's level, by term. */
   composite_fitness_anchors: Record<string, number> | null;
   lookahead: SampleLookahead;
-  /** The cycle's spend under the campaign's ceiling meter, a manifest fact no
-   * ledger record carries. */
+  /** The cycle's spend under the campaign's ceiling meter. */
   spend_metered: MeteredSpend;
   spend_by_round: SpendByRound;
-  /** This cycle's spend in the campaign's meter, capped or not, a replay included —
-   * `domain/money_text.py::metered_line`, the CLI's stop line. */
+  /** This cycle's spend in the campaign's meter, the CLI's stop line. */
   metered_line: string;
-  /** Beside `metered_line`: the rows of `caps` a money cap bounds, its book's count
-   * by part; empty where nothing is capped and on a replay. */
+  /** The rows of `caps` a money cap bounds; empty where none is. */
   cap_lines: string[];
-  /** Every cap of `run_limits.budget` read against its own book (`armed_caps`); on
-   * a replay, the caps it stood under and no book read. */
+  /** Every cap of `run_limits.budget` read against its own book. */
   caps: ArmedCaps;
-  /** The cycle's calls billed past their hold (`run_limits.overshoot`), off the
-   * account's charge book; null on a replay, which reads none. */
+  /** The cycle's calls billed past their hold; null on a replay. */
   overshot: Overshoot | null;
-  /** What an offshoot of this cycle starts under; null on a replay. */
+  /** What an offshoot of this cycle starts under. */
   fork_remainder: ForkRemainder | null;
-  /** Whether a producer is appending to the cycle now; false on a replay at a
-   * moment (`at`). The one liveness: `active`, `walk` and `round_axis.live`
-   * follow it. */
+  /** Whether a producer is appending now: the one liveness the others follow. */
   live: boolean;
-  /** The node running now: the newest open call's, else the newest open phase's;
-   * null unless the cycle is appending. */
+  /** The node running now; null unless the cycle is appending. */
   active: ActiveNode | null;
-  /** The fork a supersede moved this cycle's line to, its cycle id the `value`:
-   * what runs now runs there. Null where the line is its own. */
+  /** The fork a supersede moved this line to; null where it is its own. */
   successor: Said | null;
-  /** The cycle's candidate line, read across its fork chain: every closed round's
-   * arms in round order, then the round in flight's while no round file holds
-   * it; an arm the tree tags `superseded` is off it. The bars, the tree strip
-   * and the chart are views of it. */
+  /** The cycle's candidate line, read across its fork chain. */
   line: LineArm[];
-  /** The masthead's CANDIDATES figure: the proposals of `line` scored so far,
-   * counted over the whole line whether or not `series_held` elides its
-   * closed arms. */
+  /** The masthead's CANDIDATES figure over the whole line. */
   line_count: Figure;
-  /** The arms of `line` carrying a replayed cell, as N of its M; no value at none. */
+  /** The arms of `line` carrying a replayed cell, as N of its M. */
   line_replayed: Figure;
-  /** The closed series' version: `rounds`, their arms of `line` and the ids of the
-   * pinned `samples=` set, never the rates read on it, so a held series reads
-   * no subset. */
+  /** The closed series' version, never the rates read on it. */
   series_version: string;
-  /** The asker named this `series_version` as the one it holds: `rounds` is empty
-   * and `line` holds the round in flight's arms alone, so no frame re-sends a
-   * closed round. */
+  /** The asker holds this `series_version`: closed rounds are not re-sent. */
   series_held: boolean;
-  /** The arm a surface following the run shows (`_observed`); null before any arm
-   * exists. */
+  /** The arm a surface following the run shows (`_observed`). */
   observed: ArmName | null;
-  /** The scoring walk in flight; null where no producer is appending, and on a
-   * replay. */
+  /** The scoring walk in flight; null with no producer appending. */
   walk: SampleWalk | null;
   round_axis: RoundAxis;
-  /** The call holding the walk and for how long (`held_call`); null until a call
-   * has run past `CALL_HOLDS_AFTER_S`, and where its cell is unknown. */
+  /** The call holding the walk and for how long (`held_call`). */
   held_call: Said | null;
-  /** The run's pinned line (`run_said`), its producer among the rows; null where
-   * nothing needs the operator. */
+  /** The run's pinned line (`run_said`); null where nothing needs the operator. */
   said: Said | null;
 }
 
-/** A closed round as a dashboard serves it, read off its close: its arms, its
- * election and its health, each number an arm's own, and every reading
- * derived across the line beside them. */
+/** A closed round as a dashboard serves it: its arms, its election and its
+ * health. */
 export interface ServedRound {
   round: number;
-  /** The ONE arm this round is read off, as its selector named it and never re-
-   * ranked: the crown, the leader the line moved to, on a held round the
-   * challenger `decided_on` reads, at round 0 the origin. `panel_precision`
-   * is measured on it. Null where the selector could read no arm. */
+  /** The one arm this round is read off, as its selector named it. */
   leading: ArmName | null;
-  /** How the round ended on `leading` (`Election.ending`); `adopted` at round 0;
-   * null where the round holds no election. */
+  /** How the round ended on `leading`; null where it holds no election. */
   ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected' | null;
-  /** The reading the round was decided on, worded (`decided_text`): its pair, or
-   * the rule a ranking selector ranked by; null where its selector banks no
-   * reading. */
+  /** The reading the round was decided on, worded; null where none is banked. */
   decided_on: string | null;
   candidates: DashboardCandidate[];
   selection: number[];
@@ -1631,17 +1442,13 @@ export interface ServedRound {
   panel_reading: OverlapReading;
   panel_precision: PanelPrecision | null;
   optimizer_facts: OptimizerFact[];
-  /** Which lever `panel_precision` calls for, null where it is. */
+  /** The lever `panel_precision` calls for. */
   panel_precision_verdict: 'noise' | 'spread' | null;
-  /** How each sample of `selection` moved against the round before it that measured
-   * any, position for position with `selection` (`sample_movements`). */
+  /** How each `selection` sample moved since measured. */
   selection_movement: ('new' | 'readded' | 'gained' | 'lost' | 'kept')[];
   /** The samples `selection` holds, each once, in id order. */
   measured: number[];
-  /** This round's promotion over the parent it beat, each read on every row it met
-   * in the cycle on the `LevelSeries`' one scale, its later rows as parent
-   * included: the lift that held beside the one it was crowned on. Null on a
-   * round that promoted nothing. */
+  /** This round's promotion read on every row it met; null if none. */
   hold_up: Estimate | null;
 }
 
@@ -1654,12 +1461,9 @@ export interface DashboardCandidate {
  * its close stamped. */
 export interface RoundHealth {
   grade: 'healthy' | 'degraded' | 'critical' | 'unmeasured';
-  /** Why the grade is not healthy, in words; null on `healthy` and on `unmeasured`. */
+  /** Why the grade is not healthy; null if `healthy`/`unmeasured`. */
   reading: HealthReading | null;
-  /** How round 0 reads as a start: no reply right, no reply wrong, else read paired
-   * against its constant-answer floor, `warn` where the floor is above it.
-   * Null on every later round, on a fitness no cell reads right on, and where
-   * answers are no repeated label. */
+  /** Round 0 read against its constant-answer floor; null where none. */
   origin: Said | null;
 }
 
@@ -1677,23 +1481,16 @@ export interface HealthReading {
  * of cells. */
 export interface OverlapReading {
   positions: number[];
-  /** The standing pick (`b`) over C0 (`a`) on the origin panel, in report scope.
-   * `bought` on each member is what this round paid to put it back on the
-   * whole panel. */
+  /** The standing pick (`b`) over C0 (`a`) on the origin panel. */
   lead: ReadPair | UnreadPair;
-  /** Each earlier pick on the line over C0 on the same panel, oldest first. */
+  /** Each earlier pick over C0 on the panel, oldest first. */
   earlier: (ReadPair | UnreadPair)[];
-  /** Every arm off the line a `PanelTrigger` fired for this cycle, by first walk.
-   * It moves no `advance`. */
+  /** Arms off the line a trigger fired for; no `advance`. */
   triggered: TriggeredReading[];
-  /** The standing pick (`b`) over the pick before it on the line (`a`), on the same
-   * panel: the cells it gained and lost against the last pick it displaced.
-   * Null where that pick is C0, which `lead` reads, or where the line went
-   * unread. It moves no `advance`. */
+  /** The pick (`b`) over the one before it (`a`). */
   vs_previous_pick: ReadPair | UnreadPair | null;
   advance: 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'held' | 'unread';
-  /** What `advance` does to the stall clock L1 patience, `rounds_without_advance`
-   * and the life bank read, stamped at the close under `not_separated_stall`. */
+  /** What `advance` does to the stall clock, under `not_separated_stall`. */
   stall: 'starts' | 'resets' | 'counts' | 'skips';
 }
 
@@ -1747,7 +1544,7 @@ export interface ServedBackpressure {
   detail: string;
   /** Seconds the provider has been throttling. */
   held_for_s: number | null;
-  /** Seconds until the cooldown ends; 0 once it has, where one send probes. */
+  /** Seconds until the cooldown ends; 0 once it has. */
   resumes_in_s: number | null;
 }
 
@@ -1787,11 +1584,9 @@ export interface BackendRevision {
 /** The round in flight, rebuilt whole on every persist. */
 export interface CurrentRound {
   round: number;
-  /** The optimizer node every scoring pass of the run runs as — origin, round,
-   * bench and verify alike — as its wiring declares it. */
+  /** The optimizer node every scoring pass of the run runs as. */
   measurement_node: string;
-  /** The inner cycle an open cell runs, where a cell is a whole campaign (L4), in
-   * this cycle's sandbox; null where no open cell has named one. */
+  /** The inner cycle an open L4 cell runs, or null. */
   inner: CycleHop | null;
   candidates: LiveCandidate[];
   nodes: Record<string, NodeBlock>;
@@ -1801,16 +1596,15 @@ export interface CurrentRound {
  * arm. */
 export interface LiveCandidate {
   reading: ArmReading;
-  /** `OptSearchPoint.prompts`; with the resolved params, what a steered fork seeds
-   * from. Null until the candidate is announced. */
+  /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
   evidence_grounding: EvidenceGrounding | null;
   pipeline_overlay: Record<string, Record<string, unknown>> | null;
   samples: DashboardSample[];
-  /** The positions of this arm's cells out now, oldest first: arms walking abreast
-   * each carry their own; empty between its walks. */
+  /** The positions of this arm's cells out now, oldest first; empty between its
+   * walks. */
   open_cells: number[];
 }
 
@@ -1828,17 +1622,11 @@ export interface NodePrompt {
 /** An L1 output that broke a parse-time invariant, scoring its candidate a
  * synthetic zero. */
 export interface ValidationFailure {
-  /** The parameter path that failed, ``{node_name}.{param}`` (e.g.
-   * ``llm_only.model``), or ``l1_generate.output`` for a parse or shape
-   * failure of the generator's own output; null on a whole-candidate verdict
-   * (a no-op, duplicate or repeat mutation), which no one axis carries. */
+  /** The failed path ``{node}.{param}``; null on a whole-candidate verdict. */
   axis: string | null;
-  /** The offending value as rendered for the prompt; truncated to ≤300 chars for
-   * raw LLM output. Always a string — original type is encoded into the
-   * rendering when relevant. */
+  /** The offending value as rendered for the prompt, at most 300 characters. */
   value: string;
-  /** The accept-set the validator checked against. Empty list when the failure is
-   * mode-based (parse error, forbidden axis) rather than membership-based. */
+  /** The accept-set checked against; empty on a mode-based failure. */
   allowed: string[];
   reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'layout_node_not_l4_editable' | 'l1_layout_unparseable' | 'l1_layout_missing_mandatory' | 'l1_layout_unknown_placeholder' | 'l1_layout_voids_prefix' | 'l1_layout_unchanged_from_prior' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
 }
@@ -1858,49 +1646,31 @@ export interface EvidenceGrounding {
 /** One scored sample as `dashboard.json` serves it, display-trimmed and one shape
  * in any state. */
 export interface DashboardSample {
-  /** The sample's slot in the bank the cycle drew, which diverges from the row's
-   * position in the walk once the hard-sample sorter drives the order. */
+  /** The sample's slot in the bank the cycle drew, not its place in the walk. */
   position: number;
   /** What the sample IS (`Sample.key`). */
   sample_key: string;
   /** The grading verdict. */
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
-  /** The graded per-cell score `status` is the verdict OF — the same number
-   * `CellRow.fitness` carries, so a live cell shades a partial grade `status`
-   * rounds to HIT or MISS. Null on an errored row, which was never graded. */
+  /** The graded per-cell score `status` is the verdict of; null on an errored row. */
   fitness: number | null;
-  /** The deepest pipeline node the row reached; the tape badges it. Null where the
-   * row names none. */
+  /** The deepest pipeline node the row reached; null where it names none. */
   terminal_node: string | null;
   /** Measurement reused from a prior identical searchpoint, not a fresh call. */
   cached: boolean;
-  /** Seconds producing this row COST, summed off `step_timings` — what the cell
-   * took when it was measured, which survives the cache stamp where a
-   * replay's own clock reads 0.0. Null where the row recorded no per-node
-   * timing. */
+  /** Seconds producing this row cost, summed off `step_timings`; null without them. */
   cost_s: number | null;
-  /** Prediction, trimmed for display. EMPTY on a verifier-graded row (see
-   * ground_truth) — the pair is both halves of a comparison nobody made
-   * there. */
+  /** Prediction, trimmed for display; empty on a verifier-graded row. */
   predicted: string;
-  /** Ground truth, trimmed for display. EMPTY declares a VERIFIER-GRADED row: the
-   * backend answered with a number its own verifier decided (a Harbor task's
-   * tests/test.sh, L4's outer proxies), so there is no truth for `predicted`
-   * to match and `status` carries the whole verdict. A client tells that from
-   * a broken extraction by the pair: both empty is verifier-graded,
-   * `NO_RESULT` beside a real truth is extraction. */
+  /** Ground truth, trimmed for display; empty declares a verifier-graded row. */
   ground_truth: string;
-  /** `ground_truth` as a surface shows it: itself, or the one sentence for a
-   * verifier-graded row (`domain/scoring.py::ground_truth_text`). */
+  /** `ground_truth` as a surface shows it (`scoring::ground_truth_text`). */
   ground_truth_text: string;
   /** Query, trimmed for display. */
   query: string;
   input_tokens: number | null;
   output_tokens: number | null;
-  /** How many of `input_tokens` the PROVIDER served off its own prefix cache — a
-   * SUBSET, never an addition, and distinct from `cached`, which says OUR
-   * archive answered. Null where no breakdown was reported; 0 where one was
-   * and there was no hit. */
+  /** Input tokens the provider served off its prefix cache; null where unreported. */
   cache_read_tokens: number | null;
 }
 
@@ -1910,25 +1680,20 @@ export interface NodeBlock {
   input: NodeInput;
   output: NodeOutput;
   timestamp: string;
-  /** The config the call ASKED for — the only place a model's routing suffix
-   * survives. */
+  /** The config the call asked for: its model's routing suffix kept. */
   config: Record<string, unknown>;
-  /** The provider's echo of the model that answered, which a gateway returns
-   * without its routing suffix. */
+  /** The provider's echo of the model that answered, suffix dropped. */
   model: string | null;
-  /** The model the call asked for, its routing suffix kept: `config`'s, else the
-   * provider's echo; empty where neither names one */
+  /** The model the call asked for, suffix kept; empty where none names one. */
   asked_model: string;
   usage: TokenAccount | null;
-  /** `usage`'s input and output tokens summed; null where the provider reported
-   * none */
+  /** `usage`'s input plus output tokens; null where unreported. */
   tokens_total: number | null;
-  /** The provider's prefix-cache reading of `usage` — `replayed` where our own
-   * reuse cache answered and the counts are the banked call's. */
+  /** The provider's prefix-cache reading of `usage`, or `replayed`. */
   prefix: PrefixReading | null;
   duration_s: number | null;
   finish_reason: string | null;
-  /** Each attempt re-asked past; non-empty means a second round-trip was paid. */
+  /** Each attempt re-asked past; non-empty paid twice. */
   schema_repair_errors: RepairAttempt[];
 }
 
@@ -1943,8 +1708,7 @@ export interface NodeInput {
 /** What a node's call answered. */
 export interface NodeOutput {
   response: unknown;
-  /** The model's own thinking, where the provider returned one. For a human reader
-   * only: nothing derives, scores, sorts or gates on it. */
+  /** The model's own thinking, where returned; for a human reader only. */
   reasoning: string | null;
   /** Why the call failed; null on an answered call. */
   error: string | null;
@@ -1955,8 +1719,7 @@ export interface NodeOutput {
 export interface RepairAttempt {
   /** ``length`` is a ``max_tokens`` hit. */
   finish_reason: string | null;
-  /** Its own account: ``reasoning`` beside ``output`` tells reasoning that spent
-   * the budget from a runaway answer. Null where the provider reported none. */
+  /** Its own token account; null where the provider reported none. */
   usage: TokenAccount | null;
   /** The length of its visible content. */
   chars: number;
@@ -1970,8 +1733,7 @@ export interface SampleCoverage {
   /** The closed rounds that measured any sample */
   measuring_rounds: number;
   samples: SampleRounds[];
-  /** The same samples in the order the rounds first measured them: a trajectory's
-   * columns. */
+  /** The same samples in the order the rounds first measured them. */
   first_measured: number[];
 }
 
@@ -1984,12 +1746,10 @@ export interface SampleRounds {
 }
 
 /** A cycle's limits: its launch's wiring and every standing patch, folded in
- * order of arrival (`CycleState.limits`). */
+ * arrival order. */
 export interface RunLimits {
   budget: Budget;
-  /** Whether a call holds its node's mean billed cost in the run rather than its
-   * worst case, a bill past it drawn on the run's hold (`set-limits
-   * --overshoot`). */
+  /** Whether a call holds its node's mean billed cost rather than its worst case. */
   overshoot: boolean;
   optimizer: OptimizerLimit[];
 }
@@ -2023,77 +1783,55 @@ export interface OptimizerLimit {
   integer: boolean;
 }
 
-/** One cycle's producer as served: its state and its two server-measured clocks.
- * Its words are `PRODUCER_STATE_INFO[state]`, pinned where its tone is loud
- * enough (`producer_row`). */
+/** One cycle's producer as served: its state and its two server-measured clocks. */
 export interface ProducerReading {
   state: 'live' | 'idle' | 'wedged' | 'held' | 'silent' | 'claimed' | 'absent';
-  /** A process holds this cycle — running it, or launching it (`claimed`) — so the
-   * cycle is neither deleted, compacted, resumed nor billed by a second
-   * party. */
+  /** A process holds this cycle, running or launching it. */
   attached: boolean;
   /** That process is walking the loop, so the transient indicators are live. */
   appending: boolean;
-  /** Seconds since the last ledger record that was not a heartbeat; null unless
-   * appending. */
+  /** Seconds since the last non-heartbeat record, or null. */
   silent_for_s: number | null;
 }
 
-/** The sample look-ahead: the depth per candidate and the candidates at once in
- * force, the gauge of calls held ahead, and what its control offers. A replay
- * takes no armed control, so it reads one at a time and nothing armed. */
+/** The sample look-ahead in force, its gauge of calls held ahead, and what its
+ * control offers. */
 export interface SampleLookahead {
-  /** The depth the control shows pressed: `max` where the ceiling is armed by name,
-   * else the armed request bounded by `ceiling`. */
+  /** The depth shown pressed, bounded by `ceiling`. */
   pressed: number | 'max';
-  /** How many candidates send ahead at once, counted from the one deciding: a
-   * count, or `all`. */
+  /** How many candidates send ahead at once: a count, or `all`. */
   abreast: number | 'all';
-  /** Both axes at their right end, `max` per candidate and `all` candidates: the
-   * Max speed switch, which no press stores apart from them. */
+  /** Both axes at their right end: the Max speed switch. */
   max_speed: boolean;
   /** Whether that press outlives its round — the operator's auto-arm. */
   auto: boolean;
   /** The backend's `max_cells_in_flight`; 1 says the control does not apply. */
   ceiling: number;
-  /** Calls out now on the backend, every run's in this process; 0 once no producer
-   * is appending. */
+  /** Calls out now on the backend, every run's in this process. */
   in_flight: number;
   /** Calls the gauge admits out now; 0 with `in_flight`. */
   allowed: number;
   /** The most calls the stop rules allow out; between phases, the next round's. */
   most: number;
-  /** Whether a walk holds or admits any call now; otherwise `most` speaks for the
-   * next round alone. */
+  /** Whether a walk holds or admits any call now. */
   scoring_now: boolean;
   /** The deepest press the next walk can take. */
   pick_max: number;
-  /** How many more cells the spend limits admit, worded, where money and not the
-   * armed depth holds the walk; null where it does not. */
+  /** More cells the spend limits admit, where money holds the walk. */
   affordable: string | null;
-  /** What each call out holds of the ceiling; null where no book binds. */
+  /** What each call out holds of the ceiling; null if unbound. */
   cell_reserve_usd: number | null;
-  /** Why the auto-arm switch is shut: `one_at_a_time` where holding calls ahead
-   * does not apply to this backend at all, `settled` once the cycle has,
-   * `followed` where an inner run follows its enclosing run's Max speed. A
-   * mode, not a press, so a paused run takes it for its relaunch; null where
-   * offered. */
+  /** Why the auto-arm switch is shut; null where offered. */
   auto_refusal: 'one_at_a_time' | 'settled' | 'followed' | null;
-  /** Each depth the control draws, 1 to `ceiling`, then `max` where `ceiling`
-   * exceeds 1. */
+  /** Each depth the control draws, 1 to `ceiling`, then `max`. */
   depths: LookaheadDepth[];
-  /** Each count of candidates at once the control draws, 1 to `ceiling`, then `all`
-   * where `ceiling` exceeds 1. */
+  /** Each count drawn, 1 to `ceiling`, then `all`. */
   abreasts: LookaheadAbreastStep[];
-  /** Why no deeper press than `depth` is admitted now, worded: the backend's
-   * ceiling, the cycle settled, an enclosing run's Max speed, no run to hold
-   * calls for, money, or the stop rules; null where a deeper one is. */
+  /** Why no deeper press is admitted now, worded; null where one is. */
   shallow: string | null;
-  /** What the depth in force holds and until when; null where the auto-arm switch
-   * is shut (`auto_refusal` says why). */
+  /** What the depth in force holds and until when; null where auto is shut. */
   scope: string | null;
-  /** The look-ahead now in one line: calls out, both axes in force and their scope,
-   * the calls cut so far. */
+  /** The look-ahead now in one line. */
   flight: string;
 }
 
@@ -2101,11 +1839,9 @@ export interface SampleLookahead {
  * candidate. */
 export interface LookaheadDepth {
   cells: number | 'max';
-  /** `full` where that many calls are out now, `part` where the gauge allows that
-   * many; null past both. */
+  /** `full`: that many out now; `part`: the gauge allows it. */
   fill: 'full' | 'part' | null;
-  /** Whether a press of this depth is admitted now: the control applies, the run
-   * admits `set-sample-lookahead` and the next walk can take that many. */
+  /** Whether a press of this depth is admitted now. */
   pickable: boolean;
   /** Its segment's words: one at a time, the count, or Max. */
   label: string;
@@ -2116,8 +1852,7 @@ export interface LookaheadDepth {
 /** One count of candidates sending at once the look-ahead control offers. */
 export interface LookaheadAbreastStep {
   abreast: number | 'all';
-  /** Whether a press of this count is admitted now: the control applies and the run
-   * admits `set-sample-lookahead`. */
+  /** Whether a press of this count is admitted now. */
   pickable: boolean;
   /** Its segment's words: one after another, the count, or All. */
   label: string;
@@ -2142,33 +1877,28 @@ export interface KindSeries {
   billed_usd: number[];
 }
 
-/** Every cap of a cycle as it binds, in `CAP_AXIS_INFO` order: the dashboard's,
- * and what `set-limits` answers at every door once it applied. */
+/** Every cap of a cycle as it binds, in `CAP_AXIS_INFO` order. */
 export interface ArmedCaps {
   caps: CapReading[];
   /** The rows in words, one per line: the terminal's rendering. */
   said: string;
 }
 
-/** One cap as it binds, read against its OWN book (`CAP_AXIS_INFO[axis].book`),
- * every figure in the axis's wire unit. */
+/** One cap as it binds, read against its own book, every figure in the axis's
+ * wire unit. */
 export interface CapReading {
   axis: 'usd' | 'tokens' | 'rounds' | 'wall_clock_s';
-  /** What the operator asked; it differs from `armed` only where `clamped_by` says
-   * why. Null asked no cap. */
+  /** What the operator asked; null asked no cap. */
   asked: number | null;
   /** The cap that binds; null is no cap. */
   armed: number | null;
-  /** What the axis's book has used; null where it reads nothing now (no launch in
-   * flight for the clock, a replay). */
+  /** What the axis's book has used; null where it reads nothing now. */
   used: number | null;
   /** What a money axis's book counts; null on rounds and the clock. */
   meter: 'bill' | 'search_incurred' | null;
-  /** A money axis's book by part, the count its stop reads (`used` is its
-   * `counted`); null on rounds, the clock, and a replay. */
+  /** A money axis's book by part; null on rounds, the clock and a replay. */
   count: SpendCount | null;
-  /** `used` over `armed`, where both stand (a cap of 0 is full): the one meter a
-   * surface draws. */
+  /** `used` over `armed`, where both stand: the one meter a surface draws. */
   fill: number | null;
   clamped_by: 'allowance' | null;
 }
@@ -2195,9 +1925,7 @@ export interface Overshoot {
   usd: number;
 }
 
-/** What a cycle's rounds cap has left, which an offshoot takes as its own. Spend
- * is no remainder: the ceiling is the campaign's, and its book already counts
- * every cycle's. */
+/** What a cycle's rounds cap has left, which an offshoot takes as its own. */
 export interface ForkRemainder {
   /** Rounds closed AFTER the origin — what `budget.rounds` counts */
   rounds_closed: number;
@@ -2218,16 +1946,13 @@ export interface LineArm {
   reading: ArmReading;
   /** The candidate's address on the cycle that ran it. */
   address: string;
-  /** Whether a cell of it is out now (`LiveCandidate.open_cells`); false on a
-   * closed round. */
+  /** Whether a cell of it is out now; false on a closed round. */
   in_flight: boolean;
-  /** This arm's latest verify pass on the cycle's ledger, in flight or ended. */
+  /** This arm's latest verify pass, in flight or ended. */
   verify: VerificationMark | null;
   /** The same, of its held-out bench pass. */
   bench: VerificationMark | null;
-  /** The bar's overlap: its rate on the read's pinned `samples=` subset where one
-   * is pinned, else `reading.on_origin_panel`. Null where it did not answer
-   * that whole set: unknown, never 0. */
+  /** Overlap on the pinned subset, else the origin panel, or null. */
   overlap: LineRate | null;
 }
 
@@ -2241,22 +1966,18 @@ export interface VerificationMark {
   rows: number;
   /** Rows of it scored so far. */
   scored: number;
-  /** Fitness over the rows scored: the running value, unbanded, while `running`;
-   * the pass's reading once `done`. Null before the first row, and on a
-   * `failed` pass, which reads nothing. */
+  /** Fitness over the rows scored; null before a row and on a failed pass. */
   level: Estimate | null;
-  /** How a `failed` pass reads, so why it ended without a reading; null otherwise. */
+  /** How a `failed` pass reads; null otherwise. */
   failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
-/** The scoring walk of the arm being measured, plus a cursor: the cells it took,
- * then those out. A race re-chooses its untaken rows at each decision, so
- * nothing past the cells out is served as promised. */
+/** The measured arm's walk: the cells it took, then those out; nothing past them
+ * is promised. */
 export interface SampleWalk {
   /** The arm's rows it took, in the order it took them, then those out now. */
   ids: number[];
-  /** Where the walk stands in `ids`: the cell in flight, else the one after the
-   * last taken. */
+  /** The cell in flight in `ids`, else the one after the last taken. */
   cursor: number;
   /** Changes when the walk does — a new arm is a new axis. */
   key: string;
@@ -2264,22 +1985,16 @@ export interface SampleWalk {
 
 /** The rounds a round-scoped surface may show. */
 export interface RoundAxis {
-  /** Rounds that closed WITH measurements, in round order. A round that closed
-   * before it measured anything has no searchpoint to show and is not listed. */
+  /** Rounds that closed WITH measurements, in round order. */
   completed: number[];
-  /** The round in flight; null where no producer is appending, on a replay, and
-   * once that round is in `completed` — `current_round` lingers after a stop. */
+  /** The round in flight; null with no producer appending, or once completed. */
   live: number | null;
-  /** `current_round` while no round file holds it (its arms are its candidates). */
+  /** `current_round` while no round file holds it. */
   unfiled: number | null;
 }
 
-/** What a cycle with no dashboard state serves, at 200 rather than 404 so a
- * surface renders "initialising" instead of appearing offline: a cycle
- * replayed to a moment inside the check-in its draft's ledger brought in has
- * declared nothing to stand a state on (``RunWiringRecord``), and no other
- * cycle is without one. The run phase is served here as everywhere — a body
- * with none is what lets a browser invent one. */
+/** A cycle with no dashboard state (replayed inside its check-in), served 200 so
+ * a surface renders "initialising". */
 export interface WarmingDashboard {
   campaign_id: string;
   cycle_id: string;
@@ -2290,67 +2005,47 @@ export interface WarmingDashboard {
 }
 
 /** One round as a surface reads it, filed or not yet (`unfiled`): its arms and
- * its verdict. Its rows are the measurement log's (`GET
- * /datasets/{name}/cells`); what the engine banks beside them — folds,
- * diagnostics, optimizer state — stays on the ledger. */
+ * its verdict. */
 export interface RoundView {
   round: number;
   election: Election | null;
-  /** The round's own arms, never the parent it re-read: a filed round's in rank
-   * order, an unfiled one's as announced. */
+  /** The round's own arms: filed in rank order, else as announced. */
   candidates: ServedArm[];
-  /** The arm the round ENDED on (`election.ended_on`), read: the headline's numbers
-   * are its own. */
+  /** The arm the round ENDED on (`election.ended_on`), read. */
   headline: ArmReading | null;
   /** No file holds it yet: its arms stream in, with no election or headline. */
   unfiled: boolean;
 }
 
-/** What a round's selector decided over its arms, by key: its `leading` arm and
- * how the round ended on it. */
+/** What a round's selector decided over its arms: its `leading` arm and how the
+ * round ended. */
 export interface Election {
-  /** The ONE arm this round is read off, as its selector named it and never re-
-   * ranked: the crown, the leader the line moved to, on a held round the
-   * challenger that came closest on the selector's own objective, at round 0
-   * the origin. Rank 1 of `RoundView.candidates`. `null` where the selector
-   * could read no arm. */
+  /** The one arm this round is read off, as its selector named it, or null. */
   leading: string | null;
-  /** `adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned
-   * `leading`; `moved`: the line moved to `leading` uncrowned (potter's
-   * `next_parent`); `held`: it stands on `parent`, re-read on this round's
-   * cells; `reelected`: a layer moved the line onto `leading` after the close
-   * (`reelection`). */
+  /** How the round ended on `leading`, its selector or a reelection. */
   ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected';
-  /** The candidate the line stood on entering the round, re-read on its cells: the
-   * arm every arm was read against, which a held round ends on; round 0's is
-   * the origin it read. */
+  /** The candidate the line stood on entering the round, on its cells. */
   parent: RoundArm | null;
   electable: number;
   vs_reference: Record<string, ReadPair | UnreadPair>;
   elects_on: 'fitness' | 'composite';
-  /** The reading the round was decided on: `leading` (`b`) over `parent` (`a`) on
-   * the cells its selector paired them on; on a re-election, `leading` over
-   * the arm the line stood on, on the cells both hold; `ranked` where its
-   * selector ranked its arms by its own rule, which it names. Null where the
-   * selector banks none. */
+  /** The reading the round was decided on; null where none. */
   deciding_pair: ReadPair | UnreadPair | null;
   reelection: Reelection | null;
 }
 
-/** One arm of one round, by its record's own address: an id alone names no
- * candidate, since a later round can propose the same individual again. */
+/** One arm of one round, by its record's address: a later round can propose the
+ * same individual again. */
 export interface RoundArm {
   round: number;
   arm: string;
 }
 
-/** One arm as every round read serves it, in flight (`current_round.candidates`)
- * or filed (`RoundView.candidates`): its reading, its searchpoint and why it
+/** One arm as every round read serves it: its reading, its searchpoint and why it
  * was refused. */
 export interface ServedArm {
   reading: ArmReading;
-  /** `OptSearchPoint.prompts`; with the resolved params, what a steered fork seeds
-   * from. Null until the candidate is announced. */
+  /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
   resolved_params: Record<string, unknown> | null;
   validation_failures: ValidationFailure[];
@@ -2366,7 +2061,7 @@ export interface RoundAudit {
   /** Null until the round closes. */
   finished_at: string | null;
   nodes: Record<string, NodeBlock>;
-  /** Each self-heal the round continued past, served as its ledger record. */
+  /** Each self-heal the round continued past, as its record. */
   warnings: RoundWarningRecord[];
 }
 
@@ -2473,8 +2168,7 @@ export interface Evidence {
   subjects: SubjectReading[];
   /** How many of `subjects` the selected metric reads on at least one cell. */
   subjects_read: number;
-  /** How many of `subjects` a winner chain stands behind: every one that is not a
-   * campaign, which is its own origin. */
+  /** How many of `subjects` a winner chain stands behind: every non-campaign. */
   branch_subjects: number;
   /** Points across every subject's `winner_chain`; null where no chain was asked
    * for. */
@@ -2499,11 +2193,8 @@ export interface Evidence {
   spread: EditSpread;
 }
 
-/** One subject, read under the selected metric — its identity, its per-cell
- * values and the one estimate they merge to. ONE row, because a roster row
- * and a metric reading that live in separate lists can disagree about the
- * same subject, and under the default metric they held the same number
- * reached two ways. */
+/** One subject: identity, per-cell values keyed by query (unreadable in
+ * `unscorable_cells`), one estimate. */
 export interface SubjectReading {
   key: string;
   kind: 'campaign' | 'cycle' | 'candidate';
@@ -2523,34 +2214,24 @@ export interface SubjectReading {
   config: Record<string, string> | null;
   authorship: string;
   human_intervened: boolean;
-  /** Where the resolved searchpoint's arm stands, in the lineage tree's own words.
-   * `proposed` / `measuring` = its walk is still open (or ended with its
-   * producer), so `n_cells`, `values` and `cell_means` cover only the cells
-   * it has scored SO FAR and every reading here is a prefix, of
-   * `expected_samples`. `cut` = its walk stopped short of its panel;
-   * `measured` = its walk ended and these are all its cells. */
+  /** The arm's lineage state; `proposed`/`measuring` = every figure here is a
+   * prefix so far. */
   status: 'proposed' | 'measuring' | 'cut' | 'measured';
-  /** How many cells the point's walk was sized for — the denominator `n_cells` is
-   * read against. The score report's own once it lands; before that, what the
-   * walk last announced, which a racing arm raises block by block. Null until
-   * its first cell lands. */
+  /** The walk's sized cell count, `n_cells`' denominator; null pre-cell. */
   expected_samples: number | null;
   cached_samples: number | null;
   ability: AbilityReading | null;
   round: number;
-  /** Each side channel's mean over the point's own cells, in display order; a
-   * channel none of its cells carries is absent, never 0. */
+  /** Each side channel's mean over the point's cells, display order; uncarried =
+   * absent, never 0. */
   cell_means: CellMean[];
   values: Record<string, number>;
-  /** The subject's values on the cells it was graded on HELD OUT — its bench pass,
-   * which only a round's selection has — keyed like `values` and never pooled
-   * with them: two scopes never pair. */
+  /** Values on its HELD-OUT bench cells, keyed like `values`; never pooled. */
   bench_values: Record<string, number>;
-  /** Keyed like `values`, each L4 cell's own θ scale (null a cold ruler); a cell
-   * read on no θ scale is absent. */
+  /** Keyed like `values`, each L4 cell's θ scale (null a cold ruler); no θ scale =
+   * absent. */
   scales: Record<string, '1PL' | '2PL' | null>;
-  /** Why `estimate` pooled none of `values` (`metric_catalogue.py::scale_refusal`):
-   * a θ-unit metric over cells on more than one scale; `""` where it pooled. */
+  /** Why `estimate` pooled none of `values` (θ over 2+ scales); `""` if pooled. */
   scale_refusal: string;
   estimate: Estimate | null;
   n_cells: number | null;
@@ -2570,18 +2251,15 @@ export interface SubjectCycle {
   spend_to_round: Record<string, number>;
 }
 
-/** The mask this channel is read under, echoed back. Served rather than left
- * implicit in the key, so a chart legend can say what a channel IS without
- * re-splitting an address. */
+/** The mask echoed back, so a legend says what a channel IS without re-splitting
+ * an address. */
 export interface SubjectMask {
   lens: string | null;
   samples: number[] | null;
 }
 
-/** One step of the branch standing behind a subject — the winner chain from the
- * origin up to its head, each point read on ITS OWN cells under the selected
- * metric. Opt-in (``include_winner_chain``), because every point past the
- * origin opens a round file. */
+/** One winner-chain step, read on ITS OWN cells (not `overlap`'s shared ones, so
+ * never "trajectory"). */
 export interface WinnerChainPoint {
   candidate_id: string;
   round: number;
@@ -2605,9 +2283,8 @@ export interface AbilityReading {
   pinned_share: number | null;
 }
 
-/** The δ scale a reading was taken on: the tenant ruler at ``version`` (narrowed
- * by ``own``) less the rows of ``excluded``, the parent line it held. A cold
- * stamp's ``id`` is flat. */
+/** The δ scale a reading was taken on: the tenant ruler at ``version`` less
+ * ``excluded``. */
 export interface RulerStamp {
   id: string;
   version: number;
@@ -2617,15 +2294,14 @@ export interface RulerStamp {
 }
 
 /** A compare arm's or an L4 cell's reach past its pin: its own campaign's lines
- * alone, which is what a fresh run of itself would read. */
+ * alone. */
 export interface RulerOwn {
   campaign: string;
   since: number;
 }
 
-/** What one δ scale spans: one scorer's cells on ONE dataset. Arms link a scale
- * only through cells they share, and two datasets share none, so a δ is never
- * compared across datasets. */
+/** What one δ scale spans: one scorer's cells on one dataset, never compared
+ * across datasets. */
 export interface RulerScope {
   scorer: string;
   dataset: string;
@@ -2643,8 +2319,8 @@ export interface CellMean {
   lead: boolean;
 }
 
-/** Whether the selection's ABSOLUTE levels are one quantity, and WHY — two ways
- * to fail and a reader must be able to tell them apart. */
+/** Whether the selection's ABSOLUTE levels are one quantity, and why; ``verdict``
+ * None is UNKNOWN, never True. */
 export interface Comparability {
   verdict: boolean | null;
   reason: 'one_ruler' | 'rulers_differ' | 'ruler_unstamped' | 'datasets_differ';
@@ -2661,8 +2337,7 @@ export interface HeadToHead {
   headline: 'fitness' | 'composite';
   /** Null where it gives none: `verdict_line` says why */
   verdict: boolean | null;
-  /** The arm-by-arm matrix: every two treatments whose selections the bench graded,
-   * oldest arm as `a`. */
+  /** Every two bench-graded treatments, oldest arm as `a`. */
   contrasts: ArmContrast[];
   ratio_reference: string | null;
   verdict_line: string;
@@ -2674,16 +2349,14 @@ export interface HeadToHeadRow {
   subject: string;
   campaign_id: string;
   optimizer: string;
-  /** The members this arm's optimizer walks and some other arm's does not: what it
-   * was swapped in for. Empty where every arm walks the members it does. */
+  /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
   member: GuardMember;
   guard: PairGuard;
   treatment_digest: string;
   spend_metered: MeteredSpend | null;
   status: RunStatus;
-  /** The column the selection's electing round chose it on; null before a round
-   * selects. */
+  /** The column its electing round chose on; null before one. */
   elects_on: 'fitness' | 'composite' | null;
   bench: BenchScore;
   spend: SpendRollup | null;
@@ -2756,8 +2429,7 @@ export interface DatasetSplit {
   tolerance: number;
 }
 
-/** What stops a run short of its budget, so no arm outlasts another on a stall
- * the other was stopped for. */
+/** What stops a run short of its budget, so no arm outlasts another on a stall. */
 export interface StoppingRule {
   lives: Record<string, number> | null;
 }
@@ -2790,15 +2462,13 @@ export interface DeterminismClamp {
   route_order: Record<string, string[]> | null;
 }
 
-/** The comparability guard: whether the bench headlines it is taken over — a
- * pair's, a row's against the table's standard, the whole table's — are one
- * quantity. It LABELS a comparison and refuses none: a pair that differs is
- * still read, and says on what. */
+/** Whether the bench headlines it is taken over are one quantity; it LABELS a
+ * comparison and refuses none. */
 export interface PairGuard {
   /** `state` in words, with what differs behind it. */
   sentence: string;
-  /** The declared head-to-head the headlines were read against; `None` where no
-   * campaign read is an arm of one. */
+  /** The declared head-to-head read against; `None` where no campaign is an arm of
+   * one. */
   head_to_head_id: string | null;
   /** Every campaign it is taken over is an arm of that head-to-head. */
   controlled: boolean;
@@ -2833,26 +2503,21 @@ export interface SpendBucket {
   incurred_unpriced_tokens: number;
 }
 
-/** Arm `b` over arm `a` on the bench rows every replicate of both scored, in the
- * headline column: per row, b's replicate mean less a's, and the row is the
- * cluster. */
+/** Arm `b` over arm `a` per shared bench row (replicate means differenced), the
+ * row the cluster. */
 export interface ArmContrast {
   a: ContrastArm;
   b: ContrastArm;
   guard: PairGuard;
-  /** The paired per-row differences, by `Sample.key`: every figure below is read
-   * off them. */
+  /** Per-row differences by `Sample.key`; every figure reads them. */
   differences: Record<string, number>;
-  /** Their mean, its Student-t interval and test over rows: an SE clustered by row,
-   * so one row's replicates never count as rows. `family.p_adjusted` is
-   * Holm's across the matrix. Null under two rows. */
+  /** Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's.
+   * Null under two rows. */
   lift: MeasuredLift | null;
-  /** Benjamini-Hochberg's q over `lift.family`: the false-discovery reading, served
-   * beside Holm's and never gating. Null where the contrast is in no family. */
+  /** Benjamini-Hochberg's q over `lift.family`, never gating; null if none. */
   q_value: number | null;
   se_clustered: number | null;
-  /** The same mean's SE were every replicate pairing on every row independent: what
-   * clustering corrects. It equals `se_clustered` at one replicate a side. */
+  /** The SE were every replicate pairing independent: what clustering fixes. */
   se_naive: number | null;
   /** (`se_clustered` / `se_naive`)²: how far a replicate-blind reading overstates
    * the evidence. */
@@ -2864,14 +2529,12 @@ export interface ArmContrast {
 export interface ContrastArm {
   optimizer: string;
   treatment_digest: string;
-  /** The campaigns running this treatment whose selection the bench graded, oldest
-   * first: what each row's arm mean is taken over. */
+  /** Bench-graded campaigns of this treatment, oldest first: the arm mean's. */
   replicates: string[];
 }
 
-/** The selection read under ONE metric, echoed back with the vocabulary it was
- * chosen from — a stale render cannot then show new bars under the old
- * metric's label. */
+/** The selection under ONE metric, echoed with its catalogue so a stale render
+ * never mislabels new bars. */
 export interface MetricReading {
   spec: MetricSpec;
   catalogue: MetricSpec[];
@@ -2882,42 +2545,33 @@ export interface MetricReading {
   n_tests: number;
 }
 
-/** One pickable metric. Served rather than restated in the browser, so a label
- * and a unit have one owner and a picker cannot drift from what the server
- * actually computed. */
+/** One pickable metric, served so a label and a unit have one owner and a picker
+ * cannot drift from the server. */
 export interface MetricSpec {
   key: string;
   label: string;
   expression: string;
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
-  /** `lift` where each value is a difference off an origin, so it reads signed;
-   * worded as an `Estimate` of this form is */
+  /** `lift` where each value is a difference off an origin, so it reads signed */
   form: 'level' | 'lift';
   higher_is_better: boolean | null;
   description: string;
-  /** What to CALL this metric's axis: the label, plus the unit only where the unit
-   * names something the reader does not already have. SERVED, so neither
-   * surface hand-writes the "unnamed" set below to derive it. */
+  /** The label, plus the unit only where it names something new; served, so no
+   * surface hand-writes the set. */
   axis_label: string;
 }
 
-/** One unordered pair of the roster. ``a`` precedes ``b`` in its oldest-first
- * order — by cycle, then by round within one — so every lift here reads
- * parent-to-descendant across the table. Every pair is served: one that
- * shares too little says so in its reading's ``state``. */
+/** One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant;
+ * a thin one says so in `state`. */
 export interface PairwiseComparison {
   subject_a: string;
   subject_b: string;
-  /** `subject_b` over `subject_a` under the selected metric, on the cells both
-   * scored under it. Its headline's `family` is Holm across this table's
-   * pairs. */
+  /** `subject_b` over `subject_a` under the selected metric; its `family` is Holm
+   * across the table. */
   reading: ReadPair | UnreadPair;
-  /** The same pair on the hit grade, whatever metric the read selected, on the
-   * cells both graded: its headline's `flips` are what a level nets against
-   * each other. */
+  /** The same pair on the hit grade, whatever the metric; its `flips` net out. */
   hit: ReadPair | UnreadPair;
-  /** The cells `hit` counts as gained — `subject_a` missed, `subject_b` hit — as
-   * `Sample.key`s. */
+  /** `Sample.key`s `subject_a` missed and `subject_b` hit. */
   gained: string[];
   /** The cells `hit` counts as lost, as `Sample.key`s. */
   lost: string[];
@@ -2934,8 +2588,8 @@ export interface ConfigKeys {
   same: string[];
 }
 
-/** One factor the selection varies on, with its levels — the axis half of a
- * factorial read. */
+/** A discovered varying factor; `confounded_with` names factors cutting the
+ * identical partition (same marginal). */
 export interface FactorReading {
   key: string;
   kind: 'dataset' | 'config' | 'prompt_field';
@@ -2944,8 +2598,8 @@ export interface FactorReading {
   note: string;
 }
 
-/** One level of one factor, and what the subjects at that level measured
- * together. */
+/** One factor level: its marginal pools every member's cells (never means); None
+ * unpoolable or unscored. */
 export interface FactorLevel {
   level: string;
   subjects: string[];
@@ -2953,7 +2607,8 @@ export interface FactorLevel {
   n_cells: number | null;
 }
 
-/** The 2-D face of the factor cube that the reader asked for. */
+/** The requested 2-D face of the factor cube; `marginalised` names every factor
+ * pooled into its cells. */
 export interface FactorGridReading {
   row_key: string;
   col_key: string;
@@ -2962,8 +2617,8 @@ export interface FactorGridReading {
   note: string;
 }
 
-/** One cell of a 2-D projection — every subject sharing a (row, column)
- * coordinate, pooled. */
+/** Every subject at one (row, column) coordinate, pooled here so no surface re-
+ * weights an aggregate. */
 export interface FactorCell {
   row: string;
   col: string;
@@ -2972,13 +2627,8 @@ export interface FactorCell {
   n_cells: number | null;
 }
 
-/** One arm — a CONFIGURATION identity — run more than once on one bank under one
- * set of target models. Over ``campaign`` subjects only: a cycle and a
- * candidate share their campaign's round-0 hashes, so a branch would read as
- * a replicate of its trunk. ``level_spread`` is the cheapest noise reading on
- * the board, from campaigns already paid for — ONLY at ``n_instruments ==
- * 1``: above it the INSTRUMENT moved under the held arm, and the spread is
- * the engine's own drift. */
+/** One arm's campaigns on one bank and models; ``level_spread`` is noise only at
+ * ``n_instruments == 1``. */
 export interface ArmReplicate {
   arm_id: string;
   campaign_ids: string[];
@@ -2986,8 +2636,8 @@ export interface ArmReplicate {
   n_instruments: number;
 }
 
-/** The additive cell + subject decomposition over the cells every subject
- * measured. */
+/** Cell + subject decomposition on shared cells; a subject SD at or below
+ * ``null_subject_scatter`` is noise. */
 export interface EvidenceVariance {
   cell_effect_sd: number;
   subject_effect_sd: number;
@@ -2998,7 +2648,8 @@ export interface EvidenceVariance {
   n_subjects: number;
 }
 
-/** What this instrument can and cannot resolve, at the width it is currently run. */
+/** What the instrument resolves at its width; ``cells_for_largest_gap`` prices
+ * resolving the roster's widest gap. */
 export interface EvidencePower {
   paired_se: number;
   min_detectable_effect: number;
@@ -3007,9 +2658,8 @@ export interface EvidencePower {
   cells_for_largest_gap: number | null;
 }
 
-/** Run order against outcome. A one-at-a-time comparison confounds the subject
- * with WHEN it ran — the archive grows between runs, so the ruler and the
- * caches both move with the calendar. */
+/** Run order against outcome: the ruler and caches move with the calendar, so
+ * WHEN confounds the subject. */
 export interface OrderConfound {
   level_vs_order: number | null;
   spend_vs_order: number | null;
@@ -3017,11 +2667,8 @@ export interface OrderConfound {
   order_confounded: boolean;
 }
 
-/** One cell as an ENVIRONMENT, the block the subjects are compared within.
- * ``snr`` is the subjects' spread at this cell over the roster's pooled
- * residual — which environments tell the subjects apart, read without a
- * replicate, which the content-addressed instrument cannot give. A held-out
- * cell reads the subjects' bench passes, which only a round's selection has. */
+/** One cell as an ENVIRONMENT (block); a held-out cell reads the subjects' bench
+ * passes. */
 export interface EnvironmentReading {
   cell: string;
   held_out: boolean;
@@ -3031,14 +2678,12 @@ export interface EnvironmentReading {
   signal_sd: number | null;
   /** `signal_sd` over the roster's residual SD; null where no residual was read. */
   snr: number | null;
-  /** The subject the metric's direction favours here; null where it has none. */
+  /** The subject the metric's direction favours here; null where none. */
   best_subject: string | null;
 }
 
-/** Friedman over the cells every subject scored — each cell ranks the subjects,
- * ties at average rank — with Kendall's W beside it. Low W at high p: no
- * environment orders the subjects alike. Low W at low p: a small ordering the
- * environments agree on. */
+/** Friedman over shared cells (ties at average rank) with Kendall's W; low W at
+ * high p: no shared ordering. */
 export interface RankAgreement {
   n_cells: number;
   n_subjects: number;
@@ -3046,14 +2691,11 @@ export interface RankAgreement {
   df: number;
   p_value: number;
   kendall_w: number;
-  /** Each subject's mean rank across the cells. 1 is the value the metric's
-   * direction favours, or the lowest value where it has no direction. */
+  /** Mean rank per subject; 1 is the favoured (else lowest) value. */
   mean_rank: Record<string, number>;
 }
 
-/** How many of a subject's own cells moved, by sign — a lift's BREADTH beside its
- * mean. Served only under a delta metric: a level has no zero to sit on
- * either side of. */
+/** A lift's BREADTH: a subject's cells by sign, served only under a delta metric. */
 export interface LiftProfile {
   key: string;
   n_cells: number;
@@ -3062,19 +2704,16 @@ export interface LiftProfile {
   dropped: number;
 }
 
-/** One SEARCHPOINT measured against its own campaign's origin — a prompt edit, a
- * node-config edit, an optimizer-prompt edit on the recursion; the arithmetic
- * does not care which. */
+/** One searchpoint (keyed ``sp_hash``) against its own campaign's origin; never
+ * pooled across campaigns. */
 export interface RankedEdit {
   sp_hash: string;
   campaign_id: string;
   campaign_label: string;
   label: string;
   provenance: EffectProvenance[];
-  /** The searchpoint over its campaign's origin under the selected metric, on the
-   * cells both scored. Its headline's `family` is Holm across the edits
-   * ranked here. An edit whose reading is not `read` is listed after them,
-   * unranked. */
+  /** Over its campaign's origin under the metric; `family` is Holm across edits;
+   * unread ones last. */
   reading: ReadPair | UnreadPair;
 }
 
@@ -3086,8 +2725,8 @@ export interface EffectProvenance {
   candidate_id: string;
 }
 
-/** How far apart the ranked edits actually are — the SD of their lifts over the
- * origin. */
+/** The SD of the ranked edits' lifts, never an SNR (cached cells cannot
+ * replicate); ``None`` under two. */
 export interface EditSpread {
   edit_effect_sd: number | null;
   n_edits: number;
@@ -3502,12 +3141,11 @@ export interface ArmPrice {
 /** A re-opened check-in: its draft and what the last resolver turn left. */
 export interface DraftReopenResponse {
   draft: DraftCampaignWire;
-  /** What the last resolver turn left, as `resolve-origin` answered it. */
+  /** What the last resolver turn left, as `resolve-origin` answered. */
   resolution: OriginResolution;
-  /** Its task is on file and no resolver turn ever set it up: the one case a
-   * surface sends `resolve-origin` unasked. */
+  /** Task on file, never set up: the one case a surface resolves unasked. */
   resolution_pending: boolean;
-  /** The Start that holds it, at its stage; set, a reopen offers no second Start. */
+  /** The Start holding it; set, a reopen offers no second Start. */
   start: HeldStart | null;
 }
 
@@ -3516,7 +3154,7 @@ export interface DraftReopenResponse {
 export interface DraftCampaignWire {
   draft_id: string;
   slug: string;
-  /** The upload's head, keyed by the RAW headers: render against `headers`. */
+  /** The upload's head, keyed by the RAW headers (`headers`). */
   sample_preview: Record<string, string>[];
   n_samples: number;
   /** The matchers a check-in may pick between. */
@@ -3525,7 +3163,7 @@ export interface DraftCampaignWire {
   criterion: DraftCriterion;
   /** What Start declares: the draft's partial config laid over its basis. */
   config: CampaignConfig;
-  /** `GET /campaigns/{id}/pipeline`'s answer, computed from the draft. */
+  /** `GET /campaigns/{id}/pipeline`'s answer, off the draft. */
   pipeline: CampaignPipelineResponse;
   /** The task; null until one is set. */
   raw_task_description: string | null;
@@ -3534,9 +3172,9 @@ export interface DraftCampaignWire {
   column_query: string | null;
   /** The target header; null until one is set. */
   column_ground_truth: string | null;
-  /** By checklist field id. Nothing reaches mint until `confirmed`. */
+  /** By checklist field id; none mints until `confirmed`. */
   field_provenance: Record<string, 'unset' | 'proposed' | 'confirmed'>;
-  /** Per active step, its starting prompt's fields by name. */
+  /** Per active step, its origin prompt's fields. */
   origin_prompts: Record<string, Record<string, string>>;
   /** A count: a library runs to tens of thousands. */
   answer_terms_size: number;
@@ -3545,28 +3183,26 @@ export interface DraftCampaignWire {
   active_steps: string[];
   /** The pipelines its connector declares; empty where it declares none. */
   modes: PipelineMode[];
-  /** The mode whose steps are `active_steps`; null where its chain is none of them. */
+  /** The mode whose steps are `active_steps`; null where none matches. */
   mode: string | null;
   dependencies: DraftDependency[];
   /** The server's mint gate, recomputed per read. */
   readiness: OriginReadiness;
-  /** `launch_refusal`'s refusal of Start at the declared budget; null if it admits. */
+  /** Start's refusal at the declared budget; null if it admits. */
   launch_refusal: Refusal | null;
   /** One plain sentence restating what this draft would run. */
   recap: string;
-  /** JSON Schema (2020-12) of the check-in's settings, a property per step, each
-   * leaf keyed by its `EditDraftPatch` path; a `writeOnly` subtree is sent
-   * with Start only. */
+  /** JSON Schema of the settings; a `writeOnly` subtree rides Start. */
   setup_schema: Record<string, unknown>;
 }
 
 /** The criterion a draft runs, read off its laid ``config.scoring``: what a
  * check-in picks from, and sends back as ``EditDraftPatch.config.scoring``. */
 export interface DraftCriterion {
-  /** The matcher the per-sample formula calls; null where it calls none or several. */
+  /** The matcher the per-sample formula calls; null for none or several. */
   matcher: string | null;
-  /** The composite's weights, `term=weight` joined by commas: the declared dials,
-   * or a pinned formula's own; empty scores correctness alone. */
+  /** The composite's `term=weight` dials, comma-joined; empty scores correctness
+   * alone. */
   dials: string;
 }
 
@@ -3803,10 +3439,8 @@ export interface LivesConfig {
   cap: number;
 }
 
-/** One campaign's pipeline at one searchpoint — the body of ``GET
- * /campaigns/{id}/pipeline``. The peer of ``resolve_dataset`` one question
- * up: that seam answers which bytes are on disk, this one which values a
- * campaign runs (``architecture.md`` § Two resolution seams). */
+/** One campaign's pipeline at one searchpoint: which values it runs
+ * (``architecture.md`` § Two resolution seams). */
 export interface CampaignPipelineResponse {
   /** The graph topology */
   view: PipelineView | null;
@@ -3839,9 +3473,8 @@ export interface CampaignPipelineResponse {
   reach: Record<string, NodeReach>;
 }
 
-/** The graph projection derived from a manifest's nodes and pipelines; no
- * manifest declares one. Its nodes stand in flow order (by tier, then rank),
- * which the browser lays out as served. */
+/** The graph projection derived from a manifest's nodes and pipelines, in flow
+ * order. */
 export interface PipelineView {
   nodes: PipelineViewNode[];
   edges: PipelineViewEdge[];
@@ -3863,7 +3496,7 @@ export interface PipelineViewEdge {
   kind: 'forward' | 'loop' | 'directive' | 'alternative';
 }
 
-/** One param a node carries, in the COMPLETE per-node list a reader sums
+/** One param a node carries, in the complete per-node list a reader sums
  * `movable_by` over. */
 export interface NodeConfigParam {
   key: string;
@@ -3912,8 +3545,8 @@ export interface AxisValue {
   user_added: boolean;
 }
 
-/** What the selected optimizer runs under a config, derived once for check-in and
- * campaign: its graph, knobs, prompts and pools as that config selects them. */
+/** What the selected optimizer runs under a config: its graph, knobs, prompts and
+ * pools. */
 export interface OptimizerSetup {
   /** The graph topology */
   view: PipelineView | null;
@@ -3959,8 +3592,8 @@ export interface ContractRow {
   path: string;
   name: string;
   depth: number;
-  /** A `$defs` name, a JSON type, `T[]` for an array, `A | B` for a union; empty
-   * where only `fields` names the field. */
+  /** A `$defs` name, a JSON type, `T[]` or `A | B`; empty where only `fields` names
+   * it. */
   type: string;
   required: boolean;
   /** The declaration site's, else its `$defs` target's: the site says the role. */
@@ -3970,8 +3603,8 @@ export interface ContractRow {
   enums: string[];
 }
 
-/** What one model accepts and what it costs on one provider, resolved server-
- * side. */
+/** What one model accepts and costs on one provider; null reasoning efforts are
+ * unknown. */
 export interface ModelCapability {
   model: string;
   provider: string;
@@ -4033,11 +3666,9 @@ export interface PoolRow {
 export interface PoolOffer {
   /** The value to write into `active` */
   path: string;
-  /** `all` is `*`, `part` a block's field, `source` the run of that field from one
-   * source, `entry` one entry by id */
+  /** `all` is `*`, `part` a block's field, `source` one source's run, `entry` one */
   kind: 'all' | 'part' | 'source' | 'entry';
-  /** What the path reads as: a part's field key, labelled as a fill's part is; a
-   * source in plain words; an entry's text cut short */
+  /** What the path reads as: a field key, a source in words, or an entry's text cut */
   label: string;
   /** How many entries the path keeps */
   entries: number;
@@ -4083,8 +3714,7 @@ export interface NodeReach {
   agents: ('proposer' | 'optimizer')[];
   held: boolean;
   state: 'open' | 'partial' | 'locked' | 'nothing';
-  /** The node's lockable params but its output descriptions: what its one params
-   * lock holds or opens */
+  /** The node's lockable params but its output descriptions */
   lockable: number;
   /** Every one of `lockable` is held at origin; false where there is none */
   params_locked: boolean;
@@ -4114,8 +3744,7 @@ export interface CellTerm {
 export interface PipelineMode {
   name: string;
   steps: string[];
-  /** Whether `EditDraftPatch.mode` takes it: always on an upload, on a reused
-   * dataset where its chain holds the steps. */
+  /** `EditDraftPatch.mode` takes it: on any upload, or where its chain holds them. */
   pickable: boolean;
 }
 
@@ -4151,11 +3780,11 @@ export interface FieldGap {
 /** The last resolver turn, kept on its draft; the mint gate is recomputed on
  * every read. */
 export interface OriginResolution {
-  /** Null until a resolver turn ran, and again after a later edit. */
+  /** Null until a resolver turn, and after an edit. */
   last_resolution: OriginLastResolution | null;
   /** Proposals the last turn left unclicked. */
   raised: RaisedCommand[];
-  /** Why the last turn came back thin or empty; null where it did not. */
+  /** Why the last turn came back thin or empty, or null. */
   degraded_cause: string | null;
 }
 
@@ -4396,16 +4025,14 @@ export interface ForkPreviewResponse {
   refusal: Refusal | null;
 }
 
-/** Built off the couplings the pre-run preflight warning reads, so no surface
- * disagrees with the engine on which knobs collide. */
+/** Off the couplings the preflight warning reads, so no surface disagrees on
+ * which knobs collide. */
 export interface ConfigMapResponse {
   /** Estimand groups, in declared order */
   groups: ConfigEstimandGroup[];
-  /** Declared couplings in reading order: the ones this config violates first, then
-   * gravest severity first, declaration order within a severity */
+  /** Declared couplings: violated first, then gravest severity first */
   couplings: Coupling[];
-  /** The names of `couplings` this campaign's config is in the violating
-   * combination of: what the preflight notes */
+  /** The `couplings` this config violates: what the preflight notes */
   active: string[];
 }
 
@@ -4414,15 +4041,12 @@ export interface ConfigEstimandGroup {
   key: string;
   /** Human-readable estimand name */
   label: string;
-  /** Knobs that move this estimand, in declared order, each keyed by its dotted
-   * CampaignConfig path; `value` null where an opt-in submodel is off,
-   * `source` the layer that laid it, `unset` on an optimizer node's knob none
-   * laid, as its manifest declares it */
+  /** Knobs moving this estimand, by dotted config path */
   knobs: NodeConfigParam[];
 }
 
-/** Knobs whose combination a run cannot honour, as declared, served and noted at
- * preflight. */
+/** Knobs whose combination a run cannot honour; ``predicate`` is True when
+ * violated. */
 export interface Coupling {
   check: 'config_coupling';
   name: string;
@@ -4506,30 +4130,20 @@ export interface DatasetIndexEntry {
   name: string;
   /** Display title: the definition's `card.title`. */
   title: string | null;
-  /** ``yours`` = user-owned Origin under ``projects/{tenant}/datasets/{slug}/``.
-   * ``install`` = content that ships with the product at
-   * ``assets/datasets/{name}/`` (benchmarks, demos), readable by anyone using
-   * the install. ``research`` = a checkout's ``research/datasets/`` (L4's
-   * ``promptpotter-self``), resolved by name and never listed. A name reads
-   * from the first tier holding it: yours, install, research. */
+  /** Where it is read from: the first of yours, install, research holding it. */
   tier: 'yours' | 'install' | 'research';
-  /** What the dataset is, in one plain sentence: the definition's `card.summary`. */
+  /** What the dataset is: the definition's `card.summary`. */
   summary: string | null;
-  /** Rows held without a fetch (the connector's panel, else the materialized bank);
-   * ``null`` when none are, which is not the same as a dataset holding zero
-   * usable rows. */
+  /** Rows held without a fetch; null when none are. */
   n_samples: number | null;
-  /** ``null`` = a check-in can open it here. Otherwise why not: the same reading
-   * ``open-dataset-draft`` refuses with, worded by `START_BLOCK_WORDS`. */
+  /** Why a check-in cannot open it here; null where one can. */
   start_block: 'verifier_graded' | 'empty' | 'missing_extra' | 'unreadable' | 'backend_unreachable' | 'source_unreachable' | null;
-  /** What refused its rows where a refusal says which field of its definition is
-   * wrong; null otherwise. */
+  /** What refused its rows, naming its definition's field; null otherwise. */
   refusal: Refusal | null;
 }
 
-/** One dataset's pipeline as DECLARED — the body of ``GET
- * /datasets/{name}/pipeline``. Topology only: the level a ``nests`` pointer
- * names, which no campaign has to have run. */
+/** One dataset's pipeline as DECLARED, topology only: no campaign has to have run
+ * it. */
 export interface DatasetPipelineResponse {
   /** The graph topology */
   view: PipelineView | null;
@@ -4556,31 +4170,22 @@ export interface NestedPipeline {
   unread: string | null;
 }
 
-/** The measurement log of one scope, in served order. */
+/** The measurement log of one scope, in served order: a client never re-sorts it. */
 export interface CellsResponse {
   name: string;
   scope: 'cycle' | 'campaign' | 'dataset';
-  /** The key `samples` are ranked by — the request's `order` when it named one,
-   * else the dataset's `CampaignConfig.hard_sample_order`; `difficulty`
-   * wherever the scope holds no `pick_score` to rank on. Echoed so a client
-   * labels what it is showing. */
+  /** The key `samples` are ranked by, echoed so a client labels it. */
   order: 'info_gain' | 'difficulty';
-  /** The ONE δ ruler every `delta` and `pick_score` below is read on: the ruler of
-   * the cycle the scope reads, whose walks `cells` are — the requested cycle
-   * in cycle scope, the one campaign scope names
-   * (`application/views/measurement_log.py::campaign_scope_cycle`); in
-   * dataset scope one anchored per request on the dataset's archived cells,
-   * which no θ was read on. */
+  /** The one δ ruler every `delta` and `pick_score` below is read on. */
   ruler: RulerStanding;
   samples: DatasetItem[];
   candidates: CellCandidate[];
   cells: CellRow[];
-  /** Graded cells across `samples` — the headline's denominator, served so the
-   * reader adds nothing up. */
+  /** Graded cells across `samples`: the headline's denominator. */
   total_measurements: number;
   /** What every `fitness` here reads in: its scorer's. */
   fitness_unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
-  /** Mean graded fitness across those cells; null when the scope holds none. */
+  /** Mean graded fitness across those cells; null when none. */
   mean_fitness: number | null;
   /** `samples` whose `hit_spread` is `never`. */
   never_hit: number;
@@ -4588,8 +4193,7 @@ export interface CellsResponse {
   partly_hit: number;
   /** `samples` whose `hit_spread` is `always`. */
   always_hit: number;
-  /** `samples` the headline holds a graded cell of — every `hit_spread` but
-   * `unmeasured`. */
+  /** `samples` the headline holds a graded cell of. */
   measured_samples: number;
   /** `samples` whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
@@ -4604,57 +4208,35 @@ export interface RulerStanding {
 
 export interface DatasetItem {
   position: number;
-  /** What the sample IS (`Sample.key`) — what an evidence comparison's `gained` /
-   * `lost` name. */
+  /** What the sample is (`Sample.key`), as evidence's `gained`/`lost` name it. */
   sample_key: string;
   query: string;
-  /** The row's label, or `null` where the cell is VERIFIER-GRADED — a harbor
-   * episode graded by its own task verifier, an L4 inner cycle graded by its
-   * proxies. Same declaration `Sample.ground_truth` makes; a placeholder
-   * string would read as a miss on every row of such a bank. */
+  /** The row's label; null where the cell is verifier-graded. */
   ground_truth: string | null;
-  /** 1-based position in the served hard-sample ranking under this response's
-   * `order`. THE ordering — a client renders rows in it and never re-derives
-   * one, since an ordering is a score and a locally-sorted one silently
-   * answers a different question in the same slot. Rows measured in this
-   * scope rank first; the rest trail. */
+  /** 1-based position in the served ranking under `order`; never re-derived. */
   hard_sample_rank: number;
-  /** What to print in place of the δ where the scope's ruler
-   * (`CellsResponse.ruler`) holds none for this sample — the ruler is not
-   * fitted, or does not carry it. The three numbers below are then null,
-   * never 0; null where `delta` stands. */
+  /** Printed in place of δ where the ruler has none; null otherwise. */
   delta_label: string | null;
-  /** The acquisition score (`adaptive_queue_mechanism.pick_value`) of this sample
-   * for a new candidate centred on the scope's frontier ability, on the
-   * ruler's δ. Null off the ruler, and in a scope with no frontier ability
-   * (dataset scope). */
+  /** The sample's acquisition score at the frontier, or null. */
   pick_score: number | null;
   /** The ruler's difficulty δ for this sample (higher = harder). */
   delta: number | null;
   /** SE of that δ (large = barely measured). */
   delta_se: number | null;
-  /** GRADED cells of this sample in scope (errored and unscored cells excluded) —
-   * the denominator of `mean_fitness`. */
+  /** Graded cells of this sample in scope: the denominator of `mean_fitness`. */
   n_measured: number;
   /** Mean graded fitness over those cells; null when none. */
   mean_fitness: number | null;
-  /** How often the headline's graded cells got the sample right: `never`, `partly`
-   * or `always` — `unmeasured` where they hold none of it. In cycle scope the
-   * headline is the individual the latest election ended on
-   * (`Election.ended_on`), so a sample only an earlier parent saw is no miss
-   * of it; in dataset scope, every configuration. Served, because the two
-   * thresholds are the scorer's. */
+  /** How often the headline's graded cells got it right, or `unmeasured`. */
   hit_spread: 'unmeasured' | 'never' | 'partly' | 'always';
 }
 
 /** Who measured a cell: a round's candidate or, in dataset scope, a
  * configuration. */
 export interface CellCandidate {
-  /** What `CellRow.candidate` joins on. Opaque — never parse it; every field it was
-   * built from is served beside it. */
+  /** What `CellRow.candidate` joins on; opaque, never parsed. */
   key: string;
-  /** `C{round}.{n}` in a campaign; in dataset scope the role the configuration was
-   * first measured under, and the head of its key. */
+  /** `C{round}.{n}` in a campaign; in dataset scope its first-measured role. */
   label: string;
   /** The individual's lineage id. Null in dataset scope. */
   candidate_id: string | null;
@@ -4662,10 +4244,9 @@ export interface CellCandidate {
   round: number | null;
   /** Null in dataset scope. */
   cycle_id: string | null;
-  /** No score report has landed for it: its walk is still open, or ended with its
-   * producer, so its cells are a prefix of the walk. */
+  /** No score report has landed for it, so its cells are a prefix of the walk. */
   live: boolean;
-  /** When the configuration was first measured — dataset scope only. */
+  /** When the configuration was first measured; dataset scope only. */
   created_at: string | null;
 }
 
@@ -4697,11 +4278,9 @@ export interface Cell {
   /** The configuration's address (a measured arm's `sp_hash`). */
   prompt_fields_id: string | null;
   query: string;
-  /** The label the answer was graded against; null where the cell is verifier-
-   * graded, as `DatasetItem.ground_truth` declares it. */
+  /** The label the answer was graded against; null if verifier-graded. */
   ground_truth: string | null;
-  /** That label as a surface shows it: itself, or the one sentence for a verifier-
-   * graded cell (`domain/scoring.py::ground_truth_text`). */
+  /** That label as a surface shows it (`scoring::ground_truth_text`). */
   ground_truth_text: string;
   predicted: string;
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
@@ -4713,9 +4292,7 @@ export interface Cell {
   cached: boolean;
   /** One per pipeline node, in chain order. */
   spans: CellSpan[];
-  /** Everything else the row banked — rankings, diagnostics, turns, evaluator
-   * values — keyed as stored. Attributed to no node because no node declares
-   * it. */
+  /** Everything else the row banked, keyed as stored; no node declares it. */
   other_outputs: Record<string, unknown>;
 }
 
@@ -4724,10 +4301,8 @@ export interface CellSpan {
   node: string;
   model: string | null;
   provider: string | null;
-  /** The prompt this node was sent, RENDERED at read time from the configuration's
-   * own node config and this sample — exactly the interpolation the
-   * measurement made, so nothing is stored twice. Null on a node configured
-   * with no prompt. */
+  /** The prompt this node was sent, rendered at read time; null on a node with no
+   * prompt. */
   input: string | null;
   /** The node's config, prompt excepted. */
   config: Record<string, unknown>;
@@ -4737,10 +4312,9 @@ export interface CellSpan {
   input_tokens: number | null;
   output_tokens: number | null;
   cache_read_tokens: number | null;
-  /** What the node's provider reported it billed. Null where none. */
+  /** What the node's provider reported it billed; null where none. */
   cost_usd: number | null;
-  /** What our rate table prices the node's tokens where its provider reported no
-   * bill. Never spent. */
+  /** Our rate table's price of an unbilled node's tokens; never spent. */
   rate_priced_usd: number | null;
   /** Token counts from the chars/4 fallback, not the provider. */
   estimated: boolean;
@@ -4766,7 +4340,7 @@ export interface OriginEntry {
   n_samples: number | null;
   /** Active campaigns minted from this origin */
   n_campaigns: number;
-  /** The origin's C0 score, as the root cycle's standing round 0 closed */
+  /** The origin's C0 score, as its round 0 closed */
   origin_fitness: number | null;
   /** ISO 8601 — earliest campaign on this origin */
   created_at: string;
@@ -4794,15 +4368,12 @@ export interface FeedVersion {
 export interface CommandAcceptedBody {
   /** Stable id of the appended `CommandRecord`. */
   command_id: string;
-  /** The address the dispatcher resolved and filed it on: empty for the workspace,
-   * `draft:<id>` for a draft, else its campaign or cycle as a subject spells
-   * it (`campaign:<id>`, `cycle:<id>/<cycle>`, `;in=` its sandbox chain). */
+  /** The address the dispatcher filed it on; empty for the workspace. */
   subject: string;
 }
 
-/** What every door answers of a launch, a retry under its key included: the
- * command it filed, which its task and its `cancel` name, and each job it
- * launched, in launch order (a head-to-head's in its arms' order). */
+/** What every door answers of a launch: the command it filed and each job, in
+ * launch order. */
 export interface LaunchAnswer {
   command_id: string;
   launches: LaunchedJob[];
@@ -4859,8 +4430,8 @@ export interface NoiseFloorPass {
   kind: 'noise_floor';
 }
 
-/** A noise-floor pass's reading: its fresh composites beside the recorded level,
- * both over exactly the pass's rows (bl3.B2). */
+/** A noise-floor pass's fresh composites beside the recorded level, both over
+ * exactly its rows (bl3.B2). */
 export interface NoiseBand {
   raw: number[];
   band: Estimate;
@@ -4868,9 +4439,7 @@ export interface NoiseBand {
   recorded: OwnLevel;
 }
 
-/** A verify that bought nothing: every sample of the candidate's search split was
- * already measured for its config: its answer, kept on its end as a graded
- * one is. */
+/** A verify that bought nothing: every search-split sample was already measured. */
 export interface VerifySaturated {
   kind: 'verify_saturated';
   dataset_name: string;
@@ -5603,7 +5172,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "3b636d4b7fba5e55";
+export const SERVED_CONTRACT = "dfc36c0f0013fae3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -87,7 +87,6 @@ class Opening:
 
     @property
     def granted(self) -> HeldBudget:
-        """What its admission granted it, read only past that admission."""
         if self.held is None:
             raise RuntimeError(f"job {self.job_id} is read before its admission granted it")
         return self.held

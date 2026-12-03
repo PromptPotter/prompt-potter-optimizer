@@ -85,9 +85,6 @@ class DegradationCheck:
 
 def build_degradation_checks(config: CampaignConfig) -> list[StopRule]:
     opt = config.optimization
-    checks: list[StopRule] = []
-    if opt.degradation_threshold > 0:
-        checks.append(
-            DegradationCheck(threshold=opt.degradation_threshold, fatal_fastpath=opt.degradation_fatal_fastpath)
-        )
-    return checks
+    if opt.degradation_threshold <= 0:
+        return []
+    return [DegradationCheck(threshold=opt.degradation_threshold, fatal_fastpath=opt.degradation_fatal_fastpath)]

@@ -115,9 +115,7 @@ _DEFAULT_CACHE_TTL_S = 60 * 60
 
 
 def _b64url_decode_int(value: str) -> int:
-    padding_chars = "=" * (-len(value) % 4)
-    raw = base64.urlsafe_b64decode(value + padding_chars)
-    return int.from_bytes(raw, "big")
+    return int.from_bytes(_b64url_decode(value), "big")
 
 
 def _jwk_to_rsa_public_key(jwk: dict[str, Any]) -> RSAPublicKey:
@@ -184,14 +182,6 @@ class IDTokenInvalidError(ValueError):
     pass
 
 
-@dataclass(frozen=True)
-class VerifiedIDToken:
-    issuer: str
-    subject: str
-    email: str | None
-    claims: dict[str, Any]
-
-
 def _b64url_decode(value: str) -> bytes:
     padding_chars = "=" * (-len(value) % 4)
     return base64.urlsafe_b64decode(value + padding_chars)
@@ -204,8 +194,9 @@ async def verify_id_token(
     expected_audience: str,
     jwks_uri: str,
     jwks_cache: JWKSCache,
+    nonce: str,
     leeway_s: int = 30,
-) -> VerifiedIDToken:
+) -> ProviderIdentity:
     try:
         header_b64, payload_b64, signature_b64 = id_token.split(".")
     except ValueError as exc:
@@ -264,7 +255,10 @@ async def verify_id_token(
     email_raw = payload.get("email")
     email = str(email_raw) if isinstance(email_raw, str) and email_verified is True else None
 
-    return VerifiedIDToken(issuer=iss, subject=sub, email=email, claims=payload)
+    nonce_claim = payload.get("nonce")
+    if nonce_claim != nonce:
+        raise IDTokenInvalidError(f"nonce mismatch: got {nonce_claim!r}, expected {nonce!r}")
+    return ProviderIdentity(issuer=iss, subject=sub, email=email, provider="google")
 
 
 GOOGLE_ISSUER = "https://accounts.google.com"
@@ -316,20 +310,13 @@ class GoogleProviderClient(SignInClient):
         if not isinstance(id_token_raw, str):
             raise CodeExchangeError("google", "missing_id_token")
 
-        verified: VerifiedIDToken = await verify_id_token(
+        return await verify_id_token(
             id_token_raw,
             expected_issuer=self._issuer,
             expected_audience=self._config.client_id,
             jwks_uri=self._jwks_url,
             jwks_cache=self._jwks,
-        )
-
-        nonce_claim = verified.claims.get("nonce")
-        if nonce_claim != nonce:
-            raise IDTokenInvalidError(f"nonce mismatch: got {nonce_claim!r}, expected {nonce!r}")
-
-        return ProviderIdentity(
-            issuer=verified.issuer, subject=verified.subject, email=verified.email, provider="google"
+            nonce=nonce,
         )
 
 
@@ -424,9 +411,6 @@ class SessionData(FrozenModel):
     created_at: int
     expires_at: int
 
-    def is_expired(self, now: int | None = None) -> bool:
-        return (now if now is not None else int(time.time())) >= self.expires_at
-
 
 class OIDCSessionStore:
     def __init__(self, sessions_dir: Path, ttl_s: int = DEFAULT_SESSION_TTL_S) -> None:
@@ -489,7 +473,7 @@ def _live(path: Path) -> SessionData | None:
         data: SessionData | None = SessionData.model_validate_json(raw)
     except ValidationError:
         data = None
-    if data is None or data.is_expired():
+    if data is None or int(time.time()) >= data.expires_at:
         unlink_robust(path)
         return None
     return data

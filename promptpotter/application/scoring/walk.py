@@ -119,9 +119,6 @@ class WalkState:
     def scorer(self) -> Scorer:
         return self.session.scoring.scorer
 
-    def scores(self, results: Sequence[GradedCell]) -> ScoreSummary:
-        return self.session.scoring.basis.fold(results)
-
     def file(self, cell: GradedCell) -> GradedCell:
         """Files a cell once, at whichever of its claim or take meets it first."""
         if cell.facts.answer is not None:
@@ -294,7 +291,7 @@ class Walk:
 
     @property
     def scores(self) -> ScoreSummary:
-        return self.ctx.scores(self.results)
+        return self.ctx.session.scoring.basis.fold(self.results)
 
     @property
     def stopped(self) -> WalkEnd | None:
@@ -441,9 +438,7 @@ class Walk:
         if cat is not None and (at_once := _ABORTS_AT_ONCE.get(cat)) is not None:
             return at_once
         self.consecutive_errors += 1
-        if self.consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
-            return WalkEnd.CONSECUTIVE_ERRORS
-        return None
+        return WalkEnd.CONSECUTIVE_ERRORS if self.consecutive_errors >= MAX_CONSECUTIVE_ERRORS else None
 
     def judge(self) -> WalkOutcome | None:
         """Cached rows are judged too, or a candidate its priors already dominate runs one extra real query."""

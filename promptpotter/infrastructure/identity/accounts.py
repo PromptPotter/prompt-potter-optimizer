@@ -136,7 +136,7 @@ def build_identity_bundle(paths: IdentityPaths) -> IdentityBundle:
 
 
 def resolve_access_state(email: str | None, paths: IdentityPaths) -> AccessState:
-    return "blocked" if check_blocklist(paths.blocklist, email).blocked else "active"
+    return "blocked" if check_blocklist(paths.blocklist, email) else "active"
 
 
 def _session_capabilities(access_state: AccessState) -> frozenset[str]:

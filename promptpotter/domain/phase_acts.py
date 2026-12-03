@@ -89,14 +89,7 @@ CouplingSeverity = Literal["refused", "collision", "inert"]
 
 
 class Coupling(_Note):
-    """Knobs whose combination a run cannot honour, as declared, served and noted at preflight.
-
-    ``predicate`` is True in the VIOLATING combination. A member declares it over its own knobs
-    (``knobs`` their names; ``(config | None, knobs, declared, selected)``, the manifest file's
-    knobs third), and `config_map.py::declared_couplings` binds it to the run (``knobs`` dotted
-    paths; ``(config, budget)``). One read back off a record carries none: it is what the preflight
-    found, never re-asked.
-    """
+    """Knobs whose combination a run cannot honour; ``predicate`` is True when violated."""
 
     check: Literal["config_coupling"] = "config_coupling"
     name: str

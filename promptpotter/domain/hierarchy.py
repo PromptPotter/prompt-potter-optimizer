@@ -80,21 +80,14 @@ RUN_ACTION_WORDS: Worded[RunAction, str] = Worded({"pause": "Pause run", "resume
 
 
 class RunAdmission(FrozenModel):
-    """What the one run control offers: a cycle's run verbs, its campaign's refusal and its
-    reader's kinds joined."""
+    """What the one run control offers: a cycle's run verbs, its campaign's refusal and its reader's kinds."""
 
     offers: RunAction | None = Field(description="The verb offered; null where none is.")
     label: str | None = Field(description="The offered verb's words; null where none is.")
     refusal: Refusal | None = Field(description="Why none is offered; null where one is.")
-    payload: dict[str, dict[str, ActValue]] = Field(
-        description="What the offered start or resume sends beside the address, as served."
-    )
-    stop_acts: tuple[NextAct, ...] = Field(
-        description="The acts past the stop its reader files; no `start-run` where launch refuses."
-    )
-    refused_with: Refusal | None = Field(
-        description="How the last claim ended before any run; null once a later job claims it."
-    )
+    payload: dict[str, dict[str, ActValue]] = Field(description="What the offered start or resume sends, as served.")
+    stop_acts: tuple[NextAct, ...] = Field(description="Acts past the stop its reader files, `start-run` if admitted.")
+    refused_with: Refusal | None = Field(description="How the last claim ended before a run; null once a job claims.")
 
     @staticmethod
     def launches(run: RunState) -> bool:
@@ -171,16 +164,12 @@ class CampaignFacts(FrozenModel):
     root_label: str = Field(description="The root cycle's served `label`.")
     live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
     lifecycle: LifecycleStatus
-    runs_with: CampaignRunsWith | None = Field(
-        description="What the root cycle runs with; null where its pipeline did not resolve."
-    )
+    runs_with: CampaignRunsWith | None = Field(description="What the root cycle runs with; null where unresolved.")
     deep: CampaignDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
 class CampaignDeep(FrozenModel):
-    deletable_stubs: int = Field(
-        description="What `cleanup-empty-cycles` deletes now; 0 where its reader may not file it."
-    )
+    deletable_stubs: int = Field(description="What `cleanup-empty-cycles` deletes now; 0 where its reader may not.")
     filable: list[CommandKind] = Field(description="The kinds this read's reader may file.")
     filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
     candidates: int = Field(ge=0, description="The candidates served under it, at every depth.")
@@ -214,33 +203,19 @@ class CycleEntryFacts(FrozenModel):
     task: str | None = Field(description="The outer panel cell an L4 inner cycle measures.")
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
-    elects_on: DisplayMetric | None = Field(
-        description="The column its newest election elected on; null before its first."
-    )
+    elects_on: DisplayMetric | None = Field(description="The column its newest election elected on; null before one.")
     spend: MeteredSpend = Field(description="Its line's bill at the moment: fork prefix, then own.")
-    bench: BenchScore | None = Field(
-        description="The bench, on the cycle holding the line; null elsewhere and under a moment."
-    )
+    bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
 class CycleDeep(FrozenModel):
-    lens_criterion: str | None = Field(
-        description="The `per_cell` formula the request's lens reads it under; null without one."
-    )
-    lens_shift: LensShift | None = Field(
-        description="How the lens reorders its candidates; null without one or where none ranked."
-    )
-    lens_fork: LensFork | None = Field(
-        description="Where a fork applying the lens or sample mask cuts; null without one."
-    )
-    origin: str | None = Field(
-        description="The round-0 arm its standing pairs against; null on a branch cut before it."
-    )
-    from_candidate: str | None = Field(
-        description="The candidate a fork hangs from, where its line ran it; null on a root."
-    )
+    lens_criterion: str | None = Field(description="The `per_cell` formula the request's lens reads it under, or null.")
+    lens_shift: LensShift | None = Field(description="How the lens reorders its candidates; null without a rank.")
+    lens_fork: LensFork | None = Field(description="Where a fork applying the lens or sample mask cuts, or null.")
+    origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
+    from_candidate: str | None = Field(description="The candidate a fork hangs from, if its line ran it, or null.")
 
 
 class LensFork(FrozenModel):
@@ -322,9 +297,7 @@ class MainLineStep(FrozenModel):
 
 class RoundFacts(FrozenModel):
     round: int
-    elects_on: DisplayMetric | None = Field(
-        description="The column its election elected on; null on a round never elected."
-    )
+    elects_on: DisplayMetric | None = Field(description="The column its election elected on; null if never elected.")
 
 
 class GeneSource(FrozenModel):
@@ -346,28 +319,14 @@ class CandidateFacts(FrozenModel):
     crown: Crown | None = Field(description="`reading.election.crown`; null once retired.")
     stands: bool = Field(description="Its cycle's newest crowned live candidate: the next parent.")
     cycle_latest: bool = Field(description="The newest candidate its cycle proposed.")
-    main_line: list[MainLineStep] = Field(
-        description="The line to it, origin first, read off crowns, never `parent_ids`."
-    )
-    descends_from: str | None = Field(
-        description="Its main parent, last measured before it; null at an origin or unmeasured."
-    )
-    donor: str | None = Field(
-        description="Its crossover donor, last measured before it; null without one or unmeasured."
-    )
+    main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
+    descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
+    donor: str | None = Field(description="Its crossover donor, last measured before it; null without one.")
     donated_loci: list[str] = Field(description="The loci the donor gave and none later rewrote.")
-    gene_sources: list[GeneSource] = Field(
-        description="Per other moved locus, the earlier candidate closest to it over its main."
-    )
-    lens_value: float | None = Field(
-        description="Its composite under the `score:` lens; null without one or a verdict."
-    )
-    lens_rank_move: RankMove | None = Field(
-        description="Its rank by `lens_value` against composite; null where either is."
-    )
-    divergence: LineageDivergence | None = Field(
-        description="On a crowned candidate the request's lens would have replaced."
-    )
+    gene_sources: list[GeneSource] = Field(description="Per other moved locus, the earlier candidate closest to it.")
+    lens_value: float | None = Field(description="Its composite under the `score:` lens; null without one or verdict.")
+    lens_rank_move: RankMove | None = Field(description="Its rank by `lens_value` vs composite; null where either is.")
+    divergence: LineageDivergence | None = Field(description="On a crowned candidate the request's lens would replace.")
     divergent: bool = Field(description="Inside the counterfactual below a divergence.")
 
 
@@ -506,8 +465,7 @@ def map_entries(entry: HierarchyEntry, fields: Callable[[HierarchyEntry], Mappin
 
 
 class UnstartedCampaign(_HierarchyEntry):
-    """An open check-in, listed as a campaign: no Start has minted it, so it has no cycle, cycle,
-    line or run. Its `address` is the draft id Start mints from and its `delete` discards."""
+    """An open check-in listed as a campaign: no Start has minted it; its `address` is the draft id."""
 
     entry_kind: Literal["unstarted"] = "unstarted"
     span: HierarchySpan

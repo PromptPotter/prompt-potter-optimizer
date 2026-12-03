@@ -163,13 +163,10 @@ class DifficultyView:
     def stamp(self) -> RulerStamp:
         return self.judging.stamp
 
-    def _read(self, reach: RulerReach, judged: Collection[str]) -> JudgingRuler:
-        return _session_ruler(self.session, reach, judged, self.n_min)
-
     def open_round(self, rounds: Sequence[Round], reach: RulerReach) -> None:
         """At the round's open, before its draw: the parent line is what the round judges so far."""
         self.judged = frozenset(parent_line(rounds))
-        self.judging = self._read(reach, self.judged)
+        self.judging = _session_ruler(self.session, reach, self.judged, self.n_min)
 
     def fold(self, rr: Round) -> None:
         """After the round's election, which read the scale as the round opened: every cell the

@@ -12,18 +12,10 @@ from promptpotter.shared.errors import NotFoundError
 
 class BackendResponse(StrictModel):
     id: str = Field(description="The connector's name, as `dataset.yaml::pipeline.connector` names it")
-    execution: ConnectorExecution = Field(
-        description="Its wire kind: only a `remote_http` one has a connection to secure"
-    )
+    execution: ConnectorExecution = Field(description="Its wire kind: only a `remote_http` one has a connection")
     configured: bool = Field(description="False where a `remote_http` one names no address, so every call refuses")
-    endpoints: dict[str, str] = Field(
-        description="Each address the operator configured, by the name a dataset's "
-        "`pipeline.endpoint` gives; empty where none is"
-    )
-    auth_header: str | None = Field(
-        description="The header the operator's credential rides in on every request; null where "
-        "operator config holds none"
-    )
+    endpoints: dict[str, str] = Field(description="Each configured address, by its `pipeline.endpoint` name")
+    auth_header: str | None = Field(description="The header the operator's credential rides in; null where none")
 
 
 class BackendHealthResponse(StrictModel):

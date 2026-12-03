@@ -108,8 +108,7 @@ def authored_manifest(path: Path) -> PipelineManifest | ManifestSwitch:
 
 @functools.lru_cache(maxsize=8)
 def _read_schemas(path: Path) -> dict[str, Any]:
-    schemas: dict[str, Any] = read_json(path)
-    return schemas
+    return cast("dict[str, Any]", read_json(path))
 
 
 Holds = Literal["exactly one", "at most one", "at least one", "any number of"]

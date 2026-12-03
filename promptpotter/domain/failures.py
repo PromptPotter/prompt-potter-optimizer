@@ -76,25 +76,9 @@ class ValidationFailure(FrozenModel):
     """An L1 output that broke a parse-time invariant, scoring its candidate a synthetic zero."""
 
     # Rendered into L2's prompt as JSON (``model_dump``): a field renamed here rewrites that prompt.
-    axis: str | None = Field(
-        description=(
-            "The parameter path that failed, ``{node_name}.{param}`` (e.g. ``llm_only.model``), or "
-            "``l1_generate.output`` for a parse or shape failure of the generator's own output; null on a "
-            "whole-candidate verdict (a no-op, duplicate or repeat mutation), which no one axis carries."
-        )
-    )
-    value: str = Field(
-        description=(
-            "The offending value as rendered for the prompt; truncated to ≤300 chars for raw LLM output. Always a "
-            "string — original type is encoded into the rendering when relevant."
-        )
-    )
-    allowed: list[str] = Field(
-        description=(
-            "The accept-set the validator checked against. Empty list when the failure is mode-based (parse error, "
-            "forbidden axis) rather than membership-based."
-        )
-    )
+    axis: str | None = Field(description="The failed path ``{node}.{param}``; null on a whole-candidate verdict.")
+    value: str = Field(description="The offending value as rendered for the prompt, at most 300 characters.")
+    allowed: list[str] = Field(description="The accept-set checked against; empty on a mode-based failure.")
     reason: ValidationReason
 
 

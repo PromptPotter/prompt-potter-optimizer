@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 102165,
+    "package_lines": 100741,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 135,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -60,7 +60,7 @@ BASELINE = {
     # Parameters annotated `Any`.
     "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 53,
+    "domain_any_maps": 52,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 10,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
@@ -93,7 +93,7 @@ BASELINE = {
     # and the public members of each object one of its properties exposes.
     "p_member": 12,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 275,
+    "p_reads": 271,
     # `tests/test_*.py` — `tests/CLAUDE.md` names what each one owns.
     "test_files": 10,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).

@@ -56,8 +56,7 @@ def bench_set_of(
 
 
 class StoppingRule(FrozenModel):
-    """What stops a run short of its budget, so no arm outlasts another on a stall the other was
-    stopped for."""
+    """What stops a run short of its budget, so no arm outlasts another on a stall."""
 
     lives: dict[str, int] | None
 
@@ -212,28 +211,17 @@ class RunsWithParam(StrictModel):
 class VendorModels(StrictModel):
     """The models of one vendor that a campaign's root cycle runs."""
 
-    vendor: str = Field(
-        description="Who TRAINED them: the namespace of the model id, or the bare id where it "
-        "names none. Lowercased, routing suffix dropped."
-    )
-    models: list[str] = Field(
-        description="Full ids, de-duplicated, routing suffix kept: it routes and bills, so it names a different run."
-    )
+    vendor: str = Field(description="Who trained them: the model id's namespace, lowercased, suffix dropped.")
+    models: list[str] = Field(description="Full ids, de-duplicated, routing suffix kept: it routes and bills.")
 
 
 class CampaignRunsWith(StrictModel):
     """What a campaign's root cycle runs with — the root's pipeline resolution, cut to settings."""
 
-    params: list[RunsWithParam] = Field(
-        description="Scalar settings in active-step order, `model` included; no prompt text"
-    )
-    vendors: list[VendorModels] = Field(
-        description="Every model in `params`, grouped under its vendor in first-seen order"
-    )
+    params: list[RunsWithParam] = Field(description="Scalar settings in active-step order, `model` included")
+    vendors: list[VendorModels] = Field(description="Every model in `params`, grouped by vendor in first-seen order")
     optimizer: str = Field(description="The optimizer manifest the root cycle runs")
-    budget_rounds: int | None = Field(
-        description="The DECLARED `budget.rounds`, not the armed one: 0 = origin only, null = no rounds axis"
-    )
+    budget_rounds: int | None = Field(description="The declared `budget.rounds`: 0 origin only, null no rounds axis")
 
 
 class Group(FrozenModel):

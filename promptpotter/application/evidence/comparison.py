@@ -44,8 +44,8 @@ def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> P
 
 
 def metric_measurand(spec: MetricSpec, scorer: Scorer) -> Measurand:
-    """Only the core `fitness` channel IS a grade, and reads its declaration; a connector's report
-    key of a grade's name, or an expression, is graded."""
+    """Only the core `fitness` channel reads its grade's declaration; a connector key of a grade's name, or an
+    expression, is graded."""
     kind = MeasurandKind.EXPR if spec.key == CUSTOM_METRIC_KEY else MeasurandKind.CHANNEL
     fitness = kind is MeasurandKind.CHANNEL and spec.expression == "fitness"
     return Measurand(
@@ -58,29 +58,20 @@ def metric_measurand(spec: MetricSpec, scorer: Scorer) -> Measurand:
 
 
 class PairwiseComparison(StrictModel):
-    """One unordered pair of the roster. ``a`` precedes ``b`` in its oldest-first order — by cycle,
-    then by round within one — so every lift here reads parent-to-descendant across the table.
-    Every pair is served: one that shares too little says so in its reading's ``state``."""
+    """One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant; a thin one says so in `state`."""
 
     subject_a: str
     subject_b: str
     reading: PairedReading = Field(
-        description="`subject_b` over `subject_a` under the selected metric, on the cells both "
-        "scored under it. Its headline's `family` is Holm across this table's pairs."
+        description="`subject_b` over `subject_a` under the selected metric; its `family` is Holm across the table."
     )
-    hit: PairedReading = Field(
-        description="The same pair on the hit grade, whatever metric the read selected, on the "
-        "cells both graded: its headline's `flips` are what a level nets against each other."
-    )
-    gained: list[str] = Field(
-        description="The cells `hit` counts as gained — `subject_a` missed, `subject_b` hit — as `Sample.key`s."
-    )
+    hit: PairedReading = Field(description="The same pair on the hit grade, whatever the metric; its `flips` net out.")
+    gained: list[str] = Field(description="`Sample.key`s `subject_a` missed and `subject_b` hit.")
     lost: list[str] = Field(description="The cells `hit` counts as lost, as `Sample.key`s.")
 
 
 class MetricReading(StrictModel):
-    """The selection read under ONE metric, echoed back with the vocabulary it was chosen from — a
-    stale render cannot then show new bars under the old metric's label."""
+    """The selection under ONE metric, echoed with its catalogue so a stale render never mislabels new bars."""
 
     spec: MetricSpec
     catalogue: list[MetricSpec]
@@ -92,17 +83,7 @@ class MetricReading(StrictModel):
 
 
 class Comparability(StrictModel):
-    """Whether the selection's ABSOLUTE levels are one quantity, and WHY — two ways to fail and a
-    reader must be able to tell them apart.
-
-    ``verdict`` is ``None`` for UNKNOWN, which is not ``True`` and must never render as it.
-    ``datasets_differ`` dominates: subjects on different datasets measure different things, so no
-    ruler agreement could rescue the comparison. Their cells never intersect either, which is why
-    the variance decomposition is correctly absent rather than empty.
-
-    This is the SELECTION's verdict; ``SubjectReading.comparable`` is the same question asked of
-    one channel, and it is what a surface strikes a row through on.
-    """
+    """Whether the selection's ABSOLUTE levels are one quantity, and why; ``verdict`` None is UNKNOWN, never True."""
 
     verdict: bool | None
     reason: ComparabilityReason
@@ -111,11 +92,7 @@ class Comparability(StrictModel):
 
 
 class EvidenceVariance(StrictModel):
-    """The additive cell + subject decomposition over the cells every subject measured.
-
-    ``subject_effect_sd`` alone decides nothing: under the null a subject mean still scatters by
-    ``null_subject_scatter``, so a subject SD at or below it is noise wearing a ranking.
-    """
+    """Cell + subject decomposition on shared cells; a subject SD at or below ``null_subject_scatter`` is noise."""
 
     cell_effect_sd: float
     subject_effect_sd: float
@@ -127,12 +104,7 @@ class EvidenceVariance(StrictModel):
 
 
 class EvidencePower(StrictModel):
-    """What this instrument can and cannot resolve, at the width it is currently run.
-
-    ``cells_for_largest_gap`` prices the question actually on the table — how many cells per subject
-    it would take to resolve the biggest gap the roster already shows. What a pair's WIDTH permits
-    at any effect size is that pair's own lift's floor (`MeasuredLift.p_floor`).
-    """
+    """What the instrument resolves at its width; ``cells_for_largest_gap`` prices resolving the roster's widest gap."""
 
     paired_se: float
     min_detectable_effect: float
@@ -142,11 +114,7 @@ class EvidencePower(StrictModel):
 
 
 class ArmReplicate(StrictModel):
-    """One arm — a CONFIGURATION identity — run more than once on one bank under one set of target
-    models. Over ``campaign`` subjects only: a cycle and a candidate share their campaign's round-0
-    hashes, so a branch would read as a replicate of its trunk. ``level_spread`` is the cheapest
-    noise reading on the board, from campaigns already paid for — ONLY at ``n_instruments == 1``:
-    above it the INSTRUMENT moved under the held arm, and the spread is the engine's own drift."""
+    """One arm's campaigns on one bank and models; ``level_spread`` is noise only at ``n_instruments == 1``."""
 
     arm_id: str
     campaign_ids: list[str]
@@ -155,9 +123,7 @@ class ArmReplicate(StrictModel):
 
 
 class OrderConfound(StrictModel):
-    """Run order against outcome. A one-at-a-time comparison confounds the subject with WHEN it
-    ran — the archive grows between runs, so the ruler and the caches both move with the calendar.
-    """
+    """Run order against outcome: the ruler and caches move with the calendar, so WHEN confounds the subject."""
 
     level_vs_order: float | None
     spend_vs_order: float | None
@@ -166,10 +132,7 @@ class OrderConfound(StrictModel):
 
 
 class EnvironmentReading(StrictModel):
-    """One cell as an ENVIRONMENT, the block the subjects are compared within. ``snr`` is the
-    subjects' spread at this cell over the roster's pooled residual — which environments tell the
-    subjects apart, read without a replicate, which the content-addressed instrument cannot give.
-    A held-out cell reads the subjects' bench passes, which only a round's selection has."""
+    """One cell as an ENVIRONMENT (block); a held-out cell reads the subjects' bench passes."""
 
     cell: str
     held_out: bool
@@ -177,15 +140,11 @@ class EnvironmentReading(StrictModel):
     spread: float | None = Field(description="Best subject minus worst at this cell; null below two.")
     signal_sd: float | None
     snr: float | None = Field(description="`signal_sd` over the roster's residual SD; null where no residual was read.")
-    best_subject: str | None = Field(
-        description="The subject the metric's direction favours here; null where it has none."
-    )
+    best_subject: str | None = Field(description="The subject the metric's direction favours here; null where none.")
 
 
 class RankAgreement(StrictModel):
-    """Friedman over the cells every subject scored — each cell ranks the subjects, ties at average
-    rank — with Kendall's W beside it. Low W at high p: no environment orders the subjects alike.
-    Low W at low p: a small ordering the environments agree on."""
+    """Friedman over shared cells (ties at average rank) with Kendall's W; low W at high p: no shared ordering."""
 
     n_cells: int
     n_subjects: int
@@ -193,15 +152,11 @@ class RankAgreement(StrictModel):
     df: int
     p_value: float
     kendall_w: float
-    mean_rank: dict[str, float] = Field(
-        description="Each subject's mean rank across the cells. 1 is the value the metric's "
-        "direction favours, or the lowest value where it has no direction."
-    )
+    mean_rank: dict[str, float] = Field(description="Mean rank per subject; 1 is the favoured (else lowest) value.")
 
 
 class LiftProfile(StrictModel):
-    """How many of a subject's own cells moved, by sign — a lift's BREADTH beside its mean. Served
-    only under a delta metric: a level has no zero to sit on either side of."""
+    """A lift's BREADTH: a subject's cells by sign, served only under a delta metric."""
 
     key: str
     n_cells: int

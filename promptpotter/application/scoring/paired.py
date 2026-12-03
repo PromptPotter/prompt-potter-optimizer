@@ -83,9 +83,8 @@ def fresh_cells(sheet: CellSheet) -> int:
 
 
 class RoundPairs(FrozenModel):
-    """What every pair one read makes shares: its cycle path, instrument and bank (``None`` where
-    no member's bank is checked), and the measurands, fitness first. A pair is read in its
-    members' scope: a bench pass's, else decision, else a report read's."""
+    """What every pair one read makes shares (bank ``None`` where none is checked; measurands fitness first). A pair
+    is read in its members' scope: a bench pass's, else decision, else a report read's."""
 
     path: tuple[CycleHop, ...]
     instrument_id: str
@@ -103,8 +102,8 @@ class RoundPairs(FrozenModel):
         report: int | None = None,
         cell_set_id: str | None = None,
     ) -> MemberRows:
-        """*report* is what a report read paid for it, which its rows' fresh cells are not; a
-        bench pass (*role*) is read on its own split, *cell_set_id*."""
+        """*report* is what a report read paid for it, which its rows' fresh cells are not; a bench pass (*role*) is
+        read on its own split, *cell_set_id*."""
         return MemberRows(
             address=MemberAddress(path=self.path, individual_id=key, arm=name, pass_role=role),
             sheet=rows,
@@ -131,8 +130,8 @@ class RoundPairs(FrozenModel):
         unread: UnreadState | None = None,
         masked: bool = False,
     ) -> PairedReading:
-        """Every pair is read under one estimator, its own (`ROUND_LIFT_SPEC`); *unread* is a state
-        only its caller knows, which names the members and set as a tried read does."""
+        """Every pair is read under one estimator (`ROUND_LIFT_SPEC`); *unread* is a state only its caller knows,
+        which names the members and set as a tried read does."""
         scope = a.scope
         if not measurands:
             raise ValueError("a pair is read on one measurand or more")
@@ -357,9 +356,8 @@ def _owed(value: float | None, measurand: Measurand) -> float:
 
 
 def origin_floor(rows: CellSheet) -> ConstantFloor | None:
-    """The origin's fitness over the constant answer on its cells with a truth, read only on a
-    fitness that reads a cell right or wrong as the constant's own 0/1 does
-    (`ConstantAnswer.score`, `CellSheet.reads_right`): any other scale leaves it unknown."""
+    """The origin's fitness over the constant answer on its truth cells, read only on a fitness that reads right/wrong
+    as the constant's own 0/1 does (`CellSheet.reads_right`): any other scale leaves it unknown."""
     paired = truth_graded(rows)
     truth = enumerable_truth_labels(paired) if rows.reads_right else None
     if truth is None or len(paired) < 2:

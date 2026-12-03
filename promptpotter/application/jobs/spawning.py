@@ -22,7 +22,6 @@ _ADOPTED = b"adopted\n"
 
 
 def command(module: str) -> list[str]:
-    """The command line *module*'s process runs by: this interpreter's."""
     return [sys.executable, "-X", "utf8", "-m", module]
 
 
