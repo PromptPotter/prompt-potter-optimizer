@@ -12,6 +12,25 @@ description: >-
 **The order is the protocol. The box comes before `main` and the tag.** Neither `main`'s history nor PyPI
 can be taken back, so a version names a commit that already runs live.
 
+## A security release
+
+The same steps, changed so installs hear first and the fix is public for as short a time as possible before it is
+explained ([`SECURITY.md`](../../../SECURITY.md) § How a fix ships):
+
+- [ ] **The base is the last tag, not `main`:** `release/vX.Y.Z+1` holds the tag plus the fix alone. Afterwards,
+      `release/next` is rebased onto it.
+- [ ] **A flaw in our own code** is fixed in the draft advisory's temporary private fork, with neutral commit
+      messages that name the behaviour, never the attack. Gate it locally there; CI runs once the branch is public.
+- [ ] **The heads-up comes before any push:** mail the newsletter list with the day and the hour of the release, and
+      no details. A dependency fix whose advisory is already public skips the heads-up and ships at once.
+- [ ] **Steps 3 to 6 run in one sitting.** On the box, the pop-up bulletin replaces the release note: "A security update
+      is applied: <one line on what was affected>".
+- [ ] **Once PyPI serves the fix:**
+      - publish the advisory with the fixed version;
+      - yank every affected release on PyPI, with the reason `security: upgrade to X.Y.Z+1 (<advisory id>)`;
+      - mail the list with what was affected, the fixed version and the advisory link;
+      - lead the release body with it.
+
 ## 1. Prepare, uncommitted
 
 Prepare on a local release branch named for the version, off `main`, in the desk checkout the operator has open in his

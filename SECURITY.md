@@ -7,3 +7,42 @@
 **Supported:** the latest release on PyPI and `main`.
 
 **What to expect:** an acknowledgement within a week, and a fix or a stated decision before any public disclosure. The access model the code is held to is [`docs/operations/access-model.md`](docs/operations/access-model.md).
+
+## Get security notices by email
+
+Subscribe with the form at the foot of every page on [promptpotter.com](https://promptpotter.com). The list is
+double opt-in, and security notices go to every subscriber:
+- **Before a security release:** a short heads-up with the day and the hour, and no details, so you can be ready to
+  upgrade.
+- **When it is out:** what was affected, the fixed version and the advisory.
+
+GitHub can tell you when a release or an advisory is published, but nothing before that. The email carries the
+heads-up.
+
+## How a fix ships
+
+A public fix shows attackers where to look. So installs hear first, the fix is out before anyone reads about it, and
+taking it is one small upgrade.
+
+- **A flaw in PromptPotter's own code** is fixed inside a private security advisory, in its temporary private fork,
+  with neutral commit messages. Subscribers get the heads-up first. The patch release, the hosted instance's update
+  and the published advisory then go out in one sitting, which keeps the time the fix is public before it is
+  explained short.
+- **A vulnerable dependency** already has a public advisory, so the race is how quickly installs upgrade. Its fix
+  lands directly after the last release commit and ships as a patch release that holds the fix alone, never waiting
+  on unreleased work.
+- **An affected release is yanked on PyPI**, with the fixed version named as the reason, so `pip` no longer picks it
+  and warns anyone who pins it. Accounts on the hosted instance get a notice in the app.
+- **Before every release,** `python scripts/gate.py --release` runs pip-audit on the Python lock, the npm advisories on
+  the webapp's lock, and the open Dependabot alerts.
+
+## Staying patched when you run it yourself
+
+How you set this up is yours, and an assistant can set it up from this page. What matters:
+
+- **Hear about fixes:** the email list above, plus watching this repository's releases and security advisories, or
+  Dependabot alerts in your fork.
+- **Upgrade soon:** a patch release changes only the fix, so taking it is safe. A box moves to a release with
+  `./update.sh <tag>`, as [`deploy-linux/README.md`](deploy-linux/README.md) shows.
+- **Audit what you run:** pip-audit and the npm advisory check run on any clone, on a schedule if you like. The
+  Dependabot check reads the alerts of a repository you maintain, such as your fork.
