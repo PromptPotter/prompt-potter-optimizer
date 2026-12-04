@@ -494,11 +494,10 @@ box log lines, appended under the gate.
   Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
   **Re-test:** a refused stub delete under a withdrawal leaves a note naming the kept stub.
 - **A failed claim stamp is swallowed into a note** (b5-refusal2, 11-29): `jobs/launcher/opening.py::Opening.__exit__`
-  catches a failed stamp and writes it to a note, so the claim's file says nothing about it; `opening.py::withdraw_fork`
-  notes a fork stub it failed to withdraw the same way (recon-backbone symptom 4, 12-04). This is the pattern
-  `refusal-design.md` already names. Root: the stamp's and the withdrawal's failure are the opening's outcome, on
-  the box log. **Rides with:** E1. **Re-test:** a stamp that fails leaves the claim reading its failure, and a kept
-  stub is named by `machine-status`; `git grep -c "add_note" -- promptpotter/application/jobs/launcher/opening.py` 2 → 0.
+  catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the pattern
+  `refusal-design.md` already names (a fork its withdrawal kept reads untaken, `opening.py::untaken_fork`, x26-fork).
+  Root: the stamp rides the release's own write (`jobs/registry.py::JobRegistry.release`, its END line). **Rides with:**
+  E1. **Re-test:** a stamp that fails leaves the claim reading its failure.
 - **An admission gate is per registry instance, its OS lock per open file** (x23-box, 12-03):
   `interlock.py::AdmissionGate` counts re-entry per instance, and `JobRegistry.attach` makes one per call (23
   sites); a non-launching gate taken inside another instance's on the same jobs dir, in one thread, waits forever

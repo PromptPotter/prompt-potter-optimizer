@@ -86,7 +86,7 @@ from promptpotter.application.initialization import stages
 from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.launcher.opening import deletable_stubs, supersede_parent
+from promptpotter.application.jobs.launcher.opening import deletable_stubs, supersede_parent, untaken_fork
 from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.archive_maintenance import (
@@ -1802,9 +1802,10 @@ def test_a_fork_that_raises_past_its_cut_before_its_take_leaves_no_stub(
         )
 
 
-# A withdraw whose delete fails keeps the stub, and the API's refusal body names it.
+# A withdraw whose delete fails keeps the rewind minted and untaken: the API's refusal body names it,
+# and so does its tree, where the sweep never takes it for an empty stub.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
+def test_a_rewind_whose_withdraw_fails_stands_untaken_named_by_its_refusal_and_its_tree(
     monkeypatch: pytest.MonkeyPatch, world: World, line: Shared
 ) -> None:
     ran = world.adopt(line)
@@ -1819,7 +1820,7 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
 
     monkeypatch.setattr(stages, "land_admitted", taken)
     monkeypatch.setattr(CampaignStore, "cleanup_stub_fork_if_empty", held)
-    asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
+    asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, keep_rounds=True)
     with pytest.raises(ConflictError, match="taken") as refused:
         asyncio.run(CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST)))
     (stub,) = {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)} - cycles
@@ -1827,6 +1828,10 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
     served = json.loads(bytes(asyncio.run(potter_error_handler(request, refused.value)).body))
     assert any(stub in note for note in served["notes"]), (
         f"the API's refusal body does not name the stub its failed withdraw kept: {served}"
+    )
+    kept = CycleHop(campaign_id=hop.campaign_id, cycle_id=stub)
+    assert untaken_fork(stores, kept) and kept not in deletable_stubs(stores, hop), (
+        "a rewind its failed withdraw kept read as an empty stub the sweep deletes"
     )
 
 
