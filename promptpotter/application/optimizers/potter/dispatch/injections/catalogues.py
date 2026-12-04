@@ -56,13 +56,8 @@ def _schema_toggle_block(matcher: str | None) -> list[str]:
     return lines
 
 
-@signal(
-    "pipeline_param_catalogue",
-    kind=InjectionKind.DERIVED,
-    char_cap=None,
-    # A value-space menu is what a mutation may SAY, never why it should be made.
-    citable=False,
-)
+# Uncitable: a value-space menu is what a mutation may SAY, never why it should be made.
+@signal("pipeline_param_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     schema = b.pipeline_schema
     npk = schema.node_param_keys()

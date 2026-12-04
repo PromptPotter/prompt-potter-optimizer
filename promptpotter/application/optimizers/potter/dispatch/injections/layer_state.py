@@ -63,13 +63,8 @@ _TARGET_PROMPT_HEADER = (
 HELD_PROMPT_FIELD_MARK = " — held, not yours to replace"
 
 
-@signal(
-    "rendered_prompt",
-    kind=InjectionKind.TRACE,
-    # Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
-    char_cap=None,
-    citable=False,
-)
+# Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
+@signal("rendered_prompt", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
     sections: list[str] = []
     # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
@@ -114,13 +109,8 @@ def _r_l1_layout(b: PotterView) -> list[Item]:
     )
 
 
-@signal(
-    "task_context",
-    kind=InjectionKind.TRACE,
-    # Never truncated: a renderer cannot know which half of an authored sentence matters.
-    char_cap=None,
-    citable=True,
-)
+# Never truncated: a renderer cannot know which half of an authored sentence matters.
+@signal("task_context", kind=InjectionKind.TRACE, char_cap=None, citable=True)
 def _r_task_context(b: PotterView) -> list[Item]:
     tc = b.target.framing
     if not tc:
