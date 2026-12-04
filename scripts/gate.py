@@ -251,7 +251,10 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     # May it start; how it stops.
-    ("A2 admission", (f"{_APP}jobs/", *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "account")))),
+    (
+        "A2 admission",
+        (f"{_APP}jobs/", *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "account", "release_notice"))),
+    ),
     ("A3 session", (f"{_APP}session.py",)),
     ("A4 measuring", (f"{_APP}scoring/", f"{_APP}intelligence/", f"{_APP}mask/")),
     ("A5 bench", (f"{_APP}bench/",)),
@@ -2674,6 +2677,7 @@ def main() -> int:
         os.environ["PROMPTPOTTER_ENV_FILE"] = str(Path(home) / ".env")
         # Off the data root, as the box's credential is (`identity/sealing.py::key_path`).
         os.environ["BOX_KEY_FILE"] = f"{home}.box.key"
+        os.environ["RELEASE_CHECK"] = "false"
         results = _schedule(checks, sel, store)
     Path(f"{home}.box.key").unlink(missing_ok=True)
     total = time.monotonic() - started

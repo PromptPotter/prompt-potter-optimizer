@@ -10625,6 +10625,17 @@
             ],
             "title": "Provider"
           },
+          "release": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReleaseNotice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether this install's release is still the one to run: the host's alone, who can upgrade it."
+          },
           "tenant_id": {
             "title": "Tenant Id",
             "type": "string"
@@ -10663,7 +10674,8 @@
           "access_state",
           "terms_version",
           "terms_accepted_version",
-          "deletable"
+          "deletable",
+          "release"
         ],
         "title": "MeResponse",
         "type": "object"
@@ -14936,6 +14948,32 @@
         ],
         "title": "Refusal",
         "type": "object"
+      },
+      "ReleaseNotice": {
+        "additionalProperties": false,
+        "properties": {
+          "said": {
+            "$ref": "#/components/schemas/Said"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReleaseState"
+          }
+        },
+        "required": [
+          "state",
+          "said"
+        ],
+        "title": "ReleaseNotice",
+        "type": "object"
+      },
+      "ReleaseState": {
+        "enum": [
+          "security",
+          "newer",
+          "current",
+          "unknown"
+        ],
+        "type": "string"
       },
       "RemoveApiKeyPayload": {
         "additionalProperties": false,
