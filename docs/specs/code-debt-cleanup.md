@@ -516,9 +516,6 @@ box log lines, appended under the gate.
 - **A terminal payload-file reader lives among the acts** (x23-merge, 12-03): `cycle_acts.py::read_payload_file`'s
   one caller is `presentation/cli/commands/writes.py::given_fields`. Root: the reader moves into `writes.py`.
   **Re-test:** `git grep -c read_payload_file -- promptpotter/application/commands` is 0.
-- **A launch kind's ack effect is spelled at every launch handler** (x24-sweepapp, 12-03):
-  `launching.py::_launched_effect` is passed as `effect_fn` five times. Root: `Applier` defaults it for a launch
-  kind. **Re-test:** `git grep -c "effect_fn=_launched_effect" -- promptpotter` is 0.
 
 ## 07 · Config, pipeline, datasets
 

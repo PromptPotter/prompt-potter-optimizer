@@ -39,7 +39,7 @@ from promptpotter.application.pipeline_responses import ForkPreviewResponse, res
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
-from promptpotter.domain.command_events import CommandEffect, QueuedLaunch
+from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelQueuedRunPayload,
@@ -219,11 +219,6 @@ async def _hand_over(
     return await admitted.launched(at_depth())
 
 
-def _launched_effect(ran: Launched) -> CommandEffect:
-    """Every launch kind's ack: each job its act launched or admitted."""
-    return LaunchedEffect(launches=ran.launches)
-
-
 async def relaunched(replaying: Replaying[Any]) -> Launched:
     """Every launch kind's retry: each job its first act's ack recorded, read live as `read_command` reads them (the
     cycle a queued mint took since that ack included), as the ack recorded them once a record is reaped; arm by arm
@@ -293,7 +288,7 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
         admitted = await _admitted(dispatched, ask)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
-    return Applier(_apply_start, effect_fn=_launched_effect)
+    return Applier(_apply_start)
 
 
 async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier[Launched]:
@@ -313,7 +308,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
         held = _held_fork(dispatched, admitted)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
 
-    return Applier(_apply_fork, effect_fn=_launched_effect)
+    return Applier(_apply_fork)
 
 
 async def _held_fork(dispatched: Dispatched[ForkCyclePayload], admitted: LaunchRequest) -> list[HeldLaunch]:
@@ -363,7 +358,7 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
         admitted = await _admitted(dispatched, request)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
-    return Applier(_apply_mint, effect_fn=_launched_effect)
+    return Applier(_apply_mint)
 
 
 async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Applier[Launched]:
@@ -377,7 +372,7 @@ async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Ap
         admitted = await _admitted(dispatched, LaunchRequest(dataset, Budget(), ask))
         return admitted.answer if admitted.hosted is not None else await admitted.launched()
 
-    return Applier(_act, effect_fn=_launched_effect, rides=Launched.withdraw)
+    return Applier(_act, rides=Launched.withdraw)
 
 
 async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Applier[Launched]:
@@ -396,7 +391,7 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
         ask = MintAsk(checkin=served, claim=claim, label=draft.dataset_name, arms=start.head_to_head)
         return (await _admitted(dispatched, LaunchRequest(None, start.budget, ask))).answer
 
-    return Applier(_run, effect_fn=_launched_effect, ack="accepted", rides=Launched.withdraw)
+    return Applier(_run, ack="accepted", rides=Launched.withdraw)
 
 
 async def launched(result: Launched, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door) -> Launched:

@@ -13,7 +13,7 @@ from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.views.render.phase import stop_next_lines
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.command_effects import LaunchAnswer, NoEffect, StandingEffect
+from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, NoEffect, StandingEffect
 from promptpotter.domain.command_events import (
     WORKSPACE_SUBJECT,
     CommandAckRecord,
@@ -113,8 +113,8 @@ async def _no_body(_: Replaying[Any]) -> None: ...
 
 @dataclass(frozen=True, slots=True)
 class Applier[R]:
-    """`effect_fn` reads the ack's effect off what `run` applied; `ack="accepted"` leaves `run`
-    the guard alone, the loop acking `applied`. A retry never reaches it (`replay_of`)."""
+    """`effect` is the ack's effect on what `run` applied: `effect_fn`'s reading, else a launch's every job; `ack=
+    "accepted"` leaves `run` the guard alone, the loop acking `applied`. A retry never reaches it (`replay_of`)."""
 
     run: Callable[[], Awaitable[R]]
     effect_fn: Callable[[R], CommandEffect] | None = None
@@ -126,6 +126,11 @@ class Applier[R]:
     # Set where `run` erases the log the command was filed in (an account's own deletion): its end
     # is filed nowhere, as nothing of the account may stay.
     erases_filing: bool = False
+
+    def effect(self, applied: R) -> CommandEffect:
+        if self.effect_fn is not None:
+            return self.effect_fn(applied)
+        return LaunchedEffect(launches=applied.launches) if isinstance(applied, Launched) else NoEffect()
 
     @staticmethod
     def blocking[T](act: Callable[[], T]) -> Applier[T]:
@@ -537,7 +542,7 @@ class CommandDispatcher:
                 ended = True
                 await asyncio.to_thread(log.append, _rejected(command_id, str(exc), exc))
                 raise
-            effect = NoEffect() if applier.effect_fn is None else applier.effect_fn(applied[0])
+            effect = applier.effect(applied[0])
             kept = _answer_adapter(kind).dump_python(applied[0], mode="json") if keeps_answer(kind) else None
             ended = True
             if not applier.erases_filing:
