@@ -2,17 +2,29 @@
 ledger's own lines, which every spend book and spend read folds."""
 
 from collections.abc import Callable, Collection, Iterable
+from datetime import datetime
 from functools import reduce
 from pathlib import PurePosixPath
 from typing import ClassVar, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
-from promptpotter.domain.records.money import Bill, CallPrice, Hold, Release, SentPart, TokenUsageRecord
+from promptpotter.domain.records.money import (
+    Bill,
+    CallPrice,
+    Granted,
+    Hold,
+    Refund,
+    Release,
+    ReplayMetered,
+    SentPart,
+    TokenUsageRecord,
+)
 from promptpotter.domain.spend import (
     NO_OVERSHOOT,
     NOTHING,
     NOTHING_METERED,
     NOTHING_PAID,
+    ZERO_SPEND,
     Amount,
     Budget,
     CeilingMeter,
@@ -45,7 +57,7 @@ def still_held(unpriced: Iterable[Hold]) -> PaidSpend:
     return reduce(PaidSpend.plus, map(_unpriced_of, unpriced), NOTHING_PAID)
 
 
-MoneyRecord = Hold | Bill | Release | TokenUsageRecord
+MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUsageRecord
 
 
 class BilledPart(NamedTuple):
@@ -124,9 +136,14 @@ class Money(NamedTuple):
     filed: dict[str, Filed]
     # On the book, each bill by its call and part; only grows, so a view shares it.
     parts: dict[tuple[str, int], BilledPart]
-    # On a ledger: what its replays meter, and its replays priced by round; its sent parts, which
-    # the book prices (`priced_by_round`).
-    metered: dict[CeilingMeter, Budget]
+    # The coupon's face as last granted; ``None`` where no grant names one (`money_admit.py::CouponTerms`).
+    granted: Granted | None
+    # What the box's keys billed, and what landings refunded, in the coupon's window (`Granted.since`, else ever).
+    coupon_billed: UserSpend
+    coupon_refunded: UserSpend
+    # Every landing's refund: the account's bill is less it (`account_spend.py::account_bill`).
+    refunded: UserSpend
+    # On a ledger: its replays priced by round, and its sent parts, which the book prices (`priced_by_round`).
     by_round: dict[int, SpendRollup]
     sent: tuple[Sent, ...]
     calls: int
@@ -171,6 +188,20 @@ class Money(NamedTuple):
             if PurePosixPath(ledger_of).is_relative_to(under):
                 total = total.plus(filed)
         return total
+
+    def spent_under(self, under: str) -> PaidSpend:
+        """What the sends filed under *under* cost (`filings_under`), and what its unpriced bills still hold: no
+        delete reaches it."""
+        filed = self.filings_under(under)
+        return filed.spent.plus(still_held(h for h in self.unpriced if h.hold_id in filed.unpriced))
+
+    @property
+    def coupon_spent(self) -> UserSpend:
+        """What the box's keys paid in the coupon's window: its bills and what its unpriced bills still hold, less
+        what a landing refunded."""
+        since = None if self.granted is None else datetime.fromisoformat(self.granted.since)
+        unpriced = (h for h in self.unpriced if since is None or datetime.fromisoformat(h.timestamp) >= since)
+        return self.coupon_billed.plus(still_held(unpriced).host).less(self.coupon_refunded)
 
     def holding(self, hold_id: str) -> bool:
         above: str | None = hold_id
@@ -246,7 +277,12 @@ class MoneyFold:
         self._parts: dict[tuple[str, int], BilledPart] = {}
         self._sent: list[Sent] = []
         self._overshot: dict[str, Overshoot] = {}
-        self._metered: dict[CeilingMeter, Budget] = dict(NOTHING_FILED.metered)
+        self._granted: Granted | None = None
+        # Each host bill and refund on the book, by time: a grant sums its window off them once.
+        self._host_billed: list[tuple[datetime, UserSpend]] = []
+        self._refunded: list[tuple[datetime, UserSpend]] = []
+        self._coupon_billed = ZERO_SPEND
+        self._coupon_refunded = ZERO_SPEND
         self._by_round: dict[int, SpendRollup] = {}
         self._calls = 0
         self._worked_s = 0.0
@@ -270,6 +306,12 @@ class MoneyFold:
                 self._bill(record)
             case Release():
                 self._close(record.hold_id)
+            case Refund():
+                self._refund(record)
+            case Granted():
+                self._grant(record)
+            case ReplayMetered():
+                self._replayed(record)
             case TokenUsageRecord():
                 self._call(record)
             case _:
@@ -318,9 +360,40 @@ class MoneyFold:
             if hold_id is not None:
                 self._children[hold_id] -= 1
 
+    def _in_window(self, at: datetime) -> bool:
+        return self._granted is None or at >= datetime.fromisoformat(self._granted.since)
+
+    def _grant(self, granted: Granted) -> None:
+        self._granted = granted
+        self._coupon_billed = _summed(spend for at, spend in self._host_billed if self._in_window(at))
+        self._coupon_refunded = _summed(spend for at, spend in self._refunded if self._in_window(at))
+
+    def _refund(self, refund: Refund) -> None:
+        at, spend = datetime.fromisoformat(refund.timestamp), refund.refunded.spend
+        self._refunded.append((at, spend))
+        if self._in_window(at):
+            self._coupon_refunded = self._coupon_refunded.plus(spend)
+
+    def _replayed(self, replayed: ReplayMetered) -> None:
+        """A replay charges nothing: it meters at its own price where a meter prices it."""
+        price = replayed.price
+        for ledger, kind in self._filings(replayed.ledger, price.kind, replayed.hold_id):
+            if ledger is None or kind is None:
+                continue
+            was = self._filed.get(ledger, NOTHING_FILED)
+            metered_now = {
+                meter: counted.plus(metered(kind, price, 0, meter, billed=False))
+                for meter, counted in was.metered.items()
+            }
+            self._filed[ledger] = was._replace(metered=metered_now)
+
     def _bill(self, bill: Bill) -> None:
         paid = bill_paid(bill)
         self._spent = self._spent.plus(paid)
+        at = datetime.fromisoformat(bill.timestamp)
+        self._host_billed.append((at, paid.host))
+        if self._in_window(at):
+            self._coupon_billed = self._coupon_billed.plus(paid.host)
         if (held := self._holds.get(bill.hold_id)) is None:
             self._parts[(bill.hold_id, bill.part)] = BilledPart(bill, None)
             return
@@ -364,12 +437,7 @@ class MoneyFold:
     def _file(self, bill: Bill, paid: PaidSpend, call: Hold, *, unpriced: bool) -> None:
         """*bill* filed on its call's ledger at its own kind, and on each spawned job's spawner's
         above it at that job's kind; *unpriced*, the first time a bill closed its call unpriced."""
-        filings = [(call.ledger, call.resource)]
-        above = call.parent
-        while above is not None and (hold := self._holds.get(above)) is not None:
-            if hold.spawned:
-                filings.append((hold.ledger, hold.resource))
-            above = hold.parent
+        filings = self._filings(call.ledger, call.resource, call.parent)
         root = filings[1][1] if len(filings) > 1 else None
         self._parts[(bill.hold_id, bill.part)] = BilledPart(bill, root)
         for ledger, kind in filings:
@@ -385,15 +453,24 @@ class MoneyFold:
                 was.unpriced | {call.hold_id} if unpriced else was.unpriced,
             )
 
+    def _filings(
+        self, ledger: str | None, kind: TokenUsageKind | None, above: str | None
+    ) -> list[tuple[str | None, TokenUsageKind | None]]:
+        """*ledger* at *kind*, then each spawned job's spawner's ledger at that job's kind, from *above* up."""
+        filings = [(ledger, kind)]
+        while above is not None and (hold := self._holds.get(above)) is not None:
+            if hold.spawned:
+                filings.append((hold.ledger, hold.resource))
+            above = hold.parent
+        return filings
+
     def _call(self, usage: TokenUsageRecord) -> None:
         if (sent := usage.sent) is not None:
             self._sent.append(Sent(sent, usage))
             self._calls += 1
             self._worked_s += usage.duration_s
         elif isinstance(price := usage.money, CallPrice):
-            # A replay carries no charge: it meters at its own price where a meter prices it.
-            for meter in self._metered:
-                self._metered[meter] = self._metered[meter].plus(metered(price.kind, price, 0, meter, billed=False))
+            # A replay carries no charge; what it meters is the book's (`ReplayMetered`).
             rollup = spend_slot(self._by_round, usage.spend_round, SpendRollup)
             rollup.bank(usage, price.kind, price, billed=False)
         if usage.root_filing is not None:
@@ -413,7 +490,10 @@ class MoneyFold:
                 dict(self._claimers),
                 dict(self._filed),
                 self._parts,
-                dict(self._metered),
+                self._granted,
+                self._coupon_billed,
+                self._coupon_refunded,
+                _summed(spend for _, spend in self._refunded),
                 {n: held.model_copy(deep=True) for n, held in self._by_round.items()},
                 tuple(self._sent),
                 self._calls,
@@ -423,6 +503,10 @@ class MoneyFold:
                 None if self._enclosed is None else self._enclosed.value(),
             )
         return self._view
+
+
+def _summed(spends: Iterable[UserSpend]) -> UserSpend:
+    return reduce(UserSpend.plus, spends, ZERO_SPEND)
 
 
 NO_MONEY = MoneyFold().value()

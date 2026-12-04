@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.money_fold import Money, still_held
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
-from promptpotter.domain.records.money import Bill, CallPrice, Hold, RootFiling, SentPart
+from promptpotter.domain.records.money import Bill, CallPrice, Hold, ReplayMetered, RootFiling, SentPart
 from promptpotter.domain.spend import (
     CYCLE_AXES,
     METER_KINDS,
@@ -40,7 +40,6 @@ from promptpotter.infrastructure.llm.telemetry import (
     token_usage_record,
 )
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.read_model import replays_metered
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
@@ -219,8 +218,8 @@ class SpendBook:
         self.charges = charges
         # The job's hold every call and cell of this book draws on.
         self.hold_id = hold_id
-        # The cycle's ledger its share meters, with its L4 inner cycles' (`Money.filed`,
-        # `replays_metered`); ``None`` meters what its job's hold drew.
+        # The cycle's ledger its share meters, with its L4 inner cycles' (`Money.filed`); ``None`` meters what its
+        # job's hold drew.
         self.metered_on = metered_on
         self.meters = meters
         self.declared = declared.only(CYCLE_AXES)
@@ -276,7 +275,7 @@ class SpendBook:
         left = still_held(self.unpriced(money, host=host))
         if host:
             return on.spent.host.plus(left.host)
-        metered = on.metered[self.meters].plus(replays_metered(self.metered_on)[self.meters])
+        metered = on.metered[self.meters]
         return UserSpend(metered.usd_amount, metered.token_amount, 0).plus(left.total)
 
     def _out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Amount:
@@ -536,6 +535,10 @@ class SpendBook:
         if self.enclosing is None:
             return None
         return RootFiling(round=self.root_round, kind=self.nested_kind() if replay else None)
+
+    def file_replay(self, ledger: Path, price: CallPrice) -> None:
+        """A replay its run filed on *ledger*: what it meters is the account's book's."""
+        self.charges.file(ReplayMetered(hold_id=self.hold_id, ledger=self.charges.held_on(ledger), price=price))
 
     def prices_sends(self) -> bool:
         return self.allotment.usd is not None or self.reserve.usd is not None

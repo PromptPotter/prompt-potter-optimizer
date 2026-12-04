@@ -13,7 +13,17 @@ from pydantic import Field, SecretStr
 
 from promptpotter.config.paths import jobs_dir, short_form
 from promptpotter.domain.money_fold import Money
-from promptpotter.domain.records.money import BankedSpend, Bill, CallPrice, ChargeLine, Hold, Refund, Release
+from promptpotter.domain.records.money import (
+    BankedSpend,
+    Bill,
+    CallPrice,
+    ChargeLine,
+    Granted,
+    Hold,
+    Refund,
+    Release,
+    ReplayMetered,
+)
 from promptpotter.domain.spend import Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.holders import hold_released
@@ -27,7 +37,7 @@ from promptpotter.shared.errors import FileKind, FileUnreadableError
 
 GRANT_FILE = "grant.json"
 API_KEYS_FILE = "api_keys.json"
-CHARGES_FILE = "charge_book.jsonl"
+CHARGES_FILE = "money_book.jsonl"
 
 
 class CouponGrant(FrozenModel):
@@ -176,7 +186,7 @@ class ChargeBook:
         self._log = Log[ChargeLine](
             account_dir / CHARGES_FILE,
             lambda line: line.model_dump_json().encode(),
-            durable=lambda line: isinstance(line, Hold | Refund),
+            durable=lambda line: isinstance(line, Hold | Refund | Granted),
         )
 
     @property
@@ -189,11 +199,11 @@ class ChargeBook:
         jobs = jobs_dir(self.account_dir.parent)
         return money_on(self.path).leased(lambda job_id: hold_released(jobs, job_id))
 
-    def file(self, *holds: Hold) -> None:
-        """*holds* filed or restated in one write: an admission's hold, claim and reshare, a
-        set-limits' every move of a ceiling, its claims and its run's hold, a call's hold."""
-        if holds:
-            self._log.append(*holds)
+    def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
+        """*lines* filed or restated in one write: an admission's hold, claim and reshare, a set-limits' every move of
+        a ceiling, its claims and its run's hold, a call's hold, a replay's meter, a grant's face."""
+        if lines:
+            self._log.append(*lines)
 
     def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
@@ -203,6 +213,10 @@ class ChargeBook:
         closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id)]
         self._log.append(*closing)
         return bills
+
+    def grant(self, grant: CouponGrant) -> None:
+        """The coupon's face as *grant* moves it, which every coupon read takes off the book (`Money.granted`)."""
+        self._log.append(Granted(face=grant.face, since=grant.granted_at))
 
     def release(self, hold_id: str) -> None:
         self._log.append(Release(hold_id=hold_id))

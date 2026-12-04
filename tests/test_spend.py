@@ -23,6 +23,7 @@ import urllib.request
 import uuid
 from collections.abc import Callable, Coroutine, Iterator
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn, cast, get_args
 
@@ -125,7 +126,6 @@ from promptpotter.application.jobs.launcher.admission import (
     declare_round_allowance,
     paid_call,
     paid_pass,
-    read_account_wallet,
     request_jobs,
     sends_on,
 )
@@ -161,6 +161,7 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import TermNormSession
+from promptpotter.domain import money_admit
 from promptpotter.domain.arms import CutKind, Measuring
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
@@ -186,13 +187,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, WorkspaceDir
-from promptpotter.domain.cycle_state import (
-    CYCLE_REPLAYS_METERED,
-    LEDGER_SPEND,
-    STANDING_ROUNDS,
-    StandingRounds,
-    spans_spend,
-)
+from promptpotter.domain.cycle_state import LEDGER_SPEND, STANDING_ROUNDS, StandingRounds, spans_spend
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.fitness_fold import cell_channels_of
@@ -207,17 +202,28 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Layer, fold_layers
 from promptpotter.domain.money_admit import (
     AllowanceState,
     BackendCells,
+    CouponTerms,
     LaunchAsk,
+    Launching,
     ProviderSend,
     Send,
     job_hold,
     launch_admitted,
     sends_draw_coupon,
+    wallet_on,
 )
 from promptpotter.domain.money_fold import Money, MoneyFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phases import STOP_REASON_INFO, CampaignPhase, PauseCause, StopOutcome, StopReason, worst_exit
+from promptpotter.domain.phases import (
+    STOP_REASON_INFO,
+    CampaignPhase,
+    PauseCause,
+    RunPhase,
+    StopOutcome,
+    StopReason,
+    worst_exit,
+)
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode, PipelineSchema
@@ -227,6 +233,7 @@ from promptpotter.domain.records.money import (
     BankedSpend,
     Bill,
     CallPrice,
+    Granted,
     Hold,
     PricedKeyRecord,
     PriceRead,
@@ -292,7 +299,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     reserved,
     spend_counts,
 )
-from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, paying_key, provider_send
+from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms, keyed_client, paying_key, provider_send
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle, this_producer
 from promptpotter.infrastructure.run_scope import rescope, scoped
 from promptpotter.infrastructure.store import campaign_store as campaign_store_module
@@ -776,7 +783,7 @@ async def test_an_ungraded_cell_bills_what_it_spent_and_a_replay_states_its_rows
     async with world.opened(connector=in_process) as session:
         with scoped(ledger=cells), scoped(book=unbounded):
             row_ = await measure_sample(Sample(id=0, query="10452", ground_truth=None), session, PipelineParams())
-        with scoped(ledger=cells):
+        with scoped(ledger=cells), scoped(book=unbounded):
             emit_replayed_step_tokens(
                 {"agent": StepUsage(TokenAccount(input=1200, output=300), rate_priced_usd=0.25)}, {}
             )
@@ -1514,27 +1521,30 @@ async def test_an_admission_on_a_cycle_is_one_book_write_and_no_ledger_line(
     assert type(ledger) is Log, "vacuous: a ledger line lands past the spy"
 
 
-async def test_a_fresh_mint_writes_the_book_once_from_its_ask_to_its_land(
+async def test_a_fresh_mint_holds_its_reserve_from_its_ask_and_its_land_files_its_claim(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Its hold, its claim and its ceiling land together, so no crash leaves a hold claiming no cycle.
-    filed: list[list[str]] = []
-    append, land, landed = Log.append, admission.land_admitted, [False]
+    # Held from its ask, no ask admitted later takes its room, so its LAND refuses nothing (a torn mint).
+    filed: list[tuple[bool, list[str]]] = []
+    append, land, landing_now = Log.append, admission.land_admitted, [False]
 
     def appending(log: Log[Any], *rows: Any, **kwargs: Any) -> Any:
-        if log.path.name == CHARGES_FILE and not landed[0]:
-            filed.append([repr(row) for row in rows])
+        if log.path.name == CHARGES_FILE and isinstance(rows[0], Hold):
+            filed.append((landing_now[0], [row.on for row in rows]))
         return append(log, *rows, **kwargs)
 
     def landing(*args: Any, **kwargs: Any) -> None:
+        landing_now[0] = True
         land(*args, **kwargs)
-        landed[0] = True
+        landing_now[0] = False
 
     monkeypatch.setattr(Log, "append", appending)
     monkeypatch.setattr(mint, "land_admitted", landing)
     await world.campaign(rounds=0)
-    assert landed[0], "vacuous: the mint landed no admission"
-    assert len(filed) == 1, f"a fresh mint wrote the book {len(filed)} times before its LAND: {filed}"
+    at_ask = [on for landed, on in filed if not landed]
+    at_land = [on for landed, on in filed if landed]
+    assert at_ask[:1] == [["account"]], f"a fresh mint held no reserve at its ask: {filed}"
+    assert [on[:1] for on in at_land] == [["cycle"]], f"a fresh mint's LAND filed {at_land}, not its claim once"
 
 
 def test_a_launch_moving_its_campaigns_ceiling_reshares_it_in_its_one_book_write(
@@ -1920,14 +1930,14 @@ def test_a_launch_landing_mid_reshare_waits_it_out(
     camp = race[0].campaign_id
     launch(race[0], 1.0)
     resharing, b_at_gate, go = threading.Event(), threading.Event(), threading.Event()
-    metered_spend, gate = built_stores.campaigns.metered_spend, shared.admission_gate
+    share_of, gate = admission.campaign_share, shared.admission_gate
     landed: list[object] = []
 
-    def paused_metered(campaign_id: str, meter: Any) -> Budget:
+    def paused_share(*args: Any) -> Any:
         if threading.current_thread() is raiser and not resharing.is_set():
             resharing.set()
             go.wait(timeout=60)
-        return metered_spend(campaign_id, meter)
+        return share_of(*args)
 
     def watched_gate() -> Any:
         if threading.current_thread() is launcher:
@@ -1943,7 +1953,7 @@ def test_a_launch_landing_mid_reshare_waits_it_out(
     raiser = threading.Thread(target=_raise_ceiling, args=(built_stores, shared, race[0], 3.0))
     launcher = threading.Thread(target=launch_b)
     with monkeypatch.context() as patched:
-        patched.setattr(built_stores.campaigns, "metered_spend", paused_metered)
+        patched.setattr(admission, "campaign_share", paused_share)
         patched.setattr(shared, "admission_gate", watched_gate)
         raiser.start()
         assert resharing.wait(timeout=60), "the raise never reached its re-share"
@@ -2068,7 +2078,7 @@ def test_sharing_divides_the_campaigns_ceiling_never_what_the_account_admits(
         )
     )
     spender, claimed = _line(World(delegate, offline, tmp_path / "delegate"), 1)
-    delegate.grant.set(Budget(usd=50.0, tokens=50_000), afresh=False, opened_at=_OPENED)
+    delegate.charges.grant(delegate.grant.set(Budget(usd=50.0, tokens=50_000), afresh=False, opened_at=_OPENED))
     _sent_on(delegate, CycleEventLog.open(CycleDir(delegate.campaigns.cycle_dir(spender))), 3.0)
     claim = shared.request_slot(
         user_id="sub-d",
@@ -2525,19 +2535,22 @@ def test_a_price_list_that_could_not_be_fetched_is_an_outage_never_an_unpriced_c
     assert held_back.returncode == 0, f"a second process re-fetched inside the outage: {held_back}"
 
 
-def _replay(usd: float) -> TokenUsageRecord:
-    return replayed_call(usd, kind="backend", node="n", input_tokens=10, output_tokens=5)
+def _replayed(book: SpendBook, ledger: CycleEventLog, usd: float) -> None:
+    """A replay as `telemetry.py::emit_replay_usage` files it: on its run's ledger, its meter on its run's book."""
+    replay = replayed_call(usd, kind="backend", node="n", input_tokens=10, output_tokens=5)
+    assert isinstance(replay.money, CallPrice)
+    ledger.append(replay)
+    book.file_replay(ledger.path, replay.money)
 
 
 @pytest.mark.usefixtures("run_bound")
 def test_a_controlled_arms_ceiling_is_its_searchs_incurred_cost_a_replay_spends_no_bill(tmp_path: Path) -> None:
-    metered: dict[CeilingMeter, CycleEventLog] = {}
-    for meter in get_args(CeilingMeter):
-        metered[meter] = CycleEventLog(tmp_path / meter / "ledger.jsonl")
-        metered[meter].append(_replay(0.06))
-        metered[meter].append(_replay(0.05))
+    metered = {meter: CycleEventLog(tmp_path / meter / "ledger.jsonl") for meter in get_args(CeilingMeter)}
     arm = spend_book(0.10, meters="search_incurred", metered_on=metered["search_incurred"].path)
     ordinary = spend_book(0.10, metered_on=metered["bill"].path)
+    for book, meter in ((arm, "search_incurred"), (ordinary, "bill")):
+        _replayed(book, metered[meter], 0.06)
+        _replayed(book, metered[meter], 0.05)
     assert ordinary.exhausted() is None, "a replay billed nothing, so it spends no bill"
     assert arm.exhausted() == ErrorCategory.SPEND_CEILING, (
         "arms replay each other's cells: a ceiling on the BILL hands the second arm a bigger search"
@@ -2549,7 +2562,7 @@ def test_a_controlled_arms_ceiling_is_its_searchs_incurred_cost_a_replay_spends_
 def test_a_bench_pass_eats_none_of_an_arms_search_budget_and_replays_spend_it(tmp_path: Path) -> None:
     searched = CycleEventLog(tmp_path / "fresh.jsonl")
     fresh = spend_book(0.10, meters="search_incurred", metered_on=searched.path)
-    searched.append(_replay(0.09))
+    _replayed(fresh, searched, 0.09)
     pass_bound = SendBound(input_tokens=100, output_tokens=100, usd=5.0)
     # On the account's own key: one on the box's would meet the reserve (B2).
     benched = fresh.hold(pass_bound, _BENCH, what="bench pass", paid_by="user", ledger="b")
@@ -2566,7 +2579,7 @@ def test_a_bench_pass_eats_none_of_an_arms_search_budget_and_replays_spend_it(tm
     ):
         pass
     # A replay draws no coupon: the search's share refuses once replays spend it.
-    searched.append(_replay(0.02))
+    _replayed(fresh, searched, 0.02)
     small = SendBound(input_tokens=1, output_tokens=1, usd=0.02)
     with pytest.raises(SendRefusedError):
         fresh.hold(small, _OPTIMIZER, what="o", paid_by="host", ledger="o")
@@ -4024,6 +4037,35 @@ _OWN_ONLY = (ProviderSend("openrouter", "user", "OPENROUTER_API_KEY"),)
 _OPENED = "2000-01-01T00:00:00Z"
 
 
+def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
+    # No store is read: the coupon's face and every hold are book lines, the box's terms and jobs the ask's.
+    def job(job_id: str, created_at: str) -> Job:
+        holder = CampaignLaunch(dataset_name="d")
+        return Job(job_id, "u", "u", "w", None, holder, RunPhase.QUEUED, created_at, None, None, "rev")
+
+    fold = MoneyFold()
+    for line in (Granted(face=Budget(usd=1.0), since=_OPENED), job_hold("other", Budget(usd=0.6), None)):
+        fold.feed(line)
+    mine, earlier = job("mine", "2026-01-02T00:00:00Z"), job("earlier", "2026-01-01T00:00:00Z")
+    # The box's face, $0.3, is not the granted $1.0 the book names: a launch declaring $0.3 fits only the grant's.
+    terms = CouponTerms(Budget(usd=0.3), host=False, grace_usd=0.0)
+    for declared, running, refused in (
+        (0.5, (), HostAllowanceExhaustedError),
+        (0.3, (), None),
+        (0.3, (earlier,), RateLimitedError),
+    ):
+        ask = LaunchAsk(None, None, Budget(usd=declared), _CELLS)
+        decide = partial(money_admit.admit, fold.value(), ask, job=mine, campaign=None, on=None)
+        if refused is not None:
+            with pytest.raises(refused):
+                decide(drawn=Launching(terms, None, running))
+            continue
+        lines, held = decide(drawn=Launching(terms, None, running))
+        assert [line.hold_id for line in lines] == ["mine"], "a launch with no cycle filed more than its hold"
+        assert held.admitted.usd == pytest.approx(declared), "the launch was clamped, not admitted whole"
+        assert (lines[0].bound.usd or 0.0) <= 0.4 + 1e-9, "the reserve took more than the grant less the other hold"
+
+
 def _other(user: User, tenant: str) -> User:
     """*user* as an account of its own in the fact's home."""
     return user.model_copy(update={"user_id": tenant, "tenant_id": tenant})
@@ -4044,7 +4086,7 @@ def _account_stores(
     )
     stores.users.save(user)
     if face is not None:
-        stores.grant.set(face, afresh=False, opened_at=_OPENED)
+        stores.charges.grant(stores.grant.set(face, afresh=False, opened_at=_OPENED))
     if own_key is not None:
         stores.api_keys.put(own_key, SecretStr("sk-own"))
     if spent is not None:
@@ -4203,12 +4245,12 @@ def _launch_admitted(
 ) -> tuple[Budget, Budget]:
     """*job_id*'s launch admitted against its account's wallet, as `admit` admits it: the budget,
     then what the coupon reserves for it."""
-    wallet = read_account_wallet(
-        stores=stores,
-        money=stores.charges.money(),
-        running=registry.list_holding_spend(user_id=user.user_id),
-        excluding_job_id=job_id,
-        excluding_campaign=campaign_id,
+    wallet = wallet_on(
+        stores.charges.money(),
+        coupon_terms(host=stores.identity.host),
+        registry.list_holding_spend(user_id=user.user_id),
+        excluding=job_id,
+        campaign=None if campaign_id is None else stores.campaigns.ceiling_of(campaign_id),
     )
     refusing = registry.get(job_id)
     return launch_admitted(wallet, declared, sends, tier=tier_ceiling(stores), refusing=refusing)
@@ -4356,7 +4398,7 @@ def test_a_coupon_the_host_sets_is_served_and_afresh_draws_from_now_leaving_the_
     assert (fresh.used_share, account_wallet(stores).state) == (0.0, AllowanceState.OPEN), (
         "a coupon started afresh still drew what was charged before it"
     )
-    assert (fresh.host_key_spend, stores.charges.path.read_bytes()) == (lifetime, bill), (
+    assert (fresh.host_key_spend, stores.charges.path.read_bytes()[: len(bill)]) == (lifetime, bill), (
         "a start afresh moved the bill or the account's lifetime spend"
     )
     set_coupon(projects, "sub-9", Budget(usd=_FACE.usd_amount / 2), afresh=False)
@@ -4365,7 +4407,7 @@ def test_a_coupon_the_host_sets_is_served_and_afresh_draws_from_now_leaving_the_
         set_coupon(projects, "sub-0", Budget(usd=1.0), afresh=False)
 
 
-# A coupon's window sums on from its last read (`account_spend.py::_Bills.billed_since`).
+# A coupon's window sums on from its grant (`Money.coupon_spent`).
 def test_a_bill_landing_between_two_coupon_reads_is_drawn_once() -> None:
     user = User(user_id="sub-8", tenant_id="sub-8", created_at="2026-01-01T00:00:00Z")
     stores = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON)
@@ -4664,7 +4706,7 @@ def _web_account(sub: str) -> Stores:
 @pytest.mark.usefixtures("run_bound")
 def test_a_scoring_pass_holds_a_slot_and_its_reservation_against_a_launch_beside_it() -> None:
     passing = _web_account("sub-8")
-    passing.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    passing.charges.grant(passing.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     payer = account_of(passing)
     slots = JobRegistry.attach(passing.jobs_dir)
 
@@ -4750,7 +4792,7 @@ def test_a_set_limits_moves_its_ceiling_claims_and_reserve_in_one_book_write_and
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     stores = _web_account("sub-9")
-    stores.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    stores.charges.grant(stores.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     hop = _minted(stores, offline).hop
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = registry.request_slot(
@@ -4782,7 +4824,7 @@ def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(monke
     # One tick ranks its jobs by their random ids; an arm admitted before an earlier-ranked
     # sibling still asked reads it contending, and refuses the whole act.
     host = _web_account("sub-arms")
-    host.grant.set(Budget(usd=10.0), afresh=False, opened_at=_OPENED)
+    host.charges.grant(host.grant.set(Budget(usd=10.0), afresh=False, opened_at=_OPENED))
     monkeypatch.setattr(registry_mod, "utcnow_iso", lambda: _OPENED)
     admitted = admit_arms(
         [(Budget(usd=0.1), _CELLS)] * 6,
@@ -4818,7 +4860,7 @@ def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(tmp
     )
     _admitted(forker, registry, job.job_id, Budget(usd=0.8))
     claimed(forker, fork, job.job_id, Budget(usd=0.8))
-    forker.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    forker.charges.grant(forker.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     allowance = account_of(forker)
     # A changed ceiling is admitted as a launch is: dollars its cells cannot be held to refuse.
     with pytest.raises(BudgetUnenforceableError):
@@ -4848,7 +4890,7 @@ def test_a_clamped_spend_cap_reads_asked_armed_and_the_campaigns_own_spend(tmp_p
             ledger = CycleEventLog.open(CycleDir(clamped.campaigns.cycle_dir(at)))
             _pay(ledger, usd, input_tokens=1_000, output_tokens=0)
     registry = JobRegistry(clamped.jobs_dir, capacity=lambda _live: 1)
-    clamped.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    clamped.charges.grant(clamped.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     dispatcher = CommandDispatcher(clamped, registry)
     armed = _change_run_limits(dispatcher, sibling, Budget(usd=5.0))
     assert armed.usd == pytest.approx(1.0), "a $5 ask past the $1 allowance was not clamped"
@@ -4997,7 +5039,7 @@ def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once
 def _two_admitted_runs(tmp_path: Path, offline: Router) -> tuple[Stores, JobRegistry, list[CycleHop]]:
     """Two runs admitted at $0 reserve on one $0.30 coupon: the account, its registry, their hops."""
     racer = _web_account("sub-8")
-    racer.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
+    racer.charges.grant(racer.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED))
     racing = JobRegistry(tmp_path / "8" / "jobs", capacity=lambda _live: 2)
     raced = [_minted(racer, offline).hop for _ in range(2)]
     for racing_hop in raced:
@@ -5020,10 +5062,10 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     # Set-limits is an admission, so the reserves stand within the face.
     racer, racing, raced = _two_admitted_runs(tmp_path, offline)
     first_read, second_at_gate, go = threading.Event(), threading.Event(), threading.Event()
-    wallet_of, gate_of = admission.read_account_wallet, racing.admission_gate
+    wallet_of, gate_of = money_admit.wallet_on, racing.admission_gate
 
-    def paused_wallet(**kwargs: Any) -> Any:
-        read = wallet_of(**kwargs)
+    def paused_wallet(*args: Any, **kwargs: Any) -> Any:
+        read = wallet_of(*args, **kwargs)
         if threading.current_thread() is first and not first_read.is_set():
             first_read.set()
             go.wait(timeout=60)
@@ -5041,7 +5083,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     first = threading.Thread(target=raise_on, args=(raced[0],))
     second = threading.Thread(target=raise_on, args=(raced[1],))
     with monkeypatch.context() as patched:
-        patched.setattr(admission, "read_account_wallet", paused_wallet)
+        patched.setattr(admission, "wallet_on", paused_wallet)
         patched.setattr(racing, "admission_gate", watched_racing_gate)
         first.start()
         assert first_read.wait(timeout=60), "the first raise never read the wallet"
@@ -5077,7 +5119,7 @@ def test_a_set_limits_raced_by_a_delete_answers_not_found_and_leaves_no_campaign
 def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_typed_refusal(offline: Router) -> None:
     # The cycle's holder is a launch whose hold is not written yet: money waits, rounds land.
     starter = _web_account("sub-6")
-    starter.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    starter.charges.grant(starter.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     registry = JobRegistry(starter.jobs_dir, capacity=lambda _live: 1)
     at = _minted(starter, offline).hop
     job = registry.request_slot(
@@ -5099,7 +5141,7 @@ def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_ty
 @pytest.mark.usefixtures("run_bound")
 def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> None:
     own = _web_account("sub-5")
-    own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    own.charges.grant(own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 1)
     at = _minted(own, offline).hop
     job = registry.request_slot(
@@ -5133,7 +5175,7 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
 # The window between a sibling's line end, which releases its hold, and its job's exit.
 def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_coupon(offline: Router) -> None:
     own = _web_account("sub-6")
-    own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    own.charges.grant(own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 2)
     at = _minted(own, offline).hop
     job = registry.request_slot(
@@ -5153,7 +5195,7 @@ def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_
 def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_spend(offline: Router) -> None:
     # The campaign's past spend widens its ceiling's room, never the coupon's.
     resumer = _web_account("sub-4")
-    resumer.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    resumer.charges.grant(resumer.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
     at = _minted(resumer, offline).hop
     with scoped(account=resumer):
         ledger = CycleEventLog.open(CycleDir(resumer.campaigns.cycle_dir(at)))
@@ -5197,7 +5239,7 @@ def _open_send(hold_id: str, parent: str, usd: float, ledger: str) -> Hold:
 def _live_run(offline: Router) -> tuple[Stores, JobRegistry, Any, CycleHop, SpendBook]:
     """A run holding a $0.20 reserve on a $0.30 coupon: account, registry, job, hop, its book."""
     biller = _web_account("sub-6")
-    biller.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
+    biller.charges.grant(biller.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED))
     billed_hop = _minted(biller, offline).hop
     billing = JobRegistry(biller.jobs_dir, capacity=lambda _live: 2)
     live = _slot(billing, biller, "sub-6", billed_hop)
@@ -5261,7 +5303,7 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_and_the_sweep_close
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     biller = _web_account("sub-6")
-    biller.grant.set(Budget(usd=0.15), afresh=False, opened_at=_OPENED)
+    biller.charges.grant(biller.grant.set(Budget(usd=0.15), afresh=False, opened_at=_OPENED))
     billed_hop = _minted(biller, offline).hop
     billing = JobRegistry(biller.jobs_dir, capacity=lambda _live: 2)
     # A call on no run is held under its own job, which holds what its calls out hold.
@@ -5290,7 +5332,7 @@ def test_a_dead_runs_reserve_frees_the_coupon_at_once_and_an_unreadable_runs_nev
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     killed = _web_account("sub-7")
-    killed.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
+    killed.charges.grant(killed.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED))
     registry = JobRegistry(killed.jobs_dir, capacity=lambda _live: 1)
     job = _slot(registry, killed, "sub-7", _minted(killed, offline).hop)
     _admitted(killed, registry, job.job_id, Budget(usd=0.30))
@@ -5828,7 +5870,6 @@ def test_a_crash_retried_between_bank_and_delete_counts_the_fork_once(
             workspace=stores.campaigns.workspace,
             ledgers={retried_hop: stores.campaigns.ledger(retried_hop)},
             subject=stores.campaigns.subject(retried_hop),
-            replays_metered=stores.campaigns.read(retried_hop, CYCLE_REPLAYS_METERED),
         )
     assert cleanup(retried_hop) and not retried_ledger.exists(), "a banked fork survived its delete"
     assert account_usd() == pytest.approx(before), (

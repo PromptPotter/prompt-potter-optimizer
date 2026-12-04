@@ -5,14 +5,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import WorkspaceDir
+from promptpotter.domain.money_admit import Coupon
 from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend
 from promptpotter.infrastructure.identity.accounts import is_host_account
-from promptpotter.infrastructure.llm.wallet import face_of
+from promptpotter.infrastructure.llm.wallet import coupon_terms
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import tenant_stores
 from promptpotter.infrastructure.store.user_store import Torn, User, read_accounts
-from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
+from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import FileUnreadableError
 
 
@@ -75,8 +76,9 @@ def _unreadable_row(tenant_dir: WorkspaceDir, why: str) -> AccountUsage:
 
 def _account_row(user: User, campaigns: CampaignStore) -> AccountUsage:
     tenant_dir = campaigns.workspace
-    spent = account_bill(ChargeBook(tenant_dir))
-    face = face_of(GrantStore(tenant_dir).load(), host=is_host_account(user.user_id, user.email))
+    book = ChargeBook(tenant_dir)
+    spent = account_bill(book)
+    face = Coupon.of(book.money(), coupon_terms(host=is_host_account(user.user_id, user.email))).face
     host = spent.host
     return AccountUsage(
         user_id=user.user_id,

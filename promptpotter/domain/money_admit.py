@@ -41,10 +41,28 @@ from promptpotter.shared.errors import (
 )
 
 
+class CouponTerms(NamedTuple):
+    """What a coupon reads beside the book, none of it money: the box's config and who asks."""
+
+    # The box's coupon (`settings.HOST_COUPON`) for an account no grant names (`Money.granted`).
+    default_face: Budget
+    # The box's operator: nothing meters the box's keys for them, granted or not.
+    host: bool
+    # What an unpriced bill is lent past the face, at most (`settings.UNPRICED_GRACE_USD`).
+    grace_usd: float
+
+
 class Coupon(NamedTuple):
     face: Budget
     # What the box's keys paid for this account; its own keys' bills never draw the coupon.
     spent: UserSpend
+
+    @classmethod
+    def of(cls, money: Money, terms: CouponTerms) -> Coupon:
+        """The coupon as the account's book stands: its face as granted, else the box's."""
+        granted = money.granted
+        face = Budget() if terms.host else terms.default_face if granted is None else granted.face
+        return cls(face=face, spent=money.coupon_spent)
 
     @property
     def unmetered(self) -> bool:
@@ -237,12 +255,15 @@ def admitting_before(other: Job, mine: Job | None) -> bool:
     return not other.admitted and (mine is None or (other.created_at, other.job_id) < (mine.created_at, mine.job_id))
 
 
-def held_wallet(
-    money: Money, coupon: Coupon, running: Sequence[Job], *, excluding: str | None, history: UserSpend, grace_usd: float
+def wallet_on(
+    money: Money, terms: CouponTerms, running: Sequence[Job], *, excluding: str | None, campaign: str | None
 ) -> AccountWallet:
-    """What the coupon has left past every bill, less what each run in flight may still draw, as
-    *money* stands. A job of *running* still at its gate, earlier than *excluding*, quotes it
-    contended; *history* is the excluded campaign's own spend, which its ceiling counts."""
+    """What the coupon has left past every bill, less what each run in flight may still draw, as the book *money*
+    stands: one fold of its lines. A job of *running* (the box's fold) still at its gate, earlier than *excluding*,
+    quotes it contended; the spend under *campaign* (its directory, `Hold.ceiling`), which its ceiling counts, is made
+    room for."""
+    coupon, grace_usd = Coupon.of(money, terms), terms.grace_usd
+    history = ZERO_SPEND if campaign is None else money.spent_under(campaign).host
     if coupon.unmetered:
         return AccountWallet(coupon, coupon.face, grace_usd=grace_usd)
     own = next((job for job in running if job.job_id == excluding), None)
@@ -383,23 +404,27 @@ def _lowest(*values: float | None) -> float | None:
 
 
 class Landed(NamedTuple):
-    """A job in flight on a campaign, the cycle it landed on, that cycle's ledger (`claim_id`) and
-    what the cycle metered."""
+    """A job in flight on a campaign, the cycle it landed on, and that cycle's ledger (`claim_id`)."""
 
     job: Job
     hop: CycleHop
     ledger: str
-    metered: Budget
 
 
 class CampaignShare(NamedTuple):
-    """A campaign's ceiling as an admission shares it: the hold it stands as, the meter it binds,
-    what it metered, and each job in flight landed on one of its cycles, oldest first."""
+    """A campaign's ceiling as an admission shares it: the hold it stands as (its directory), the meter it binds, and
+    each job in flight landed on one of its cycles, oldest first. What each meters is the book's (`Money.filed`)."""
 
     ceiling: str
     meter: CeilingMeter
-    spent: Budget
     landed: tuple[Landed, ...]
+
+    def spent(self, money: Money) -> Budget:
+        """What every send and replay filed under the campaign meters, a deleted cycle's included."""
+        return money.filings_under(self.ceiling).metered[self.meter]
+
+    def metered(self, money: Money, on: Landed) -> Budget:
+        return money.filings_under(on.ledger).metered[self.meter]
 
 
 def _live(money: Money, landed: Landed) -> bool:
@@ -448,8 +473,9 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
                     ),
                     next_acts=(NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}"),),
                 )
-        beside = beside.plus(_held(held, other.metered))
-    left = ceiling.less(campaign.spent, beside)
+        beside = beside.plus(_held(held, campaign.metered(money, other)))
+    spent = campaign.spent(money)
+    left = ceiling.less(spent, beside)
     if left.run_out:
         held_beside = (
             f" and {budget_text(beside, on=ceiling)} held by its other live cycles. Pause one, or raise"
@@ -460,12 +486,12 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
             code="campaign_ceiling_held",
             message=(
                 f"This campaign's ceiling ({budget_text(ceiling)}) is used up: "
-                f"{budget_text(campaign.spent, on=ceiling)} {CEILING_METER_LABELS[campaign.meter]}"
+                f"{budget_text(spent, on=ceiling)} {CEILING_METER_LABELS[campaign.meter]}"
                 f"{held_beside} the campaign's ceiling."
             ),
             next_acts=(NextAct(kind=CommandKind.SET_LIMITS),),
         )
-    return left.bound_over(NOTHING_METERED if on is None else on.metered)
+    return left.bound_over(NOTHING_METERED if on is None else campaign.metered(money, on))
 
 
 def reshare(
@@ -485,24 +511,32 @@ def reshare(
     if (ceiling, now_asked) == (prior, was_asked):
         return []
     lines = [Hold.ceiling(campaign.ceiling, ceiling, now_asked)]
+    spent = campaign.spent(money)
     # Read before any moves.
-    held = {on.job.job_id: (_claimed(money, on), on.metered) for on in campaign.landed if _live(money, on)}
+    held = {
+        on.job.job_id: (_claimed(money, on), campaign.metered(money, on)) for on in campaign.landed if _live(money, on)
+    }
     if pending is not None:
         claimed, on = pending
-        held[on.job.job_id] = (claimed, on.metered)
+        held[on.job.job_id] = (claimed, campaign.metered(money, on))
     for job_id, (claim, own) in held.items():
         beside = reduce(
             Budget.plus, (_held(c.bound, metered) for o, (c, metered) in held.items() if o != job_id), NOTHING_METERED
         )
-        share = claim.bound.over(moved.less(campaign.spent, beside).bound_over(own).only(moved.named))
+        share = claim.bound.over(moved.less(spent, beside).bound_over(own).only(moved.named))
         if share != claim.bound:
             lines.append(claim.restated(share))
     return lines
 
 
 class Launching(NamedTuple):
-    wallet: AccountWallet
+    """What a launch's admission reads beside the book, none of it money: its coupon's terms, the free tier's USD cap
+    per launch (`free_tier.py::tier_ceiling`, the box's config), and the jobs in flight on the account (the box's fold,
+    which answers job contention)."""
+
+    terms: CouponTerms
     tier: float | None
+    running: tuple[Job, ...]
 
 
 class Spawned(NamedTuple):
@@ -552,7 +586,14 @@ def admit(
     what its spawner's book has left, refused where that book let it go."""
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
-        admitted, reserve = launch_admitted(drawn.wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
+        wallet = wallet_on(
+            money,
+            drawn.terms,
+            drawn.running,
+            excluding=job.job_id,
+            campaign=None if campaign is None else campaign.ceiling,
+        )
+        admitted, reserve = launch_admitted(wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
         # The campaign's ceiling as composed, never as a delegate's claim clamped it: the
         # account binds through the reservation.
         ceiling = admitted.over(Budget(usd=admitted.usd if declared.usd is None else declared.usd))
@@ -564,7 +605,7 @@ def admit(
                 message=f"The run spawning job {job.job_id} has ended: its hold draws nothing more.",
             )
         # The spawner's room is spendable from NOW, on top of what the campaign spent.
-        spent = NOTHING_METERED if campaign is None else campaign.spent
+        spent = NOTHING_METERED if campaign is None else campaign.spent(money)
         room = drawn.room.bound_over(spent)
         within = Budget(usd=_lowest(declared.usd, room.usd), tokens=_lowest(declared.tokens, room.tokens))
         admitted = ceiling = declared.over(within)
