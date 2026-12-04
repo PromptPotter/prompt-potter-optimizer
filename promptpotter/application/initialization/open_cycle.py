@@ -12,9 +12,7 @@ from promptpotter.application.bench.resume import resume_with_divergence_check
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.jobs.launcher.admission import move_campaign_money
 from promptpotter.application.jobs.launcher.opening import open_spend_book
-from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
@@ -68,15 +66,6 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> tuple[Conclude
     session.span.held = budget
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
     declare_run_wiring(session, session.span.run_budget())
-    # A fresh mint was admitted before its campaign existed: its ceiling is stored here, off the loop, under the gate.
-    await asyncio.to_thread(
-        move_campaign_money,
-        budget.standing,
-        asked=budget.standing,
-        stores=session.store,
-        job_registry=JobRegistry.attach(session.store.jobs_dir),
-        campaign=session.campaign,
-    )
     stand_held_budget(session.store, session.hop, budget)
 
     # After the declaration, and before the origin pass, which spends.

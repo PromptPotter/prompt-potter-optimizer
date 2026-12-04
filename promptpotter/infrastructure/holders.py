@@ -1,6 +1,6 @@
 """Who holds a resource. Every holder is a job, alive while it is unreleased and its producer's OS
-lock is held; a cycle names its holder by the last `Hold` on its ledger, and its run's own hold is
-the cycle lock, the one hold a process outside the registry can take."""
+lock is held; a cycle's holder is the job whose claim of it the account's book filed last, and its
+run's own hold is the cycle lock, the one hold a process outside the registry can take."""
 
 from pathlib import Path
 from typing import NamedTuple
@@ -9,12 +9,10 @@ from pydantic import ValidationError
 
 from promptpotter.config.paths import ENDED_JOBS_DIR, QUEUED_JOBS_DIR, REFUSED_JOBS_DIR
 from promptpotter.domain.cycle_paths import validate_path_component
-from promptpotter.domain.cycle_state import CYCLE_HOLDS
 from promptpotter.domain.job import JOB_ADAPTER, Job, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import open_text_robust
-from promptpotter.infrastructure.store.read_model import read_line
 from promptpotter.shared.errors import FileKind, FileUnreadableError, NotFoundError, validation_reason
 
 
@@ -90,17 +88,16 @@ def hold_released(jobs_dir: Path, hold: str | None) -> bool:
 
 
 class CycleHolder(NamedTuple):
-    # ``None``: the cycle lock is held, and no live job's hold names the cycle.
+    # ``None``: the cycle lock is held, and no live job claimed the cycle last.
     job: Job | None
-    # Its run declared itself since: the cycle lock is its hold from then on.
-    declared: bool
 
     @property
     def stage(self) -> LaunchStage | None:
-        """A launch's, claimed before its run holds the cycle; a pass reads by its lock alone."""
-        if self.declared or self.job is None or isinstance(self.job.holder, ScoringPass):
+        """A launch's, claimed before its run started; a pass reads by its lock alone."""
+        job = self.job
+        if job is None or isinstance(job.holder, ScoringPass) or job.stage is RunPhase.RUNNING:
             return None
-        return RunPhase.QUEUED if self.job.queued else RunPhase.STARTING
+        return RunPhase.QUEUED if job.queued else RunPhase.STARTING
 
     @property
     def run(self) -> Job | None:
@@ -112,12 +109,10 @@ class CycleHolder(NamedTuple):
         return job
 
 
-def holder_of(jobs_dir: Path, cycle_dir: Path) -> CycleHolder | None:
-    """Who holds the cycle: the live job whose hold its ledger names last, until that job's run
-    declares itself; from then on, while the cycle lock is held."""
-    held = read_line(cycle_dir, CYCLE_HOLDS)
-    job = None if held.holder is None else read_job(job_path(jobs_dir, held.holder.hold_id))
-    job = job if job is not None and in_flight(jobs_dir, job) else None
-    if job is not None and not held.declared:
-        return CycleHolder(job, declared=False)
-    return CycleHolder(job, declared=True) if producer_lock.cycle_held(cycle_dir) else None
+def holder_of(jobs_dir: Path, cycle_dir: Path, claimer: str | None) -> CycleHolder | None:
+    """Who holds the cycle: *claimer*, the job whose claim of it the account's book filed last
+    (`ChargeBook.claimer`), while it is in flight; else its run, while the cycle lock is held."""
+    job = None if claimer is None else read_job(job_path(jobs_dir, claimer))
+    if job is not None and in_flight(jobs_dir, job):
+        return CycleHolder(job)
+    return CycleHolder(None) if producer_lock.cycle_held(cycle_dir) else None

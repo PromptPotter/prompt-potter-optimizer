@@ -297,7 +297,7 @@ def _candidate(stores: Stores, hop: CycleHop, named: RoundArm) -> ArmState | Non
 
 
 def stand_held_budget(stores: Stores, hop: CycleHop, held: HeldBudget) -> None:
-    """This cycle's own axes; its money is the campaign's (``move_campaign_money``), its hold the job's."""
+    """This cycle's own axes; its money is the campaign's, filed at its admission's LAND, its hold the job's."""
     cycle = held.standing.only(CYCLE_AXES)
     if stores.campaigns.read_standing_budget(hop).budget != cycle:
         stores.campaigns.append(hop, StandingBudgetRecord(budget=cycle))

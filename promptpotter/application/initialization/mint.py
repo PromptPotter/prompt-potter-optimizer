@@ -28,7 +28,7 @@ from promptpotter.application.initialization.wiring import (
     init_services,
     laid_session,
 )
-from promptpotter.application.jobs.launcher.admission import paid_call
+from promptpotter.application.jobs.launcher.admission import land_admitted, paid_call
 from promptpotter.application.optimizer_contract import MintFacts
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.origin import resolve_origin_opt_search_point
@@ -471,10 +471,6 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
     campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
     campaigns.append(hop, plan.drawn)
-    # Its job lands with its share on a ledger that exists, before any sibling can list the campaign.
-    if opening is not None:
-        with opening.job_registry.admission_gate():
-            opening.land(hop)
     campaign = Campaign(
         campaign_id=hop.campaign_id,
         dataset_name=session.measured_dataset,
@@ -485,7 +481,12 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
         declaration=declaration,
         lifecycle_status="active",
     )
-    session = bind_resolution(session.bound(CampaignCycle(campaign, hop.cycle_id)), plan.cycle)
+    at = CampaignCycle(campaign, hop.cycle_id)
+    # Its job lands with its admission on a ledger that exists, before any sibling can list the campaign.
+    if opening is not None:
+        with opening.job_registry.admission_gate():
+            land_admitted(opening, at)
+    session = bind_resolution(session.bound(at), plan.cycle)
     session.record_resolved_run()
     declare_run_wiring(session, plan.cycle.config.optimization.budget)
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.

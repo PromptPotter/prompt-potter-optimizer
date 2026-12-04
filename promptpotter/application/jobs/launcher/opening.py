@@ -13,6 +13,7 @@ from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.job import EmbeddedRun, InnerRun, Job, LaunchMove, PaidCall, ScoringPass
+from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.phases import RunPhase, StopReason
 from promptpotter.domain.records.lineage import CycleSupersededRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -34,8 +35,11 @@ class Opening:
     job_registry: JobRegistry
     job: Job
     cut: ForkCut | None = None
-    # What its admission granted it, its share of its campaign's ceiling included, which its LAND files on its cycle.
+    # What its admission granted it, its share of its campaign's ceiling included.
     held: HeldBudget | None = None
+    # An admission decided on no cycle on disk, filed at its LAND on the cycle its stand cuts or its open mints
+    # (`admission.py::land_admitted`).
+    ask: LaunchAsk | None = None
     _stamps: CycleHop | None = None
     _running: bool = False
     _handed: bool = False
@@ -93,12 +97,6 @@ class Opening:
         """The cycle its job writes from here, which a raise stamps; ``None`` stamps none."""
         self._stamps = hop
 
-    def land(self, hop: CycleHop) -> None:
-        """Its job onto the cycle a mint wrote, once its ledger exists and before its campaign is listed, or onto a
-        fork's cut, with the share its admission granted (`land_job`), under the admission gate its caller holds."""
-        self.owns(hop)
-        land_job(self.stores, self.job_registry, self.job_id, hop, self.granted.share)
-
     def take_cut(self) -> None:
         """The fork's act on its parent: from here its cut is the parent's line, never withdrawn."""
         if self.cut is None:
@@ -139,17 +137,17 @@ def slotless_opening(
     if hop is not None:
         with ExitStack() as refused:
             refused.push(opening)
-            stores.campaigns.file_holder(hop, opening.job_id)
+            # Its claim, unshared until its admission shares it, takes the cycle (`holders.py::holder_of`).
+            stores.charges.file(stores.campaigns.cycle_claim(hop, opening.job_id, Budget()))
             refused.pop_all()
     return opening
 
 
 def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget) -> None:
-    """THE LAND of a launch onto a cycle it did not open on (a mint's, a fork's cut, a running one
-    onto its fork): its job's hop, its hold of the cycle and its claim of it at its *share* under
-    the gate its caller holds, so no sibling reads the job on its campaign unshared."""
+    """THE LAND of a running launch onto its fork: its job's hop and its claim of the cycle at its
+    *share*, which makes it the cycle's holder, under the gate its caller holds, so no sibling reads
+    the job on its campaign unshared."""
     job_registry.move(job_id, LaunchMove.LAND, hop=hop)
-    stores.campaigns.file_holder(hop, job_id)
     stores.charges.file(stores.campaigns.cycle_claim(hop, job_id, share))
 
 

@@ -116,6 +116,9 @@ class Money(NamedTuple):
     unpriced: tuple[Hold, ...]
     # Every ledger a hold's sends landed on (`Hold.ledger`).
     ledgers: frozenset[str]
+    # By a cycle's ledger, the job whose claim of it was filed last: its holder while in flight
+    # (`holders.py::holder_of`), held or not.
+    claimers: dict[str, str]
     # On the book, by `Hold.ledger`: each bill on its call's own, and on each spawned job's
     # spawner's above it at that job's kind (`Hold.spawned`). No delete reaches it.
     filed: dict[str, Filed]
@@ -238,6 +241,7 @@ class MoneyFold:
         # Replaced, never mutated, so a view shares them: they grow past what one send changes.
         self._unpriced: tuple[Hold, ...] = ()
         self._ledgers: frozenset[str] = frozenset()
+        self._claimers: dict[str, str] = {}
         self._filed: dict[str, Filed] = {}
         self._parts: dict[tuple[str, int], BilledPart] = {}
         self._sent: list[Sent] = []
@@ -276,8 +280,9 @@ class MoneyFold:
             self._children[hold.parent] = self._children.get(hold.parent, 0) + 1
         self._holds[hold.hold_id] = hold
         self._open[hold.hold_id] = hold
-        if hold.job is not None:
+        if hold.job is not None and hold.ledger is not None:
             self._claims.setdefault(hold.job, set()).add(hold.hold_id)
+            self._claimers[hold.ledger] = hold.job
         if hold.ledger is not None and hold.ledger not in self._ledgers:
             self._ledgers = self._ledgers | {hold.ledger}
 
@@ -405,6 +410,7 @@ class MoneyFold:
                 dict(self._drawn),
                 self._unpriced,
                 self._ledgers,
+                dict(self._claimers),
                 dict(self._filed),
                 self._parts,
                 dict(self._metered),

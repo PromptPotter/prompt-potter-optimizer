@@ -1019,7 +1019,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     labels = _fork_labels(line)
     # The fork count and what each fork unlocked, by the rounds its line was cut at.
     decisions["rebase"] = {
-        labels[c.name]: _jsonl(c / ".runtime" / "ledger.jsonl")[0]["start"]["config_overrides"]
+        labels[c.name]: _jsonl(c / ".runtime" / "cycle_ledger.jsonl")[0]["start"]["config_overrides"]
         for c in line.parent.iterdir()
         if c.name in labels
     }
@@ -1191,7 +1191,7 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
     askers = {asker for asker, _, _ in harness.llm.turns if asker}
     heard = Counter(
         line["record_type"]
-        for ledger in Root.from_env().home.glob("**/.runtime/ledger.jsonl")
+        for ledger in Root.from_env().home.glob("**/.runtime/cycle_ledger.jsonl")
         for line in _jsonl(ledger)
         if line["record_type"] in ("provider_hold", "provider_eased")
     )
@@ -1854,7 +1854,7 @@ def _inner_ids(cycle: Path) -> dict[str, str]:
     for inner in sorted(inner_sandboxes_dir(cycle.parents[4]).glob("*/*/campaigns/*/cycles/*")):
         cell = _inner_key(inner)
         ids[cell] = cell
-        for arm, label in _id_map(_jsonl(inner / ".runtime" / "ledger.jsonl")).items():
+        for arm, label in _id_map(_jsonl(inner / ".runtime" / "cycle_ledger.jsonl")).items():
             ids[arm] = f"{cell} {label}"
     return ids
 
@@ -1862,7 +1862,7 @@ def _inner_ids(cycle: Path) -> dict[str, str]:
 def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     """The decisions *cycle* took, each by the trace's own name (`Pick`), canonical."""
     rounds = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((cycle / "rounds").glob("*.json"))]
-    ledger = _jsonl(cycle / ".runtime" / "ledger.jsonl")
+    ledger = _jsonl(cycle / ".runtime" / "cycle_ledger.jsonl")
     ids = _id_map(ledger)
     canon = Canon(ids, _fork_labels(cycle))
     facts = read_line(cycle, CYCLE_FACTS)
@@ -2021,7 +2021,7 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, st
     the line it names (`_addressed`); the readout as a sorted set of `_prose` lines, as it prints
     walks in the order they return."""
     forks = _fork_labels(cycle)
-    ledgers = {c.name: _jsonl(c / ".runtime" / "ledger.jsonl") for c in cycle.parent.iterdir()}
+    ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_ledger.jsonl") for c in cycle.parent.iterdir()}
     inner = _inner_ids(cycle)
     out: dict[str, dict[str, str]] = {}
     for minted in sorted(cycle.parent.iterdir()):
@@ -2233,7 +2233,7 @@ class ServedLeg:
                     )
                 )
         home = Root.from_env().projects_root.parent
-        on_disk = list(home.glob("**/cycles/*/.runtime/ledger.jsonl"))
+        on_disk = list(home.glob("**/cycles/*/.runtime/cycle_ledger.jsonl"))
         assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
         answers = home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
         verdicts = {
@@ -3291,7 +3291,7 @@ def walked_lines(workspace: Path) -> dict[tuple[int, str], Counter[tuple[int, st
 
 def leg_ledger_path(workspace: Path) -> Path:
     """The one cycle's ledger a leg ran, off its own data root."""
-    (ledger,) = data_root(workspace).glob("projects/*/campaigns/*/cycles/*/.runtime/ledger.jsonl")
+    (ledger,) = data_root(workspace).glob("projects/*/campaigns/*/cycles/*/.runtime/cycle_ledger.jsonl")
     return ledger
 
 

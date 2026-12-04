@@ -225,7 +225,7 @@ class CycleLayout:
     optimized_surface = LayoutFile("optimized.txt", Leaf.REPORTS, keepsake=True)
     readout = LayoutFile("readout.log", Leaf.REPORTS, keepsake=True)
     rounds = LayoutFile("rounds", Leaf.STATE, under=ROUND_GLOB)
-    ledger = LayoutFile(".runtime/ledger.jsonl", Leaf.HISTORY, LEDGER)
+    ledger = LayoutFile(".runtime/cycle_ledger.jsonl", Leaf.HISTORY, LEDGER)
     # Never unlinked: every launch reuses the path.
     producer_lock = LayoutFile(".runtime/producer.lock", Leaf.TRACE, HELD)
     # Held beside the producer lock while a paid pass, not a loop, holds the cycle.

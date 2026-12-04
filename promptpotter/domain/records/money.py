@@ -1,6 +1,6 @@
 """Money on the account's book: a hold (a run's or a call's, a campaign's ceiling, a job's claim of
-a cycle at its share of it) and the book's other lines; on a ledger, the job holding its cycle,
-one answered send, and a cycle's standing budget."""
+a cycle at its share of it, which names the cycle's holder) and the book's other lines; on a
+ledger, one answered send and a cycle's standing budget."""
 
 from typing import Annotated, ClassVar, Literal, Self
 
@@ -76,11 +76,11 @@ class CallPrice(FrozenModel):
 HeldOn = Literal["account", "campaign", "cycle"]
 
 
-class Hold(CycleRecord):
+class Hold(FrozenModel):
     """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,
     open until a bill or a release closes it; a campaign's ceiling, which stands; a job's claim of a cycle at its share
-    of that ceiling, held while its job's money is (`Money.leased`). On a cycle's ledger, bound to nothing, the job
-    holding the cycle, until its run declares itself or the job dies (`infrastructure/holders.py`)."""
+    of that ceiling, held while its job's money is (`Money.leased`), whose last filed names the cycle's holder while
+    that job is in flight (`holders.py::holder_of`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
@@ -114,6 +114,8 @@ class Hold(CycleRecord):
     def _of_what_it_is_on(self) -> Self:
         if (self.job is not None) != (self.on == "cycle"):
             raise ValueError(f"a hold on a {self.on} names job {self.job!r}")
+        if self.on == "cycle" and self.ledger is None:
+            raise ValueError(f"job {self.job}'s claim names no cycle")
         if self.asked.named and self.on != "campaign":
             raise ValueError(f"a hold on a {self.on} asks {self.asked}")
         if self.spawned and None in (self.parent, self.ledger, self.resource):
@@ -157,13 +159,8 @@ class Hold(CycleRecord):
         return cls._drawing_none(claim_id(job_id, ledger), "cycle", bound, ledger, job_id, Budget())
 
     @classmethod
-    def holder(cls, job_id: str) -> Hold:
-        """*job_id* holding the cycle whose ledger this lands on, its claim on the book."""
-        return cls._drawing_none(job_id, "cycle", Budget(), None, job_id, Budget())
-
-    @classmethod
     def _drawing_none(
-        cls, hold_id: str, on: HeldOn, bound: Budget, ledger: str | None, job: str | None, asked: Budget
+        cls, hold_id: str, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget
     ) -> Hold:
         return cls(
             hold_id=hold_id,
