@@ -212,7 +212,7 @@ from promptpotter.domain.money_admit import (
     sends_draw_coupon,
     wallet_on,
 )
-from promptpotter.domain.money_fold import Money, MoneyFold
+from promptpotter.domain.money_fold import MoneyFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import (
@@ -238,8 +238,8 @@ from promptpotter.domain.records.money import (
     PricedKeyRecord,
     PriceRead,
     Release,
+    ReplayPart,
     RootFiling,
-    SentPart,
     StandingBudgetRecord,
     TokenUsageRecord,
     claim_id,
@@ -1355,7 +1355,7 @@ def _billing_on(ledger: CycleEventLog, book: Any) -> Iterator[None]:
 
 
 class _Sent(NamedTuple):
-    """A ledger's send at the price the account's book billed it; a replay at its own."""
+    """A ledger's send or replay at the price the account's book files it."""
 
     node: str
     input_tokens: int
@@ -1371,14 +1371,11 @@ def _token_bills(ledger: CycleEventLog, charges: ChargeBook | None = None) -> li
     sends = []
     for r in ledger_records(ledger):
         if isinstance(r, TokenUsageRecord):
-            price = r.money if isinstance(r.money, CallPrice) else _billed_as(book, r.money)
+            booked = book.booked(r.money)
+            assert booked is not None, f"{r.node}: its book files no price"
             filed = (r.node, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.root_filing)
-            sends.append(_Sent(*filed, price, r.sent is None))
+            sends.append(_Sent(*filed, booked.price, r.sent is None))
     return sends
-
-
-def _billed_as(book: Money, sent: SentPart) -> CallPrice:
-    return book.parts[sent.hold_id, sent.part].bill.price
 
 
 def _charges() -> ChargeBook:
@@ -2537,10 +2534,10 @@ def test_a_price_list_that_could_not_be_fetched_is_an_outage_never_an_unpriced_c
 
 def _replayed(book: SpendBook, ledger: CycleEventLog, usd: float) -> None:
     """A replay as `telemetry.py::emit_replay_usage` files it: on its run's ledger, its meter on its run's book."""
-    replay = replayed_call(usd, kind="backend", node="n", input_tokens=10, output_tokens=5)
-    assert isinstance(replay.money, CallPrice)
+    replay = replayed_call(kind="backend", node="n", input_tokens=10, output_tokens=5)
+    assert isinstance(replay.money, ReplayPart)
     ledger.append(replay)
-    book.file_replay(ledger.path, replay.money)
+    book.file_replay(ledger.path, replay.money, priced(usd, kind="backend"))
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -2944,7 +2941,7 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     with _billing_on(nested, inner):
         jumping_clock(_owned_chat("inner", "nested"))
     assert _token_bills(root) == [], "a nested send was copied onto its root's ledger"
-    assert [(r.node, r.root_filing) for r in _token_bills(nested)] == [("inner", RootFiling(round=None, kind=None))], (
+    assert [(r.node, r.root_filing) for r in _token_bills(nested)] == [("inner", RootFiling(round=None))], (
         "a nested send was not filed once, on its own ledger, in its root's round, kindless"
     )
     assert _unpriced_sends(nested) == 0, "a billed nested send stayed held"
@@ -3138,7 +3135,7 @@ async def test_a_cycles_row_says_the_bound_its_priceless_bills_hold_never_a_bare
 @pytest.mark.usefixtures("run_bound")
 def test_an_inner_campaign_whose_provider_reports_no_bill_is_not_a_free_cell() -> None:
     silent = SpendRollup()
-    sent = replayed_call(None, node="n", input_tokens=10, output_tokens=5)
+    sent = replayed_call(node="n", input_tokens=10, output_tokens=5)
     silent.bank(sent, "optimizer", priced(rate_priced_usd=0.02), billed=True)
     facts = inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=silent))
     assert silent.total_used_usd == 0.0, "an unbilled inner cell vanished"
@@ -6323,10 +6320,10 @@ def test_a_reported_zero_of_reasoning_reaches_a_step_as_zero_and_none_as_unrepor
     banked = {"node": "n", "usage": {"input": 9, "output": 4, "reasoning": 0, "cache_write": 0}}
     usage = LLMCallRecord.model_validate(banked).usage
     assert usage is not None and (usage.reasoning, usage.cache_write) == (0, 0)
-    price = CallPrice(kind="backend", model=None, provider=None, read="unread", usd=None)
+    replayed = ReplayPart(replay_id="r", kind="backend")
     parts = {"reasoning_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
     line = TokenUsageRecord.model_validate(
-        {"node": "n", "input_tokens": 9, "output_tokens": 4, "money": price.model_dump(), **parts}
+        {"node": "n", "input_tokens": 9, "output_tokens": 4, "money": replayed.model_dump(), **parts}
     )
     assert (line.reasoning_tokens, line.cache_write_tokens) == (0, 0)
 

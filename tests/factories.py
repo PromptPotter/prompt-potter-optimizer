@@ -109,7 +109,16 @@ from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, Pi
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
-from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, Hold, PriceRead, SentPart, TokenUsageRecord
+from promptpotter.domain.records.money import (
+    Bill,
+    CallPrice,
+    ChargeLine,
+    Hold,
+    PriceRead,
+    ReplayPart,
+    SentPart,
+    TokenUsageRecord,
+)
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import Draw, FoldBasisRecord, SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
@@ -552,10 +561,10 @@ def sent_call(
     return TokenUsageRecord(money=SentPart(hold_id=hold_id, part=0, kind=kind), **record)
 
 
-def replayed_call(usd: float | None, *, kind: TokenUsageKind = "optimizer", **fields: Any) -> TokenUsageRecord:
-    """A replay priced *usd* off its row, which no wallet paid; *fields* bend its ledger line."""
+def replayed_call(*, kind: TokenUsageKind = "optimizer", **fields: Any) -> TokenUsageRecord:
+    """A replay's ledger line, whose price only its book's meter files; *fields* bend it."""
     record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0} | fields
-    return TokenUsageRecord(money=priced(usd, kind=kind), **record)
+    return TokenUsageRecord(money=ReplayPart(replay_id=uuid.uuid4().hex, kind=kind), **record)
 
 
 def booked(book: ChargeBook, *lines: ChargeLine) -> None:
