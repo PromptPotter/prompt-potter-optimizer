@@ -18,6 +18,7 @@ from promptpotter.domain.spend import Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
+from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.infrastructure.store.io import unlink_robust, write_json, write_lock
 from promptpotter.infrastructure.store.log import Log
 from promptpotter.infrastructure.store.read_model import money_on, read_file
@@ -39,24 +40,20 @@ class CouponGrant(FrozenModel):
     )
 
 
-class GrantStore:
+class GrantStore(Doc[CouponGrant]):
     """Absent is the box's default coupon (`settings.HOST_COUPON`); corrupt raises, never reads as it."""
 
     def __init__(self, account_dir: Path) -> None:
-        self.path = account_dir / GRANT_FILE
-
-    def load(self) -> CouponGrant | None:
-        return read_file(self.path, CouponGrant.model_validate_json, FileKind.STORED_CONFIG)
+        super().__init__(account_dir / GRANT_FILE, CouponGrant)
 
     def set(self, face: Budget, *, afresh: bool, opened_at: str) -> CouponGrant:
-        """Read and replaced under its write lock. It keeps the window the grant it replaces
-        draws from (from *opened_at*, the account's opening, where none stands); *afresh* starts
-        it now, so nothing the account was charged before counts against *face*."""
-        with write_lock(self.path):
-            held = self.load()
+        """It keeps the window the grant it replaces draws from (from *opened_at*, the account's
+        opening, where none stands); *afresh* starts it now, so nothing the account was charged
+        before counts against *face*."""
+        with self.editing() as held:
             granted_at = utcnow_iso() if afresh else opened_at if held is None else held.granted_at
             grant = CouponGrant(face=face, granted_at=granted_at)
-            write_json(self.path, grant.model_dump(mode="json"))
+            self.save(grant)
         return grant
 
 
