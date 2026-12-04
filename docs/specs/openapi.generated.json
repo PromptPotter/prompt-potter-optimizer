@@ -10477,7 +10477,7 @@
             "type": "array"
           },
           "unloadable": {
-            "description": "Each job file no count includes, and why.",
+            "description": "Each box log line no fold takes, and why: each holds a slot in `occupied`.",
             "items": {
               "type": "string"
             },

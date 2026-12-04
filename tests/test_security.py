@@ -28,10 +28,10 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, datetime, tzinfo
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal, NamedTuple, cast, override
+from typing import IO, Any, Literal, NamedTuple, cast, override
 
 import httpx
 import pytest
@@ -156,9 +156,9 @@ from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config import log_redaction
 from promptpotter.config import settings as settings_mod
 from promptpotter.config.paths import (
+    BOX_LOG_FILE,
     PRODUCERS_DIR,
     PROJECTS_DIR,
-    QUEUED_JOBS_DIR,
     install_datasets_root,
     jobs_dir,
     short_form,
@@ -232,6 +232,7 @@ from promptpotter.domain.phases import (
     StopReason,
 )
 from promptpotter.domain.prompt_block import ACCOUNT_PACK, Authored, BlockPack, PromptPart, Snippet, snippet_id
+from promptpotter.domain.records.box import JobAdopted
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.money import Hold, PricedKeyRecord
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, Running, RunPhaseRecord
@@ -241,6 +242,7 @@ from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
 from promptpotter.infrastructure import docker_host, producer_lock
 from promptpotter.infrastructure.data_root import classify
+from promptpotter.infrastructure.holders import BoxLog, read_box
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.identity.accounts import (
     IdentityBundle,
@@ -456,13 +458,11 @@ def test_a_segment_that_could_leave_its_directory_names_no_path_at_any_door(tmp_
     ws = WorkspaceDir(tmp_path)
     sessions_dir = tmp_path / "sessions"
     sessions = OIDCSessionStore(sessions_dir)
-    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     doors: dict[str, Callable[[str], object]] = {
         "campaign dir": lambda name: campaign_root_dir_for(ws, name),
         "cycle dir": lambda name: cycle_dir_for(ws, CycleHop(campaign_id="ok", cycle_id=name)),
         "dataset name": lambda name: validate_dataset_name(name.lower()),
         "upload slug": lambda name: IngestUploadPayload(slug=name.lower(), blob=b"q,a\nx,y\n"),
-        "job id": jobs.get,
     }
     for name in ("../escape", "abc\n", "D:x", "CON", "abc."):
         for door, named in doors.items():
@@ -751,6 +751,11 @@ def test_machine_occupancy_reaches_a_stranger_as_a_count_alone(tmp_path: Path, m
     assert machine_status(registry, identity=_who("eve-id")).running, "`all` still hid the slot"
 
 
+def _producer_died(registry: JobRegistry, job_id: str) -> None:
+    """*job_id*'s producer gone, unreleased: as a process that adopted it and was killed leaves it."""
+    BoxLog(registry.jobs_dir).append(JobAdopted(job_id=job_id, producer_id="1-dead", code_revision=CODE_REVISION))
+
+
 def _ask(registry: JobRegistry, job: Job, root: Path) -> QueuedLaunch:
     """*job*'s ask as a queued launch files it."""
     return QueuedLaunch(
@@ -779,6 +784,27 @@ def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[QueuedLaunch]:
     monkeypatch.setattr(spawning, "start", start)
     monkeypatch.setattr(queued_launch, "tell_spawner", lambda: None)
     return asks
+
+
+def test_what_a_queued_launch_did_is_its_lines_in_the_box_log_in_order_and_no_file_of_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry, ada_hop, held = _held_slot(tmp_path)
+    waiting = registry.request_slot(
+        user_id="ada-id", principal_id="ada-id", workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1")
+    )
+    registry.file_ask(_ask(registry, waiting, tmp_path))
+    asks = _promoted(monkeypatch)
+    registry.release(held.job_id)
+    assert [ask.job_id for ask in asks] == [waiting.job_id], "vacuous: the queue's head was not promoted"
+    registry.move(waiting.job_id, LaunchMove.ADMIT)
+    registry.move(waiting.job_id, LaunchMove.LAND, hop=ada_hop)
+    registry.move(waiting.job_id, LaunchMove.START)
+    registry.release(waiting.job_id)
+    lines = [json.loads(line) for line in (registry.jobs_dir / "box.jsonl").read_text(encoding="utf-8").splitlines()]
+    told = [line["event"] for line in lines if line.get("job_id") == waiting.job_id]
+    assert told == ["asked", "queued", "claimed", "admitted", "landed", "started", "ended"], told
+    assert not list(registry.jobs_dir.rglob("*.json")), "a job kept a file of its own beside the box log"
 
 
 def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_its_target(
@@ -966,7 +992,7 @@ async def test_a_queued_launch_whose_asker_is_cancelled_mid_admission_leaves_not
     dispatcher = CommandDispatcher(stores, job_registry=full)
     await held.cancelled(asyncio.create_task(dispatcher.dispatch(CommandCall(step, door=Door.API))))
     assert not full.list_queued(), "a launch cancelled mid-admission stayed queued for a slot"
-    assert not list((full.jobs_dir / QUEUED_JOBS_DIR).glob("*.json")), "its ask stayed filed"
+    assert not read_box(full.jobs_dir).asks, "its ask stayed filed"
 
 
 async def test_a_paid_pass_whose_asker_is_cancelled_mid_admission_lets_its_cycle_go(
@@ -1012,6 +1038,68 @@ async def test_a_promoted_launch_whose_word_to_its_spawner_fails_releases_its_jo
     assert taken is None or taken.released, (
         "a promoted launch's process died past taking its job, and left the job held"
     )
+
+
+def test_a_job_dead_between_its_book_hold_and_its_admit_line_ends_refused_and_holds_no_money(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stores = _metered(workspace(_who("ada-id")))
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
+    job = _slot_of(stores, registry)
+
+    def crashed(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("the process died past its money write")
+
+    with monkeypatch.context() as dying:
+        dying.setattr(registry, "move", crashed)
+        with pytest.raises(RuntimeError):
+            _admit(stores, registry, job)
+    assert job.job_id in money_on(stores.charges.path).open, "vacuous: no hold was filed before the crash"
+    producer_lock.retire_producer(stores.jobs_dir)
+    registry.reap_orphans()
+    refused = registry.refusal(job.job_id)
+    assert refused is not None and "before its admission was stamped" in refused.message, (
+        "a death between a job's money and its admit line ended unsaid"
+    )
+    assert job.job_id not in stores.charges.money().open, "its hold outlived the job that filed it"
+
+
+def test_a_promoted_launch_dying_before_it_takes_its_job_is_refused_with_its_last_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry, _, held = _held_slot(tmp_path)
+    waiting = registry.request_slot(
+        user_id="ada-id", principal_id="ada-id", workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1")
+    )
+    registry.file_ask(_ask(registry, waiting, tmp_path))
+
+    def start(_module: str, _ask: bytes, log: IO[bytes]) -> subprocess.Popen[bytes]:
+        said = "import sys; sys.exit('no memory to import the run')"
+        return subprocess.Popen([sys.executable, "-c", said], stdout=subprocess.PIPE, stderr=log)
+
+    monkeypatch.setattr(spawning, "start", start)
+    # Told in this thread, so the fact reads the ending its adoption filed.
+    monkeypatch.setattr(spawning, "on_adoption", lambda child, _job_id, then: then(spawning.adopted(child)))
+    registry.release(held.job_id)
+    refused = registry.refusal(waiting.job_id)
+    assert refused is not None and "no memory to import the run" in refused.message, (
+        "a promoted launch that died before taking its job was refused with no cause"
+    )
+
+
+def test_an_ended_jobs_history_outlives_every_sweep(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    registry, _, held = _held_slot(tmp_path)
+    registry.release(held.job_id, ConflictError("withdrawn before its start"))
+
+    class _Later(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> _Later:
+            return cls(2999, 1, 1, tzinfo=tz)
+
+    monkeypatch.setattr(registry_module, "datetime", _Later)
+    registry.reap_orphans()
+    assert registry.launched_by([held.job_id], principal_id="ada-id") is not None, "a sweep cut an ended job"
+    assert registry.refusal(held.job_id) is not None, "a sweep cut how an ended job ended"
 
 
 def test_one_accounts_unreadable_charge_book_holds_back_no_other_accounts_dead_run() -> None:
@@ -2642,6 +2730,7 @@ def test_an_archived_campaigns_launch_and_pass_are_refused_at_the_slot_door_befo
     )
     ledger = campaigns.ledger(hop)
     ledger_bytes = ledger.read_bytes() if ledger.exists() else b""
+    known = JobRegistry.attach(fact_root().jobs_dir).list_all()
     with monkeypatch.context() as one_token:
         one_token.setattr(settings_mod.settings, "USER_RATE_BURST", 1)
         one_token.setattr(settings_mod.settings, "USER_RATE_PER_MIN", 1e-9)
@@ -2653,7 +2742,7 @@ def test_an_archived_campaigns_launch_and_pass_are_refused_at_the_slot_door_befo
                 assert archived.value.refusal is PassRefusal.NOT_ACTIVE, (
                     f"an archived campaign's {holder} was admitted on room {room}"
                 )
-            assert not refusing.list_all(), f"a refused act wrote a job on room {room}"
+            assert refusing.list_all() == known, f"a refused act wrote a job on room {room}"
         assert (ledger.read_bytes() if ledger.exists() else b"") == ledger_bytes, (
             "a refused launch claimed and released its archived campaign's cycle"
         )
@@ -3495,25 +3584,26 @@ def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_store
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_job_file_that_does_not_load_is_named_in_machine_status_and_the_rest_listed(tmp_path: Path) -> None:
-    registry = JobRegistry.attach(tmp_path / "jobs")
+def test_a_box_log_line_no_fold_takes_is_named_in_machine_status_and_holds_a_slot(tmp_path: Path) -> None:
+    registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
     kept = registry.create(
         user_id="u", principal_id="u", workspace=WorkspaceDir(tmp_path / "w"),
         hop=None, holder=CampaignLaunch("ds1"),
     )  # fmt: skip
-    torn = tmp_path / "jobs" / "torn.json"
-    torn.write_text("{", encoding="utf-8")
-    assert [job.job_id for job in registry.list_running()] == [kept.job_id], "a torn file hid a job"
+    with (tmp_path / "jobs" / BOX_LOG_FILE).open("ab") as log:
+        log.write(b'{"event": "asked", "job_id": "torn"}\n')
+    assert [job.job_id for job in registry.list_running()] == [kept.job_id], "a torn line hid a job"
     who = default_identity()
     dead = registry.create(
         user_id=str(who.user_id), principal_id=acting_principal(who).id, workspace=WorkspaceDir(tmp_path / "w"),
         hop=None, holder=CampaignLaunch("ds2"),
     )  # fmt: skip
-    registry._stamp(dead.job_id, lambda _: {"producer_id": "1-dead"})
+    _producer_died(registry, dead.job_id)
     served = machine_status(registry, identity=who)
-    assert [named.split(":")[0] for named in served.unloadable] == ["torn.json"], (
-        "a job file the listing left out went unnamed"
+    assert [named.split(":")[0] for named in served.unloadable] == ["box log line 2 (job torn)"], (
+        "a line the listing left out went unnamed"
     )
+    assert served.occupied == 2 and served.busy, "a line no fold takes held no slot, so a launch took it"
     # Its producer died and nobody released it: when it ended is unknown, never its creation.
     assert [(gone.job_id, gone.released_at) for gone in served.refused] == [(dead.job_id, None)]
 
@@ -4410,7 +4500,7 @@ def test_a_task_reads_what_its_run_returned(host_tenant: _HostTenant, launches: 
         ledger.append(RunPhaseRecord(state=stop))
         if i % 2:
             # Its producer died after its run said how it ended: the run's words stand.
-            registry._stamp(job.job_id, lambda _: {"producer_id": "1-dead"})
+            _producer_died(registry, job.job_id)
         else:
             registry.release(job.job_id)
         assert read(job) == status, f"a run that ended {stop} misread"
@@ -4457,7 +4547,7 @@ def test_a_launch_whose_run_died_reads_failed_and_the_daily_quota_counts_only_wh
     # Its run's process died without a release: no lock holds its producer, so it never will end.
     caller, (registry, launch, read) = host_tenant.caller, launches
     running = launch()
-    registry._stamp(running.job_id, lambda _: {"producer_id": "1-dead"})
+    _producer_died(registry, running.job_id)
     assert read(running) == "failed", "a launch whose run died reads as still working"
     # The daily quota counts a launch admitted or in flight, never one that spent nothing: any
     # raise in the queue withdraws it, one before its admission refuses it, and a launch whose
@@ -4537,7 +4627,7 @@ def test_the_daily_quota_counts_each_campaign_minted_today_never_a_resume_of_an_
     )
 
 
-async def test_a_reaped_queued_launchs_retry_replays_it_and_its_task_reads_the_jobs_own_ending(
+async def test_an_ended_queued_launchs_retry_replays_it_and_its_task_reads_the_jobs_own_ending(
     tmp_path: Path, host_tenant: _HostTenant, offline: Router
 ) -> None:
     # A queued launch records the cycle its job already knows; its retry is never a relaunch.
@@ -4566,10 +4656,6 @@ async def test_a_reaped_queued_launchs_retry_replays_it_and_its_task_reads_the_j
             stop = RunPhaseRecord.stop(ending[0], cause=ending[1])
             await asyncio.to_thread(caller.stores.campaigns.declare_stop, step_hop, stop)
             await asyncio.to_thread(queuing.release, launched.job_id)
-        with pytest.MonkeyPatch.context() as later:
-            later.setattr(registry_module, "utcnow_iso", lambda: "2999-01-01T00:00:00Z")
-            await asyncio.to_thread(queuing.reap_orphans)
-        assert queuing.get(launched.job_id) is None, "guard: the job was not reaped"
         retried = {**step.model_dump(mode="json"), "idempotency_key": key}
         task = (await stepping.answer(CallTool("start-run", retried))).task
         assert task is not None

@@ -109,7 +109,7 @@ class CommandRecord(FrozenModel):
 
 
 class QueuedLaunch(LaunchedAs):
-    """A queued launch's ask, filed beside its job (`config/paths.py::QUEUED_JOBS_DIR`) once its command is acked: the
+    """A queued launch's ask, filed on its job's box log line (`records/box.py::JobQueued`) once its command is acked: the
     act a free slot runs in its own process (`JobRegistry.promote`), its asker long gone or not. It lives while its job
     is queued, and holds who asked, never a credential nor what the asker was let do."""
 

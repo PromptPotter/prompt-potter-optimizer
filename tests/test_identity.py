@@ -240,7 +240,7 @@ from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.application.views.measurement_log import cells_scope
 from promptpotter.config import paths
-from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
+from promptpotter.config.paths import BOX_LOG_FILE, PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors import CONNECTORS, termnorm, upload_connector
 from promptpotter.connectors import harbor as harbor_connector
@@ -1434,7 +1434,7 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
         (Path(stale.path), banked, lambda: DatasetCellsParams(name="stalebank", limit=5).logged(stale_scope), "bank_unreadable"),
         (manifest_file, b"{not a manifest", lambda: tiered.campaigns.load_campaign(beside_id), "manifest_unreadable"),
         (manifest_file, json.dumps(manifest).encode(), beside_config, "manifest_unreadable"),
-        (tiered.jobs_dir / "torn.json", b'{"job_id": 3}', lambda: JobRegistry.attach(tiered.jobs_dir).get("torn"), "job_unreadable"),
+        (tiered.jobs_dir / BOX_LOG_FILE, b'{"event": "asked", "job_id": "torn"}\n', lambda: JobRegistry.attach(tiered.jobs_dir).get("torn"), "box_log_unreadable"),
         (tiered.commands.path, b"{not a filing\n", tiered.commands.book, "command_log_unreadable"),
         (draft_file, b"{not a draft", lambda: tiered.drafts.read_draft("torn"), "file_unreadable"),
     )  # fmt: skip

@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - PromptPotter now needs Python 3.14.
+- **A job is its lines in one box log** (`jobs/box.jsonl`): asked, queued, claimed, admitted, landed, started and ended, in order, with the landing and each periodic step's last pass beside them; an ended job's history is kept, no longer cut after seven days. The landing drops the old jobs dir's files (each job file, the live-jobs index, the `ended/`, `refused/`, `queued/` and `unswept/` dirs and the landing marker), counted, so **the daily launch quota restarts**. A promoted launch that dies before taking its job is refused with its last words.
 - **The campaign tree's API docs are one line per field**: each field of the hierarchy read says what it holds in a sentence; no field moved.
 - **`machine-status` no longer serves the concurrent-run and account limits**: `quota-status` serves both.
 - **An unknown release time or holder reads as unknown**: a launch never released, or a busy cycle or machine nothing names, serves null and prints "unknown", never its creation time or an empty name.
