@@ -103,13 +103,8 @@ def _runtime_block(b: PotterView) -> str:
     return "\n".join(sec)
 
 
-@signal(
-    "l1_failures",
-    kind=InjectionKind.MEASUREMENT,
-    # Uncapped: truncating mid-list would invite L1 to re-propose a dropped config.
-    char_cap=None,
-    citable=True,
-)
+# Uncapped: truncating mid-list would invite L1 to re-propose a dropped config.
+@signal("l1_failures", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_l1_failures(b: PotterView) -> list[Item]:
     # One item per block: the composition fences the run, so no selection splits the pair across a tag.
     return [Item(UntrustedText(blk)) for blk in (_validation_block(b), _runtime_block(b)) if blk]

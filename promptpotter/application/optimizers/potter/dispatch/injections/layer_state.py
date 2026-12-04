@@ -1,8 +1,7 @@
 import json
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Collection, Sequence
 
 from promptpotter.application.optimizer_contract import Steer
-from promptpotter.application.optimizers.fence import TrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     CRITIQUE_MAX_CHARS,
     L3_NOTE_MAX_CHARS,
@@ -31,27 +30,21 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.value_tree import visibility_of
 
-
-def _l3_says(
-    name: str, header: str, cap: int, said: Callable[[L3Memory], str], *, kind: InjectionKind, citable: bool
-) -> None:
-    def render(b: PotterView) -> list[Item]:
-        text = said(b.ctx.slice(L3Memory))
-        return trusted(f"{header}{text}" if text else "")
-
-    # Without the header's width the cap re-cuts a legal full-length text UNMARKED.
-    signal(name, kind=kind, char_cap=cap + len(header), citable=citable)(render)
+_PLAN_HEADER = "PLAN:\n"
+_L3_NOTE_HEADER = "L3 NOTE TO L2:\n"
 
 
-_l3_says("plan", "PLAN:\n", L3_PLAN_MAX_CHARS, lambda m: m.plan, kind=InjectionKind.TRACE, citable=True)
-_l3_says(
-    "l3_to_l2_note",
-    "L3 NOTE TO L2:\n",
-    L3_NOTE_MAX_CHARS,
-    lambda m: m.note,
-    kind=InjectionKind.DIRECTIVE,
-    citable=False,
-)
+# Each cap carries its header's width: without it the cap re-cuts a legal full-length text UNMARKED.
+@signal("plan", kind=InjectionKind.TRACE, char_cap=L3_PLAN_MAX_CHARS + len(_PLAN_HEADER), citable=True)
+def _r_plan(b: PotterView) -> list[Item]:
+    plan = b.ctx.slice(L3Memory).plan
+    return trusted(_PLAN_HEADER + plan if plan else "")
+
+
+@signal("l3_to_l2_note", kind=InjectionKind.DIRECTIVE, char_cap=L3_NOTE_MAX_CHARS + len(_L3_NOTE_HEADER), citable=False)
+def _r_l3_to_l2_note(b: PotterView) -> list[Item]:
+    note = b.ctx.slice(L3Memory).note
+    return trusted(_L3_NOTE_HEADER + note if note else "")
 
 
 _TARGET_PROMPT_HEADER = (
@@ -64,13 +57,8 @@ _TARGET_PROMPT_HEADER = (
 HELD_PROMPT_FIELD_MARK = " — held, not yours to replace"
 
 
-@signal(
-    "rendered_prompt",
-    kind=InjectionKind.TRACE,
-    # Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
-    char_cap=None,
-    citable=False,
-)
+# Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
+@signal("rendered_prompt", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
     sections: list[str] = []
     # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
@@ -115,13 +103,8 @@ def _r_l1_layout(b: PotterView) -> list[Item]:
     )
 
 
-@signal(
-    "task_context",
-    kind=InjectionKind.TRACE,
-    # Never truncated: a renderer cannot know which half of an authored sentence matters.
-    char_cap=None,
-    citable=True,
-)
+# Never truncated: a renderer cannot know which half of an authored sentence matters.
+@signal("task_context", kind=InjectionKind.TRACE, char_cap=None, citable=True)
 def _r_task_context(b: PotterView) -> list[Item]:
     tc = b.target.framing
     if not tc:
@@ -245,8 +228,8 @@ def _r_rebase_capability(b: PotterView) -> list[Item]:
     lines = [_election_line(row, rounds) for row in election_table_rows(rounds)]
     stand = [f"  {label}: {_stand_on_read(s.reading)}" for label, s in b.reelect_offer.items()]
     return [
-        Item(TrustedText(directive + _STAND_ON_TEXT)),
-        Item(TrustedText("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand]))),
+        *trusted(directive + _STAND_ON_TEXT),
+        *trusted("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand])),
     ]
 
 

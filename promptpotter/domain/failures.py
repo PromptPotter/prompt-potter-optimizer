@@ -76,7 +76,9 @@ class ValidationFailure(FrozenModel):
     # Rendered into L2's prompt as JSON (``model_dump``): a field renamed here rewrites that prompt.
     axis: str | None = Field(description="The failed path ``{node}.{param}``; null on a whole-candidate verdict.")
     value: str = Field(description="The offending value as rendered for the prompt, at most 300 characters.")
-    allowed: list[str] = Field(description="The accept-set checked against; empty on a mode-based failure.")
+    allowed: list[str] = Field(
+        default_factory=list, description="The accept-set checked against; empty on a mode-based failure."
+    )
     reason: ValidationReason
 
 

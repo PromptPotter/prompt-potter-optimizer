@@ -52,7 +52,7 @@ def marked(text: str) -> str | None:
 def unmarked(node: str, raw: str) -> ValidationFailure:
     """An empty reply is the provider's failure, not the prompt's: missing data, never a verdict."""
     reason = PARSE_FAILURE_MALFORMED if raw.strip() else PARSE_FAILURE_TOOLING
-    return ValidationFailure(axis=f"{node}.output", value=raw[:300], allowed=[], reason=reason)
+    return ValidationFailure(axis=f"{node}.output", value=raw[:300], reason=reason)
 
 
 def reply_fields(

@@ -227,7 +227,7 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 
 ## Mechanics
 
-- `facade.py::PotterView` reads the node's own context, whose LAST round the bench folds in (`Cycle.absorb_round`) before its adapters run, so `l1_critique` reads the round it distils.
+- `facade.py::PotterView` reads the node's own context, whose LAST round the bench folds in (`Cycle.absorb_round`) before its adapters run, so `l1_critique` reads the round it distils. A view renders each panel once (`facade.py::PotterView.rendered`), which `fill` and the L1 layout menu both read, and derives a row fact several panels read once (`facade.py::view_fact`); `fill` is the one door a prompt is composed through. Every panel window turns by one rule, `bundle.py::rotated_by_round`: round 1 reads the head.
 - Two prose tokens fill a value: `{{n_variants}}` in `l1_generate` (a caller extra) and `{{critique_axes}}` in `l1_critique`'s instruction (a signal, filled after the layout panels). Every `problem_description` body is empty: its panels come from the layout.
 - **`L1_MANDATORY` is two kinds**: a field L1 cannot OPERATE without (parent prompt, plan, framing, mutation surface, failure digest), and the sole carrier of a state L1 must not enter BLIND (`answer_distribution`, `measurand` + `confounds`, `failing_samples`). Missing after a merged edit fires `l1_layout_missing_mandatory`, a guard breach routing to L3.
 
