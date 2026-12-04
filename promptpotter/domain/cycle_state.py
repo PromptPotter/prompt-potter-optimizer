@@ -558,7 +558,12 @@ class CycleState:
     def audit(self, rnd: int) -> RoundAudit | None:
         """Round *rnd*'s audit, folded off this ledger alone: nothing is carried across a fork's
         cut. An open round answers once the run stops in it (``interrupted``)."""
-        if rnd not in self._answers:
+        return self.closing_audit(rnd) if rnd in self._answers else None
+
+    def closing_audit(self, rnd: int) -> RoundAudit | None:
+        """Round *rnd*'s audit as its close reads it, every call it made landed and its close not yet;
+        ``None`` where it made no call and warned nothing, as its close then answers."""
+        if rnd not in self._calls and rnd not in self._warned:
             return None
         return RoundAudit(
             round=rnd,
