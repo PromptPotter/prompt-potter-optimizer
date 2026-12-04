@@ -2,6 +2,7 @@
 files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named."""
 
 import copy
+import functools
 import json
 import os
 from collections import Counter
@@ -123,6 +124,11 @@ def _mend_ledgers(tree: StepTree, name: str, start: Callable[[Path], _Mend]) -> 
             mend_chain(ledger, start(ledger), repointed=False)
 
 
+def _mend_lines(tree: StepTree, name: str, mend: Callable[[Path, dict[str, Any]], bool | None]) -> None:
+    """Each ledger called *name* through *mend*, which reads one line at a time (and the ledger, to name a refusal)."""
+    _mend_ledgers(tree, name, lambda ledger: _EachLine(functools.partial(mend, ledger)))
+
+
 # ---- 6d8b3a3b → 3a9f387d: a walk is a filed subject ---------------------------------------------------------------
 
 # The roles whose cells an arm's walk draws (`pass_kinds.py::PASSES`, `arm=True`).
@@ -210,6 +216,98 @@ def _walks_are_filed(tree: StepTree) -> None:
     walk had taken, each cell of an arm's role its walk and draw, a round's close the cells each arm was caught up on
     and no panel precision. All read off the ledger's own lines, in order."""
     _mend_ledgers(tree, "ledger.jsonl", _ArmWalks)
+
+
+def _drafts(tree: StepTree) -> list[Path]:
+    return tree.files(*(f"{ws}/drafts/*/draft.json" for ws in _WORKSPACES))
+
+
+def _mend_drafts(tree: StepTree, mend: Callable[[dict[str, Any]], bool]) -> None:
+    """Each draft file through *mend*, which edits it in place and says whether it moved: only a moved one is
+    written, as its store writes it."""
+    for path in _drafts(tree):
+        if mend(draft := tree.json(path)):
+            tree.write(path, json.dumps(draft, indent=2).encode("utf-8"))
+            tree.did["draft(s) carried"] += 1
+
+
+# ---- 3a9f387d → a85d789f: the reply form is the scorer's -----------------------------------------------------------
+
+
+def _reply_form_is_the_scorers(tree: StepTree) -> None:
+    """A draft keeps no column label sets: the bank's closed labels are its scorer's reply form, laid at resolve."""
+    _mend_drafts(tree, lambda draft: draft.pop("column_label_sets", None) is not None)
+
+
+# ---- a85d789f → cbe02cbf: a round's health is the pipeline's; the origin reads apart --------------------------------
+
+
+def _health_is_the_pipelines(tree: StepTree) -> None:
+    """A close's health is its pipeline's alone: its constant floor goes, and it files no start reading (unknown),
+    since that reading (the floor's own side, none right, headroom) is an exact test over cells the old close never
+    ran. A close graded `origin_none_right`, a cause the health no longer reads, refuses."""
+
+    def origin_reads_apart(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        health = line["health"]
+        if health.get("cause") == "origin_none_right":
+            raise StepRefusedError(ledger, f"round {line['round']}'s health reads origin_none_right, no pipeline cause")
+        if health.pop("constant_floor", None) is not None:
+            tree.did["origin constant floor(s) not carried: no start reading filed"] += 1
+        line["start"] = None
+        return True
+
+    _mend_lines(tree, "ledger.jsonl", origin_reads_apart)
+
+
+# ---- cbe02cbf → 4e7597d9: drift reads the laid floor -----------------------------------------------------------------
+
+# `pipeline_schema.py::_EFFORT_LADDER_ORDER` as the move left it: a floor is the lowest rung a node is offered.
+_EFFORT_LADDER = ("none", "minimal", "low", "medium", "high")
+
+
+def _effort_floor(node: dict[str, Any], laid: dict[str, Any], menu: dict[str, dict[str, Any]]) -> str | None:
+    """`Resolution._floors` for one node: none where its laid params name an effort or it takes none, else the lowest
+    rung its declared ladder keeps once the model's card strikes its refused efforts (`PipelineSchema.effort_floor`)."""
+    if "reasoning_effort" in laid or "reasoning_effort" not in {*node["param_keys"], *node["param_keys_held"]}:
+        return None
+    route = node["current_config"]
+    card = menu.get(route.get("provider") or "", {}).get(route.get("model") or "")
+    declared = node["param_allowed_values"].get("reasoning_effort")
+    if card is not None and card["reasoning_efforts"] is not None:
+        offered = card["reasoning_efforts"]
+        if "reasoning_effort" in node["param_values_narrowed"] and declared:
+            offered = [rung for rung in offered if rung in declared]
+    else:
+        struck = set(card["refused_efforts"]) if card is not None else set()
+        offered = [rung for rung in declared or () if rung not in struck]
+    return next((rung for rung in _EFFORT_LADDER if rung in offered), None)
+
+
+def _drift_reads_the_laid_floor(tree: StepTree) -> None:
+    """A resolved run files the effort floor it laid per node (`model_floors`) in place of the capability menu it
+    read: each floor read off that menu and the run's chain as its fold basis filed it, by the move's own rule."""
+
+    def floors_of(ledger: Path) -> _Mend:
+        chains = [line["basis"]["chain"] for line in tree.lines(ledger) if line["record_type"] == "fold_basis"]
+
+        def laid_floor(line: dict[str, Any]) -> bool:
+            if line["record_type"] != "resolved_run":
+                return False
+            menu, laid = line.pop("model_capabilities"), line["read"]["dataset_overlay"]
+            if not chains and laid:
+                raise StepRefusedError(ledger, "a resolved run with no fold basis to read its chain off")
+            floors = {}
+            for node in chains[0]["declared_nodes"] if chains else ():
+                if (floor := _effort_floor(node, laid.get(node["name"]) or {}, menu)) is not None:
+                    floors[node["name"]] = {"reasoning_effort": floor}
+            line["model_floors"] = floors
+            return True
+
+        return _EachLine(laid_floor)
+
+    _mend_ledgers(tree, "ledger.jsonl", floors_of)
 
 
 # ---- bed2839e → c88d15d3: x25 limits, a cycle's holder is its claim on the book ----------------------------------
@@ -485,9 +583,9 @@ def _commands_ride_the_ask(tree: StepTree) -> None:
 # Every move of the landing key from v0.9.1's on, in order.
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
-    Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "882efc640"),
-    Step("a85d789f6dd0228e", "cbe02cbfe9ee1082", "d6f28d4ff"),
-    Step("cbe02cbfe9ee1082", "4e7597d9d6a05d96", "e76cfdbec"),
+    Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
+    Step("a85d789f6dd0228e", "cbe02cbfe9ee1082", "health: the origin reads apart", _health_is_the_pipelines),
+    Step("cbe02cbfe9ee1082", "4e7597d9d6a05d96", "doors: drift reads the laid floor", _drift_reads_the_laid_floor),
     Step("4e7597d9d6a05d96", "66f642bfb8fac717", "6eac663ba"),
     Step("66f642bfb8fac717", "3ffc8a9399d0dcab", "9f6566fd9"),
     Step("3ffc8a9399d0dcab", "3ed11bad868ef68e", "7eaaba0d0"),
