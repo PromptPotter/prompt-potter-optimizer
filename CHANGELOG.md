@@ -22,6 +22,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The optimizer setup's model row is an ordinary model row**: listed in order, and shown movable by the optimizer where the optimizer steers the model.
 - **Config map knobs show their bounds, options and descriptions.**
 - **The `--max-*`, `--lookahead`, `--abreast` and `--every-round` help reads the budget's and the look-ahead's own field descriptions.**
+- **The optimizer's review is part of each round**: a round's readout block prints its behaviour checks and the review's figures, and the stop prints only the schema repairs; the per-check pass counts are gone.
 - **A round's readout no longer prints a "✓ selected" line**: the round's block below names the selection.
 - **The spend and head-to-head price API docs are one line per field**; no field moved.
 - **The rest of the served answers' API docs are one line per field** (dashboard, readings, the campaign tree); no field moved.
