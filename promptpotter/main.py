@@ -43,7 +43,8 @@ from promptpotter.infrastructure.identity.accounts import IdentityBundle, build_
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.presentation.api.deps import build_stores_from_identity, mounted_caller, open_caller, resolve_identity
+from promptpotter.infrastructure.store.stores import build_stores
+from promptpotter.presentation.api.deps import mounted_caller, open_caller, resolve_identity, served_root
 from promptpotter.presentation.api.middleware.headers import ResponseHeadersMiddleware
 from promptpotter.presentation.api.middleware.oidc import install_oidc_middleware
 from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddleware
@@ -148,7 +149,7 @@ def _bank_refusal(request: Request, subject: str, status: int) -> None:
         return
     # The person's response outranks the record of it; the log line still names the refusal.
     with graceful("could not bank the refusal on the account's trail"):
-        record_refusal(build_stores_from_identity(request, identity), subject=subject)
+        record_refusal(build_stores(identity, root=served_root(request)), subject=subject)
 
 
 # The ONE flat envelope; no route raises HTTPException, so routing alone does.

@@ -7,7 +7,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from promptpotter.application.account import local_stores, registered_or_default_identity
 from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
@@ -57,7 +56,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
     """Every verb `cli/main.py::command_verb` derives from a payload model runs here."""
     kind = next(kind for kind in CommandKind if kind.cli_verb == args.command)
     model = PAYLOAD_MODELS[kind]
-    stores = local_stores(args.root, tenant=args.tenant)
+    stores = args.stores
     fields = given_fields(args, model)
     if "budget" in model.model_fields:
         fields["budget"] = budget_from_args(args)
@@ -94,10 +93,7 @@ REFUSED = 3
 
 
 async def cmd_reset(args: argparse.Namespace) -> CommandResult:
-    plan = plan_reset(
-        args.root.projects_root,
-        tenant_id=None if args.all_tenants else registered_or_default_identity(args.root, args.tenant).tenant_id,
-    )
+    plan = plan_reset(args.stores.root.projects_root, tenant_id=None if args.all_tenants else args.stores.tenant_id)
     roots = [str(root) for root in plan.roots]
     drops = [str(drop.path) for drop in plan.drops]
     summary = render_reset(plan)
@@ -133,7 +129,7 @@ async def cmd_reset(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
-    root = args.root
+    root = args.stores.root
     last = last_landing(root.projects_root)
 
     def land() -> tuple[Landing, bool]:
@@ -161,7 +157,7 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
-    stores = local_stores(args.root, tenant=args.tenant)
+    stores = args.stores
     mode = str(args.mode)
     dataset: str | None = getattr(args, "dataset", None)
     # A read, so off the command highway: a census filed as a `CommandRecord` bills a no-op.
@@ -179,7 +175,7 @@ async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
-    stores = local_stores(args.root, tenant=args.tenant)
+    stores = args.stores
     apply = bool(args.apply)
     counts = reindex_measurement_archive(stores, apply=apply)
     human = (

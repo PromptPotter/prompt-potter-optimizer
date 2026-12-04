@@ -558,7 +558,7 @@ sole route for a backend tunable.
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
 - **A process's `Root` is built by hand past its door** (x16-envdoor, 12-03): `store/root.py::Root.pacings`
   defaults to an uncapped book, so `store/stores.py::tenant_stores`, `health.py::_box` and
-  `browser_sign_in.py:110` build `Root(path)` with no install caps and a book of their own (the landing gave
+  `browser_sign_in.py:32,98` build `Root(path)` with no install caps and a book of their own (the landing gave
   `jobs/launcher/held.py::stores_of` the caps). Root: `pacings` has no default; a door's `Root` rides down.
   **Re-test:** `git grep -n "Root(" -- promptpotter | grep -v "Root()"` reads 0 outside `root.py` and the doors.
 - **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`

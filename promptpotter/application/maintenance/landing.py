@@ -33,7 +33,6 @@ from promptpotter.config.paths import jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.command_kinds import NextAct
-from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import JOB_ADAPTER, Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
@@ -82,10 +81,11 @@ from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import tenant_stores
+from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, PotterError
+from promptpotter.shared.identity import default_identity
 from promptpotter.shared.named_rows import walked
 
 # The key a data root lands under (`LandedStamp`): derived from the shapes it stores
@@ -528,7 +528,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             if (held := _minting(jobs, mint.path, data_root)) is not None:
                 kept.append(mint._replace(why=f"{mint.path}: {held} mints it"))
                 continue
-            stores = tenant_stores(projects_root, WorkspaceDir(mint.path.parent.parent))
+            stores = build_stores(default_identity(tenant_id=mint.path.parent.parent.name), root=root)
             with destroying(stores, registry, mint.path.name):
                 stores.campaigns.delete_campaign(mint.path.name, keep_results=False)
             torn.append(mint)

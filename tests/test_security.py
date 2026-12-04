@@ -314,7 +314,7 @@ from promptpotter.infrastructure.store.private_root import DataRootExposedError,
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import save_active_pointer, swap_pointer
-from promptpotter.infrastructure.store.stores import Stores, build_stores, descend_store, sandbox_store, tenant_stores
+from promptpotter.infrastructure.store.stores import Stores, build_stores, descend_store, sandbox_store
 from promptpotter.infrastructure.store.user_store import CONSENT_FILE, USER_FILE, User, UserStore, count_accounts
 from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
@@ -1139,7 +1139,7 @@ def test_a_draft_is_its_tenant_directorys_whichever_door_of_the_account_made_it(
         workspace(dataclasses.replace(_who(u), capabilities=OWNER_COMMAND_CAPABILITIES)) for u in ("ada-id", "eve-id")
     )
     drafted = asyncio.run(ingest_draft(stores=ada, blob=b"q,a\nx,y\n", filename="t.csv"))
-    terminal = tenant_stores(ada.projects_root, ada.campaigns.workspace)
+    terminal = workspace(account.registered_or_default_identity(fact_root(), "ada-id"))
     assert owned_draft(terminal, drafted.draft_id).slug == drafted.slug, (
         "the terminal in an account lost a draft that account's browser made"
     )
@@ -1468,7 +1468,7 @@ async def test_a_refused_sign_up_files_its_unheard_notice_on_the_terminals_trail
     }
     await auth.callback(Request(scope), after, "google")
     await after()
-    lines = account.tenant_trail(account.local_stores(fact_root(), tenant=None)).lines
+    lines = account.tenant_trail(workspace(account.registered_or_default_identity(fact_root(), None))).lines
     filed = [
         line.subject
         for line in lines
@@ -2019,7 +2019,7 @@ def test_a_filed_command_answers_its_result_when_a_store_vanishes_under_its_ack(
             route.endpoint(  # type: ignore[attr-defined]
                 response=response,
                 job_registry=JobRegistry(tmp_path / "jobs", capacity=lambda _live: 1),
-                stores=built_stores,
+                caller=Caller.holding(built_stores),
                 payload=payload,
                 key="rename-once",
             )
@@ -2786,9 +2786,7 @@ async def test_a_silent_producer_holding_its_cycle_reads_wedged_and_only_the_das
         assert said is not None and (said.key, said.tone) == ("producer_wedged", "warn"), (
             "a wedged run pinned no warning"
         )
-        listed = await cmd_read(
-            argparse.Namespace(root=fact_root(), command="cycles", tenant=None, verbose=False, attached=False)
-        )
+        listed = await cmd_read(argparse.Namespace(stores=workspace(), command="cycles", verbose=False, attached=False))
     assert listed.human is not None and listed.data is not None
     [cycle] = listed.data["entries"][0]["children"]
     assert cycle["said"] is None, "the listing pinned a line read against the clock"
@@ -2818,7 +2816,7 @@ async def test_a_terminals_act_by_an_id_prefix_reports_the_campaign_it_acted_on_
     held = held_cycle.hop.campaign_id
     prefix = held.split("__")[0]
     renamed = await cmd_command(
-        argparse.Namespace(root=fact_root(), command="rename-campaign", campaign_id=prefix, label="held", tenant=None)
+        argparse.Namespace(stores=workspace(), command="rename-campaign", campaign_id=prefix, label="held")
     )
     assert renamed.data is not None and renamed.data["campaign_id"] == held, (
         "a terminal's act by an id prefix recorded the prefix as what it acted on"
@@ -2832,7 +2830,7 @@ async def test_a_terminals_act_by_an_id_prefix_reports_the_campaign_it_acted_on_
         return Applier(scored)
 
     monkeypatch.setattr(measuring, "held_out", graded)
-    benched = await cmd_held_out(argparse.Namespace(root=fact_root(), campaign=prefix, tenant=None))
+    benched = await cmd_held_out(argparse.Namespace(stores=workspace(), campaign=prefix))
     for said in (renamed.human, benched.human):
         assert said is not None and said.startswith(held), "it said the prefix"
 
@@ -4167,7 +4165,7 @@ def stdio_tenant(stdio_host: tuple[Any, Path, str | None], monkeypatch: pytest.M
 
 
 def _host_tenant(tenant: str) -> _HostTenant:
-    caller = Caller.holding(account.local_stores(fact_root(), tenant=tenant))
+    caller = Caller.holding(workspace(account.registered_or_default_identity(fact_root(), tenant)))
     session = HostSession(caller)
 
     async def answered(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -5155,7 +5153,7 @@ class _FullBox(NamedTuple):
         """A campaign queued in *tenant* by *by* (the writer's browser unless named), acted once
         *cut* ran and its slot freed: how its process ended, the refusal filed for its job, and
         whether it sent, billed or minted anything."""
-        stores = account.local_stores(fact_root(), tenant=tenant)
+        stores = workspace(account.registered_or_default_identity(fact_root(), tenant))
 
         def moved() -> tuple[object, ...]:
             sent, minted = self.net.backend.sent, stores.campaigns.list_campaign_ids()
@@ -5184,7 +5182,9 @@ async def full_box(token_box: _TokenBox, offline: Router, tmp_path: Path, monkey
     """~2 s once a fact: owner-9's account and writer-1's (its session's email), each a campaign."""
     for user_id, email in (("owner-9", None), ("writer-1", token_box.writer.email)):
         _owned(token_box.paths, user_id, email)
-        await _mint(account.local_stores(fact_root(), tenant=user_id), offline, tmp_path / user_id)
+        await _mint(
+            workspace(account.registered_or_default_identity(fact_root(), user_id)), offline, tmp_path / user_id
+        )
     config = stated(campaign_config("potter", 0, bench_trigger="at_end"))
     asked = {
         "dataset_name": DATASET,

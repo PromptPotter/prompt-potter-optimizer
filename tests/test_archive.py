@@ -2550,10 +2550,9 @@ def test_ab_names_a_campaign_by_its_live_leaf(family_tree: _Family, monkeypatch:
         opened.append(cycle)
         raise _ReplayedError
 
-    monkeypatch.setattr(measure, "local_stores", lambda *_a, **_k: family_tree.stores)
     monkeypatch.setattr(measure, "open_diagnostic", replayed)
     args = cli_main._PARSER.parse_args(["ab", "--campaign", trunk.campaign_id])
-    args.root = None
+    args.stores = family_tree.stores
     with pytest.raises(_ReplayedError):
         asyncio.run(measure.cmd_ab(args))
     grand = family_tree.stores.campaigns.campaign_cycle(family_tree.hops["grand"])

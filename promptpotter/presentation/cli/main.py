@@ -848,11 +848,12 @@ def main() -> None:
 
     runner = asyncio.Runner()
     try:
-        # Every verb but the few a deploy runs beside the landing lands, and is handed the root it
-        # landed (`args.root`); its refusal is this one catch's to say, as a verb's is.
-        args.root = (
-            landing.land_at_entry(every_treatment=False) if args.command in _LANDS_AT_ENTRY else landing.entry_root()
-        )
+        # Every verb but the few a deploy runs beside the landing lands, and is handed the account it
+        # opens on the root it landed (`args.stores`); its refusal is this one catch's to say, as a verb's is.
+        root = landing.land_at_entry(every_treatment=False) if args.command in _LANDS_AT_ENTRY else landing.entry_root()
+        account = importlib.import_module("promptpotter.application.account")
+        stores = importlib.import_module("promptpotter.infrastructure.store.stores")
+        args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)
         # A launch verb's handler runs its preamble and THEN answers the coroutine: a preamble's
         # refusal is this one catch's to say, as the run's is.
         result = runner.run(verb_handler(args.command)(args))

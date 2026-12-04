@@ -38,7 +38,7 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import held_lock, rmtree_robust
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import Stores, build_stores, tenant_stores
+from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.user_store import (
     AccountDir,
     ConsentEvent,
@@ -312,12 +312,13 @@ def tenant_trail(stores: Stores) -> Trail:
 
 
 def _scanned(
-    projects_root: Path, accounts: Iterable[AccountDir], unreadable: list[str]
+    root: Root, accounts: Iterable[AccountDir], unreadable: list[str]
 ) -> Iterator[tuple[AccountDir, list[TrailLine]]]:
-    """A ledger or file that will not read costs its own workspace and no other: it is named, then skipped."""
+    """A ledger or file that will not read costs its own workspace and no other (opened as the
+    operator reads it, no `user.json` asked): it is named, then skipped."""
     for account in accounts:
         try:
-            found = list(workspace_lines(tenant_stores(projects_root, account.workspace)))
+            found = list(workspace_lines(build_stores(default_identity(tenant_id=account.workspace.name), root=root)))
         except OSError, FileUnreadableError:
             if (who := _who(account)) not in unreadable:
                 unreadable.append(who)
@@ -346,7 +347,7 @@ def trail_by_email(root: Root, email: str) -> Trail:
     )
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     lines: list[TrailLine] = []
-    for account, found in _scanned(root.projects_root, accounts if own else (), unreadable):
+    for account, found in _scanned(root, accounts if own else (), unreadable):
         if not isinstance(account.user, Torn) and account.user.user_id in own:
             lines += found
         else:
@@ -378,18 +379,17 @@ def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str
 
     One trail per workspace that has a line, whoever acted in it, then the workspaces that could not be read.
     """
-    projects_root = root.projects_root
-    accounts = read_accounts(projects_root)
+    accounts = read_accounts(root.projects_root)
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     trails: list[AccountTrail] = []
     notices = filed_notices(root)
-    for account, found in _scanned(projects_root, accounts, unreadable):
+    for account, found in _scanned(root, accounts, unreadable):
         if isinstance(account.user, Torn):
             continue
         found += _notice_lines(notices, {account.user.user_id})
         recent = [line for line in found if (epoch_seconds(line.at) or 0.0) >= since]
         if recent:
-            store = tenant_stores(projects_root, account.workspace).campaigns
+            store = build_stores(default_identity(tenant_id=account.workspace.name), root=root).campaigns
             trails.append(
                 AccountTrail(
                     _who(account),
@@ -409,10 +409,6 @@ def registered_or_default_identity(root: Root, explicit_tenant: str | None = Non
         return default_identity(tenant_id=explicit_tenant)
     uid = accounts.host_user_id(root.projects_root)
     return default_identity(tenant_id=uid) if uid else default_identity()
-
-
-def local_stores(root: Root, *, tenant: str | None) -> Stores:
-    return build_stores(registered_or_default_identity(root, tenant), root=root)
 
 
 def require_host(stores: Stores, door: Door) -> None:
