@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
-from promptpotter.application.jobs.launcher.opening import ForkCut, land_job
+from promptpotter.application.jobs.launcher.opening import land_job
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
@@ -18,7 +18,7 @@ from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import ForkCyclePayload
-from promptpotter.domain.cycle_paths import CycleHop, parent_address
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import FORK_DIRECTION, ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
@@ -27,11 +27,11 @@ from promptpotter.domain.phases import RunState
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing
-from promptpotter.domain.records.decision import ForkCutFrom, decision
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
 from promptpotter.domain.spend import CYCLE_AXES, Budget, HeldBudget
+from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -60,18 +60,13 @@ def _fork_sibling_setup(
     if new_dir.exists():
         raise FileExistsError(f"forked cycle dir already exists: {new_dir}")
 
-    # The FORK_CUT's own offset: a parent still running appends past it, never into the fork.
-    cut = campaign_store.append(
-        parent, decision(ForkCutFrom(from_round=from_round, fork=payload), child.cycle_id, node=None)
-    )
-    if cut is None:
-        raise RuntimeError(f"{child.cycle_id}: a muted scope landed no cut to mint the fork at")
-    # ONE record: the cut, the start and the babysat stamp (decisions.md § 0005) land as one fact.
+    # The fork's first record: the cut, the start and the babysat stamp (decisions.md § 0005) land as
+    # one fact. It adopts its parent's lines as they stand; a parent still running appends past them.
     campaign_store.mint_cycle(
         child,
         CycleMintedRecord(
             parent=parent_address(new_dir, parent_dir),
-            forked_at_offset=cut + 1,
+            forked_at_offset=CycleEventLog.open(CycleDir(parent_dir)).next_offset,
             cut_round=from_round,
             fork=payload,
             start=start,
@@ -126,17 +121,17 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
     return line_reference(below, origin=origin)
 
 
-def rebased_detail(stores: Stores, cut: ForkCut) -> str:
+def rebased_detail(stores: Stores, parent: CycleHop, fork: CycleHop) -> str:
     """The parent's REBASED stop's detail: the fork its line continues on and the arm it stands
     on, as its mint holds them."""
-    minted = stores.campaigns.last(cut.child, CycleMintedRecord)
+    minted = stores.campaigns.last(fork, CycleMintedRecord)
     assert minted is not None and minted.fork is not None, "a cut mints its fork"
     by, reason = minted.fork.issued_by.display, minted.fork.reason
     at = minted.fork.from_candidate
     # The parent's own: a fork cut at run init holds no round yet.
-    close = stores.campaigns.standing_rounds(cut.parent, moment=None).rounds[at.round]
+    close = stores.campaigns.standing_rounds(parent, moment=None).rounds[at.round]
     stood = arm_name(at.arm, close.arms[at.arm], at.round).label
-    return f"forked at round {minted.cut_round} onto {cut.child.cycle_id}, standing on {stood}, by {by}: {reason}"
+    return f"forked at round {minted.cut_round} onto {fork.cycle_id}, standing on {stood}, by {by}: {reason}"
 
 
 def cut_fork(
@@ -149,8 +144,9 @@ def cut_fork(
     issued_by: Principal,
     named: RoundArm | None = None,
     start: CycleStart | None = None,
-) -> ForkCut:
-    """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``."""
+) -> CycleHop:
+    """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``.
+    Answers the fork minted and untaken: `opening.py::supersede_parent` takes it."""
     campaign_store = stores.campaigns
     direction = FORK_DIRECTION[trigger]
     # Only a superseding cut continues the parent's line, so only it lifts the parent's rounds.
@@ -175,7 +171,7 @@ def cut_fork(
     root_cycle_id = campaign_store.campaign(parent.campaign_id).root_cycle_id
     child = parent.model_copy(update={"cycle_id": _sibling_id(root_cycle_id, parent, payload)})
     _fork_sibling_setup(stores, parent, child, from_round=fork_from_round, payload=payload, start=start)
-    return ForkCut(parent=parent, child=child, direction=direction)
+    return child
 
 
 def cut_run_fork(
@@ -187,7 +183,7 @@ def cut_run_fork(
     issued_by: Principal,
     named: RoundArm | None = None,
     start: CycleStart | None = None,
-) -> ForkCut:
+) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
     landed on the child, as `LaunchRequest.stand` cuts an operator's: no set-limits between them
     re-shares the campaign without the fork. Its share is what the line has left, since
@@ -201,7 +197,7 @@ def cut_run_fork(
         job = job_registry.get(held.job_id)
         if job is None:
             raise RuntimeError(f"a run forks only on its own job, and {held.job_id} is gone")
-        cut = cut_fork(
+        fork = cut_fork(
             stores,
             parent,
             fork_from_round,
@@ -220,9 +216,9 @@ def cut_run_fork(
             usd=None if live.usd is None else max(0.0, live.usd - spent.usd_amount),
             tokens=None if live.tokens is None else max(0, live.tokens - spent.token_amount),
         )
-        land_job(stores, job_registry, job.job_id, cut.child, allotment)
-    stand_held_budget(stores, cut.child, held)
-    return cut
+        land_job(stores, job_registry, job.job_id, fork, allotment)
+    stand_held_budget(stores, fork, held)
+    return fork
 
 
 def declare_steered_values(start: CycleStart, narrowing: Mapping[str, NodeSearchNarrowing]) -> CycleStart:
@@ -245,8 +241,8 @@ def declare_steered_values(start: CycleStart, narrowing: Mapping[str, NodeSearch
 
 
 def operator_start(stores: Stores, payload: ForkCyclePayload, start: CycleStart) -> CycleStart:
-    """*start* as `parse_cycle_start` froze it, laid for the fork's cut: a named candidate's fork
-    runs its prompts and its params, the operator's edit over both."""
+    """The operator's typed *start* laid for its parent (`launching.py::fork_start`): a named
+    candidate's fork runs its prompts and its params, the operator's edit over both."""
     hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
     if (named := _named(payload)) is not None and (arm := _candidate(stores, hop, named)):
         start = start.model_copy(update={"origin_prompts": {**arm.individual.prompts, **start.origin_prompts}})
@@ -264,8 +260,8 @@ def operator_start(stores: Stores, payload: ForkCyclePayload, start: CycleStart)
     return start.model_copy(update={"config_overrides": caps})
 
 
-def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, start: CycleStart) -> ForkCut:
-    """*start* as `parse_cycle_start` froze it; `operator_start` lays it for the cut."""
+def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, start: CycleStart) -> CycleHop:
+    """*start* is the one its mint holds (`launching.py::fork_start`)."""
     hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
     keep, at = payload.keep_rounds, payload.round
     return cut_fork(
@@ -281,7 +277,7 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, start: CycleSta
         ),
         issued_by=acting_principal(stores.identity),
         named=_named(payload),
-        start=operator_start(stores, payload, start),
+        start=start,
     )
 
 

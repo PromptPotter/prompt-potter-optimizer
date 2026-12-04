@@ -6,6 +6,7 @@ from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.jobs.launcher.admission import admitted
+from promptpotter.application.jobs.launcher.opening import untaken_fork
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
@@ -254,6 +255,9 @@ def cycle_entry(
         by = Subject(hop.campaign_id, successor, inside=inside).address
         tags.append(superseded_tag(by, "fork"))
     fork, parent_id, cut = index.fork, index.parent_cycle_id, index.cut_round
+    if parent_id is not None and untaken_fork(stores, hop):
+        parent = Subject(hop.campaign_id, parent_id, inside=inside).address
+        tags.append(HierarchyTag(kind="untaken", value=parent, label="minted, never taken: its parent runs on"))
     spawn = (
         None
         if fork is None or parent_id is None or cut is None

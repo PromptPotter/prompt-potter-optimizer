@@ -4,7 +4,6 @@ the launch's book on its own cycle (`onto_fork`)."""
 import asyncio
 from copy import copy
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import stand_held_budget
@@ -12,7 +11,7 @@ from promptpotter.application.bench.resume import resume_with_divergence_check
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.jobs.launcher.opening import open_spend_book
+from promptpotter.application.jobs.launcher.opening import open_spend_book, supersede_parent
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
@@ -23,7 +22,7 @@ from promptpotter.application.session import LaunchClock, Session, cycle_project
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.cycle_paths import CycleDir
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, RUN_LIMITS
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
@@ -41,9 +40,6 @@ from promptpotter.infrastructure.projections.live_dashboard import DashboardChec
 from promptpotter.infrastructure.run_scope import held, rescope
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import save_active_pointer
-
-if TYPE_CHECKING:
-    from promptpotter.application.jobs.launcher.opening import ForkCut
 
 
 def start_launch(session: Session) -> None:
@@ -152,21 +148,21 @@ def drain_cycle(session: Session) -> None:
         rescope(book=book.enclosing)
 
 
-def _rebased(session: Session, cut: ForkCut) -> None:
-    # The cut's last step: everything the fork stands on, its share included
-    # (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
-    cut.take(session.store)
+def _rebased(session: Session) -> None:
+    # The fork's take: everything it stands on, its share included (`bench/fork.py::cut_run_fork`),
+    # landed before it supersedes its parent.
+    supersede_parent(session.store, session.hop)
     enter_cycle(session)
 
 
-async def onto_fork(session: Session, cut: ForkCut) -> Session:
+async def onto_fork(session: Session, fork: CycleHop) -> Session:
     """THE in-process move onto a fork, a rebase's and a divergence's."""
     # The parent's hold, which the launch's span leaves for the fork's once the fork stands.
     parent = copy(session.span)
     # The fork resolves what its own chain lays, its start's overrides included.
-    at = CampaignCycle(session.campaign, cut.child.cycle_id)
+    at = CampaignCycle(session.campaign, fork.cycle_id)
     session = bind_resolution(session.bound(at), cycle_config(session.store, at))
-    await asyncio.to_thread(_rebased, session, cut)
+    await asyncio.to_thread(_rebased, session)
     # A rebase's own caps ride the admitted run, which is wired as its projections open.
     if (start := session.bound_resolution.cycle.own_start) is not None:
         session.span.lay_budget(start.config_overrides.budget)
@@ -246,7 +242,7 @@ async def _enter_init(
 
 async def open_line_cycle(
     origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode
-) -> tuple[Cycle, ForkCut | None]:
+) -> tuple[Cycle, CycleHop | None]:
     """Beside the cycle, the fork a divergence cut, untaken; INIT stays open for `close_init`."""
     _init_cycle(session)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.

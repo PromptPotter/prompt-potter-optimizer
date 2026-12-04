@@ -7,7 +7,7 @@ from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any, assert_never
 
-from promptpotter.application.bench.fork import cut_operator_fork, fork_config, operator_start
+from promptpotter.application.bench.fork import cut_operator_fork, fork_config
 from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, effective_config
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.initialization.mint import (
@@ -67,7 +67,7 @@ class ForkAsk:
 
     parent: CampaignCycle
     payload: ForkCyclePayload
-    start: CycleStart  # as `parse_cycle_start` froze it; `operator_start` lays it for the cut
+    start: CycleStart  # the one its mint holds (`commands/launching.py::fork_start`)
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,8 +191,8 @@ class LaunchRequest:
             case CampaignCycle() as at:
                 budget = cycle_config(stores, at).config.optimization.budget
                 return budget, campaign_sends(stores, at)
-            case ForkAsk(parent=parent, payload=payload, start=start):
-                config = fork_config(stores, parent, operator_start(stores, payload, start)).config
+            case ForkAsk(parent=parent, start=start):
+                config = fork_config(stores, parent, start).config
             case MintAsk(claim=DraftClaim() as claim):
                 draft = owned_draft(stores, claim.draft_id)
                 budget = source_config(stores, draft_source(stores, draft)).optimization.budget
@@ -210,12 +210,12 @@ class LaunchRequest:
         return LaunchAsk(self.at, self.campaign, declared, sends, armed, self.budget, self.step_rounds, self.spawner)
 
     def stand(self, opening: Opening) -> LaunchRequest:
-        """Under its admission's gate: a fork cut, its admission filed on the child before any sibling reads it."""
+        """Under its admission's gate: a fork minted, its admission filed on it before any sibling reads it."""
         if not isinstance(fork := self.cycle, ForkAsk):
             return self
-        # Its exit withdraws the cut until the fork takes it.
-        cut = opening.cut = cut_operator_fork(opening.stores, fork.payload, fork.start)
-        child = fork.parent._replace(cycle_id=cut.child.cycle_id)
+        # Its exit withdraws the fork until it is taken.
+        minted = opening.fork = cut_operator_fork(opening.stores, fork.payload, fork.start)
+        child = fork.parent._replace(cycle_id=minted.cycle_id)
         land_admitted(opening, child)
         return replace(self, cycle=child)
 
