@@ -865,7 +865,7 @@ _HOST_CELLS = (BackendCells("termnorm", "host", priced=True),)
 
 def _metered(stores: Stores) -> Stores:
     """*stores*' account, its coupon holding $0.30."""
-    stores.grant.set(Budget(usd=0.30), afresh=False, opened_at="2000-01-01T00:00:00Z")
+    stores.charges.grant(Budget(usd=0.30), afresh=False, opened_at="2000-01-01T00:00:00Z")
     return stores
 
 
@@ -2874,6 +2874,48 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     assert built_stores.campaigns.cycle_dir(stub).is_dir(), "a stub a pass registered on was deleted"
     await deleted(stub)
     assert not built_stores.campaigns.cycle_dir(stub).is_dir(), "a stub no one holds survived it"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_held_cycle_refuses_a_delete_off_the_box_fold_and_its_book_claim_alone(
+    built_stores: Stores, held_cycle: _HeldCycle
+) -> None:
+    # A hold is a lease: its job's open line in the box log and its producer's lock. The cycle's own
+    # files are hidden from the reader, so no side file stands in for it; its holder killed, it ends.
+    hop, registry = held_cycle.hop, JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    (job,) = request_jobs(stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1"), hop=hop)
+    hidden = held_cycle.cycle_dir.rename(held_cycle.cycle_dir.with_name("hidden"))
+    try:
+        with pytest.raises(CycleBusyError) as refused:
+            refuse_taken_cycle(built_stores, hop)
+        assert refused.value.details["job_id"] == job.job_id, "the refusal named no holder off the fold"
+        _producer_died(registry, job.job_id)
+        refuse_taken_cycle(built_stores, hop)
+    finally:
+        hidden.rename(held_cycle.cycle_dir)
+    _destroyed(built_stores, registry, hop.campaign_id)
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+async def test_an_unreadable_box_line_is_reported_and_counted_and_its_hold_ends_with_its_producer(
+    built_stores: Stores, held_cycle: _HeldCycle
+) -> None:
+    # The line is never dropped: machine-status names it and its slot is counted. Its job's hold is
+    # a lease like any other, never held for good: its producer gone, the pause it stood for goes.
+    hop, registry = held_cycle.hop, JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    (job,) = await asyncio.to_thread(
+        request_jobs, stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1"), hop=hop
+    )
+    pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
+    await CommandDispatcher(built_stores, registry).dispatch(CommandCall(pause, door=Door.HOST))
+    assert built_stores.campaigns.inbox(hop).pause is not None, "a pause for a held cycle never stood"
+    with BoxLog(registry.jobs_dir).path.open("ab") as log:
+        log.write(json.dumps({"event": "admitted", "job_id": job.job_id}).encode() + b"\n")
+    assert [job.job_id in said for said in registry.unloadable()] == [True], "the unreadable line went unnamed"
+    _producer_died(registry, job.job_id)
+    assert registry.occupied() == 1, "an unreadable line's slot went uncounted"
+    assert built_stores.campaigns.inbox(hop).pause is None, "a dead producer's unreadable job held its pause for good"
+    assert built_stores.campaigns.holder(hop) is None, "a dead producer's unreadable job held its cycle"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -5249,7 +5291,7 @@ def test_an_identity_document_the_base_wrote_loads_and_an_edit_and_its_undo_rest
     assert bearer is not None and bearer.id == "t1", "a base token no longer names its bearer"
     assert read_board(paths.bulletins).dismissed == {"u1": ("b1",)}, "a base dismissal did not load"
     log = tmp_path / "audit.jsonl"
-    grant.set(Budget(usd=5.0, tokens=1000), afresh=False, opened_at="2000")
+    ChargeBook(tmp_path / "account").grant(Budget(usd=5.0, tokens=1000), afresh=False, opened_at="2000")
     grant_principal(paths.grants, sub_principal_user_id="sub2", delegated_by_user_id="owner", capabilities=frozenset(), note="", actor="op", audit_path=log)  # fmt: skip
     revoke_principal(paths.grants, sub_principal_user_id="sub2", actor="op", audit_path=log)
     block_email(paths.blocklist, "b@x.io", actor="op", audit_path=log)

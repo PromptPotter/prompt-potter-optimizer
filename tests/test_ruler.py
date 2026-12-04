@@ -836,7 +836,7 @@ def test_an_inner_cell_names_each_node_its_ledger_banked_a_call_of() -> None:
     for nodes, called in walked:
         spend = SpendRollup()
         for node in nodes:
-            sent = replayed_call(None, node=node, input_tokens=10, output_tokens=5)
+            sent = replayed_call(node=node, input_tokens=10, output_tokens=5)
             spend.bank(sent, "optimizer", priced(), billed=True)
         facts = inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=spend))
         assert facts.nodes_called == called, f"banked {nodes}, filed {facts.nodes_called}"

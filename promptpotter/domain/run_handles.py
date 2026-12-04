@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from promptpotter.domain.records.money import RootFiling
+from promptpotter.domain.records.money import CallPrice, ReplayPart, RootFiling
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.identity import TenantId
 
@@ -22,7 +22,9 @@ class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate
 
 
 class SpendHandle(Protocol):  # `spend_book.py::SpendBook`
-    def root_filing(self, *, replay: bool) -> RootFiling | None: ...
+    def root_filing(self) -> RootFiling | None: ...
+
+    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None: ...
 
 
 class SendBudgetHandle(Protocol):  # `send_pacing.py::SendBudget`
