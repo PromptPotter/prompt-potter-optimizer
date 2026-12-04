@@ -2,7 +2,6 @@ import json
 from collections.abc import Callable, Collection, Sequence
 
 from promptpotter.application.optimizer_contract import Steer
-from promptpotter.application.optimizers.fence import TrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     CRITIQUE_MAX_CHARS,
     L3_NOTE_MAX_CHARS,
@@ -245,8 +244,8 @@ def _r_rebase_capability(b: PotterView) -> list[Item]:
     lines = [_election_line(row, rounds) for row in election_table_rows(rounds)]
     stand = [f"  {label}: {_stand_on_read(s.reading)}" for label, s in b.reelect_offer.items()]
     return [
-        Item(TrustedText(directive + _STAND_ON_TEXT)),
-        Item(TrustedText("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand]))),
+        *trusted(directive + _STAND_ON_TEXT),
+        *trusted("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand])),
     ]
 
 

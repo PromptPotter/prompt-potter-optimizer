@@ -1,7 +1,7 @@
 from typing import Any
 
 from promptpotter.application.optimizer_contract import Parent
-from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
+from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
     AXES_ENUM_PREVIEW,
@@ -149,7 +149,7 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
         f"Parent's shots — {shown}. Below: those, then {len(window)} of the {len(others)} others."
     )
     return [
-        Item(TrustedText(header)),
+        *trusted(header),
         *(
             Item(
                 UntrustedText(
@@ -183,7 +183,7 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
             + (" ".join(str(loci[locus]).split())[:RECOMBINATION_VALUE_STEM] if locus in loci else "(unset)")
             for locus in b.recombination.loci
         )
-        items.append(Item(TrustedText("\n".join(lines))))
+        items += trusted("\n".join(lines))
     return items
 
 
