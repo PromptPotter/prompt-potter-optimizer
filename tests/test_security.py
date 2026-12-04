@@ -3629,14 +3629,16 @@ def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_store
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_box_log_line_no_fold_takes_is_named_in_machine_status_and_holds_a_slot(tmp_path: Path) -> None:
+def test_a_box_log_line_no_fold_takes_is_named_and_holds_a_slot_while_its_producer_lives(tmp_path: Path) -> None:
     registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
     kept = registry.create(
         user_id="u", principal_id="u", workspace=WorkspaceDir(tmp_path / "w"),
         hop=None, holder=CampaignLaunch("ds1"),
     )  # fmt: skip
+    # Each holds while the producer its line names does: one whose producer is gone holds no slot.
     with (tmp_path / "jobs" / BOX_LOG_FILE).open("ab") as log:
-        log.write(b'{"event": "asked", "job_id": "torn"}\n')
+        log.write(json.dumps({"event": "asked", "job_id": "torn", "producer_id": kept.producer_id}).encode() + b"\n")
+        log.write(b'{"event": "asked", "job_id": "gone", "producer_id": "1-dead"}\n')
     assert [job.job_id for job in registry.list_running()] == [kept.job_id], "a torn line hid a job"
     who = default_identity()
     dead = registry.create(
@@ -3645,12 +3647,31 @@ def test_a_box_log_line_no_fold_takes_is_named_in_machine_status_and_holds_a_slo
     )  # fmt: skip
     _producer_died(registry, dead.job_id)
     served = machine_status(registry, identity=who)
-    assert [named.split(":")[0] for named in served.unloadable] == ["box log line 2 (job torn)"], (
-        "a line the listing left out went unnamed"
-    )
-    assert served.occupied == 2 and served.busy, "a line no fold takes held no slot, so a launch took it"
+    assert [named.split(":")[0] for named in served.unloadable] == [
+        "box log line 2 (job torn)",
+        "box log line 3 (job gone)",
+    ], "a line the listing left out went unnamed"
+    assert served.occupied == 2 and served.busy, "a line no fold takes held no slot, or held one past its producer"
     # Its producer died and nobody released it: when it ended is unknown, never its creation.
     assert [(gone.job_id, gone.released_at) for gone in served.refused] == [(dead.job_id, None)]
+
+
+def test_a_box_log_line_its_fold_cannot_take_is_refused_at_append_and_never_lands(tmp_path: Path) -> None:
+    registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
+    asked = registry.create(
+        user_id="u", principal_id="u", workspace=WorkspaceDir(tmp_path / "w"), hop=None, holder=CampaignLaunch("ds1")
+    )
+    log = BoxLog(registry.jobs_dir)
+    before = log.path.read_bytes()
+    # One its model refuses (built unvalidated, its producer missing), one naming no asked job.
+    unvalidated: dict[str, Any] = {"job_id": asked.job_id, "code_revision": CODE_REVISION}
+    for refused in (
+        JobAdopted.model_construct(**unvalidated),
+        JobAdopted(job_id="unasked", producer_id="1-dead", code_revision=CODE_REVISION),
+    ):
+        with pytest.raises(ValueError):
+            log.append(refused)
+        assert log.path.read_bytes() == before, f"{refused!r} reached the box log, its job then read past it"
 
 
 def test_a_box_log_line_that_is_not_json_refuses_the_box_fold_at_its_offset(tmp_path: Path) -> None:

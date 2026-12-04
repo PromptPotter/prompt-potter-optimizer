@@ -5286,9 +5286,7 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_and_the_sweep_close
 
 # A read frees a hold only where it knows the job dead: its hold stands until the sweep closes it.
 @pytest.mark.usefixtures("run_bound")
-def test_a_dead_runs_reserve_frees_the_coupon_at_once_and_an_unreadable_runs_never(
-    monkeypatch: pytest.MonkeyPatch, offline: Router
-) -> None:
+def test_a_dead_runs_reserve_frees_the_coupon_at_once(monkeypatch: pytest.MonkeyPatch, offline: Router) -> None:
     killed = _web_account("sub-7")
     killed.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
     registry = JobRegistry(killed.jobs_dir, capacity=lambda _live: 1)
@@ -5300,11 +5298,6 @@ def test_a_dead_runs_reserve_frees_the_coupon_at_once_and_an_unreadable_runs_nev
         dead.setattr(holders, "producer_alive", lambda *_: False)
         assert account_wallet(killed).headroom.usd == pytest.approx(0.30), (
             "a killed run's reserve held the coupon until a sweep"
-        )
-        with holders.BoxLog(killed.jobs_dir).path.open("ab") as log:
-            log.write(json.dumps({"event": "ended", "job_id": job.job_id}).encode() + b"\n")
-        assert account_wallet(killed).headroom.usd == 0.0, (
-            "a run a box log line cannot be read for was read as dead, and its reserve freed"
         )
 
 

@@ -10477,7 +10477,7 @@
             "type": "array"
           },
           "unloadable": {
-            "description": "Each box log line no fold takes, and why: each holds a slot in `occupied`.",
+            "description": "Each box log line no fold takes and why: an `occupied` slot while it lives.",
             "items": {
               "type": "string"
             },
