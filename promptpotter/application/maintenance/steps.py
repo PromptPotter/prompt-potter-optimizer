@@ -310,6 +310,98 @@ def _drift_reads_the_laid_floor(tree: StepTree) -> None:
     _mend_ledgers(tree, "ledger.jsonl", floors_of)
 
 
+# ---- 4e7597d9 → 66f642bf: a round is headlined by its deciding reading ----------------------------------------------
+
+
+def _headlined_by_its_deciding_reading(tree: StepTree) -> None:
+    """An election files no verdict sentence: its deciding pair is its headline, and a selector that filed none
+    reads none."""
+
+    def no_verdict_sentence(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed" or (election := line["election"]) is None:
+            return False
+        return election.pop("verdict_reason", None) is not None
+
+    _mend_lines(tree, "ledger.jsonl", no_verdict_sentence)
+
+
+# ---- 3ffc8a93 → 3ed11bad: a started cell files whether its press expires -------------------------------------------
+
+# The passes that run at Max speed (`pass_kinds.py::PASSES`, `max_speed=True`): no operator press reaches them.
+_MAX_SPEED_ROLES = frozenset({"verify", "bench", "noise_floor"})
+_LOOKAHEAD = "set-sample-lookahead"
+
+
+def _presses(tree: StepTree) -> dict[str, list[tuple[str, bool]]]:
+    """Each cycle's sample look-ahead presses (by `cycle:<campaign>/<cycle>`), as its workspace's command log filed
+    them: when, and whether it stands every round (`LookaheadPress.auto`). A voided or cancelled one never stood."""
+    presses: dict[str, list[tuple[str, bool]]] = {}
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(log)
+        withdrawn = {
+            line["command_id"]
+            for line in lines
+            if line["record_type"] == "command_ack" and line["status"] in ("voided", "cancelled")
+        }
+        for line in lines:
+            if line["record_type"] == "command" and line["kind"] == _LOOKAHEAD and line["command_id"] not in withdrawn:
+                presses.setdefault(line["subject"], []).append((line["timestamp"], bool(line["payload"]["auto"])))
+    return presses
+
+
+def _presses_file_whether_they_expire(tree: StepTree) -> None:
+    """A started cell files whether its look-ahead expires as its round finishes scoring: one at a time never armed,
+    a Max-speed pass never pressed, else the cycle's press standing at the line, which expires unless filed to stand
+    every round. An armed cell no press of its cycle explains refuses."""
+    presses = _presses(tree)
+
+    def expires(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "sample_started":
+            return False
+        armed = (line.get("sample_lookahead", 1), line.get("sample_abreast", 1)) != (1, 1)
+        if not armed or line["role"] in _MAX_SPEED_ROLES:
+            line["lookahead_expires"] = False
+            return True
+        cycle = ledger.parent.parent
+        subject = f"cycle:{cycle.parent.parent.name}/{cycle.name}"
+        standing = [auto for at, auto in presses.get(subject, ()) if at <= line["timestamp"]]
+        if not standing:
+            raise StepRefusedError(ledger, f"an armed cell at {line['timestamp']} that no press of {subject} filed")
+        line["lookahead_expires"] = not standing[-1]
+        return True
+
+    _mend_lines(tree, "ledger.jsonl", expires)
+
+
+# ---- 6f74f727 → 12b6b2d4: a shot no demo pool holds strays ----------------------------------------------------------
+
+
+def _dicts(node: object) -> Iterator[dict[str, Any]]:
+    """Every JSON object in *node*, itself included, depth first."""
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from _dicts(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _dicts(value)
+
+
+def _shots_stray_from_an_empty_pool(tree: StepTree) -> None:
+    """A run with no demo pool reads an empty one: a failure filed `shots_without_demo_pool` is the one
+    `shot_not_in_demo_pool` files there, on the same shots and the same empty allowed set."""
+
+    def strays(_ledger: Path, line: dict[str, Any]) -> bool:
+        moved = False
+        for failure in _dicts(line):
+            if failure.get("reason") == "shots_without_demo_pool" and "axis" in failure:
+                failure["reason"] = "shot_not_in_demo_pool"
+                moved = True
+        return moved
+
+    _mend_lines(tree, "ledger.jsonl", strays)
+
+
 # ---- bed2839e → c88d15d3: x25 limits, a cycle's holder is its claim on the book ----------------------------------
 
 
@@ -586,11 +678,11 @@ STEPS: tuple[Step, ...] = (
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
     Step("a85d789f6dd0228e", "cbe02cbfe9ee1082", "health: the origin reads apart", _health_is_the_pipelines),
     Step("cbe02cbfe9ee1082", "4e7597d9d6a05d96", "doors: drift reads the laid floor", _drift_reads_the_laid_floor),
-    Step("4e7597d9d6a05d96", "66f642bfb8fac717", "6eac663ba"),
-    Step("66f642bfb8fac717", "3ffc8a9399d0dcab", "9f6566fd9"),
-    Step("3ffc8a9399d0dcab", "3ed11bad868ef68e", "7eaaba0d0"),
-    Step("3ed11bad868ef68e", "6f74f727b02d2bdf", "50d282f5a"),
-    Step("6f74f727b02d2bdf", "12b6b2d4b94f494a", "43c484413"),
+    Step("4e7597d9d6a05d96", "66f642bfb8fac717", "scoring: a deciding headline", _headlined_by_its_deciding_reading),
+    Step("66f642bfb8fac717", "3ffc8a9399d0dcab", "errors: a refused input's author typed; no file's shape"),
+    Step("3ffc8a9399d0dcab", "3ed11bad868ef68e", "records: a press files expiry", _presses_file_whether_they_expire),
+    Step("3ed11bad868ef68e", "6f74f727b02d2bdf", "refusal, potter: a grounding's row defaults unread"),
+    Step("6f74f727b02d2bdf", "12b6b2d4b94f494a", "admit: a pool-less shot strays", _shots_stray_from_an_empty_pool),
     Step("12b6b2d4b94f494a", "fdd3e921d313c149", "ae22fa044"),
     Step("fdd3e921d313c149", "43727276130f424d", "91245b67f"),
     Step("43727276130f424d", "e1d941c752c8c3e3", "2a207aec6"),
