@@ -17,7 +17,7 @@ from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import COMMAND_ID_CHARS, PAYLOAD_MODELS, CommandAcceptedBody, CommandPayload
-from promptpotter.presentation.api.deps import IdempotencyKeyDep, JobRegistryDep, StoresDep, bounded_read
+from promptpotter.presentation.api.deps import CallerDep, IdempotencyKeyDep, JobRegistryDep, bounded_read
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 
 
@@ -53,7 +53,7 @@ commands_router = APIRouter(prefix="/commands", tags=["Commands"], route_class=_
 @commands_router.post(f"/{CommandKind.INGEST_UPLOAD}", response_model=DraftCampaignWire, name=CommandKind.INGEST_UPLOAD)
 async def ingest_upload(
     response: Response,
-    stores: StoresDep,
+    caller: CallerDep,
     key: IdempotencyKeyDep,
     file: Annotated[
         UploadFile,
@@ -66,7 +66,7 @@ async def ingest_upload(
 ) -> DraftCampaignWire:
     """The kind's payload as a form: the file is its ``blob`` and ``filename``."""
     payload = campaign_acts.upload_payload(await bounded_read(file), file.filename or "", slug)
-    dispatcher = CommandDispatcher(stores)
+    dispatcher = CommandDispatcher(caller.stores)
     stood = await _stood(dispatcher)
     outcome = await dispatcher.answer(campaign_acts.ingest_upload, CommandCall(payload, key, door=Door.API))
     await _stamped(response, dispatcher, stood)
@@ -97,7 +97,7 @@ class _Dispatching:
         params = [
             inspect.Parameter("response", keyword, annotation=Response),
             inspect.Parameter("job_registry", keyword, annotation=JobRegistryDep),
-            inspect.Parameter("stores", keyword, annotation=StoresDep),
+            inspect.Parameter("caller", keyword, annotation=CallerDep),
             inspect.Parameter("payload", keyword, annotation=model),
             inspect.Parameter("key", keyword, annotation=IdempotencyKeyDep),
             inspect.Parameter("command_id", keyword, annotation=CommandIdHeader, default=None),
@@ -110,12 +110,12 @@ class _Dispatching:
         *,
         response: Response,
         job_registry: JobRegistryDep,
-        stores: StoresDep,
+        caller: CallerDep,
         payload: CommandPayload,
         key: IdempotencyKeyDep,
         command_id: CommandIdHeader = None,
     ) -> object:
-        dispatcher = CommandDispatcher(stores, job_registry=job_registry)
+        dispatcher = CommandDispatcher(caller.stores, job_registry=job_registry)
         call = CommandCall(payload, key, door=Door.API)
         if command_id is not None:
             call = replace(call, command_id=command_id)
