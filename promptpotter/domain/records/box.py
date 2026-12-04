@@ -177,7 +177,8 @@ class Box:
 
 
 class BoxFold:
-    """The box log's line fold (`read_model.py::LineIndex`); `at_offset` is stamped before each line."""
+    """The box log's line fold (`read_model.py::line_view`); `at_offset` is stamped before each line. A line that is
+    not JSON blocks it from that line on (`read_model.py::_Feeder`); one that fails its schema is a counted fault."""
 
     kind: ClassVar[FileKind] = FileKind.BOX_LOG
     at_offset = 0

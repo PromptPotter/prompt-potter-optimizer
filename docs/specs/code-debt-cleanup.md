@@ -147,10 +147,6 @@ and `landing.py::landing_key`; what it found is a row below).
   into its caller, where the readability bar keeps it (a name a reader looks for stays). **Re-test:** `git grep -cE
   "def (inbox|iter_cycle_ledgers|cycle_claim|ceiling_of|run_held_cycles|mark_producer_vanished)\b" --
   promptpotter/infrastructure/store/campaign_store.py` 6 → 0.
-- **`LineIndex` and `_Feeder` refuse a bad line two ways** (x24-journal, 12-03): `read_model.py::LineIndex` poisons
-  the whole view on one, while `read_model.py::_Feeder` refuses per fold, so the two tails cannot merge without moving
-  behaviour. Root: one refusal rule first, then one tail. **Re-test:** `git grep -cE "^class (LineIndex|_Feeder)\b" --
-  promptpotter/infrastructure/store/read_model.py` 2 → 1.
 
 ## 03 · Runner, round, bench
 
@@ -441,7 +437,7 @@ box log lines, appended under the gate.
   declare), and a superseded parent stays held while the same job runs its fork. Root: a fork's claim moves the
   job's claim to the child on the book. **Re-test:** during a fork, `holder_of` on the parent is None.
 - **The command id rides only a queued launch's box line** (x25-boxlog, 12-04): `QueuedLaunch` carries it, but an
-  unqueued launch's lines are written by `admission.py::admit` and `commands/launching.py`, which do not pass it.
+  unqueued launch's lines are written by `admission.py::request_jobs` and `commands/launching.py`, which do not pass it.
   Root: the ask's line carries its command id whether or not it queues, so a job's every ending is read off its
   command. **Re-test:** an unqueued launch's asked line in `jobs/box.jsonl` names its command id.
 - **The box log grows without bound, and a cold start refolds all of it** (x25-boxlog, 12-04): `holders.py::BoxLog`
@@ -1108,11 +1104,10 @@ survivor.
 **Unexamined:** none (w10-identity read `application/account.py`, `app_visits.py` and
 `infrastructure/identity/` against the Target).
 
-- **Five JSON-document stores each write their own load and save** (x24-journal, 12-03): `wallet_store.py::GrantStore`
-  and `infrastructure/identity/`'s `grants.py`, `tokens.py` and `bulletin_board.py` each read, validate and rewrite
-  one document by hand. Root: one `Doc[M]` (a model's file, read and written whole under its lock) they all are.
-  **Re-test:** each of the four reads its file through one shared door.
-
+- **`UserStore` keeps its document by hand** (x25-store, 12-04): `user_store.py::UserStore` reads, locks and
+  rewrites `user.json` beside `doc.py::Doc`, dumping `model_dump()` (not JSON mode). Root: it is a `Doc`, once its
+  bytes are proven unmoved (SURVIVOR). **Re-test:** `git grep -cE "write_lock" --
+  promptpotter/infrastructure/store/user_store.py` 2 → 0.
 
 
 ## 14 · Gate, offline world, tests

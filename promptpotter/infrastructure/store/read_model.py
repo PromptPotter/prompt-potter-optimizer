@@ -6,7 +6,6 @@ import os
 import pickle
 import sys
 import threading
-from abc import ABC, abstractmethod
 from bisect import bisect_right
 from collections import OrderedDict, deque
 from collections.abc import Callable, Hashable, Iterable, Sequence
@@ -59,7 +58,6 @@ from promptpotter.domain.round import round_walks
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import Budget, CeilingMeter
-from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.file_kinds import RECORD_TYPE
 from promptpotter.infrastructure.store.io import (
     ABSENT,
@@ -245,7 +243,7 @@ PREFIXES_MAX = 16
 DERIVED_MAX = 4096
 
 
-def _registered[K, I: _LedgerTail](registry: OrderedDict[K, I], key: K, make: Callable[[], I]) -> I:
+def _registered[K, I: _LineTail](registry: OrderedDict[K, I], key: K, make: Callable[[], I]) -> I:
     index = registry.get(key)
     if index is not None:
         registry.move_to_end(key)
@@ -260,12 +258,14 @@ def _registered[K, I: _LedgerTail](registry: OrderedDict[K, I], key: K, make: Ca
     return index
 
 
-class _LedgerTail(ABC):
-    """A fold's `offset` is the PHYSICAL 0-based line index: what `CycleEventLog.append` assigns and an SSE `sequence` joins on."""
+class _LineTail:
+    """A line file's folds, its lines past the last byte read fed to its `_Feeder`. A fold's `offset` is the PHYSICAL
+    0-based line index: what `CycleEventLog.append` assigns and an SSE `sequence` joins on."""
 
-    def __init__(self, path: Path) -> None:
-        self._path = path
+    def __init__(self, feeder: _Feeder) -> None:
+        self._path = feeder.path
         self._lock = threading.Lock()
+        self._feeder = feeder
         self._reset()
 
     def _reset(self) -> None:
@@ -274,13 +274,18 @@ class _LedgerTail(ABC):
         # being read as this one's tail, and served this one's refusal.
         self._mark = ABSENT
         self._lines = 0
+        self._feeder = self._feeder.restarted(self._started)
+
+    def _started(self, make: _Maker) -> Any:
+        """The fold *make* reads a file from its first line."""
+        return _fresh(make, None)
 
     @property
     def pinned(self) -> bool:
         return False
 
-    @abstractmethod
-    def _feed(self, raw: bytes) -> None: ...
+    def _feed(self, raw: bytes) -> None:
+        self._feeder.line(self._lines, raw)
 
     def _refresh(self) -> None:
         sig = file_sig(self._path)
@@ -310,6 +315,8 @@ class _LedgerTail(ABC):
 
 
 type _Make = Callable[[], LedgerFold[Any, Any]]
+# What a `_Feeder` holds a fold by: a ledger fold's or a line fold's maker.
+type _Maker = Callable[[], Any]
 
 _MINT_KIND = CycleMintedRecord.model_fields["record_type"].default.encode()
 
@@ -323,47 +330,62 @@ def _ledger_row(record: CycleRecord) -> bytes:
 
 
 class _Feeder:
-    def __init__(self, ledger: Path, folds: dict[_Make, LedgerFold[Any, Any]]) -> None:
+    """Feeds each line to the folds that read it: a ledger's to those whose `records` name its record type, a line
+    file's (any other *kind*) to every fold, as a dict. ONE refusal rule: a line a fold cannot take, unparsed or
+    unfolded, is refused at its offset naming the folds it blocks, and blocks exactly those from that line on, each
+    refused at its view (`vouch`). Every other fold reads on, so a reshape of one record kind leaves the spend bank
+    readable and a delete can bank before it wipes."""
+
+    def __init__(self, path: Path, folds: dict[_Maker, Any], kind: FileKind = FileKind.LEDGER) -> None:
+        self.path = path
         self.folds = folds
-        self._ledger = ledger
+        self._kind = kind
+        ledger_folds = folds.values() if kind is FileKind.LEDGER else ()
         self._models = {
-            model.model_fields["record_type"].default.encode(): model
-            for fold in folds.values()
-            for model in fold.records
+            model.model_fields["record_type"].default.encode(): model for fold in ledger_folds for model in fold.records
         }
         self._placed = [fold for fold in folds.values() if isinstance(fold, Positioned)]
-        # By what it refuses, so the folds that never take a refused line (run state, spend) still read whole: a reshape
-        # of one kind leaves the spend bank readable, so a delete can bank before it wipes. Keyed by the model a line
-        # failed, or by the fold that could not take a line (fed no line after).
-        self.refused: dict[type[StrictModel] | _Make, FileUnreadableError] = {}
+        # The refusal blocking each fold, by its maker: no line feeds that fold after it.
+        self.refused: dict[_Maker, FileUnreadableError] = {}
+
+    def restarted(self, started: Callable[[_Maker], Any]) -> _Feeder:
+        """These folds, each as *started* makes it, no line read and none refused."""
+        return _Feeder(self.path, {make: started(make) for make in self.folds}, self._kind)
 
     def line(self, offset: int, raw: bytes) -> None:
         for placed in self._placed:
             placed.at_offset = offset
+        if not raw.strip():
+            return
+        if self._kind is not FileKind.LEDGER:
+            self._feed(offset, raw, line_dict, list(self.folds))
+            return
         kind = RECORD_TYPE.search(raw)
-        model = None if kind is None else self._models.get(kind[1])
-        if model is None:
-            return
-        # The bytes go to pydantic's own parser: a `json.loads` first costs as much again.
-        try:
-            record = ledger_record(model.model_validate_json, raw, ledger=self._ledger, offset=offset)
-        except FileUnreadableError as refusal:
-            self.refused.setdefault(model, refusal)
-            return
-        if record is None:
-            return
-        for make, fold in self.folds.items():
-            if model in fold.records and make not in self.refused:
-                try:
-                    feed_fold(fold, record, ledger=self._ledger, offset=offset)
-                except FileUnreadableError as refusal:
-                    self.refused[make] = refusal
+        if (model := None if kind is None else self._models.get(kind[1])) is not None:
+            # The bytes go to pydantic's own parser: a `json.loads` first costs as much again.
+            readers = [make for make, fold in self.folds.items() if model in fold.records]
+            self._feed(offset, raw, model.model_validate_json, readers)
 
-    def vouch(self, make: _Make) -> None:
-        keys: list[type[StrictModel] | _Make] = [make, *self.folds[make].records]
-        for key in keys:
-            if (refusal := self.refused.get(key)) is not None:
-                raise refusal.with_traceback(None)
+    def _feed(self, offset: int, raw: bytes, parse: Callable[[bytes], Any], readers: list[_Maker]) -> None:
+        """*raw* parsed once for its *readers* no earlier line blocked, then fed to each."""
+        if not (open_readers := [make for make in readers if make not in self.refused]):
+            return
+        try:
+            record = parse(raw)
+        except ValueError as exc:
+            blocked = ", ".join(sorted({type(self.folds[make]).__name__ for make in open_readers}))
+            refusal = _refusal(self.path, offset, f"{_reason(exc)}; it blocks {blocked}", self._kind)
+            self.refused.update(dict.fromkeys(open_readers, refusal))
+            return
+        for make in open_readers:
+            try:
+                feed_fold(self.folds[make], record, ledger=self.path, offset=offset, kind=self._kind)
+            except FileUnreadableError as refusal:
+                self.refused[make] = refusal
+
+    def vouch(self, make: _Maker) -> None:
+        if (refusal := self.refused.get(make)) is not None:
+            raise refusal.with_traceback(None)
 
 
 def _fresh[F](make: Callable[[], F], start: F | None) -> F:
@@ -458,7 +480,7 @@ class Projecting:
         self.close(drain=raised is None)
 
 
-class LedgerIndex(_LedgerTail):
+class LedgerIndex(_LineTail):
     """ONE per ledger, holding every screened fold the roster declares: a line is screened and validated once. A
     projection, or a fold the roster does not declare, holds a slot in its own ledger's index alone, seeded with a
     fork's parent at its cut. Its projections are fed outside its lock, so one may view this index while it is fed."""
@@ -486,7 +508,6 @@ class LedgerIndex(_LedgerTail):
             raise RuntimeError(f"No fold on the roster reads these record kinds: {unread}.")
 
     def __init__(self, path: Path) -> None:
-        self._feeder = _Feeder(path, {})
         # A projection by its type, with how many hold it; the lines it waits on, in append order.
         self._held: dict[type[Any], tuple[Projection, int]] = {}
         # The held types whose fault is reported: one warning per projection while it is held.
@@ -496,7 +517,7 @@ class LedgerIndex(_LedgerTail):
         self._draining = threading.Lock()
         self._drainer: int | None = None
         self._until = -1
-        super().__init__(path)
+        super().__init__(_Feeder(path, {}))
 
     @property
     def pinned(self) -> bool:
@@ -597,11 +618,12 @@ class LedgerIndex(_LedgerTail):
             return _registered(cls._registry, path, lambda: cls(path))
 
     def _reset(self) -> None:
-        super()._reset()
         self._chain: CycleState | None | object = _UNREAD
-        held = {make: _fresh(make, self._start(make)) for make in self._feeder.folds}
-        self._feeder = _Feeder(self._path, held)
+        super()._reset()
         self._prefixes: OrderedDict[tuple[_Make, int], LedgerFold[Any, Any]] = OrderedDict()
+
+    def _started(self, make: _Maker) -> Any:
+        return _fresh(make, self._start(cast("_Make", make)))
 
     def _start(self, fold: _Make) -> LedgerFold[Any, Any] | None:
         """`CycleState`'s start, its chain's state at a fork's cut; every other fold starts empty."""
@@ -631,7 +653,7 @@ class LedgerIndex(_LedgerTail):
         self._open(fold)
         if until is None or until >= self._lines:
             self._feeder.vouch(fold)
-            return self._feeder.folds[fold]
+            return cast("LedgerFold[Any, Any]", self._feeder.folds[fold])
         return self._prefix(fold, until)
 
     def _open(self, fold: _Make) -> None:
@@ -687,10 +709,10 @@ type _Joined = tuple[dict[_Make, LedgerFold[Any, Any]], dict[Any, FileUnreadable
 
 @cache
 def _fold_code() -> str:
-    """The screened folds' source and the whole domain's, which `CycleState` composes and the
-    records are: a snapshot of other code is another key."""
+    """The screened folds' source, the whole domain's, which `CycleState` composes and the records
+    are, and this module's, whose feeder's refusals a snapshot pickles: other code is another key."""
     domain = Path(sys.modules[CycleState.__module__].__file__ or "").parent
-    held = {sys.modules[made.__module__].__file__ or "" for made in LedgerIndex._screened}
+    held = {__file__, *(sys.modules[made.__module__].__file__ or "" for made in LedgerIndex._screened)}
     files = sorted({*held, *map(str, domain.rglob("*.py"))})
     return hashlib.sha256(b"".join(Path(f).read_bytes() for f in files)).hexdigest()
 
@@ -911,51 +933,19 @@ def charge_book_fold(raw: bytes) -> Money:
     return fold.value()
 
 
-class LineIndex(_LedgerTail):
-    """One per (ledger, roster): a line fold is fed every line, so it shares no screened index."""
+_LINE_TAILS: OrderedDict[tuple[Path, type[LineFold[Any]]], _LineTail] = OrderedDict()
+_LINE_TAILS_LOCK = threading.Lock()
 
-    _registry: ClassVar[OrderedDict[tuple[Path, tuple[type[LineFold[Any]], ...]], LineIndex]] = OrderedDict()
-    _registry_lock: ClassVar[threading.Lock] = threading.Lock()
 
-    def __init__(self, path: Path, roster: tuple[type[LineFold[Any]], ...]) -> None:
-        # One file is one kind: its folds say which, and a roster naming two is a wiring fault.
-        (self._kind,) = {fold.kind for fold in roster}
-        self._roster = roster
-        super().__init__(path)
-
-    @classmethod
-    def of(cls, path: Path, roster: tuple[type[LineFold[Any]], ...]) -> LineIndex:
-        with cls._registry_lock:
-            return _registered(cls._registry, (path, roster), lambda: cls(path, roster))
-
-    def _reset(self) -> None:
-        super()._reset()
-        self._folds: dict[type[Any], LineFold[Any]] = {type(fold): fold for fold in (make() for make in self._roster)}
-        self._placed = [fold for fold in self._folds.values() if isinstance(fold, Positioned)]
-        self._refused: FileUnreadableError | None = None
-
-    def view[V](self, fold: Callable[[], LineFold[V]]) -> V:
-        with self._lock:
-            self._refresh()
-            if self._refused is not None:
-                raise self._refused.with_traceback(None)
-            return cast("LineFold[V]", self._folds[cast("type[Any]", fold)]).value()
-
-    def _feed(self, raw: bytes) -> None:
-        for placed in self._placed:
-            placed.at_offset = self._lines
-        try:
-            line = ledger_record(line_dict, raw, ledger=self._path, offset=self._lines, kind=self._kind)
-        except FileUnreadableError as refusal:
-            self._refused = self._refused or refusal
-            return
-        if line is None or self._refused is not None:
-            return
-        try:
-            for fold in self._folds.values():
-                feed_fold(fold, line, ledger=self._path, offset=self._lines, kind=self._kind)
-        except FileUnreadableError as refusal:
-            self._refused = refusal
+def line_view[V](path: Path, fold: type[LineFold[V]]) -> V:
+    """*path*'s *fold*, one tail per (file, fold) fed from the last byte it read: a line file is no ledger,
+    so its folds share no screened index."""
+    with _LINE_TAILS_LOCK:
+        tail = _registered(_LINE_TAILS, (path, fold), lambda: _LineTail(_Feeder(path, {fold: fold()}, fold.kind)))
+    with tail._lock:
+        tail._refresh()
+        tail._feeder.vouch(fold)
+        return cast("LineFold[V]", tail._feeder.folds[fold]).value()
 
 
 class Moment(NamedTuple):

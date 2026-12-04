@@ -59,7 +59,7 @@
       ],
       "shape": {
         "additionalProperties": false,
-        "description": "Keyed by the plaintext's SHA-256 hex, each row unread: a row loads alone (`_tokens`).",
+        "description": "Keyed by the plaintext's SHA-256 hex, each row unread: a row loads alone (`_held`).",
         "properties": {
           "tokens": {
             "additionalProperties": {
