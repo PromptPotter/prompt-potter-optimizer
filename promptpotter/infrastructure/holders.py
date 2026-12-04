@@ -53,12 +53,11 @@ def in_flight(jobs_dir: Path, job: Job, box: Box) -> bool:
 def hold_released(jobs_dir: Path, hold: str | None) -> bool:
     """The job *hold* names is no longer in flight: what frees its claim, its pauses and its money (`ChargeBook.money`)
     in the same read, its end filed or not. A hold no job names (the cycle lock alone) ends only at its run boundary's
-    void; one a box log line cannot be read for is held, as no job is known dead for it (`Box.faults`)."""
+    void. A job a box log line cannot be read for is a lease like any other, named by `machine-status` and counted as
+    a slot (`Box.held_faults`), never held for good: one whose ask is unreadable has no open line."""
     if hold is None:
         return False
     box = read_box(jobs_dir)
-    if box.faulted(hold):
-        return False
     job = box.jobs.get(hold)
     return job is None or not in_flight(jobs_dir, job, box)
 

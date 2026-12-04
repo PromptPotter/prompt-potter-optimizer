@@ -2897,6 +2897,28 @@ def test_a_held_cycle_refuses_a_delete_off_the_box_fold_and_its_book_claim_alone
 
 
 @pytest.mark.usefixtures("optimizing_memory")
+async def test_an_unreadable_box_line_is_reported_and_counted_and_its_hold_ends_with_its_producer(
+    built_stores: Stores, held_cycle: _HeldCycle
+) -> None:
+    # The line is never dropped: machine-status names it and its slot is counted. Its job's hold is
+    # a lease like any other, never held for good: its producer gone, the pause it stood for goes.
+    hop, registry = held_cycle.hop, JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    (job,) = await asyncio.to_thread(
+        request_jobs, stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1"), hop=hop
+    )
+    pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
+    await CommandDispatcher(built_stores, registry).dispatch(CommandCall(pause, door=Door.HOST))
+    assert built_stores.campaigns.inbox(hop).pause is not None, "a pause for a held cycle never stood"
+    with BoxLog(registry.jobs_dir).path.open("ab") as log:
+        log.write(json.dumps({"event": "admitted", "job_id": job.job_id}).encode() + b"\n")
+    assert [job.job_id in said for said in registry.unloadable()] == [True], "the unreadable line went unnamed"
+    _producer_died(registry, job.job_id)
+    assert registry.occupied() == 1, "an unreadable line's slot went uncounted"
+    assert built_stores.campaigns.inbox(hop).pause is None, "a dead producer's unreadable job held its pause for good"
+    assert built_stores.campaigns.holder(hop) is None, "a dead producer's unreadable job held its cycle"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
 def test_a_slotless_run_holds_its_cycle_by_its_claim_on_the_book(built_stores: Stores, held_cycle: _HeldCycle) -> None:
     # An embedded host's run takes no slot: its claim on the account's book, filed as a landing files
     # one, is what holds its cycle, so no launch or destroyer takes the cycle from under it.
