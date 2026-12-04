@@ -2,7 +2,7 @@ import functools
 import json
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
@@ -238,13 +238,28 @@ def _round_plan(
     if strays := [m.name for m in initializers if not isinstance(m, Initializer)]:
         raise _walk_refused(name, f"`{RUN_INIT}` walks {strays}, which are no pool initializer: it seeds pools alone.")
 
-    return RoundPlan(
+    plan = RoundPlan(
         initializers=tuple(cast("Initializer", m) for m in initializers),
         initial_population=tuple(initial),
         seeds_alone=seeds_walk == "alone",
         gate=gate,
         **filled,
     )
+    return _openers_read(plan) if gate == "author" else plan
+
+
+def _openers_read(plan: RoundPlan) -> RoundPlan:
+    """*plan* under ``author``, the seat the whole proposer side: an opener (an adapter, the controller)
+    walks only where a member walking beside it reads what it, or a member it fires, writes. Potter's
+    ladder stops, forks and re-elects only off its fired layers' replies, so those acts go with it."""
+    openers = tuple(m for m in (*plan.adapters, plan.controller) if m is not None)
+    read = {kind for member in plan.first_walk if member not in openers for kind in member.reads}
+    walking: list[NodeMember] = []
+    while joined := [o for o in openers if o not in walking and read & {k for m in (o, *_fires(o)) for k in m.writes}]:
+        walking += joined
+        read |= {kind for opener in joined for member in (opener, *_fires(opener)) for kind in member.reads}
+    controller = plan.controller if plan.controller in walking else None
+    return replace(plan, adapters=tuple(a for a in plan.adapters if a in walking), controller=controller)
 
 
 @dataclass(frozen=True)
@@ -896,10 +911,15 @@ def _select(
 _WALKS = (*PHASE_PIPELINES, DEFAULT_PIPELINE)
 
 
+def _fires(member: NodeMember) -> frozenset[type[NodeMember]]:
+    """The members a controller runs, whose reads and writes are its walk's; any other member fires none."""
+    fires = cast("Controller", member).fires if member.kind is NodeKind.CONTROLLER else frozenset()
+    return cast("frozenset[type[NodeMember]]", fires)
+
+
 def _edges_of(member: NodeMember) -> frozenset[type]:
     """The members it reaches: those it consults, and a controller's those it fires."""
-    fires = cast("Controller", member).fires if member.kind is NodeKind.CONTROLLER else frozenset()
-    return member.consults | fires
+    return member.consults | _fires(member)
 
 
 def _reach(schema: PipelineSchema) -> dict[str, set[str]]:
@@ -993,7 +1013,7 @@ def bench_choice(optimizer: str) -> OptimizerChoice:
 
 def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
     """The ONE selection, off *root*'s manifests: the roster must close as ``arm_gate`` walks it,
-    under ``author`` the seat in its proposers' place. It reads no budget."""
+    under ``author`` the seat the whole proposer side (`_openers_read`). It reads no budget."""
     try:
         return _chosen(choice, root)
     except ValueError as exc:

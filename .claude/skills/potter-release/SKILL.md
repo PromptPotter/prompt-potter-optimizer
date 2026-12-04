@@ -104,7 +104,7 @@ history stays rewritable until the box has passed.
       promptpotter land-data --dry-run`. Each refusal is a fix on the branch, or a step the operator runs
       before `update.sh` (a store that left the data root moves out). The copy is account data: delete it
       once it proves.
-- [ ] A release that wipes run data (a landing's line drops it) warns every account FIRST, before
+- [ ] A release that wipes run data (only on the operator's word; a landing migrates it otherwise) warns every account FIRST, before
       `update.sh`, with a bulletin that pops up until each one dismisses it. Its board is a survivor, so
       the warning outlives the wipe. Send `/post-bulletin --pops-up "<text>"` to the admin bot, or on the box
       `deploy-linux/verb.sh post-bulletin "The next deploy, at <HH:MM> UTC, wipes run data: export what

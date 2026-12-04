@@ -592,6 +592,18 @@ def test_the_inner_campaign_id_separates_candidates_and_cells(built_stores: Stor
     ), "a manifest walking its initial population apart ran under the treatment of one racing it"
 
 
+def test_under_author_no_round_opens_on_a_member_whose_writes_nothing_walking_reads() -> None:
+    # Unread, the critique and the stall ladder bill text no member reads; under `review` the generator reads them.
+    for gate, opens in (
+        ("off", ["l1_critique", "escalation"]),
+        ("review", ["l1_critique", "escalation"]),
+        ("author", []),
+    ):
+        plan = select_optimizer(bench_choice("potter").model_copy(update={"arm_gate": gate}), fact_root()).plan
+        opened = [m.name for m in (*plan.adapters, plan.controller) if m is not None]
+        assert opened == opens, f"under `{gate}` a round opens on {opened}"
+
+
 def test_a_selection_reads_the_shadow_of_the_root_it_is_handed(tmp_path: Path) -> None:
     # Two homes in one process: an operator's edit under one is never read under the other.
     home, other = fact_root(), Root.at(tmp_path / "other")
