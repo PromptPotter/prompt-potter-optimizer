@@ -20,6 +20,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     StandOn,
     l1_target_schema,
     reelection_roster,
+    rotated_by_round,
 )
 from promptpotter.application.optimizers.potter.dispatch.compose import SECTION_SEP, select
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
@@ -403,8 +404,7 @@ class PotterView:
             earned = [b for b in held if b.group[1] == EARNED_SOURCE]
             rest = [b for b in held if b.group[1] != EARNED_SOURCE]
             k = min(max(self.generate.pool_window - len(earned), 0), len(rest))
-            start = (self.round_num - 1) * k % len(rest) if rest else 0
-            if name in opened and (window := (*earned, *(rest[start:] + rest[:start])[:k])):
+            if name in opened and (window := (*earned, *rotated_by_round(rest, self.round_num, k)[:k])):
                 out[name] = window
         return out
 

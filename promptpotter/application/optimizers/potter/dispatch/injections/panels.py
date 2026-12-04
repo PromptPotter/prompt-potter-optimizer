@@ -36,6 +36,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     WIDE_REBUT,
     InjectionKind,
     Item,
+    rotated_by_round,
     signal,
     trusted,
 )
@@ -343,9 +344,7 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     latest = b.latest_sample_keys
     fresh = [r for r in rows if r.key in latest]
     stale = [r for r in rows if r.key not in latest]
-    if fresh:
-        off = (b.round_num * (shown or len(fresh))) % len(fresh)
-        fresh = fresh[off:] + fresh[:off]
+    fresh = rotated_by_round(fresh, b.round_num, shown or len(fresh))
     # Lowest-scoring first, an unscored one last; a stable sort keeps the rotation among ties.
     worst = sorted(fresh + stale, key=lambda r: (r.grade.fitness is None, r.grade.fitness))
     losing = [loss.run for _, loss in lost if loss.run is not None]
