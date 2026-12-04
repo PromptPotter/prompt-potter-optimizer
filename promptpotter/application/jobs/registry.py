@@ -13,13 +13,13 @@ from promptpotter.application.jobs.capacity import resolve_run_capacity
 from promptpotter.application.jobs.interlock import AdmissionGate, landing_of
 from promptpotter.config.settings import CODE_REVISION, settings
 from promptpotter.domain.campaign import CampaignRefusedError
-from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import (
     LAUNCH_MOVES,
     CampaignLaunch,
     Job,
     JobHolder,
+    LaunchCommand,
     LaunchMove,
     LaunchMoveError,
     SlotHolder,
@@ -42,13 +42,12 @@ from promptpotter.domain.records.box import (
     moved,
 )
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, in_flight
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import ConflictError, FileKind, FileUnreadableError, PotterError
 
-# What runs a promoted launch's ask in its own process: a process boundary, never an import.
-_QUEUED_LAUNCH_MODULE = "promptpotter.application.queued_launch"
 # How much of what a promoted process said before it died its refusal keeps.
 _LAST_WORDS_BYTES = 2000
 
@@ -114,6 +113,7 @@ class JobRegistry:
         workspace: WorkspaceDir,
         hop: CycleHop | None,
         holder: JobHolder,
+        command: LaunchCommand | None = None,
         stage: LaunchStage = RunPhase.STARTING,
     ) -> Job:
         """A launch ASKED: with a slot (``STARTING``) or a place in the queue."""
@@ -132,6 +132,7 @@ class JobRegistry:
                 workspace=str(workspace),
                 hop=hop,
                 holder=holder,
+                command=command,
                 stage=stage,
                 created_at=utcnow_iso(),
                 producer_id=producer_id,
@@ -154,12 +155,19 @@ class JobRegistry:
         workspace: WorkspaceDir,
         holder: SlotHolder,
         hop: CycleHop | None = None,
+        command: LaunchCommand | None = None,
     ) -> Job:
         """Count, capacity and write stay under the gate with no ``await`` between them."""
         with self.admission_gate():
             stage: LaunchStage = RunPhase.STARTING if self.has_room(1) else RunPhase.QUEUED
             return self.create(
-                user_id=user_id, principal_id=principal_id, workspace=workspace, hop=hop, holder=holder, stage=stage
+                user_id=user_id,
+                principal_id=principal_id,
+                workspace=workspace,
+                hop=hop,
+                holder=holder,
+                command=command,
+                stage=stage,
             )
 
     def occupied(self) -> int:
@@ -173,12 +181,12 @@ class JobRegistry:
             live = self.occupied()
             return all(live + i < self._capacity(live + i) for i in range(count))
 
-    def file_ask(self, ask: QueuedLaunch) -> None:
+    def file_ask(self, job_id: str) -> None:
         """A queued launch's ask, filed on its job once its command is acked: from here the
         job waits on the box log, its asker free to go (`holders.py::in_flight`)."""
         with self.admission_gate():
-            if (job := self._box().jobs.get(ask.job_id)) is not None and job.queued:
-                self._log.append(JobQueued(job_id=ask.job_id, ask=ask))
+            if (job := self._box().jobs.get(job_id)) is not None and job.queued:
+                self._log.append(JobQueued(job_id=job_id))
 
     def queue_order(self) -> list[Job]:
         """Least-served first: plain FIFO lets one account's burst push everyone else behind it."""
@@ -189,12 +197,11 @@ class JobRegistry:
         """What frees a slot (a release, the sweep) promotes, never a waiter's clock. Off the gate:
         the process it starts takes it. Its log is its own from its start: one dying before it
         adopts its job is refused with its last words."""
-        while (claimed := self._claim_head()) is not None:
-            job_id, ask = claimed
+        while (job_id := self._claim_head()) is not None:
             with ExitStack() as unstarted:
                 said = unstarted.enter_context(tempfile.TemporaryFile())
                 try:
-                    child = spawning.start(_QUEUED_LAUNCH_MODULE, ask, log=said)
+                    child = spawning.start(job_id, log=said)
                 except OSError as refused:
                     # Its claimer lives on, so no lease ends it: ended here, with why. The rest wait
                     # for the next promotion, as a start this machine refused it refuses again.
@@ -212,16 +219,16 @@ class JobRegistry:
             # This process may exit first, and the sweep then ends a job never taken.
             spawning.on_adoption(child, job_id, unadopted)
 
-    def _claim_head(self) -> tuple[str, bytes] | None:
+    def _claim_head(self) -> str | None:
         # A landing holds the queue: what an older process promotes, it starts on older code.
         with self.admission_gate():
             if not self.has_room(1) or self.landing() is not None:
                 return None
             asks = self._box().asks
             for job in self.queue_order():
-                if (ask := asks.get(job.job_id)) is not None:
+                if job.job_id in asks:
                     self.move(job.job_id, LaunchMove.CLAIM)
-                    return job.job_id, ask.model_dump_json().encode()
+                    return job.job_id
         return None
 
     def cancel_queued(self, job_id: str) -> Job | None:
@@ -233,8 +240,11 @@ class JobRegistry:
             withdrawn = ConflictError("withdrawn from the queue")
             return None if self._end(job_id, withdrawn) is None else job
 
-    def move(self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None) -> Job | None:
-        """THE one writer of a launch's phase, every door's: *move* by its `LAUNCH_MOVES` row, a LAND onto *hop*.
+    def move(
+        self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None, granted: HeldBudget | None = None
+    ) -> Job | None:
+        """THE one writer of a launch's phase, every door's: *move* by its `LAUNCH_MOVES` row, a LAND onto *hop*, an
+        ADMIT or a LAND filing what its admission *granted*.
         ``None`` where the job is gone, or an END finds it ended (once: a queue waiter waking on a job already
         ended raises into a second release); an undeclared move raises `LaunchMoveError`."""
         line: LaunchLine
@@ -244,10 +254,10 @@ class JobRegistry:
                 producer_id, code_revision = self._producer()
                 line = JobClaimed(job_id=job_id, producer_id=producer_id, code_revision=code_revision)
             case LaunchMove.ADMIT:
-                line = JobAdmitted(job_id=job_id, at=utcnow_iso())
+                line = JobAdmitted(job_id=job_id, at=utcnow_iso(), granted=granted)
             case LaunchMove.LAND:
                 assert hop is not None, "a launch lands on a cycle"
-                line = JobLanded(job_id=job_id, hop=hop)
+                line = JobLanded(job_id=job_id, hop=hop, granted=granted)
             case LaunchMove.START:
                 line = JobStarted(job_id=job_id, at=utcnow_iso())
             case LaunchMove.END:

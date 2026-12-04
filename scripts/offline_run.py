@@ -113,7 +113,7 @@ from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PR
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
-from promptpotter.application.runner.entry import run_watched
+from promptpotter.application.runner.entry import run_held
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import MEASUREMENTS_DIR, PACKAGE_ROOT, PROJECTS_DIR, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -1388,7 +1388,7 @@ async def run_controlled(workspace: Path, arm_names: list[str], *, rounds: int, 
     launched = forked.result
     assert isinstance(launched, Launched)
     (held,) = launched.held
-    await run_watched(held, readout_sink=print)
+    await run_held(held, readout_sink=print)
     after = subject_evidence(stores, [Subject(c) for c in subjects]).head_to_head
     assert after is not None
     row = next(r for r in after.rows if r.campaign_id == cid)

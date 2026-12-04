@@ -271,7 +271,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                 f"{_APP}{m}.py"
                 for m in (
                     "embedded_run",
-                    "queued_launch",
+                    "worker",
                     "served_dashboard",
                     "hierarchy_listing",
                     "hierarchy_subtree",

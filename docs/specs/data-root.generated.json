@@ -1386,6 +1386,74 @@
             "title": "Asker",
             "type": "object"
           },
+          "Budget": {
+            "additionalProperties": false,
+            "description": "What bounds a run per axis: a named axis binds, ``unbounded`` lifts (read back as ``None``,\nno bound), and an omitted or null one inherits, as a null clears on every layer.\n``usd`` is the ONE axis a head-to-head holds equal across its arms: cells, tokens, rounds and\nseconds are what each arm's money bought, and differ by arm.",
+            "properties": {
+              "rounds": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "Closed rounds after the origin, per cycle, read at each round boundary; 0 measures the origin only.",
+                "title": "Rounds"
+              },
+              "tokens": {
+                "anyOf": [
+                  {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "The campaign's billed tokens, shared like `usd`; the axis that still binds where a model has no rate on file.",
+                "title": "Tokens"
+              },
+              "usd": {
+                "anyOf": [
+                  {
+                    "minimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "The campaign's USD, in its ceiling meter: one book its live cycles share.",
+                "title": "Usd"
+              },
+              "wall_clock_s": {
+                "anyOf": [
+                  {
+                    "exclusiveMinimum": 0.0,
+                    "type": "number"
+                  },
+                  {
+                    "const": "unbounded",
+                    "type": "string"
+                  }
+                ],
+                "default": null,
+                "description": "Seconds ONE launch runs, its clock afresh at every launch; a remote cell still open at the edge is cut and the run stops `wall_clock`.",
+                "title": "Wall Clock S"
+              }
+            },
+            "title": "Budget",
+            "type": "object"
+          },
           "CampaignLaunch": {
             "additionalProperties": false,
             "description": "A campaign run: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
@@ -1533,6 +1601,45 @@
             "title": "EmbeddedRun",
             "type": "object"
           },
+          "HeldBudget": {
+            "additionalProperties": false,
+            "description": "A launch past admission; ``standing`` is the axes an operator named, as asked: the account\nbounds a run through its job's reservation, never through a ceiling it writes.",
+            "properties": {
+              "admitted": {
+                "$ref": "#/$defs/Budget"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              },
+              "share": {
+                "$ref": "#/$defs/Budget"
+              },
+              "standing": {
+                "$ref": "#/$defs/Budget"
+              },
+              "step_rounds": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Step Rounds"
+              }
+            },
+            "required": [
+              "admitted",
+              "standing",
+              "job_id",
+              "step_rounds",
+              "share"
+            ],
+            "title": "HeldBudget",
+            "type": "object"
+          },
           "InnerRun": {
             "additionalProperties": false,
             "description": "An L4 inner campaign: a share of what its enclosing run's book has left, and nothing more.",
@@ -1556,6 +1663,7 @@
           },
           "JobAdmitted": {
             "additionalProperties": false,
+            "description": "*granted* is what its admission granted a run or a pass; ``None`` on a paid call's, which grants no run.",
             "properties": {
               "at": {
                 "title": "At",
@@ -1567,6 +1675,16 @@
                 "title": "Event",
                 "type": "string"
               },
+              "granted": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/HeldBudget"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "job_id": {
                 "title": "Job Id",
                 "type": "string"
@@ -1574,7 +1692,8 @@
             },
             "required": [
               "job_id",
-              "at"
+              "at",
+              "granted"
             ],
             "title": "JobAdmitted",
             "type": "object"
@@ -1617,6 +1736,16 @@
               "code_revision": {
                 "title": "Code Revision",
                 "type": "string"
+              },
+              "command": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/LaunchCommand"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "created_at": {
                 "title": "Created At",
@@ -1704,6 +1833,7 @@
               "workspace",
               "hop",
               "holder",
+              "command",
               "stage",
               "created_at",
               "producer_id",
@@ -1782,12 +1912,23 @@
           },
           "JobLanded": {
             "additionalProperties": false,
+            "description": "*granted* is its admission decided again on the cycle it lands on; ``None`` where a running launch lands on its\nfork, its grant unmoved.",
             "properties": {
               "event": {
                 "const": "landed",
                 "default": "landed",
                 "title": "Event",
                 "type": "string"
+              },
+              "granted": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/HeldBudget"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "hop": {
                 "$ref": "#/$defs/CycleHop"
@@ -1799,18 +1940,16 @@
             },
             "required": [
               "job_id",
-              "hop"
+              "hop",
+              "granted"
             ],
             "title": "JobLanded",
             "type": "object"
           },
           "JobQueued": {
             "additionalProperties": false,
-            "description": "A queued launch's ask, filed once its command is acked: the job waits on it, its asker free to go. Its\ncommand's id rides the ask (`QueuedLaunch.command_id`).",
+            "description": "A queued launch's ask, filed once its command is acked: from here a freed slot promotes it, its asker free to\ngo; the command it acts again is its asked line's (`Job.command`).",
             "properties": {
-              "ask": {
-                "$ref": "#/$defs/QueuedLaunch"
-              },
               "event": {
                 "const": "queued",
                 "default": "queued",
@@ -1823,8 +1962,7 @@
               }
             },
             "required": [
-              "job_id",
-              "ask"
+              "job_id"
             ],
             "title": "JobQueued",
             "type": "object"
@@ -1873,6 +2011,29 @@
               "target"
             ],
             "title": "LandingClosed",
+            "type": "object"
+          },
+          "LaunchCommand": {
+            "additionalProperties": false,
+            "description": "The command a launch acts for: which (its payload names the run mode), who asked and by which door, never a\ncredential nor what the asker was let do, which its account answers again in the job's own process\n(`identity/accounts.py::identity_of_asker`).",
+            "properties": {
+              "asker": {
+                "$ref": "#/$defs/Asker"
+              },
+              "command_id": {
+                "title": "Command Id",
+                "type": "string"
+              },
+              "door": {
+                "$ref": "#/$defs/Door"
+              }
+            },
+            "required": [
+              "command_id",
+              "asker",
+              "door"
+            ],
+            "title": "LaunchCommand",
             "type": "object"
           },
           "MeasurementRole": {
@@ -1945,71 +2106,6 @@
               "bucket"
             ],
             "title": "PaidCall",
-            "type": "object"
-          },
-          "QueuedLaunch": {
-            "additionalProperties": false,
-            "description": "A queued launch's ask, filed on its job's box log line (`records/box.py::JobQueued`) once its command is acked: the\nact a free slot runs in its own process (`JobRegistry.promote`), its asker long gone or not. It lives while its job\nis queued, and holds who asked, never a credential nor what the asker was let do.",
-            "properties": {
-              "asker": {
-                "$ref": "#/$defs/Asker"
-              },
-              "command_id": {
-                "title": "Command Id",
-                "type": "string"
-              },
-              "door": {
-                "$ref": "#/$defs/Door"
-              },
-              "install_datasets_root": {
-                "format": "path",
-                "title": "Install Datasets Root",
-                "type": "string"
-              },
-              "job_id": {
-                "title": "Job Id",
-                "type": "string"
-              },
-              "jobs_dir": {
-                "format": "path",
-                "title": "Jobs Dir",
-                "type": "string"
-              },
-              "projects_root": {
-                "format": "path",
-                "title": "Projects Root",
-                "type": "string"
-              },
-              "research_datasets_root": {
-                "anyOf": [
-                  {
-                    "format": "path",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Research Datasets Root"
-              },
-              "shared_root": {
-                "format": "path",
-                "title": "Shared Root",
-                "type": "string"
-              }
-            },
-            "required": [
-              "job_id",
-              "jobs_dir",
-              "projects_root",
-              "shared_root",
-              "install_datasets_root",
-              "research_datasets_root",
-              "asker",
-              "command_id",
-              "door"
-            ],
-            "title": "QueuedLaunch",
             "type": "object"
           },
           "Refusal": {

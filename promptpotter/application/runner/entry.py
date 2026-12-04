@@ -1,11 +1,10 @@
-"""A launch's run: a held launch run here or in its own process (`run_job`), its line of cycles
-(`run_optimization`) and each cycle's close."""
+"""A launch's run: a held launch's one entry (`run_held`), its line of cycles (`run_optimization`) and each
+cycle's close."""
 
 import asyncio
 import contextlib
-import sys
 from collections.abc import Awaitable, Callable, Iterator
-from contextlib import AsyncExitStack, contextmanager
+from contextlib import contextmanager
 from dataclasses import replace
 
 from promptpotter.application.bench.cycle import Cycle
@@ -20,7 +19,6 @@ from promptpotter.application.bench.line import (
     own_level,
     read_curve,
 )
-from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.open_cycle import (
     close_init,
     drain_cycle,
@@ -31,18 +29,13 @@ from promptpotter.application.initialization.open_cycle import (
     start_launch,
 )
 from promptpotter.application.initialization.scoring_scope import session_scope
-from promptpotter.application.initialization.stages import HeldLaunch, LaunchRequest
-from promptpotter.application.jobs.capacity import resolve_run_capacity
-from promptpotter.application.jobs.launcher.admission import declare_round_allowance, refuse_campaign
-from promptpotter.application.jobs.launcher.held import JobSpec, stores_of
-from promptpotter.application.jobs.launcher.opening import ForkCut, Opening, release_run
-from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.jobs.spawning import tell_spawner
+from promptpotter.application.initialization.stages import HeldLaunch
+from promptpotter.application.jobs.launcher.admission import declare_round_allowance
+from promptpotter.application.jobs.launcher.opening import ForkCut, release_run
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
 from promptpotter.application.runner.loop import run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.session import Session
-from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import READOUT_POINTER
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import BenchCurve
@@ -337,81 +330,24 @@ async def run_optimization(session: Session, *, mode: RunMode, budget: HeldBudge
         session.span.release()
 
 
-async def run_watched(held: HeldLaunch, *, readout_sink: Callable[[str], None] | None) -> tuple[Session, CycleResult]:
-    """A run a person watches (`Inline`): the readout pointer names its cycle first."""
-    session = held.opened()
-    readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
-    # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.
-    with contextlib.suppress(OSError):
-        write_text(session.store.root.home / READOUT_POINTER, f"{readout}\n")
-    return await run_held(held, readout_sink=readout_sink)
-
-
 async def run_held(held: HeldLaunch, *, readout_sink: Callable[[str], None] | None) -> tuple[Session, CycleResult]:
-    """A launch held here runs inside its opening's exit (*held*'s stack)."""
+    """THE run of a held launch at every door, a job's own process and an inner seat's too: START, the run, its END,
+    the END being its opening's exit, which *held*'s stack holds. Where a person watches (*readout_sink*) the readout
+    pointer names its cycle first. Answers the session the run ENDED on (`run_optimization`). Its START and its hold
+    wait on gates, off the loop."""
+    session, opening = held.opened(), held.opening
+    if readout_sink is not None:
+        readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
+        # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.
+        with contextlib.suppress(OSError):
+            write_text(session.store.root.home / READOUT_POINTER, f"{readout}\n")
     async with held.closing:
-        return await _run_opened(
-            held.opening, held.opened(), mode=held.request.mode, budget=held.opening.granted, readout_sink=readout_sink
-        )
-
-
-async def run_job(spec: JobSpec) -> StopOutcome | None:
-    """A detached launch's run, in the process `held.py::spawn_job` started."""
-    stores = stores_of(spec, spec.identity)
-    job_registry = JobRegistry(spec.jobs_dir, capacity=resolve_run_capacity)
-    # The job, its claim with it, now lives and dies with THIS process: a run killed before it
-    # declares itself leaves the cycle free.
-    if (adopted := await asyncio.to_thread(job_registry.adopt, spec.job_id)) is None:
-        return None
-    opening = Opening(stores, job_registry, adopted)
-    tell_spawner()
-    try:
-        async with AsyncExitStack() as closing:
-            closing.push_async_exit(opening)
-            # Asked here alone, under the claim: the admitting process opened nothing of the cycle.
-            # A refusal is the job's, never the cycle's stop: the cycle keeps the one it had.
-            refuse_campaign(stores, (at := stores.campaigns.campaign_cycle(spec.hop)).campaign)
-            dataset = campaign_dataset(stores, at.campaign)
-            request = LaunchRequest(dataset, Budget(), at, openings=(opening,))
-            (opened,) = await closing.enter_async_context(request.open())
-            opening.owns(spec.hop)
-            _, result = await _run_opened(opening, opened, mode=spec.mode, budget=spec.budget)
-    except KeyboardInterrupt, asyncio.CancelledError:
-        return StopOutcome.PAUSED
-    except Exception:  # noqa: BLE001 -- the opening's exit released the job with it
-        return StopOutcome.FAILED
-    return stop_reason_outcome(result.end.reason)
-
-
-async def _run_opened(
-    opening: Opening,
-    session: Session,
-    *,
-    mode: RunMode,
-    budget: HeldBudget,
-    readout_sink: Callable[[str], None] | None = None,
-) -> tuple[Session, CycleResult]:
-    """THE run of a held launch at every door, an inner seat's too: START, the run, its END, the
-    END being *opening*'s exit, which its door's stack holds. Answers the session the run ENDED on
-    (`run_optimization`). Its START and its hold wait on gates, off the loop."""
-    # Unstamped until its cycle is entered: nothing of this launch reached the cycle before, whose
-    # own producer may still be running it.
-    opening.owns(None)
-    await asyncio.to_thread(opening.job_registry.move, opening.job_id, LaunchMove.START)
-    session.span.readout_sink = readout_sink
-    await asyncio.to_thread(enter_cycle, session)
-    # Anything raised from here fired OUTSIDE the runner's try, an interrupt aside: it stamps.
-    opening.running_on(session.hop)
-    return await run_optimization(session, mode=mode, budget=budget)
-
-
-if __name__ == "__main__":
-    # The detached run's entry alone lands: the landing completes the inner door's registry, which
-    # imports `run_held` from this module, so the module itself never imports the landing.
-    from promptpotter.application.maintenance.landing import land_at_entry
-
-    setup_logging()
-    _spec = JobSpec.model_validate_json(sys.stdin.buffer.read())
-    land_at_entry(every_treatment=False)
-    if (_outcome := asyncio.run(run_job(_spec))) is not None and (_code := _outcome.exit_code):
-        sys.exit(_code)
+        # Unstamped until its cycle is entered: nothing of this launch reached the cycle before, whose
+        # own producer may still be running it.
+        opening.owns(None)
+        await asyncio.to_thread(opening.job_registry.move, opening.job_id, LaunchMove.START)
+        session.span.readout_sink = readout_sink
+        await asyncio.to_thread(enter_cycle, session)
+        # Anything raised from here fired OUTSIDE the runner's try, an interrupt aside: it stamps.
+        opening.running_on(session.hop)
+        return await run_optimization(session, mode=held.request.mode, budget=opening.granted)
