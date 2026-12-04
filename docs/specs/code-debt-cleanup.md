@@ -201,6 +201,10 @@ read standing rounds off the ledger.
   `bench/node_context.py` and `bench/held_out.py` drop `DrivenPass.end`, leaning on the boundary's `budget_stop` or
   the next send's refusal. Root: the pass kind owns "keeps a cut" whole, and `DrivenPass` makes a dropped stop
   unrepresentable. **Re-test:** one keep input; no caller discards `.end`.
+- **A round's walk is a tuple its readers decode by position** (x27-seat, 12-04, a symptom):
+  `optimizer_contract.py::RoundWalk.walked` returns `(seeds, proposers, seated)`, which `runner/round.py` reads as
+  `walk.walked[2]` and unpacks with `_`. Root: `walked` returns a model with named fields. **Re-test:**
+  `git grep -cE "walked\[[0-9]\]" -- promptpotter` 1 → 0.
 
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
 `session.py`, `bench/export.py`, `domain/activity.py`,
@@ -595,6 +599,11 @@ sole route for a backend tunable.
 - **A param fold's pair is indexed, not named** (x23-knobtable, 12-03, a symptom): `pipeline_resolve.py::Resolution`
   reads `_folded[0]` and `_folded[1]`. Root: `ParamLayers.fold` returns a named pair. **Re-test:**
   `git grep -c "_folded\[" -- promptpotter/application/pipeline_resolve.py` 2 → 0.
+- **An authored round's reach is read off the static roster** (x27-seat, 12-04, a symptom):
+  `optimizer_manifest.py::_walk` counts every member node the manifest selects as reached, so under `arm_gate:
+  author` L2/L3 read as reached though `_openers_read` opens no member that fires them. Harmless now. Root: the
+  closure reads the round's walk (`_round_plan`), not `selected.member_nodes`. **Re-test:** under `author`,
+  potter's `_walk` holds no escalation layer (a row in `test_identity.py`'s author table).
 
 ## 08 · Connectors, backends, LLM clients
 
