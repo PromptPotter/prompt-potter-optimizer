@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from promptpotter.domain.ruler import RulerFold, RulerOwn, RulerReach, RulerRow, RulerScope
 from promptpotter.infrastructure.store.io import append_jsonl
-from promptpotter.infrastructure.store.read_model import LineIndex
+from promptpotter.infrastructure.store.read_model import line_view
 from promptpotter.shared.errors import FileKind
 
 RULER_FILE = "ruler.jsonl"
@@ -35,7 +35,7 @@ class RulerStore:
         self.path = tenant_dir / RULER_FILE
 
     def _folds(self) -> tuple[RulerFold | None, ...]:
-        return LineIndex.of(self.path, (_Folds,)).view(_Folds)
+        return line_view(self.path, _Folds)
 
     def version(self) -> int:
         return len(self._folds())

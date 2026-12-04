@@ -150,6 +150,7 @@ from promptpotter.domain.hierarchy import (
     entries_under,
 )
 from promptpotter.domain.job import CampaignLaunch
+from promptpotter.domain.money_fold import NO_MONEY, MoneyFold
 from promptpotter.domain.narration import Narration
 from promptpotter.domain.origin_panel import OriginPanel, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
@@ -169,7 +170,7 @@ from promptpotter.domain.records.lineage import (
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.passes import CellBeatRecord, SampleScoredRecord
-from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
+from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord, stale_file_warning
 from promptpotter.domain.records.run_phase import Ended, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import compute_round_health, origin_said
@@ -219,7 +220,7 @@ from promptpotter.infrastructure.store.layout import (
     sandbox_owner_path,
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive, ReplayFeed, standing
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection, folded
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.main import potter_error_handler
@@ -1624,6 +1625,33 @@ def test_an_export_this_build_cannot_read_is_refused_as_an_export(world: World, 
 
 # Never half-read; the remedy it names deletes the campaign, as it stands.
 @pytest.mark.usefixtures("optimizing_memory")
+def test_a_bad_ledger_line_blocks_the_folds_reading_it_from_that_line_and_no_other(tmp_path: Path) -> None:
+    # A fold blocked at line 1 is fed no later line, so a fault a later line would raise in it never displaces line 1.
+    class Faults:
+        records = (RoundWarningRecord,)
+
+        def __init__(self) -> None:
+            self.fed = 0
+
+        def feed(self, _: RoundWarningRecord, /) -> None:
+            self.fed += 1
+            if self.fed == 2:
+                raise RuntimeError("its second warning")
+
+        def value(self) -> int:
+            return self.fed
+
+    good = stale_file_warning("dashboard.json", 0, "r").model_dump_json()
+    ledger = tmp_path / "ledger.jsonl"
+    ledger.write_text("\n".join([good, good.replace('"kind"', '"a_field_no_build_declares": 1, "kind"'), good, ""]))
+    with pytest.raises(FileUnreadableError) as blocked:
+        folded(ledger, Faults, start=None, until=None)
+    assert blocked.value.details["reason"].startswith("line 1:"), "a later line's fault displaced the line that blocked"
+    assert folded(ledger, MoneyFold, start=None, until=None).value() == NO_MONEY, (
+        "a bad line blocked a fold not reading it"
+    )
+
+
 def test_an_unreadable_close_refuses_its_cycle_to_every_reader_and_the_remedy_keeps_paid_rows(
     world: World, line: Shared
 ) -> None:

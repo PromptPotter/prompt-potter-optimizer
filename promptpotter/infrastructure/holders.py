@@ -11,7 +11,7 @@ from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.records.box import BOX_LINE, Box, BoxFold, BoxLine
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.log import Log
-from promptpotter.infrastructure.store.read_model import LineIndex
+from promptpotter.infrastructure.store.read_model import line_view
 
 
 class BoxLog(Log[BoxLine]):
@@ -21,7 +21,7 @@ class BoxLog(Log[BoxLine]):
         super().__init__(jobs_dir / BOX_LOG_FILE, BOX_LINE.dump_json)
 
     def box(self) -> Box:
-        return LineIndex.of(self.path, (BoxFold,)).view(BoxFold)
+        return line_view(self.path, BoxFold)
 
 
 def read_box(jobs_dir: Path) -> Box:
