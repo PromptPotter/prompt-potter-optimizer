@@ -284,9 +284,6 @@ read standing rounds off the ledger.
 - **A bench column's own level is read by name beside its grade map** (x23-readings, 12-03, a symptom):
   `domain/bench.py::BenchReading` reads its headline column by `getattr`, and `COLUMN_GRADE` maps the same columns to
   grades. Root: one column row carries both. **Re-test:** `git grep -n "COLUMN_GRADE\|getattr(own" -- promptpotter`.
-- **`bench/line.py::line_launches` is a forwarder** (x24-sweepapp, 12-03): its callers are
-  `evidence/head_to_head.py` and `head_to_head_price.py`. Root: inline it at both callers. **Re-test:**
-  `git grep -cw line_launches -- promptpotter` is 0.
 
 ## 04 · Scoring, fitness, statistics
 
