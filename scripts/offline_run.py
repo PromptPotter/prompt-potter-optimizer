@@ -76,7 +76,7 @@ from processes import REPO, RamBudget, end_children_with_this_process, long_path
 from pydantic import BaseModel
 
 from promptpotter.application import optimizers
-from promptpotter.application.bench.fork import cut_operator_fork
+from promptpotter.application.bench.fork import cut_operator_fork, operator_start
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.measuring import held_out
@@ -97,6 +97,7 @@ from promptpotter.application.evidence.head_to_head import GuardState, HeadToHea
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.stages import Inline, Launched
+from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, complete_registries
 from promptpotter.application.optimizer_contract import (
@@ -503,8 +504,8 @@ async def forked_twice(stores: Stores, fork: CycleHop, rounds: int) -> None:
         asked = ForkCyclePayload(
             campaign_id=fork.campaign_id, cycle_id=fork.cycle_id, round=from_round, keep_rounds=True
         )
-        cycle_id = cut_operator_fork(stores, asked, CycleStart()).take(stores)
-        fork = CycleHop(campaign_id=fork.campaign_id, cycle_id=cycle_id)
+        fork = cut_operator_fork(stores, asked, operator_start(stores, asked, CycleStart()))
+        supersede_parent(stores, fork)
         session, result = await run_campaign(fork, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
         ended = stop_reason_outcome(result.end.reason).exit_code or session.hop != fork
         if ended or not closed_a_round(stores, fork):

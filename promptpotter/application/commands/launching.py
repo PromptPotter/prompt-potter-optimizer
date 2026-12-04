@@ -6,6 +6,7 @@ from dataclasses import replace
 from typing import Any, cast
 
 from promptpotter.application import library
+from promptpotter.application.bench.fork import operator_start
 from promptpotter.application.commands.dispatcher import (
     Applier,
     CommandCall,
@@ -23,7 +24,6 @@ from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization.mint import assert_origin_ready
 from promptpotter.application.initialization.stages import ForkAsk, HeldLaunch, Launched, LaunchRequest, MintAsk, admit
 from promptpotter.application.jobs.launcher.admission import account_wallet, admitted_off_loop
-from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
@@ -95,8 +95,10 @@ def _typed_steer(overlay: dict[str, Any], schema: PipelineSchema) -> dict[str, N
     return typed
 
 
-def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> CycleStart:
-    of, hop = at.campaign, at.hop
+def fork_start(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CycleStart:
+    """The start a fork of *at* mints with, asked once: the operator's ask typed against what *at*
+    serves and permits, laid for its parent (`bench/fork.py::operator_start`)."""
+    sent, of, hop = payload.start, at.campaign, at.hop
     narrowing: dict[str, NodeSearchNarrowing] = {}
     if sent.node_narrowing:
         # The rows served at *hop*, not the root's: a row's menu is its cycle's own declaration.
@@ -128,7 +130,7 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
     select_optimizer(
         CycleConfig.laid(parent, [LaidSpan(start=start, scoring_lock=None)]).config.optimization, stores.root
     )
-    return start
+    return operator_start(stores, payload, start)
 
 
 def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
@@ -139,8 +141,9 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
     refused = None
     if steer != "refused":
         payload = ForkCyclePayload(**dict(hop), start=ForkStart(pipeline_overlay=overlay))
-        start = parse_cycle_start(payload.start, stores, at)
-        fork = LaunchRequest(campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, start))
+        fork = LaunchRequest(
+            campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, fork_start(stores, at, payload))
+        )
         declared, sends = fork.declares(stores)
         asked, _ = declare_run_budget(declared, armed=fork.armed_budget(stores), requested=fork.budget)
         refused = launch_refusal(account_wallet(stores), asked, sends, tier=tier_ceiling(stores), refusing=None)
@@ -192,7 +195,7 @@ async def _hand_over(
     holding: Awaitable[list[HeldLaunch]] | None = None,
 ) -> Launched:
     """*admitted* handed where its runs go (*holding*: a held step acting once the run is held, a
-    fork's cut on its parent; else its hold), its depth *press* filed as `set-sample-lookahead` on each cycle its runs
+    fork's take on its parent; else its hold), its depth *press* filed as `set-sample-lookahead` on each cycle its runs
     now hold: before the walk's first cell, so an origin's cells are held ahead too."""
 
     async def at_depth() -> list[HeldLaunch]:
@@ -287,7 +290,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
     dispatcher, payload, at = dispatched.dispatcher, dispatched.payload, dispatched.at
     stores = dispatcher.stores
     _press_admitted(dispatcher, payload)
-    start = parse_cycle_start(payload.start, stores, at)
+    start = fork_start(stores, at, payload)
 
     async def _apply_fork() -> Launched:
         # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
@@ -297,41 +300,42 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
         fork = ForkAsk(at, payload, start)
         request = LaunchRequest(dataset, payload.budget, fork, mode=payload.mode)
         admitted = await _admitted(dispatched, request)
-        held = _held_fork(dispatched, admitted)
+        held = _held_fork(dispatched.dispatcher, at.hop, dispatched.door, admitted)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
 
     return Applier(_apply_fork)
 
 
-async def _held_fork(dispatched: Dispatched[ForkCyclePayload], admitted: LaunchRequest) -> list[HeldLaunch]:
-    """Its parent untouched until the fork's run is held: a refused fork cut nothing, and leaves its parent's line,
-    inbox, pointer and comparison as they stood. A held fork then leaves its parent and the comparison, BEFORE the cut
-    is taken, so a fork that fails names no parent superseded; its opening's exit withdraws the cut."""
-    dispatcher = dispatched.dispatcher
+async def _held_fork(
+    dispatcher: CommandDispatcher, parent: CycleHop, door: Door, admitted: LaunchRequest
+) -> list[HeldLaunch]:
+    """Its parent untouched until the fork's run is held: a refused fork minted nothing that stands, and leaves its
+    parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its parent and the comparison,
+    BEFORE it is taken, so a fork that fails names no parent superseded; its opening's exit withdraws it."""
     (held,) = await admitted.handed()
-    cut = held.opening.cut
-    assert cut is not None, "a fork's admission cut it"
+    fork = held.opening.fork
+    assert fork is not None, "a fork's admission minted it"
     async with AsyncExitStack() as closing:
         closing.push_async_exit(held.closing)
         # It spends the arm's ceiling and moves its parent, so the campaign leaves.
-        dispatcher.stores.campaigns.act(cut.parent, ArmAct.FORK)
-        await _leave_parent(dispatcher, cut, dispatched.door)
-        await asyncio.to_thread(held.opening.take_cut)
+        dispatcher.stores.campaigns.act(parent, ArmAct.FORK)
+        await _leave_parent(dispatcher, parent, fork, door)
+        await asyncio.to_thread(held.opening.take_fork)
         closing.pop_all()
     return [held]
 
 
-async def _leave_parent(dispatcher: CommandDispatcher, cut: ForkCut, door: Door) -> None:
+async def _leave_parent(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop, door: Door) -> None:
     """On the fork's own authority over its parent: the parent's launch still queued is withdrawn,
     otherwise its run paused; a parent no pause reaches is left as it stands, its refusal the
     pause's own outcome, filed on the parent's log."""
-    stores, parent = dispatcher.stores, cut.parent
+    stores = dispatcher.stores
     holder = stores.campaigns.holder(parent)
     job = None if holder is None else holder.job
     cancel = dispatcher.job_registry.cancel_queued
     if job is not None and await asyncio.to_thread(cancel, job.job_id) is not None:
         return
-    pause = PauseCyclePayload(**dict(parent), reason=f"superseded by fork {cut.child.cycle_id}")
+    pause = PauseCyclePayload(**dict(parent), reason=f"superseded by fork {fork.cycle_id}")
     with contextlib.suppress(ConflictError):
         await dispatcher.dispatch(CommandCall(pause, door=door))
 

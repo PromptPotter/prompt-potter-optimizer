@@ -31,7 +31,7 @@ from promptpotter.application.initialization.open_cycle import (
 from promptpotter.application.initialization.scoring_scope import session_scope
 from promptpotter.application.initialization.stages import HeldLaunch
 from promptpotter.application.jobs.launcher.admission import declare_round_allowance
-from promptpotter.application.jobs.launcher.opening import ForkCut, release_run
+from promptpotter.application.jobs.launcher.opening import release_run
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
 from promptpotter.application.runner.loop import run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
@@ -40,7 +40,7 @@ from promptpotter.config.paths import READOUT_POINTER
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.campaign import ceiling_meter
-from promptpotter.domain.cycle_paths import CycleDir
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, RESUMED_FROM_ROUND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
@@ -182,12 +182,12 @@ def launch_scope(session: Session) -> Iterator[None]:
 
 async def open_line(origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode) -> Cycle:
     """The line's cycle, INIT closed: a fork run init took is a cycle of its own."""
-    cycle, cut = await open_line_cycle(origin, framing, session=session, mode=mode)
-    if cut is not None:
+    cycle, fork = await open_line_cycle(origin, framing, session=session, mode=mode)
+    if fork is not None:
         # On the parent's own ledger, as a rebase's close ends it, before its readout names the fork.
-        end = RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, cut))
+        end = RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, session.hop, fork))
         close_cycle(None, session, end, rebasing=True)
-        cycle.session = await onto_fork(session, cut)
+        cycle.session = await onto_fork(session, fork)
     close_init(cycle)
     return cycle
 
@@ -206,7 +206,7 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
             owed = owed or exc
 
 
-def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]) -> ForkCut:
+def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]) -> CycleHop:
     """``config_overrides`` land on the fork's start, which its resolution lays (`onto_fork`). The fork's cap is what
     its line has left; its working state is what the optimizer *learned* on the line up to the fire that asked for the
     fork, since the cut rewinds the line, never that. A re-election is the round it hangs from, so the line continues
@@ -229,8 +229,8 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
         # No `origin_prompts`: a rebase replays its origin from the parent's round.
         start=CycleStart(config_overrides=overrides),
     )
-    branch = hung or store.standing_rounds(fork.child, moment=None).rounds[cut - 1]
-    store.append(fork.child, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))
+    branch = hung or store.standing_rounds(fork, moment=None).rounds[cut - 1]
+    store.append(fork, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))
     return fork
 
 
@@ -259,7 +259,7 @@ async def _run_line(
             # The scoring lock replaced the session its cycle carries: the close reads that one.
             session = cycle.session
 
-        onto: ForkCut | None = None
+        onto: CycleHop | None = None
         try:
             if cycle is not None:
                 # Before the result is built: a decision made after the last round has no next
@@ -287,7 +287,7 @@ async def _run_line(
                 forked, owed = await completing(
                     asyncio.to_thread(_cut_rebase_fork, session, end.fork, cycle.slices.held())
                 )
-                onto, end = (forked, replace(end, detail=rebased_detail(session.store, forked), owed=owed))
+                onto, end = (forked, replace(end, detail=rebased_detail(session.store, session.hop, forked), owed=owed))
         except RUN_ENDS as exc:
             # A pause leaves the pass owed, which the resume takes again; anything else that ends it
             # is the stop the cycle closes on, never an escape past `close_cycle`.
