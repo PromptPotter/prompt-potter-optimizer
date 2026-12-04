@@ -10,10 +10,9 @@ from pydantic import ValidationError, field_serializer, field_validator
 
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.io import write_json, write_lock
-from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, FileKind
+from promptpotter.shared.errors import ConflictError
 from promptpotter.shared.identity import DELEGABLE_CAPABILITIES
 
 TOKEN_PREFIX = "pp_"
@@ -48,7 +47,7 @@ class ApiToken(FrozenModel):
 
 
 class TokensFile(FrozenModel):
-    """Keyed by the plaintext's SHA-256 hex, each row unread: a row loads alone (`_tokens`)."""
+    """Keyed by the plaintext's SHA-256 hex, each row unread: a row loads alone (`_held`)."""
 
     tokens: dict[str, dict[str, Any]]
 
@@ -63,10 +62,9 @@ class _Held(NamedTuple):
     torn: dict[str, dict[str, Any]]
 
 
-def _tokens(path: Path) -> _Held:
-    """Absent is no tokens; an envelope that does not validate raises, so no bearer reads through
-    it; a row that does not is unknown, and only its bearer's."""
-    rows = read_file(path, TokensFile.model_validate_json, FileKind.STORED_CONFIG)
+def _held(rows: TokensFile | None) -> _Held:
+    """Absent is no tokens; a row that does not validate is unknown, and only its bearer's, where an
+    envelope that does not refuses its load (`Doc.load`), so no bearer reads through it."""
     held = _Held({}, {})
     for digest, row in ({} if rows is None else rows.tokens).items():
         try:
@@ -76,7 +74,7 @@ def _tokens(path: Path) -> _Held:
     return held
 
 
-def _write(path: Path, held: _Held) -> None:
+def _file(held: _Held) -> TokensFile:
     """Each account's newest `_KEPT_REVOKED` revoked rows kept, older ones dropped: a dropped token reads unknown."""
     tokens = held.tokens
     revoked = sorted(
@@ -90,12 +88,12 @@ def _write(path: Path, held: _Held) -> None:
         if kept[token.user_id] > _KEPT_REVOKED:
             del tokens[digest]
     loaded = {digest: token.model_dump(mode="json") for digest, token in tokens.items()}
-    write_json(path, {"tokens": {**held.torn, **loaded}})
+    return TokensFile(tokens={**held.torn, **loaded})
 
 
 def account_tokens(path: Path, user_id: str) -> list[ApiToken]:
     return sorted(
-        (token for token in _tokens(path).tokens.values() if token.user_id == user_id),
+        (token for token in _held(Doc(path, TokensFile).load()).tokens.values() if token.user_id == user_id),
         key=lambda token: token.created_at,
     )
 
@@ -105,8 +103,9 @@ def mint_token(path: Path, *, user_id: str, name: str, scopes: frozenset[str]) -
     past `MAX_LIVE_TOKENS` live ones of *user_id*'s."""
     plaintext = TOKEN_PREFIX + secrets.token_urlsafe(_TOKEN_BYTES)
     token = ApiToken(id=secrets.token_hex(8), user_id=user_id, name=name, scopes=scopes, created_at=utcnow_iso())
-    with write_lock(path):
-        held = _tokens(path)
+    doc = Doc(path, TokensFile)
+    with doc.editing() as rows:
+        held = _held(rows)
         live = sum(t.user_id == user_id and t.revoked_at is None for t in held.tokens.values())
         if live >= MAX_LIVE_TOKENS:
             raise ConflictError(
@@ -120,14 +119,15 @@ def mint_token(path: Path, *, user_id: str, name: str, scopes: frozenset[str]) -
                     ),
                 ),
             )
-        _write(path, held._replace(tokens={**held.tokens, _digest(plaintext): token}))
+        doc.save(_file(held._replace(tokens={**held.tokens, _digest(plaintext): token})))
     return plaintext, token
 
 
 def revoke_token(path: Path, *, user_id: str, token_id: str) -> bool:
     """Whether a live token of *user_id*'s was revoked; another account's id reads as none."""
-    with write_lock(path):
-        held = _tokens(path)
+    doc = Doc(path, TokensFile)
+    with doc.editing() as rows:
+        held = _held(rows)
         found = next(
             (
                 (digest, token)
@@ -140,23 +140,24 @@ def revoke_token(path: Path, *, user_id: str, token_id: str) -> bool:
             return False
         digest, token = found
         revoked = token.model_copy(update={"revoked_at": utcnow_iso()})
-        _write(path, held._replace(tokens={**held.tokens, digest: revoked}))
+        doc.save(_file(held._replace(tokens={**held.tokens, digest: revoked})))
     return True
 
 
 def drop_account(path: Path, user_id: str) -> int:
     """How many rows of *user_id*'s went, live and revoked: a deleted account's bearer reads unknown."""
-    with write_lock(path):
-        held = _tokens(path)
+    doc = Doc(path, TokensFile)
+    with doc.editing() as rows:
+        held = _held(rows)
         kept = _Held(
             {digest: t for digest, t in held.tokens.items() if t.user_id != user_id},
             {digest: row for digest, row in held.torn.items() if row.get("user_id") != user_id},
         )
         gone = len(held.tokens) + len(held.torn) - len(kept.tokens) - len(kept.torn)
         if gone:
-            _write(path, kept)
+            doc.save(_file(kept))
     return gone
 
 
 def token_of(path: Path, plaintext: str) -> ApiToken | None:
-    return _tokens(path).tokens.get(_digest(plaintext))
+    return _held(Doc(path, TokensFile).load()).tokens.get(_digest(plaintext))

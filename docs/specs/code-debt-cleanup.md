@@ -1092,11 +1092,6 @@ survivor.
 **Unexamined:** none (w10-identity read `application/account.py`, `app_visits.py` and
 `infrastructure/identity/` against the Target).
 
-- **Five JSON-document stores each write their own load and save** (x24-journal, 12-03): `wallet_store.py::GrantStore`
-  and `infrastructure/identity/`'s `grants.py`, `tokens.py` and `bulletin_board.py` each read, validate and rewrite
-  one document by hand. Root: one `Doc[M]` (a model's file, read and written whole under its lock) they all are.
-  **Re-test:** each of the four reads its file through one shared door.
-
 
 
 ## 14 · Gate, offline world, tests

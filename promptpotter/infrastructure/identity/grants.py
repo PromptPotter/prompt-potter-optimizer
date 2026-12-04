@@ -10,10 +10,10 @@ from pathlib import Path
 from pydantic import field_serializer
 
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.io import append_jsonl, write_json, write_lock
-from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.doc import Doc
+from promptpotter.infrastructure.store.io import append_jsonl
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import FileKind, FileUnreadableError
+from promptpotter.shared.errors import FileUnreadableError
 from promptpotter.shared.identity import DELEGABLE_CAPABILITIES
 
 IDENTITY_DIR = "identity"
@@ -87,7 +87,7 @@ class GrantsFile(FrozenModel):
 
 def list_grants(path: Path) -> dict[str, PrincipalGrant]:
     """Absent is no grants; a file that does not validate, an empty one included, raises."""
-    held = read_file(path, GrantsFile.model_validate_json, FileKind.STORED_CONFIG)
+    held = Doc(path, GrantsFile).load()
     return {} if held is None else held.grants
 
 
@@ -108,10 +108,6 @@ def _append_audit(audit_path: Path, **row: str | int) -> None:
     append_jsonl(audit_path, {"ts": utcnow_iso(), **row})
 
 
-def _write(path: Path, grants: dict[str, PrincipalGrant]) -> None:
-    write_json(path, GrantsFile(grants=grants).model_dump(mode="json"))
-
-
 def grant_principal(
     path: Path,
     *,
@@ -126,12 +122,13 @@ def grant_principal(
     only, and an account as its own delegate, which would hand it its delegator's tenant as a grant (bl4.B8)."""
     if sub_principal_user_id == delegated_by_user_id:
         raise ValueError(f"cannot delegate {delegated_by_user_id!r} to itself")
-    # Read and rewritten under the file's write lock: two edits never both read it (bl2.B10). The
-    # audit line lands first, so a crash leaves an intent on record, never an unrecorded effect.
-    with write_lock(path):
-        grants = list_grants(path)
+    # One edit of the file (bl2.B10). The audit line lands first, so a crash leaves an intent on
+    # record, never an unrecorded effect.
+    doc = Doc(path, GrantsFile)
+    with doc.editing() as held:
+        grants = {} if held is None else held.grants
         if delegated_by_user_id in grants or any(
-            held.delegated_by == sub_principal_user_id for held in grants.values()
+            standing.delegated_by == sub_principal_user_id for standing in grants.values()
         ):
             raise ValueError(
                 f"cannot delegate {sub_principal_user_id!r} from {delegated_by_user_id!r}: one "
@@ -144,20 +141,14 @@ def grant_principal(
             actor=actor,
             detail=f"by={delegated_by_user_id} caps={sorted(capabilities)}",
         )
-        _write(
-            path,
-            {
-                **grants,
-                sub_principal_user_id: PrincipalGrant(
-                    delegated_by=delegated_by_user_id, capabilities=capabilities, note=note
-                ),
-            },
-        )
+        grant = PrincipalGrant(delegated_by=delegated_by_user_id, capabilities=capabilities, note=note)
+        doc.save(GrantsFile(grants={**grants, sub_principal_user_id: grant}))
 
 
 def revoke_principal(path: Path, *, sub_principal_user_id: str, actor: str, audit_path: Path) -> bool:
-    with write_lock(path):
-        grants = list_grants(path)
+    doc = Doc(path, GrantsFile)
+    with doc.editing() as held:
+        grants = {} if held is None else held.grants
         removed = sub_principal_user_id in grants
         _append_audit(
             audit_path,
@@ -167,7 +158,7 @@ def revoke_principal(path: Path, *, sub_principal_user_id: str, actor: str, audi
             detail="removed" if removed else "absent",
         )
         if removed:
-            _write(path, {k: v for k, v in grants.items() if k != sub_principal_user_id})
+            doc.save(GrantsFile(grants={k: v for k, v in grants.items() if k != sub_principal_user_id}))
     return removed
 
 
@@ -179,9 +170,8 @@ def _norm_email(email: str) -> str:
     return email.strip().lower()
 
 
-def _blocked(path: Path) -> list[str] | None:
-    """``None`` = absent; a file that does not validate, an empty one included, raises."""
-    held = read_file(path, Blocklist.model_validate_json, FileKind.STORED_CONFIG)
+def _blocked(held: Blocklist | None) -> list[str] | None:
+    """``None`` = absent, as `Doc.load` reads it."""
     return None if held is None else sorted({_norm_email(e) for e in held.emails if e.strip()})
 
 
@@ -189,16 +179,12 @@ def check_blocklist(path: Path, email: str | None) -> bool:
     """Invalid, an empty file included, blocks EVERYONE: absent and invalid are opposite security
     answers, and invalid is never the wider."""
     try:
-        blocked = _blocked(path)
+        blocked = _blocked(Doc(path, Blocklist).load())
     except FileUnreadableError:
         logger.warning("blocklist.json does not validate; treating as block-all")
         return True
     # No email claim: admitted, since entitlement is the default and the host coupon still bounds it.
     return bool(blocked and email and _norm_email(email) in blocked)
-
-
-def _write_emails(path: Path, emails: list[str]) -> None:
-    write_json(path, Blocklist(emails=emails).model_dump(mode="json"))
 
 
 def _normalize(email: str) -> str:
@@ -209,15 +195,16 @@ def _normalize(email: str) -> str:
 
 
 def list_blocked(path: Path) -> list[str]:
-    return _blocked(path) or []
+    return _blocked(Doc(path, Blocklist).load()) or []
 
 
 def block_email(path: Path, email: str, *, actor: str, audit_path: Path) -> list[str]:
     normalized = _normalize(email)
-    # Read and rewritten under the file's write lock: two edits never both read it. The audit line
-    # lands first, so a crash leaves an intent on record, never an unrecorded effect.
-    with write_lock(path):
-        current = list_blocked(path)
+    # One edit of the file. The audit line lands first, so a crash leaves an intent on record,
+    # never an unrecorded effect.
+    doc = Doc(path, Blocklist)
+    with doc.editing() as held:
+        current = _blocked(held) or []
         before = len(current)
         added = normalized not in current
         if added:
@@ -226,14 +213,15 @@ def block_email(path: Path, email: str, *, actor: str, audit_path: Path) -> list
             audit_path, action="block", email=normalized, actor=actor, before_count=before, after_count=len(current)
         )
         if added:
-            _write_emails(path, current)
+            doc.save(Blocklist(emails=current))
     return current
 
 
 def unblock_email(path: Path, email: str, *, actor: str, audit_path: Path) -> list[str]:
     normalized = _normalize(email)
-    with write_lock(path):
-        current = list_blocked(path)
+    doc = Doc(path, Blocklist)
+    with doc.editing() as held:
+        current = _blocked(held) or []
         before = len(current)
         removed = normalized in current
         if removed:
@@ -242,5 +230,5 @@ def unblock_email(path: Path, email: str, *, actor: str, audit_path: Path) -> li
             audit_path, action="unblock", email=normalized, actor=actor, before_count=before, after_count=len(current)
         )
         if removed:
-            _write_emails(path, current)
+            doc.save(Blocklist(emails=current))
     return current

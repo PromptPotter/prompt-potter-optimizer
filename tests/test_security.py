@@ -14,6 +14,7 @@ import base64
 import contextlib
 import dataclasses
 import functools
+import hashlib
 import io
 import json
 import logging
@@ -241,7 +242,7 @@ from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
 from promptpotter.infrastructure import docker_host, producer_lock
 from promptpotter.infrastructure.data_root import classify
-from promptpotter.infrastructure.identity import sealing
+from promptpotter.infrastructure.identity import bulletin_board, sealing
 from promptpotter.infrastructure.identity.accounts import (
     IdentityBundle,
     account_identity,
@@ -258,6 +259,7 @@ from promptpotter.infrastructure.identity.grants import (
     block_email,
     check_blocklist,
     grant_principal,
+    list_blocked,
     list_grants,
     read_grant,
     revoke_principal,
@@ -274,7 +276,14 @@ from promptpotter.infrastructure.identity.oidc import (
     SessionData,
     load_provider_config,
 )
-from promptpotter.infrastructure.identity.tokens import MAX_LIVE_TOKENS, ApiToken, mint_token, revoke_token
+from promptpotter.infrastructure.identity.tokens import (
+    MAX_LIVE_TOKENS,
+    ApiToken,
+    drop_account,
+    mint_token,
+    revoke_token,
+    token_of,
+)
 from promptpotter.infrastructure.identity.tokens import account_tokens as account_tokens_of
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
@@ -317,7 +326,7 @@ from promptpotter.infrastructure.store.session_pointer import save_active_pointe
 from promptpotter.infrastructure.store.stores import Stores, build_stores, descend_store, sandbox_store, tenant_stores
 from promptpotter.infrastructure.store.user_store import CONSENT_FILE, USER_FILE, User, UserStore, count_accounts
 from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
-from promptpotter.infrastructure.store.wallet_store import ChargeBook
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.main import API_ROUTERS, MAX_REQUEST_BYTES, MCP_DOOR, _off_catalogue, app
 from promptpotter.presentation import admin_bot
 from promptpotter.presentation.admin_bot import relayed
@@ -5074,6 +5083,45 @@ def test_a_tokens_row_that_does_not_load_refuses_its_own_bearer_alone_and_a_rewr
     _minted(token_box.browser, "step")
     kept = json.loads(token_box.paths.tokens.read_text())["tokens"][digest]
     assert kept == rows[digest], "a rewrite dropped or changed a row that does not load"
+
+
+def test_an_identity_document_the_base_wrote_loads_and_an_edit_and_its_undo_restore_its_bytes(tmp_path: Path) -> None:
+    # Who an account is survives every build: each document as 93006d946 wrote it.
+    at, secret, digest = "2026-12-01T00:00:00Z", "pp_" + "p" * 43, hashlib.sha256(b"pp_" + b"p" * 43).hexdigest()
+    caps = [CAMPAIGN_STEP_CAP]
+    paths, grant = IdentityPaths(tmp_path / "projects"), GrantStore(tmp_path / "account")
+    token = {"id": "t1", "user_id": "u1", "name": "ci", "scopes": caps, "created_at": at, "revoked_at": None}
+    base = {
+        grant.path: {"face": {"usd": 5.0, "tokens": 1000}, "granted_at": at},
+        paths.grants: {"grants": {"sub": {"delegated_by": "owner", "capabilities": caps, "note": "n"}}},
+        paths.blocklist: {"emails": ["a@x.io"]},
+        paths.tokens: {"tokens": {digest: token}},
+        paths.bulletins: {
+            "bulletins": [{"id": "b1", "posted_at": at, "text": "hi", "pops_up": True}],
+            "dismissed": {"u1": ["b1"]},
+        },
+    }
+    for path, held in base.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(held, indent=2), encoding="utf-8")
+    coupon, bearer = grant.load(), token_of(paths.tokens, secret)
+    assert coupon is not None and coupon.granted_at == at, "a base coupon grant did not load"
+    assert list_grants(paths.grants)["sub"].delegated_by == "owner", "a base grant did not load"
+    assert list_blocked(paths.blocklist) == ["a@x.io"], "a base block did not load"
+    assert bearer is not None and bearer.id == "t1", "a base token no longer names its bearer"
+    assert read_board(paths.bulletins).dismissed == {"u1": ("b1",)}, "a base dismissal did not load"
+    log = tmp_path / "audit.jsonl"
+    grant.set(Budget(usd=5.0, tokens=1000), afresh=False, opened_at="2000")
+    grant_principal(paths.grants, sub_principal_user_id="sub2", delegated_by_user_id="owner", capabilities=frozenset(), note="", actor="op", audit_path=log)  # fmt: skip
+    revoke_principal(paths.grants, sub_principal_user_id="sub2", actor="op", audit_path=log)
+    block_email(paths.blocklist, "b@x.io", actor="op", audit_path=log)
+    unblock_email(paths.blocklist, "b@x.io", actor="op", audit_path=log)
+    mint_token(paths.tokens, user_id="u2", name="ci", scopes=frozenset(caps))
+    drop_account(paths.tokens, "u2")
+    posted = bulletin_board.post(paths.bulletins, text="x", pops_up=False)
+    bulletin_board.withdraw(paths.bulletins, bulletin_id=posted.id)
+    for path, held in base.items():
+        assert path.read_text(encoding="utf-8") == json.dumps(held, indent=2), f"{path.name} moved its bytes"
 
 
 @pytest.mark.usefixtures("token_box")
