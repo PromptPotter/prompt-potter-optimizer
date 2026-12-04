@@ -16,8 +16,8 @@ passes. Counts are `git grep -cE` hits/files over `promptpotter/` unless a path 
 **Target:** A round is a neutral envelope: PROPOSE, MEASURE, SELECT, ADAPT, the headline derived, no field
 naming a layer, a critique or an elimination rule (§0). Every ledger fact is a `CycleRecord` in a module of
 its own under `domain/records/`, read by kind; a pass that measures is one record with an arm; no record holds
-a value another derives; no field without a reader. No I/O, no async; a rename wipes run data, so shapes
-settle before L4 spends.
+a value another derives; no field without a reader. No I/O, no async; a rename costs a migration step at the
+landing, so shapes settle before L4 spends.
 
 **Unexamined:** none (w11-records2 read `results_health.py`, `arm_reading.py`, `wire_record.py`,
 `export.py`, `candidate_diff.py` and `shared/errors.py`; what it found is a row below). Of the 51 models a
@@ -45,8 +45,8 @@ settle before L4 spends.
 
 **Target:** One ingress (`CycleEventLog.append`), projections that are checkouts nothing reads back, the
 archive one content-addressed tree filed by the dataset a row measured, `MeasurementArchive` its only gateway.
-A line's fold is stated once and read by one keyed read `(hop, scope, fold)`. Survivors migrate, everything
-else is wiped at a landing. The store holds no money rule and no served shape.
+A line's fold is stated once and read by one keyed read `(hop, scope, fold)`. Every file migrates at a landing,
+one step per landing-key move. The store holds no money rule and no served shape.
 
 **Unexamined:** `maintenance/archive_maintenance.py` (w11-store2 read every module under `store/**`
 and `landing.py::landing_key`; what it found is a row below).
@@ -790,7 +790,7 @@ never a copy of history.
   `bench/line.py::pair_on_bench` per pair per GET, and `_read` re-folds `standing_rounds` for the origin's
   params and the pick's election. Root: "the same bench set read alike" is a banked fact of two passes,
   filed when the later origin bench pass banks (a record kind), and the origin's params a fold clause on the
-  index. **Rides with:** the next record-kind wipe. **Re-test:** the GET calls `pair_on_bench` 0 times.
+  index. **Rides with:** the next record-kind step. **Re-test:** the GET calls `pair_on_bench` 0 times.
 - **The live reads re-serve history per poll** (a hot-path pass, ✓ unless reported): `snapshot_frame`
   re-folds per connect, a ray page re-folds per "older", and `served_dashboard.py::_serve` dumps every
   closed round and arm per poll to hash `series_version` and asks `line_retired`, which re-reads every
@@ -802,7 +802,7 @@ never a copy of history.
   each candidate's moved loci with every earlier candidate's by `SequenceMatcher` (~0.7 ms a 2.6k-char
   pair), behind `_text_ratio`'s lru of 4096 that thrashes from ~90 candidates; the subtree read also builds
   the whole top family per request. x14-reads (12-02) folded descent once per read. Root: a candidate's gene
-  sources are a fact filed once, on the ledger: a record kind. **Rides with:** the next record-kind wipe.
+  sources are a fact filed once, on the ledger: a record kind. **Rides with:** the next record-kind step.
   **Re-test:** `git grep -c "lru_cache" -- promptpotter/application/hierarchy_subtree.py` is 0.
 - **A line's supersede chain is walked twice** (x14-reads, 12-02): `CampaignStore.line_to` reads
   `successor_of` per hop beside the tree's `hierarchy_subtree.py::_superseding`. Root: one supersede walk
