@@ -8,7 +8,7 @@ from itertools import pairwise, zip_longest
 from typing import NamedTuple
 
 from promptpotter.application.intelligence.rasch import expected_information, expected_score_gain
-from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
+from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
     ANSWER_TALLY_ROWS,
@@ -36,10 +36,11 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     WIDE_REBUT,
     InjectionKind,
     Item,
+    rotated_by_round,
     signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, view_fact
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
@@ -115,7 +116,7 @@ def _r_diagnostics(b: PotterView) -> list[Item]:
         for tag, layer in (("L2", b.ladder.l2), ("L3", b.ladder.l3))
         if layer.fires > 0
     ]:
-        sections.append(Item(TrustedText("STATUS: " + " · ".join(fires))))
+        sections += trusted("STATUS: " + " · ".join(fires))
 
     d = b.diagnostics
     if d is None:
@@ -170,20 +171,16 @@ def _r_diagnostics(b: PotterView) -> list[Item]:
             )
             if d.top_k_accuracy:
                 rank_line += "\n  " + " | ".join(f"top-{k}: {v:.0%}" for k, v in sorted(d.top_k_accuracy.items()))
-            sections.append(Item(TrustedText(rank_line)))
+            sections += trusted(rank_line)
 
     # Never a `terminal_node` tally: it counts the node each sample REACHED, a healthy round included.
     if d.error_rate is None or d.warning_rate is None:
-        sections.append(Item(TrustedText("PIPELINE HEALTH: no cell ran")))
+        sections += trusted("PIPELINE HEALTH: no cell ran")
     elif d.error_rate > 0 or d.warning_rate > 0:
-        sections.append(
-            Item(
-                TrustedText(f"PIPELINE HEALTH:\n  error_rate: {d.error_rate:.0%} | warning_rate: {d.warning_rate:.0%}")
-            )
-        )
+        sections += trusted(f"PIPELINE HEALTH:\n  error_rate: {d.error_rate:.0%} | warning_rate: {d.warning_rate:.0%}")
 
     if (yielded := b.l1_readout.l1_yield) is not None and yielded != 1.0:
-        sections.append(Item(TrustedText(f"POPULATION: yield={yielded:.2f}")))
+        sections += trusted(f"POPULATION: yield={yielded:.2f}")
 
     return [*sections, *_evolution(b)]
 
@@ -336,7 +333,7 @@ class _TranscriptPlan(NamedTuple):
 
 
 def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
-    lost = _repeatedly_lost(_edits(b))
+    lost = _repeatedly_lost(b)
     lost_keys = {key for key, _ in lost}
     rows = [r for r in _misses(b) if r.key not in lost_keys]
     if not rows and not lost:
@@ -347,9 +344,7 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     latest = b.latest_sample_keys
     fresh = [r for r in rows if r.key in latest]
     stale = [r for r in rows if r.key not in latest]
-    if fresh:
-        off = (b.round_num * (shown or len(fresh))) % len(fresh)
-        fresh = fresh[off:] + fresh[:off]
+    fresh = rotated_by_round(fresh, b.round_num, shown or len(fresh))
     # Lowest-scoring first, an unscored one last; a stable sort keeps the rotation among ties.
     worst = sorted(fresh + stale, key=lambda r: (r.grade.fitness is None, r.grade.fitness))
     losing = [loss.run for _, loss in lost if loss.run is not None]
@@ -437,7 +432,7 @@ def clustered_sample_ids(b: PotterView) -> list[int]:
     """The rows a critique cluster may span, and the only ones a panel marks ``[#id]``: the misses shown and the cells edits keep losing."""
     return [
         b.ruler.position_of[key]
-        for key in (*(r.key for _, r in _shown_misses(b)), *(key for key, _ in _repeatedly_lost(_edits(b))))
+        for key in (*(r.key for _, r in _shown_misses(b)), *(key for key, _ in _repeatedly_lost(b)))
     ]
 
 
@@ -491,13 +486,11 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
         + f"  the truth  : {_tally(truth, n)}"
     )
     return [
-        Item(TrustedText(f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.target.measured_unit)}):")),
+        *trusted(f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.target.measured_unit)}):"),
         Item(UntrustedText(tally)),
-        Item(
-            TrustedText(
-                f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
-                f"You score {scored.value:.2f}."
-            )
+        *trusted(
+            f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
+            f"You score {scored.value:.2f}."
         ),
     ]
 
@@ -522,6 +515,7 @@ def _verifier_outcome(cell: GradedCell) -> str:
     return "".join(f" | {p}" for p in parts)
 
 
+@view_fact
 def _ordered_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     """Easiest first on the cycle's ruler; a miss the ruler does not carry trails, unordered."""
     scored = [(_miss_difficulty(b, r), r) for r in _misses(b)]
@@ -562,6 +556,7 @@ def _tied_deltas(ordered: Sequence[tuple[float | None, GradedCell]]) -> frozense
     return frozenset(d for d, n in Counter(d for d, _ in ordered if d is not None).items() if n > 1)
 
 
+@view_fact
 def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     """Tied and uncarried rows are capped: with no order among them, more repeat the claim."""
     ordered = _ordered_misses(b)
@@ -649,34 +644,22 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
     )
     out = trusted(header)
     if formless := sum(1 for r in rows if r.grade.answer_form in ("fell_back", "none")):
-        out.append(
-            Item(
-                TrustedText(
-                    f"{formless} of the {len(rows)} are replies OUT OF FORM: scoring found no answer "
-                    "where the reply form puts it, so it read a fallback or nothing. A format failure, "
-                    "not a reasoning one."
-                )
-            )
+        out += trusted(
+            f"{formless} of the {len(rows)} are replies OUT OF FORM: scoring found no answer "
+            "where the reply form puts it, so it read a fallback or nothing. A format failure, "
+            "not a reasoning one."
         )
     if ceiling := sum(1 for r in rows if ran_to_output_ceiling(r.facts)):
-        out.append(
-            Item(
-                TrustedText(
-                    f"{ceiling} of the {len(rows)} RAN TO THE OUTPUT CEILING: each reply hit its token "
-                    "limit before it finished, so what was scored is wherever it stopped."
-                )
-            )
+        out += trusted(
+            f"{ceiling} of the {len(rows)} RAN TO THE OUTPUT CEILING: each reply hit its token "
+            "limit before it finished, so what was scored is wherever it stopped."
         )
     out.extend(rows_out)
     if errored:
-        out.append(
-            Item(
-                TrustedText(
-                    f"({unit_count(len(errored), b.target.measured_unit)} further errored before answering "
-                    "— not misses, and "
-                    "not reachable by a prompt edit; the measurement never happened there.)"
-                )
-            )
+        out += trusted(
+            f"({unit_count(len(errored), b.target.measured_unit)} further errored before answering "
+            "— not misses, and "
+            "not reachable by a prompt edit; the measurement never happened there.)"
         )
     return out
 
@@ -727,6 +710,7 @@ class _Edit:
         return self.round.rows(self.key)
 
 
+@view_fact
 def _edits(b: PotterView) -> list[_Edit]:
     """Windowed on rounds that EDITED: C0 and a no-op variant carry a candidate that changed nothing."""
     by_round: list[list[_Edit]] = []
@@ -752,9 +736,10 @@ class _Loss:
     by: str = ""
 
 
-def _repeatedly_lost(edits: list[_Edit]) -> list[tuple[str, _Loss]]:
+@view_fact
+def _repeatedly_lost(b: PotterView) -> list[tuple[str, _Loss]]:
     cells: dict[str, _Loss] = {}
-    for edit in edits:
+    for edit in _edits(b):
         delta = edit.flipped()
         for key in (*delta.kept, *delta.lost):
             cells.setdefault(key, _Loss()).tried += 1
@@ -800,24 +785,22 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
     lines.reverse()
     items = (
         [
-            Item(
-                TrustedText(
-                    "ALREADY TRIED (this cycle, newest round first — every measured edit: one that "
-                    "separated from its parent with its score and the parent's cells it gained and "
-                    "lost, one inside the noise, eliminated or unread as that alone; one that "
-                    "lost here does not improve by "
-                    "being proposed again; ↺ marks an idea already tried in an earlier round, in "
-                    "whatever field it was written into):"
-                )
+            *trusted(
+                "ALREADY TRIED (this cycle, newest round first — every measured edit: one that "
+                "separated from its parent with its score and the parent's cells it gained and "
+                "lost, one inside the noise, eliminated or unread as that alone; one that "
+                "lost here does not improve by "
+                "being proposed again; ↺ marks an idea already tried in an earlier round, in "
+                "whatever field it was written into):"
             ),
             *(Item(UntrustedText(ln)) for ln in lines),
         ]
         if lines
         else []
     )
-    if lost := _repeatedly_lost(edits):
+    if lost := _repeatedly_lost(b):
         cells = " · ".join(f"{sample_tag(b.ruler.position_of[key])} in {c.lost} of {c.tried}" for key, c in lost)
-        items.append(Item(TrustedText(f"CELLS THE PARENT'S RUN HIT THAT EDITS KEEP MISSING: {cells} edits")))
+        items += trusted(f"CELLS THE PARENT'S RUN HIT THAT EDITS KEEP MISSING: {cells} edits")
     return items
 
 
