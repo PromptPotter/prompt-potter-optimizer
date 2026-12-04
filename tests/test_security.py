@@ -146,7 +146,9 @@ from promptpotter.application.maintenance.landing import (
     last_landing,
     plan_landing,
 )
+from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
+from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX, UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.potter.dispatch.injections.l1_failures import _guard_evidence
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, unplaceable_edit
@@ -3626,6 +3628,62 @@ async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_drop
     assert all(r["record_type"] != "hold" for r in records), "the ledger kept its holder line"
     stamp = last_landing(root.projects_root)
     assert stamp is not None and stamp.key == landing_key()
+
+
+_PRE_BOOK_KEY = "6af47ef7f9288c63"  # the key 7d7d's money shapes were written under, one step before v0.9.1's
+
+
+def _walked_to_v091(home: Path, files: dict[str, list[dict[str, object]]]) -> None:
+    for name, lines in files.items():
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        (home / name).write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
+    for _step in translated(StepTree(home, writes=True), steps_from(_PRE_BOOK_KEY, _V091_KEY, STEPS)):
+        pass
+
+
+def _bill(at: str, cost: float | None, rated: float | None) -> dict[str, object]:
+    price = {"kind": "backend", "cost_usd": cost, "rate_priced_usd": rated}
+    return {"record_type": "bill", "hold_id": "j", "price": price, "timestamp": at}
+
+
+def test_a_step_dropping_a_parents_line_keeps_its_forks_cut_on_the_same_record(tmp_path: Path) -> None:
+    cycles = "projects/a/campaigns/c/cycles"
+    ceiling: dict[str, object] = {"record_type": "hold", "hold_id": "c", "parent": None, "key_source": None}
+    ceiling |= {"bound": {}, "resource": None, "node": None, "ledger": None, "timestamp": "t0"}
+    parent: list[dict[str, object]] = [{"record_type": "cycle_minted", "parent": None}, ceiling]
+    parent += [{"record_type": "round_closed", "round": r} for r in (1, 2)]
+    fork: list[dict[str, object]] = [{"record_type": "cycle_minted", "parent": "../x", "forked_at_offset": 3}]
+    _walked_to_v091(
+        tmp_path,
+        {
+            f"{cycles}/x/.runtime/ledger.jsonl": parent,
+            f"{cycles}/y/.runtime/ledger.jsonl": fork,
+            "projects/a/charges.jsonl": [_bill("t1", 0.1, None)],
+        },
+    )
+    kept = StepTree(tmp_path, writes=False).lines(tmp_path / cycles / "x/.runtime/ledger.jsonl")
+    cut = StepTree(tmp_path, writes=False).lines(tmp_path / cycles / "y/.runtime/ledger.jsonl")[0]["forked_at_offset"]
+    assert kept[:cut] == [parent[0], parent[2]], "the fork inherits a parent line it never read, or loses one it did"
+
+
+def test_a_price_carried_onto_the_book_says_how_it_was_read_and_one_both_billed_and_rated_refuses(
+    tmp_path: Path,
+) -> None:
+    rows = (  # (cost_usd, rate_priced_usd) → (read, usd, said)
+        ((0.1, None), ("reported", 0.1, None)),
+        ((None, 0.2), ("rate_priced", 0.2, None)),
+        ((-0.5, None), ("unread", None, "-0.5")),
+        ((None, None), ("unread", None, None)),
+    )
+    book = tmp_path / "projects/a/charges.jsonl"
+    _walked_to_v091(tmp_path, {"projects/a/charges.jsonl": [_bill(f"t{i}", *was) for i, (was, _) in enumerate(rows)]})
+    read = [
+        (b["price"]["read"], b["price"]["usd"], b["price"]["said"])
+        for b in StepTree(tmp_path, writes=False).lines(book)
+    ]
+    assert read == [now for _, now in rows], read
+    with pytest.raises(StepRefusedError, match="both billed and rate-priced"):
+        _walked_to_v091(tmp_path / "both", {"projects/a/charges.jsonl": [_bill("t0", 0.1, 0.1)]})
 
 
 def test_a_landing_refuses_a_root_no_step_leaves_and_one_a_live_process_holds_writing_nothing(

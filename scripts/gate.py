@@ -1924,7 +1924,7 @@ CHECKS: tuple[Check, ...] = (
         "surface-ledger",
         "py",
         lambda _: run([sys.executable, "scripts/complexity_ledger.py", "--check"], REPO),
-        mb=250,  # 228, with no facts kept and the merge-base's count beside it; 125 once kept
+        mb=375,  # 300 (12-04, rebuilt 3.14.10 venv), with no facts kept and the merge-base's count beside it
         tier="commit",
         reads=SURFACE_LEDGER_READS,
     ),
