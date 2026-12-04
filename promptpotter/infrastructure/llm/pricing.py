@@ -16,7 +16,7 @@ from typing import Any
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import home_from_env
+from promptpotter.config.paths import entered_home
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_sig
 from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_bytes, write_text
@@ -113,7 +113,7 @@ def _strip_upstream(raw: dict[str, Any]) -> dict[str, Rate]:
 
 
 def cache_path() -> Path:
-    return home_from_env() / "rates.json"
+    return entered_home() / "rates.json"
 
 
 def refresh_rates(*, force: bool = False) -> RatesFile:
@@ -366,7 +366,7 @@ def remembered_priced(model: str, provider: str) -> bool | None:
 def refresh_route_answers() -> list[str]:
     """Blocking, the API sweep's alone: an answer a day past its *since* goes; a younger unpriced
     or outage one past `_OUTAGE_MEMO_S` is fetched again. Answered as each row a failure left."""
-    answers, left = home_from_env() / ROUTE_ANSWERS_DIR, []
+    answers, left = entered_home() / ROUTE_ANSWERS_DIR, []
     for path in sorted(answers.glob("*.json")) if answers.is_dir() else ():
         answer = None
         try:
@@ -389,7 +389,7 @@ def refresh_route_answers() -> list[str]:
 
 def _route_answer_path(route: str) -> Path:
     # Named by its digest: a route may run past what a file name holds.
-    return home_from_env() / ROUTE_ANSWERS_DIR / f"{stable_hash(route)}.json"
+    return entered_home() / ROUTE_ANSWERS_DIR / f"{stable_hash(route)}.json"
 
 
 def _route_answer(route: str) -> RouteAnswer | None:

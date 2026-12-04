@@ -57,7 +57,7 @@ async def enter(stores: Stores | None = None) -> Stores:
     setup_logging()
     root = await asyncio.to_thread(landing.land_at_entry, every_treatment=False)
     stores = build_stores(registered_or_default_identity(root), root=root) if stores is None else stores
-    await asyncio.to_thread(sweep, stores.projects_root)
+    await asyncio.to_thread(sweep, stores.root)
     return stores
 
 

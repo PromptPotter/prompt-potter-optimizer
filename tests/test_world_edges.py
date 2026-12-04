@@ -29,6 +29,7 @@ from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import RATES_STEP, ROUTE_ANSWERS_STEP, periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.library import LibraryAuthored, LibrarySnippet, library
+from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_responses import resolve_pipeline_at
 from promptpotter.application.read_params import CycleEventsParams
@@ -140,7 +141,7 @@ async def test_a_dead_price_list_stands_in_machine_status_and_is_tried_once_a_da
         served = machine_status(jobs, identity=default_identity()).unswept
         return [line for line in served if line.startswith(f"{RATES_STEP}: ")]
 
-    sweeping = asyncio.create_task(periodic_sweep(built_stores.projects_root, interval_s=0))
+    sweeping = asyncio.create_task(periodic_sweep(built_stores.root, interval_s=0))
     try:
         for _ in range(3):
             assert len(await tick()) == 1, "a dead price list stood nowhere in machine-status"
@@ -163,7 +164,7 @@ async def test_a_dead_price_list_stands_in_machine_status_and_is_tried_once_a_da
             await asyncio.to_thread(left.acquire)
 
 
-async def _route_answers_after_a_boot_pass(projects_root: Path, jobs: JobRegistry) -> list[str]:
+async def _route_answers_after_a_boot_pass(root: Root, jobs: JobRegistry) -> list[str]:
     """The route-answers step's standing after the sweep's boot pass, as `machine-status` serves it."""
     recorded, record_pass = threading.Event(), JobRegistry.record_pass
 
@@ -174,7 +175,7 @@ async def _route_answers_after_a_boot_pass(projects_root: Path, jobs: JobRegistr
 
     with pytest.MonkeyPatch.context() as patched:
         patched.setattr(JobRegistry, "record_pass", held)
-        sweeping = asyncio.create_task(periodic_sweep(projects_root, interval_s=3600))
+        sweeping = asyncio.create_task(periodic_sweep(root, interval_s=3600))
         try:
             await asyncio.to_thread(recorded.wait)
         finally:
@@ -192,16 +193,16 @@ async def test_a_route_answer_the_sweep_cannot_refresh_stands_in_machine_status(
     assert pricing.route_priced(unhosted, "openrouter") is False
     monkeypatch.setattr(pricing, "_OUTAGE_MEMO_S", 0.0)
     offline.openrouter_dead = True
-    (said,) = await _route_answers_after_a_boot_pass(built_stores.projects_root, jobs)
+    (said,) = await _route_answers_after_a_boot_pass(built_stores.root, jobs)
     assert unhosted in said, f"the standing fault named another route: {said}"
     offline.openrouter_dead = False
     with monkeypatch.context() as stuck:
         # A day-old answer whose drop the disk refuses.
         stuck.setattr(pricing, "_TTL_SECONDS", 0.0)
         stuck.setattr(pricing, "unlink_robust", _refused)
-        (said,) = await _route_answers_after_a_boot_pass(built_stores.projects_root, jobs)
+        (said,) = await _route_answers_after_a_boot_pass(built_stores.root, jobs)
         assert unhosted in said, f"a refused drop stood for another route: {said}"
-    assert await _route_answers_after_a_boot_pass(built_stores.projects_root, jobs) == [], (
+    assert await _route_answers_after_a_boot_pass(built_stores.root, jobs) == [], (
         "a pass that refreshed every route answer left a fault standing"
     )
 
@@ -569,6 +570,18 @@ def test_a_roots_readers_read_its_home_whatever_the_env_says(tmp_path: Path, mon
     assert [n.text for n in filed_notices(root)] == ["told"]
     assert len(visit_record_store(root).kept("requests")) == 1
     assert not (tmp_path / "b").exists(), "a reader wrote under the env's home, not its Root's"
+
+
+@pytest.mark.usefixtures("offline")
+def test_a_process_prices_off_the_home_it_entered_whatever_the_env_says_after(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the env names another home after the entry: the rates it fetches land in the entered one
+    entered = entry_root().home
+    monkeypatch.setenv("PROMPTPOTTER_HOME", str(tmp_path / "moved"))
+    assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+    assert cache_path().is_relative_to(entered)
+    assert not (tmp_path / "moved").exists(), "pricing read the env's home, not the one its process entered"
 
 
 # 9. A cycle stream's snapshot carries the served dashboard, and a record frame no body
