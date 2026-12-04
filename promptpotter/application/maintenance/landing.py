@@ -33,7 +33,7 @@ from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import enter_home, jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.config.settings import APP_VERSION
+from promptpotter.config.settings import APP_VERSION, RELEASE_PATTERN, release_order
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
@@ -425,14 +425,10 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     )
 
 
-def _release(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.split("."))
-
-
 def _newer(projects_root: Path) -> str | None:
     """The version that landed the root, where this code's is older: its landing would drop what the newer code wrote."""
     landed = _landed_as_stamped(projects_root)
-    return landed.version if landed is not None and _release(landed.version) > _release(APP_VERSION) else None
+    return landed.version if landed is not None and release_order(landed.version) > release_order(APP_VERSION) else None
 
 
 class _LandedAs(FrozenModel):
@@ -440,7 +436,7 @@ class _LandedAs(FrozenModel):
     `LandedStamp`, whose shape an older or a newer release may have moved."""
 
     model_config = ConfigDict(frozen=True, extra="ignore")
-    version: str = Field(pattern=r"^\d+(\.\d+)*$")
+    version: str = Field(pattern=RELEASE_PATTERN)
     key: str | None = None
 
 
