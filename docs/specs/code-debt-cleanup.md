@@ -683,11 +683,6 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
-- **A backend query's retry answer is implicit** (x24-sweepinfra, 12-03, a symptom): `infrastructure/backend.py::_post_until_answered`'s
-  retry loop binds `data`/`spent` only on its answered branch and returns them from another, and `_wait_out_outage`
-  takes an `(exc, outcome)` tuple whose `outcome` is already in scope at its one call. Root: each send's answer is a
-  value one call returns, and the outage wait takes the outage alone. **Re-test:** `git grep -c "_wait_out_outage(\*"
-  -- promptpotter` 1 → 0.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
