@@ -11,6 +11,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     InjectionKind,
     Item,
     offers_param,
+    rotated_by_round,
     signal,
     trusted,
 )
@@ -135,8 +136,7 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
     current = list({s.id: s for rows in held.values() for s in rows}.values())
     others = [s for s in b.ctx.drawn(DemoPool) if s not in current]
     k = min(b.generate.pool_window, len(others))
-    start = (b.round_num - 1) * k % len(others) if others else 0
-    window = (others[start:] + others[:start])[:k]
+    window = rotated_by_round(others, b.round_num, k)[:k]
     shown = "; ".join(f"{node}: {', '.join(sample_tag(s.id) for s in rows) or 'none'}" for node, rows in held.items())
     header = (
         "DEMO POOL — rows held out as shots, never scored. `shots` REPLACES a node's shots with "
