@@ -73,7 +73,7 @@ from promptpotter.application import (
     cycle_reads,
     health,
     notices,
-    queued_launch,
+    worker,
 )
 from promptpotter.application.account import account_of, blocked_emails, put_account_key, remove_account_key
 from promptpotter.application.bench.fork import cut_operator_fork
@@ -121,7 +121,6 @@ from promptpotter.application.jobs.launcher.admission import (
     paid_pass,
     request_jobs,
 )
-from promptpotter.application.jobs.launcher.held import JobSpec
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
     destroying,
@@ -156,7 +155,6 @@ from promptpotter.application.read_params import (
     ReadParams,
 )
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.application.views.render.answers import head_to_head_command
 from promptpotter.application.views.render.primitives import said_text
@@ -176,14 +174,7 @@ from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignRefusedError, Optimize
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob, StandingEffect
-from promptpotter.domain.command_events import (
-    QUEUED_LAUNCH,
-    WORKSPACE_SUBJECT,
-    CommandAckRecord,
-    CommandRecord,
-    KeptRefusal,
-    QueuedLaunch,
-)
+from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandAckRecord, CommandRecord, KeptRefusal
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, ReadKind
 from promptpotter.domain.command_payloads import (
     PAYLOAD_MODELS,
@@ -225,7 +216,15 @@ from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import ConfigEdit, EditDraftPatch, OptimizationOverrides, SnippetVersion
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, RunAdmission, entries_under
-from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, Job, LaunchMove, LaunchMoveError, ScoringPass
+from promptpotter.domain.job import (
+    CampaignLaunch,
+    EmbeddedRun,
+    Job,
+    LaunchCommand,
+    LaunchMove,
+    LaunchMoveError,
+    ScoringPass,
+)
 from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
 from promptpotter.domain.money_admit import BackendCells, LaunchAsk
 from promptpotter.domain.phases import (
@@ -244,9 +243,8 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.money import Hold, PricedKeyRecord
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.said import Said, pins
-from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
+from promptpotter.domain.spend import NOTHING_PAID, Budget
 from promptpotter.infrastructure import docker_host, producer_lock
 from promptpotter.infrastructure.data_root import classify
 from promptpotter.infrastructure.holders import BoxLog, read_box
@@ -771,33 +769,18 @@ def _producer_died(registry: JobRegistry, job_id: str) -> None:
     BoxLog(registry.jobs_dir).append(JobAdopted(job_id=job_id, producer_id="1-dead", code_revision=CODE_REVISION))
 
 
-def _ask(registry: JobRegistry, job: Job, root: Path) -> QueuedLaunch:
-    """*job*'s ask as a queued launch files it."""
-    return QueuedLaunch(
-        job_id=job.job_id,
-        asker=Asker.of(default_identity()),
-        jobs_dir=registry.jobs_dir,
-        projects_root=root,
-        shared_root=root,
-        install_datasets_root=root,
-        research_datasets_root=None,
-        command_id=uuid.uuid4().hex,
-        door=Door.TERMINAL,
-    )
+def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Each job a promotion starts a process for, that process taking its job at once."""
+    asks: list[str] = []
 
-
-def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[QueuedLaunch]:
-    """Each ask a promotion starts a process for, that process taking its job at once."""
-    asks: list[QueuedLaunch] = []
-
-    def start(_module: str, ask: bytes, **_log: object) -> subprocess.Popen[bytes]:
-        asks.append(QUEUED_LAUNCH.validate_json(ask))
+    def start(job_id: str, **_log: object) -> subprocess.Popen[bytes]:
+        asks.append(job_id)
         # The child's own line, in bytes: a text-mode stdout writes `\r\n` on Windows.
         said = f"import sys; sys.stdout.buffer.write({spawning._ADOPTED!r})"
         return subprocess.Popen([sys.executable, "-c", said], stdout=subprocess.PIPE)
 
     monkeypatch.setattr(spawning, "start", start)
-    monkeypatch.setattr(queued_launch, "tell_spawner", lambda: None)
+    monkeypatch.setattr(worker, "tell_spawner", lambda: None)
     return asks
 
 
@@ -808,10 +791,10 @@ def test_what_a_queued_launch_did_is_its_lines_in_the_box_log_in_order_and_no_fi
     waiting = registry.request_slot(
         user_id="ada-id", principal_id="ada-id", workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1")
     )
-    registry.file_ask(_ask(registry, waiting, tmp_path))
+    registry.file_ask(waiting.job_id)
     asks = _promoted(monkeypatch)
     registry.release(held.job_id)
-    assert [ask.job_id for ask in asks] == [waiting.job_id], "vacuous: the queue's head was not promoted"
+    assert asks == [waiting.job_id], "vacuous: the queue's head was not promoted"
     registry.move(waiting.job_id, LaunchMove.ADMIT)
     registry.move(waiting.job_id, LaunchMove.LAND, hop=ada_hop)
     registry.move(waiting.job_id, LaunchMove.START)
@@ -843,7 +826,7 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
     registry.release(held.job_id)
     assert verdict() == "closed" and registry.landing() == elsewhere
     asks = _promoted(monkeypatch)
-    registry.file_ask(_ask(registry, waiting, tmp_path))
+    registry.file_ask(waiting.job_id)
     registry.promote()
     assert not asks, "a landing let old code start a queued launch"
     with pytest.raises(PotterError, check=lambda e: e.code == "landing"):
@@ -856,7 +839,7 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
         )
     registry.close_for_landing(CODE_REVISION)
     registry.promote()
-    assert [ask.job_id for ask in asks] == [waiting.job_id], "the target refused its own launches"
+    assert asks == [waiting.job_id], "the target refused its own launches"
 
 
 # Cells on the box's keys: they draw the coupon.
@@ -923,12 +906,12 @@ async def test_a_job_whose_producer_died_holds_nothing_in_the_same_read_and_none
 
 
 # A process start refused, as the memory pressure that killed the run would refuse it.
-def test_a_sweep_whose_promotion_fails_claims_no_launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_sweep_whose_promotion_fails_claims_no_launch(monkeypatch: pytest.MonkeyPatch) -> None:
     stores = _metered(workspace(_who("ada-id")))
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     _admitted_run(stores, registry)
     waiting = _slot_of(stores, registry)
-    registry.file_ask(_ask(registry, waiting, tmp_path))
+    registry.file_ask(waiting.job_id)
     producer_lock.retire_producer(stores.jobs_dir)
 
     def refused(*_args: object, **_kwargs: object) -> subprocess.Popen[bytes]:
@@ -1039,17 +1022,17 @@ async def test_a_promoted_launch_whose_word_to_its_spawner_fails_releases_its_jo
         registry.request_slot, user_id="ada-id", principal_id="ada-id",
         workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1"),
     )  # fmt: skip
-    await asyncio.to_thread(registry.file_ask, _ask(registry, waiting, tmp_path))
+    await asyncio.to_thread(registry.file_ask, waiting.job_id)
     asks = _promoted(monkeypatch)
     await asyncio.to_thread(registry.release, held.job_id)
-    (ask,) = asks
+    (job_id,) = asks
 
     def refused() -> None:
         raise BrokenPipeError("its spawner's end of the pipe is closed")
 
-    monkeypatch.setattr(queued_launch, "tell_spawner", refused)
-    assert await queued_launch.act_queued(ask) is StopOutcome.FAILED
-    taken = registry.get(ask.job_id)
+    monkeypatch.setattr(worker, "tell_spawner", refused)
+    assert await worker.work(job_id) is StopOutcome.FAILED
+    taken = registry.get(job_id)
     assert taken is None or taken.released, (
         "a promoted launch's process died past taking its job, and left the job held"
     )
@@ -1086,9 +1069,9 @@ def test_a_promoted_launch_dying_before_it_takes_its_job_is_refused_with_its_las
     waiting = registry.request_slot(
         user_id="ada-id", principal_id="ada-id", workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1")
     )
-    registry.file_ask(_ask(registry, waiting, tmp_path))
+    registry.file_ask(waiting.job_id)
 
-    def start(_module: str, _ask: bytes, log: IO[bytes]) -> subprocess.Popen[bytes]:
+    def start(_job_id: str, log: IO[bytes]) -> subprocess.Popen[bytes]:
         said = "import sys; sys.exit('no memory to import the run')"
         return subprocess.Popen([sys.executable, "-c", said], stdout=subprocess.PIPE, stderr=log)
 
@@ -2764,43 +2747,6 @@ def test_an_archived_campaigns_launch_and_pass_are_refused_at_the_slot_door_befo
         # The asker's one token still admits a pass: no refused ask spent it.
         (spare,) = request_jobs(stores=asker, job_registry=refusing, holder=ScoringPass(MeasurementRole.BENCH))
         refusing.release(spare.job_id)
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_campaign_refusal_past_a_spawns_handoff_ends_the_admitted_job_refused_never_crashed(
-    built_stores: Stores, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held_cycle: _HeldCycle
-) -> None:
-    # The detached run's own process, on its loop over a real registry: it adopts the job, the
-    # campaign archived past the handoff refuses it, and it releases the job refused. A gate taken
-    # on the loop refuses there (`io.py::refuse_on_event_loop`), so a sync registry call fails here.
-    hop = held_cycle.hop
-    past = JobRegistry(tmp_path.with_name(f"{tmp_path.name}-past") / "jobs", capacity=lambda _live: 1)
-    handed = past.create(
-        user_id="u", principal_id="u", workspace=WorkspaceDir(tmp_path), hop=hop, holder=CampaignLaunch("ds1")
-    )
-    past.move(handed.job_id, LaunchMove.ADMIT)
-    built_stores.campaigns.archive_campaign(hop.campaign_id)
-    nothing = Budget()
-    spec = JobSpec(
-        job_id=handed.job_id,
-        hop=hop,
-        mode=RunMode(),
-        identity=built_stores.identity,
-        budget=HeldBudget(admitted=nothing, standing=nothing, job_id=handed.job_id, step_rounds=None, share=nothing),
-        jobs_dir=past.jobs_dir,
-        projects_root=built_stores.projects_root,
-        shared_root=built_stores.shared_root,
-        install_datasets_root=built_stores.install_datasets_root,
-        research_datasets_root=built_stores.research_datasets_root,
-    )
-    # Its handshake writes the spawner's pipe, which this process is not.
-    monkeypatch.setattr(run_entry, "tell_spawner", lambda: None)
-    assert asyncio.run(run_entry.run_job(spec)) is StopOutcome.FAILED, (
-        "a detached run never adopted its job, or ran past its campaign's refusal"
-    )
-    handed_back = past.get(handed.job_id)
-    assert handed_back is not None and handed_back.released, "a refused job was never released"
-    assert past.refusal(handed.job_id) is not None, "an admitted job's campaign refusal read unsaid"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -4785,13 +4731,12 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     (queued,) = machine.list_queued()
     asks = _promoted(monkeypatch)
     await asyncio.to_thread(machine.release, running.job_id)
-    (ask,) = asks
-    assert ask.job_id == queued.job_id, "the freed slot promoted nothing"
+    assert asks == [queued.job_id], "the freed slot promoted nothing"
     # The terminal's ask, which no grant and no block names: neither file is read for it.
     paths = IdentityPaths(fact_root().projects_root)
     for torn in (paths.grants, paths.blocklist):
         write_bytes(torn, b"")
-    outcome = await queued_launch.act_queued(ask)
+    outcome = await worker.work(queued.job_id)
     assert outcome is not StopOutcome.FAILED, "the promoted step failed"
     # A mint closes no round: the origin's round 0 is the step's.
     assert stores.campaigns.standing_rounds(hop, moment=None).last_closed == 0, "the promoted step ran no round"
@@ -5333,16 +5278,15 @@ def test_a_tokens_row_naming_a_scope_no_grant_may_carry_never_loads() -> None:
     assert ApiToken.model_validate({**row, "scopes": [CAMPAIGN_STEP_CAP]}).scopes == {CAMPAIGN_STEP_CAP}
 
 
-def test_no_launched_jobs_spec_holds_the_credential_its_caller_came_by(token_box: _TokenBox) -> None:
+def test_no_launchs_box_line_holds_the_credential_its_caller_came_by(token_box: _TokenBox) -> None:
     secret = _minted(token_box.browser, "step")["secret"]
     bundle = cast(IdentityBundle, app.state.identity_bundle)
-    on_stdin: TypeAdapter[IdentityContext] = TypeAdapter(JobSpec.model_fields["identity"].annotation)
+    on_disk: TypeAdapter[LaunchCommand] = TypeAdapter(LaunchCommand)
     for carrier in (Carrier("bearer", secret), Carrier("cookie", token_box.session_id)):
         identity = identity_of_carrier(carrier, bundle)
         assert identity is not None and identity.carried_by == carrier.kind
-        assert carrier.key not in on_stdin.dump_json(identity).decode(), (
-            f"a launched run's spec carried its caller's {carrier.kind}"
-        )
+        filed = on_disk.dump_json(LaunchCommand("c", Asker.of(identity), Door.API)).decode()
+        assert carrier.key not in filed, f"a launch's box line carried its caller's {carrier.kind}"
 
 
 def _owned(paths: IdentityPaths, user_id: str, email: str | None = None) -> None:
@@ -5374,7 +5318,7 @@ class _FullBox(NamedTuple):
 
     box: _TokenBox
     net: Router
-    asks: list[QueuedLaunch]
+    asks: list[str]
     asked: dict[str, Any]
 
     async def acts(
@@ -5400,9 +5344,8 @@ class _FullBox(NamedTuple):
         before = moved()
         cut(self.box.paths)
         await asyncio.to_thread(machine.release, held.job_id)
-        ask = self.asks.pop()
-        assert ask.job_id == queued.job_id, "guard: the freed slot promoted another launch"
-        outcome = await queued_launch.act_queued(ask)
+        assert self.asks.pop() == queued.job_id, "guard: the freed slot promoted another launch"
+        outcome = await worker.work(queued.job_id)
         filed = machine.refusal(queued.job_id)
         return outcome, None if filed is None else filed.code, moved() != before
 

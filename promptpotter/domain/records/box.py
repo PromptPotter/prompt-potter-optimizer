@@ -7,11 +7,11 @@ from typing import Annotated, ClassVar, Literal, assert_never
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job, JobHolder
+from promptpotter.domain.job import Job, JobHolder, LaunchCommand
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.spend import HeldBudget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import FileKind, validation_reason
 
@@ -26,6 +26,7 @@ class JobAsked(FrozenModel):
     workspace: str
     hop: CycleHop | None
     holder: JobHolder
+    command: LaunchCommand | None
     stage: LaunchStage
     created_at: str
     producer_id: str
@@ -33,12 +34,11 @@ class JobAsked(FrozenModel):
 
 
 class JobQueued(FrozenModel):
-    """A queued launch's ask, filed once its command is acked: the job waits on it, its asker free to go. Its
-    command's id rides the ask (`QueuedLaunch.command_id`)."""
+    """A queued launch's ask, filed once its command is acked: from here a freed slot promotes it, its asker free to
+    go; the command it acts again is its asked line's (`Job.command`)."""
 
     event: Literal["queued"] = "queued"
     job_id: str
-    ask: QueuedLaunch
 
 
 class JobClaimed(FrozenModel):
@@ -60,15 +60,22 @@ class JobAdopted(FrozenModel):
 
 
 class JobAdmitted(FrozenModel):
+    """*granted* is what its admission granted a run or a pass; ``None`` on a paid call's, which grants no run."""
+
     event: Literal["admitted"] = "admitted"
     job_id: str
     at: str
+    granted: HeldBudget | None
 
 
 class JobLanded(FrozenModel):
+    """*granted* is its admission decided again on the cycle it lands on; ``None`` where a running launch lands on its
+    fork, its grant unmoved."""
+
     event: Literal["landed"] = "landed"
     job_id: str
     hop: CycleHop
+    granted: HeldBudget | None
 
 
 class JobStarted(FrozenModel):
@@ -130,10 +137,10 @@ def moved(job: Job, line: LaunchLine | JobAdopted) -> Job:
         case JobClaimed() | JobAdopted():
             stage = RunPhase.STARTING if isinstance(line, JobClaimed) else job.stage
             return replace(job, stage=stage, producer_id=line.producer_id, code_revision=line.code_revision)
-        case JobAdmitted(at=at):
-            return replace(job, admitted_at=at)
-        case JobLanded(hop=hop):
-            return replace(job, hop=hop)
+        case JobAdmitted(at=at, granted=granted):
+            return replace(job, admitted_at=at, granted=granted)
+        case JobLanded(hop=hop, granted=granted):
+            return replace(job, hop=hop, granted=granted or job.granted)
         case JobStarted(at=at):
             return replace(job, stage=RunPhase.RUNNING, started_at=at)
         case JobEnded(at=at):
@@ -157,8 +164,8 @@ class BoxFault:
 @dataclass(frozen=True)
 class Box:
     jobs: Mapping[str, Job]
-    # Each queued job's filed ask, while it waits.
-    asks: Mapping[str, QueuedLaunch]
+    # Each queued job whose ask is filed, while it waits.
+    asks: frozenset[str]
     refusals: Mapping[str, Refusal]
     faults: tuple[BoxFault, ...]
     landing: str | None
@@ -185,7 +192,7 @@ class BoxFold:
 
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
-        self._asks: dict[str, QueuedLaunch] = {}
+        self._asks: set[str] = set()
         self._refusals: dict[str, Refusal] = {}
         self._faults: list[BoxFault] = []
         self._landing: str | None = None
@@ -208,21 +215,21 @@ class BoxFold:
         elif (job := self._jobs.get(told.job_id)) is None:
             self._faults.append(BoxFault(self.at_offset, told.job_id, f"{told.event} names no asked job"))
         elif isinstance(told, JobQueued):
-            self._asks[told.job_id] = told.ask
+            self._asks.add(told.job_id)
         else:
             self._take(moved(job, told), told)
 
     def _take(self, job: Job, line: LaunchLine | JobAdopted) -> None:
         self._jobs[job.job_id] = job
         if not job.queued:
-            self._asks.pop(job.job_id, None)
+            self._asks.discard(job.job_id)
         if isinstance(line, JobEnded) and line.refusal is not None:
             self._refusals[job.job_id] = line.refusal
 
     def value(self) -> Box:
         return Box(
             jobs=dict(self._jobs),
-            asks=dict(self._asks),
+            asks=frozenset(self._asks),
             refusals=dict(self._refusals),
             faults=tuple(self._faults),
             landing=self._landing,

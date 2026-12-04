@@ -17,15 +17,14 @@ from pydantic import (
 )
 
 from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
-from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.job import LaunchedAs
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError
-from promptpotter.shared.identity import Asker, Principal
+from promptpotter.shared.identity import Principal
 
 CommandAckStatus = Literal["accepted", "applied", "rejected", "voided", "cancelled"]
 COMMAND_ACK_STATUSES: tuple[CommandAckStatus, ...] = get_args(CommandAckStatus)
@@ -106,19 +105,6 @@ class CommandRecord(FrozenModel):
         if isinstance(raw, dict) and isinstance(kind, CommandKind):
             return _recorded_shape(kind).model_validate(raw)
         return raw
-
-
-class QueuedLaunch(LaunchedAs):
-    """A queued launch's ask, filed on its job's box log line (`records/box.py::JobQueued`) once its command is acked: the
-    act a free slot runs in its own process (`JobRegistry.promote`), its asker long gone or not. It lives while its job
-    is queued, and holds who asked, never a credential nor what the asker was let do."""
-
-    asker: Asker
-    command_id: str
-    door: Door
-
-
-QUEUED_LAUNCH = TypeAdapter(QueuedLaunch)
 
 
 CommandEffect = Annotated[NoEffect | StandingEffect | DraftOpenedEffect | LaunchedEffect, Field(discriminator="kind")]

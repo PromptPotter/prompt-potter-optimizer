@@ -1178,13 +1178,13 @@ def child(code: str, *argv: str) -> list[str]:
     return [sys.executable, "-X", "utf8", __file__, code, *argv]
 
 
-# A run's own process, spawned from inside a world: the module `spawning.command` names, run as
-# `python -m` runs it, on the served world's optimizer.
+# A job's own process, spawned from inside a world: the worker `spawning.command` names, run as
+# `python -m` runs it on its job id, on the served world's optimizer.
 _LAUNCHED = """
 import runpy, sys
 from offline_world import optimizer
 optimizer(world)
-runpy.run_module(sys.argv[1], run_name="__main__", alter_sys=True)
+runpy.run_module(sys.argv.pop(1), run_name="__main__", alter_sys=True)
 """
 
 
@@ -1196,7 +1196,7 @@ def held(world: Router) -> None:
         setattr(settings, key, SecretStr(NOT_A_KEY))
     install_network(world)
 
-    spawning.command = lambda module: child(_LAUNCHED, module)
+    spawning.command = lambda job_id: child(_LAUNCHED, spawning.WORKER, job_id)
 
 
 def served() -> Router:

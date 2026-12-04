@@ -1,4 +1,4 @@
-"""A run's own process: started with its spec on stdin, and taken as started only once it says it
+"""A job's own process (`worker.py`): started with its job id alone, and taken as started only once it says it
 holds its job, so a spawner gone before then leaves a job the sweep releases, never one held twice."""
 
 import os
@@ -15,27 +15,19 @@ if sys.platform == "win32":
 else:
     _DETACHED = {"start_new_session": True}
 
-# The one line a run's process says on its stdout: it holds the job.
+# The one line a job's process says on its stdout: it holds the job.
 _ADOPTED = b"adopted\n"
+# The module every job's process runs: a name, never an import, since the worker sits above its launch.
+WORKER = "promptpotter.application.worker"
 
 
-def command(module: str) -> list[str]:
-    return [sys.executable, "-X", "utf8", "-m", module]
+def command(job_id: str) -> list[str]:
+    return [sys.executable, "-X", "utf8", "-m", WORKER, job_id]
 
 
-def start(module: str, spec: bytes, log: IO[bytes] | None) -> subprocess.Popen[bytes]:
-    """*module* run with *spec* on stdin; stdout is `adopted`'s, stderr *log* (none: discarded)."""
-    child = subprocess.Popen(
-        command(module),
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL if log is None else log,
-        **_DETACHED,
-    )
-    assert child.stdin is not None
-    child.stdin.write(spec)
-    child.stdin.close()
-    return child
+def start(job_id: str, log: IO[bytes]) -> subprocess.Popen[bytes]:
+    """The worker run on *job_id*; stdout is `adopted`'s, stderr *log*."""
+    return subprocess.Popen(command(job_id), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, **_DETACHED)
 
 
 def adopted(child: subprocess.Popen[bytes]) -> bool:
