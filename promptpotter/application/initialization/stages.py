@@ -32,7 +32,7 @@ from promptpotter.application.jobs.launcher.admission import (
     request_jobs,
     sends_on,
 )
-from promptpotter.application.jobs.launcher.held import JobSpec, launched_as, spawn_job
+from promptpotter.application.jobs.launcher.held import spawn_job
 from promptpotter.application.jobs.launcher.opening import Opening, slotless_opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
@@ -51,7 +51,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_payloads import ForkCyclePayload, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
+from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job, LaunchCommand
 from promptpotter.domain.money_admit import LaunchAsk, Send
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_handles import Spawner
@@ -108,6 +108,8 @@ class LaunchRequest:
     step_rounds: int | None = None
     # How its run walks a line that has rounds: a rewind or a divergence's answer.
     mode: RunMode = field(default_factory=RunMode)
+    # The command it acts for, which its jobs name (`Job.command`); ``None`` for an embedded or an inner run.
+    command: LaunchCommand | None = None
     # Where a person or a host holds it in this process; a head-to-head's arms never are (`_here`).
     inline: Inline | None = None
     spawner: Spawner | None = None
@@ -322,7 +324,7 @@ class LaunchRequest:
 @dataclass(frozen=True, slots=True)
 class HeldLaunch:
     """A launch past its admission, its cycle on disk. *session* is ``None`` where :meth:`detach`
-    hands it to its own process (`runner/entry.py::run_job`)."""
+    hands it to its own process (`worker.py`), which reads all it runs on off its job."""
 
     request: LaunchRequest
     opening: Opening
@@ -335,19 +337,12 @@ class HeldLaunch:
             raise RuntimeError(f"{self.hop} is opened in its own process, never here")
         return self.session
 
-    def job_spec(self) -> JobSpec:
-        opening = self.opening
-        stores = opening.stores
-        launched = launched_as(stores, opening.job_registry.jobs_dir, opening.job_id)
-        mode, budget = self.request.mode, opening.granted
-        return JobSpec(**dict(launched), identity=stores.identity, hop=self.hop, mode=mode, budget=budget)
-
     async def detach(self) -> asyncio.Task[None]:
         async with self.closing:
-            # Until a process takes the job (its spec unbuilt among them), nothing else will ever
-            # hand its slot back or stamp its cycle: the opening's exit does, on a raise.
+            # Until a process takes the job, nothing else will ever hand its slot back or stamp its
+            # cycle: the opening's exit does, on a raise.
             self.opening.owns(self.hop)
-            return await spawn_job(self.opening, self.job_spec())
+            return await spawn_job(self.opening, self.hop)
 
 
 async def run_each[T](held: list[HeldLaunch], act: Callable[[HeldLaunch], Awaitable[T]]) -> list[T]:
@@ -426,7 +421,7 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
         sweep(stores.projects_root)
         configs = [(effective_config(p.spec), p.session.backend_client.connector) for p in request.plans]
         asks = [(c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
-        openings = admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder)
+        openings = admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder, command=request.command)
         return replace(request, openings=tuple(openings))
     match holder:
         case CampaignLaunch() if inline is not None and inline.claimed is not None:
@@ -439,7 +434,9 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
                 refused.pop_all()
         case CampaignLaunch():
             sweep(stores.projects_root)
-            (job,) = request_jobs(stores=stores, job_registry=job_registry, holder=holder, hop=hop)
+            (job,) = request_jobs(
+                stores=stores, job_registry=job_registry, holder=holder, hop=hop, command=request.command
+            )
             if job.queued and inline is not None and inline.no_wait:
                 refuse_as_busy(job_registry, job)
             opening = Opening(stores, job_registry, job)

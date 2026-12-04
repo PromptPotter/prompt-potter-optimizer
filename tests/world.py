@@ -37,7 +37,7 @@ from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_manifest import manifest_file, running_prompt, select_optimizer
-from promptpotter.application.runner.entry import run_watched
+from promptpotter.application.runner.entry import run_held
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -377,7 +377,7 @@ class World:
         launched = dispatched.result
         assert isinstance(launched, Launched), launched
         (held,) = launched.held
-        session, result = await run_watched(held, readout_sink=None)
+        session, result = await run_held(held, readout_sink=None)
         return self._ran(session, result)
 
     def edit_proposer(self) -> None:
