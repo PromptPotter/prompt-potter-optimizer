@@ -139,17 +139,17 @@ def slotless_opening(
     if hop is not None:
         with ExitStack() as refused:
             refused.push(opening)
-            stores.campaigns.file_holder(hop, opening.job_id)
+            # Its claim, unshared until its admission shares it, takes the cycle (`holders.py::holder_of`).
+            stores.charges.file(stores.campaigns.cycle_claim(hop, opening.job_id, Budget()))
             refused.pop_all()
     return opening
 
 
 def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget) -> None:
     """THE LAND of a launch onto a cycle it did not open on (a mint's, a fork's cut, a running one
-    onto its fork): its job's hop, its hold of the cycle and its claim of it at its *share* under
-    the gate its caller holds, so no sibling reads the job on its campaign unshared."""
+    onto its fork): its job's hop and its claim of the cycle at its *share*, which makes it the
+    cycle's holder, under the gate its caller holds, so no sibling reads the job on its campaign unshared."""
     job_registry.move(job_id, LaunchMove.LAND, hop=hop)
-    stores.campaigns.file_holder(hop, job_id)
     stores.charges.file(stores.campaigns.cycle_claim(hop, job_id, share))
 
 

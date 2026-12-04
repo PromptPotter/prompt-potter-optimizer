@@ -463,7 +463,10 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
         *stores.stamps(campaign_ids),
         *(definition_version(stores, name) for name in stores.campaigns.dataset_names(campaign_ids)),
         *(
-            (job.job_id, *producer_stamps(stores.campaigns.cycle_dir(hop), stores.jobs_dir))
+            (
+                job.job_id,
+                *producer_stamps(stores.campaigns.cycle_dir(hop), stores.jobs_dir, stores.campaigns.claimer(hop)),
+            )
             for job in jobs.list_holding_spend()
             if (hop := job.hop) is not None
             and job.workspace == str(stores.base_dir)

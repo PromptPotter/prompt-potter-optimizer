@@ -183,7 +183,8 @@ def request_jobs(
             for _ in range(count)
         ]
         if hop is not None:
-            stores.campaigns.file_holder(hop, jobs[0].job_id)
+            # Its claim, unshared until its admission shares it, takes the cycle (`holders.py::holder_of`).
+            stores.charges.file(stores.campaigns.cycle_claim(hop, jobs[0].job_id, Budget()))
         return jobs
 
 

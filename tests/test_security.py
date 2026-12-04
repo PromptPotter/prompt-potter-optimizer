@@ -121,7 +121,13 @@ from promptpotter.application.jobs.launcher.admission import (
     request_jobs,
 )
 from promptpotter.application.jobs.launcher.held import JobSpec
-from promptpotter.application.jobs.launcher.opening import Opening, destroying, refuse_taken_cycle, release_run
+from promptpotter.application.jobs.launcher.opening import (
+    Opening,
+    destroying,
+    refuse_taken_cycle,
+    release_run,
+    slotless_opening,
+)
 from promptpotter.application.jobs.machine_status import machine_status, machine_version
 from promptpotter.application.jobs.reaper import SWEEP_STEP, reclaim_orphan_sandboxes, sweep, sweep_dead_cycles
 from promptpotter.application.jobs.registry import JobRegistry
@@ -218,7 +224,7 @@ from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import ConfigEdit, EditDraftPatch, OptimizationOverrides, SnippetVersion
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, RunAdmission, entries_under
-from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, LaunchMoveError, ScoringPass
+from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, Job, LaunchMove, LaunchMoveError, ScoringPass
 from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
 from promptpotter.domain.money_admit import BackendCells, LaunchAsk
 from promptpotter.domain.phases import (
@@ -2587,11 +2593,11 @@ def _attached_alike(stores: Stores, hop: CycleHop) -> None:
     # Attachment reads no command: a standing pause moves it for no cycle, held, claimed or free.
     asked = Controls(pauses=(PauseAsk("pause", acting_principal(stores.identity), "now", "job"),))
     held = stores.campaigns.run_state(hop).producer.attached
-    cycle_dir, jobs = stores.campaigns.cycle_dir(hop), stores.jobs_dir
+    cycle_dir, jobs, claimer = stores.campaigns.cycle_dir(hop), stores.jobs_dir, stores.campaigns.claimer(hop)
     assert (
-        derive_run_state(cycle_dir, Controls(), jobs).producer.attached
+        derive_run_state(cycle_dir, Controls(), jobs, claimer).producer.attached
         is held
-        is derive_run_state(cycle_dir, asked, jobs).producer.attached
+        is derive_run_state(cycle_dir, asked, jobs, claimer).producer.attached
     )
 
 
@@ -2770,6 +2776,22 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     assert built_stores.campaigns.cycle_dir(stub).is_dir(), "a stub a pass registered on was deleted"
     await deleted(stub)
     assert not built_stores.campaigns.cycle_dir(stub).is_dir(), "a stub no one holds survived it"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_slotless_run_holds_its_cycle_by_its_claim_on_the_book(built_stores: Stores, held_cycle: _HeldCycle) -> None:
+    # An embedded host's run takes no slot: its claim on the account's book, filed as a landing files
+    # one, is what holds its cycle, so no launch or destroyer takes the cycle from under it.
+    hop, registry = held_cycle.hop, JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    launch = functools.partial(
+        request_jobs, stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1"), hop=hop
+    )
+    with slotless_opening(built_stores, registry, EmbeddedRun("ds1"), hop) as opening:
+        assert built_stores.campaigns.claimer(hop) == opening.job_id, "a slotless run filed no claim of its cycle"
+        for door in (launch, lambda: _destroyed(built_stores, registry, hop.campaign_id)):
+            with pytest.raises(CycleBusyError):
+                door()
+    refuse_taken_cycle(built_stores, hop)
 
 
 @pytest.mark.usefixtures("optimizing_memory")

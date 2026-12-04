@@ -1805,7 +1805,7 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     )
     assert store.last(hop, RunPhaseRecord) is not None, "the parent ran no phase"
     assert store.last(applied, RunPhaseRecord) is None, "a fork read its parent's phase"
-    assert store.holds(hop).holder is not None and store.holds(applied).holder is None, "a fork read its parent's share"
+    assert store.claimer(hop) is not None and store.claimer(applied) is None, "a fork read its parent's share"
     # OPERATOR_REWIND is the rebase branch, the one that lifts rounds 0..N-1; it stands on the
     # pick the parent's line stood on into the cut.
     crowns = store.standing_rounds(hop, moment=None).crowns

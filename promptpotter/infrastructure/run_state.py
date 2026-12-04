@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 from promptpotter.domain.cycle_line import CYCLE, last
-from promptpotter.domain.cycle_state import CYCLE_HOLDS, CYCLE_LIVENESS
+from promptpotter.domain.cycle_state import CYCLE_LIVENESS
 from promptpotter.domain.phases import (
     LaunchStage,
     PauseCause,
@@ -105,30 +105,36 @@ def _graded(cycle_dir: Path) -> ProducerReading:
     return ProducerReading.of(state, silent_for_s=silent, open_for_s=open_for)
 
 
-def _claimed(cycle_dir: Path, jobs_dir: Path, own_job: str | None = None) -> LaunchStage | None:
-    holder = holder_of(jobs_dir, cycle_dir)
+def _claimed(cycle_dir: Path, jobs_dir: Path, claimer: str | None, own_job: str | None = None) -> LaunchStage | None:
+    holder = holder_of(jobs_dir, cycle_dir, claimer)
     if holder is None or (holder.job is not None and holder.job.job_id == own_job):
         return None
     return holder.stage
 
 
 def derive_run_state(
-    cycle_dir: Path, inbox: Controls, jobs_dir: Path, *, own_hold: bool = False, own_job: str | None = None
+    cycle_dir: Path,
+    inbox: Controls,
+    jobs_dir: Path,
+    claimer: str | None,
+    *,
+    own_hold: bool = False,
+    own_job: str | None = None,
 ) -> RunState:
-    """*own_hold*: the reader holds the producer lock itself, so the hold is no producer's and a
-    run declared RUNNING with no live claim reads SILENT. *own_job*: the reader's, whose claim is no other launch's."""
+    """*claimer*: the job whose claim of the cycle the account's book filed last. *own_hold*: the reader holds the
+    producer lock itself, so the hold is no producer's and a run declared RUNNING with no live claim reads SILENT.
+    *own_job*: the reader's, whose claim is no other launch's."""
     held = not own_hold and cycle_held(cycle_dir)
     # The pause asked of the hold now on the cycle, as its loop takes it (`for_hold`): one asked of
     # a run whose lock is released and whose job has not ended yet stands for that run alone.
-    holder = holder_of(jobs_dir, cycle_dir) if held else None
+    holder = holder_of(jobs_dir, cycle_dir, claimer) if held else None
     hold = None if holder is None or holder.job is None else holder.job.job_id
     # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
-    last_holder = None if held else read_line(cycle_dir, CYCLE_HOLDS).holder
-    path = None if last_holder is None else refused_path(jobs_dir, last_holder.hold_id)
+    path = None if held or claimer is None else refused_path(jobs_dir, claimer)
     filed = None if path is None else read_file(path, Refusal.model_validate_json)
     return read_run_state(
         last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),
-        claimed=None if held else _claimed(cycle_dir, jobs_dir, own_job),
+        claimed=None if held else _claimed(cycle_dir, jobs_dir, claimer, own_job),
         asked=inbox.for_hold(hold).pause,
         cycle_held=held,
         pass_held=held and pass_held(cycle_dir),
@@ -136,7 +142,7 @@ def derive_run_state(
     )._replace(refused_with=filed)
 
 
-def producer_stamps(cycle_dir: Path, jobs_dir: Path) -> tuple[object, ...]:
+def producer_stamps(cycle_dir: Path, jobs_dir: Path, claimer: str | None) -> tuple[object, ...]:
     """What moves `derive_run_state` that no write stamps: both locks' liveness (a producer's death unlinks nothing),
     the beat's edge (a pass that dies writes nothing) and its claim, which ends with its job's producer."""
-    return (cycle_held(cycle_dir), pass_held(cycle_dir), _beating(cycle_dir), _claimed(cycle_dir, jobs_dir))
+    return (cycle_held(cycle_dir), pass_held(cycle_dir), _beating(cycle_dir), _claimed(cycle_dir, jobs_dir, claimer))
