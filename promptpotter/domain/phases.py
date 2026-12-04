@@ -198,23 +198,20 @@ class ProducerStateInfo(NamedTuple):
     detail: str | None
 
 
-PRODUCER_STATE_INFO: dict[ProducerState, ProducerStateInfo] = {
-    ProducerState.LIVE: ProducerStateInfo("live", "Running", None),
-    ProducerState.IDLE: ProducerStateInfo("live", "Running", None),
-    ProducerState.WEDGED: ProducerStateInfo("warn", "Run wedged", "heartbeats only"),
-    ProducerState.HELD: ProducerStateInfo("attention", "Waiting on the operator", None),
-    ProducerState.SILENT: ProducerStateInfo(
-        "warn", "Run went silent", "its producer is gone — Start relaunches from the last closed round"
-    ),
-    ProducerState.CLAIMED: ProducerStateInfo("live", "Starting", None),
-    ProducerState.ABSENT: ProducerStateInfo("quiet", "No producer", None),
-}
-
-_missing_producer_info = set(ProducerState) - set(PRODUCER_STATE_INFO)
-if _missing_producer_info:
-    raise RuntimeError(
-        f"PRODUCER_STATE_INFO is missing rows for {sorted(s.value for s in _missing_producer_info)} (domain/phases.py)."
-    )
+PRODUCER_STATE_INFO: Worded[ProducerState, ProducerStateInfo] = Worded(
+    {
+        ProducerState.LIVE: ProducerStateInfo("live", "Running", None),
+        ProducerState.IDLE: ProducerStateInfo("live", "Running", None),
+        ProducerState.WEDGED: ProducerStateInfo("warn", "Run wedged", "heartbeats only"),
+        ProducerState.HELD: ProducerStateInfo("attention", "Waiting on the operator", None),
+        ProducerState.SILENT: ProducerStateInfo(
+            "warn", "Run went silent", "its producer is gone — Start relaunches from the last closed round"
+        ),
+        ProducerState.CLAIMED: ProducerStateInfo("live", "Starting", None),
+        ProducerState.ABSENT: ProducerStateInfo("quiet", "No producer", None),
+    },
+    covers=ProducerState,
+)
 
 
 class ProducerReading(FrozenModel):
@@ -433,15 +430,9 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
             "start",
             worded_refusal("run_ending", "Writing its last files."),
         ),
-    }
+    },
+    covers=RunPhase,
 )
-
-_missing_phase_info = set(RunPhase) - set(RUN_PHASE_INFO)
-if _missing_phase_info:
-    raise RuntimeError(
-        f"RUN_PHASE_INFO is missing rows for {sorted(p.value for p in _missing_phase_info)} — "
-        "every RunPhase needs a label + its facts (domain/phases.py)."
-    )
 
 
 def run_phase_label(run_phase: RunPhase, stop_reason: StopReason | None) -> str:
@@ -763,15 +754,10 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
         StopReason.OPTIMIZER_TIMEOUT: StopReasonInfo(
             "Optimizer timeout", StopOutcome.FAILED, StopCategory.FAILURE, False, "", True, ()
         ),
-    }
+    },
+    covers=StopReason,
 )
 
-_missing_stop_info = set(StopReason) - set(STOP_REASON_INFO)
-if _missing_stop_info:
-    raise RuntimeError(
-        f"STOP_REASON_INFO is missing rows for {sorted(r.value for r in _missing_stop_info)} — "
-        "every StopReason needs a label + outcome (domain/phases.py)."
-    )
 # A next step every surface words names its acts, and no act stands without its words.
 _unspelled = sorted(r.value for r, info in STOP_REASON_INFO.items() if bool(info.next_step) != bool(info.next_acts))
 if _unspelled:

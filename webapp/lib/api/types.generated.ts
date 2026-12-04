@@ -5476,6 +5476,9 @@ export type MovableAgent = 'proposer' | 'optimizer';
 // promptpotter.domain.pool::PoolSource
 export type PoolSource = 'packs' | 'partition';
 
+// promptpotter.domain.ruler::DeltaState
+export type DeltaState = 'linked' | 'unlinked' | 'not_fitted';
+
 // promptpotter.domain.ruler::ThetaCaveat
 export type ThetaCaveat = 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta';
 
@@ -5577,6 +5580,12 @@ export interface UnitFormat {
   lift_word: string;
   lift_name: string;
   compact: boolean;
+}
+
+export interface ProducerStateInfo {
+  tone: Tone;
+  label: string;
+  detail: string | null;
 }
 
 export interface RunPhaseInfo {
@@ -6083,6 +6092,17 @@ export const PHASE_PAUSE_WORDS: Record<CampaignPhase, string> = {
   "verify": "grading the verification pass",
 };
 
+// Mirror of domain/phases.py::PRODUCER_STATE_INFO, in display order.
+export const PRODUCER_STATE_INFO: Record<ProducerState, ProducerStateInfo> = {
+  "live": { tone: "live", label: "Running", detail: null },
+  "idle": { tone: "live", label: "Running", detail: null },
+  "wedged": { tone: "warn", label: "Run wedged", detail: "heartbeats only" },
+  "held": { tone: "attention", label: "Waiting on the operator", detail: null },
+  "silent": { tone: "warn", label: "Run went silent", detail: "its producer is gone — Start relaunches from the last closed round" },
+  "claimed": { tone: "live", label: "Starting", detail: null },
+  "absent": { tone: "quiet", label: "No producer", detail: null },
+};
+
 // Mirror of domain/phases.py::RUN_PHASE_INFO, in display order.
 export const RUN_PHASE_INFO: Record<RunPhase, RunPhaseInfo> = {
   "queued": { label: "Queued", glyph: "…", tone: "quiet", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: null, refusal: { code: "run_queued", message: "Queued — it starts by itself when a slot frees.", details: {}, next_acts: [], notes: [] } },
@@ -6184,6 +6204,13 @@ export const HEALTH_GRADE_INFO: Record<'healthy' | 'degraded' | 'critical' | 'un
   "degraded": { tone: "warn" },
   "critical": { tone: "danger" },
   "unmeasured": { tone: "quiet" },
+};
+
+// Mirror of domain/ruler.py::DELTA_STATE_LABEL, in display order.
+export const DELTA_STATE_LABEL: Record<DeltaState, string | null> = {
+  "linked": null,
+  "unlinked": "not on the ruler yet",
+  "not_fitted": "ruler not fitted yet",
 };
 
 // Mirror of domain/ruler.py::THETA_CAVEAT_INFO, in display order.
@@ -6320,6 +6347,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
+  [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
   [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],
@@ -6328,6 +6356,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
   [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
+  [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted"]],
   [THETA_CAVEAT_INFO, ["cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
   [LIVES_WORDS, ["banked", "spent_pip", "empty", "empty_sentence", "life", "lives"]],
   [SAMPLE_STATUS_LABELS, ["HIT", "MISS", "ERR", "UNSC"]],

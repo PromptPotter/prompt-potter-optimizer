@@ -890,11 +890,6 @@ never a copy of history.
   its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a reader
   shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or the
   fields are gone.
-- **A keyed word table proves it covers its enum by hand, five times** (x24-sweepdomain, 12-03): the same
-  `set(Enum) - set(TABLE)` check raising `RuntimeError` sits at `domain/phases.py` (`PRODUCER_STATE_INFO`,
-  `RUN_PHASE_INFO`, `STOP_REASON_INFO`) and `domain/ruler.py` (`THETA_CAVEAT_INFO`, `DELTA_STATE_LABEL`). Root:
-  `shared/worded.py::Worded` takes the enum and refuses an incomplete table at build; the two plain-dict tables
-  become `Worded`. **Re-test:** `git grep -c "missing rows" -- promptpotter/domain` 5 → 0.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
