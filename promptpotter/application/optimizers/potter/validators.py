@@ -97,14 +97,12 @@ def l1_shots_in_demo_pool(
     for node, shots in shots_by_node.items():
         axis = Locus(node, SHOTS_KEY).name
         failures += [
-            ValidationFailure(axis=axis, value=str(i), allowed=[], reason=ValidationReason.SHOT_NOT_IN_DEMO_POOL)
+            ValidationFailure(axis=axis, value=str(i), reason=ValidationReason.SHOT_NOT_IN_DEMO_POOL)
             for i in shots
             if i not in demo_ids
         ]
         if len(set(shots)) != len(shots):
-            failures.append(
-                ValidationFailure(axis=axis, value=str(list(shots)), allowed=[], reason=ValidationReason.SHOT_REPEATED)
-            )
+            failures.append(ValidationFailure(axis=axis, value=str(list(shots)), reason=ValidationReason.SHOT_REPEATED))
         if len(shots) > k_max:
             failures.append(
                 ValidationFailure(
@@ -135,7 +133,6 @@ def l1_config_not_in_runtime_failures(
                         ValidationFailure(
                             axis=f"{node_name}.{param}",
                             value=str(value),
-                            allowed=[],
                             reason=ValidationReason.REPROPOSES_KNOWN_FAILING_CONFIG,
                         )
                     )
@@ -179,7 +176,6 @@ def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Loc
                 ValidationFailure(
                     axis=locus.name,
                     value=truncate(", ".join(sorted(added)), 300),
-                    allowed=[],
                     reason=ValidationReason.INJECTED_MARKUP,
                 )
             )

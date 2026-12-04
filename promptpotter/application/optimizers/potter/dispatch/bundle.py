@@ -18,6 +18,13 @@ if TYPE_CHECKING:
     from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 
 
+def rotated_by_round[T](items: Sequence[T], round_num: int, step: int) -> list[T]:
+    """A panel's window rule: *items* turned *step* places per round, so round 1 reads the head and
+    each later round the next window, never one head forever."""
+    start = (round_num - 1) * step % len(items) if items else 0
+    return [*items[start:], *items[:start]]
+
+
 # What bounds an `output_schema_descriptions.<path>` value: a winner's description compounds.
 SCHEMA_DESCRIPTION_MAX_CHARS = 400
 
