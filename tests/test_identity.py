@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import zipfile
+from collections import Counter
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -181,7 +182,8 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.capo.members import ShotCrossover, cross_shots, mutate_shots
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
-from promptpotter.application.optimizers.potter.dispatch.bundle import l1_target_schema, offers_param
+from promptpotter.application.optimizers.potter.dispatch import facade
+from promptpotter.application.optimizers.potter.dispatch.bundle import Item, l1_target_schema, offers_param
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import build_l1_response_schema
@@ -4654,6 +4656,35 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
     assert filled.rendered["sample_transcripts"].count(trace) == len(grades), (
         "the critique was not handed every run its knobs declare, whole, past its budget"
     )
+
+
+@on_jumping_clock
+async def test_one_prompt_renders_each_panel_once(
+    built_stores: Stores, offline: Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # L1's prompt is filled, then its wire schema reads which panels render nothing: one render serves both.
+    bank = samples(8, "TRUE")
+    offline.backend.answers = lambda _prompt, _query: False
+    renders: Counter[str] = Counter()
+    real = facade._rendered
+
+    def counted(name: str, view: PotterView) -> tuple[list[Item], RoundWarningRecord | None]:
+        renders[name] += 1
+        return real(name, view)
+
+    monkeypatch.setattr(facade, "_rendered", counted)
+    async with opened_round(built_stores, offline, bank, optimization={"optimizer": "potter"}) as seated:
+        own = [measurement(sid, 0.0, objective=0.0, sample_key=bank[sid].key) for sid in range(4)]
+        parent = arm_state("parent", individual=seated.cycle.parent)
+        latest = round_result(1, arms=[parent], cells={PARENT: sheet(own)}, selected=seated.cycle.parent.id)
+        set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
+        view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
+        potter = select_optimizer(bench_choice("potter"), fact_root())
+        with scoped(book=spend_book()):
+            DispatchHub.fill(running_prompt("l1_generate", potter.node_config("l1_generate"), potter.manifest), view)
+        assert view.silent_l1_panels != NODE_LAYOUTS["l1_generate"].possible, "vacuous — nothing rendered"
+    twice = sorted(name for name, n in renders.items() if n > 1)
+    assert not twice, f"one prompt rendered {twice} more than once"
 
 
 @on_jumping_clock

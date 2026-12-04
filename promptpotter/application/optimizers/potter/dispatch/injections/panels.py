@@ -39,7 +39,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, view_fact
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
@@ -332,7 +332,7 @@ class _TranscriptPlan(NamedTuple):
 
 
 def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
-    lost = _repeatedly_lost(_edits(b))
+    lost = _repeatedly_lost(b)
     lost_keys = {key for key, _ in lost}
     rows = [r for r in _misses(b) if r.key not in lost_keys]
     if not rows and not lost:
@@ -433,7 +433,7 @@ def clustered_sample_ids(b: PotterView) -> list[int]:
     """The rows a critique cluster may span, and the only ones a panel marks ``[#id]``: the misses shown and the cells edits keep losing."""
     return [
         b.ruler.position_of[key]
-        for key in (*(r.key for _, r in _shown_misses(b)), *(key for key, _ in _repeatedly_lost(_edits(b))))
+        for key in (*(r.key for _, r in _shown_misses(b)), *(key for key, _ in _repeatedly_lost(b)))
     ]
 
 
@@ -516,6 +516,7 @@ def _verifier_outcome(cell: GradedCell) -> str:
     return "".join(f" | {p}" for p in parts)
 
 
+@view_fact
 def _ordered_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     """Easiest first on the cycle's ruler; a miss the ruler does not carry trails, unordered."""
     scored = [(_miss_difficulty(b, r), r) for r in _misses(b)]
@@ -556,6 +557,7 @@ def _tied_deltas(ordered: Sequence[tuple[float | None, GradedCell]]) -> frozense
     return frozenset(d for d, n in Counter(d for d, _ in ordered if d is not None).items() if n > 1)
 
 
+@view_fact
 def _shown_misses(b: PotterView) -> list[tuple[float | None, GradedCell]]:
     """Tied and uncarried rows are capped: with no order among them, more repeat the claim."""
     ordered = _ordered_misses(b)
@@ -709,6 +711,7 @@ class _Edit:
         return self.round.rows(self.key)
 
 
+@view_fact
 def _edits(b: PotterView) -> list[_Edit]:
     """Windowed on rounds that EDITED: C0 and a no-op variant carry a candidate that changed nothing."""
     by_round: list[list[_Edit]] = []
@@ -734,9 +737,10 @@ class _Loss:
     by: str = ""
 
 
-def _repeatedly_lost(edits: list[_Edit]) -> list[tuple[str, _Loss]]:
+@view_fact
+def _repeatedly_lost(b: PotterView) -> list[tuple[str, _Loss]]:
     cells: dict[str, _Loss] = {}
-    for edit in edits:
+    for edit in _edits(b):
         delta = edit.flipped()
         for key in (*delta.kept, *delta.lost):
             cells.setdefault(key, _Loss()).tried += 1
@@ -795,7 +799,7 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         if lines
         else []
     )
-    if lost := _repeatedly_lost(edits):
+    if lost := _repeatedly_lost(b):
         cells = " · ".join(f"{sample_tag(b.ruler.position_of[key])} in {c.lost} of {c.tried}" for key, c in lost)
         items += trusted(f"CELLS THE PARENT'S RUN HIT THAT EDITS KEEP MISSING: {cells} edits")
     return items
