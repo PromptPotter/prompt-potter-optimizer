@@ -38,6 +38,27 @@ def _app_version() -> str:
 
 APP_VERSION: str = _app_version()
 
+# The release numbers PyPI orders this package by (PEP 440's final, `a`/`b`/`rc` and `.dev` forms).
+RELEASE_PATTERN = r"^(\d+(?:\.\d+)*)(?:(a|b|rc)(\d+))?(?:\.dev(\d+))?$"
+_PRE_PHASES = ("a", "b", "rc")
+
+
+def release_order(release: str) -> tuple[tuple[int, ...], tuple[int, int], tuple[int, int]]:
+    """The one release order, PEP 440's: `X.devN` < `XaN` < `XbN` < `XrcN` < `X`, and `1.0` is `1.0.0`. Every
+    reader asking "is this release later" sorts by it, so a prerelease above the latest final reads later."""
+    match = re.match(RELEASE_PATTERN, release)
+    if match is None:
+        raise ValueError(f"{release!r} is no release number")
+    numbers, phase, pre, dev = match.groups()
+    parts = [int(part) for part in numbers.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    if phase is not None:
+        pre_key = (_PRE_PHASES.index(phase), int(pre))
+    else:
+        pre_key = (-1, 0) if dev is not None else (len(_PRE_PHASES), 0)
+    return tuple(parts), pre_key, (0, int(dev)) if dev is not None else (1, 0)
+
 
 # A checkout with no `.git` at all: it equals no landing's target, so a producer on it holds every landing.
 UNVERSIONED = "unversioned-checkout"
@@ -143,6 +164,10 @@ class Settings(EnvBlock):
     # The box key's file, which seals every account's held keys (`identity/sealing.py`): never
     # under the data root. On the box, the unit's credential (`%d/box.key`); unset, a per-user one.
     BOX_KEY_FILE: str = ""
+
+    # Once a day per process, one GET to pypi.org naming this version: is a security fix or a newer
+    # release out (`application/release_notice.py`). Off under the suite, the gate and the offline run.
+    RELEASE_CHECK: bool = True
 
     # Rejects binary/Office uploads at ingest: xlsx is a macro / zip-bomb / XXE vector.
     HARDENED_MODE: bool = False

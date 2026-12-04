@@ -3,6 +3,7 @@ import functools
 from collections.abc import Callable
 
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.release_notice import refresh_release
 from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
@@ -20,10 +21,11 @@ SWEEP_EVERY_S = 900.0
 
 # The periodic steps, each returning its faults to `_recorded`, any process's.
 SWEEP_STEP, ORPHANS_STEP = "sweep", "orphans"
-ROUTE_ANSWERS_STEP, RATES_STEP = "route-answers", "rates"
+ROUTE_ANSWERS_STEP, RATES_STEP, RELEASE_STEP = "route-answers", "rates", "release"
 _PRICES = (
     (RATES_STEP, lambda: [f] if (f := refresh_rates().unfetched()) else []),
     (ROUTE_ANSWERS_STEP, refresh_route_answers),
+    (RELEASE_STEP, refresh_release),
 )
 
 
@@ -114,9 +116,9 @@ def sweep(root: Root) -> None:
 
 async def periodic_sweep(root: Root, *, interval_s: float = SWEEP_EVERY_S) -> None:
     """The reclaim, then the prices: the home's rates, so an API that launches nothing prices off a
-    list at most a day old, and the route answers, whose one refresher this loop is. At boot the
-    prices alone, so a restart serves no day-old one; the reclaim waits a tick: every read derives
-    what a dead producer left, so no first page waits on it."""
+    list at most a day old, the route answers, whose one refresher this loop is, and the release
+    check `/me` reads. At boot the prices alone, so a restart serves no day-old one; the reclaim waits
+    a tick: every read derives what a dead producer left, so no first page waits on it."""
     steps = prices = [functools.partial(_recorded, root, name, run) for name, run in _PRICES]
     while True:
         for step in steps:

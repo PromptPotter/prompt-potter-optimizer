@@ -100,6 +100,8 @@ never retune `epsilon`; a `vs_reference` rate where `panel.scored < panel.expect
   `measurements/cells/{config_key}.jsonl` with empty `predicted` strings.
 - A propagated backend 5xx means halt. **A `⚠ RATE-LIMITED` readout line is told to the operator at
   once**; `✓ … answers again` ends the hold.
+- **Relay a security notice to the operator at once**: the `… has a security flaw …` line `new` and `resume` print
+  on entry, with its upgrade line.
 - **Never wipe project data without asking**: spell out the full path first.
 
 Stuck-run triage: [`persistence-and-state.md`](../../../docs/operations/persistence-and-state.md) § Diagnosing a live or stuck run.

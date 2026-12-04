@@ -3,7 +3,7 @@ import { PotterMark } from "@/components/brand/PotterMark";
 import { CopyButton } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
 import { softwareApplicationLd } from "@/lib/brand-of";
-import { healthRead } from "@/lib/api";
+import { healthRead, meRead } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { formatDiagnostics, useIncidents } from "@/lib/diagnostics";
 import { cx } from "@/lib/cx";
@@ -15,6 +15,8 @@ export function AccountAboutTab() {
 
   const health = readyData(useRead(healthRead()));
   const version = health?.version ?? null;
+  // The host's alone: an account that cannot upgrade the install hears of it by the host's bulletin.
+  const release = readyData(useRead(meRead()))?.release ?? null;
   const incidents = useIncidents();
 
   const verified = BRAND.verification === "verified";
@@ -59,6 +61,12 @@ export function AccountAboutTab() {
         <div className="account-row-main">
           <span className="about-unit-mono">{version ?? PLACEHOLDER}</span>
           <p className="account-muted">Reported live by the server.</p>
+          {release && (release.state === "newer" || release.state === "unknown") ? (
+            <p className="account-muted">
+              {release.said.label}
+              {release.said.sub ? `. ${release.said.sub}` : ""}
+            </p>
+          ) : null}
         </div>
       </div>
 
