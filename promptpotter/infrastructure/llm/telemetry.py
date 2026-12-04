@@ -1,7 +1,15 @@
 import math
+import uuid
 
 from promptpotter.domain.cycle_state import PRICED_KEYS
-from promptpotter.domain.records.money import CallPrice, PricedKeyRecord, PriceRead, SentPart, TokenUsageRecord
+from promptpotter.domain.records.money import (
+    CallPrice,
+    PricedKeyRecord,
+    PriceRead,
+    ReplayPart,
+    SentPart,
+    TokenUsageRecord,
+)
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
@@ -102,13 +110,14 @@ def rate_priced_usd(
 def emit_replay_usage(
     *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None
 ) -> None:
-    """On the ledger its run bound, and its meter on its run's book (`ReplayMetered`); a muted ledger files nothing, and a
-    replay no book admits (a check-in's) meters no ceiling."""
+    """On the ledger its run bound, naming its price, which its run's book files (`ReplayMetered`); a muted ledger
+    files nothing, and a replay no book admits meters no ceiling and reads unpriced."""
     if (ledger := bound_ledger("a replay")) is None:
         return
-    append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=price, served_by=served_by))
+    part = ReplayPart(replay_id=uuid.uuid4().hex, kind=price.kind)
+    append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=part, served_by=served_by))
     if (book := run_scope().book) is not None:
-        book.file_replay(ledger.path, price)
+        book.file_replay(ledger.path, part, price)
 
 
 def token_usage_record(
@@ -116,13 +125,12 @@ def token_usage_record(
     node: str,
     usage: TokenAccount,
     duration_s: float,
-    money: SentPart | CallPrice,
+    money: SentPart | ReplayPart,
     served_by: str | None,
     sent_at: str | None = None,
 ) -> TokenUsageRecord:
     """Filed once, on the ledger its run bound; a nested run's names how its root files it."""
     book = run_scope().book
-    replay = isinstance(money, CallPrice)
     return TokenUsageRecord(
         node=node,
         served_by=served_by,
@@ -135,7 +143,7 @@ def token_usage_record(
         duration_s=float(duration_s),
         sent_at=sent_at,
         money=money,
-        root_filing=None if book is None else book.root_filing(replay=replay),
+        root_filing=None if book is None else book.root_filing(),
         round=current_round(),
         role=cand.role if (cand := run_scope().measured) else None,
     )

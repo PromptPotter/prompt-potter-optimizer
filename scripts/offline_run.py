@@ -2101,9 +2101,11 @@ def filed_arms(
 
 
 class WrittenBook(NamedTuple):
-    """The account's charge book as written: each bill by its call and part, each hold by id."""
+    """The account's charge book as written: each bill by its call and part, each replay's meter
+    by its id, each hold by id."""
 
     bills: dict[tuple[str, int], dict[str, Any]]
+    replays: dict[str, dict[str, Any]]
     holds: dict[str, dict[str, Any]]
 
     @classmethod
@@ -2111,16 +2113,22 @@ class WrittenBook(NamedTuple):
         bills = [line for line in lines if line["record_type"] == "bill"]
         return cls(
             {(bill["hold_id"], bill["part"]): bill for bill in bills},
+            {line["replay_id"]: line for line in lines if line["record_type"] == "replay_metered"},
             {line["hold_id"]: line for line in lines if line["record_type"] == "hold"},
         )
 
     def bill(self, send: dict[str, Any]) -> dict[str, Any] | None:
         """A sent part's bill; ``None`` on a replay, which no wallet paid."""
         money = send["money"]
-        # A replay's price carries no tag; a sent part's names its bill.
-        if money.get("record_type") != "sent":
+        if money["record_type"] != "sent":
             return None
         return self.bills[money["hold_id"], money["part"]]
+
+    def hold_of(self, send: dict[str, Any]) -> str:
+        """The hold a send's price was filed under on the book: a sent part's call's, a replay's job's."""
+        money = send["money"]
+        filed = money if money["record_type"] == "sent" else self.replays[money["replay_id"]]
+        return str(filed["hold_id"])
 
     def spawned_kind(self, hold_id: str) -> str:
         """The kind the nearest spawned job hold above *hold_id* files its sends as."""
@@ -2176,15 +2184,14 @@ class ServedCycle(NamedTuple):
     def sends(self) -> Iterator[tuple[int, str, dict[str, Any], dict[str, Any] | None]]:
         """Each send its spend counts, as filed: the round, the kind, the line, and a sent call's
         bill on the account's book. An inner run's send is its outer's in the round its
-        `root_filing` names, at its spawned job hold's kind, or a replay's the kind it names."""
+        `root_filing` names, at its spawned job hold's kind."""
         for line in self.chain:
             if line["record_type"] == "token_usage":
                 yield line["round"] or 0, line["money"]["kind"], line, self.book.bill(line)
         for line in self.nested:
             if line["record_type"] == "token_usage":
-                filing, bill = line["root_filing"], self.book.bill(line)
-                kind = filing["kind"] if bill is None else self.book.spawned_kind(bill["hold_id"])
-                yield filing["round"] or 0, kind, line, bill
+                kind = self.book.spawned_kind(self.book.hold_of(line))
+                yield line["root_filing"]["round"] or 0, kind, line, self.book.bill(line)
 
 
 @dataclass(frozen=True)

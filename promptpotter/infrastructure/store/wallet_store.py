@@ -41,7 +41,7 @@ CHARGES_FILE = "money_book.jsonl"
 
 
 class CouponGrant(FrozenModel):
-    """The host's coupon for one account (`account.py::set_coupon`), replacing the box's default face in both units."""
+    """The host's coupon for one account (`ChargeBook.grant`), replacing the box's default face in both units."""
 
     face: Budget = Field(description="The coupon's face per unit; an axis left unset is unbounded on the box's keys.")
     granted_at: str = Field(
@@ -57,9 +57,9 @@ class GrantStore(Doc[CouponGrant]):
         super().__init__(account_dir / GRANT_FILE, CouponGrant)
 
     def set(self, face: Budget, *, afresh: bool, opened_at: str) -> CouponGrant:
-        """It keeps the window the grant it replaces draws from (from *opened_at*, the account's
-        opening, where none stands); *afresh* starts it now, so nothing the account was charged
-        before counts against *face*."""
+        """Only through `ChargeBook.grant`. It keeps the window the grant it replaces draws from (from *opened_at*, the
+        account's opening, where none stands); *afresh* starts it now, so nothing the account was charged before counts
+        against *face*."""
         with self.editing() as held:
             granted_at = utcnow_iso() if afresh else opened_at if held is None else held.granted_at
             grant = CouponGrant(face=face, granted_at=granted_at)
@@ -214,9 +214,12 @@ class ChargeBook:
         self._log.append(*closing)
         return bills
 
-    def grant(self, grant: CouponGrant) -> None:
-        """The coupon's face as *grant* moves it, which every coupon read takes off the book (`Money.granted`)."""
+    def grant(self, face: Budget, *, afresh: bool, opened_at: str) -> CouponGrant:
+        """THE door that moves the coupon (`GrantStore.set`): its face kept in `grant.json` and filed on the book, which
+        every coupon read takes it off (`Money.granted`)."""
+        grant = GrantStore(self.account_dir).set(face, afresh=afresh, opened_at=opened_at)
         self._log.append(Granted(face=grant.face, since=grant.granted_at))
+        return grant
 
     def release(self, hold_id: str) -> None:
         self._log.append(Release(hold_id=hold_id))

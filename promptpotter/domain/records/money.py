@@ -254,10 +254,12 @@ class Granted(FrozenModel):
 
 
 class ReplayMetered(FrozenModel):
-    """A replay's price, which no wallet paid and a replay-pricing ceiling meters (`METER_PRICES_REPLAYS`): filed on
-    its *ledger* at its kind, and on each spawned job's spawner's above *hold_id* at that job's kind, as a bill is."""
+    """A replay's price, filed once: no wallet paid it, and a replay-pricing ceiling is charged it
+    (`METER_PRICES_REPLAYS`), on its *ledger* at its kind and on each spawned job's spawner's above
+    *hold_id* at that job's kind, as a bill is. Its ledger line names it (`ReplayPart`)."""
 
     record_type: Literal["replay_metered"] = "replay_metered"
+    replay_id: str
     # The job's hold whose run replayed it.
     hold_id: str
     # Relative to the account, as `Hold.ledger` is.
@@ -271,11 +273,10 @@ ChargeLine = Annotated[Hold | Bill | Release | Refund | Granted | ReplayMetered,
 
 
 class RootFiling(FrozenModel):
-    """How an L4 outer files a send its inner run filed: in the outer's round, and a replay at the
-    kind of the pass that spawned the run; a sent call's is its spawned hold's (`Hold.spawned`)."""
+    """How an L4 outer files a send its inner run filed: in the outer's round, at the kind its
+    spawned hold names on the book (`Hold.spawned`)."""
 
     round: int | None
-    kind: TokenUsageKind | None
 
 
 class SentPart(FrozenModel):
@@ -285,6 +286,15 @@ class SentPart(FrozenModel):
     hold_id: str
     part: int
     # As its run filed it, the call's hold's `resource`: what its cycle's clock buckets it by.
+    kind: TokenUsageKind
+
+
+class ReplayPart(FrozenModel):
+    """A replay, whose price is the account's book's alone (`ReplayMetered.replay_id`)."""
+
+    record_type: Literal["replayed"] = "replayed"
+    replay_id: str
+    # As its run filed it: what its cycle's clock buckets it by.
     kind: TokenUsageKind
 
 
@@ -306,8 +316,8 @@ class TokenUsageRecord(CycleRecord):
     duration_s: float = 0.0
     # When a send was admitted, the span's start; ``None`` on a replay, which sent nothing.
     sent_at: str | None = None
-    # A sent call's part, whose bill the account's book holds; a replay's recorded price alone, which no wallet paid.
-    money: SentPart | CallPrice
+    # Which book line prices it: a sent call's bill, or a replay's meter.
+    money: SentPart | ReplayPart = Field(discriminator="record_type")
     # A nested run's send, filed once on its own ledger: how its root's folds file it.
     root_filing: RootFiling | None = None
     round: int | None = None
@@ -315,33 +325,18 @@ class TokenUsageRecord(CycleRecord):
     role: MeasurementRole | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
-    @model_validator(mode="after")
-    def _root_kind_of_a_replay_alone(self) -> Self:
-        filing = self.root_filing
-        if filing is not None and (filing.kind is None) != isinstance(self.money, SentPart):
-            raise ValueError(f"{self.node}: a replay's root names its kind, a send's its hold")
-        return self
-
     @property
     def sent(self) -> SentPart | None:
         """``None`` exactly on a replay."""
         return self.money if isinstance(self.money, SentPart) else None
 
     def filed_by_root(self) -> TokenUsageRecord:
-        """This nested send as its root's folds read it: in its round, its node marked, a replay at
-        its root's kind (a sent call's is its spawned hold's)."""
+        """This nested send as its root's folds read it: in its round, its node marked, at the kind
+        its spawned hold names on the book."""
         if (filing := self.root_filing) is None:
             raise ValueError(f"{self.node}: a send its own run filed has no root filing")
-        money = self.money
-        if isinstance(money, CallPrice) and filing.kind is not None:
-            money = money.model_copy(update={"kind": filing.kind})
         return self.model_copy(
-            update={
-                "money": money,
-                "node": f"{NESTED_NODE_PREFIX}{self.node}",
-                "round": filing.round,
-                "root_filing": None,
-            }
+            update={"node": f"{NESTED_NODE_PREFIX}{self.node}", "round": filing.round, "root_filing": None}
         )
 
     @property

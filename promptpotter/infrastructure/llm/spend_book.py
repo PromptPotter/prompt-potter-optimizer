@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.money_fold import Money, still_held
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
-from promptpotter.domain.records.money import Bill, CallPrice, Hold, ReplayMetered, RootFiling, SentPart
+from promptpotter.domain.records.money import Bill, CallPrice, Hold, ReplayMetered, ReplayPart, RootFiling, SentPart
 from promptpotter.domain.spend import (
     CYCLE_AXES,
     METER_KINDS,
@@ -528,17 +528,17 @@ class SpendBook:
         if self._aside_id in self.charges.money().open:
             self.charges.release(self._aside_id)
 
-    def root_filing(self, *, replay: bool) -> RootFiling | None:
+    def root_filing(self) -> RootFiling | None:
         """How the root files a send of this nested book: in the ROOT's round (the nested run binds
-        its own), a *replay* at the spawner's kind, a sent call at its spawned hold's
-        (`MoneyFold._file`); ``None`` on a root book."""
+        its own), at its spawned hold's kind (`MoneyFold._filings`); ``None`` on a root book."""
         if self.enclosing is None:
             return None
-        return RootFiling(round=self.root_round, kind=self.nested_kind() if replay else None)
+        return RootFiling(round=self.root_round)
 
-    def file_replay(self, ledger: Path, price: CallPrice) -> None:
-        """A replay its run filed on *ledger*: what it meters is the account's book's."""
-        self.charges.file(ReplayMetered(hold_id=self.hold_id, ledger=self.charges.held_on(ledger), price=price))
+    def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None:
+        """The price of a replay its run filed on *ledger*: the account's book's alone."""
+        at = self.charges.held_on(ledger)
+        self.charges.file(ReplayMetered(replay_id=replayed.replay_id, hold_id=self.hold_id, ledger=at, price=price))
 
     def prices_sends(self) -> bool:
         return self.allotment.usd is not None or self.reserve.usd is not None
