@@ -59,7 +59,7 @@ projects/{tenant_id}/
       readout.log
       rounds/round_NNNN.json
       .runtime/
-        cycle_ledger.jsonl            # append-only spine
+        cycle_events.jsonl            # append-only spine
         producer.lock                 # what "attached" means
         pass.lock                     # held while a paid pass, not a loop, holds the cycle
         job.log                       # a detached launch's stderr
@@ -78,7 +78,7 @@ Each file's contract is its model; this says only what the type cannot.
 | `index.json` | One writer, no reader — readers fold the ledger. |
 | `rounds/round_NNNN.json` | The round's last statement, for the operator; a round resumes from its close on the ledger, never from its file. |
 | `readout.log` | The run folder's text, for a reader with no browser: each round's block at its close (`render/phase.py::render_round_block`, off the served round, the optimizer's review among its facts), and at each stop the spend per kind, pass and node, each hold on the last scale, the schema repairs and the hard samples. Appended, never rewritten. The per-node I/O is served at `GET …/rounds/{n}/audit`; no file holds it. |
-| `.runtime/cycle_ledger.jsonl` | The only surface saying which optimizer node RAN (`llm_call` records); an `arm` record carries the individual's whole lineage. |
+| `.runtime/cycle_events.jsonl` | The only surface saying which optimizer node RAN (`llm_call` records); an `arm` record carries the individual's whole lineage. |
 
 **The cycle runs on ledger records read over the fork chain**: the bank partition is appended at mint and a fork reads its parent's; `resolved_run`'s `read` (the search SPACE, `PipelineRead.declaration`) last wins, its `experiment` (the CELLS) first wins; a backend revision drift is served, never refused.
 
@@ -86,7 +86,7 @@ Each file's contract is its model; this says only what the type cannot.
 
 **Ledger tail → `cycles` → process table by command line → only then mtimes.**
 
-1. **Ledger tail** (`.runtime/cycle_ledger.jsonl`) — the chronology; what the loop was asked is the account's `.workspace/commands.jsonl`, each `command`'s `command_ack`: `accepted` (armed, for the hold its `StandingEffect` names), `applied` (taken), `rejected` (no loop will), `voided` (its run ended untaken), `cancelled` (its act was interrupted).
+1. **Ledger tail** (`.runtime/cycle_events.jsonl`) — the chronology; what the loop was asked is the account's `.workspace/commands.jsonl`, each `command`'s `command_ack`: `accepted` (armed, for the hold its `StandingEffect` names), `applied` (taken), `rejected` (no loop will), `voided` (its run ended untaken), `cancelled` (its act was interrupted).
 2. **`python -m promptpotter cycles`** — derived `run_phase`, the producer reading, the pause cause.
 3. **Process table, by command line** — which process holds the cycle.
 4. **Mtimes** — only to date what the above explained.

@@ -83,6 +83,7 @@ from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
+from promptpotter.infrastructure.store.user_store import account_dirs
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, PotterError
@@ -311,13 +312,11 @@ def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
 
 def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ...]:
     """Each dropped run's host-billed sends, refunded to each account that paid for them since
-    its coupon's grant: the coupon draws from there (`wallet.py::read_coupon`)."""
+    its coupon's grant: the coupon draws from there (`Money.coupon_spent`)."""
     refunds: list[Refunded] = []
     for path in books:
         book = ChargeBook(path.parent)
-        grant = GrantStore(path.parent).load()
-        since = None if grant is None else grant.granted_at
-        for unit, billed in billed_under(book, units, since=since).items():
+        for unit, billed in billed_under(book, units).items():
             if billed != ZERO_SPEND:
                 refunds.append(Refunded(book, unit, BankedSpend.of(billed)))
     return tuple(refunds)
@@ -537,10 +536,20 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
         refunds = tuple(refund for refund in landing.refunds if refund.unit in gone)
         for refund in refunds:
             refund.book.refund(refund.unit, refund.refunded)
+        _grants_on_books(projects_root)
     applied = landing._replace(rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
     stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
     write_text(_stamp(projects_root), stamp.model_dump_json())
     return applied
+
+
+def _grants_on_books(projects_root: Path) -> None:
+    """Each account's grant (`grant.json`, which every wipe keeps) filed on its book where the book names none, as a
+    wipe of the book leaves it: every coupon read takes the face off the book (`Money.granted`)."""
+    for account in account_dirs(projects_root):
+        book = ChargeBook(account)
+        if (grant := GrantStore(account).load()) is not None and book.money().granted is None:
+            book.grant(grant.face, afresh=False, opened_at=grant.granted_at)
 
 
 def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:

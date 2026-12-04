@@ -420,17 +420,21 @@ def test_a_dbllmbench_cell_sends_on_the_paying_key_and_files_its_bill_as_that_pa
         ledger.parent.mkdir()
         handed: list[Any] = []
         book = spend_book(1.0)
+        before = book.charges.money().spent
         with scoped(ledger=CycleEventLog(ledger)), scoped(book=book):
             _dbllmbench_cell(provider, ledger, monkeypatch, handed)
         assert handed == [{env: key}], f"{provider}: the container was handed another key"
-        # Each sent part's bill is the account's book's, keyed by who paid it.
-        parts = book.charges.money().parts
+        # Each sent part's bill is the account's book's, drawn on who paid it.
+        spent = book.charges.money().spent
         filed = [
-            (r.input_tokens, r.output_tokens, parts[r.money.hold_id, r.money.part].bill.key_source)
+            (r.input_tokens, r.output_tokens)
             for r in ledger_records(ledger)
             if isinstance(r, TokenUsageRecord) and isinstance(r.money, SentPart)
         ]
-        assert filed == [(7, 3, payer)], f"{provider}: {filed}"
+        drawn = {
+            side: getattr(spent, side).used_tokens - getattr(before, side).used_tokens for side in ("host", "user")
+        }
+        assert filed == [(7, 3)] and drawn[payer] == 10 == sum(drawn.values()), f"{provider}: {filed} {drawn}"
     # The box's key past the coupon: refused before any container is handed it.
     ledger = tmp_path / "refused" / "cell.jsonl"
     ledger.parent.mkdir()

@@ -1020,7 +1020,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     labels = _fork_labels(line)
     # The fork count and what each fork unlocked, by the rounds its line was cut at.
     decisions["rebase"] = {
-        labels[c.name]: _jsonl(c / ".runtime" / "cycle_ledger.jsonl")[0]["start"]["config_overrides"]
+        labels[c.name]: _jsonl(c / ".runtime" / "cycle_events.jsonl")[0]["start"]["config_overrides"]
         for c in line.parent.iterdir()
         if c.name in labels
     }
@@ -1192,7 +1192,7 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
     askers = {asker for asker, _, _ in harness.llm.turns if asker}
     heard = Counter(
         line["record_type"]
-        for ledger in Root.from_env().home.glob("**/.runtime/cycle_ledger.jsonl")
+        for ledger in Root.from_env().home.glob("**/.runtime/cycle_events.jsonl")
         for line in _jsonl(ledger)
         if line["record_type"] in ("provider_hold", "provider_eased")
     )
@@ -1855,7 +1855,7 @@ def _inner_ids(cycle: Path) -> dict[str, str]:
     for inner in sorted(inner_sandboxes_dir(cycle.parents[4]).glob("*/*/campaigns/*/cycles/*")):
         cell = _inner_key(inner)
         ids[cell] = cell
-        for arm, label in _id_map(_jsonl(inner / ".runtime" / "cycle_ledger.jsonl")).items():
+        for arm, label in _id_map(_jsonl(inner / ".runtime" / "cycle_events.jsonl")).items():
             ids[arm] = f"{cell} {label}"
     return ids
 
@@ -1863,7 +1863,7 @@ def _inner_ids(cycle: Path) -> dict[str, str]:
 def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     """The decisions *cycle* took, each by the trace's own name (`Pick`), canonical."""
     rounds = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((cycle / "rounds").glob("*.json"))]
-    ledger = _jsonl(cycle / ".runtime" / "cycle_ledger.jsonl")
+    ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
     ids = _id_map(ledger)
     canon = Canon(ids, _fork_labels(cycle))
     facts = read_line(cycle, CYCLE_FACTS)
@@ -2022,7 +2022,7 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, st
     the line it names (`_addressed`); the readout as a sorted set of `_prose` lines, as it prints
     walks in the order they return."""
     forks = _fork_labels(cycle)
-    ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_ledger.jsonl") for c in cycle.parent.iterdir()}
+    ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycle.parent.iterdir()}
     inner = _inner_ids(cycle)
     out: dict[str, dict[str, str]] = {}
     for minted in sorted(cycle.parent.iterdir()):
@@ -2101,9 +2101,11 @@ def filed_arms(
 
 
 class WrittenBook(NamedTuple):
-    """The account's charge book as written: each bill by its call and part, each hold by id."""
+    """The account's charge book as written: each bill by its call and part, each replay's meter
+    by its id, each hold by id."""
 
     bills: dict[tuple[str, int], dict[str, Any]]
+    replays: dict[str, dict[str, Any]]
     holds: dict[str, dict[str, Any]]
 
     @classmethod
@@ -2111,16 +2113,22 @@ class WrittenBook(NamedTuple):
         bills = [line for line in lines if line["record_type"] == "bill"]
         return cls(
             {(bill["hold_id"], bill["part"]): bill for bill in bills},
+            {line["replay_id"]: line for line in lines if line["record_type"] == "replay_metered"},
             {line["hold_id"]: line for line in lines if line["record_type"] == "hold"},
         )
 
     def bill(self, send: dict[str, Any]) -> dict[str, Any] | None:
         """A sent part's bill; ``None`` on a replay, which no wallet paid."""
         money = send["money"]
-        # A replay's price carries no tag; a sent part's names its bill.
-        if money.get("record_type") != "sent":
+        if money["record_type"] != "sent":
             return None
         return self.bills[money["hold_id"], money["part"]]
+
+    def hold_of(self, send: dict[str, Any]) -> str:
+        """The hold a send's price was filed under on the book: a sent part's call's, a replay's job's."""
+        money = send["money"]
+        filed = money if money["record_type"] == "sent" else self.replays[money["replay_id"]]
+        return str(filed["hold_id"])
 
     def spawned_kind(self, hold_id: str) -> str:
         """The kind the nearest spawned job hold above *hold_id* files its sends as."""
@@ -2176,15 +2184,14 @@ class ServedCycle(NamedTuple):
     def sends(self) -> Iterator[tuple[int, str, dict[str, Any], dict[str, Any] | None]]:
         """Each send its spend counts, as filed: the round, the kind, the line, and a sent call's
         bill on the account's book. An inner run's send is its outer's in the round its
-        `root_filing` names, at its spawned job hold's kind, or a replay's the kind it names."""
+        `root_filing` names, at its spawned job hold's kind."""
         for line in self.chain:
             if line["record_type"] == "token_usage":
                 yield line["round"] or 0, line["money"]["kind"], line, self.book.bill(line)
         for line in self.nested:
             if line["record_type"] == "token_usage":
-                filing, bill = line["root_filing"], self.book.bill(line)
-                kind = filing["kind"] if bill is None else self.book.spawned_kind(bill["hold_id"])
-                yield filing["round"] or 0, kind, line, bill
+                kind = self.book.spawned_kind(self.book.hold_of(line))
+                yield line["root_filing"]["round"] or 0, kind, line, self.book.bill(line)
 
 
 @dataclass(frozen=True)
@@ -2234,7 +2241,7 @@ class ServedLeg:
                     )
                 )
         home = Root.from_env().projects_root.parent
-        on_disk = list(home.glob("**/cycles/*/.runtime/cycle_ledger.jsonl"))
+        on_disk = list(home.glob("**/cycles/*/.runtime/cycle_events.jsonl"))
         assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
         answers = home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
         verdicts = {
@@ -3292,7 +3299,7 @@ def walked_lines(workspace: Path) -> dict[tuple[int, str], Counter[tuple[int, st
 
 def leg_ledger_path(workspace: Path) -> Path:
     """The one cycle's ledger a leg ran, off its own data root."""
-    (ledger,) = data_root(workspace).glob("projects/*/campaigns/*/cycles/*/.runtime/cycle_ledger.jsonl")
+    (ledger,) = data_root(workspace).glob("projects/*/campaigns/*/cycles/*/.runtime/cycle_events.jsonl")
     return ledger
 
 

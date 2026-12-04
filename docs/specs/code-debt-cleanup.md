@@ -403,20 +403,6 @@ bill.
   read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
   so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
   bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
-- **Limits as holds on one book** (x24-money, 12-03; about −150 net estimated): every limit (ceiling, share,
-  reserve, quota) is read beside the account's charge book, not as a hold on it: `money_admit.py::admit`,
-  `money_admit.py::job_hold`, `money_admit.py::held_wallet`, `money_admit.py::launch_refusal`,
-  `money_fold.py::Money.kept`, `money_fold.py::Money.held_back`, `spend_book.py::SpendBook.count`, `wallet_store.py`
-  and `account_spend.py` each re-derive one. x25-limits made a cycle's holder its last claim on the book and lands a
-  mint's admission in one book write (the wipe is shipped); its link 2 stopped because the coupon face (`grant.json`),
-  the tier, replay meters on ledgers, the per-user quota and job contention all live off the book. Root: the coupon
-  face is a book line, the campaign meters come off the ledgers, the quota is a fold; then `admit(money, ask)` reads
-  only the book. **Re-test:** `git grep -c "def held_wallet" -- promptpotter` 1 → 0.
-- **A mint's reserve is off the book between its ask and LAND** (x25-limits, 12-04): `admission.py::land_admitted`
-  files the job hold, cycle claim and ceiling reshare at LAND only, so a mint planned under room another ask then
-  takes is refused at LAND after planning: a torn mint the landing drops. Root: the ask files its reserve on the book
-  and LAND turns it into the claim. **Re-test:** two mints asked against room for one: the second is refused at its
-  ask, and no LAND refuses.
 
 ## 06 · Jobs, launch, commands
 
@@ -1168,11 +1154,11 @@ budgets.
 - **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
   about six book doors that `scoring/turns.py` calls at different moments, with bills landing between them
   (`fits` from `turns.py::affordable`, `exhausted` from `run_stop.py::budget_stop`, `hold` from `Admission`). Each
-  door reads the charge book and `read_model.py::replays_metered`: 1,855 `money_on` calls over 110 sends in `line`'s
+  door read the charge book and the ledger's replay meters: 1,855 `money_on` calls over 110 sends in `line`'s
   build. One read shared across doors would be a second fold beside `LedgerIndex`, and it would miss another
   process restating the reserve (set-limits). Its cost is small: 0.18 s on Linux with or without b8-home-3's held
   reads, and outside the desk profile's top 40. What stands is the shape: within a door, `spend_book.py::_spent`
-  reads `replays_metered` on each `_count`, twice in one `_room`. Root: a door reads the money once. **Measured by
+  read the replay meters on each `_count`, twice in one `_room`. Root: a door reads the money once. **Measured by
   b10-book** (stopped, `wip/b10-book` at `f3a3278e6`, unlanded): folding each door to one charge-book read and one
   ledger read takes `money_on` from 17.7 to 12.5 a send, at +62 lines. The doors per send are 6.2:
   `fits` 3.2 (`turns.py::affordable`, from `launch`, each `fill` and each catch-up start), `exhausted` 1.8

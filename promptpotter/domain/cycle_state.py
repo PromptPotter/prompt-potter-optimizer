@@ -84,7 +84,7 @@ from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_bl
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
 from promptpotter.domain.scoring import CellSheet, WalkedCell
-from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter, spend_slot
+from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.verification import BenchPass, BenchPasses, VerificationPass, VerifyReading
 from promptpotter.shared.clock import epoch_seconds
@@ -1196,19 +1196,6 @@ def spans_spend(spans: list[SpentSpan], book: Money) -> LedgerSpend:
         sum(span.money.calls for span in spans),
         sum(span.money.worked_s for span in spans),
     )
-
-
-def _metered_then(held: dict[CeilingMeter, Budget], own: Money, span: NamedSpan) -> dict[CeilingMeter, Budget]:
-    own = filed(own, span)
-    return {meter: counted.plus(own.metered[meter]) for meter, counted in held.items()}
-
-
-# What the campaign's replays meter of its ceiling, each cycle's OWN appends once (a fork's prefix
-# is its parent's); its sends' bills meter on the account's book (`Money.filed`).
-CAMPAIGN_REPLAYS_METERED: Line[Money, dict[CeilingMeter, Budget]] = Line(
-    MoneyFold, lambda: dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED), _metered_then, enclosing(CAMPAIGN)
-)
-CYCLE_REPLAYS_METERED = replace(CAMPAIGN_REPLAYS_METERED, over=enclosing(CYCLE))
 
 
 # Like the spend beside it, a round measured twice bought its cells both times.
