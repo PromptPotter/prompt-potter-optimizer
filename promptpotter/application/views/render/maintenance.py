@@ -37,10 +37,14 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
-    if landing.refusal is None:
+    if landing.proof_waits:
+        lines.append("would land: the proof reads what the steps write, so it runs once they have")
+    elif landing.refusal is None:
         lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s)")
     else:
-        lines.append(f"refused, nothing written: {landing.refusal}")
+        # Steps a landing walked are written: the proof that refused after them writes nothing.
+        written_so_far = "the steps written, nothing else" if landing.migrated else "nothing written"
+        lines.append(f"refused, {written_so_far}: {landing.refusal}")
     return "\n".join(lines)
 
 

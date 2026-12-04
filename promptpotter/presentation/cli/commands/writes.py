@@ -18,10 +18,9 @@ from promptpotter.application.maintenance.archive_maintenance import (
 )
 from promptpotter.application.maintenance.landing import (
     Landing,
-    apply_landing,
     holding_landing,
+    land,
     last_landing,
-    plan_landing,
 )
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.views.render.maintenance import (
@@ -132,15 +131,14 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
     root = args.stores.root
     last = last_landing(root.projects_root)
 
-    def land() -> tuple[Landing, bool]:
+    def landing_once() -> tuple[Landing, bool]:
         # A dry run writes nothing, its hold's lock file included.
         with nullcontext() if args.dry_run else holding_landing(root.projects_root):
-            landing = plan_landing(root, reset=args.reset)
-            written = not (landing.refused or args.dry_run)
-            return (apply_landing(root, landing) if written else landing), written
+            landing = land(root, reset=args.reset, writes=not args.dry_run)
+            return landing, not (landing.refused or args.dry_run)
 
     # Off the loop: the hold waits on a landing another entry has in flight.
-    landing, written = await asyncio.to_thread(land)
+    landing, written = await asyncio.to_thread(landing_once)
     return CommandResult(
         data={
             "written": written,

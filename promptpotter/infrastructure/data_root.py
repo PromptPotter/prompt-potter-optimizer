@@ -253,14 +253,8 @@ class CampaignRow(NamedTuple):
 _DRAFT_SHAPE: Shape = TypeAdapter(DraftFile)
 
 
-def _retired(_raw: bytes) -> object:
-    raise ValueError("no row names it: run data a retired writer left")
-
-
-_RETIRED = Parsed(_retired, None)
 # A run file whose drop takes its campaign or draft whole (`run_unit`).
-_RETIRED_RUN = Parsed(_retired, "a run")
-_RUN_RECORDS = (LEDGER, CampaignLayout.manifest.shape, _DRAFT_SHAPE, _RETIRED_RUN)
+_RUN_RECORDS = (LEDGER, CampaignLayout.manifest.shape, _DRAFT_SHAPE)
 
 
 def _layout_rows(where: str, layout: type, at: str = "") -> tuple[CampaignRow, ...]:
@@ -368,32 +362,6 @@ KINDS: tuple[Kind, ...] = (
     *ARCHIVE_KINDS,
 )
 
-# Asked after every row and its write lock: a file under a campaign or a draft that nothing above
-# names is run data a retired writer left, which no reader takes, so a landing drops it.
-RETIRED_KINDS: tuple[Kind, ...] = (
-    # The books and the cycle ledgers from before every limit was a line on the one book (a grant's face, a replay's
-    # meter): each run's money is the book's, so a dropped book takes every campaign and draft with it, and the
-    # archive, the caches, `grant.json` (filed on the new book by the landing), users and keys stay.
-    *rows(
-        Scope.ACCOUNT,
-        ("retired charge book", "charges.jsonl", _RUN, _RETIRED),
-        ("retired held-limits book", "charge_book.jsonl", _RUN, _RETIRED),
-    ),
-    *rows(
-        _WS,
-        ("retired cycle ledger", f"campaigns/*/{CYCLES_DIR}/*/.runtime/ledger.jsonl", _RUN, _RETIRED_RUN),
-        ("retired draft ledger", f"{_DRAFT}/.runtime/ledger.jsonl", _RUN, _RETIRED_RUN),
-        ("retired metering ledger", f"campaigns/*/{CYCLES_DIR}/*/.runtime/cycle_ledger.jsonl", _RUN, _RETIRED_RUN),
-        ("retired metering draft ledger", f"{_DRAFT}/.runtime/cycle_ledger.jsonl", _RUN, _RETIRED_RUN),
-        ("retired run file", "campaigns/*/**", _RUN, _RETIRED),
-        ("retired draft file", f"{_DRAFT}/**", _RUN, _RETIRED),
-    ),
-    # Under the jobs dir, the per-job files the box log replaced (a job, the live-jobs index, the ended, refused,
-    # queued and unswept dirs, the landing marker): a landing drops each, counted, and the daily launch quota restarts.
-    *rows(_INSTALL, ("retired job file", f"{JOBS_DIR}/**", _RUN, _RETIRED)),
-)
-
-
 def run_owner(rel: PurePath) -> PurePath | None:
     """The campaign or draft directory a file under a workspace lies in, an inner sandbox's too."""
     owner = 3 if rel.parts[0] == INNER_SANDBOXES_DIR else 2
@@ -433,9 +401,7 @@ def classify(rel: PurePath) -> Found | None:
         return Found(named, lock=False)
     if locked := next((k for k in KINDS if k.locks(rel)), None):
         return Found(locked, lock=True)
-    # A retired file's write lock goes with it.
-    retired = next((k for k in RETIRED_KINDS if k.matches(rel) or k.locks(rel)), None)
-    return None if retired is None else Found(retired, lock=False)
+    return None
 
 
 def _check(shape: TypeAdapter[Any] | Parsed, kind: Kind, raw: bytes) -> None:
