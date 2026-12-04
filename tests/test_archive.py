@@ -82,9 +82,9 @@ from promptpotter.application.hierarchy_subtree import (
     superseded_through,
     unplaced_reason,
 )
+from promptpotter.application.initialization import stages
 from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.jobs.launcher import opening as launch_opening
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes
@@ -1748,7 +1748,7 @@ def test_a_fork_that_raises_past_its_cut_before_its_take_leaves_no_stub(
         raise OSError("the write tore")
 
     # Its land (between the cut and the land), and its act on its parent (after its run is held).
-    for owner, name in ((launch_opening, "land_job"), (type(store), "act")):
+    for owner, name in ((stages, "land_admitted"), (type(store), "act")):
         with monkeypatch.context() as tearing:
             tearing.setattr(owner, name, torn)
             asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
@@ -1774,7 +1774,7 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
     def held(*_args: object, **_kwargs: object) -> None:
         raise OSError("the stub is held")
 
-    monkeypatch.setattr(launch_opening, "land_job", taken)
+    monkeypatch.setattr(stages, "land_admitted", taken)
     monkeypatch.setattr(CampaignStore, "cleanup_stub_fork_if_empty", held)
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
     with pytest.raises(ConflictError, match="taken") as refused:

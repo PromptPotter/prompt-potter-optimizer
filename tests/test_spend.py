@@ -1511,6 +1511,29 @@ async def test_an_admission_on_a_cycle_is_one_book_write_and_no_ledger_line(
     assert type(ledger) is Log, "vacuous: a ledger line lands past the spy"
 
 
+async def test_a_fresh_mint_writes_the_book_once_from_its_ask_to_its_land(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Its hold, its claim and its ceiling land together, so no crash leaves a hold claiming no cycle.
+    filed: list[list[str]] = []
+    append, land, landed = Log.append, admission.land_admitted, [False]
+
+    def appending(log: Log[Any], *rows: Any, **kwargs: Any) -> Any:
+        if log.path.name == CHARGES_FILE and not landed[0]:
+            filed.append([repr(row) for row in rows])
+        return append(log, *rows, **kwargs)
+
+    def landing(*args: Any, **kwargs: Any) -> None:
+        land(*args, **kwargs)
+        landed[0] = True
+
+    monkeypatch.setattr(Log, "append", appending)
+    monkeypatch.setattr(mint, "land_admitted", landing)
+    await world.campaign(rounds=0)
+    assert landed[0], "vacuous: the mint landed no admission"
+    assert len(filed) == 1, f"a fresh mint wrote the book {len(filed)} times before its LAND: {filed}"
+
+
 def test_a_launch_moving_its_campaigns_ceiling_reshares_it_in_its_one_book_write(
     built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling, monkeypatch: pytest.MonkeyPatch
 ) -> None:

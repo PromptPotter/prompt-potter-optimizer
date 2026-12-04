@@ -26,6 +26,7 @@ from promptpotter.application.jobs.launcher.admission import (
     admitted_ask,
     campaign_sends,
     draft_sends,
+    land_admitted,
     refuse_as_busy,
     refuse_campaign,
     request_jobs,
@@ -207,13 +208,14 @@ class LaunchRequest:
         return LaunchAsk(self.at, self.campaign, declared, sends, armed, self.budget, self.step_rounds, self.spawner)
 
     def stand(self, opening: Opening) -> LaunchRequest:
-        """Under its admission's gate: a fork cut, its share landed on the child before any sibling reads it."""
+        """Under its admission's gate: a fork cut, its admission filed on the child before any sibling reads it."""
         if not isinstance(fork := self.cycle, ForkAsk):
             return self
         # Its exit withdraws the cut until the fork takes it.
         cut = opening.cut = cut_operator_fork(opening.stores, fork.payload, fork.start)
-        opening.land(cut.child)
-        return replace(self, cycle=fork.parent._replace(cycle_id=cut.child.cycle_id))
+        child = fork.parent._replace(cycle_id=cut.child.cycle_id)
+        land_admitted(opening, child)
+        return replace(self, cycle=child)
 
     def release(self) -> None:
         """A check-in's claim ends with its launch, however it ends."""

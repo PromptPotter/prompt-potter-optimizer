@@ -664,9 +664,11 @@ class CampaignStore:
         return money_on(self._charges.path).holds.get(claimed)
 
     def ceiling_of(self, campaign_id: str) -> str:
-        """The hold a campaign that still stands files its ceiling as (`Hold.ceiling`), under the
-        admission gate every destroyer takes."""
-        return self._charges.held_on(self.campaign_root_dir(self.campaign(campaign_id).campaign_id))
+        """The hold a campaign whose directory still stands (a mint's before its manifest) files its
+        ceiling as (`Hold.ceiling`), under the admission gate every destroyer takes."""
+        if not (root := self.campaign_root_dir(campaign_id)).is_dir():
+            raise NotFoundError(f"campaign not found: {campaign_id}")
+        return self._charges.held_on(root)
 
     def read_ceiling(self, campaign_id: str) -> Hold | None:
         """The campaign's ceiling, which every cycle of it reads, off the account's book: keyed by
