@@ -37,7 +37,7 @@ from promptpotter.shared.errors import FileKind, FileUnreadableError
 
 GRANT_FILE = "grant.json"
 API_KEYS_FILE = "api_keys.json"
-CHARGES_FILE = "charge_book.jsonl"
+CHARGES_FILE = "money_book.jsonl"
 
 
 class CouponGrant(FrozenModel):

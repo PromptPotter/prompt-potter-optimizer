@@ -24,7 +24,7 @@ banked, name the result that would change the next decision, and check the instr
 
 `{cycle_dir}` is `.promptpotter/projects/{tenant}/campaigns/{campaign_id}/cycles/{cycle_id}/`; an L4 inner
 cell lives under the flat `.promptpotter/.inner/{key}/…`. `{cycle_dir}/rounds/round_NNNN.json` holds
-candidates, scores and critique; `{cycle_dir}/.runtime/cycle_ledger.jsonl` is **the only place the rendered
+candidates, scores and critique; `{cycle_dir}/.runtime/cycle_events.jsonl` is **the only place the rendered
 optimizer prompt survives** (`llm_call` records' `template_fields`, as sent; `llm_call_start` carries
 `injection_dropped`; `race_standing` shows stratification or collapse). Node I/O per round:
 `GET …/rounds/{n}/audit`. A replayed round runs no proposer: its walk is `round_proposed`'s `walked`.
