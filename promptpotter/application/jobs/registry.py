@@ -43,7 +43,7 @@ from promptpotter.domain.records.box import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
-from promptpotter.infrastructure.holders import BoxLog, in_flight
+from promptpotter.infrastructure.holders import BoxLog, held_faults, in_flight
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import ConflictError, FileKind, FileUnreadableError, PotterError
@@ -171,9 +171,11 @@ class JobRegistry:
             )
 
     def occupied(self) -> int:
-        """Slots held machine-wide: every live slot, and each job a box log line cannot be read for."""
+        """Slots held machine-wide: every live slot, and each job a box log line cannot be read for while that line's
+        producer holds."""
         box = self._box()
-        return len(self._live(box, lambda j: j.holds_slot, user_id=None)) + box.held_faults()
+        unreadable = {fault.slot for fault in held_faults(self.jobs_dir, box)}
+        return len(self._live(box, lambda j: j.holds_slot, user_id=None)) + len(unreadable)
 
     def has_room(self, count: int) -> bool:
         """Whether *count* slots asked together all start now; ask it under the gate that takes them."""
