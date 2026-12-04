@@ -43,7 +43,7 @@ A step's offset is the line index in its cycle's own ledger. A fork is stored as
 
 ## Layout
 
-The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `reset` and `land-data` are that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data a reshape wipes, and which file a reader should open:
+The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `reset` and `land-data` are that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data a reshape migrates, and which file a reader should open:
 
 ```
 projects/{tenant_id}/
@@ -65,7 +65,7 @@ projects/{tenant_id}/
         job.log                       # a detached launch's stderr
 ```
 
-**A reshape of run data's on-disk form wipes it at the landing, counted first** (`ls .promptpotter/projects/*/campaigns`); the archive and every survivor row stay untouched, the host's bulletins among them, so a wipe's warning posted before the landing is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
+**A reshape of run data's on-disk form migrates it at the landing**: one step per landing-key move (`application/maintenance/steps.py::STEPS`), and `land-data --dry-run` lists each step with what it would translate. A wipe (`land-data --reset`) runs only on the operator's word; the archive and every survivor row stay untouched, the host's bulletins among them, so a wipe's warning posted before the landing is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
 
 ## File reference
 

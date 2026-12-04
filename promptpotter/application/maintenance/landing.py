@@ -19,7 +19,9 @@ from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.reset import ResetPlan, holder_in_reach, live_jobs, plan_reset, resetting
+from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.notices import tell_landed
 from promptpotter.application.optimizer_contract import MANIFESTS, NODE_MEMBERS
 from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
@@ -40,7 +42,7 @@ from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.spend import ZERO_SPEND
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure import projections
+from promptpotter.infrastructure import producer_lock, projections
 from promptpotter.infrastructure.data_root import (
     CHARGES,
     CHECKIN_SHADOW,
@@ -226,6 +228,10 @@ class Landing(NamedTuple):
     newer: str | None
     # One per dropped run (`runs`, `torn`) and account its host key billed for it.
     refunds: tuple[Refunded, ...] = ()
+    # Each step walked before the proof, its line (`migration.py::Step.said`).
+    migrated: tuple[str, ...] = ()
+    # A dry run over steps not yet written: the proof reads what they write, so it waits for them.
+    proof_waits: bool = False
 
     @property
     def refused(self) -> LandingRefusal | None:
@@ -269,6 +275,7 @@ class Landing(NamedTuple):
         """What applying it writes, drops and keeps, a line each: `land_at_entry` logs the applied
         landing's, and the stamp keeps them."""
         return (
+            *self.migrated,
             *(f"complete the definition swap {swap}" for swap in self.swaps),
             *(f"drop {one.said}" for one in self.caches),
             *(f"drop {one.said}" for one in self.rows),
@@ -288,6 +295,7 @@ class Landing(NamedTuple):
             rows.update({(one.found.kind.name, why): n for why, n in one.why.items()})
         return ", ".join(
             (
+                *((f"walked {len(self.migrated)} step(s)",) if self.migrated else ()),
                 *(f"dropped {n} {name}" for name, n in sorted(dropped.items())),
                 *(f"dropped {n} {name} row(s), {why}" for (name, why), n in rows.most_common()),
                 *((f"deleted {len(self.torn)} torn mint(s)",) if self.torn else ()),
@@ -422,20 +430,25 @@ def _release(version: str) -> tuple[int, ...]:
 
 
 def _newer(projects_root: Path) -> str | None:
-    """The version that landed the root, where this code's is older: its landing would drop what the newer code wrote.
-    Read off the raw stamp, never `LandedStamp`, whose shape that newer release may have moved."""
-    try:
-        landed = _LandedVersion.model_validate_json(read_text_optional(_stamp(projects_root)))
-    except ValidationError:
-        return None
-    return landed.version if _release(landed.version) > _release(APP_VERSION) else None
+    """The version that landed the root, where this code's is older: its landing would drop what the newer code wrote."""
+    landed = _landed_as_stamped(projects_root)
+    return landed.version if landed is not None and _release(landed.version) > _release(APP_VERSION) else None
 
 
-class _LandedVersion(FrozenModel):
-    """Lax on purpose (``extra="ignore"``): the version alone, whatever else a newer stamp grew."""
+class _LandedAs(FrozenModel):
+    """Lax on purpose (``extra="ignore"``): the version and the key alone, read off the raw stamp, never
+    `LandedStamp`, whose shape an older or a newer release may have moved."""
 
     model_config = ConfigDict(frozen=True, extra="ignore")
     version: str = Field(pattern=r"^\d+(\.\d+)*$")
+    key: str | None = None
+
+
+def _landed_as_stamped(projects_root: Path) -> _LandedAs | None:
+    try:
+        return _LandedAs.model_validate_json(read_text_optional(_stamp(projects_root)))
+    except ValidationError:
+        return None
 
 
 def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
@@ -588,6 +601,44 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
         lock.release()
 
 
+def walk_steps(root: Root, *, writes: bool) -> tuple[str, ...]:
+    """The steps from the key the root last landed under to this code's (`steps.py::STEPS`), each one's line. Writing,
+    each stamps the root with the key it enters, so a walk cut short resumes past it. Refused, having written nothing
+    more, where a step cannot translate a file or a live process holds the root: a step rewrites run files whole."""
+    landed = _landed_as_stamped(root.projects_root)
+    if landed is None or landed.key is None or _newer(root.projects_root) is not None:
+        return ()
+    said: list[str] = []
+    try:
+        walk = steps_from(landed.key, landing_key(), STEPS)
+        jobs = jobs_dir(root.projects_root)
+        if walk and (live := [path for path in producer_lock.other_producers(jobs) if producer_lock.held(path)]):
+            raise StepRefusedError(live[0], "a live process holds the data root: let it end first")
+        for step, line in translated(StepTree(root.home, writes=writes), walk):
+            said.append(line)
+            if writes:
+                stamp = LandedStamp(key=step.enters, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
+                write_text(_stamp(root.projects_root), stamp.model_dump_json())
+    except StepRefusedError as refused:
+        why = f"{'; '.join((*said, ''))}a step cannot translate it: {refused.why}"
+        paths = () if refused.path is None else (refused.path,)
+        raise _refusal(
+            root.home, LandingRefusal(why, paths, "run the release that wrote it, then land again")
+        ) from None
+    return tuple(said)
+
+
+def land(root: Root, *, reset: bool, writes: bool) -> Landing:
+    """The landing every door runs, under its hold: the steps from the key the root was written under, then the proof
+    and, *writes*, its writes; a refused proof is returned unwritten. A dry run over steps proves nothing: the proof
+    reads what they write."""
+    migrated = walk_steps(root, writes=writes)
+    if migrated and not writes:
+        return Landing(None, (), (), (), (), 0, (), (), (), (), None, migrated=migrated, proof_waits=True)
+    landing = plan_landing(root, reset=reset)._replace(migrated=migrated)
+    return apply_landing(root, landing) if writes and landing.refused is None else landing
+
+
 def _landed(root: Root) -> bool:
     stamp = last_landing(root.projects_root)
     return stamp is not None and stamp.key == landing_key()
@@ -615,7 +666,9 @@ def land_at_entry(*, every_treatment: bool) -> Root:
     with holding_landing(root.projects_root):
         if _landed(root):
             return root
-        landing = apply_landing(root, plan_landing(root, reset=False))
+        landing = land(root, reset=False, writes=True)
+        if (refused := landing.refused) is not None:
+            raise _refusal(root.home, refused)
     tell_landed(root, landing.tally)
     return root
 

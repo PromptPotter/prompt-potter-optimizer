@@ -1,0 +1,332 @@
+"""Every step from v0.9.1's landing key on (`migration.py`): the one place an old shape is named. A step reads the
+files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named."""
+
+import json
+import os
+from collections.abc import Iterator
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
+from promptpotter.infrastructure.holders import producer_alive
+from promptpotter.shared.hashing import stable_hash
+
+# Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner sandbox's.
+_WORKSPACES = ("projects/*", ".inner/*/*")
+_RUNTIME = ".runtime"
+
+
+def _ledgers(tree: StepTree, name: str) -> list[Path]:
+    """Every cycle's and draft's ledger file called *name*."""
+    return tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{name}" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/{_RUNTIME}/{name}" for ws in _WORKSPACES),
+    )
+
+
+def _repointed(line: dict[str, Any], old: str, new: str) -> dict[str, Any]:
+    """*line* with each ledger path it names under the ledger's new file name: JSON writes a path's slashes as
+    they are, so the path is replaced in the line's text."""
+    text = json.dumps(line, separators=(",", ":"))
+    repointed: dict[str, Any] = json.loads(text.replace(f"/{_RUNTIME}/{old}", f"/{_RUNTIME}/{new}"))
+    return repointed
+
+
+def _renamed_ledgers(tree: StepTree, old: str, new: str) -> None:
+    for ledger in _ledgers(tree, old):
+        tree.move(ledger, ledger.with_name(new))
+        tree.did[f"ledger(s) renamed to {new}"] += 1
+
+
+def _renamed_book(
+    tree: StepTree, book: Path, new: str, lines: list[dict[str, Any]], *, ledger: tuple[str, str]
+) -> None:
+    """*book*'s *lines* under its new name, every ledger path on them re-pointed to the ledger's new name."""
+    repointed = [_repointed(line, *ledger) for line in lines]
+    tree.did["book line(s) re-pointed"] += sum(1 for was, now in zip(lines, repointed, strict=True) if was != now)
+    tree.move(book, book.with_name(new), repointed)
+    tree.did[f"book(s) renamed to {new}"] += 1
+
+
+# ---- bed2839e → c88d15d3: x25 limits, a cycle's holder is its claim on the book ----------------------------------
+
+
+def _limits_are_holds(tree: StepTree) -> None:
+    """`charges.jsonl` becomes `charge_book.jsonl`; a ledger's holder line goes, since the book's claim of the cycle
+    names its holder, and the ledger becomes `cycle_ledger.jsonl`."""
+    for ledger in _ledgers(tree, "ledger.jsonl"):
+        lines = tree.lines(ledger)
+        kept = [line for line in lines if line.get("record_type") != "hold"]
+        tree.did["ledger holder line(s) dropped, the book's claim names the holder"] += len(lines) - len(kept)
+        tree.move(ledger, ledger.with_name("cycle_ledger.jsonl"), kept if len(kept) < len(lines) else None)
+        tree.did["ledger(s) renamed to cycle_ledger.jsonl"] += 1
+    for book in tree.files("projects/*/charges.jsonl"):
+        _renamed_book(tree, book, "charge_book.jsonl", tree.lines(book), ledger=("ledger.jsonl", "cycle_ledger.jsonl"))
+
+
+# ---- c88d15d3 → 547f0284: x25 boxlog, a job is the fold of its lines in one box log --------------------------------
+
+_JOBS = "jobs"
+# A v0.9.1 job file's every field; one it does not name refuses.
+_JOB_FIELDS = frozenset(
+    {
+        "job_id",
+        "user_id",
+        "principal_id",
+        "workspace",
+        "hop",
+        "holder",
+        "stage",
+        "created_at",
+        "started_at",
+        "released_at",
+        "code_revision",
+        "admitted_at",
+        "producer_id",
+    }
+)
+
+
+def _job_lines(tree: StepTree, path: Path, refusal: object) -> Iterator[dict[str, Any]]:
+    """A job file's history as box lines: asked, admitted, started, ended. One with no live process ended at its
+    last stamp; a live one refuses, as the landing does."""
+    job = tree.json(path)
+    if not isinstance(job, dict) or (unnamed := set(job) - _JOB_FIELDS):
+        raise StepRefusedError(path, f"a job file with field(s) no step names: {sorted(unnamed) if job else job!r}")
+    if job["released_at"] is None and producer_alive(tree.home / _JOBS, job.get("producer_id") or ""):
+        raise StepRefusedError(path, "a live job: pause or stop it, then land")
+    job_id = job["job_id"]
+    yield {
+        "event": "asked",
+        **{key: job[key] for key in ("job_id", "user_id", "principal_id", "workspace", "hop", "holder")},
+        "stage": "queued" if job["stage"] == "queued" else "starting",
+        **{key: job[key] for key in ("created_at", "producer_id", "code_revision")},
+    }
+    if job.get("admitted_at") is not None:
+        yield {"event": "admitted", "job_id": job_id, "at": job["admitted_at"]}
+    if job.get("started_at") is not None:
+        yield {"event": "started", "job_id": job_id, "at": job["started_at"]}
+    ended = job["released_at"]
+    if ended is None:
+        ended = job.get("started_at") or job.get("admitted_at") or job["created_at"]
+        tree.did["unreleased job(s) with no live process ended at their last stamp"] += 1
+    yield {"event": "ended", "job_id": job_id, "at": ended, "refusal": refusal}
+
+
+def _jobs_are_box_lines(tree: StepTree) -> None:
+    """Every job file (live, ended) becomes its lines in `jobs/box.jsonl`, its refusal on its ended line, and each
+    periodic step's unswept faults a `step_passed` line; the live-jobs index, the queued asks of ended jobs and the
+    landing marker go, each counted."""
+    jobs = tree.home / _JOBS
+    refusals = {path.stem: tree.json(path) for path in tree.files(f"{_JOBS}/refused/*.json")}
+    lines: list[dict[str, Any]] = []
+    docs = tree.files(f"{_JOBS}/*.json", f"{_JOBS}/ended/*.json")
+    for path in sorted(docs, key=lambda path: (str(tree.json(path).get("created_at")), path.stem)):
+        lines += _job_lines(tree, path, refusals.pop(path.stem, None))
+        tree.did["job file(s) folded into box lines"] += 1
+    if refusals:
+        raise StepRefusedError(jobs / "refused" / f"{sorted(refusals)[0]}.json", "a refusal whose job file is gone")
+    for path in tree.files(f"{_JOBS}/unswept/*.json"):
+        lines.append({"event": "step_passed", "step": path.stem, "faults": tree.json(path)})
+        tree.did["unswept step(s) filed as their last pass"] += 1
+    asked = {line["job_id"] for line in lines if line["event"] == "asked"}
+    for path in tree.files(f"{_JOBS}/queued/*.json"):
+        if path.stem not in asked:
+            raise StepRefusedError(path, "a queued ask whose job file is gone")
+        tree.did["queued ask(s) of ended jobs dropped"] += 1
+    box = jobs / "box.jsonl"
+    if box in tree.files(f"{_JOBS}/box.jsonl"):
+        raise StepRefusedError(box, "a box log beside the job files it would replace")
+    tree.write_lines(box, lines)
+    for path in tree.files(
+        f"{_JOBS}/*.json", f"{_JOBS}/ended/*", f"{_JOBS}/refused/*", f"{_JOBS}/queued/*", f"{_JOBS}/unswept/*"
+    ):
+        tree.remove(path)
+    for marker in tree.files(f"{_JOBS}/.live-jobs", f"{_JOBS}/..live-jobs.lock", f"{_JOBS}/.landing"):
+        tree.remove(marker)
+        tree.did["job index and landing marker(s) dropped"] += 1
+
+
+# ---- fc303fdb → 1f3028dd: x26 limits2, every limit is a line on the one book --------------------------------------
+
+
+def _account_of(tree: StepTree, ledger: Path) -> Path:
+    """The account whose book a ledger's money is on: its workspace's, an inner sandbox's tenant's."""
+    parts = ledger.relative_to(tree.home).parts
+    return tree.home / "projects" / (parts[1] if parts[0] == "projects" else parts[2])
+
+
+def _held_on(account: Path, ledger: Path) -> str:
+    """A ledger as the account's book names it (`ChargeBook.held_on`)."""
+    return PurePosixPath(Path(os.path.relpath(ledger, account))).as_posix()
+
+
+def _claimant(claims: list[tuple[str, str]], at: str, ledger: Path) -> str:
+    """The job holding a cycle when a replay was filed on it: its last claim filed by then, else its first."""
+    before = [job for stamp, job in claims if stamp <= at]
+    if before:
+        return before[-1]
+    if claims:
+        return claims[0][1]
+    raise StepRefusedError(ledger, "a replay on a cycle no claim on the book names")
+
+
+def _replay_meters(tree: StepTree, book: Path, lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Each replay the account's ledgers filed with its price, as the book's `replay_metered` line under the hold of
+    the job that held its cycle, merged into the book by its time."""
+    account = book.parent
+    claims: dict[str, list[tuple[str, str]]] = {}
+    for line in lines:
+        if line.get("record_type") == "hold" and line.get("on") == "cycle":
+            claims.setdefault(line["ledger"], []).append((line["timestamp"], line["job"]))
+    meters: list[dict[str, Any]] = []
+    for ledger in _ledgers(tree, "cycle_ledger.jsonl"):
+        if _account_of(tree, ledger) != account:
+            continue
+        held_on = _held_on(account, ledger)
+        on_ledger = claims.get(held_on, [])
+        for line in tree.lines(ledger):
+            if line.get("record_type") != "token_usage" or "record_type" in line["money"]:
+                continue
+            stamp = line["timestamp"]
+            meters.append(
+                {
+                    "record_type": "replay_metered",
+                    "hold_id": _claimant(on_ledger, stamp, ledger),
+                    "ledger": held_on,
+                    "price": line["money"],
+                    "timestamp": stamp,
+                }
+            )
+    tree.did["replay(s) metered on the book"] += len(meters)
+    return _merged(lines, sorted(meters, key=lambda meter: str(meter["timestamp"])))
+
+
+def _merged(lines: list[dict[str, Any]], meters: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """*meters* (in time order) each before the first book line filed after it; the book's own order kept."""
+    merged: list[dict[str, Any]] = []
+    waiting = iter(meters)
+    meter = next(waiting, None)
+    for line in lines:
+        while meter is not None and str(meter["timestamp"]) < str(line["timestamp"]):
+            merged.append(meter)
+            meter = next(waiting, None)
+        merged.append(line)
+    return [*merged, *([] if meter is None else [meter]), *waiting]
+
+
+def _tombstones_meter_no_replays(tree: StepTree) -> None:
+    """A tombstone's banked stops lose their replay meters: a replay's meter is the book's. One that metered a replay
+    refuses, its prices gone with its deleted ledger."""
+    for ledger in tree.files(*(f"{ws}/.workspace/events.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(ledger)
+        moved = False
+        for line in lines:
+            for stop in line.get("stops", ()) if line.get("record_type") == "tombstone" else ():
+                if stop.pop("replays_metered", {}):
+                    raise StepRefusedError(ledger, "a deleted cycle's replay meter, which no step can price per replay")
+                moved = True
+        if moved:
+            tree.write_lines(ledger, lines)
+            tree.did["workspace ledger(s) whose tombstones meter no replays"] += 1
+
+
+def _every_limit_on_the_book(tree: StepTree) -> None:
+    """`charge_book.jsonl` becomes `money_book.jsonl` with each replay's meter on it, a ledger
+    `cycle_ledger.jsonl` becomes `cycle_events.jsonl`, and a tombstone meters no replay."""
+    for book in tree.files("projects/*/charge_book.jsonl"):
+        metered = _replay_meters(tree, book, tree.lines(book))
+        _renamed_book(tree, book, "money_book.jsonl", metered, ledger=("cycle_ledger.jsonl", "cycle_events.jsonl"))
+    _renamed_ledgers(tree, "cycle_ledger.jsonl", "cycle_events.jsonl")
+    _tombstones_meter_no_replays(tree)
+
+
+# ---- 1f3028dd → 4c572343: x26 money3, a replay's price is filed once, on the book ---------------------------------
+
+
+def _replays_named_by_id(tree: StepTree) -> None:
+    """Each replay's ledger line names its book meter by a `replay_id` in place of its price, paired in order per
+    ledger with price checked; a root filing loses its kind. A ledger replay with no meter refuses."""
+    books = {book.parent: tree.lines(book) for book in tree.files("projects/*/money_book.jsonl")}
+    unpaired: dict[tuple[Path, str], list[dict[str, Any]]] = {}
+    for account, lines in books.items():
+        for line in lines:
+            if line.get("record_type") == "replay_metered":
+                unpaired.setdefault((account, line["ledger"]), []).append(line)
+    for ledger in _ledgers(tree, "cycle_events.jsonl"):
+        account = _account_of(tree, ledger)
+        held_on = _held_on(account, ledger)
+        meters = unpaired.get((account, held_on), [])
+        lines = tree.lines(ledger)
+        moved = False
+        for line in lines:
+            if line.get("record_type") != "token_usage":
+                continue
+            if (filing := line.get("root_filing")) is not None and "kind" in filing:
+                del filing["kind"]
+                moved = True
+            price = line["money"]
+            if "record_type" in price:
+                continue
+            if not meters:
+                raise StepRefusedError(ledger, f"a replay at {line['timestamp']} with no meter on the account's book")
+            meter = meters.pop(0)
+            if meter["price"] != price:
+                raise StepRefusedError(ledger, f"a replay at {line['timestamp']} priced unlike its book meter")
+            meter["replay_id"] = stable_hash([held_on, meter["timestamp"], line["timestamp"]], length=32)
+            line["money"] = {"record_type": "replayed", "replay_id": meter["replay_id"], "kind": price["kind"]}
+            tree.did["replay(s) paired with their book meter"] += 1
+            moved = True
+        if moved:
+            tree.write_lines(ledger, lines)
+    for (_account, held_on), meters in unpaired.items():
+        for meter in meters:
+            # A deleted run's meter: no ledger line names it.
+            meter["replay_id"] = stable_hash([held_on, meter["timestamp"]], length=32)
+            tree.did["meter(s) of a deleted run's replays named"] += 1
+    for account, lines in books.items():
+        tree.write_lines(account / "money_book.jsonl", lines)
+
+
+# ---- 4c572343 → a7051508: x26 worker and fork, the command rides the ask; a fork is its mint and supersede ---------
+
+
+def _commands_ride_the_ask(tree: StepTree) -> None:
+    """A box log's asked line names its command (none, for a launch from before), a queued line its job alone, an
+    admitted and a landed line what was granted (none filed then); a ledger's `fork_cut` decision goes, its fork the
+    mint and the supersede already filed. A queued launch still waiting refuses."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        lines = tree.lines(box)
+        ended = {line["job_id"] for line in lines if line.get("event") == "ended"}
+        for line in lines:
+            match line.get("event"):
+                case "asked":
+                    line.setdefault("command", None)
+                case "queued":
+                    if line["job_id"] not in ended:
+                        raise StepRefusedError(box, f"job {line['job_id']} waits queued: let it run or withdraw it")
+                    line.pop("ask", None)
+                case "admitted" | "landed":
+                    line.setdefault("granted", None)
+        tree.write_lines(box, lines)
+        tree.did["box log line(s) carried"] += len(lines)
+    for ledger in _ledgers(tree, "cycle_events.jsonl"):
+        lines = tree.lines(ledger)
+        kept = [line for line in lines if not (line.get("record_type") == "decision" and line["kind"] == "fork_cut")]
+        if dropped := len(lines) - len(kept):
+            tree.write_lines(ledger, kept)
+            tree.did["fork_cut decision(s) dropped, the fork's mint and supersede kept"] += dropped
+
+
+# Every move of the landing key from v0.9.1's on, in order.
+STEPS: tuple[Step, ...] = (
+    Step("f61d4c9329e8295a", "182ecf6accd6304f", "x23 book, box, launch verbs: every v0.9.1 line still reads"),
+    Step("182ecf6accd6304f", "ad06599d5968c9e1", "x23 rows and readings: a wider unread pair, every line reads"),
+    Step("ad06599d5968c9e1", "bed2839e795911e9", "x24 money, journal, terminal: rows renamed, no file's shape"),
+    Step("bed2839e795911e9", "c88d15d3f80c0a58", "x25 limits: a cycle's holder is its claim", _limits_are_holds),
+    Step("c88d15d3f80c0a58", "547f028473e4248b", "x25 boxlog: the job files become the box log", _jobs_are_box_lines),
+    Step("547f028473e4248b", "fc303fdbbde0f00c", "x25 potter: one counter, one window; no file's shape"),
+    Step("fc303fdbbde0f00c", "1f3028dd2379af42", "x26 limits2: every limit on the book", _every_limit_on_the_book),
+    Step("1f3028dd2379af42", "4c5723430cdfc331", "x26 money3: a replay's price filed once", _replays_named_by_id),
+    Step("4c5723430cdfc331", "a70515085973ae8a", "x26 worker, fork: command on the ask", _commands_ride_the_ask),
+)
