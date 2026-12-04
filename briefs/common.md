@@ -24,3 +24,5 @@ RULES
 - THE ORCHESTRATOR LANDS ON WINDOWS. A fact you add must also hold there: it creates no symlink (an unprivileged Windows user may not), it deletes or renames no file another handle holds open (Windows refuses that; a lock file is one), and it reads no mtime as a version (two writes in one tick share it). Where the fact must exercise one of these, say so in the report and gate it with `sys.platform`.
 
 FINAL REPORT: write `report.md` on a branch off your base and push `HEAD:refs/heads/out/<id>-report` after the arc push. At most 400 words: per link the commit and +added/-deleted; LEAN; each re-test before and after; gate and equals-main; digest moves; wipes; decided in-run. Appendices (no limit): "Rows closed" (bold titles), "Rows to file" (full ledger text), "Symptoms" (`file:line`, symptom, suspected root).
+
+FOREGROUND: never end your turn while a background sub-agent or a background command is still running. This session is not woken again, so the chain stalls with its work uncommitted (x24-readings2, 12-03). Wait for each one in the foreground, and commit + push `wip/<id>` after every step.
