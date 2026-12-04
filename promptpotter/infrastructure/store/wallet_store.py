@@ -26,7 +26,7 @@ from promptpotter.shared.errors import FileKind, FileUnreadableError
 
 GRANT_FILE = "grant.json"
 API_KEYS_FILE = "api_keys.json"
-CHARGES_FILE = "charges.jsonl"
+CHARGES_FILE = "charge_book.jsonl"
 
 
 class CouponGrant(FrozenModel):
@@ -212,6 +212,11 @@ class ChargeBook:
 
     def refund(self, unit: Path, refunded: BankedSpend) -> None:
         self._log.append(Refund(unit=self.held_on(unit), refunded=refunded))
+
+    def claimer(self, ledger: Path) -> str | None:
+        """The job whose claim of the cycle *ledger* is this book filed last (`Money.claimers`): the
+        cycle's holder while that job is in flight (`holders.py::holder_of`)."""
+        return money_on(self.path).claimers.get(self.held_on(ledger))
 
     def held_on(self, ledger: Path) -> str:
         return Path(os.path.relpath(short_form(ledger), short_form(self.account_dir))).as_posix()

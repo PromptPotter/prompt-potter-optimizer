@@ -386,8 +386,7 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
 
 
 def claimed(stores: Stores, hop: CycleHop, job_id: str, share: Budget) -> None:
-    """*job_id* holding *hop*'s cycle and claiming it at *share*, as a land files them."""
-    stores.campaigns.file_holder(hop, job_id)
+    """*job_id* holding *hop*'s cycle by its claim of it at *share*, as a land files it."""
     stores.charges.file(stores.campaigns.cycle_claim(hop, job_id, share))
 
 
@@ -785,7 +784,7 @@ def run_holding(stores: Stores, hop: CycleHop) -> str:
     )
     for move in (LaunchMove.ADMIT, LaunchMove.START):
         registry.move(job.job_id, move)
-    stores.campaigns.file_holder(hop, job.job_id)
+    claimed(stores, hop, job.job_id, Budget())
     hold_cycle(stores.campaigns.cycle_dir(hop))
     return job.job_id
 

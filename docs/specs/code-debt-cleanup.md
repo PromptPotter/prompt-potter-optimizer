@@ -414,9 +414,16 @@ bill.
   reserve, quota) is read beside the account's charge book, not as a hold on it: `money_admit.py::admit`,
   `money_admit.py::job_hold`, `money_admit.py::held_wallet`, `money_admit.py::launch_refusal`,
   `money_fold.py::Money.kept`, `money_fold.py::Money.held_back`, `spend_book.py::SpendBook.count`, `wallet_store.py`
-  and `account_spend.py` each re-derive one. Root: each limit is a hold on the account's one charge book, and the
-  ceiling is read once and replays on the account. It wipes charges and every ledger, so it **waits for** the
-  backbone v2 run-data reshape. **Re-test:** `git grep -c "def held_wallet" -- promptpotter` 1 → 0.
+  and `account_spend.py` each re-derive one. x25-limits made a cycle's holder its last claim on the book and lands a
+  mint's admission in one book write (the wipe is shipped); its link 2 stopped because the coupon face (`grant.json`),
+  the tier, replay meters on ledgers, the per-user quota and job contention all live off the book. Root: the coupon
+  face is a book line, the campaign meters come off the ledgers, the quota is a fold; then `admit(money, ask)` reads
+  only the book. **Re-test:** `git grep -c "def held_wallet" -- promptpotter` 1 → 0.
+- **A mint's reserve is off the book between its ask and LAND** (x25-limits, 12-04): `admission.py::land_admitted`
+  files the job hold, cycle claim and ceiling reshare at LAND only, so a mint planned under room another ask then
+  takes is refused at LAND after planning: a torn mint the landing drops. Root: the ask files its reserve on the book
+  and LAND turns it into the claim. **Re-test:** two mints asked against room for one: the second is refused at its
+  ask, and no LAND refuses.
 
 ## 06 · Jobs, launch, commands
 
@@ -428,6 +435,11 @@ written under the gate.
 **Unexamined:** `initialization/mint.py`, `commands/launching.py`, `commands/dispatcher.py`,
 `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
+
+- **A live job holds its cycle until it is released** (x25-limits, 12-04): `holders.py::holder_of` reads the
+  book's last claim, so a job's cycle stays held until `holders.py::hold_released` (it used to free at the run's
+  declare), and a superseded parent stays held while the same job runs its fork. Root: a fork's claim moves the
+  job's claim to the child on the book. **Re-test:** during a fork, `holder_of` on the parent is None.
 
 - **A pause's reason is filed and never read** (EP 08, 12-02): `pause --reason "…"` files its reason on the
   command, but `run_phase_control.py::RunControl.take_pause` words the stop `pause by {issued_by.display}`,

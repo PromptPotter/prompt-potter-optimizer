@@ -403,7 +403,7 @@ def _share_of(stores: Stores, job: Job) -> Budget:
 def _armed(stores: Stores, hop: CycleHop | None, held: HeldBudget) -> SpendBook:
     """A run's book, live on its job and its cycle's records where it has one; its share lands
     there first, as admission lands it, unless one already stands."""
-    if hop is not None and stores.campaigns.holds(hop).holder is None:
+    if hop is not None and stores.campaigns.claimer(hop) is None:
         claimed(stores, hop, held.job_id, held.share)
     return open_spend_book(held, stores=stores, hop=hop, meters="bill", opened=time.monotonic(), live=hop is not None)
 
@@ -1511,6 +1511,29 @@ async def test_an_admission_on_a_cycle_is_one_book_write_and_no_ledger_line(
     assert type(ledger) is Log, "vacuous: a ledger line lands past the spy"
 
 
+async def test_a_fresh_mint_writes_the_book_once_from_its_ask_to_its_land(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Its hold, its claim and its ceiling land together, so no crash leaves a hold claiming no cycle.
+    filed: list[list[str]] = []
+    append, land, landed = Log.append, admission.land_admitted, [False]
+
+    def appending(log: Log[Any], *rows: Any, **kwargs: Any) -> Any:
+        if log.path.name == CHARGES_FILE and not landed[0]:
+            filed.append([repr(row) for row in rows])
+        return append(log, *rows, **kwargs)
+
+    def landing(*args: Any, **kwargs: Any) -> None:
+        land(*args, **kwargs)
+        landed[0] = True
+
+    monkeypatch.setattr(Log, "append", appending)
+    monkeypatch.setattr(mint, "land_admitted", landing)
+    await world.campaign(rounds=0)
+    assert landed[0], "vacuous: the mint landed no admission"
+    assert len(filed) == 1, f"a fresh mint wrote the book {len(filed)} times before its LAND: {filed}"
+
+
 def test_a_launch_moving_its_campaigns_ceiling_reshares_it_in_its_one_book_write(
     built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1683,7 +1706,7 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
             hop=fork,
         )
         # Its cycle held as its opener holds it (`admission.py::request_jobs`).
-        built_stores.campaigns.file_holder(fork, job.job_id)
+        built_stores.charges.file(built_stores.campaigns.cycle_claim(fork, job.job_id, Budget()))
         try:
             with shared.admission_gate():
                 at = _at(built_stores, fork)
@@ -4949,7 +4972,7 @@ def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once
     stores.campaigns.mint_cycle(fork)
     job = _live_job(stores)
     for at in (hop, fork):
-        stores.campaigns.file_holder(at, job)
+        stores.charges.file(stores.campaigns.cycle_claim(at, job, Budget()))
     on_fork = stores.charges.held_on(stores.campaigns.ledger(fork))
     booked(
         stores.charges,
@@ -5061,7 +5084,7 @@ def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_ty
         holder=CampaignLaunch("ds1"),
         hop=at,
     )
-    starter.campaigns.file_holder(at, job.job_id)
+    starter.charges.file(starter.campaigns.cycle_claim(at, job.job_id, Budget()))
     assert job.holds_spend and not job.admitted, "the launch is not inside its admission window"
     with pytest.raises(RateLimitedError) as waiting:
         change_budget(Budget(usd=0.5), stores=starter, job_registry=registry, at=_at(starter, at), sends=_CELLS)
@@ -5140,7 +5163,7 @@ def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_s
         holder=CampaignLaunch("ds1"),
         hop=at,
     )
-    resumer.campaigns.file_holder(at, job.job_id)
+    resumer.charges.file(resumer.campaigns.cycle_claim(at, job.job_id, Budget()))
     _, reserve = _launch_admitted(
         resumer, registry, account_of(resumer), job.job_id, Budget(), campaign_id=at.campaign_id
     )
@@ -5665,12 +5688,12 @@ def test_a_lines_end_releases_its_jobs_hold_once_and_its_stop_counts_what_the_ru
             for r in ledger_records(stores.campaigns.layout(hop).ledger)
             if isinstance(r, RunPhaseRecord) and r.stop_reading is not None
         ]
-        stop, holder = stopped.spend, stores.campaigns.holds(hop).holder
+        stop, holder = stopped.spend, stores.campaigns.claimer(hop)
         assert stop is not None and holder is not None, "vacuous: the run stopped on no holder"
         released = [
             row
             for row in map(json.loads, read_lines(stores.charges.path))
-            if row["record_type"] == "release" and row["hold_id"] == holder.hold_id
+            if row["record_type"] == "release" and row["hold_id"] == holder
         ]
         counted, _ = spend_counts(stores.campaigns, stores.charges, hop, stop.meter)
     assert stop.cycle.billed.token_amount > 0, "vacuous: the run billed nothing"
