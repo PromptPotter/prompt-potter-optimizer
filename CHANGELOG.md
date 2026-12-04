@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An ended job's history is kept**, no longer cut after seven days. A promoted launch that dies before taking its job is refused with its last words.
 - **The campaign tree's API docs are one line per field**: each field of the hierarchy read says what it holds in a sentence; no field moved.
 - **`machine-status` no longer serves the concurrent-run and account limits**: `quota-status` serves both.
+- **An `arm_gate: author` round bills no optimizer call**: the critique and the L2/L3 escalation ladder no longer run when you write the arms, so only the measurement bills.
 - **An unknown release time or holder reads as unknown**: a launch never released, or a busy cycle or machine nothing names, serves null and prints "unknown", never its creation time or an empty name.
 - **A head-to-head ends on its command's lines** (status and each arm's job), then its evidence line, and its price lists the arms as a table.
 - **A refused Ctrl+C stop prints like any refusal**, on stderr with its notes.

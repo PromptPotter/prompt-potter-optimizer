@@ -115,7 +115,10 @@ re-prescribed in prose). A new `{{slot}}` is an `@signal` renderer
 ## Authored mode — you are the proposer
 
 `--set config.optimization.arm_gate=author`: every round holds for arms you submit (`review`: the generator
-drafts, you keep drafts by index and/or add arms); answer with `submit-arms --arms arms.yaml`. An arm edits
+drafts, you keep drafts by index and/or add arms); answer with `submit-arms --arms arms.yaml`. Under `author`
+the seat is the whole proposer side (generate, critique, the L2/L3 ladder: none walks), so a round's optimizer
+spend is zero and only the measurement bills; read the round before in their place: `{cycle_dir}/readout.log`,
+`rounds/round_NNNN.json` and `GET …/rounds/{n}/audit`. An arm edits
 the round's parent, one per hypothesis, a combined arm only beside its parts. Before an arm earns a cell:
 
 1. **The lever is in the node's sight**: its `possible` set in `dispatch/layout.py` and its rendered prompt in a banked round.
