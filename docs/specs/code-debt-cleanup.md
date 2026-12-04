@@ -412,11 +412,6 @@ bill.
   the tier, replay meters on ledgers, the per-user quota and job contention all live off the book. Root: the coupon
   face is a book line, the campaign meters come off the ledgers, the quota is a fold; then `admit(money, ask)` reads
   only the book. **Re-test:** `git grep -c "def held_wallet" -- promptpotter` 1 → 0.
-- **A mint's reserve is off the book between its ask and LAND** (x25-limits, 12-04): `admission.py::land_admitted`
-  files the job hold, cycle claim and ceiling reshare at LAND only, so a mint planned under room another ask then
-  takes is refused at LAND after planning: a torn mint the landing drops. Root: the ask files its reserve on the book
-  and LAND turns it into the claim. **Re-test:** two mints asked against room for one: the second is refused at its
-  ask, and no LAND refuses.
 
 ## 06 · Jobs, launch, commands
 

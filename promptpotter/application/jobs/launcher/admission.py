@@ -217,28 +217,27 @@ def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
 
 
 def _admit_opening(ask: LaunchAsk, opening: Opening) -> None:
-    """An ask on a cycle on disk is filed now; one whose cycle its stand cuts or its open mints is decided now, its
-    refusal raised before any cut or plan, and filed at its LAND (`land_admitted`)."""
-    stores, job_registry, job = opening.stores, opening.job_registry, opening.job
-    if ask.at is not None:
-        opening.held = admit_money(ask, stores=stores, job_registry=job_registry, job=job)
-        return
-    _, opening.held = _decided(ask, stores=stores, job_registry=job_registry, job=job)
-    opening.ask = ask
-    job_registry.move(job.job_id, LaunchMove.ADMIT)
+    """Filed now, whether its cycle is on disk or its stand cuts or its open mints one: its refusal raised before any
+    cut or plan, and its reserve held on the book from here, so no ask admitted later takes it; the claim of a cycle
+    not on disk yet waits for its LAND (`land_admitted`)."""
+    opening.held = admit_money(ask, stores=opening.stores, job_registry=opening.job_registry, job=opening.job)
+    if ask.at is None:
+        opening.ask = ask
 
 
 def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     """THE LAND of a launch onto the cycle its stand cut or its open minted, under the admission gate its caller holds:
-    its admission decided again as the account's book stands, and its hold, its claim of *at*'s cycle and its
-    campaign's ceiling filed in one write, so no crash leaves a hold that claims no cycle."""
+    its claim of *at*'s cycle at the share its ask was admitted at, and the reshare of its campaign's ceiling that
+    claim stands in, in one write. Its reserve is the hold its ask filed, so LAND refuses nothing its ask holds."""
     if opening.ask is None:
         raise RuntimeError(f"job {opening.job_id} lands with no admission waiting on its cycle")
-    stores, job_registry, job = opening.stores, opening.job_registry, opening.job
+    stores, job_registry, job, held = opening.stores, opening.job_registry, opening.job, opening.granted
     opening.owns(at.hop)
-    ask = opening.ask._replace(at=at, campaign=at.campaign)
-    lines, opening.held = _decided(ask, stores=stores, job_registry=job_registry, job=job)
-    stores.charges.file(*lines)
+    money, running = _account_read(stores, job_registry)
+    share = campaign_share(stores, at.campaign, running)
+    on = _landed(stores, job, at.hop, share.meter)
+    claim = Hold.claim(job.job_id, on.ledger, held.share)
+    stores.charges.file(claim, *reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
     job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop)
     opening.ask = None
 
