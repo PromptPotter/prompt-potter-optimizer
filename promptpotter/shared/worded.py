@@ -1,5 +1,6 @@
 import sys
 from collections.abc import Iterator, Mapping
+from enum import Enum
 from typing import Any
 
 
@@ -11,15 +12,21 @@ class Worded[K, V](Mapping[K, V]):
     does and exports every table registered by then under the annotated module binding that declares
     it: a table a served module builds is exported, never left out, and one no annotated binding
     declares is refused. A module the app never imports registers nothing, so nothing here claims
-    every table anywhere is exported.
+    every table anywhere is exported. A table that `covers` an enum is refused at build unless it
+    words every member.
     """
 
-    def __init__(self, rows: Mapping[K, V]) -> None:
+    def __init__(self, rows: Mapping[K, V], *, covers: type[Enum] | None = None) -> None:
         builder = sys._getframe(1).f_code
         if builder.co_name != "<module>":
             raise TypeError(
                 f"a Worded table is built at module scope, never in {builder.co_qualname} "
                 f"({builder.co_filename}:{builder.co_firstlineno})"
+            )
+        if covers is not None and (missing := [m.value for m in covers if m not in rows]):
+            raise RuntimeError(
+                f"a Worded table over {covers.__name__} is missing rows for {missing} "
+                f"({builder.co_filename}:{sys._getframe(1).f_lineno})"
             )
         self._rows = dict(rows)
         _REGISTERED.append(self)

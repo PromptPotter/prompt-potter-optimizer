@@ -121,6 +121,30 @@ class CellSends:
         return self.budget.resend_wait(f"backend cell {self.query!r}", cause)
 
 
+@dataclass(frozen=True)
+class _Answered[S]:
+    """A send whose answer stands: no resend follows it."""
+
+    outcome: SendOutcome
+    data: dict[str, Any] | None
+    spent: S
+
+
+@dataclass(frozen=True)
+class _Resend:
+    """A send to make again once `wait_s` has passed (0: at once)."""
+
+    wait_s: float
+
+
+@dataclass(frozen=True)
+class _Unreachable:
+    """A send that never reached the backend: what the transport raised, and the outcome it closed at."""
+
+    error: httpx.TransportError
+    outcome: SendOutcome
+
+
 class MachineSlots:
     def __init__(self, jobs_dir: Path, name: str, capacity: int) -> None:
         self._root = jobs_dir / MACHINE_DIR / name
@@ -305,14 +329,12 @@ class BackendClient[C: CellConnector]:
             )
         if bound is None:
             raise RuntimeError("a remote cell is held whole, so it needs the bound its nodes serve")
-        outcome, data, spent = await self._post_until_answered(
-            query, payload, bound=bound, billed=billed, paid_by=paid_by
-        )
-        if outcome.failure is not None:
-            raise FailedSendError(outcome)
-        if data is None:
-            raise ValueError(f"backend answered HTTP {outcome.status} with no answer to read")
-        return data, spent
+        answer = await self._post_until_answered(query, payload, bound=bound, billed=billed, paid_by=paid_by)
+        if answer.outcome.failure is not None:
+            raise FailedSendError(answer.outcome)
+        if answer.data is None:
+            raise ValueError(f"backend answered HTTP {answer.outcome.status} with no answer to read")
+        return answer.data, answer.spent
 
     async def _in_process_until_admitted[S](
         self,
@@ -343,61 +365,62 @@ class BackendClient[C: CellConnector]:
 
     async def _post_until_answered[S](
         self, query: str, payload: dict[str, Any], *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
-    ) -> tuple[SendOutcome, dict[str, Any] | None, S]:
-        client = self.http
+    ) -> _Answered[S]:
         sends = CellSends(query, drawn_budget())
         while True:
-            wait: float | None = None
-            unreachable: tuple[httpx.TransportError, SendOutcome] | None = None
-            async with self.backpressure.send() as ticket:
-                with admitted(CELL, bound, model=None, provider=None, paid_by=paid_by) as admission:
-                    started = time.monotonic()
-                    try:
-                        # The cell's envelope and the run's wall clock end the wait, as a HALTED cut.
-                        resp = await client.post(
-                            f"{self.base_url}{self._connector.cell_path}", json=payload, timeout=None
-                        )
-                    except httpx.TransportError as exc:
-                        outcome = failed_send(exc)
-                        admission.close(outcome)
-                        if not outcome.sent:
-                            unreachable = exc, outcome
-                        else:
-                            error_class = exc.__class__.__name__
-                            wait = sends.wait_after(outcome, error_class)
-                            sends.warn(
-                                "transport_error",
-                                wait_s=wait or 0.0,
-                                resending=wait is not None,
-                                error_class=error_class,
-                                final=wait is None,
-                            )
-                            if wait is None:
-                                raise FailedSendError(outcome) from exc
-                    else:
-                        sends.down_since = None
-                        outcome = replied(
-                            resp.status_code, headers=resp.headers, said=resp.text, answered_on=_ANSWERED_STATUSES
-                        )
-                        data = _reply_data(resp, self._connector.read_reply)
-                        if self._connector.round_trip_is_latency and data and resp.is_success:
-                            _clock(data, time.monotonic() - started)
-                        reported, spent = billed(data or {})
-                        outcome = outcome._replace(reported=reported)
-                        admission.close(outcome)
-                        if outcome.failure is ErrorCategory.PROVIDER_THROTTLED:
-                            self.backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
-                            continue
-                        if outcome.failure is None:
-                            self.backpressure.eased(ticket)
-                        wait = await self._resend_wait(client, resp, outcome, sends)
-            if unreachable is not None:
-                await self._wait_out_outage(*unreachable, sends)
-                continue
-            if wait is None:
-                return outcome, data, spent
-            if wait:
-                await send_pacing.held_wait(wait, "backend")
+            answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+            if isinstance(answer, _Answered):
+                return answer
+            if isinstance(answer, _Unreachable):
+                await self._wait_out_outage(answer, sends)
+            elif answer.wait_s:
+                await send_pacing.held_wait(answer.wait_s, "backend")
+
+    async def _post_once[S](
+        self, payload: dict[str, Any], sends: CellSends, *, bound: SendBound, billed: CellBilling[S], paid_by: KeySource
+    ) -> _Answered[S] | _Resend | _Unreachable:
+        """One send, its ticket and admission closed before it returns."""
+        client = self.http
+        async with self.backpressure.send() as ticket:
+            with admitted(CELL, bound, model=None, provider=None, paid_by=paid_by) as admission:
+                started = time.monotonic()
+                try:
+                    # The cell's envelope and the run's wall clock end the wait, as a HALTED cut.
+                    resp = await client.post(f"{self.base_url}{self._connector.cell_path}", json=payload, timeout=None)
+                except httpx.TransportError as exc:
+                    outcome = failed_send(exc)
+                    admission.close(outcome)
+                    if not outcome.sent:
+                        return _Unreachable(exc, outcome)
+                    error_class = exc.__class__.__name__
+                    wait = sends.wait_after(outcome, error_class)
+                    sends.warn(
+                        "transport_error",
+                        wait_s=wait or 0.0,
+                        resending=wait is not None,
+                        error_class=error_class,
+                        final=wait is None,
+                    )
+                    if wait is None:
+                        raise FailedSendError(outcome) from exc
+                    return _Resend(wait)
+                sends.down_since = None
+                outcome = replied(
+                    resp.status_code, headers=resp.headers, said=resp.text, answered_on=_ANSWERED_STATUSES
+                )
+                data = _reply_data(resp, self._connector.read_reply)
+                if self._connector.round_trip_is_latency and data and resp.is_success:
+                    _clock(data, time.monotonic() - started)
+                reported, spent = billed(data or {})
+                outcome = outcome._replace(reported=reported)
+                admission.close(outcome)
+                if outcome.failure is ErrorCategory.PROVIDER_THROTTLED:
+                    self.backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
+                    return _Resend(0.0)
+                if outcome.failure is None:
+                    self.backpressure.eased(ticket)
+                wait = await self._resend_wait(client, resp, outcome, sends)
+                return _Answered(outcome, data, spent) if wait is None else _Resend(wait)
 
     async def _resend_wait(
         self, client: httpx.AsyncClient, resp: httpx.Response, outcome: SendOutcome, sends: CellSends
@@ -413,8 +436,8 @@ class BackendClient[C: CellConnector]:
             wait = 0.0
         return wait
 
-    async def _wait_out_outage(self, unreachable: httpx.TransportError, outcome: SendOutcome, sends: CellSends) -> None:
-        error_class = unreachable.__class__.__name__
+    async def _wait_out_outage(self, outage: _Unreachable, sends: CellSends) -> None:
+        error_class = outage.error.__class__.__name__
         if sends.down_since is None:
             sends.down_since = loop_now()
             logger.warning(
@@ -423,7 +446,7 @@ class BackendClient[C: CellConnector]:
             sends.warn("transport_error", wait_s=_OUTAGE_WAIT_S, error_class=error_class)
         if not await self._reachable_within(sends.down_since):
             sends.warn("transport_error", wait_s=0.0, error_class=error_class, final=True)
-            raise FailedSendError(outcome) from unreachable
+            raise FailedSendError(outage.outcome) from outage.error
 
     async def _in_process_cell[S](
         self,
