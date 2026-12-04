@@ -386,7 +386,7 @@ class CommandDispatcher:
         require_capability(self.stores.identity, acts_under, subject=f"command {payload.kind.value!r}")
 
     async def act_claimed(self, record: CommandRecord, door: Door) -> Launched:
-        """A queued launch's act, in the process its promoted job runs in (`queued_launch.py`): its filing's handler run
+        """A queued launch's act, in the process its promoted job runs in (`worker.py`): its filing's handler run
         again, never filed again (its command was acked when it queued), on the job `Inline.claimed` names. Its payload
         was addressed at its filing, its rung is asked again: its asker's account may hold it no longer."""
         payload, command_id = record.payload, record.command_id

@@ -33,6 +33,7 @@ from promptpotter.domain.job import (
     CampaignLaunch,
     EmbeddedRun,
     Job,
+    LaunchCommand,
     LaunchMove,
     PaidCall,
     ScoringPass,
@@ -153,7 +154,13 @@ def refuse_campaign(stores: Stores, campaign: Campaign) -> None:
 
 
 def request_jobs(
-    *, stores: Stores, job_registry: JobRegistry, holder: SlotHolder, hop: CycleHop | None = None, count: int = 1
+    *,
+    stores: Stores,
+    job_registry: JobRegistry,
+    holder: SlotHolder,
+    hop: CycleHop | None = None,
+    count: int = 1,
+    command: LaunchCommand | None = None,
 ) -> list[Job]:
     """THE slot door of every launch, head-to-head and scoring pass: *count* jobs or none. Only a
     lone ask queues; N asked together never do, so no arm searches while a sibling waits on
@@ -179,6 +186,7 @@ def request_jobs(
                 workspace=stores.campaigns.workspace,
                 holder=holder,
                 hop=hop,
+                command=command,
             )
             for _ in range(count)
         ]
@@ -225,7 +233,7 @@ def _admit_opening(ask: LaunchAsk, opening: Opening) -> None:
         return
     _, opening.held = _decided(ask, stores=stores, job_registry=job_registry, job=job)
     opening.ask = ask
-    job_registry.move(job.job_id, LaunchMove.ADMIT)
+    job_registry.move(job.job_id, LaunchMove.ADMIT, granted=opening.held)
 
 
 def land_admitted(opening: Opening, at: CampaignCycle) -> None:
@@ -239,7 +247,7 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     ask = opening.ask._replace(at=at, campaign=at.campaign)
     lines, opening.held = _decided(ask, stores=stores, job_registry=job_registry, job=job)
     stores.charges.file(*lines)
-    job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop)
+    job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop, granted=opening.held)
     opening.ask = None
 
 
@@ -249,12 +257,13 @@ def admit_arms(
     stores: Stores,
     job_registry: JobRegistry,
     holder: CampaignLaunch | EmbeddedRun,
+    command: LaunchCommand | None,
 ) -> list[Opening]:
     """Every arm's opening, each holding what its budget and sends were granted, or none, under
     one gate. An embedded host holds no slot (`opening.py::slotless_opening`)."""
     # Inside the gate, so no admission between reads the arms a refusal takes back.
     with job_registry.admission_gate(launching=True), ExitStack() as refused:
-        for opening in (openings := _arm_openings(stores, job_registry, holder, len(declared))):
+        for opening in (openings := _arm_openings(stores, job_registry, holder, len(declared), command)):
             refused.push(opening)
         # In the order a wallet read ranks its siblings (`money_admit.py::admitting_before`): an
         # arm admitted before an earlier-ranked one still asked would read it contending.
@@ -270,11 +279,15 @@ def _ranked(arm: tuple[Opening, object], other: tuple[Opening, object]) -> int:
 
 
 def _arm_openings(
-    stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch | EmbeddedRun, count: int
+    stores: Stores,
+    job_registry: JobRegistry,
+    holder: CampaignLaunch | EmbeddedRun,
+    count: int,
+    command: LaunchCommand | None,
 ) -> list[Opening]:
     match holder:
         case CampaignLaunch():
-            jobs = request_jobs(stores=stores, job_registry=job_registry, holder=holder, count=count)
+            jobs = request_jobs(stores=stores, job_registry=job_registry, holder=holder, count=count, command=command)
             # A lone arm the door queued: an arm never waits on another machine.
             if jobs[0].queued:
                 refuse_as_busy(job_registry, jobs[0])
@@ -540,7 +553,7 @@ def admit_money(ask: LaunchAsk, *, stores: Stores, job_registry: JobRegistry, jo
     caller holds: its lines filed in one write (`_decided`)."""
     lines, held_budget = _decided(ask, stores=stores, job_registry=job_registry, job=job)
     stores.charges.file(*lines)
-    job_registry.move(job.job_id, LaunchMove.ADMIT)
+    job_registry.move(job.job_id, LaunchMove.ADMIT, granted=held_budget)
     return held_budget
 
 

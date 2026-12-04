@@ -28,7 +28,7 @@ from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import arm_request, path_patch, set_pairs
 from promptpotter.application.read_params import CommandParams
-from promptpotter.application.runner.entry import run_watched
+from promptpotter.application.runner.entry import run_held
 from promptpotter.application.views.render import answers
 from promptpotter.application.views.render.phase import refusal_text, render_completion
 from promptpotter.application.views.render.primitives import said_text
@@ -140,7 +140,7 @@ async def _watch(dispatcher: CommandDispatcher, launched: Launched) -> CommandRe
     session, hop = held.opened(), held.hop
     pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
     with _ctrl_c(CommandDispatcher(session.store), [pause]):
-        _, ended = await run_watched(held, readout_sink=functools.partial(print, flush=True))
+        _, ended = await run_held(held, readout_sink=functools.partial(print, flush=True))
     return CommandResult(
         data={
             **ended.final.model_dump(),

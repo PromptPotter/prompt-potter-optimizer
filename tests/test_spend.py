@@ -103,14 +103,7 @@ from promptpotter.application.head_to_head_price import (
 )
 from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.initialization import mint, open_cycle, stages
-from promptpotter.application.initialization.stages import (
-    ForkAsk,
-    HeldLaunch,
-    Inline,
-    LaunchRequest,
-    admit,
-    admit_and_hold,
-)
+from promptpotter.application.initialization.stages import ForkAsk, Inline, LaunchRequest, admit, admit_and_hold
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import enter_inner_cell
@@ -129,7 +122,6 @@ from promptpotter.application.jobs.launcher.admission import (
     request_jobs,
     sends_on,
 )
-from promptpotter.application.jobs.launcher.held import JobSpec
 from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book, release_run, slotless_opening
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes, sweep
@@ -242,7 +234,6 @@ from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, Rou
 from promptpotter.domain.records.run_phase import PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.run_handles import Spawner
-from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MeasuredCell, PipelineData
 from promptpotter.domain.spend import (
     CYCLE_AXES,
@@ -311,7 +302,7 @@ from promptpotter.infrastructure.store.layout import (
 )
 from promptpotter.infrastructure.store.log import Log
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, ledger_log, money_on, read_line
-from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
+from promptpotter.infrastructure.store.stores import Stores, sandbox_store
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.infrastructure.store.wallet_store import CHARGES_FILE, ChargeBook
 from promptpotter.presentation.api.routers import commands as commands_api
@@ -825,56 +816,6 @@ def test_budget_equality_is_over_the_axes_each_names() -> None:
             "set of axes than the ones each names"
         )
     assert Budget(usd=1.0).only(MONEY_AXES).named == {"usd"}, "only() named an axis self did not"
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_spawned_run_arms_the_book_its_launch_held_on_its_own_tenants_key(offline: Router) -> None:
-    # A spawned run is its launch's identity, never one rebuilt from the tenant alone: that is the host's.
-    signup = IdentityContext(
-        user_id=UserId("sub-9"),
-        tenant_id=TenantId("sub-9"),
-        email="a@example.com",
-        capabilities=frozenset({"campaign.run"}),
-    )
-    stores = workspace(signup)
-    spawned = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
-    held = _held(
-        stores,
-        spawned,
-        Budget(usd=0.25, tokens=40_000, rounds=UNBOUNDED, wall_clock_s=900.0),
-        reserve=Budget(usd=0.5, tokens=80_000),
-        # The operator named the USD axis and LIFTED the rounds cap: a lift stands as a lift.
-        standing=Budget(usd=0.25, rounds=UNBOUNDED),
-        step_rounds=2,
-    )
-    mode = RunMode(from_round=2)
-    held_job = spawned.get(held.job_id)
-    assert held_job is not None
-    at = _minted(stores, offline).at
-    launched = HeldLaunch(
-        request=LaunchRequest(None, Budget(), at, mode=mode),
-        opening=Opening(stores, spawned, held_job, held=held),
-        hop=at.hop,
-        closing=contextlib.AsyncExitStack(),
-        session=None,
-    )
-    spec = launched.job_spec()
-    book = _armed(stores, None, spec.budget)
-    assert (book.budget, book.allotment, book.reserve) == (
-        held.admitted.only(CYCLE_AXES),
-        Budget(usd=0.25, tokens=40_000),
-        Budget(usd=0.5, tokens=80_000),
-    ), "the book the spawned run armed is not the budget its launch held"
-    rebuilt = build_stores(
-        spec.identity,
-        root=fact_root(),
-        projects_root=spec.projects_root,
-        install_datasets_root=spec.install_datasets_root,
-    )
-    assert rebuilt.identity.host is stores.identity.host is False, (
-        "a signup's run, rebuilt in its own process, spent the host's own key"
-    )
-    assert rebuilt.base_dir == stores.base_dir, "the spawned run billed another tenant's tree"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -4789,6 +4730,7 @@ def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(monke
         stores=host,
         job_registry=JobRegistry.attach(host.jobs_dir),
         holder=EmbeddedRun("ds1"),
+        command=None,
     )
     assert all(arm.granted.admitted.usd == pytest.approx(0.1) for arm in admitted), (
         "an arm was admitted at another arm's budget"
@@ -5312,7 +5254,7 @@ class _Duel(NamedTuple):
     stores: Stores
     definition: Path
     pipeline: dict[str, Any]
-    detached: list[JobSpec]
+    detached: list[CycleHop]
     # The stop each next arm's process files, in launch order; past them, its round cap.
     ends: list[StopReason]
 
@@ -5334,15 +5276,15 @@ def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
     bank = Bank.of(samples(60, "TRUE"))
     stores.tenant_datasets.put_bank(bank)
     stores.tenant_datasets.relabel("duel", bank.dataset_hash)
-    detached: list[JobSpec] = []
+    detached: list[CycleHop] = []
     ends: list[StopReason] = []
 
-    async def ran_elsewhere(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
+    async def ran_elsewhere(opening: Opening, hop: CycleHop) -> asyncio.Task[None]:
         """The arm's own process, run and exited: its stop filed, its slot handed back."""
-        detached.append(spec)
+        detached.append(hop)
         stop = RunPhaseRecord.stop(ends.pop(0) if ends else StopReason.ROUNDS_BUDGET)
-        await asyncio.to_thread(stores.campaigns.declare_stop, spec.hop, stop)
-        await asyncio.to_thread(opening.job_registry.release, spec.job_id)
+        await asyncio.to_thread(stores.campaigns.declare_stop, hop, stop)
+        await asyncio.to_thread(opening.job_registry.release, opening.job_id)
         opening.hand_off()
         return asyncio.create_task(asyncio.sleep(0))
 
@@ -5410,7 +5352,7 @@ def test_the_terminals_head_to_head_mints_each_arm_on_one_origin_and_the_one_bud
     assert [launch.hop for launch in answered] == [arms[k].root_hop for k in ("capo", "capo-b3")], (
         "the terminal answered other arms than the head-to-head records"
     )
-    assert [spec.hop for spec in duel.detached] == [launch.hop for launch in answered], (
+    assert duel.detached == [launch.hop for launch in answered], (
         "an arm ran in no process of its own, or in another arm's cycle"
     )
     assert len({c.root_content_hash for c in arms.values()}) == 1, (

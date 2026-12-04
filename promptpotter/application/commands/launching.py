@@ -23,7 +23,6 @@ from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization.mint import assert_origin_ready
 from promptpotter.application.initialization.stages import ForkAsk, HeldLaunch, Launched, LaunchRequest, MintAsk, admit
 from promptpotter.application.jobs.launcher.admission import account_wallet, admitted_off_loop
-from promptpotter.application.jobs.launcher.held import launched_as
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
@@ -39,7 +38,6 @@ from promptpotter.application.pipeline_responses import ForkPreviewResponse, res
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
-from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelQueuedRunPayload,
@@ -57,7 +55,7 @@ from promptpotter.domain.command_payloads import (
     sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.job import InnerRun, Job
+from promptpotter.domain.job import InnerRun, Job, LaunchCommand
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
 from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
@@ -162,26 +160,20 @@ def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> No
 
 async def _admitted[P: CommandPayload](dispatched: Dispatched[P], request: LaunchRequest) -> LaunchRequest:
     """*request*, held where its dispatcher holds it (`Inline`), planned (`LaunchRequest.planned`),
-    then admitted for the command it acts, off the loop: its sweep and its admission wait on the gate. A refusal closes
-    what its arms planned off. A queued one's ask names that command, which its own process acts again (`QueuedLaunch`),
-    filed in the same act, so an asker gone meanwhile leaves neither."""
+    then admitted for the command it acts, which each of its jobs names (`Job.command`), off the loop: its sweep and its
+    admission wait on the gate. A refusal closes what its arms planned off. A queued one's ask, which its own process
+    acts again (`worker.py`), is filed in the same act, so an asker gone meanwhile leaves neither."""
     dispatcher = dispatched.dispatcher
     stores, jobs = dispatcher.stores, dispatcher.job_registry
-    request = await replace(request, inline=dispatcher.inline).planned(stores)
+    command = LaunchCommand(dispatched.command_id, Asker.of(stores.identity), dispatched.door)
+    request = await replace(request, inline=dispatcher.inline, command=command).planned(stores)
 
     def admitted_and_asked() -> LaunchRequest:
         admitted = admit(request, stores=stores, job_registry=jobs)
         for job in (opening.job for opening in admitted.openings if opening.job.queued):
             with ExitStack() as unasked:
                 unasked.callback(jobs.cancel_queued, job.job_id)
-                jobs.file_ask(
-                    QueuedLaunch(
-                        **dict(launched_as(stores, jobs.jobs_dir, job.job_id)),
-                        asker=Asker.of(stores.identity),
-                        command_id=dispatched.command_id,
-                        door=dispatched.door,
-                    )
-                )
+                jobs.file_ask(job.job_id)
                 unasked.pop_all()
         return admitted
 

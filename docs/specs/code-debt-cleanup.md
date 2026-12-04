@@ -433,10 +433,6 @@ box log lines, appended under the gate.
   book's last claim, so a job's cycle stays held until `holders.py::hold_released` (it used to free at the run's
   declare), and a superseded parent stays held while the same job runs its fork. Root: a fork's claim moves the
   job's claim to the child on the book. **Re-test:** during a fork, `holder_of` on the parent is None.
-- **The command id rides only a queued launch's box line** (x25-boxlog, 12-04): `QueuedLaunch` carries it, but an
-  unqueued launch's lines are written by `admission.py::request_jobs` and `commands/launching.py`, which do not pass it.
-  Root: the ask's line carries its command id whether or not it queues, so a job's every ending is read off its
-  command. **Re-test:** an unqueued launch's asked line in `jobs/box.jsonl` names its command id.
 - **The box log grows without bound, and a cold start refolds all of it** (x25-boxlog, 12-04): `holders.py::BoxLog`
   keeps every job's history whole, and `holders.py::read_box` folds it from offset 0 in a fresh process. Root: the
   fold resumes from a checkpoint at an offset, so a cold read costs the lines since it. **Re-test:** a cold
@@ -566,8 +562,8 @@ sole route for a backend tunable.
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
 - **A process's `Root` is built by hand past its door** (x16-envdoor, 12-03): `store/root.py::Root.pacings`
   defaults to an uncapped book, so `store/stores.py::tenant_stores`, `health.py::_box` and
-  `browser_sign_in.py:32,98` build `Root(path)` with no install caps and a book of their own (the landing gave
-  `jobs/launcher/held.py::stores_of` the caps). Root: `pacings` has no default; a door's `Root` rides down.
+  `browser_sign_in.py:32,98` build `Root(path)` with no install caps and a book of their own (a job's process takes the caps
+  through `Root.from_env`, `worker.py::work`). Root: `pacings` has no default; a door's `Root` rides down.
   **Re-test:** `git grep -n "Root(" -- promptpotter | grep -v "Root()"` reads 0 outside `root.py` and the doors.
 - **`tenant_stores` survives in the jobs files** (x25-envacct, 12-04): `build_stores` is the one opener of an
   account, but `jobs/reaper.py` and `jobs/install_spend.py` still open one through `stores.py::tenant_stores`.
