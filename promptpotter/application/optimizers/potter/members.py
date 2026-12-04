@@ -10,7 +10,9 @@ from promptpotter.application.intelligence.rasch import build_round_order
 from promptpotter.application.optimizer_contract import (
     Bounds,
     Calls,
+    CheckResult,
     Children,
+    ClosingRound,
     CycleRead,
     Draw,
     Lineage,
@@ -22,14 +24,14 @@ from promptpotter.application.optimizer_contract import (
     PromptArity,
     Proposals,
     Replay,
-    ReviewReading,
+    ReviewStat,
     RoundSamples,
     Ruler,
     SelectedOptimizer,
     Selection,
     Steer,
 )
-from promptpotter.application.optimizers.descriptors import round_samples
+from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
 from promptpotter.application.optimizers.potter.couplings import LADDER, POBB
 from promptpotter.application.optimizers.potter.dispatch.bundle import injection_registry
 from promptpotter.application.optimizers.potter.dispatch.facade import (
@@ -117,9 +119,9 @@ from promptpotter.domain.pool import BlockPool, DemoPool, Pool
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import OptimizerFact, Round
-from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
 
@@ -264,19 +266,51 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
             replayed=bench.replayed,
         )
 
-    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        return yield_facts(round_result)
-
-    def review(
-        self, rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str]
-    ) -> ReviewReading:
-        return review_reading(rounds, audits, context_object=context_object)
+    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        return [*yield_facts(closing.round), *review_facts(closing)]
 
     def complete(self) -> None:
         injection_table()
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
         return await propose_l1_population(ctx)
+
+
+def review_facts(closing: ClosingRound) -> list[OptimizerFact]:
+    """The review of the line's searched rounds through this close (`l1.py::review_reading`): this round's behaviour
+    checks, round 1's conformance verdict, and the line's stats as they stand here. The round carries the stats
+    because each folds the line through it, so the last standing close is the cycle's reading at any stop or cut."""
+    searched = [(rr, audit) for rr, audit in zip(closing.line, closing.audits, strict=True) if rr.round > 0]
+    if not searched:
+        return []
+    rounds, audits = [rr for rr, _ in searched], [audit for _, audit in searched]
+    review = review_reading(rounds, audits, context_object=framing_asks(closing.framing))
+    facts = [check_fact(check) for check in review.checks[-1]]
+    if closing.round.round == 1 and review.verdict is not None:
+        facts.append(review_stat_fact("round_1_conformance", review.verdict))
+    return [*facts, *(review_stat_fact(stat.name, stat) for stat in review.stats)]
+
+
+def framing_asks(framing: TaskDecomposition) -> list[str]:
+    """What the campaign's framing asks of the pipeline, each check's `context_object`."""
+    asked = (framing.pipeline_purpose, framing.optimization_goals, framing.key_challenges)
+    return [ask for ask in asked if ask.strip()]
+
+
+def check_fact(check: CheckResult) -> OptimizerFact:
+    """One behaviour check, scored and never gating: its value 1 where it passed, 0 where not."""
+    mark = "✓" if check.passed else "✗"
+    return stat_fact(
+        f"check_{check.check_id}", f"behaviour check {check.check_id}", f"{mark} {check.evidence}", float(check.passed)
+    )
+
+
+def review_stat_fact(key: str, stat: ReviewStat) -> OptimizerFact:
+    """A stat of the review; NOT MEASURED (``None``) reads as a dash and serves no value."""
+    if stat.value is None:
+        return stat_fact(key, stat.name, "—", None)
+    value = None if isinstance(stat.value, str) else float(stat.value)
+    return stat_fact(key, stat.name, format(stat.value, stat.spec), value)
 
 
 class PairedElection(optimizer_contract.Selector):
@@ -313,8 +347,8 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
     def consults(self) -> frozenset[type]:
         return frozenset({AdaptiveQueue, Escalation, L1Generate, PairedElection})
 
-    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        return critique_facts(round_result)
+    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        return critique_facts(closing.round)
 
     async def adapt(self, ctx: NodeContext) -> None:
         ctx.emit(await distil_critique(ctx))

@@ -858,6 +858,19 @@ def test_a_close_that_states_no_caught_cells_does_not_load(line: Shared) -> None
             ledger_line(json.dumps(close).encode())
 
 
+def test_each_searched_round_serves_its_behaviour_checks_and_round_one_its_verdict(line: Shared) -> None:
+    # They reached only `readout.log`, whose verdict read round 0's checks: `unknown` on every run.
+    with line.reading() as stores:
+        dash = served_dashboard(stores, line.made[0])
+    assert isinstance(dash, ServedDashboard), "guard"
+    for served in dash.rounds[1:]:
+        checks = [f for f in served.optimizer_facts if f.key.startswith("check_")]
+        assert checks, f"round {served.round} serves no behaviour check"
+        verdicts = [f.text for f in served.optimizer_facts if f.key == "round_1_conformance"]
+        expected = ["healthy" if all(c.value == 1.0 for c in checks) else "degraded"] if served.round == 1 else []
+        assert verdicts == expected, f"round {served.round} serves the verdict {verdicts}"
+
+
 def _round(cells: dict[ArmKey, CellSheet], **kw: Any) -> Round:
     return Round(
         sheets=RoundRows(cells=cells),

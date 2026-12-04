@@ -3,9 +3,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from promptpotter.application.datasets.authored import campaign_framing
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
-from promptpotter.application.optimizer_contract import ReviewReading
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.session import Session
@@ -48,7 +46,7 @@ from promptpotter.application.views.render.primitives import (
     said_line,
     said_text,
 )
-from promptpotter.application.views.render.review import render_cycle_review, render_round_review, schema_repairs
+from promptpotter.application.views.render.repairs import render_cycle_repairs, render_round_repairs
 from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
 from promptpotter.domain.bank import sample_tag
@@ -123,7 +121,6 @@ class ReadoutProjection(Projection):
 
     def __init__(self, session: Session, *, sink: StatusFn | None) -> None:
         self._stores, self._res = session.store, session.bound_resolution
-        self._dataset = session.dataset
         self._sink = sink
         self._schema = self._res.chain
         self._display_tags = display_tags(self._schema)
@@ -314,8 +311,7 @@ class ReadoutProjection(Projection):
             return
         for line in render_holds(self._served()):
             self._write(line)
-        _, audits, review = self._reviewed()
-        for line in render_cycle_review(review, audits, config.optimization.optimizer):
+        for line in render_cycle_repairs(self._audits()):
             self._write(line)
         hard = cycle_hard_samples(self._stores, hop, self._rounds(), config)
         measured = hard.ranked_keys
@@ -339,15 +335,9 @@ class ReadoutProjection(Projection):
             self._folded = (stood, closed_rounds(self._stores, at.hop, scorer, moment=None))
         return self._folded[1]
 
-    def _reviewed(self) -> tuple[list[Round], list[RoundAudit | None], ReviewReading | None]:
-        """The optimizer's review of every round the cycle closed, read off its ledger."""
-        hop = self._bound.hop
-        rounds = self._rounds()
-        audits = round_audits(self._campaigns.cycle_dir(hop), [r.round for r in rounds])
-        framing = campaign_framing(self._stores, self._res.cycle.config, self._dataset)
-        asked = (framing.pipeline_purpose, framing.optimization_goals, framing.key_challenges)
-        review = self._res.optimizer.review(rounds, audits, context_object=[c for c in asked if c.strip()])
-        return rounds, audits, review
+    def _audits(self) -> list[RoundAudit | None]:
+        """Each closed round's audit, read off the cycle's ledger."""
+        return round_audits(self._campaigns.cycle_dir(self._bound.hop), [r.round for r in self._rounds()])
 
     def _handle_pass_graded(self, record: PassGradedRecord) -> None:
         self._write(render_pass_graded(record))
@@ -543,9 +533,8 @@ class ReadoutProjection(Projection):
         served = next(r for r in self._served() if r.round == rn)
         for line in render_round_block(served):
             self._write(line)
-        rounds, audits, review = self._reviewed()
-        if (at := next((i for i, r in enumerate(rounds) if r.round == rn), None)) is not None:
-            for line in render_round_review([] if review is None else review.checks[at], schema_repairs(audits[at])):
-                self._write(line)
+        [audit] = round_audits(self._campaigns.cycle_dir(self._bound.hop), [rn])
+        for line in render_round_repairs(audit):
+            self._write(line)
         self._write(render_advance_status(round_result.origin_panel.reading, standing.rounds_without_advance))
         self._write(_node_bottom())
