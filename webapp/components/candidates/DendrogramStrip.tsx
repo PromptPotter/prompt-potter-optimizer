@@ -36,10 +36,7 @@ export const DendrogramStrip = memo(function DendrogramStrip({
   if (!plot) return null;
 
   return (
-    <div
-      className="cand-dendro"
-      style={{ paddingLeft: plot.left, paddingRight: plot.rightGutter, height: geo.height }}
-    >
+    <div className="cand-dendro" style={{ height: geo.height }}>
       <svg
         width="100%"
         height={geo.height}

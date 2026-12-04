@@ -11,7 +11,6 @@ import { hasTag } from "@/lib/derivations";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { useWorkspace } from "@/lib/state/workspace";
 import { TopStrip } from "./TopStrip";
-import { TimeRay } from "./TimeRay";
 import { CandidatesCard } from "@/components/shell/lazy-panes";
 import { ForestCard } from "@/components/candidates/ForestCard";
 import { BackendRetries } from "@/components/pipeline/BackendRetries";
@@ -22,19 +21,6 @@ import { OuterSignalPanel } from "@/components/dashboard/scoring/OuterSignalPane
 import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
 import { BenchGradeAction } from "@/components/searchpoint/BenchGradeAction";
 import { SubjectBox } from "@/components/searchpoint/SubjectBox";
-
-export function TimelinePane() {
-  return (
-    <>
-      <TopStrip />
-      <div className="box-full">
-        <TimeRay />
-      </div>
-      <OriginStart />
-      <DegradedRounds />
-    </>
-  );
-}
 
 // How the origin reads as a start, where its round says so.
 const OriginStart = memo(function OriginStart() {
@@ -88,7 +74,10 @@ export function CandidatesPane() {
   const { treeFreed } = useViewMemory().viewFor(viewed?.root.campaignId ?? null);
   return (
     <>
+      <TopStrip />
       <CandidatesCard />
+      <OriginStart />
+      <DegradedRounds />
       {treeFreed && <ForestCard />}
       {picked && (
         <div className="card card-full inspector-card">

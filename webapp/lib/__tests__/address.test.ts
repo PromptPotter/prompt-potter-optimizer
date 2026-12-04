@@ -86,7 +86,7 @@ describe("parseAddress round trip", () => {
       "a fork cycle id and its view keys",
       at(
         { path: [{ campaignId: "justlogic__cf67b3", cycleId: "cycle_ee7bb41_fork_9a2f" }], pick: null, at: null },
-        [view("timeline"), view("leader")],
+        [view("spend"), view("leader")],
         { round: null, samples: [2, 7], observe: "latest" },
       ),
     ],

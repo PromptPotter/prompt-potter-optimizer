@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fmtGap } from "@/lib/format";
-import { raySteps } from "@/lib/derivations";
+import { placeSteps, raySteps } from "@/lib/derivations";
 import type { HierarchyStep, StepFacts } from "@/lib/api/types";
 import { fixture } from "@/lib/test-fixtures";
 
@@ -35,7 +35,7 @@ function item(
         sub: null,
         detail: null,
       },
-      round: over.round ?? 1,
+      round: over.round === undefined ? 1 : over.round,
       arm: over.arm ?? null,
     },
   });
@@ -99,6 +99,65 @@ describe("raySteps", () => {
     expect(steps[0]?.round).toBe(2);
     expect(steps[1]?.arm).toBeNull();
     expect(steps[1]?.round).toBe(3);
+  });
+});
+
+describe("placeSteps — a step under the bar or the round it is served on", () => {
+  const BARS = [
+    { key: `${ROOT}/r0/a0`, round: 0, arm: "a0" },
+    { key: `${ROOT}/r1/a1`, round: 1, arm: "a1" },
+    { key: `${ROOT}/r1/a2`, round: 1, arm: "a2" },
+  ];
+  const CENTERS = [1 / 6, 3 / 6, 5 / 6];
+  // An inner run's cycle hangs from its campaign, which hangs from the candidate it measures.
+  const PARENTS: Record<string, string> = { [INNER]: "camp::cycle_root~inner", "camp::cycle_root~inner": BARS[2]!.key };
+  const place = (items: HierarchyStep[], centers = CENTERS) =>
+    placeSteps(raySteps(items, ROOT), BARS, centers, ROOT, (a) => PARENTS[a] ?? null);
+  const where = (items: HierarchyStep[]) => place(items).map(({ step, band, x }) => [step.activity.label, band, x]);
+
+  it("puts an arm's step under its bar, and a round's own steps across its band", () => {
+    const placed = where([
+      item({ ts: at(0), offset: 0, label: "C0", round: 0, arm: "a0" }),
+      item({ ts: at(1), offset: 1, label: "holds", round: 1 }),
+      item({ ts: at(2), offset: 2, label: "C1.1", round: 1, arm: "a1" }),
+      item({ ts: at(3), offset: 3, label: "parent", round: 1, arm: "a0" }),
+    ]);
+    expect(placed).toEqual([
+      ["C0", false, 1 / 6],
+      ["holds", true, expect.closeTo(1 / 3 + 1 / 6)],
+      ["C1.1", false, 3 / 6],
+      ["parent", true, expect.closeTo(1 / 3 + 3 / 6)],
+    ]);
+  });
+
+  it("hangs an inner run's steps under its host, and a bench pass under the arm it names", () => {
+    const placed = where([
+      innerRound(0, 2, 0),
+      item({ ts: at(1), offset: 4, label: "bench", round: null, arm: "a0" }),
+    ]);
+    expect(placed).toEqual([
+      ["Round 2", false, 5 / 6],
+      ["bench", false, 1 / 6],
+    ]);
+  });
+
+  it("files a step of no round, or of a round with no bar yet, in the round running at its time", () => {
+    const placed = where([
+      item({ ts: at(0), offset: 0, label: "C0", round: 0, arm: "a0" }),
+      item({ ts: at(5), offset: 1, label: "C1.1", round: 1, arm: "a1" }),
+      item({ ts: at(3), offset: 2, label: "Paused", round: null }),
+      item({ ts: at(9), offset: 3, label: "Round 3 holds", round: 3 }),
+    ]);
+    expect(placed.map(([label, band]) => [label, band])).toEqual([
+      ["C0", false],
+      ["C1.1", false],
+      ["Paused", true],
+      ["Round 3 holds", true],
+    ]);
+  });
+
+  it("places nothing while the chart's centers lag its rows", () => {
+    expect(place([item({ ts: at(0), round: 0, arm: "a0" })], [0.5])).toEqual([]);
   });
 });
 

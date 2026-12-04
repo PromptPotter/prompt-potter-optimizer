@@ -129,37 +129,3 @@
   .mech-group > .mech-list > .mech-row{border-top:0.5px solid var(--color-border);padding-top:var(--space-10)}
 }
 
-
-.dash-time-ray{display:flex;align-items:stretch;gap:0;
-  border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);
-  background:var(--color-background-secondary);overflow:hidden}
-.dash-time-ray-track{flex:1;min-width:0;display:flex;align-items:center;gap:var(--space-6);
-  padding:var(--space-8) var(--space-10);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin}
-.dash-time-ray-slot{display:inline-flex;scroll-snap-align:end}
-.dash-time-ray-step{display:inline-flex;align-items:center;gap:var(--space-4);flex-shrink:0;
-  max-width:180px;padding:var(--space-4) var(--space-8);border-radius:12px;cursor:pointer;
-  background:var(--color-background-primary);border:0.5px solid var(--color-border);
-  color:var(--color-text-secondary);font-family:inherit;font-size:var(--text-xs);
-  transition:color .12s,border-color .12s}
-.dash-time-ray-step:hover{color:var(--color-accent);border-color:var(--color-accent)}
-.dash-time-ray-step-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dash-time-ray-step.is-elsewhere{border-style:dashed}
-.dash-time-ray-step.is-viewing{color:var(--color-accent);border-color:var(--color-accent);
-  box-shadow:inset 0 -2px 0 var(--color-accent)}
-.dash-time-ray-step.tone-success{color:var(--color-text-primary)}
-.dash-time-ray-step.tone-warn{color:var(--color-warn);border-color:var(--color-warn-border)}
-.dash-time-ray-step.tone-danger{color:var(--color-danger-border);border-color:var(--color-danger-border)}
-.dash-time-ray-x{font-variant-numeric:tabular-nums;color:var(--color-text-secondary)}
-.dash-time-ray-gap{flex-shrink:0;padding:0 2px;color:var(--color-text-secondary);
-  font-size:var(--text-xs);letter-spacing:0.04em;white-space:nowrap;font-variant-numeric:tabular-nums}
-.dash-time-ray-more{flex-shrink:0;padding:var(--space-4) var(--space-8);border-radius:12px;cursor:pointer;
-  background:transparent;border:0.5px dashed var(--color-border);
-  color:var(--color-text-secondary);font-family:inherit;font-size:var(--text-xs)}
-.dash-time-ray-more:hover{color:var(--color-accent);border-color:var(--color-accent)}
-.dash-time-ray-now{flex-shrink:0;padding:var(--space-4) var(--space-8);border-radius:12px;cursor:pointer;
-  color:var(--color-accent);background:var(--color-background-primary);
-  border:0.5px solid var(--color-accent);font-size:var(--text-xs)}
-.dash-time-ray-empty{padding:var(--space-4) var(--space-6);color:var(--color-text-secondary);font-size:var(--text-xs)}
-@media (prefers-reduced-motion:reduce){
-  .dash-time-ray-track{scroll-behavior:auto}
-}

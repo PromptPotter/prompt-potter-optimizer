@@ -1962,7 +1962,7 @@ CHECKS: tuple[Check, ...] = (
         "optimizer-schemas",
         "py",
         _probe("scripts/build_optimizer_schemas.py", _rewrote),
-        mb=80,  # 65
+        mb=110,  # 88
         tier="commit",
         # Its imports stay below presentation, so `ts-types`' served contract is no input of its.
         reads=(*_BELOW_PRESENTATION, "scripts/build_optimizer_schemas.py", f"{_EXAMPLE_PLUGIN_DIR}/"),
@@ -1976,7 +1976,7 @@ CHECKS: tuple[Check, ...] = (
         "specs",
         "py",
         _probe("scripts/build_specs.py", _rewrote),
-        mb=165,  # 131
+        mb=230,  # 181
         tier="commit",
         reads=(*_ENGINE_RUNTIME, "scripts/build_specs.py", "docs/specs/"),
         writes=("docs/specs/",),

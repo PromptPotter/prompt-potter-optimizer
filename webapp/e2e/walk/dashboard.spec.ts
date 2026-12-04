@@ -19,11 +19,13 @@ test.describe("dashboard", () => {
     }
   });
 
-  test("the chronology is its own region and is readable", async ({ page }) => {
-    // A column off screen reads nothing (`shell/Views.tsx`): swipe to it, as an operator would.
-    await page.locator("#view-timeline").scrollIntoViewIfNeeded();
-    // `TimeRay` waits on three reads, which lag well past 15s after the account spec.
-    await expect(page.getByRole("region", { name: /Time-ray/ })).toBeVisible({ timeout: 60_000 });
+  test("the chronology is the candidates' third lane, and a step picked reads below it", async ({ page }) => {
+    // The steps wait on three reads, which lag well past 15s after the account spec.
+    const steps = page.getByRole("region", { name: "Timeline" }).getByRole("slider");
+    await expect(steps).toBeVisible({ timeout: 60_000 });
+    await steps.focus();
+    await page.keyboard.press("Home");
+    await expect(steps).toHaveAttribute("aria-valuenow", "0");
   });
 
   test("a served object in scope can be copied", async ({ page }) => {

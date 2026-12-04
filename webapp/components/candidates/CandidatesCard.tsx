@@ -4,7 +4,7 @@ import { FitnessChart } from "./FitnessChart";
 import { DendrogramStrip } from "./DendrogramStrip";
 import { CandidatesToolbar } from "./CandidatesToolbar";
 import { useCandidatesModel, type CandidatesModel } from "./useCandidatesModel";
-import { CardFrame, Empty, HoverCard, Loading, ReadState } from "@/components/ui";
+import { CardFrame, Empty, HoverCard, Lanes, Loading, ReadState } from "@/components/ui";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { setScoringMask } from "@/lib/state/scoring-mask";
@@ -14,6 +14,7 @@ import { cx } from "@/lib/cx";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { DASHBOARD_PENDING, useViewedDashboard } from "@/lib/state/poll";
 import { TreePairing } from "./TreePairing";
+import { TimeLane, useTimeLane } from "./TimeLane";
 
 function FitnessLegend({ model: m }: { model: CandidatesModel }) {
   const { legend, seriesCtx } = m;
@@ -78,6 +79,7 @@ const CANDIDATES = "this run’s candidates";
 function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
   const m = useCandidatesModel(dash);
   const { views, maskOpen, drilled } = m;
+  const lane = useTimeLane(views, m.plot);
 
   return (
     <CardFrame
@@ -91,37 +93,55 @@ function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
     >
       <div className="fitness-body">
         {m.pickedSet && <SampleSetControl rounds={m.history} coverage={m.coverage} overlap={m.overlap} unit={m.unit} />}
-        {/* The dendrogram's x-alignment depends on sharing this box with the canvas. */}
         <div className="fitness-chart-wrap">
-          <FitnessLegend model={m} />
           {/* A canvas with no reading to draw says so, never paints blank (I1). */}
           {views.every((v) => v.reading === null) && (
             <Empty className="lineage-empty">
               {CANDIDATES_EMPTY_WORDS[views.length === 0 ? "no_candidates" : "no_reading"]}
             </Empty>
           )}
-          <FitnessChart
-            ctx={m.seriesCtx}
-            divergenceBoundary={m.divergenceBoundary}
-            inFlightIndices={m.inFlightIndices}
-            selectedKey={m.selectedKey}
-            onSelect={m.onSelect}
-            onGeometry={m.onGeometry}
+          {/* One x-axis: the canvas's bar centers place the tree's nodes and the steps alike. */}
+          <Lanes
+            plot={m.plot}
+            playhead={lane.placed[lane.k]?.x ?? null}
+            lanes={[
+              {
+                key: "fitness",
+                label: "Fitness",
+                sub: "per candidate",
+                control: <FitnessLegend model={m} />,
+                bleed: true,
+                body: (
+                  <FitnessChart
+                    ctx={m.seriesCtx}
+                    divergenceBoundary={m.divergenceBoundary}
+                    inFlightIndices={m.inFlightIndices}
+                    selectedKey={m.selectedKey}
+                    onSelect={m.onSelect}
+                    onGeometry={m.onGeometry}
+                  />
+                ),
+              },
+              {
+                key: "lineage",
+                label: "Lineage",
+                sub: m.treeFreed ? "freed below" : "what each continues",
+                control: <TreePairing freed={m.treeFreed} setFreed={m.setTreeFreed} candidates={m.candidates} />,
+                body: !drilled && !m.treeFreed && (
+                  <DendrogramStrip
+                    views={views}
+                    plot={m.plot}
+                    metric={m.metric}
+                    pickedAddress={m.selectedKey}
+                    onSelect={m.onSelect}
+                    forkedFrom={m.forkedFrom}
+                    onFreeHierarchy={m.onFreeHierarchy}
+                  />
+                ),
+              },
+              { key: "timeline", label: "Timeline", sub: "every step", body: <TimeLane lane={lane} /> },
+            ]}
           />
-          <div className="cand-tree-row">
-            <TreePairing freed={m.treeFreed} setFreed={m.setTreeFreed} candidates={m.candidates} />
-            {!drilled && !m.treeFreed && (
-              <DendrogramStrip
-                views={views}
-                plot={m.plot}
-                metric={m.metric}
-                pickedAddress={m.selectedKey}
-                onSelect={m.onSelect}
-                forkedFrom={m.forkedFrom}
-                onFreeHierarchy={m.onFreeHierarchy}
-              />
-            )}
-          </div>
         </div>
         {maskOpen && !drilled && (
           <Criterion

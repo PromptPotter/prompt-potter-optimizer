@@ -7,7 +7,6 @@ import { decodeCyclePath, encodeCyclePath, validIdComponent, type CyclePath } fr
 // A client-side closed set on purpose: no route names a view. `components/shell/families.tsx` labels each.
 export const FAMILY_IDS = [
   "chat",
-  "timeline",
   "leader",
   "candidates",
   "spend",

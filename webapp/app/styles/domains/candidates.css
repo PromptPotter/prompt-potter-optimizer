@@ -4,15 +4,18 @@
   color:var(--color-text-secondary);white-space:normal;flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .cand-crumb:hover{color:var(--color-text-primary)}
 .cand-forest-toggle{display:inline-flex;align-items:center;gap:3px}
-/* The toggle sits in the chart's bottom-left corner, under the y-axis and left of the first round:
-   space no mark ever takes. Centred on the round labels' row whatever box a touch screen gives it.
-   Direct child only: a descendant `svg` rule collapses the dendrogram's own <svg>. */
-.cand-tree-row{position:relative}
-.cand-tree-row > button{position:absolute;left:0;bottom:calc(100% + var(--text-xs) / 2);transform:translateY(50%);border:0;background:transparent;opacity:.5;transition:opacity .15s}
-.cand-tree-row > button:hover,.cand-tree-row > button[aria-pressed="true"]{opacity:1}
-.cand-tree-row > button svg{width:12px;height:12px}
 .cand-view-count{font-size:var(--text-xs);font-weight:700;line-height:1;font-family:var(--font-mono)}
-.fitness-legend{display:flex;justify-content:center;gap:var(--space-14);font-size:var(--text-xs);color:var(--color-text-secondary);font-family:var(--font-mono);margin-bottom:var(--space-8)}
+.fitness-legend{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-14);margin-left:auto;font-family:var(--font-mono)}
+.time-lane{display:block;cursor:pointer;touch-action:pan-y;overflow:visible}
+.time-lane-mark{stroke:var(--color-text-secondary);fill:var(--color-text-secondary);stroke-width:1.5;r:1.5}
+.time-lane-mark.tone-success{stroke:var(--color-accent);fill:var(--color-accent);r:3}
+.time-lane-mark.tone-warn{stroke:var(--color-warn);fill:var(--color-warn);r:3}
+.time-lane-mark.tone-danger{stroke:var(--color-danger-border);fill:var(--color-danger-border);r:3}
+.time-lane-mark.is-elsewhere{opacity:.4}
+.time-lane-mark.is-picked{stroke-width:3;opacity:1;r:4.5}
+.time-lane-unread{fill:var(--color-background-secondary)}
+.time-lane-reading{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-4) var(--space-8);font-size:var(--text-xs)}
+.time-lane-when,.time-lane-empty{color:var(--color-text-secondary);font-size:var(--text-xs);font-variant-numeric:tabular-nums}
 .fitness-legend .swatch{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:var(--space-4);vertical-align:middle;background:var(--ink)}
 .fitness-legend .swatch.mark{width:7px;height:7px;border-radius:0;transform:rotate(45deg);background:transparent;border:1.4px solid var(--ink)}
 .fitness-legend .swatch.mark.filled{background:var(--ink)}

@@ -4,29 +4,23 @@ import type { FigureKey } from "@/lib/derivations";
 import { Empty } from "@/components/ui";
 import { NodeDetail } from "@/components/node-surface/NodeDetail";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import {
-  CandidatesPane,
-  HeatmapPane,
-  LeaderPane,
-  OptimizerPane,
-  TimelinePane,
-} from "@/components/dashboard/layout/panes";
+import { CandidatesPane, HeatmapPane, LeaderPane, OptimizerPane } from "@/components/dashboard/layout/panes";
 import { AccountView, ChatPane, ComparePane, CostStrip, FilesPane } from "./lazy-panes";
 
 // The label is the view's command word (WCAG 2.5.3), so its pane's visible title contains it. A null
 // pane is mounted by chrome: the campaign list is the sidebar, which a phone shows while it is the last view.
-// `glance` keys the viewed cycle's figure the view reads at a glance: the masthead draws it as the view's door.
-type Family = { label: string; pane: ((key: string | null) => ReactNode) | null; glance?: FigureKey };
+// `glances` key the viewed cycle's figures the view reads at a glance: the masthead draws each as the view's door.
+type Family = { label: string; pane: ((key: string | null) => ReactNode) | null; glances?: readonly FigureKey[] };
 
 export const FAMILIES: Record<FamilyId, Family> = {
-  chat: { label: "Chat", pane: () => <ChatPane />, glance: "state" },
-  timeline: { label: "Timeline", pane: () => <TimelinePane />, glance: "rounds" },
-  leader: { label: "Leader", pane: () => <LeaderPane />, glance: "selection" },
-  candidates: { label: "Candidates", pane: () => <CandidatesPane />, glance: "candidates" },
-  spend: { label: "Spend", pane: () => <CostStrip />, glance: "spend" },
+  chat: { label: "Chat", pane: () => <ChatPane />, glances: ["state"] },
+  leader: { label: "Leader", pane: () => <LeaderPane />, glances: ["selection"] },
+  // The rounds are the candidates' axis, and their steps its third lane.
+  candidates: { label: "Candidates", pane: () => <CandidatesPane />, glances: ["candidates", "rounds"] },
+  spend: { label: "Spend", pane: () => <CostStrip />, glances: ["spend"] },
   heatmap: { label: "Heatmap", pane: () => <HeatmapPane /> },
   samples: { label: "Samples", pane: (key) => <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} /> },
-  optimizer: { label: "Optimizer", pane: () => <OptimizerPane />, glance: "optimizer" },
+  optimizer: { label: "Optimizer", pane: () => <OptimizerPane />, glances: ["optimizer"] },
   node: { label: "Node", pane: (key) => <NodePane nodeKey={key} /> },
   files: { label: "Files", pane: () => <FilesPane /> },
   compare: { label: "Compare", pane: () => <ComparePane /> },
@@ -35,7 +29,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
 };
 
 export function familyOfGlance(key: FigureKey): FamilyId | null {
-  return FAMILY_IDS.find((f) => FAMILIES[f].glance === key) ?? null;
+  return FAMILY_IDS.find((f) => FAMILIES[f].glances?.includes(key)) ?? null;
 }
 
 // The open views drawn as columns, oldest first; a chrome family draws none.
@@ -62,7 +56,7 @@ export const PRESETS: readonly { label: string; glyph: ReactNode; families: read
   {
     label: "Dashboard",
     glyph: <path d="M2.5 13V6.5M6.5 13V3M10.5 13V8M14 13H2" />,
-    families: ["timeline", "spend", "heatmap", "optimizer", "candidates", "leader"],
+    families: ["spend", "heatmap", "optimizer", "candidates", "leader"],
   },
   {
     label: "Records",

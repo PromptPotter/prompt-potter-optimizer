@@ -12,6 +12,7 @@ export * from "./Hearts";
 export * from "./HoverCard";
 export * from "./icons";
 export * from "./IntervalRow";
+export * from "./Lanes";
 export * from "./Menu";
 export * from "./Popover";
 export * from "./pressable";
