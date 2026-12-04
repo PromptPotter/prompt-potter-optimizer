@@ -2877,6 +2877,26 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
 
 
 @pytest.mark.usefixtures("optimizing_memory")
+def test_a_held_cycle_refuses_a_delete_off_the_box_fold_and_its_book_claim_alone(
+    built_stores: Stores, held_cycle: _HeldCycle
+) -> None:
+    # A hold is a lease: its job's open line in the box log and its producer's lock. The cycle's own
+    # files are hidden from the reader, so no side file stands in for it; its holder killed, it ends.
+    hop, registry = held_cycle.hop, JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
+    (job,) = request_jobs(stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1"), hop=hop)
+    hidden = held_cycle.cycle_dir.rename(held_cycle.cycle_dir.with_name("hidden"))
+    try:
+        with pytest.raises(CycleBusyError) as refused:
+            refuse_taken_cycle(built_stores, hop)
+        assert refused.value.details["job_id"] == job.job_id, "the refusal named no holder off the fold"
+        _producer_died(registry, job.job_id)
+        refuse_taken_cycle(built_stores, hop)
+    finally:
+        hidden.rename(held_cycle.cycle_dir)
+    _destroyed(built_stores, registry, hop.campaign_id)
+
+
+@pytest.mark.usefixtures("optimizing_memory")
 def test_a_slotless_run_holds_its_cycle_by_its_claim_on_the_book(built_stores: Stores, held_cycle: _HeldCycle) -> None:
     # An embedded host's run takes no slot: its claim on the account's book, filed as a landing files
     # one, is what holds its cycle, so no launch or destroyer takes the cycle from under it.
