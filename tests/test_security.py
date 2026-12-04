@@ -3490,6 +3490,22 @@ def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it
     assert not again.refunds, "a landing refunded a campaign twice"
 
 
+def test_a_landing_drops_the_book_and_every_run_from_before_each_limit_was_a_hold_on_it(built_stores: Stores) -> None:
+    # The wipe, counted: the old book, and each campaign and draft whole by its old ledger; nothing refuses.
+    campaigns = built_stores.campaigns
+    old_book = built_stores.charges.account_dir / "charges.jsonl"
+    campaign = campaigns.campaign_root_dir("c__aaaaaa")
+    draft = Path(campaigns.workspace) / "drafts" / "d1"
+    for old in (old_book, campaign / "cycles" / "x" / ".runtime" / "ledger.jsonl", draft / ".runtime" / "ledger.jsonl"):
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_text('{"record_type": "hold"}\n', encoding="utf-8")
+    planned = plan_landing(built_stores.root, reset=False)
+    assert {one.path for one in planned.runs} == {old_book, campaign, draft}, planned.said
+    assert not planned.refused, planned.said
+    apply_landing(built_stores.root, planned)
+    assert not any(p.exists() for p in (old_book, campaign, draft)), "a landing kept run data from before the book"
+
+
 def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_stores: Stores) -> None:
     # A dry run is a plan (KERN): a book past SNAPSHOT_MIN_LINES once pickled its fold at the read.
     campaigns, book = built_stores.campaigns, built_stores.charges
