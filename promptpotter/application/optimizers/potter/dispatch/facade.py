@@ -1,5 +1,6 @@
 import functools
-from typing import Any, NamedTuple
+from collections.abc import Callable
+from typing import Any, NamedTuple, cast
 
 from promptpotter.application.optimizer_contract import (
     Bounds,
@@ -19,6 +20,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     StandOn,
     l1_target_schema,
     reelection_roster,
+    rotated_by_round,
 )
 from promptpotter.application.optimizers.potter.dispatch.compose import SECTION_SEP, select
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import injection_table
@@ -128,22 +130,13 @@ def _joined(name: str, items: list[Item]) -> str:
 
 class DispatchHub:
     @staticmethod
-    def render_items(name: str, view: PotterView) -> list[Item]:
-        """What *name* shows; a probe's read, so a runaway's cut files nothing (``fill`` files it)."""
-        return _rendered(name, view)[0]
-
-    @staticmethod
-    def render(name: str, view: PotterView) -> str:
-        return _joined(name, DispatchHub.render_items(name, view))
-
-    @staticmethod
     def fill(template: OptimizerPromptTemplate, view: PotterView) -> FilledPrompt:
         """The layout and its share are the view's node's, RESOLVED here, so no caller can hand a node another node's panel set."""
         table = injection_table()
         node = view.ctx.node
         layout = view.layout(node)
         order = layout.all_placeholders()
-        placed = {name: _rendered(name, view) for name in order}
+        placed = {name: view.rendered(name) for name in order}
         view.ctx.record(*(cut for _, cut in placed.values() if cut is not None))
         items = {name: shown for name, (shown, _) in placed.items()}
         budget = view.ctx.knobs(PanelShareKnobs).discretionary_chars
@@ -159,7 +152,7 @@ class DispatchHub:
             for region in L1_LAYOUT_REGIONS
             if (non_empty := [text for p in layout.region(region) if (text := rendered[p])])
         }
-        slotted = {name: _rendered(name, view) for name in template.slots() if name in table}
+        slotted = {name: view.rendered(name) for name in template.slots() if name in table}
         view.ctx.record(*(cut for _, cut in slotted.values() if cut is not None))
         injection_vars = {name: _joined(name, slot) for name, (slot, _) in slotted.items()}
         shown = {**rendered, **injection_vars}
@@ -233,6 +226,21 @@ class PotterView:
         self.ctx = ctx
         # The controller's ladder as this fire reads it (`escalation.py::as_read_by`).
         self.ladder = ladder
+        self._renders: dict[str, tuple[list[Item], RoundWarningRecord | None]] = {}
+        self._facts: dict[Callable[[PotterView], Any], Any] = {}
+
+    def rendered(self, name: str) -> tuple[list[Item], RoundWarningRecord | None]:
+        """Panel *name* as this view renders it, rendered once: the fill and the layout menu read one
+        render, and only ``fill`` files a runaway's cut."""
+        if name not in self._renders:
+            self._renders[name] = _rendered(name, self)
+        return self._renders[name]
+
+    def fact[T](self, derive: Callable[[PotterView], T]) -> T:
+        """What *derive* reads off this view, derived once (`view_fact`)."""
+        if derive not in self._facts:
+            self._facts[derive] = derive(self)
+        return cast(T, self._facts[derive])
 
     # -- the cycle reads, one each, so a run every panel quotes is read once
     @functools.cached_property
@@ -388,14 +396,21 @@ class PotterView:
             earned = [b for b in held if b.group[1] == EARNED_SOURCE]
             rest = [b for b in held if b.group[1] != EARNED_SOURCE]
             k = min(max(self.generate.pool_window - len(earned), 0), len(rest))
-            start = (self.round_num - 1) * k % len(rest) if rest else 0
-            if name in opened and (window := (*earned, *(rest[start:] + rest[:start])[:k])):
+            if name in opened and (window := (*earned, *rotated_by_round(rest, self.round_num, k)[:k])):
                 out[name] = window
         return out
 
     @functools.cached_property
     def silent_l1_panels(self) -> frozenset[str]:
         """L1 panels rendering nothing here: L2's layout menu and wire enum leave them out."""
-        return frozenset(
-            name for name in NODE_LAYOUTS["l1_generate"].possible if not DispatchHub.render_items(name, self)
-        )
+        return frozenset(name for name in NODE_LAYOUTS["l1_generate"].possible if not self.rendered(name)[0])
+
+
+def view_fact[T](derive: Callable[[PotterView], T]) -> Callable[[PotterView], T]:
+    """A row fact several panels read off one view, derived once per view."""
+
+    @functools.wraps(derive)
+    def once(view: PotterView) -> T:
+        return view.fact(derive)
+
+    return once

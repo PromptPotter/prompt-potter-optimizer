@@ -272,9 +272,7 @@ def arm_state(
 ) -> Cut | Measured:
     """A concluded arm whose individual is named by *name*; ``position=None`` is a reference arm, a
     round-0 position the origin. *filed* is the entry its cells are filed under, else *name* ids it."""
-    failures = (
-        [ValidationFailure(axis="prompt_fields", value="", allowed=[], reason=invalid_reason)] if invalid_reason else []
-    )
+    failures = [ValidationFailure(axis="prompt_fields", value="", reason=invalid_reason)] if invalid_reason else []
     role = (
         MeasurementRole.PARENT
         if position is None

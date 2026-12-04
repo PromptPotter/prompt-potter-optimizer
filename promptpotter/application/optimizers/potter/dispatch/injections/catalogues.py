@@ -1,7 +1,7 @@
 from typing import Any
 
 from promptpotter.application.optimizer_contract import Parent
-from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
+from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
     AXES_ENUM_PREVIEW,
@@ -11,6 +11,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     InjectionKind,
     Item,
     offers_param,
+    rotated_by_round,
     signal,
     trusted,
 )
@@ -56,13 +57,8 @@ def _schema_toggle_block(matcher: str | None) -> list[str]:
     return lines
 
 
-@signal(
-    "pipeline_param_catalogue",
-    kind=InjectionKind.DERIVED,
-    char_cap=None,
-    # A value-space menu is what a mutation may SAY, never why it should be made.
-    citable=False,
-)
+# Uncitable: a value-space menu is what a mutation may SAY, never why it should be made.
+@signal("pipeline_param_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     schema = b.pipeline_schema
     npk = schema.node_param_keys()
@@ -140,8 +136,7 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
     current = list({s.id: s for rows in held.values() for s in rows}.values())
     others = [s for s in b.ctx.drawn(DemoPool) if s not in current]
     k = min(b.generate.pool_window, len(others))
-    start = (b.round_num - 1) * k % len(others) if others else 0
-    window = (others[start:] + others[:start])[:k]
+    window = rotated_by_round(others, b.round_num, k)[:k]
     shown = "; ".join(f"{node}: {', '.join(sample_tag(s.id) for s in rows) or 'none'}" for node, rows in held.items())
     header = (
         "DEMO POOL — rows held out as shots, never scored. `shots` REPLACES a node's shots with "
@@ -149,7 +144,7 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
         f"Parent's shots — {shown}. Below: those, then {len(window)} of the {len(others)} others."
     )
     return [
-        Item(TrustedText(header)),
+        *trusted(header),
         *(
             Item(
                 UntrustedText(
@@ -183,7 +178,7 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
             + (" ".join(str(loci[locus]).split())[:RECOMBINATION_VALUE_STEM] if locus in loci else "(unset)")
             for locus in b.recombination.loci
         )
-        items.append(Item(TrustedText("\n".join(lines))))
+        items += trusted("\n".join(lines))
     return items
 
 

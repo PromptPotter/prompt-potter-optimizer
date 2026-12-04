@@ -44,17 +44,11 @@ class AdaptiveQueueKnobs(StrictModel):
 
     per_round_resubset: Annotated[bool, Knob(Estimand.SELECTION, Estimand.GATE)] = Field(
         description=(
-            "Draw a fresh seeded scoring subset every round from the search split, "
-            "blind to every outcome and ability, so the election reads cells the held-out "
-            "bench would. On — safe because "
-            "every cross-round comparator (election, PoBB, c0_ok, the stall ladder) "
-            "measures on one fixed θ ruler, so a shifting per-round subset stays "
-            "comparable — but it is warm-gated: while the δ ruler is still cold (a "
-            "fresh dataset's early rounds) the subset stays FROZEN to the campaign-start "
-            "selection, so those rounds are comparable AND concentrate measurements to "
-            "warm the ruler fastest; it thaws once the ruler locks. Off → "
-            "the campaign-start selection (deterministic bank prefix) for every round, "
-            "the whole campaign."
+            "On: each round draws a fresh seeded scoring subset from the search split, blind to "
+            "every outcome, held FROZEN to the campaign-start selection while the δ ruler is cold "
+            "and thawed once it locks; every cross-round comparison reads the one θ ruler, so the "
+            "shifting subset stays comparable. Off: the campaign-start selection (the bank's "
+            "deterministic prefix) every round."
         )
     )
 
@@ -149,20 +143,13 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     )
     schema_field_rename: Annotated[bool, Knob(Estimand.SEARCH)] = Field(
         description=(
-            "Whether THIS campaign's L1 may PROPOSE renaming a field on the inner "
-            "``l1_generate``'s output schema (``L1Variant``). Off: "
-            "``build_l1_response_schema`` never grafts ``output_schema_field_names``, so the "
-            "LLM cannot emit a key the schema omits — the same structural lock "
-            "the model/provider axes use, not a per-round rejection. A field NAME is the "
-            "wire contract; a ``description`` is not, which is why descriptions are always "
-            "free and names are not. It gates the PROPOSAL only: an inner cycle honours a "
-            "rename it is handed unconditionally (it loads its own ``campaign.json``, so "
-            "gating there would silently drop every rename the outer emits). The rename is "
-            "a presentation transform — ``build_l1_response_model`` aliases the wire key "
-            "back onto the real field, so no downstream reader observes it, and a rename the "
-            "model fails to honour makes the round unparseable, scoring it "
-            "``problem_rate = 1.0``. Unlocking changes the search space: it is ``policy`` "
-            "and bound to ``Estimand.SEARCH``, so it must ride a fork, never a resume."
+            "Whether this campaign's L1 may PROPOSE renaming a field of the inner "
+            "``l1_generate``'s output schema. Off: its reply schema carries no "
+            "``output_schema_field_names``, so no rename can be emitted. It gates the proposal "
+            "only: an inner cycle honours a rename it is handed. The wire key is aliased back onto "
+            "the real field, so no reader downstream sees it, and a rename the model fails to "
+            "honour makes the round unparseable. Unlocking changes the search space, so it rides "
+            "a fork, never a resume."
         )
     )
 
@@ -229,32 +216,21 @@ class EscalationKnobs(StrictModel):
     )
     escalation_ladder: Annotated[EscalationLadder, Knob(Estimand.CONTROLLER)] = Field(
         description=(
-            "How far up the L1 → L2 → L3 ladder this campaign may climb — the ablation "
-            "switch. ``full`` is the whole ladder. ``l1_l2`` lets L2 re-frame "
-            "but never reaches L3, including the post-L2 layout-breach force-trigger. "
-            "``l1`` is the L1-only arm: no escalation rule can return a fire, so "
-            "the ``escalation`` controller never acts and neither the ``l2_context`` nor the "
-            "``l3_plan`` prompt is ever composed. A patience PACES a ladder and can "
-            "never shorten one, so a large ``l1_patience`` is a deferral bounded by the "
-            "round budget rather than a suppression. L1's own prompt is bit-for-bit "
-            "identical across all three arms (the property "
-            "``rebase_capability`` / ``terminate_capability`` also have), so the arms "
-            "differ in what the loop DOES and in nothing it says: a stalled ``l1`` round "
-            "simply continues until ``budget.rounds`` / ``lives`` / spend binds."
+            "How far up the L1 → L2 → L3 ladder this campaign may climb, the ablation arm. "
+            "``full``: the whole ladder. ``l1_l2``: L2 fires and L3 never, its layout-refusal "
+            "trigger included. ``l1``: no layer above L1 fires, so neither the ``l2_context`` nor "
+            "the ``l3_plan`` prompt is composed. A patience paces the ladder and never shortens "
+            "it, and L1's own prompt is identical across the arms: they differ in what the loop "
+            "does, never in what it says."
         )
     )
     rebase_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
         description=(
-            "L2/L3 fork_proposal emission. When True, the ``rebase_capability`` "
-            "injection renders the rare-escape-hatch instruction into L2 + L3 "
-            "prompts and the runner auto-mints a sibling cycle on each fired "
-            "fork_proposal that changes something, its rounds charged to the line. When "
-            "False, the injection renders empty — L2/L3 prompts contain no "
-            "fork_proposal guidance, the LLM never emits one, the runner's "
-            "rebase loop never fires. Flip to ``false`` for ablation runs "
-            "that need a fixed-trajectory baseline without the rebase prompt "
-            "text distorting the input. The schema field itself is invariant "
-            "(default None) so on-disk audit shape doesn't drift between modes."
+            "Whether L2 and L3 may propose a fork. On: on a fire whose exploration budget is not "
+            "TIGHT, the ``rebase_capability`` directive renders into their prompt and "
+            "``fork_proposal`` is on their reply schema; the runner mints a sibling cycle off each "
+            "one that changes something, its rounds charged to the line. Off, or on a TIGHT fire: "
+            "neither the directive nor the field is offered, the ablation arm with a fixed trajectory."
         )
     )
     reelect_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
@@ -271,20 +247,12 @@ class EscalationKnobs(StrictModel):
     )
     terminate_capability: Annotated[bool, Knob(Estimand.CONTROLLER)] = Field(
         description=(
-            "L2/L3 terminate_proposal emission. When True, the "
-            "``terminate_capability`` injection renders the stop-the-cycle "
-            "instruction into L2 + L3 prompts; a terminate_proposal NAMING A "
-            "REASON raises ``StopReason.OPTIMIZER_ABORT`` and the cycle finalizes HALTED "
-            "on the current cycle_id (no fork), while a blank one is ignored "
-            "like any volunteered field. Who owns the abort is read off what its "
-            "line filed, never its reason: a cell the configuration does not answer "
-            "for (an upstream fault, e.g. a backend's exhausted quota) makes it "
-            "upstream's, else it is the optimizer prompt's, and only that one floors "
-            "an L4 cell (``domain/l4/proxies.py::abort_owner``). When "
-            "False, the injection renders empty — L2/L3 prompts contain no "
-            "terminate guidance and the LLM never emits one. Flip to ``false`` "
-            "for an ablation run whose input distribution must match a "
-            "no-terminate baseline. The schema field is invariant (default "
-            "None) so on-disk audit shape doesn't drift between modes."
+            "Whether L2 and L3 may stop the cycle. On: only on a fire whose round measured an "
+            "evidence-starved node does the ``terminate_capability`` directive render into their "
+            "prompt and ``terminate_proposal`` sit on their reply schema; one naming a reason stops "
+            "the cycle ``OPTIMIZER_ABORT``, HALTED with no fork, and a blank one is ignored. Who "
+            "owns the abort is read off what its line filed, never its reason "
+            "(``domain/l4/proxies.py::abort_owner``). Off: neither the directive nor the field is "
+            "offered, the ablation arm matching a no-terminate baseline."
         )
     )
