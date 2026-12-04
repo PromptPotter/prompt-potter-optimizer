@@ -147,10 +147,6 @@ and `landing.py::landing_key`; what it found is a row below).
   into its caller, where the readability bar keeps it (a name a reader looks for stays). **Re-test:** `git grep -cE
   "def (inbox|iter_cycle_ledgers|cycle_claim|ceiling_of|run_held_cycles|mark_producer_vanished)\b" --
   promptpotter/infrastructure/store/campaign_store.py` 6 → 0.
-- **`LineIndex` and `_Feeder` refuse a bad line two ways** (x24-journal, 12-03): `read_model.py::LineIndex` poisons
-  the whole view on one, while `read_model.py::_Feeder` refuses per fold, so the two tails cannot merge without moving
-  behaviour. Root: one refusal rule first, then one tail. **Re-test:** `git grep -cE "^class (LineIndex|_Feeder)\b" --
-  promptpotter/infrastructure/store/read_model.py` 2 → 1.
 
 ## 03 · Runner, round, bench
 
