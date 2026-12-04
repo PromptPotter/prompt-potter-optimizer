@@ -31,7 +31,7 @@ from pydantic import SecretStr
 from promptpotter.application.jobs import spawning
 
 # Its registries complete as it imports: the manifests `optimizer` renders read them.
-from promptpotter.application.maintenance import landing  # noqa: F401
+from promptpotter.application.maintenance import landing
 from promptpotter.application.optimizer_contract import MANIFESTS
 from promptpotter.application.optimizer_manifest import bench_choice, running_prompt, select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config
@@ -1202,6 +1202,7 @@ def held(world: Router) -> None:
 def served() -> Router:
     """The world a served app runs in (`webapp/e2e/serve_app.py`): its optimizer answers every
     installed optimizer's call, its backend the terms each run's session posts."""
+    landing.entry_root()
     world = Router.idle()
     optimizer(world)
     held(world)
@@ -1259,6 +1260,7 @@ def run_child(code: str, *argv: str) -> None:
     fails the child at its exit, whatever *code* did."""
     world = Router.idle()
     held(world)
+    landing.entry_root()
     sys.argv = [sys.argv[0], *argv]
     try:
         exec(compile(code, "<offline child>", "exec"), {"__name__": "__main__", "world": world})

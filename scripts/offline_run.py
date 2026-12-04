@@ -98,7 +98,7 @@ from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.landing import check_every_treatment, complete_registries
+from promptpotter.application.maintenance.landing import check_every_treatment, complete_registries, entry_root
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
     ESTIMATOR_CORPUS_MAX_BYTES,
@@ -3827,6 +3827,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
 def run_child_leg(args: argparse.Namespace) -> None:
     if any(os.environ[k] != NOT_A_KEY for k in PROVIDER_KEYS):
         raise SystemExit("offline run: --child runs only under the env its parent builds")
+    entry_root()
     # Its outputs land in its directory, its run in the data root it was handed.
     workspace = Path.cwd()
     with traced(workspace):
@@ -3896,6 +3897,7 @@ def main() -> int:
     for flag, how in leg_flags():
         ap.add_argument(flag, **how, help=argparse.SUPPRESS)
     args = ap.parse_args()
+    root = entry_root()
     if args.digests:
         print(json.dumps(digests(), indent=1))
         return 0
@@ -3911,7 +3913,7 @@ def main() -> int:
     asked = [f"--{k}={v}" for k, v in sorted(vars(args).items()) if v != ap.get_default(k)]
     run = " ".join([OFFLINE_RUN, *(a for a in asked if not a.startswith("--against="))])
     home = named_home()
-    check_every_treatment(Root.from_env())
+    check_every_treatment(root)
     arm_names = args.optimizer or ["potter", "capo", "gepa"]
     names = list(CONTROLLED) if args.controlled else args.optimizer or sorted(MANIFESTS.table)
     kept = LastGreen.open()

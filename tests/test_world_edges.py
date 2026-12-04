@@ -24,6 +24,7 @@ from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import RATES_STEP, ROUTE_ANSWERS_STEP, periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.library import LibraryAuthored, LibrarySnippet, library
+from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_responses import resolve_pipeline_at
 from promptpotter.application.read_params import CycleEventsParams
@@ -563,6 +564,18 @@ def test_a_roots_readers_read_its_home_whatever_the_env_says(tmp_path: Path, mon
     assert [n.text for n in filed_notices(root)] == ["told"]
     assert len(visit_record_store(root).kept("requests")) == 1
     assert not (tmp_path / "b").exists(), "a reader wrote under the env's home, not its Root's"
+
+
+@pytest.mark.usefixtures("offline")
+def test_a_process_prices_off_the_home_it_entered_whatever_the_env_says_after(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the env names another home after the entry: the rates it fetches land in the entered one
+    entered = entry_root().home
+    monkeypatch.setenv("PROMPTPOTTER_HOME", str(tmp_path / "moved"))
+    assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+    assert cache_path().is_relative_to(entered)
+    assert not (tmp_path / "moved").exists(), "pricing read the env's home, not the one its process entered"
 
 
 # 9. A cycle stream's snapshot carries the served dashboard, and a record frame no body
