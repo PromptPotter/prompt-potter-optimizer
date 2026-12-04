@@ -1,3 +1,22 @@
+import sys
+import tomllib
+from pathlib import Path
+
+
+def _refuse_below_floor() -> None:
+    """Below `requires-python`, one line naming the floor and the command that builds the locked env,
+    before an import that needs the floor's runtime (3.14's lazy annotations, in `processes.py`)."""
+    pyproject = (Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    floor = tomllib.loads(pyproject)["project"]["requires-python"].removeprefix(">=")
+    if sys.version_info < tuple(int(part) for part in floor.split(".")):
+        raise SystemExit(
+            f"gate: Python {floor} is the floor, and {sys.executable} is {sys.version.split()[0]}; "
+            "run: uv run --frozen --inexact python scripts/gate.py"
+        )
+
+
+_refuse_below_floor()
+
 import argparse
 import ast
 import contextlib
@@ -12,12 +31,10 @@ import re
 import shutil
 import socket
 import subprocess
-import sys
 import sysconfig
 import tempfile
 import threading
 import time
-import tomllib
 import urllib.parse
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -25,8 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from functools import cache
 from importlib import metadata
-from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from urllib.request import url2pathname
 
 import yaml
@@ -90,7 +106,7 @@ class Selection:
         return self.walk_world
 
     @classmethod
-    def build(cls, staged: bool, changed: bool) -> Selection:
+    def build(cls, staged: bool, changed: bool) -> Self:
         if changed:
             _, untracked = git("ls-files", "-o", "--exclude-standard")
             moved = [path for row in _name_status("HEAD") for path in row[1:]]
@@ -1401,7 +1417,7 @@ def _e2e_served() -> bool:
         try:
             health.request("GET", "/api/v1/health")
             health.getresponse()
-        except OSError, http.client.HTTPException:
+        except (OSError, http.client.HTTPException):
             return False
         finally:
             health.close()
@@ -1973,7 +1989,7 @@ CHECKS: tuple[Check, ...] = (
         "pytest",
         "py",
         _pytest,
-        mb=435,  # 38 MB above 397, the top of eight full gates on release/next (366 to 397)
+        mb=460,  # 416, Windows CI under 3.14 (93006d946), 38 MB above as before
         # Every script, as the suite imports them bare off pytest's `pythonpath`.
         reads=(*ENGINE_RUNTIME, "tests/", "scripts/"),
         platform_bound=True,
@@ -2002,7 +2018,7 @@ CHECKS: tuple[Check, ...] = (
         _CONTROLLED,
         "py",
         _offline_leg(clone_cache() / _CONTROLLED, "--controlled"),
-        mb=460,  # 368
+        mb=545,  # 495, Windows CI under 3.14 (93006d946)
         tier="landing",
         slots=1.5,  # 1.54, its two workspaces
         reads=(*OFFLINE_RUN_READS, *_GATE),

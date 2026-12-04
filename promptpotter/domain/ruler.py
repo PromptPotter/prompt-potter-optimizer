@@ -169,14 +169,9 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
             "stopped it, and a lift taken from it reads the prior. Other candidates are unaffected.",
             "attention",
         ),
-    }
+    },
+    covers=ThetaCaveat,
 )
-
-_missing_caveat_info = set(ThetaCaveat) - set(THETA_CAVEAT_INFO)
-if _missing_caveat_info:
-    raise RuntimeError(
-        f"THETA_CAVEAT_INFO is missing rows for {sorted(c.value for c in _missing_caveat_info)} (domain/ruler.py)."
-    )
 
 
 def theta_caveat(ruler: DeltaRuler | None, cells: Collection[str], *, prior_dominated: bool) -> ThetaCaveat | None:
@@ -262,17 +257,14 @@ class DeltaState(StrEnum):
     NOT_FITTED = "not_fitted"
 
 
-DELTA_STATE_LABEL: dict[DeltaState, str | None] = {
-    DeltaState.LINKED: None,
-    DeltaState.UNLINKED: "not on the ruler yet",
-    DeltaState.NOT_FITTED: "ruler not fitted yet",
-}
-
-_missing_delta_labels = set(DeltaState) - set(DELTA_STATE_LABEL)
-if _missing_delta_labels:
-    raise RuntimeError(
-        f"DELTA_STATE_LABEL is missing rows for {sorted(s.value for s in _missing_delta_labels)} (domain/ruler.py)."
-    )
+DELTA_STATE_LABEL: Worded[DeltaState, str | None] = Worded(
+    {
+        DeltaState.LINKED: None,
+        DeltaState.UNLINKED: "not on the ruler yet",
+        DeltaState.NOT_FITTED: "ruler not fitted yet",
+    },
+    covers=DeltaState,
+)
 
 
 class RulerStanding(FrozenModel):

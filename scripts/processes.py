@@ -393,9 +393,11 @@ def free_mb() -> int:
 
 
 # What one unit of each fan-out commits: the slope of its check's job peak across widths.
-_OFFLINE_RUN_CHILD_MB = 171
-# The offline run's peak less its children's: 1,022 MB at width 4, less four slopes.
-_OFFLINE_RUN_BASE_MB = 338
+# 171 under 3.13, scaled by 1.07 (1228/1152): Windows CI's offline-run peak under 3.14 (93006d946).
+_OFFLINE_RUN_CHILD_MB = 183
+# The offline run's peak less its children's: 1,022 MB at width 4, less four slopes; 338 under 3.13, scaled by
+# 1.07 (1228/1152) for 3.14.
+_OFFLINE_RUN_BASE_MB = 362
 # Past this, free memory is no reason to widen: the OS kills concurrent processes on low memory.
 _OFFLINE_RUN_CHILDREN_MAX = 8
 # The widest pool the run takes on this machine; free memory and its tasks only narrow it.

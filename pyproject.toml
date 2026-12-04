@@ -306,6 +306,8 @@ extend-exclude = [
     "paper/bbeh-comparison/bbeh_dspy.ipynb",
     "paper/bbeh-comparison/bbeh_potter_runner.py",
 ]
+# The gate's bootstrap parses under whatever `python3` is present before the locked env exists.
+per-file-target-version = { "scripts/gate.py" = "py313" }
 
 [tool.ruff.lint]
 select = [
@@ -346,6 +348,8 @@ max-complexity = 23
 # Its environment is set before the first import reads it.
 "tests/conftest.py" = ["C901", "E402"]
 ".claude/hooks/**" = ["C901"]
+# It refuses an interpreter below the floor before the first import that needs the floor.
+"scripts/gate.py" = ["E402"]
 
 [tool.deptry]
 extend_exclude = [

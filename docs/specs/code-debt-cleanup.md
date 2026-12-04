@@ -280,9 +280,6 @@ read standing rounds off the ledger.
 - **A bench column's own level is read by name beside its grade map** (x23-readings, 12-03, a symptom):
   `domain/bench.py::BenchReading` reads its headline column by `getattr`, and `COLUMN_GRADE` maps the same columns to
   grades. Root: one column row carries both. **Re-test:** `git grep -n "COLUMN_GRADE\|getattr(own" -- promptpotter`.
-- **`bench/line.py::line_launches` is a forwarder** (x24-sweepapp, 12-03): its callers are
-  `evidence/head_to_head.py` and `head_to_head_price.py`. Root: inline it at both callers. **Re-test:**
-  `git grep -cw line_launches -- promptpotter` is 0.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -501,9 +498,11 @@ box log lines, appended under the gate.
   Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
   **Re-test:** a refused stub delete under a withdrawal leaves a note naming the kept stub.
 - **A failed claim stamp is swallowed into a note** (b5-refusal2, 11-29): `jobs/launcher/opening.py::Opening.__exit__`
-  catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the
-  pattern `refusal-design.md` already names. Root: the stamp's failure is the opening's outcome. **Rides with:** E1.
-  **Re-test:** a stamp that fails leaves the claim reading its failure.
+  catches a failed stamp and writes it to a note, so the claim's file says nothing about it; `ForkCut.withdraw`
+  notes a fork stub it failed to withdraw the same way (recon-backbone symptom 4, 12-04). This is the pattern
+  `refusal-design.md` already names. Root: the stamp's and the withdrawal's failure are the opening's outcome, on
+  the box log. **Rides with:** E1. **Re-test:** a stamp that fails leaves the claim reading its failure, and a kept
+  stub is named by `machine-status`; `git grep -c "add_note" -- promptpotter/application/jobs/launcher/opening.py` 2 → 0.
 - **An admission gate is per registry instance, its OS lock per open file** (x23-box, 12-03):
   `interlock.py::AdmissionGate` counts re-entry per instance, and `JobRegistry.attach` makes one per call (23
   sites); a non-launching gate taken inside another instance's on the same jobs dir, in one thread, waits forever
@@ -704,11 +703,6 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
-- **A backend query's retry answer is implicit** (x24-sweepinfra, 12-03, a symptom): `infrastructure/backend.py::_post_until_answered`'s
-  retry loop binds `data`/`spent` only on its answered branch and returns them from another, and `_wait_out_outage`
-  takes an `(exc, outcome)` tuple whose `outcome` is already in scope at its one call. Root: each send's answer is a
-  value one call returns, and the outage wait takes the outage alone. **Re-test:** `git grep -c "_wait_out_outage(\*"
-  -- promptpotter` 1 → 0.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -916,11 +910,6 @@ never a copy of history.
   its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a reader
   shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or the
   fields are gone.
-- **A keyed word table proves it covers its enum by hand, five times** (x24-sweepdomain, 12-03): the same
-  `set(Enum) - set(TABLE)` check raising `RuntimeError` sits at `domain/phases.py` (`PRODUCER_STATE_INFO`,
-  `RUN_PHASE_INFO`, `STOP_REASON_INFO`) and `domain/ruler.py` (`THETA_CAVEAT_INFO`, `DELTA_STATE_LABEL`). Root:
-  `shared/worded.py::Worded` takes the enum and refuses an incomplete table at build; the two plain-dict tables
-  become `Worded`. **Re-test:** `git grep -c "missing rows" -- promptpotter/domain` 5 → 0.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
