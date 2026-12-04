@@ -105,7 +105,7 @@ from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.optimizers.capo.members import seed_instructions
 from promptpotter.application.optimizers.fence import FENCE_CLOSE
 from promptpotter.application.optimizers.gepa.members import ParetoSet
-from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import _how_won
 from promptpotter.application.optimizers.potter.dispatch.schemas import L1Edit, fork_proposal_model
 from promptpotter.application.optimizers.potter.election import RoundDecision, RoundWinner, crowning_cells, seated
@@ -4342,7 +4342,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(o
             "C1.2": RoundArm(round=1, arm=c1),
             "C1.3": RoundArm(round=1, arm=c2),
         }, "a stalled layer may stand a fork on another arm than the picks and those they outranked"
-        assert "STAND ON" in DispatchHub.render("rebase_capability", stalled), (
+        assert any("STAND ON" in item.text for item in stalled.rendered("rebase_capability")[0]), (
             "an arm two rounds list kept the layer's prompt from composing"
         )
         standing = fork_proposal_model(tuple(offer))

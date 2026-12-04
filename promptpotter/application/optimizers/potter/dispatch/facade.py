@@ -130,15 +130,6 @@ def _joined(name: str, items: list[Item]) -> str:
 
 class DispatchHub:
     @staticmethod
-    def render_items(name: str, view: PotterView) -> list[Item]:
-        """What *name* shows; a probe's read, so a runaway's cut files nothing (``fill`` files it)."""
-        return view.rendered(name)[0]
-
-    @staticmethod
-    def render(name: str, view: PotterView) -> str:
-        return _joined(name, DispatchHub.render_items(name, view))
-
-    @staticmethod
     def fill(template: OptimizerPromptTemplate, view: PotterView) -> FilledPrompt:
         """The layout and its share are the view's node's, RESOLVED here, so no caller can hand a node another node's panel set."""
         table = injection_table()
@@ -239,7 +230,8 @@ class PotterView:
         self._facts: dict[Callable[[PotterView], Any], Any] = {}
 
     def rendered(self, name: str) -> tuple[list[Item], RoundWarningRecord | None]:
-        """Panel *name* as this view renders it, rendered once: the fill and the layout menu read one render."""
+        """Panel *name* as this view renders it, rendered once: the fill and the layout menu read one
+        render, and only ``fill`` files a runaway's cut."""
         if name not in self._renders:
             self._renders[name] = _rendered(name, self)
         return self._renders[name]
