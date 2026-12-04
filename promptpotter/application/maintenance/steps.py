@@ -1,11 +1,13 @@
 """Every step from v0.9.1's landing key on (`migration.py`): the one place an old shape is named. A step reads the
 files of the shapes it leaves and writes the shapes it enters; what it cannot translate refuses, named."""
 
+import copy
 import json
 import os
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Protocol
 
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
 from promptpotter.infrastructure.holders import producer_alive
@@ -46,6 +48,168 @@ def _renamed_book(
     tree.did["book line(s) re-pointed"] += sum(1 for was, now in zip(lines, repointed, strict=True) if was != now)
     tree.move(book, book.with_name(new), repointed)
     tree.did[f"book(s) renamed to {new}"] += 1
+
+
+class _Mend(Protocol):
+    """What a step does to a ledger's lines, read in file order: each line edited in place, and whether it moved
+    (``None`` drops it)."""
+
+    def mended(self, line: dict[str, Any]) -> bool | None: ...
+
+    def forked(self, ledger: Path) -> "_Mend":
+        """The mend a fork of this ledger, cut at the line read next, goes on with: what it has read so far."""
+        ...
+
+
+class _EachLine:
+    """A mend that reads no line beside the one it mends."""
+
+    def __init__(self, mend: Callable[[dict[str, Any]], bool | None]) -> None:
+        self.mended = mend
+
+    def forked(self, ledger: Path) -> "_EachLine":
+        return self
+
+
+def _parent_ledger(ledger: Path, minted: dict[str, Any]) -> Path | None:
+    """The ledger a fork's mint names as its parent's (`CycleMintedRecord.parent`, from the fork's cycle)."""
+    if minted.get("record_type") != "cycle_minted" or (parent := minted.get("parent")) is None:
+        return None
+    return Path(os.path.normpath(ledger.parent.parent / parent)) / _RUNTIME / ledger.name
+
+
+def _mend_ledgers(tree: StepTree, name: str, start: Callable[[Path], _Mend]) -> None:
+    """Each ledger called *name* through its mend, a fork's after its parent's, going on with what its parent's mend
+    had read at its cut. A fork cuts its parent by line (`CycleMintedRecord.forked_at_offset`): a dropped parent line
+    re-points it, and only a moved ledger is written."""
+    lines_of = {ledger: tree.lines(ledger) for ledger in _ledgers(tree, name)}
+    forks: dict[Path, list[Path]] = {}
+    for ledger, lines in lines_of.items():
+        if (parent := _parent_ledger(ledger, lines[0] if lines else {})) in lines_of:
+            forks.setdefault(parent, []).append(ledger)
+    born = {fork for held in forks.values() for fork in held}
+
+    def mend_chain(ledger: Path, mend: _Mend, *, repointed: bool) -> None:
+        lines = lines_of[ledger]
+        cuts = {fork: int(lines_of[fork][0]["forked_at_offset"]) for fork in forks.get(ledger, ())}
+        inherited: dict[Path, _Mend] = {}
+        kept: list[dict[str, Any]] = []
+        kept_before: list[int] = []
+        moved = repointed
+        for at, line in enumerate(lines):
+            inherited |= {fork: mend.forked(fork) for fork, cut in cuts.items() if cut == at}
+            kept_before.append(len(kept))
+            if (said := mend.mended(line)) is None:
+                tree.did[f"{line['record_type']} line(s) dropped"] += 1
+                moved = True
+                continue
+            if said:
+                tree.did[f"{line['record_type']} line(s) carried"] += 1
+                moved = True
+            kept.append(line)
+        kept_before.append(len(kept))
+        if moved:
+            tree.write_lines(ledger, kept)
+        for fork, cut in cuts.items():
+            if cut > len(lines):
+                raise StepRefusedError(fork, f"a fork cut past its parent's last line ({cut} of {len(lines)})")
+            if (now := kept_before[cut]) != cut:
+                lines_of[fork][0]["forked_at_offset"] = now
+                tree.did["fork cut(s) re-pointed past dropped parent lines"] += 1
+            mend_chain(fork, inherited.get(fork) or mend.forked(fork), repointed=now != cut)
+
+    for ledger in lines_of:
+        if ledger not in born:
+            mend_chain(ledger, start(ledger), repointed=False)
+
+
+# ---- 6d8b3a3b → 3a9f387d: a walk is a filed subject ---------------------------------------------------------------
+
+# The roles whose cells an arm's walk draws (`pass_kinds.py::PASSES`, `arm=True`).
+_ARM_ROLES = frozenset({"origin", "panel", "parent"})
+
+
+class _ArmWalks:
+    """One ledger's arms as its lines open and conclude their walks, read in file order: the ordinal each walk of an
+    arm's round opens on, the cells each walk drew as its own, and those its race caught the arm up on."""
+
+    def __init__(self, ledger: Path) -> None:
+        self._ledger = ledger
+        # The last state each arm of a round filed past `proposed`: a walk opens past its ordinal.
+        self._latest: dict[tuple[int, str], dict[str, Any]] = {}
+        self._own_cells: Counter[tuple[int, str, int]] = Counter()
+        self.caught: dict[int, dict[str, list[str]]] = {}
+
+    def file_state(self, rnd: int, arm: str, state: dict[str, Any]) -> None:
+        """A `measuring` opens the walk after the arm's last; a conclusion names the walk it ends, a skip its depth."""
+        latest = self._latest.get((rnd, arm))
+        match state["state"]:
+            case "proposed":
+                return
+            case "measuring":
+                state["walk"] = 0 if latest is None else latest["walk"] + 1
+            case _ if latest is None:
+                raise StepRefusedError(self._ledger, f"arm {arm} of round {rnd} concludes a walk it never opened")
+            case _:
+                state["walk"] = latest["walk"]
+                if (reason := state.get("reason")) is not None and reason["kind"] == "skipped":
+                    reason["depth"] = self._own_cells[rnd, arm, state["walk"]]
+        self._latest[rnd, arm] = state
+
+    def file_cell(self, line: dict[str, Any]) -> None:
+        """A cell drawn while its arm's walk is open is its own; one drawn on a concluded arm (or before its walk
+        opens) is a catch-up, filed under the arm's walk of the round."""
+        if line["role"] not in _ARM_ROLES:
+            line["walk"] = line["draw"] = None
+            return
+        rnd, arm = line["round"], line["individual_id"]
+        latest = self._latest.get((rnd, arm))
+        own = latest is not None and latest["state"] == "measuring"
+        line["walk"], line["draw"] = (0 if latest is None else latest["walk"]), "own" if own else "catch_up"
+        if line["record_type"] != "sample_scored":
+            return
+        if own:
+            self._own_cells[rnd, arm, line["walk"]] += 1
+        else:
+            self.caught.setdefault(rnd, {}).setdefault(arm, []).append(line["result"]["sample_key"])
+
+    def close_round(self, line: dict[str, Any]) -> None:
+        """A close names each concluded arm's walk (a skip its depth, as its line filed them) and the cells its race
+        caught it up on; no panel precision."""
+        rnd = line["round"]
+        line.pop("panel_precision", None)
+        for arm, state in line["arms"].items():
+            if state["state"] == "proposed":
+                continue
+            filed = self._latest[rnd, arm]
+            state["walk"] = filed["walk"]
+            if (reason := state.get("reason")) is not None and reason["kind"] == "skipped":
+                reason["depth"] = filed["reason"]["depth"]
+        line["caught"] = {arm: ids for arm, ids in self.caught.get(rnd, {}).items() if arm in line["arms"]}
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "arm":
+                self.file_state(line["round"], line["arm"], line["state"])
+            case "sample_started" | "sample_scored":
+                self.file_cell(line)
+            case "round_closed":
+                self.close_round(line)
+            case _:
+                return False
+        return True
+
+    def forked(self, ledger: Path) -> "_ArmWalks":
+        fork = copy.deepcopy(self)
+        fork._ledger = ledger
+        return fork
+
+
+def _walks_are_filed(tree: StepTree) -> None:
+    """An arm's walk is filed: each state past `proposed` names its walk's ordinal in the round, a skip the depth its
+    walk had taken, each cell of an arm's role its walk and draw, a round's close the cells each arm was caught up on
+    and no panel precision. All read off the ledger's own lines, in order."""
+    _mend_ledgers(tree, "ledger.jsonl", _ArmWalks)
 
 
 # ---- bed2839e → c88d15d3: x25 limits, a cycle's holder is its claim on the book ----------------------------------
@@ -320,6 +484,24 @@ def _commands_ride_the_ask(tree: StepTree) -> None:
 
 # Every move of the landing key from v0.9.1's on, in order.
 STEPS: tuple[Step, ...] = (
+    Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
+    Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "882efc640"),
+    Step("a85d789f6dd0228e", "cbe02cbfe9ee1082", "d6f28d4ff"),
+    Step("cbe02cbfe9ee1082", "4e7597d9d6a05d96", "e76cfdbec"),
+    Step("4e7597d9d6a05d96", "66f642bfb8fac717", "6eac663ba"),
+    Step("66f642bfb8fac717", "3ffc8a9399d0dcab", "9f6566fd9"),
+    Step("3ffc8a9399d0dcab", "3ed11bad868ef68e", "7eaaba0d0"),
+    Step("3ed11bad868ef68e", "6f74f727b02d2bdf", "50d282f5a"),
+    Step("6f74f727b02d2bdf", "12b6b2d4b94f494a", "43c484413"),
+    Step("12b6b2d4b94f494a", "fdd3e921d313c149", "ae22fa044"),
+    Step("fdd3e921d313c149", "43727276130f424d", "91245b67f"),
+    Step("43727276130f424d", "e1d941c752c8c3e3", "2a207aec6"),
+    Step("e1d941c752c8c3e3", "b3df459667bbb7c0", "1d31b4450"),
+    Step("b3df459667bbb7c0", "298bfa9a5de5c1d2", "7d64181f9"),
+    Step("298bfa9a5de5c1d2", "589e21a6a3066726", "7730e2dab"),
+    Step("589e21a6a3066726", "9bf7f1d88b3c9378", "a1d745546"),
+    Step("9bf7f1d88b3c9378", "6af47ef7f9288c63", "e51150ab7"),
+    Step("6af47ef7f9288c63", "f61d4c9329e8295a", "311773f07"),
     Step("f61d4c9329e8295a", "182ecf6accd6304f", "x23 book, box, launch verbs: every v0.9.1 line still reads"),
     Step("182ecf6accd6304f", "ad06599d5968c9e1", "x23 rows and readings: a wider unread pair, every line reads"),
     Step("ad06599d5968c9e1", "bed2839e795911e9", "x24 money, journal, terminal: rows renamed, no file's shape"),
