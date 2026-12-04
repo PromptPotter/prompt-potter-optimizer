@@ -419,7 +419,8 @@ def _located(
     errors: Iterable[Mapping[str, Any]], under: tuple[str, ...], schema: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """Each failing field by its path and rule, never its value (a refused field may be a secret);
-    a validator's own sentence where one raised; a union's branches as one entry, its form."""
+    a validator's own sentence where one raised; a union's branches as one entry, its form; a value
+    of the wrong type, what the field holds (its description's first sentence)."""
     found: list[dict[str, Any]] = []
     defs = schema.get("$defs", {})
     for error in errors:
@@ -427,6 +428,8 @@ def _located(
         union = depth < len(error["loc"]) and "anyOf" in field
         loc = [*under, *(str(part) for part in error["loc"][: depth if union else None])]
         said = error["ctx"]["error"] if error["type"] == "value_error" else error["msg"]
+        if error["type"].endswith("_type") and (holds := field.get("description")):
+            said = f"{said}: {holds.split('. ')[0].rstrip('.')}."
         if not union or all(entry["loc"] != loc for entry in found):
             found.append({"loc": loc, "msg": _form(field, defs) if union else str(said)})
     return found

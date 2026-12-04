@@ -226,7 +226,7 @@ class Session(Launch):
         )
 
     def act(self, act: ArmAct) -> None:
-        """decisions.md § 0005: the act is banked on the cycle, and every run it scores after grades C."""
+        """decisions.md § 0005: the act is banked on the cycle, and every run it scores after is capped at B."""
         self.store.campaigns.act(self.hop, act)
 
     @property

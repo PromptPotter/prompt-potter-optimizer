@@ -1942,9 +1942,9 @@ def test_a_fork_inherits_the_lines_human_act_it_lifts_and_starts_clean_where_it_
 
 
 # Graded once, as filed: the line's cells filed before its act keep their grade, and a fork
-# keeping the act grades C what it files past it.
+# keeping the act caps at B what it files past it: replayed anywhere, never on a ruler.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_cell_filed_before_the_lines_human_act_keeps_its_grade_and_one_past_it_grades_c(
+def test_a_cell_filed_before_the_lines_human_act_keeps_its_grade_and_one_past_it_caps_at_b(
     world: World, line: Shared
 ) -> None:
     adopted, (hop, _) = world.adopt(line), line.made
@@ -1954,15 +1954,16 @@ def test_a_cell_filed_before_the_lines_human_act_keeps_its_grade_and_one_past_it
     assert acted is not None
     fork = asyncio.run(adopted.fork(hop, 3, keep_rounds=True, budget=Budget(rounds=3))).hop
     graded = {
-        (answer.created_at >= acted.timestamp, answer.provenance == "C")
+        (answer.created_at >= acted.timestamp, answer.provenance)
         for at in (hop, fork)
         for r in adopted.records(at)
         if isinstance(r, SampleScoredRecord)
         and r.result.facts.answer
         and (answer := stores.archive.answer(r.result.facts.answer)) is not None
     }
-    assert graded == {(False, False), (True, True)}, (
-        "a cell was graded by its cycle, not by where it was filed against the line's act"
+    assert (False, "A") in graded and {grade for past, grade in graded if past} == {"B"}, (
+        "a cell was graded by its cycle, not by where it was filed against the line's act, or one past "
+        "the act stopped replaying or reached the ruler"
     )
 
 

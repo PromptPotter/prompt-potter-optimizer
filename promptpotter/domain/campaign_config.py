@@ -288,7 +288,7 @@ class CampaignConfig(StrictModel):
         "close axes the dataset opened, but the value space is its own statement — which is what lets an operator ADD "
         "a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is "
         "also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without "
-        "tainting the branch. A steer outside it is a `campaign.babysit` act — warned + graded C (`steer_verdict`, "
+        "tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, "
         "asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive "
         "default.",
     )

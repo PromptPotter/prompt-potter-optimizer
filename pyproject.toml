@@ -128,7 +128,7 @@ benchmarks = [
     # JustLogic). OPT-IN ONLY, and deliberately absent from `all`: it drags a large transitive
     # surface (pyarrow, fsspec, aiohttp, huggingface-hub) from a vendor whose attack surface is
     # not ours to audit, and nothing on the default path imports it — the one call site
-    # (`application/datasets/loaders.py::_load_dataset`) is lazy, and a fetched bank is
+    # (`infrastructure/dataset_hub.py::from_hub`) is lazy, and a fetched bank is
     # materialized to the tenant's `materialized/` so a run only needs it ONCE.
     "datasets>=2.14.0",
 ]

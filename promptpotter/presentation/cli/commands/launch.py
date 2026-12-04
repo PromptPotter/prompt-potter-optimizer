@@ -363,7 +363,7 @@ def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, overlay: dict[s
     steered = ", ".join(f"{n}.{p}={v!r}" for n, cfg in sorted(overlay.items()) for p, v in sorted(cfg.items()))
     print(
         f"\n⚠  Steering {steered} — NOT permitted by\n   the origin: {preview.permitted or '{} (nothing sanctioned)'}."
-        "\n   This branch will be marked babysat (grade C); the origin's C0 is inherited.\n"
+        "\n   This branch will be marked babysat (its cells capped at grade B); the origin's C0 is inherited.\n"
     )
     if _confirmed("Proceed with the babysit steer?") is False:
         raise SystemExit("Cancelled. The active campaign is unchanged.")

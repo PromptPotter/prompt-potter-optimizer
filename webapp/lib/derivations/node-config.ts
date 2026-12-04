@@ -88,7 +88,7 @@ export function configRows(
     return params.map((p): ConfigRow => {
       const inSeed = mode === "values" && p.key in seed;
       const row = { ...p, node: n, text: rowText(p, inSeed ? seed[p.key] : p.value), inSeed };
-      // A values row offers the whole menu: a fork may be steered off the permitted set (grade-C taint).
+      // A values row offers the whole menu: a fork may be steered off the permitted set (babysat taint).
       return mode === "search-space"
         ? { ...row, allowed: p.permitted, locked: p.movable_by.length === 0 }
         : { ...row, allowed: p.options, locked: false };

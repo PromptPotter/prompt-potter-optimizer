@@ -363,14 +363,56 @@ equal-arms simulation shows false locks at the stated level. **Open:**
 
 The account's one conversation, the check-in its first job, one surface for every host
 ([`../decisions.md`](../decisions.md) § 0012): the origin gate stays the contract and the assistant acts
-as the user, through `application/host_surface.py::HOST_TOOLS`. Owed, in order: the host endpoint, a turn's steps recorded on
-the account's workspace ledger; the webapp's host, a server-side loop through
-`bench/llm_call.py::llm_call` under the session's identity, the composer on every screen, every tool call
-one `step`, a write fired only by the user's click on one proposal shape; the check-in as the "reach the
-origin gate" prompt, deleting `CheckinOutput`, `RaisedCommand` and `shell/families.tsx::familiesNamed`. **Closes when** a new account's CSV starts its campaign from the
-webapp's host, and the same steps from Claude Code reach the same draft. **Open (operator):** where
-threads persist (a SURVIVOR); which writes skip the click; an in-house loop or an agent SDK; its model.
-**Decided 2026-11-27:** thread persistence is decided first (it is a survivor); the other three wait on it.
+as the user, through `application/host_surface.py::HOST_TOOLS`.
+
+**Asked (operator, 2026-12-04):** which role the check-in plays is a parameter of one design, not a second
+path; a caller over MCP, itself an agent, may take the role; the built-in check-in may be a real agent
+with tools, the first fetching a dataset given by a link or a reference; the chat answers what MCP
+answers (a campaign's status and the like); and the chat embraces L1, L2, L3 and L4.
+
+**Proposed, not yet confirmed: seats.** Who fills a decision is configuration, one mechanism for all of
+them. Today three answer it apart: the `checkin` node's one-shot call, `optimization.arm_gate` (a round
+held for `submit-arms`), and this assistant, planned. They become one:
+
+- **A seat is an llm node whose answer is its output schema**: `checkin`, `l1_generate`, `l1_critique`,
+  `l2_context`, `l3_plan`, and at L4 the outer run's own. Its occupant is one per-node switch, `seat`:
+  - `model` (the default, today's): one `llm_call`, its reply parsed by the schema;
+  - `agent`: the node's model in a tool loop over `HOST_TOOLS` (the reads and the commands its gate files),
+    under the seat's spend bound, ending in the same schema: a real agent with tools;
+  - `host`: the run, or the draft, holds, and whoever holds the session answers in the same schema: the
+    webapp's chat, the CLI, or an MCP client (the hold rides `application/host_surface.py::HostHold` as one
+    elicitation, as the arms gate's does today). Its spend is the host's and unobserved: filed unknown,
+    never 0 (architecture §0);
+  - `review`: the model drafts, and the host keeps, edits or adds (today's `arm_gate: review`, for any seat).
+- **`arm_gate` goes**: `author` is `l1_generate`'s `seat: host`, `review` its `seat: review`, and
+  `submit-arms` becomes the one answer command, keyed by the hold. Which other seats walk stays the
+  manifest's reads/writes closure (x27-seat): critique and L2/L3 walk beside a host-filled generator only
+  where their own seat makes them.
+- **The check-in is the first seat**: a draft's open gaps are its hold and an `EditDraftPatch` its answer,
+  so the built-in call, the webapp's chat and Claude Code over MCP reach the same draft by one door.
+- **The agent's tools are `HOST_TOOLS`, nothing beside them**: so the chat answers whatever MCP answers (a
+  campaign's status, its rounds, its evidence), and a tool added once reaches both. **The first new tool
+  fetches a dataset given by a link or a reference**: today `ingest-upload` takes only bytes the host
+  already holds and `open-dataset-draft` only an authored name. A hub reference already has a fetcher,
+  `infrastructure/dataset_hub.py::from_hub`, behind the opt-in `benchmarks` extra; a URL has none. Whether
+  the two are one door into the check-in draft or two is decided once the brief reads both; never a
+  second ingest. A fetch on the hosted instance is outbound from the box: https only, the resolved
+  address checked on every redirect against private and loopback ranges, a size cap, the content read as
+  data.
+- **The chat embraces the loop**: the account's one conversation is the host of every seat set to `host`
+  or `review`: the check-in, then a round's arms, its critique, L2's steer, L3's plan and L4's outer arms.
+
+Owed, in order: (1) the switch and one hold/answer pair, the arms gate its first instance; (2) the
+check-in on that hold (re-read `CheckinOutput`, `RaisedCommand` and `shell/families.tsx::familiesNamed`
+against the seat's form); (3) the `agent` occupant; (4) the webapp's chat as host: a server-side loop
+through `bench/llm_call.py::llm_call` under the session's identity, the composer on every screen, each
+tool call one `step` on the account's workspace ledger, a write fired only by the user's click on one
+proposal shape. **Closes when** a new account's CSV starts its campaign from the webapp's chat, the same
+steps from Claude Code reach the same draft, and an authored round runs from both. **Open (operator),
+in switch terms:** each seat's default occupant (proposed: `model` everywhere, as today); the `agent`
+loop in-house over `llm_call` (proposed: fewest dependencies, one billing path) or an agent SDK, and
+its model; which writes skip the click (proposed: none at first); where threads persist, a SURVIVOR,
+**decided 2026-11-27** to come first.
 
 ## Origin-resolution check-in
 
@@ -472,6 +514,7 @@ routing before the library grows.
 - **Arrangeable workspace (A4):** panels resize, collapse, pop out and dock back; on a phone they stack.
   Owed: one view, one panel (`components/dashboard/layout/panes.tsx`); the arrangement as data on the
   address (`lib/state/workspace.tsx`); one panel-chrome primitive; the tapped candidate's before/after.
+  **Decided 2026-12-04:** built as [`webapp-v2.md`](webapp-v2.md)'s view model, its first closure.
   **Closes when** an arrangement survives a reload on a phone and a desktop.
 - **Run card:** the chat's sample walk alone. Owed: the round that changed each key ("changed in C7.3").
 - **Lineage strip at hundreds of rounds:** the plot reads one point per round by default ("Every

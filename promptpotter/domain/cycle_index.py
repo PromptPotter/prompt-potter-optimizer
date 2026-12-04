@@ -62,7 +62,7 @@ class CycleIndex(FrozenModel):
     spawned_by: SpawnedBy | None = None
     scorer_cell_formula: str | None = None
     # The round of the line's first human act, a parent's below the fork's cut included: a cell the
-    # line measures at or past it grades C (`measurement_provenance.py::grade_answer`).
+    # line measures at or past it grades B at most (`measurement_provenance.py::grade_answer`).
     intervened_at: int | None = None
     superseded_by: str | None = None
     rounds: list[IndexRound] = Field(default_factory=list)

@@ -2876,9 +2876,9 @@ export interface CampaignLayer {
    * carries. `param_allowed_values['model']` is also the ONE permitted model
    * set: what the optimizer may pick, and what a human fork may steer to
    * without tainting the branch. A steer outside it is a `campaign.babysit`
-   * act — warned + graded C (`steer_verdict`, asked when a fork's start is
-   * parsed). Nothing declared for a node = nothing sanctioned there, the
-   * restrictive default. */
+   * act — warned + its cells capped at B (`steer_verdict`, asked when a
+   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
+   * there, the restrictive default. */
   optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
   scoring: string | Record<string, string> | null;
   /** LLM-as-judge graders for datasets whose answer is free text, where no
@@ -3258,9 +3258,9 @@ export interface CampaignConfig {
    * carries. `param_allowed_values['model']` is also the ONE permitted model
    * set: what the optimizer may pick, and what a human fork may steer to
    * without tainting the branch. A steer outside it is a `campaign.babysit`
-   * act — warned + graded C (`steer_verdict`, asked when a fork's start is
-   * parsed). Nothing declared for a node = nothing sanctioned there, the
-   * restrictive default. */
+   * act — warned + its cells capped at B (`steer_verdict`, asked when a
+   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
+   * there, the restrictive default. */
   optimizer_narrowing: Record<string, NodeSearchNarrowing>;
   scoring: string | Record<string, string>;
   /** LLM-as-judge graders for datasets whose answer is free text, where no
@@ -3923,9 +3923,9 @@ export interface ConfigEdit {
    * carries. `param_allowed_values['model']` is also the ONE permitted model
    * set: what the optimizer may pick, and what a human fork may steer to
    * without tainting the branch. A steer outside it is a `campaign.babysit`
-   * act — warned + graded C (`steer_verdict`, asked when a fork's start is
-   * parsed). Nothing declared for a node = nothing sanctioned there, the
-   * restrictive default. */
+   * act — warned + its cells capped at B (`steer_verdict`, asked when a
+   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
+   * there, the restrictive default. */
   optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
   scoring: string | Record<string, string> | null;
   /** LLM-as-judge graders for datasets whose answer is free text, where no
@@ -5180,7 +5180,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "381be11f71e9d4a1";
+export const SERVED_CONTRACT = "9408bd92abdb3867";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5786,7 +5786,7 @@ export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'free_tie
 
 // Mirror of application/pipeline_responses.py::STEER_OUTSIDE_INFO, in display order.
 export const STEER_OUTSIDE_INFO: Record<'babysat' | 'refused', SteerOutsideInfo> = {
-  "babysat": { title: "This steer leaves what the campaign permits, so the branch goes grade C.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: excluded from clean comparison, origin reuse, and the L4 rollup. The measurement is still recorded; it just isn't a clean one. Pick a permitted model to keep a clean branch.", tone: "warn" },
+  "babysat": { title: "This steer leaves what the campaign permits, so the branch is marked babysat.", detail: "Steering to it marks this branch — and every round after it — operator-babysat: it pairs in no head-to-head, and no difficulty ruler is fitted on its cells. Its cells still replay wherever the same configuration is measured. Pick a permitted model to keep a clean branch.", tone: "warn" },
   "refused": { title: "This steer leaves what the campaign permits.", detail: "Steering outside it is a babysit act this account may not take. Pick a permitted model.", tone: "danger" },
 };
 
@@ -6118,7 +6118,7 @@ export const RUN_PHASE_INFO: Record<RunPhase, RunPhaseInfo> = {
   "running": { label: "Running", glyph: "●", tone: "live", walks: true, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
   "scoring": { label: "Scoring", glyph: "◐", tone: "live", walks: false, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
   "paused": { label: "Paused", glyph: "‖", tone: "quiet", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: "resume", refusal: { code: "run_stopping", message: "Stopping at its next checkpoint.", details: {}, next_acts: [], notes: [] } },
-  "gate": { label: "Holding", glyph: "◆", tone: "attention", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"field": "keep", "value": "the draft indexes to measure", "reads": "", "kind": "submit-arms"}], notes: [] } },
+  "gate": { label: "Holding", glyph: "◆", tone: "attention", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"field": "", "value": "", "reads": "", "kind": "submit-arms"}], notes: [] } },
   "detached": { label: "Detached", glyph: "⊘", tone: "warn", walks: false, settled: false, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_detached", message: "Producer gone.", details: {}, next_acts: [], notes: [] } },
   "terminal": { label: "Ended", glyph: "?", tone: "quiet", walks: false, settled: true, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_ending", message: "Writing its last files.", details: {}, next_acts: [], notes: [] } },
 };
@@ -6130,7 +6130,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "optimizer_exhausted": { label: "Optimizer out of moves", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
-  "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "Every round the run closed past the origin ended on its parent, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "start-run" }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null }, { field: "", value: "", reads: "", kind: "start-run" }] },

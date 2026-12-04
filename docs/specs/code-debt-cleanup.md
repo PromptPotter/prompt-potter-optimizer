@@ -776,6 +776,15 @@ AUC.
   `inner/spawn.py::_continue_inner_campaign` raises `CellUnscoreableError` with refusal prose that may reach the
   outer optimizer. Root: the fault carries a code its reader words. **Re-test:**
   `git grep -n "CellUnscoreableError(" -- promptpotter/application/inner/spawn.py`: none in it raises prose.
+- **A replayed L4 cell reaches the outer critique blind** (l4-authored test, 12-04): `inner/spawn.py::_cell_transcript`
+  reads only this cycle's sandbox, so a cell the archive served (an origin's C0 always, and since the babysat cap an
+  authored arm too) renders `inner/transcript.py::inner_transcript`'s UNREADABLE line; on e2e-wide all 4 origin cells
+  did, and one review-mode draft proposed curing that blindness, not the task. A lookup by the content-addressed
+  campaign id can pair another run's transcript with these numbers (one arm ran in two sandboxes). Root: the answer
+  resolves to the cycle that filed it and its sandbox is read through `inner_sandbox_store`, own cycle the same path;
+  no index maps an answer to its filer yet. Author mode calls no critique, so it is unaffected. **Held:** the
+  answer→filer mechanism. **Re-test:** an L4 outer replaying another cycle's cell shows that cell's `inner run`
+  transcript.
 
 ## 11 · Served reads, views, evidence
 
@@ -893,6 +902,11 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
+- **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves
+  `release_notice.py::held_release`, which only the server's periodic step fills (`jobs/reaper.py::periodic_sweep`);
+  `python -m promptpotter mcp` offers the `me` tool and runs no sweep, so its host reads unknown for the process's
+  life. Root: the read owns its check where no periodic step runs, never a per-door call. **Re-test:** the stdio
+  door's `me`, asked twice, reads PyPI's answer on the second.
 - **A served code is a string at ~160 raise sites** (x14-refuse, 12-02): `shared/errors.py`'s table lists every
   code with its status, but a raise spells its code as a literal, so an unknown code fails at runtime with a
   `ValueError`, not at type check. Root: a `ServedCode` enum keyed by the table. **Re-test:** no raise in

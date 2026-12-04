@@ -36,7 +36,7 @@ Each entry is a boundary and why it sits there. Paths are under `promptpotter/` 
 - **A delegate carries no spend bound of its own**: its delegator's coupon is its one bound. **Why:** a grant's spend ceiling had no writer, and where set it clamped each launch, never the delegate.
 - **Per-channel grants are not offered until channel identity is unspoofable.**
 - **One capability seam**, checked at dispatch; denial is 404. Removing a high rung leaves a bounded one: `campaign.step` keeps the bounded controls and launches nothing; `campaign.lookahead` is its own rung because it spends the box's shared rate bucket and taints nothing.
-- **Babysit is provenance, not an unlock control.** An overlay edit outside what the line permits at the cycle it forks needs `campaign.babysit`, warns, stamps the fork (as every fork of a line steered outside what its campaign permits is stamped), and grades every answer that cycle files C, which every clean-measurement consumer excludes.
+- **Babysit is provenance, not an unlock control.** An overlay edit outside what the line permits at the cycle it forks needs `campaign.babysit`, warns, stamps the fork (as every fork of a line steered outside what its campaign permits is stamped), and caps every answer that cycle files at B: any cycle replays it as a cache hit, and no ruler fits on it (operator, 2026-12-04). **Why:** graded C, every authored arm was paid again in each cycle that measured it.
 
 ## 0006 — Embeddable core and extras
 

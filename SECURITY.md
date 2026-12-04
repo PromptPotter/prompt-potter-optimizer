@@ -28,9 +28,10 @@ taking it is one small upgrade.
   with neutral commit messages. Subscribers get the heads-up first. The patch release, the hosted instance's update
   and the published advisory then go out in one sitting, which keeps the time the fix is public before it is
   explained short.
-- **A vulnerable dependency** already has a public advisory, so the race is how quickly installs upgrade. Its fix
-  lands directly after the last release commit and ships as a patch release that holds the fix alone, never waiting
-  on unreleased work.
+- **A vulnerable dependency that ships** (in the wheel, or on the hosted instance) already has a public advisory, so
+  the race is how quickly installs upgrade. Its fix lands directly after the last release commit and ships as a patch
+  release that holds the fix alone, never waiting on unreleased work. A development-only one (a test or build tool)
+  rides the next ordinary release.
 - **An affected release is yanked on PyPI**, with the fixed version named as the reason, so `pip` no longer picks it
   and warns anyone who pins it. Accounts on the hosted instance get a notice in the app.
 - **Before every release,** `python scripts/gate.py --release` runs pip-audit on the Python lock, the npm advisories on

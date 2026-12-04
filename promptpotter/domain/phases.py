@@ -56,7 +56,7 @@ class StopReason(enum.StrEnum):
     DIVERGED = "diverged"
     OPTIMIZER_ABORT = "optimizer_abort"
     OPTIMIZER_EXHAUSTED = "optimizer_exhausted"
-    # A concluding stop's, where every round closed past the origin ended on its parent.
+    # A concluding stop's, where no round closed past the origin elected an arm (a tie may still move the parent).
     NOTHING_KEPT = "nothing_kept"
     HARD_CAP = "hard_cap_reached"
     TARGET_HIT = "target_hit"
@@ -400,7 +400,8 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
             "resume",
             worded_refusal("run_stopping", "Stopping at its next checkpoint."),
         ),
-        # Blocked on the operator, so it leads the dock; its act answers the arms it holds for.
+        # Blocked on the operator, so it leads the dock; its act answers the arms it holds for. The verb
+        # alone: a hold with no draft (authored) takes `arms`, one with drafts `keep` too, as its own line says.
         RunPhase.GATE: RunPhaseInfo(
             "Holding",
             "◆",
@@ -411,9 +412,7 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
             0,
             None,
             worded_refusal(
-                "run_held",
-                "Holding for you — the chat says what it waits on.",
-                NextAct(kind=CommandKind.SUBMIT_ARMS, field="keep", value="the draft indexes to measure"),
+                "run_held", "Holding for you — the chat says what it waits on.", NextAct(kind=CommandKind.SUBMIT_ARMS)
             ),
         ),
         RunPhase.DETACHED: RunPhaseInfo(
@@ -510,7 +509,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.SUCCESS,
             StopCategory.SEARCH,
             False,
-            "Every round the run closed past the origin ended on its parent, so the origin stands. Read the review for "
+            "No round the run closed past the origin elected an arm, so the origin stands. Read the review for "
             "why its arms fell short, then start a campaign that searches otherwise or resume this one.",
             True,
             (
