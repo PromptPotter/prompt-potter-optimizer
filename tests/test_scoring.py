@@ -65,7 +65,6 @@ from factories import (
     workspace,
 )
 from offline_world import FakeHarness, Router
-from offline_world import optimizer as scripted_optimizer
 from pydantic import SecretStr, ValidationError
 from world import World, serving
 
@@ -4203,8 +4202,6 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         )
         return CommandDispatcher(authored).dispatch(CommandCall(payload, key, door=Door.HOST))
 
-    # The critique lands: an authored round opens on it, and a critique that never lands halts.
-    scripted_optimizer(offline)
     async with _peer_round(authored, offline, "potter", {}, operator_solves, arm_gate="author") as ctx:
         cycle, hop = ctx.cycle, ctx.cycle.session.hop
         measured.clear()
@@ -4223,13 +4220,9 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         # The hold polls on the loop's clock, which jumps past each wait.
         offline.llm.sent.clear()
         (_, closed, _), _ = await asyncio.gather(execute_round(cycle, 1), answer())
-        # The critique still reads the round; every other call it made filled the seat.
-        critique_node = NODE_MEMBERS.get("l1_critique")
-        assert isinstance(critique_node, node_contract.LlmNode)
-        assert critique_node.response_model is not None
-        critique = critique_node.response_model.__name__
+        # The seat is the whole proposer side: no critique, no L2 or L3 reads what it would write.
         asked = [body.get("response_format", {}).get("json_schema", {}).get("name") for body in offline.llm.sent]
-        assert all(name == critique for name in asked), f"an authored round called a model beside its critique: {asked}"
+        assert asked == [], f"an authored round billed the optimizer: {asked}"
     [arm] = closed.proposed.values()
     assert arm.individual.prompts["llm_only"].fields["instruction"] == "Operator wrote this.", "the operator's arm ran"
     assert any("Operator wrote this." in prompt for prompt in measured), "it was measured"
