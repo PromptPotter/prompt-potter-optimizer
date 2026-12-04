@@ -144,6 +144,10 @@ class Settings(EnvBlock):
     # under the data root. On the box, the unit's credential (`%d/box.key`); unset, a per-user one.
     BOX_KEY_FILE: str = ""
 
+    # Once a day per process, one GET to pypi.org naming this version: is a security fix or a newer
+    # release out (`application/release_notice.py`). Off under the suite, the gate and the offline run.
+    RELEASE_CHECK: bool = True
+
     # Rejects binary/Office uploads at ingest: xlsx is a macro / zip-bomb / XXE vector.
     HARDENED_MODE: bool = False
 

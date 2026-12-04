@@ -50,6 +50,8 @@ from typing import (
 # Its own tree, never the venv's editable one: a child's cwd is its workspace, so a relative
 # PYTHONPATH falls through to whichever tree installed the venv.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# No release check: an offline world sends nothing, and every leg's process inherits it.
+os.environ["RELEASE_CHECK"] = "false"
 
 import httpx
 import yaml

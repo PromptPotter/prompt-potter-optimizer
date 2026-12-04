@@ -42,6 +42,9 @@ How you set this up is yours, and an assistant can set it up from this page. Wha
 
 - **Hear about fixes:** the email list above, plus watching this repository's releases and security advisories, or
   Dependabot alerts in your fork.
+- **The built-in check:** once a day the app sends one GET to pypi.org naming its version, nothing else. A release
+  we yanked for security, or one with an advisory, shows a banner to the host, and a line on `new` and `resume`.
+  `RELEASE_CHECK=false` in the app's `.env` turns it off.
 - **Upgrade soon:** a patch release changes only the fix, so taking it is safe. A box moves to a release with
   `./update.sh <tag>`, as [`deploy-linux/README.md`](deploy-linux/README.md) shows.
 - **Audit what you run:** pip-audit and the npm advisory check run on any clone, on a schedule if you like. The

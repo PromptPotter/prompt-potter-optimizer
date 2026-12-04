@@ -11,6 +11,8 @@ os.environ["PROMPTPOTTER_ENV_FILE"] = os.path.join(_HOME.name, ".env")
 # Off the data root, as the box's is: a child process seals under it, a fact under its own.
 _BOX = tempfile.TemporaryDirectory(prefix="pp-tests-box-", ignore_cleanup_errors=True)
 os.environ["BOX_KEY_FILE"] = os.path.join(_BOX.name, "box.key")
+# A fact needing the release check stubs its fetch (`release_notice.py::_fetched`).
+os.environ["RELEASE_CHECK"] = "false"
 
 from collections.abc import Iterator
 from pathlib import Path

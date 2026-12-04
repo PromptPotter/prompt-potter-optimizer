@@ -70,12 +70,20 @@ export interface MeResponse {
   terms_accepted_version: string | null;
   /** Whether this account may delete itself: opened, never the host's. */
   deletable: boolean;
+  /** Whether this install's release is still the one to run: the host's alone, who
+   * can upgrade it. */
+  release: ReleaseNotice | null;
 }
 
 /** One OIDC provider bound to the active session. */
 export interface ConnectedAccount {
   provider: string;
   email: string | null;
+}
+
+export interface ReleaseNotice {
+  state: 'security' | 'newer' | 'current' | 'unknown';
+  said: Said;
 }
 
 export interface AccountBulletins {
@@ -5172,7 +5180,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0fdf7281a551664a";
+export const SERVED_CONTRACT = "381be11f71e9d4a1";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

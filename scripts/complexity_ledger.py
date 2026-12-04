@@ -46,7 +46,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 100095,
+    "package_lines": 100217,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 134,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -54,7 +54,7 @@ BASELINE = {
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
     "config_leaf_fields": 107,
     # `Settings` fields — what the environment can set.
-    "settings_env": 30,
+    "settings_env": 31,
     # Parameters annotated `Any`.
     "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
@@ -68,8 +68,9 @@ BASELINE = {
     "escalation_rules": 10,
     # Function-local imports of the package's own modules. The bare invocation's first-run check
     # is an application read, and `--help` loads no use case, so it is named as a string in `main()`,
-    # as is the account the terminal door opens and hands each verb (`args.stores`).
-    "deferred_imports": 8,
+    # as is the account the terminal door opens and hands each verb (`args.stores`), and the release
+    # line the welcome, `new` and `resume` say on entry (`_say_release`).
+    "deferred_imports": 9,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
     "type_cycles": 6,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;

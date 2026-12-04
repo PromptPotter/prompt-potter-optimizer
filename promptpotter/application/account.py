@@ -12,6 +12,7 @@ from typing import Literal, NamedTuple
 from pydantic import Field, SecretStr
 
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.release_notice import ReleaseNotice, release_notice
 from promptpotter.config.paths import ACCOUNTS_LOCK, jobs_dir
 from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
 from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, Door, NextAct, filable
@@ -208,6 +209,9 @@ class MeResponse(StrictModel):
     terms_version: str
     terms_accepted_version: str | None
     deletable: bool = Field(description="Whether this account may delete itself: opened, never the host's.")
+    release: ReleaseNotice | None = Field(
+        description="Whether this install's release is still the one to run: the host's alone, who can upgrade it."
+    )
 
 
 def me(stores: Stores, user: User | None, *, configured: Iterable[str]) -> MeResponse:
@@ -232,6 +236,7 @@ def me(stores: Stores, user: User | None, *, configured: Iterable[str]) -> MeRes
         terms_version=TERMS_VERSION,
         terms_accepted_version=accepted,
         deletable=user is not None and not identity.host,
+        release=release_notice() if identity.host else None,
     )
 
 
