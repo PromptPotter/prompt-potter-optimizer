@@ -84,7 +84,7 @@ def _wordless(node: object) -> object:
 
 def derived_landing_key() -> str:
     """Every row's patterns, fate and shape, a ledger's every record kind's: a move in any is what a
-    landing has to land. Words are not shape, so a reworded description never wipes run data."""
+    landing has to land. Words are not shape, so a reworded description never moves the key."""
     return stable_hash({kind.name: _wordless(row_schema(kind)) for kind in KINDS}, length=16)
 
 

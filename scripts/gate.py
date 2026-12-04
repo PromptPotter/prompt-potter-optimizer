@@ -1992,7 +1992,7 @@ CHECKS: tuple[Check, ...] = (
         "pytest",
         "py",
         _pytest,
-        mb=460,  # 416, Windows CI under 3.14 (93006d946), 38 MB above as before
+        mb=460,  # 416 at x24's landing (Windows CI under 3.14, 2026-12-04), 38 MB above as before
         # Every script, as the suite imports them bare off pytest's `pythonpath`.
         reads=(*ENGINE_RUNTIME, "tests/", "scripts/"),
         platform_bound=True,
@@ -2021,7 +2021,7 @@ CHECKS: tuple[Check, ...] = (
         _CONTROLLED,
         "py",
         _offline_leg(clone_cache() / _CONTROLLED, "--controlled"),
-        mb=545,  # 495, Windows CI under 3.14 (93006d946)
+        mb=545,  # 495 at x24's landing (Windows CI under 3.14, 2026-12-04)
         tier="landing",
         slots=1.5,  # 1.54, its two workspaces
         reads=(*OFFLINE_RUN_READS, *_GATE),

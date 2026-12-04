@@ -5283,7 +5283,7 @@ def test_a_tokens_row_that_does_not_load_refuses_its_own_bearer_alone_and_a_rewr
 
 
 def test_an_identity_document_the_base_wrote_loads_and_an_edit_and_its_undo_restore_its_bytes(tmp_path: Path) -> None:
-    # Who an account is survives every build: each document as 93006d946 wrote it.
+    # Who an account is survives every build: each document as x24's landing (2026-12-04) wrote it.
     at, secret, digest = "2026-12-01T00:00:00Z", "pp_" + "p" * 43, hashlib.sha256(b"pp_" + b"p" * 43).hexdigest()
     caps = [CAMPAIGN_STEP_CAP]
     paths, grant = IdentityPaths(tmp_path / "projects"), GrantStore(tmp_path / "account")
