@@ -202,10 +202,7 @@ def applied_edits(
         if len(spans) != 1:
             failures.append(
                 ValidationFailure(
-                    axis=locus.name,
-                    value=edit.anchor[:300],
-                    allowed=[],
-                    reason=ValidationReason.EDIT_ANCHOR_NOT_ONE_SPAN,
+                    axis=locus.name, value=edit.anchor[:300], reason=ValidationReason.EDIT_ANCHOR_NOT_ONE_SPAN
                 )
             )
             continue

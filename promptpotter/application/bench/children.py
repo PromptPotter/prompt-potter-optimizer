@@ -66,7 +66,6 @@ def carried_writes(
                         ValidationFailure(
                             axis=locus.name,
                             value=", ".join(map(str, strays)),
-                            allowed=[],
                             reason=ValidationReason.SHOT_NOT_IN_DEMO_POOL,
                         )
                     )
@@ -104,10 +103,7 @@ def overlay_failures(
             if param in SCHEMA_OWNED_FIELDS or param in PARAM_FORBIDDEN_KEYS:
                 failures.append(
                     ValidationFailure(
-                        axis=f"{node_name}.{param}",
-                        value=str(value),
-                        allowed=[],
-                        reason=ValidationReason.FORBIDDEN_AXIS,
+                        axis=f"{node_name}.{param}", value=str(value), reason=ValidationReason.FORBIDDEN_AXIS
                     )
                 )
                 continue
