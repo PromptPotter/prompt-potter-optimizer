@@ -222,6 +222,20 @@ def _drafts(tree: StepTree) -> list[Path]:
     return tree.files(*(f"{ws}/drafts/*/draft.json" for ws in _WORKSPACES))
 
 
+def _mend_export_benches(tree: StepTree, mend: Callable[[Path, dict[str, Any]], object]) -> None:
+    """Each cycle's and draft's export that files a bench, its bench through *mend* (which edits it in place), written
+    as its store writes it."""
+    for export in tree.files(
+        *(f"{ws}/campaigns/*/cycles/*/export.json" for ws in _WORKSPACES),
+        *(f"{ws}/drafts/*/export.json" for ws in _WORKSPACES),
+    ):
+        if (bench := (doc := tree.json(export)).get("bench")) is None:
+            continue
+        mend(export, bench)
+        tree.write(export, json.dumps(doc, indent=2).encode("utf-8"))
+        tree.did["export(s) carried"] += 1
+
+
 def _mend_drafts(tree: StepTree, mend: Callable[[dict[str, Any]], bool]) -> None:
     """Each draft file through *mend*, which edits it in place and says whether it moved: only a moved one is
     written, as its store writes it."""
@@ -400,6 +414,171 @@ def _shots_stray_from_an_empty_pool(tree: StepTree) -> None:
         return moved
 
     _mend_lines(tree, "ledger.jsonl", strays)
+
+
+# ---- 12b6b2d4 → fdd3e921: a held-out reading names its arm and re-election ------------------------------------------
+
+
+class _ArmsRead:
+    """One ledger's held-out readings as its lines file them, read in file order: each names the arm its pass graded
+    (the pass's own `verification.arm`, by its searchpoint) and the re-election its arm's round filed, in place of
+    the round alone."""
+
+    def __init__(self, ledger: Path, held: dict[Path, "_ArmsRead"]) -> None:
+        self._ledger = ledger
+        self._held = held
+        held[ledger] = self
+        self._arms: dict[str, dict[str, Any]] = {}
+        self._reelected: dict[int, Any] = {}
+
+    def named(self, reading: dict[str, Any] | None) -> None:
+        """*reading* names its arm, by the searchpoint it read; one no pass filed before it refuses."""
+        if reading is None:
+            return
+        rnd = reading.pop("round")
+        if (arm := self._arms.get(reading["sp_hash"])) is None or arm["round"] != rnd:
+            raise StepRefusedError(self._ledger, f"a reading of {reading['sp_hash']} no pass of round {rnd} graded")
+        reading["arm"], reading["reelection"] = arm, self._reelected.get(rnd)
+
+    def named_in(self, bench: dict[str, Any]) -> None:
+        self.named(bench["origin"])
+        self.named(bench["selected"])
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "round_closed" if line["election"] is not None:
+                self._reelected[line["round"]] = line["election"]["reelection"]
+                return False
+            case "pass_graded":
+                if (pass_ := line["verification"])["kind"] != "bench":
+                    return False
+                self._arms[pass_["sp_hash"]] = pass_["arm"]
+                if line["reading"] is None:
+                    return False
+                self.named(line["reading"])
+                return True
+            case "bench_scored":
+                self.named_in(line["bench"])
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path) -> "_ArmsRead":
+        fork = _ArmsRead(ledger, self._held)
+        fork._arms, fork._reelected = dict(self._arms), dict(self._reelected)
+        return fork
+
+
+def _readings_name_their_arm(tree: StepTree) -> None:
+    """A held-out reading names the arm its pass graded and the re-election that arm's round filed, not its round:
+    on each graded pass and bench line, and on each cycle's and draft's export, as its ledger read last."""
+    held: dict[Path, _ArmsRead] = {}
+    _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _ArmsRead(ledger, held))
+
+    def named_as_its_ledger_read_last(export: Path, bench: dict[str, Any]) -> None:
+        if (read := held.get(export.parent / _RUNTIME / "ledger.jsonl")) is None:
+            raise StepRefusedError(export, "an export's bench with no ledger beside it to name its arms")
+        read.named_in(bench)
+
+    _mend_export_benches(tree, named_as_its_ledger_read_last)
+
+
+# ---- e1d941c7 → b3df4596: a draw files its connector's two-valued observations; bank-snippet goes ------------------
+
+_BANK_SNIPPET = "bank-snippet"
+
+
+def _draws_file_two_valued_observations(tree: StepTree) -> None:
+    """A draw files the observation keys its connector declares two-valued: none, for every draw before the move,
+    since the one connector that declares any (harbor) does so only under `binary_reward`, a panel word the move
+    brought. A workspace's bank-snippet asks go with their acks: each banked its version where it stands, and the
+    kind has no sender since a prompt edit banks what it supersedes."""
+
+    def declared_none(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "bank_partition":
+            return False
+        line["two_valued_observations"] = []
+        return True
+
+    _mend_lines(tree, "ledger.jsonl", declared_none)
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(log)
+        asked = {line["command_id"] for line in lines if line.get("kind") == _BANK_SNIPPET}
+        if not asked:
+            continue
+        tree.write_lines(log, [line for line in lines if line.get("command_id") not in asked])
+        tree.did["bank-snippet ask(s) dropped, their versions banked"] += len(asked)
+
+
+# ---- 298bfa9a → 589e21a6: a round's walk ceiling counts the pool its races take; a bench files no scopes ----------
+
+# The one sampler a race takes pool rows past its panel from (`potter/members.py::AdaptiveQueue.drawn`), by its knob.
+_POOLED_PANEL = "optimization.nodes.adaptive_queue.config.sp_budget_round"
+
+
+class _WalkCeilings:
+    """One ledger's wirings, read in file order: each bounds its round's walks as the move does, off the bank its
+    draw filed and the panel knob its resolved run stamped."""
+
+    def __init__(self, ledger: Path, tree: StepTree) -> None:
+        self._ledger = ledger
+        self._campaign = ledger.parent.parent.parent.parent / "campaign.json"
+        self._tree = tree
+        self._bank_rows: int | None = None
+        self._stamp: str | None = None
+
+    def _asked_panel(self) -> int:
+        """The panel the campaign's declaration asks a round for: the one layer a stamp names that this ledger's
+        campaign file holds; a panel laid by any other layer refuses."""
+        if self._stamp != "campaign":
+            raise StepRefusedError(self._ledger, f"a round panel laid by {self._stamp}, which no file here holds")
+        held: Any = self._tree.json(self._campaign)["declaration"]["spec"]["loop"]
+        for key in _POOLED_PANEL.split("."):
+            held = held[key]
+        return int(held)
+
+    def ceiling(self, old: int) -> int:
+        """The arms' walks and the parent's whole-panel read (`Selector.parent_read`), as the old bound summed
+        them, plus each pool row past the panel an arm's race may take (`_walk_ceiling`)."""
+        if self._stamp is None:
+            return old
+        if self._bank_rows is None:
+            raise StepRefusedError(self._ledger, "a wiring before any draw filed its bank")
+        asked = self._asked_panel()
+        panel, pool = min(asked, self._bank_rows), max(self._bank_rows - asked, 0)
+        walks = old - panel
+        if panel == 0 or walks < 0 or walks % panel:
+            raise StepRefusedError(self._ledger, f"a round ceiling of {old} no walk of {panel}-cell panels sums to")
+        return old + min(walks, pool)
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        match line["record_type"]:
+            case "bank_partition":
+                self._bank_rows = len(line["search_ids"]) + len(line["bench_ids"]) + len(line["demo_ids"])
+                return False
+            case "resolved_run":
+                self._stamp = line["read"]["laid"]["stamps"].get(_POOLED_PANEL)
+                return False
+            case "run_wiring":
+                line["round_walk_cells_ceiling"] = self.ceiling(line.pop("round_cells_ceiling"))
+                return True
+            case "bench_scored":
+                del line["bench"]["scopes"]
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path) -> "_WalkCeilings":
+        fork = copy.copy(self)
+        fork._ledger = ledger
+        return fork
+
+
+def _walks_bound_their_pool(tree: StepTree) -> None:
+    """A wiring files the ceiling of a round's walks, which now counts each pool row an arm's race may take past
+    its panel; a bench reading files no per-benchmark scopes (it had no reader), on its line and its export."""
+    _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _WalkCeilings(ledger, tree))
+    _mend_export_benches(tree, lambda _export, bench: bench.pop("scopes"))
 
 
 # ---- bed2839e → c88d15d3: x25 limits, a cycle's holder is its claim on the book ----------------------------------
@@ -683,12 +862,12 @@ STEPS: tuple[Step, ...] = (
     Step("3ffc8a9399d0dcab", "3ed11bad868ef68e", "records: a press files expiry", _presses_file_whether_they_expire),
     Step("3ed11bad868ef68e", "6f74f727b02d2bdf", "refusal, potter: a grounding's row defaults unread"),
     Step("6f74f727b02d2bdf", "12b6b2d4b94f494a", "admit: a pool-less shot strays", _shots_stray_from_an_empty_pool),
-    Step("12b6b2d4b94f494a", "fdd3e921d313c149", "ae22fa044"),
-    Step("fdd3e921d313c149", "43727276130f424d", "91245b67f"),
-    Step("43727276130f424d", "e1d941c752c8c3e3", "2a207aec6"),
-    Step("e1d941c752c8c3e3", "b3df459667bbb7c0", "1d31b4450"),
-    Step("b3df459667bbb7c0", "298bfa9a5de5c1d2", "7d64181f9"),
-    Step("298bfa9a5de5c1d2", "589e21a6a3066726", "7730e2dab"),
+    Step("12b6b2d4b94f494a", "fdd3e921d313c149", "election: a reading names its arm", _readings_name_their_arm),
+    Step("fdd3e921d313c149", "43727276130f424d", "llm, identity: a contract reads closed; words only"),
+    Step("43727276130f424d", "e1d941c752c8c3e3", "l4: an outer row files its scale; the archive re-cuts it"),
+    Step("e1d941c752c8c3e3", "b3df459667bbb7c0", "conn: a draw files two-valued keys", _draws_file_two_valued_observations),
+    Step("b3df459667bbb7c0", "298bfa9a5de5c1d2", "stop, h2h: a stop reason added; no filed shape moves"),
+    Step("298bfa9a5de5c1d2", "589e21a6a3066726", "walk, cap: a walk ceiling counts its pool", _walks_bound_their_pool),
     Step("589e21a6a3066726", "9bf7f1d88b3c9378", "a1d745546"),
     Step("9bf7f1d88b3c9378", "6af47ef7f9288c63", "e51150ab7"),
     Step("6af47ef7f9288c63", "f61d4c9329e8295a", "311773f07"),
