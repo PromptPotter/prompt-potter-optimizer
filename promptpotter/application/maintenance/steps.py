@@ -57,7 +57,7 @@ class _Mend(Protocol):
 
     def mended(self, line: dict[str, Any]) -> bool | None: ...
 
-    def forked(self, ledger: Path) -> "_Mend":
+    def forked(self, ledger: Path, /) -> _Mend:
         """The mend a fork of this ledger, cut at the line read next, goes on with: what it has read so far."""
         ...
 
@@ -68,7 +68,7 @@ class _EachLine:
     def __init__(self, mend: Callable[[dict[str, Any]], bool | None]) -> None:
         self.mended = mend
 
-    def forked(self, ledger: Path) -> "_EachLine":
+    def forked(self, _ledger: Path, /) -> _EachLine:
         return self
 
 
@@ -205,7 +205,7 @@ class _ArmWalks:
                 return False
         return True
 
-    def forked(self, ledger: Path) -> "_ArmWalks":
+    def forked(self, ledger: Path) -> _ArmWalks:
         fork = copy.deepcopy(self)
         fork._ledger = ledger
         return fork
@@ -424,7 +424,7 @@ class _ArmsRead:
     (the pass's own `verification.arm`, by its searchpoint) and the re-election its arm's round filed, in place of
     the round alone."""
 
-    def __init__(self, ledger: Path, held: dict[Path, "_ArmsRead"]) -> None:
+    def __init__(self, ledger: Path, held: dict[Path, _ArmsRead]) -> None:
         self._ledger = ledger
         self._held = held
         held[ledger] = self
@@ -463,7 +463,7 @@ class _ArmsRead:
             case _:
                 return False
 
-    def forked(self, ledger: Path) -> "_ArmsRead":
+    def forked(self, ledger: Path) -> _ArmsRead:
         fork = _ArmsRead(ledger, self._held)
         fork._arms, fork._reelected = dict(self._arms), dict(self._reelected)
         return fork
@@ -568,7 +568,7 @@ class _WalkCeilings:
             case _:
                 return False
 
-    def forked(self, ledger: Path) -> "_WalkCeilings":
+    def forked(self, ledger: Path) -> _WalkCeilings:
         fork = copy.copy(self)
         fork._ledger = ledger
         return fork
@@ -661,7 +661,12 @@ class _MoneyOnTheBook:
         """A send's part of its call, at its run's kind; its root filing names no kind (its spawned hold's)."""
         bill = line["money"]
         hold = bill["hold_id"]
-        line["money"] = {"record_type": "sent", "hold_id": hold, "part": self._parts[hold], "kind": bill["price"]["kind"]}
+        line["money"] = {
+            "record_type": "sent",
+            "hold_id": hold,
+            "part": self._parts[hold],
+            "kind": bill["price"]["kind"],
+        }
         self._parts[hold] += 1
         if (filing := line["root_filing"]) is not None:
             filing["kind"] = None
@@ -682,7 +687,7 @@ class _MoneyOnTheBook:
             case _:
                 return False
 
-    def forked(self, ledger: Path) -> "_MoneyOnTheBook":
+    def forked(self, ledger: Path) -> _MoneyOnTheBook:
         fork = copy.deepcopy(self)
         fork._ledger, fork._book = ledger, self._book
         return fork
@@ -702,7 +707,9 @@ def _spawner_ledger(spawners: dict[str, list[tuple[str, str]]], hold: dict[str, 
     return before[-1] if before else claims[0][1]
 
 
-def _book_translated(tree: StepTree, book: Path, lines: list[dict[str, Any]], money: _BookLines) -> list[dict[str, Any]]:
+def _book_translated(
+    tree: StepTree, book: Path, lines: list[dict[str, Any]], money: _BookLines
+) -> list[dict[str, Any]]:
     """The book's own lines as the move files them, the account's claims and ceilings merged in by their time."""
     jobs, spawners = _job_ids(tree), money.spawners(book.parent)
     parts: Counter[str] = Counter()
@@ -737,7 +744,9 @@ def _stops_meter_replays_alone(tree: StepTree) -> None:
         for stop in stops:
             spent, metered = stop.pop("spent"), stop.pop("metered")
             if spent or any(budget for budget in metered.values()):
-                raise StepRefusedError(ledger, "a deleted cycle's meter, which no step can split into sends and replays")
+                raise StepRefusedError(
+                    ledger, "a deleted cycle's meter, which no step can split into sends and replays"
+                )
             stop["replays_metered"] = metered
         if stops:
             tree.write_lines(ledger, lines)
@@ -1036,7 +1045,12 @@ STEPS: tuple[Step, ...] = (
     Step("12b6b2d4b94f494a", "fdd3e921d313c149", "election: a reading names its arm", _readings_name_their_arm),
     Step("fdd3e921d313c149", "43727276130f424d", "llm, identity: a contract reads closed; words only"),
     Step("43727276130f424d", "e1d941c752c8c3e3", "l4: an outer row files its scale; the archive re-cuts it"),
-    Step("e1d941c752c8c3e3", "b3df459667bbb7c0", "conn: a draw files two-valued keys", _draws_file_two_valued_observations),
+    Step(
+        "e1d941c752c8c3e3",
+        "b3df459667bbb7c0",
+        "conn: a draw files two-valued keys",
+        _draws_file_two_valued_observations,
+    ),
     Step("b3df459667bbb7c0", "298bfa9a5de5c1d2", "stop, h2h: a stop reason added; no filed shape moves"),
     Step("298bfa9a5de5c1d2", "589e21a6a3066726", "walk, cap: a walk ceiling counts its pool", _walks_bound_their_pool),
     Step("589e21a6a3066726", "9bf7f1d88b3c9378", "knobs: a coupling's severity typed, as every one filed"),
