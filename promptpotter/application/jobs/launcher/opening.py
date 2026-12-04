@@ -11,6 +11,7 @@ from typing import Self
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.job import EmbeddedRun, InnerRun, Job, LaunchMove, PaidCall, ScoringPass
 from promptpotter.domain.money_admit import LaunchAsk
@@ -29,12 +30,13 @@ class Opening:
     """Its exit releases the job with what ended it, unless the run's own process took the job over
     (`hand_off`); every hold the job holds ends with it (`holders.py::in_flight`). A raise stamps the
     cycle the job writes (`owns`), never an interrupt past the run's boundary (`running_on`), whose
-    pause the runner declared; a fork's cut not yet taken is withdrawn."""
+    pause the runner declared; a fork it minted and has not taken is withdrawn."""
 
     stores: Stores
     job_registry: JobRegistry
     job: Job
-    cut: ForkCut | None = None
+    # The fork its stand minted, untaken until `take_fork`.
+    fork: CycleHop | None = None
     # What its admission granted it, its share of its campaign's ceiling included.
     held: HeldBudget | None = None
     # An admission decided on no cycle on disk, filed at its LAND on the cycle its stand cuts or its open mints
@@ -71,8 +73,8 @@ class Opening:
                 )
             except Exception as fault:  # noqa: BLE001
                 exc.add_note(f"cycle {self._stamps.cycle_id}'s stop was not declared ({fault!r})")
-        if exc is not None and self.cut is not None:
-            self.cut.withdraw(self.stores, self.job_registry, exc)
+        if exc is not None and self.fork is not None:
+            withdraw_fork(self.stores, self.job_registry, self.fork, exc)
 
     async def __aenter__(self) -> Self:
         return self.__enter__()
@@ -97,12 +99,12 @@ class Opening:
         """The cycle its job writes from here, which a raise stamps; ``None`` stamps none."""
         self._stamps = hop
 
-    def take_cut(self) -> None:
-        """The fork's act on its parent: from here its cut is the parent's line, never withdrawn."""
-        if self.cut is None:
-            raise RuntimeError(f"job {self.job_id} cut no fork to take")
-        self.cut.take(self.stores)
-        self.cut = None
+    def take_fork(self) -> None:
+        """The fork's act on its parent: from here the fork stands, never withdrawn."""
+        if self.fork is None:
+            raise RuntimeError(f"job {self.job_id} minted no fork to take")
+        supersede_parent(self.stores, self.fork)
+        self.fork = None
 
     def running_on(self, hop: CycleHop) -> None:
         """Past the run's boundary on *hop*: the runner declares its own stops from here."""
@@ -175,7 +177,7 @@ def open_spend_book(
 def destroying(
     stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None
 ) -> Iterator[None]:
-    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's cut, a landing's torn
+    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's mint, a landing's torn
     mint): under the admission gate, no cycle it destroys is taken, so no launch or pass is admitted between the check
     and the act. *cycle_id* ``None`` destroys every cycle of *campaign_id*, listed under the gate."""
     with job_registry.admission_gate():
@@ -190,9 +192,12 @@ def destroying(
 def deletable_stubs(stores: Stores, hop: CycleHop) -> list[CycleHop]:
     """What `cleanup-empty-cycles` at *hop* deletes now, the count `/hierarchy` serves and the list
     the command walks alike: its root's stub forks (`CampaignStore.stub_forks`) that no run or pass
-    holds (`refuse_taken_cycle`). The act asks again, under the gate (`destroying`)."""
+    holds (`refuse_taken_cycle`), never an untaken fork, which its tree names (`untaken_fork`). The
+    act asks again, under the gate (`destroying`)."""
     free: list[CycleHop] = []
     for stub in stores.campaigns.stub_forks(hop):
+        if untaken_fork(stores, stub):
+            continue
         try:
             refuse_taken_cycle(stores, stub)
         except CycleBusyError:
@@ -222,28 +227,36 @@ def refuse_taken_cycle(stores: Stores, hop: CycleHop) -> None:
     )
 
 
-@dataclass(frozen=True, slots=True)
-class ForkCut:
-    """A fork cut and minted, its parent's line not yet moved: ``take`` is the fork's act on its
-    parent, ``withdraw`` deletes a cut whose launch was refused."""
+def supersede_parent(stores: Stores, fork: CycleHop) -> None:
+    """A fork's take, its second record: a superseding fork leaves its parent behind, ended where
+    nothing ended it; an offshoot's parent keeps running, so its mint is the whole fork."""
+    if (parent := _left_behind(stores, fork)) is not None:
+        stores.campaigns.append(parent, CycleSupersededRecord(successor_cycle_id=fork.cycle_id))
+        stores.campaigns.declare_ended(parent, StopReason.REBASED)
 
-    parent: CycleHop
-    child: CycleHop
-    direction: ForkDirection
 
-    def take(self, stores: Stores) -> str:
-        # An offshoot's parent keeps running, hence the DIRECTION.
-        # The relation always lands; the ending only where none stands, or it replaces why it ended.
-        if self.direction is ForkDirection.SUPERSEDE:
-            stores.campaigns.append(self.parent, CycleSupersededRecord(successor_cycle_id=self.child.cycle_id))
-            stores.campaigns.declare_ended(self.parent, StopReason.REBASED)
-        return self.child.cycle_id
+def untaken_fork(stores: Stores, hop: CycleHop) -> bool:
+    """A superseding fork its parent's ledger never named (`CycleFacts.taken_forks`): its launch
+    refused and its withdrawal failed, or its process died between the mint and the take."""
+    parent = _left_behind(stores, hop)
+    return parent is not None and hop.cycle_id not in stores.campaigns.read(parent, CYCLE_FACTS).taken_forks
 
-    def withdraw(self, stores: Stores, job_registry: JobRegistry, refusal: BaseException) -> None:
-        # A cleanup fault never masks *refusal*, which its caller re-raises: it rides it as a note.
-        child = self.child
-        try:
-            with destroying(stores, job_registry, child.campaign_id, cycle_id=child.cycle_id):
-                stores.campaigns.cleanup_stub_fork_if_empty(child)
-        except Exception as fault:  # noqa: BLE001
-            refusal.add_note(f"the fork's stub cycle {child.cycle_id} was kept: its withdrawal failed ({fault!r})")
+
+def _left_behind(stores: Stores, hop: CycleHop) -> CycleHop | None:
+    """The parent *hop*'s take supersedes, as its mint names it; none for an offshoot, a root, or a
+    cut from another tree."""
+    index = stores.campaigns.load(hop, moment=None)
+    if index is None or index.fork is None or index.fork.direction is not ForkDirection.SUPERSEDE:
+        return None
+    parent_id = index.parent_cycle_id
+    return None if parent_id is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_id)
+
+
+def withdraw_fork(stores: Stores, job_registry: JobRegistry, fork: CycleHop, refusal: BaseException) -> None:
+    """A refused fork is deleted; one its delete keeps stands untaken (`untaken_fork`). The fault
+    never masks *refusal*, which its caller re-raises: it rides it as a note."""
+    try:
+        with destroying(stores, job_registry, fork.campaign_id, cycle_id=fork.cycle_id):
+            stores.campaigns.cleanup_stub_fork_if_empty(fork)
+    except Exception as fault:  # noqa: BLE001
+        refusal.add_note(f"the fork {fork.cycle_id} was kept untaken: its withdrawal failed ({fault!r})")

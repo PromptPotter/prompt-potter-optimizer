@@ -435,10 +435,10 @@ box log lines, appended under the gate.
   `git grep -n "class ForkProposal" -A20 -- promptpotter`.
 - **A fork's ask and its start are two kinds** (wr2-twins, 11-29): `domain/command_payloads.py::ForkStart` is the
   operator's ask: null clears, untyped wire strings and drawn `ParamIntent` rows.
-  `commands/launching.py::parse_cycle_start` freezes it against the served pipeline into
+  `commands/launching.py::fork_start` freezes it against the served pipeline into
   `domain/records/lineage.py::CycleStart`. One kind needs a pure "as asked" layer that `CycleConfig.laid`
   resolves without I/O, which means the served row menu is frozen on the mint. Data: a wipe of `cycle_minted`.
-  **Re-test:** `git grep -n "def parse_cycle_start" -- promptpotter` is 0.
+  **Re-test:** `git grep -n "def fork_start" -- promptpotter` is 0.
 - **A cut's ask is spelled beside its resolved edge** (wr2-twins, 11-29): `domain/fork.py::RebaseRequest` and
   `::ForkSpec` both spell `trigger, reason, issued_by`, and `bench/fork.py::cut_fork` and `::cut_run_fork` take
   them as three kwargs. Root: `ForkSpec` holds the ask and the edge `fork_edge` resolves at the cut
@@ -480,11 +480,10 @@ box log lines, appended under the gate.
   Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
   **Re-test:** a refused stub delete under a withdrawal leaves a note naming the kept stub.
 - **A failed claim stamp is swallowed into a note** (b5-refusal2, 11-29): `jobs/launcher/opening.py::Opening.__exit__`
-  catches a failed stamp and writes it to a note, so the claim's file says nothing about it; `ForkCut.withdraw`
-  notes a fork stub it failed to withdraw the same way (recon-backbone symptom 4, 12-04). This is the pattern
-  `refusal-design.md` already names. Root: the stamp's and the withdrawal's failure are the opening's outcome, on
-  the box log. **Rides with:** E1. **Re-test:** a stamp that fails leaves the claim reading its failure, and a kept
-  stub is named by `machine-status`; `git grep -c "add_note" -- promptpotter/application/jobs/launcher/opening.py` 2 → 0.
+  catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the pattern
+  `refusal-design.md` already names (a fork its withdrawal kept reads untaken, `opening.py::untaken_fork`, x26-fork).
+  Root: the stamp rides the release's own write (`jobs/registry.py::JobRegistry.release`, its END line). **Rides with:**
+  E1. **Re-test:** a stamp that fails leaves the claim reading its failure.
 - **An admission gate is per registry instance, its OS lock per open file** (x23-box, 12-03):
   `interlock.py::AdmissionGate` counts re-entry per instance, and `JobRegistry.attach` makes one per call (23
   sites); a non-launching gate taken inside another instance's on the same jobs dir, in one thread, waits forever
@@ -1055,7 +1054,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   Root: two `Row` fields, read by `kind`. **Re-test:**
   `git grep -cE "inner_refusal: ClassVar|unmatched: ClassVar" -- promptpotter` 14 → 0.
 - **A fork's start is spelled twice** (x21-payloads, 12-03): `command_payloads.py::ForkStart` mirrors
-  `records/lineage.py::CycleStart`, and `launching.py::parse_cycle_start` converts one into the other. Root: one wire
+  `records/lineage.py::CycleStart`, and `launching.py::fork_start` converts one into the other. Root: one wire
   model validated into the record. **Re-test:** `git grep -c "class ForkStart" -- promptpotter` 1 → 0.
 - **The terminal printer is two** (x21-evidence, 12-03): `views/render/evidence.py::_model_lines` walks a served model
   whole; a record printer is the same shape. Root: one printer in `views/render/primitives.py` over any served model,
