@@ -57,8 +57,8 @@ def short_form(p: str | Path) -> str:
 
 def home_from_env() -> Path:
     """The home `PROMPTPOTTER_HOME` names, else the checkout's, else the OS's: resolved and in its
-    long form, so every path derived from it reads past `MAX_PATH`. Read by a process door
-    (`store/root.py::Root.from_env`) and `env_file_path` alone."""
+    long form, so every path derived from it reads past `MAX_PATH`. Read by `store/root.py::Root.from_env`,
+    the process's door, and `env_file_path`, read before any door, alone."""
     override, checkout = os.environ.get(_ENV_HOME), source_checkout_root()
     if override:
         root = Path(override).expanduser()
@@ -67,6 +67,23 @@ def home_from_env() -> Path:
     else:
         root = _os_app_data_dir()
     return Path(long_form(root.resolve()))
+
+
+_entered: Path | None = None
+
+
+def enter_home(home: Path) -> None:
+    """The install's home, one per process, set at its entry (`landing.py::entry_root`, a fact's
+    `factories.py::fact_root`): the install-level files (rates, capabilities, the model catalogue)
+    read it, so an environment changed after the entry moves none of them."""
+    global _entered
+    _entered = home
+
+
+def entered_home() -> Path:
+    if _entered is None:
+        raise RuntimeError("the install's home is read before this process's entry set it (`landing.py::entry_root`)")
+    return _entered
 
 
 INSTALL_CACHE_DIR = ".cache"
