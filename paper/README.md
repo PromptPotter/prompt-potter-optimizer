@@ -51,6 +51,8 @@ them; copying one here is what makes two of them.
 6. **The harbor step schema is two terms, skill-used × verifier-passed**, declared before the first
    paid cell, because the fingerprint folds the term → judge mapping. It separates "the skill was
    ignored" from "the skill was wrong"; both rubrics are screened before the matrix funds them.
+7. **The format: two pages, two columns, with an abstract and small figures** (operator, 12-04). Nothing is
+   written before results exist.
 
 ## The sequence
 

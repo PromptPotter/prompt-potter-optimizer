@@ -403,6 +403,13 @@ bill.
   read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
   so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
   bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
+- **The quota reads one thing off the box log** (x26-limits2, 12-04): `jobs/quota.py::campaigns_today` reads
+  `load_campaign` for the mint's date beside the box log's fold. Root: the box log's LAND line says whether it minted
+  (`records/box.py`). **Re-test:** `git grep -c "load_campaign" -- promptpotter/application/jobs/quota.py` == 0.
+- **A coupon's face is saved before its book line** (x26-money3, 12-04): `wallet_store.py::ChargeBook.grant` saves
+  `grant.json` before it files `Granted`, so a crash between the two leaves the book's face stale, and
+  `landing.py::_grants_on_books` restates it only where the book names none. Root: the book line first; `grant.json`
+  restates it. **Re-test:** a grant whose `grant.json` write fails still reads its new face off the book.
 
 ## 06 · Jobs, launch, commands
 
@@ -497,6 +504,9 @@ box log lines, appended under the gate.
 - **A terminal payload-file reader lives among the acts** (x23-merge, 12-03): `cycle_acts.py::read_payload_file`'s
   one caller is `presentation/cli/commands/writes.py::given_fields`. Root: the reader moves into `writes.py`.
   **Re-test:** `git grep -c read_payload_file -- promptpotter/application/commands` is 0.
+- **A faulted job is never filed ended** (x26-append, 12-04): `jobs/registry.py::JobRegistry.reap_orphans` skips it
+  and `get` raises on it, so `machine-status` names it until a wipe, though it holds nothing. Root: the sweep ends a
+  fault whose producer is gone. **Re-test:** the sweep files an end for a faulted job whose producer is gone.
 
 ## 07 · Config, pipeline, datasets
 
@@ -1035,6 +1045,10 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **A head-to-head's end lines name no arm key** (x23-launchverbs, 12-03): `views/render/answers.py::command` says
   each job by its `what` (campaign/cycle), so a terminal reader maps arms by campaign. Root: `LaunchedJob`/`Job.what`
   carries no arm seat. **Re-test:** `head-to-head`'s end text names each arm key.
+- **The CLI's welcome branch enters twice** (x26-envdoor, 12-04): `cli/main.py` calls `landing.py::entry_root` to read
+  the pointer, then a bare `promptpotter` falls through to `resume`, whose `landing.py::land_at_entry` calls it again:
+  two `Root`s, two env reads. Root: `land_at_entry` takes the `Root` its caller entered. **Re-test:**
+  `git grep -c "entry_root()" -- promptpotter/presentation/cli/main.py` == 1.
 
 ## 13 · Identity, accounts, access
 
@@ -1235,3 +1249,7 @@ budgets.
 - **Imports stay as from-imports** (operator, 12-03; declined, not open): module-qualified imports measured −1,421
   lines and were sound, and the operator declined them on readability grounds: a bare name reads faster than its
   module path at every site. No survey proposes them again. **Re-test:** none; a reversal is the operator's.
+- **`gate.py --changed` never regenerates the served values** (x25-potter, 12-04): a prompt move passes `--changed`
+  per link and goes red only in the full gate, where `webapp/lib/served-values.generated.ts` is stale. Root: the
+  changed-set map omits the served-values build. **Re-test:** a prompt move under `gate.py --changed` regenerates
+  `served-values.generated.ts` or is red.
