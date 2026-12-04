@@ -137,6 +137,7 @@ from promptpotter.application.maintenance import landing as landing_module
 from promptpotter.application.maintenance.landing import (
     apply_landing,
     holding_landing,
+    land,
     land_at_entry,
     landing_key,
     last_landing,
@@ -3573,20 +3574,72 @@ def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it
     assert not again.refunds, "a landing refunded a campaign twice"
 
 
-def test_a_landing_drops_the_book_and_every_run_from_before_each_limit_was_a_hold_on_it(built_stores: Stores) -> None:
-    # The wipe, counted: the old book, and each campaign and draft whole by its old ledger; nothing refuses.
-    campaigns = built_stores.campaigns
-    old_book = built_stores.charges.account_dir / "charges.jsonl"
-    campaign = campaigns.campaign_root_dir("c__aaaaaa")
-    draft = Path(campaigns.workspace) / "drafts" / "d1"
-    for old in (old_book, campaign / "cycles" / "x" / ".runtime" / "ledger.jsonl", draft / ".runtime" / "ledger.jsonl"):
-        old.parent.mkdir(parents=True, exist_ok=True)
-        old.write_text('{"record_type": "hold"}\n', encoding="utf-8")
-    planned = plan_landing(built_stores.root, reset=False)
-    assert {one.path for one in planned.runs} == {old_book, campaign, draft}, planned.said
-    assert not planned.refused, planned.said
-    apply_landing(built_stores.root, planned)
-    assert not any(p.exists() for p in (old_book, campaign, draft)), "a landing kept run data from before the book"
+_V091_KEY = "f61d4c9329e8295a"
+
+
+def _stamped(root: Root, key: str) -> None:
+    stamp = {"key": key, "version": "0.9.1", "at": "2026-12-01T00:00:00Z", "said": []}
+    jobs = jobs_dir(root.projects_root)
+    jobs.mkdir(parents=True, exist_ok=True)
+    (jobs / ".landed-schema").write_text(json.dumps(stamp), encoding="utf-8")
+
+
+def _as_v091_wrote_it(root: Root, book: ChargeBook, ledger: Path) -> None:
+    """The run's files in v0.9.1's names and shapes: its book, its ledger (a replay's price on its line, the holder
+    line its run filed), and each job a file of its own."""
+    lines = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    sent = next(line for line in lines if line["record_type"] == "token_usage")
+    price = {"kind": "backend", "model": "m", "provider": "p", "read": "reported", "usd": 0.0, "priced_by": None}
+    lines += [{**sent, "money": {**price, "said": None}, "sent_at": None}, {"record_type": "hold", "job": "j"}]
+    ledger.with_name("ledger.jsonl").write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
+    old_book = book.path.read_text(encoding="utf-8").replace("/cycle_events.jsonl", "/ledger.jsonl")
+    book.path.with_name("charges.jsonl").write_text(old_book, encoding="utf-8")
+    jobs = jobs_dir(root.projects_root)
+    for job in read_box(jobs).jobs.values():
+        doc = {
+            k: v for k, v in TypeAdapter(Job).dump_python(job, mode="json").items() if k not in ("command", "granted")
+        }
+        (jobs / "ended").mkdir(exist_ok=True)
+        (jobs / "ended" / f"{job.job_id}.json").write_text(json.dumps({**doc, "stage": "running"}), encoding="utf-8")
+    for path in (ledger, book.path, jobs / BOX_LOG_FILE):
+        path.unlink()
+    _stamped(root, _V091_KEY)
+
+
+async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_dropping_nothing(world: World) -> None:
+    ran = await world.campaign(rounds=0)
+    root, book = world.stores.root, world.stores.charges
+    ledger = CycleLayout(world.stores.campaigns.cycle_dir(ran.hop)).ledger
+    spent, jobs = book.money().spent, set(read_box(jobs_dir(root.projects_root)).jobs)
+    _as_v091_wrote_it(root, book, ledger)
+    landed = await asyncio.to_thread(land, root, reset=False, writes=True)
+    assert landed.refused is None and len(landed.migrated) == 9, landed.said
+    assert not (landed.runs or landed.torn or landed.caches or landed.rows), f"a landing dropped: {landed.tally}"
+    assert book.money().spent == spent, "the money a v0.9.1 book held reads otherwise once carried"
+    assert set(read_box(jobs_dir(root.projects_root)).jobs) == jobs, "a job's history was cut"
+    records = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    (replay,) = [r["money"] for r in records if r["record_type"] == "token_usage" and "replay_id" in r["money"]]
+    assert replay["replay_id"] in book.money().replays, "a replay's ledger line names no meter on the book"
+    assert all(r["record_type"] != "hold" for r in records), "the ledger kept its holder line"
+    stamp = last_landing(root.projects_root)
+    assert stamp is not None and stamp.key == landing_key()
+
+
+def test_a_landing_refuses_a_root_no_step_leaves_and_one_a_live_process_holds_writing_nothing(
+    built_stores: Stores,
+) -> None:
+    root = built_stores.root
+    producer = jobs_dir(root.projects_root) / PRODUCERS_DIR / "1-deadbeef.lock"
+    for key, held in (("0000000000000000", False), (_V091_KEY, True)):
+        _stamped(root, key)
+        if held:
+            producer.parent.mkdir(parents=True, exist_ok=True)
+            assert producer_lock.take(producer)
+        with pytest.raises(ConflictError, match="a step cannot translate it"):
+            land(root, reset=False, writes=True)
+        stamp = last_landing(root.projects_root)
+        assert stamp is not None and stamp.key == key, "a refused walk stamped the root"
+    producer_lock.release(producer)
 
 
 def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_stores: Stores) -> None:
@@ -3723,19 +3776,14 @@ def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writ
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_landing_keeps_the_files_of_a_run_started_since_its_plan_and_drops_them_once_it_ends(unread: _Unread) -> None:
     stores = unread.stores
-    # What a retired writer left under a campaign is run data no reader takes.
-    retired = Path(stores.campaigns.cycle_dir(unread.kept_hop), "gone.json")
-    write_json(retired, {})
     landed = plan_landing(stores.root, reset=False)
     assert not landed.refused, f"a landing refused run data it drops itself: {landed}"
-    assert {one.path for one in landed.runs} == {unread.events, retired}, "run data no reader takes was kept"
+    assert {one.path for one in landed.runs} == {unread.events}, "run data no reader takes was kept"
     since_jobs, since = _pass_started(stores, unread.kept_hop)
     held_runs = apply_landing(stores.root, landed)
-    assert unread.events.exists() and retired.exists() and not held_runs.runs, (
-        "a landing dropped the files of a run started since its plan"
-    )
+    assert unread.events.exists() and not held_runs.runs, "a landing dropped the files of a run started since its plan"
     unlanded = last_landing(stores.projects_root)
-    assert sum(line.startswith("kept ") for line in held_runs.said) == 2, held_runs.said
+    assert sum(line.startswith("kept ") for line in held_runs.said) == 1, held_runs.said
     assert unlanded is not None and unlanded.key is None, "a landing that kept a run read landed"
     since_jobs.release(since.job_id)
     apply_landing(stores.root, plan_landing(stores.root, reset=False))
