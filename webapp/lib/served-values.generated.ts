@@ -2594,15 +2594,15 @@ export const SERVED: ServedValues = {
    "intervened": false
   },
   HierarchyStep: {
-   "address": "justlogic.d234__000011::cycle_000000000012/@1008",
+   "address": "justlogic.d234__000011::cycle_000000000012/@1007",
    "parent": "justlogic.d234__000011::cycle_000000000012",
    "entry_kind": "step",
    "facts": {
-    "offset": 1008,
+    "offset": 1007,
     "ts": "2026-01-01T00:00:02Z",
     "gap_before_s": 0.0,
     "activity": {
-     "key": "sample_scored-1008",
+     "key": "sample_scored-1007",
      "tone": "quiet",
      "label": "C3.2 · scoring 6/20",
      "value": null,
@@ -3816,7 +3816,7 @@ export const SERVED: ServedValues = {
    "evidence_grounding": null
   },
   ServedDashboard: {
-   "at_offset": 1893,
+   "at_offset": 1892,
    "phase": "select",
    "round": 4,
    "rounds": [

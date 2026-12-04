@@ -3444,7 +3444,7 @@ def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside
     enter_cycle(opened)
     with scoped(account=stores):
         book = spend_book(1.0, metered_on=ledger.path)
-    stores.campaigns.file_holder(opened.hop, book.hold_id)
+    stores.charges.file(stores.campaigns.cycle_claim(opened.hop, book.hold_id, Budget()))
     bound = Budget(usd=0.25, tokens=0)
     priceless = CallPrice(kind="backend", model=None, provider=None, read="unread", usd=None)
     for cell, parent, on in (
@@ -3512,8 +3512,8 @@ def test_a_cancel_during_a_rebase_cut_waits_the_cut_out_and_stays_owed() -> None
 def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
     built_stores: Stores, decl: _Declared, held: _Held
 ) -> None:
-    # One journey: the pause run R0 admitted lands its accept after R1 took the cycle, and only
-    # R0's job releasing ends it for its filer.
+    # One journey: the pause run R0 admitted lands its accept after R1 took the cycle, which R0's
+    # job held by its claim until it released, and that release ends the pause for its filer.
     stores = built_stores
     opened, held_campaign = held
     launched = effective_config(decl.declared.spec)
@@ -3536,13 +3536,13 @@ def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
     declare_run_stop(opened, RunEnd(StopReason.ROUNDS_BUDGET))
     drain_cycle(opened)
     opened.span.release()
+    queue.cancel_queued(first)
     launch()
     r1 = opened.span.hold
     assert r1 is not None
     asyncio.run(late.act)
     command = late.accepted.command_id
     assert not r1.control.pause_requested(), "a run took a pause admitted against another hold"
-    queue.cancel_queued(first)
     assert stores.commands.book().status(command) == "voided", (
         "a pause whose hold released untaken reads as standing for a run forever"
     )
