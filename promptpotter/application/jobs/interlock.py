@@ -6,10 +6,18 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 
-from promptpotter.config.paths import ADMISSION_LOCK, LANDING_FILE
+from promptpotter.config.paths import ADMISSION_LOCK
 from promptpotter.config.settings import CODE_REVISION, LOCK_TIMEOUT
-from promptpotter.infrastructure.store.io import read_text_optional, refuse_on_event_loop, take_lock, write_text
+from promptpotter.domain.records.box import Box
+from promptpotter.infrastructure.store.io import refuse_on_event_loop, take_lock
 from promptpotter.shared.errors import PotterError
+
+
+def landing_of(box: Box) -> str | None:
+    """The code a landing admits alone, while THIS process runs other code; ``None`` admits. Never reopened: the
+    restarted API runs that code."""
+    target = box.landing
+    return target if target and target != CODE_REVISION else None
 
 
 class AdmissionGate:
@@ -17,18 +25,8 @@ class AdmissionGate:
 
     def __init__(self, jobs_dir: Path) -> None:
         self._path = jobs_dir / ADMISSION_LOCK
-        # The code a landing admits alone; never removed, since the restarted API runs that code.
-        self._landing = jobs_dir / LANDING_FILE
         self._nest = threading.RLock()
         self._depth = 0
-
-    def landing(self) -> str | None:
-        """The code a landing admits alone, while THIS process runs other code; ``None`` admits."""
-        target = read_text_optional(self._landing).strip()
-        return target if target and target != CODE_REVISION else None
-
-    def close_for(self, target: str) -> None:
-        write_text(self._landing, target)
 
     @contextlib.contextmanager
     def held(self, *, launching: bool) -> Iterator[None]:

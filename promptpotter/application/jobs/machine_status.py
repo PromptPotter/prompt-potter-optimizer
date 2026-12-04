@@ -122,19 +122,21 @@ class MachineStatusResponse(StrictModel):
     busy: bool = Field(description="True iff `occupied` reaches `capacity`: a launch then queues.")
     queue: list[MachineQueueEntry] = Field(default_factory=list, description="Caller's waiting launches, oldest first.")
     refused: list[MachineRefusal] = Field(default_factory=list, description="Caller's refusals today, newest first.")
-    unloadable: list[str] = Field(default_factory=list, description="Each job file no count includes, and why.")
+    unloadable: list[str] = Field(
+        default_factory=list, description="Each box log line no fold takes, and why: each holds a slot in `occupied`."
+    )
     unswept: list[str] = Field(default_factory=list, description="Each periodic step whose last pass left a fault.")
     notice: Said | None = Field(description="The NEXT launch's fact: a landing, `busy` or the caller's queue place.")
 
 
 def machine_version(jobs: JobRegistry) -> tuple[object, ...]:
-    """The same for every reader of the machine: the jobs dir's stamp (a job's move, the live index, an unswept step),
-    the landing and the capacity, beside the producers its live jobs stand on, whose death no write marks."""
+    """The same for every reader of the machine: the jobs dir's stamp (a box log line), the landing and the capacity,
+    beside the producers its live jobs stand on, whose death no write marks."""
     return (
         stamp_of(jobs.jobs_dir),
         *(job.job_id for job in jobs.list_holding_spend()),
         jobs.landing(),
-        jobs.capacity(len(jobs.list_running())),
+        jobs.capacity(jobs.occupied()),
     )
 
 
@@ -145,10 +147,11 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     held = [MachineSlot.of(job, account=account) for job in jobs.list_running()]
     sees_all = settings.MACHINE_STATUS_SCOPE == "all" or identity.host
     running = [slot for slot in held if sees_all or slot.mine]
-    capacity = jobs.capacity(len(held))
+    occupied = jobs.occupied()
+    capacity = jobs.capacity(occupied)
     # ONE ordering, the drain's own: numbering the caller's slice would read 1, 2, 3 to everyone.
     order = jobs.queue_order()
-    busy = len(held) >= capacity
+    busy = occupied >= capacity
     queue = [
         MachineQueueEntry(job_id=job.job_id, what=job.what, created_at=job.created_at, position=index)
         for index, job in enumerate(order, 1)
@@ -159,7 +162,7 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
         capacity=capacity,
         ceiling=ceiling,
         bound=SlotBound.THROTTLE if capacity < ceiling else None,
-        occupied=len(held),
+        occupied=occupied,
         running=running,
         queued=len(order),
         busy=busy,

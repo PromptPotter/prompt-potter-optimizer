@@ -120,11 +120,11 @@ _SERVED_BY_STATUS = {
     405: "method_not_allowed",
     409: "account_running archive_writers arm_halt_refused arm_off_bench_set arm_taken bank_unreadable "
     "banked_searchpoint_moved block_pack_collision block_pack_invalid block_pack_repeats block_snippet_held "
-    "campaign_ceiling_held campaign_ceiling_unshared campaign_exists campaign_not_active campaign_roster_unreadable "
+    "box_log_unreadable campaign_ceiling_held campaign_ceiling_unshared campaign_exists campaign_not_active campaign_roster_unreadable "
     "command_cancelled command_id_reused command_log_unreadable command_rejected command_voided config_drift "
     "connector_moved cycle_busy cycle_minted_otherwise definition_unread diagnostic_refused draft_held "
     "export_unreadable file_unreadable graded head_to_head_busy held_elsewhere host_undeletable idempotency_key_acting "
-    "idempotency_key_reused in_flight inner job_unreadable ledger_unreadable machine_busy manifest_unreadable "
+    "idempotency_key_reused in_flight inner ledger_unreadable machine_busy manifest_unreadable "
     "no_holdout no_manifest no_selection origin_unscored pass_stopped producer_live quota_exceeded resolver_not_owed "
     "resume_diverged roster_unpinned ruler_unreadable run_declined run_detached run_ending run_held run_queued "
     "run_starting run_stopping selecting slug_collision spawner_ended task_uncancellable terms_version_stale "
@@ -494,7 +494,7 @@ class FileKind(enum.Enum):
     EXPORT = ("export_unreadable", "An export is disposable: re-run the cycle to export it.")
     # The landing drops the run it belongs to whole.
     MANIFEST = ("manifest_unreadable", *_LANDED)
-    JOB = ("job_unreadable", *_LANDED)
+    BOX_LOG = ("box_log_unreadable", *_LANDED)
     # A line this build cannot read refuses every reader of its kind.
     LEDGER = ("ledger_unreadable", *_LANDED)
     # The account's: a line it cannot take refuses every command filed and every one read.

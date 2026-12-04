@@ -429,8 +429,8 @@ bill.
 
 **Target:** Every loop start admits through one seam (`admission.py::request_jobs`); a full box queues; a
 launch moves only by a `LAUNCH_MOVES` row through `JobRegistry.move`; an entry point hands data, never a
-callable; every command is a `CommandRecord` filed by the sole `CommandDispatcher`; a job file is a survivor,
-written under the gate.
+callable; every command is a `CommandRecord` filed by the sole `CommandDispatcher`; a job is the fold of its
+box log lines, appended under the gate.
 
 **Unexamined:** `initialization/mint.py`, `commands/launching.py`, `commands/dispatcher.py`,
 `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
@@ -440,6 +440,14 @@ written under the gate.
   book's last claim, so a job's cycle stays held until `holders.py::hold_released` (it used to free at the run's
   declare), and a superseded parent stays held while the same job runs its fork. Root: a fork's claim moves the
   job's claim to the child on the book. **Re-test:** during a fork, `holder_of` on the parent is None.
+- **The command id rides only a queued launch's box line** (x25-boxlog, 12-04): `QueuedLaunch` carries it, but an
+  unqueued launch's lines are written by `admission.py::admit` and `commands/launching.py`, which do not pass it.
+  Root: the ask's line carries its command id whether or not it queues, so a job's every ending is read off its
+  command. **Re-test:** an unqueued launch's asked line in `jobs/box.jsonl` names its command id.
+- **The box log grows without bound, and a cold start refolds all of it** (x25-boxlog, 12-04): `holders.py::BoxLog`
+  keeps every job's history whole, and `holders.py::read_box` folds it from offset 0 in a fresh process. Root: the
+  fold resumes from a checkpoint at an offset, so a cold read costs the lines since it. **Re-test:** a cold
+  `read_box` over a 100k-line log reads only the lines after its checkpoint.
 
 - **A pause's reason is filed and never read** (EP 08, 12-02): `pause --reason "…"` files its reason on the
   command, but `run_phase_control.py::RunControl.take_pause` words the stop `pause by {issued_by.display}`,
@@ -476,12 +484,8 @@ written under the gate.
   listens on a `multiprocessing.connection` address filed under its subject, and the filer sends one byte
   after its append. Root: every cross-process wait is woken by the write it waits on. **Re-test:** none of
   the constants exists and no test patches a poll.
-- **A promoted launch's stderr is discarded until its cycle exists** (w10-jobs): `JobRegistry.promote`
-  spawns its child with `log=None`, so a child dying before `held.py::spawn_job` opens the cycle's job log
-  says nothing. Root: the child's output has a home from its spawn, named by its job. **Rides with:**
-  area 06's chain. **Re-test:** `git grep -n "log=None" -- promptpotter/application/jobs` is empty.
 - **A queued launch's ending files where an unasked one does** (w10-jobs): a released queued launch
-  files at `jobs/refused/` though its ask carries its command id, and `commands/opening.py` stamps a fork
+  files on its box log ended line though its ask carries its command id, and `commands/opening.py` stamps a fork
   child it then withdraws on `__exit__`. Root: a launch's ending is its command's, filed once by kind.
   **Rides with:** area 06's chain. **Re-test:** a released queued launch's ending is read off its
   command, and an opened-then-withdrawn fork leaves no child stamp.
