@@ -89,13 +89,13 @@ from promptpotter.application.bench.children import (
     overlay_failures,
 )
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.bench.fork import cut_operator_fork, declare_steered_values
+from promptpotter.application.bench.fork import cut_operator_fork, declare_steered_values, operator_start
 from promptpotter.application.bench.line import cycle_bench
 from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.bench.task_context import CheckinOutput, OriginFinding, checkin_output
 from promptpotter.application.commands import campaign_acts, launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
-from promptpotter.application.commands.launching import dispatch_launch, fork_preview, parse_cycle_start
+from promptpotter.application.commands.launching import dispatch_launch, fork_preview, fork_start
 from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.cycle_reads import served_round
 from promptpotter.application.datasets import ingest, loaders, origin_resolve, startability, tabular_ingest
@@ -155,6 +155,7 @@ from promptpotter.application.inner.spawn import CONNECTOR, inner_campaign_id, p
 from promptpotter.application.inner.tasks import InnerTasks, ResolvedInnerPanel, inner_instrument_config
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.admission import request_jobs
+from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
@@ -2321,13 +2322,16 @@ def _narrowed(rungs: list[str]) -> dict[str, list[dict[str, Any]]]:
     return {"llm_only": [{"key": "reasoning_effort", "open": True, "allowed": rungs}, *closed]}
 
 
+def _fork_start(steered: _Steered, asked: dict[str, Any]) -> CycleStart:
+    payload = ForkCyclePayload(**dict(steered.fork.hop), start=ForkStart.model_validate(asked))
+    return fork_start(steered.stores, steered.fork, payload)
+
+
 def test_a_fork_closes_the_axis_its_operator_closed_on_its_own_menu(steered: _Steered) -> None:
     # Ticks equal to the ROOT's whole menu still close the rung only the fork's menu carries.
     rungs = _SERVED["reasoning_effort"]
-    fork_start = parse_cycle_start(
-        ForkStart.model_validate({"node_narrowing": _narrowed(rungs)}), steered.stores, steered.fork
-    )
-    assert fork_start.optimizer_narrowing == {
+    started = _fork_start(steered, {"node_narrowing": _narrowed(rungs)})
+    assert started.optimizer_narrowing == {
         "llm_only": NodeSearchNarrowing(
             param_keys=["reasoning_effort"], param_allowed_values={"reasoning_effort": rungs}
         )
@@ -2344,7 +2348,7 @@ def test_a_seed_never_steers_outside_its_own_menu_or_off_its_keys_type(steered: 
         {"pipeline_overlay": {"llm_only": {"temperature": '"warm"'}}},
     ):
         with pytest.raises(PayloadInvalidError):
-            parse_cycle_start(ForkStart.model_validate(asked), steered.stores, steered.fork)
+            _fork_start(steered, asked)
 
 
 def test_a_node_permits_what_its_recorded_schema_serves_under_the_line(steered: _Steered) -> None:
@@ -3196,9 +3200,10 @@ def test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift(ste
     root = campaign.root_hop
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
     steering = CycleStart(pipeline_overlay={"llm_only": NodeCall(temperature=0.3)})
-    cycle_id = cut_operator_fork(stores, asked, steering).take(stores)
+    fork = cut_operator_fork(stores, asked, operator_start(stores, asked, steering))
+    supersede_parent(stores, fork)
     opened, _ = _opened(stores, campaign.dataset_name)
-    at = CampaignCycle(campaign, cycle_id)
+    at = CampaignCycle(campaign, fork.cycle_id)
     bound = opened.bound(at)
     steered_fork = bind_resolution(bound, cycle_config(stores, at))
     steered_fork.record_resolved_run()

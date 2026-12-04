@@ -24,7 +24,16 @@ from promptpotter.shared.worded import Worded
 
 type CycleMint = Literal["root", "fork", "inner"]
 type TagKind = Literal[
-    "dataset", "optimizer", "vendor", "mint", "lifecycle", "self_optimization", "arm", "superseded", "verdict"
+    "dataset",
+    "optimizer",
+    "vendor",
+    "mint",
+    "lifecycle",
+    "self_optimization",
+    "arm",
+    "superseded",
+    "untaken",
+    "verdict",
 ]
 type RankMove = Literal["up", "down", "unchanged"]
 DeleteKind = Literal[CommandKind.DELETE_CAMPAIGN, CommandKind.DISCARD_DRAFT]

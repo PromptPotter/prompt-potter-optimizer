@@ -18285,6 +18285,7 @@
           "self_optimization",
           "arm",
           "superseded",
+          "untaken",
           "verdict"
         ],
         "type": "string"

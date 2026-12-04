@@ -6,10 +6,10 @@ from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from promptpotter.application.bench.fork import cut_run_fork
-from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.mask.divergence import Verdict, VerdictOutcome, find_divergences
 from promptpotter.application.mask.record import MaskCycle, MaskRecord, MaskRound
 from promptpotter.application.scoring.closed_rounds import closed_rounds
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, StandingRounds
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
@@ -154,9 +154,9 @@ def _stale_generation(
     )
 
 
-async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut | None:
+async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop | None:
     """The cycle opens on the standing the last close of the line it continues stated, a fork's
-    included; a fork is answered cut and untaken (`initialization/open_cycle.py::onto_fork` takes it)."""
+    included; a fork is answered minted and untaken (`initialization/open_cycle.py::onto_fork` takes it)."""
     session = cycle.session
     campaign_store, hop = session.store.campaigns, session.hop
     # Decided on the round this run enters, before its rewind is written: a halt displaces nothing.
@@ -190,7 +190,7 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut |
     return None if found is None else await _branch(cycle, prior, *found)
 
 
-async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused: bool) -> ForkCut:
+async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused: bool) -> CycleHop:
     session = cycle.session
     fork = await asyncio.to_thread(
         cut_run_fork,
@@ -202,7 +202,7 @@ async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused:
     )
     if not caused:
         # The operator's flag ran the line past a divergence it halts on.
-        session.store.campaigns.act(fork.parent, ArmAct.FORK_ON_DIVERGENCE)
+        session.store.campaigns.act(session.hop, ArmAct.FORK_ON_DIVERGENCE)
     cycle.replay_priors([t for t in prior if t.round < div.round_num])
     return fork
 

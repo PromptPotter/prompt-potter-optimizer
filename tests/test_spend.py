@@ -77,7 +77,7 @@ from promptpotter import connectors
 from promptpotter.application import free_tier
 from promptpotter.application.account import account_of, registered_or_default_identity, set_coupon
 from promptpotter.application.account_activity import account_activity
-from promptpotter.application.bench.fork import cut_operator_fork, stand_held_budget
+from promptpotter.application.bench.fork import cut_operator_fork, operator_start, stand_held_budget
 from promptpotter.application.bench.line import cycle_bench, live_cycle_run
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.cycle_acts import change_run_limits
@@ -493,8 +493,9 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
     else:
         root, world = ran.made, world.adopt(ran)
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
-    cut = (cut_operator_fork(world.stores, asked, CycleStart()) for _ in range(forks))
-    return [root, *(root.model_copy(update={"cycle_id": c.take(world.stores)}) for c in cut)]
+    start = operator_start(world.stores, asked, CycleStart())
+    # Offshoots: each mint is its whole fork.
+    return [root, *(cut_operator_fork(world.stores, asked, start) for _ in range(forks))]
 
 
 # 1. What a call costs
@@ -1742,7 +1743,7 @@ def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
     at = _at(built_stores, root)
     dataset = campaign_dataset(built_stores, at.campaign)
-    fork = ForkAsk(at, asked, CycleStart())
+    fork = ForkAsk(at, asked, operator_start(built_stores, asked, CycleStart()))
     request = LaunchRequest(dataset, Budget(usd=0.5), fork, inline=Inline())
     forking = admit(request, stores=built_stores, job_registry=shared)
     (opening,) = forking.openings

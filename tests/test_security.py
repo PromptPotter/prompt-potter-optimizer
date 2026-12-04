@@ -127,6 +127,7 @@ from promptpotter.application.jobs.launcher.opening import (
     refuse_taken_cycle,
     release_run,
     slotless_opening,
+    supersede_parent,
 )
 from promptpotter.application.jobs.machine_status import machine_status, machine_version
 from promptpotter.application.jobs.reaper import SWEEP_STEP, reclaim_orphan_sandboxes, sweep, sweep_dead_cycles
@@ -4009,8 +4010,9 @@ async def test_deleting_its_campaign_its_cycle_or_its_draft_moves_nothing_of_a_c
 def _forked(stores: Stores, parent: CycleHop) -> CycleHop:
     """A fork stub of *parent* at its round 1, cut by the operator's fork door and not yet run."""
     asked = ForkCyclePayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, round=1, keep_rounds=True)
-    taken = cut_operator_fork(stores, asked, CycleStart()).take(stores)
-    return parent.model_copy(update={"cycle_id": taken})
+    fork = cut_operator_fork(stores, asked, CycleStart())
+    supersede_parent(stores, fork)
+    return fork
 
 
 async def _drafted(monkeypatch: pytest.MonkeyPatch, log: _Log, key: str) -> tuple[str, CommandCall[Any]]:

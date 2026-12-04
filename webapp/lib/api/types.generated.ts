@@ -471,7 +471,7 @@ export interface HierarchyCampaign {
 
 /** One chip an entry wears, worded by the server. */
 export interface HierarchyTag {
-  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'arm' | 'superseded' | 'verdict';
+  kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'arm' | 'superseded' | 'untaken' | 'verdict';
   /** What a surface routes on: a slug, vendor id, mint, address. */
   value: string;
   /** The chip as it reads. */
@@ -5172,7 +5172,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "887cb7bb7786f785";
+export const SERVED_CONTRACT = "1fc10817da5ae453";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

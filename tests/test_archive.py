@@ -59,7 +59,7 @@ from promptpotter.application.bench.fork import cut_operator_fork, fork_edge
 from promptpotter.application.bench.resume import replay_all_mismatches
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import parse_cycle_start
+from promptpotter.application.commands.launching import fork_start
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
 from promptpotter.application.evidence.comparison import ComparabilityReason, comparability, replicates
@@ -86,7 +86,7 @@ from promptpotter.application.initialization import stages
 from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.launcher.opening import ForkCut
+from promptpotter.application.jobs.launcher.opening import deletable_stubs, supersede_parent
 from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.archive_maintenance import (
@@ -1615,7 +1615,8 @@ def test_a_ledger_reminted_onto_its_freed_inode_grown_past_the_old_one_is_read_a
 ) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=1)
-    cut = hop.model_copy(update={"cycle_id": cut_operator_fork(stores, asked, CycleStart()).take(stores)})
+    cut = cut_operator_fork(stores, asked, CycleStart())
+    supersede_parent(stores, cut)
     # A reader indexed the cut's ledger before it was replaced.
     stores.campaigns.standing_rounds(cut, moment=None)
     old, grown = stores.campaigns.layout(cut).ledger, stores.campaigns.layout(hop).ledger
@@ -1730,9 +1731,10 @@ def _operator_fork(stores: Stores, hop: CycleHop, steer: ForkStart, **asked: Any
     """An operator's fork of *hop* at round 2 cut and taken, its *steer* parsed as the fork door
     parses it."""
     campaign = stores.campaigns.campaign(hop.campaign_id)
-    parsed = parse_cycle_start(steer, stores, CampaignCycle(campaign, hop.cycle_id))
-    payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, **asked)
-    return hop.model_copy(update={"cycle_id": cut_operator_fork(stores, payload, parsed).take(stores)})
+    payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, start=steer, **asked)
+    fork = cut_operator_fork(stores, payload, fork_start(stores, CampaignCycle(campaign, hop.cycle_id), payload))
+    supersede_parent(stores, fork)
+    return fork
 
 
 def _laid(stores: Stores, hop: CycleHop) -> CycleConfig:
@@ -1897,7 +1899,7 @@ def test_a_panel_fork_off_a_candidate_runs_its_record_and_sends_only_the_operato
         (ForkStart(), ran_on),
         (cleared, {"llm_only": {k: v for k, v in ran_on["llm_only"].items() if k != "route_order"}}),
     ):
-        fork = _operator_fork(stores, hop, start, candidate_id=str(candidate), start=start)
+        fork = _operator_fork(stores, hop, start, candidate_id=str(candidate))
         panel = _laid(stores, fork)
         index = stores.campaigns.load(fork, moment=None)
         assert (panel.start_overlay, panel.steers_outside(permitted)) == (laid, False), (
@@ -1926,7 +1928,7 @@ def test_a_fork_inherits_the_lines_human_act_it_lifts_and_starts_clean_where_it_
     held = {}
     for cut in (1, 2, 3):
         asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=cut, keep_rounds=True)
-        index = store.load(cut_operator_fork(stores, asked, CycleStart()).child, moment=None)
+        index = store.load(cut_operator_fork(stores, asked, CycleStart()), moment=None)
         assert index is not None
         held[cut] = (index.intervened_at, index.human_intervened)
     assert held == {1: (None, False), 2: (None, False), 3: (2, True)}, (
@@ -2027,11 +2029,11 @@ def paused_cut(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     """A campaign paused after its origin with a fork cut off it and not yet taken, run once for
     the module (~0.4 s): each fact adopts its own copy."""
 
-    async def act(world: World) -> ForkCut:
+    async def act(world: World) -> tuple[CycleHop, CycleHop]:
         # Paused before its first round, so the fewest rows its cut needs.
         paused = (await world.campaign(rounds=2, rows=24, step_rounds=0)).hop
         asked = ForkCyclePayload(campaign_id=paused.campaign_id, cycle_id=paused.cycle_id, round=1, keep_rounds=True)
-        return cut_operator_fork(world.stores, asked, CycleStart())
+        return paused, cut_operator_fork(world.stores, asked, CycleStart())
 
     return shared_run(tmp_path_factory, act)
 
@@ -2192,19 +2194,19 @@ def test_a_steps_silence_is_the_familys_wherever_a_window_cuts_the_ray(world: Wo
 # A holder declares its own stop.
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_supersede_ends_its_parent_only_where_no_producer_holds_it(world: World, paused_cut: Shared) -> None:
-    stores, cut = world.adopt(paused_cut).stores, paused_cut.made
+    stores, (parent, fork) = world.adopt(paused_cut).stores, paused_cut.made
 
     def ended() -> StopReason | None:
-        return stores.campaigns.read(cut.parent, CYCLE_FACTS, moment=None).stop_reason
+        return stores.campaigns.read(parent, CYCLE_FACTS, moment=None).stop_reason
 
     assert ended() is None, "guard: the cut's parent stands paused"
     # Held as a server-launched run holds it, from a lock of its own process.
-    lock = CycleLayout(stores.campaigns.cycle_dir(cut.parent)).producer_lock
+    lock = CycleLayout(stores.campaigns.cycle_dir(parent)).producer_lock
     producer = take_lock(lock, wait_s=0)
     assert producer is not None
     with probe_lock(lock) as seen:
         assert seen, "a reader's probe missed the producer holding the cycle"
-    cut.take(stores)
+    supersede_parent(stores, fork)
     producer.release()
     assert ended() is None, "a supersede ended its parent under the producer running it"
     lock.touch()
@@ -2212,7 +2214,7 @@ def test_a_supersede_ends_its_parent_only_where_no_producer_holds_it(world: Worl
         assert not producer_lock.held(lock), (
             "a reader's probe in flight read as a producer, so a supersede would skip its stop"
         )
-    cut.take(stores)
+    supersede_parent(stores, fork)
     assert ended() is StopReason.REBASED, "a superseded parent no producer holds runs on"
 
 
@@ -2326,13 +2328,30 @@ def test_a_running_parents_pause_landing_after_its_supersede_keeps_it_superseded
     world: World, paused_cut: Shared
 ) -> None:
     # The fork files its parent's pause for the loop, then supersedes it: the pause lands last.
-    stores, cut = world.adopt(paused_cut).stores, paused_cut.made
-    cut.take(stores)
-    stores.campaigns.append(cut.parent, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT))
-    index = stores.campaigns.load(cut.parent, moment=None)
-    assert index is not None and index.superseded_by == cut.child.cycle_id, (
+    stores, (parent, fork) = world.adopt(paused_cut).stores, paused_cut.made
+    supersede_parent(stores, fork)
+    stores.campaigns.append(parent, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT))
+    index = stores.campaigns.load(parent, moment=None)
+    assert index is not None and index.superseded_by == fork.cycle_id, (
         "the parent's own pause erased its supersede: the line still reads as the parent's"
     )
+
+
+# A process that dies between a fork's mint and its take leaves the fork minted, its parent not
+# superseded: the tree names it, the sweep keeps it, and the take ends the state.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_fork_minted_and_never_taken_is_named_by_its_tree_and_never_swept(world: World, paused_cut: Shared) -> None:
+    stores, (parent, fork) = world.adopt(paused_cut).stores, paused_cut.made
+
+    def untaken() -> tuple[bool, bool]:
+        subtree = hierarchy_subtree(stores, _listed(stores, parent.campaign_id).address, None, None, moment=None)
+        address = Subject.of((fork,)).address
+        [entry] = [e for e in entries_under(subtree) if isinstance(e, HierarchyCycle) and e.address == address]
+        return entry.tag("untaken") is not None, fork in deletable_stubs(stores, parent)
+
+    assert untaken() == (True, False), "a fork its parent never named superseded read as a sweepable stub"
+    supersede_parent(stores, fork)
+    assert untaken() == (False, True), "a taken fork still read untaken"
 
 
 # A start on the cycle a supersede retired would run its line twice, paid: no read offers one,
