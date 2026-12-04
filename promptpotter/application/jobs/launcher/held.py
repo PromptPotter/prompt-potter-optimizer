@@ -1,69 +1,25 @@
-"""A held launch handed to its own process (`spawn_job`), whose ``JobSpec`` rides stdin
-(`domain/job.py::LaunchedAs`); one held here runs at `runner/entry.py::run_held`."""
+"""A held launch handed to its own process (`worker.py`), started with its job id alone: the worker reads all it
+runs on off its job (`Job.command`, `Job.granted`) and the install's roots."""
 
 import asyncio
 import contextlib
 import threading
-from pathlib import Path
 
+from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.launcher.opening import Opening
-from promptpotter.application.jobs.spawning import on_adoption, start
-from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import LaunchedAs
-from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.store.io import open_append
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.root import Root, SendPacings
-from promptpotter.infrastructure.store.stores import Stores, build_stores
-from promptpotter.shared.identity import IdentityContext
-
-# The module a detached run's process runs (`runner/entry.py::run_job`): a name, never an import,
-# since the run sits above its launch.
-RUN_PROCESS = "promptpotter.application.runner.entry"
 
 
-class JobSpec(LaunchedAs):
-    """Admitted, held and its cycle on disk: the run its process opens (`run_job`) at once, as who admitted it."""
-
-    identity: IdentityContext
-    hop: CycleHop
-    mode: RunMode
-    budget: HeldBudget
-
-
-def launched_as(stores: Stores, jobs_dir: Path, job_id: str) -> LaunchedAs:
-    return LaunchedAs(
-        job_id=job_id,
-        jobs_dir=jobs_dir,
-        projects_root=stores.projects_root,
-        shared_root=stores.shared_root,
-        install_datasets_root=stores.install_datasets_root,
-        research_datasets_root=stores.research_datasets_root,
-    )
-
-
-def stores_of(spec: LaunchedAs, identity: IdentityContext) -> Stores:
-    """The stores *spec*'s admitting process addressed, rebuilt in the job's own for *identity*:
-    its door, so its sends pace under the install's caps as the server's do."""
-    return build_stores(
-        identity,
-        root=Root(spec.shared_root.parent, SendPacings(settings.RATE_LIMITS)),
-        projects_root=spec.projects_root,
-        install_datasets_root=spec.install_datasets_root,
-        research_datasets_root=spec.research_datasets_root,
-    )
-
-
-async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
-    """*spec* run in its own process, returning only once that process holds the job (`run_job`):
+async def spawn_job(opening: Opening, hop: CycleHop) -> asyncio.Task[None]:
+    """*opening*'s job run in its own process on *hop*, returning only once that process holds the job:
     a spawner gone before that, its producer lock with it, would leave a job a reconciling read
     releases under its child. Answers the task that ends when the process exits."""
-    log_path = CycleLayout(opening.stores.campaigns.cycle_dir(spec.hop)).job_log
-    loop = asyncio.get_running_loop()
+    log_path = CycleLayout(opening.stores.campaigns.cycle_dir(hop)).job_log
+    loop, job_id = asyncio.get_running_loop(), opening.job_id
     with open_append(log_path) as log:
-        child = start(RUN_PROCESS, spec.model_dump_json().encode(), log)
+        child = spawning.start(job_id, log=log)
     said: asyncio.Future[bool] = loop.create_future()
 
     def settle(took: bool) -> None:
@@ -71,9 +27,9 @@ async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
         with contextlib.suppress(RuntimeError):
             loop.call_soon_threadsafe(lambda: None if said.done() else said.set_result(took))
 
-    on_adoption(child, spec.job_id, settle)
+    spawning.on_adoption(child, job_id, settle)
     if not await said:
-        raise RuntimeError(f"job {spec.job_id}'s process exited before taking the job over (log {log_path})")
+        raise RuntimeError(f"job {job_id}'s process exited before taking the job over (log {log_path})")
     opening.hand_off()
 
     exited = asyncio.Event()
@@ -85,9 +41,9 @@ async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
             loop.call_soon_threadsafe(exited.set)
 
     # A daemon thread, never `to_thread(child.wait)`: an executor thread holds the server's exit until the run ends.
-    threading.Thread(target=_await_exit, name=f"job-{spec.job_id}-exit", daemon=True).start()
+    threading.Thread(target=_await_exit, name=f"job-{job_id}-exit", daemon=True).start()
 
     async def watch() -> None:
         await exited.wait()
 
-    return asyncio.create_task(watch(), name=f"job-{spec.job_id}")
+    return asyncio.create_task(watch(), name=f"job-{job_id}")
