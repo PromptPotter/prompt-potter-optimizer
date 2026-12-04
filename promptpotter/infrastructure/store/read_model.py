@@ -46,7 +46,7 @@ from promptpotter.domain.cycle_state import (
     LedgerClock,
     LineSaid,
 )
-from promptpotter.domain.money_fold import NO_MONEY, Money, MoneyFold, filed
+from promptpotter.domain.money_fold import Money, MoneyFold
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk, by_individual
 from promptpotter.domain.record_kinds import RECORDS
@@ -57,7 +57,6 @@ from promptpotter.domain.records.rounds import stale_file_warning
 from promptpotter.domain.round import round_walks
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import WalkedCell
-from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.infrastructure.store.file_kinds import RECORD_TYPE
 from promptpotter.infrastructure.store.io import (
     ABSENT,
@@ -897,16 +896,6 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[Indi
 def money_on(subject: Path, until: int | None = None) -> Money:
     """*subject* is a ledger, or an account's charge book (`ChargeBook.path`)."""
     return LedgerIndex.of(subject).view(MoneyFold, until)
-
-
-def replays_metered(ledger: Path) -> dict[CeilingMeter, Budget]:
-    """What a cycle's replays meter, its L4 inner cycles' as it files them; its sends' bills meter
-    on the account's book (`Money.filed`)."""
-    metered_by = NO_MONEY.metered
-    for span in [LedgerSpan(ledger), *enclosed_spans(LedgerSpan(ledger))]:
-        own = filed(money_on(span.path), span.named)
-        metered_by = {meter: held.plus(own.metered[meter]) for meter, held in metered_by.items()}
-    return metered_by
 
 
 _CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)

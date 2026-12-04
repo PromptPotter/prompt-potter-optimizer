@@ -243,8 +243,31 @@ class Refund(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
+class Granted(FrozenModel):
+    """The coupon's face when the host grants it (`account.py::set_coupon`), drawing on the box's keys' bills from
+    *since* on: the book's copy of `grant.json`, which keeps who holds what. A later one restates it."""
+
+    record_type: Literal["granted"] = "granted"
+    face: Budget
+    since: str
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
+class Replayed(FrozenModel):
+    """A replay's price, which no wallet paid and a replay-pricing ceiling meters (`METER_PRICES_REPLAYS`): filed on
+    its *ledger* at its kind, and on each spawned job's spawner's above *hold_id* at that job's kind, as a bill is."""
+
+    record_type: Literal["replayed"] = "replayed"
+    # The job's hold whose run replayed it.
+    hold_id: str
+    # Relative to the account, as `Hold.ledger` is.
+    ledger: str
+    price: CallPrice
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
 # One line of the account's charge book (`store/wallet_store.py::ChargeBook`).
-ChargeLine = Annotated[Hold | Bill | Release | Refund, Field(discriminator="record_type")]
+ChargeLine = Annotated[Hold | Bill | Release | Refund | Granted | Replayed, Field(discriminator="record_type")]
 
 
 class RootFiling(FrozenModel):

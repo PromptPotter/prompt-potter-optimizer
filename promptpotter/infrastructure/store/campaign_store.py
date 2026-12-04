@@ -17,10 +17,8 @@ from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.cycle_state import (
     ARM_ACTS,
-    CAMPAIGN_REPLAYS_METERED,
     CYCLE_FACTS,
     CYCLE_INDEX,
-    CYCLE_REPLAYS_METERED,
     OWN_ROUNDS,
     RESOLVED_RUN,
     RUN_LIMITS,
@@ -43,7 +41,7 @@ from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
-from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter
+from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.holders import CycleHolder, holder_of
@@ -301,23 +299,14 @@ class CampaignStore:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
     def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Budget:
-        """Each bill filed under the campaign, a deleted cycle's too (`Money.filed`); each cycle's
-        OWN replays once (a fork's prefix is its parent's), and what a deleted cycle's metered."""
-        root = self.campaign_root_dir(campaign_id)
-        bank = workspace_bank(self._base_dir)
-        counted = self._billed_metered(root, meter).plus(
-            bank.replays_metered.get((campaign_id, meter), NOTHING_METERED)
-        )
-        if bank.deleted(campaign_id):
-            return counted
-        return read_line(root, CAMPAIGN_REPLAYS_METERED)[meter].plus(counted)
+        """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
+        return self._metered(self.campaign_root_dir(campaign_id), meter)
 
     def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Budget:
-        billed = self._billed_metered(self.ledger(hop), meter)
-        return billed.plus(self.read(hop, CYCLE_REPLAYS_METERED)[meter])
+        return self._metered(self.ledger(hop), meter)
 
-    def _billed_metered(self, root: Path, meter: CeilingMeter) -> Budget:
-        """What the bills filed under *root* meter, its L4 inner runs' by their spawner."""
+    def _metered(self, root: Path, meter: CeilingMeter) -> Budget:
+        """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
         held = self._charges.held_on(root)
         return money_on(self._charges.path).filings_under(held).metered[meter]
 
@@ -426,20 +415,8 @@ class CampaignStore:
         self.update_campaign(campaign_id, lifecycle_status="active")
         return True
 
-    def _bank(
-        self,
-        store: CampaignStore,
-        hops: list[CycleHop],
-        *,
-        subject: Subject,
-        replays_metered: dict[CeilingMeter, Budget],
-    ) -> None:
-        bank_before_removal(
-            workspace=self._base_dir,
-            ledgers={hop: store.ledger(hop) for hop in hops},
-            subject=subject,
-            replays_metered=replays_metered,
-        )
+    def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
+        bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)
 
     def delete_campaign(self, campaign_id: str, *, keep_results: bool, inner_sandbox_root: Path | None = None) -> bool:
         """Its spend banked, its pointer and sandboxes gone, then its tree; a keepsake's tree stays
@@ -451,13 +428,7 @@ class CampaignStore:
         # With no manifest nothing lists it deleted, and its rows would count beside the bank.
         keepsake = keep_results and self.load_campaign(campaign_id) is not None
         self._release_pointer(campaign_id)
-        # What its rows' replays metered, never the banked part: that is a tombstone already.
-        self._bank(
-            self,
-            self.campaign_cycle_hops(campaign_id),
-            subject=Subject(campaign_id),
-            replays_metered=read_line(campaign_dir, CAMPAIGN_REPLAYS_METERED),
-        )
+        self._bank(self, self.campaign_cycle_hops(campaign_id), subject=Subject(campaign_id))
         # Before the tree goes, keyed by owner: a retry of a delete torn anywhere finds them all.
         if inner_sandbox_root is not None:
             for sandbox, owner in sandbox_owner_rows(inner_sandbox_root):
@@ -472,18 +443,13 @@ class CampaignStore:
 
     def delete_inner_sandbox(self, sandbox: Path, *, owner: SandboxOwner) -> None:
         """Each inner campaign banked inside *owner*, the cycle whose sandbox it is: inner ids are content-addressed and
-        repeat across sandboxes. Metered nothing of the outer ceiling: its bills are filed on the outer's ledger
-        (`Hold.spawned`), and the outer's replays line folded every inner replay, which its delete banked."""
+        repeat across sandboxes. What it metered of the outer ceiling is on the account's book, filed on the outer's
+        ledger (`Hold.spawned`)."""
         if not sandbox.exists():
             return
         inner = self.in_sandbox(sandbox, owner)
         for campaign_id, hops in groupby(inner.cycle_hops(), key=lambda hop: hop.campaign_id):
-            self._bank(
-                inner,
-                list(hops),
-                subject=Subject(campaign_id, inside=(owner.hop,)),
-                replays_metered=CAMPAIGN_REPLAYS_METERED.start(),
-            )
+            self._bank(inner, list(hops), subject=Subject(campaign_id, inside=(owner.hop,)))
         rmtree_robust(sandbox)
 
     def load(self, hop: CycleHop, *, moment: Moment | None) -> CycleIndex | None:
@@ -600,12 +566,7 @@ class CampaignStore:
             return False, blocked
         cycle_dir = self.cycle_dir(hop)
         # After the refusal, before the rmtree: an origin-scored stub already paid for round 0.
-        self._bank(
-            self,
-            [hop],
-            subject=Subject(hop.campaign_id, hop.cycle_id),
-            replays_metered=self.read(hop, CYCLE_REPLAYS_METERED),
-        )
+        self._bank(self, [hop], subject=Subject(hop.campaign_id, hop.cycle_id))
         rmtree_robust(cycle_dir)
         return True, ""
 

@@ -102,8 +102,13 @@ def rate_priced_usd(
 def emit_replay_usage(
     *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None
 ) -> None:
-    """A muted ledger files nothing."""
+    """On the ledger its run bound, and its meter on its run's book (`Replayed`); a muted ledger files nothing."""
+    if (ledger := bound_ledger("a replay")) is None:
+        return
     append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=price, served_by=served_by))
+    if (book := run_scope().book) is None:
+        raise RuntimeError(f"a replay of {node}: no spend book is bound, so its meter would reach no book")
+    book.file_replay(ledger.path, price)
 
 
 def token_usage_record(
