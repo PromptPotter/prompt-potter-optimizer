@@ -156,6 +156,7 @@ from promptpotter.application.scoring.sample_measurement import (
 )
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps, served_dashboard
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
+from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import TermNormSession
@@ -1503,7 +1504,8 @@ async def test_an_admission_on_a_cycle_is_one_book_write_and_no_ledger_line(
         sends=(),
     ):
         pass
-    assert [dict(counted) for counted in admissions] == [{"book": 1, "money": 1}] * 2, (
+    # Its admit line lands on the box log, through the same appender.
+    assert [dict(counted) for counted in admissions] == [{"book": 1, "money": 1, BOX_LOG_FILE: 1}] * 2, (
         f"an admission wrote {admissions}, not one book write and no ledger line on one money read"
     )
     # Its control: a line on the cycle's ledger lands through the `Log.append` the spy counts.
@@ -1546,7 +1548,7 @@ def test_a_launch_moving_its_campaigns_ceiling_reshares_it_in_its_one_book_write
     ceiling = built_stores.campaigns.read_ceiling(_at(built_stores, fork_b).campaign.campaign_id)
     assert ceiling is not None and ceiling.bound.usd == 1.0, "vacuous: the launch moved no ceiling"
     # Its live sibling's claim is read off the one money read, never a read of its own.
-    assert [dict(counted) for counted in admissions] == [{"book": 1, "money": 1}], (
+    assert [dict(counted) for counted in admissions] == [{"book": 1, "money": 1, BOX_LOG_FILE: 1}], (
         f"a launch re-sharing its ceiling wrote {admissions}, not one book write on one money read"
     )
 
@@ -5298,9 +5300,10 @@ def test_a_dead_runs_reserve_frees_the_coupon_at_once_and_an_unreadable_runs_nev
         assert account_wallet(killed).headroom.usd == pytest.approx(0.30), (
             "a killed run's reserve held the coupon until a sweep"
         )
-        holders.job_path(killed.jobs_dir, job.job_id).write_text("{", encoding="utf-8")
+        with holders.BoxLog(killed.jobs_dir).path.open("ab") as log:
+            log.write(json.dumps({"event": "ended", "job_id": job.job_id}).encode() + b"\n")
         assert account_wallet(killed).headroom.usd == 0.0, (
-            "a run whose job file does not load was read as dead, and its reserve freed"
+            "a run a box log line cannot be read for was read as dead, and its reserve freed"
         )
 
 

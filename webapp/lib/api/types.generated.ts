@@ -218,7 +218,7 @@ export interface MachineStatusResponse {
   queue: MachineQueueEntry[];
   /** Caller's refusals today, newest first. */
   refused: MachineRefusal[];
-  /** Each job file no count includes, and why. */
+  /** Each box log line no fold takes, and why: each holds a slot in `occupied`. */
   unloadable: string[];
   /** Each periodic step whose last pass left a fault. */
   unswept: string[];
@@ -5172,7 +5172,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "aae2b0f237c9deb4";
+export const SERVED_CONTRACT = "887cb7bb7786f785";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

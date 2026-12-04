@@ -82,20 +82,11 @@ PROJECTS_DIR = "projects"
 ACCOUNTS_LOCK = ".accounts.lock"
 
 JOBS_DIR = "jobs"
-# Under the jobs dir, which is globbed for `*.json` only, so none of these reads as a job.
+# Under the jobs dir: the box's one log of launches (`records/box.py`), and the locks that prove a process alive.
+BOX_LOG_FILE = "box.jsonl"
 ADMISSION_LOCK = ".admission.lock"
-LANDING_FILE = ".landing"
-LIVE_JOBS_INDEX = ".live-jobs"
 PRODUCERS_DIR = "producers"
 MACHINE_DIR = "machine"
-# Each periodic step's last pass that left something, a file per step (`JobRegistry.unswept`).
-UNSWEPT_DIR = "unswept"
-# A reaped job's record as its release stamped it, read by job id alone (`JobRegistry.launched_by`).
-ENDED_JOBS_DIR = "ended"
-# What a launch refused before its admission was refused with, by job id (`JobRegistry.refusal`).
-REFUSED_JOBS_DIR = "refused"
-# A queued launch's ask, by job id, while its job waits for a slot (`command_events.py::QueuedLaunch`).
-QUEUED_JOBS_DIR = "queued"
 
 
 def jobs_dir(projects_root: Path) -> Path:

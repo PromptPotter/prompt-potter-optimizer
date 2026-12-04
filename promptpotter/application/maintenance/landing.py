@@ -34,9 +34,10 @@ from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import WorkspaceDir
-from promptpotter.domain.job import JOB_ADAPTER, Job
+from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
+from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.spend import ZERO_SPEND
 from promptpotter.domain.strict_model import FrozenModel
@@ -230,16 +231,16 @@ class Landing(NamedTuple):
         if self.newer is not None:
             return LandingRefusal(f"v{self.newer} landed it, and this code is v{APP_VERSION}", ())
         survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
-        if unread := tuple(one.path for one in survivors if one.found.kind.shape is not JOB_ADAPTER):
+        if unread := tuple(one.path for one in survivors if one.found.kind.shape is not BOX_LINE):
             return LandingRefusal(
                 "a survivor does not load", unread, "run the release that wrote it, or restore it from a backup"
             )
         if survivors:
-            # The code that wrote a job file is the code its run ends on.
+            # The code that wrote a box log line is the code its run ends on.
             return LandingRefusal(
-                "a job file does not load",
+                "a box log line does not load",
                 tuple(one.path for one in survivors),
-                "let its run end on the code that wrote it, then move the file out of the jobs dir",
+                "let its runs end on the code that wrote it, then move the box log out of the jobs dir",
             )
         if self.reset is not None and self.reset.refusal is not None:
             return LandingRefusal(self.reset.refusal, ())

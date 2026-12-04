@@ -16,14 +16,13 @@ from promptpotter.domain.phases import (
     StopReading,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, RunPhaseRecord
-from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
-from promptpotter.infrastructure.holders import holder_of, refused_path
+from promptpotter.infrastructure.holders import holder_of, read_box
 from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import read_file, read_line
+from promptpotter.infrastructure.store.read_model import read_line
 
 # `RUN_FRESH_S` bounds ANY ledger append (a heartbeat is one); the other two, the last NON-heartbeat one.
 RUN_FRESH_S = 30.0
@@ -130,8 +129,7 @@ def derive_run_state(
     holder = holder_of(jobs_dir, cycle_dir, claimer) if held else None
     hold = None if holder is None or holder.job is None else holder.job.job_id
     # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
-    path = None if held or claimer is None else refused_path(jobs_dir, claimer)
-    filed = None if path is None else read_file(path, Refusal.model_validate_json)
+    filed = None if held or claimer is None else read_box(jobs_dir).refusals.get(claimer)
     return read_run_state(
         last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),
         claimed=None if held else _claimed(cycle_dir, jobs_dir, claimer, own_job),
