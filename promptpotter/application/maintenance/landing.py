@@ -549,7 +549,7 @@ def _grants_on_books(projects_root: Path) -> None:
     for account in account_dirs(projects_root):
         book = ChargeBook(account)
         if (grant := GrantStore(account).load()) is not None and book.money().granted is None:
-            book.grant(grant)
+            book.grant(grant.face, afresh=False, opened_at=grant.granted_at)
 
 
 def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
