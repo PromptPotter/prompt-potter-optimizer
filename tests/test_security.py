@@ -2039,7 +2039,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
     (projects / "owner-9").mkdir(parents=True)
 
     def claim() -> str | None:
-        return claim_box(projects, user_id="owner-9", email="owner-9@x.com")
+        return claim_box(fact_root(), user_id="owner-9", email="owner-9@x.com")
 
     assert claim() is not None and (projects / "default").is_dir(), "a claim merged two accounts"
     (projects / "owner-9").rmdir()
@@ -2062,7 +2062,7 @@ def test_a_pass_registered_on_a_terminal_cycle_refuses_the_hosts_claim(offline: 
         holder=ScoringPass(MeasurementRole.BENCH),
         hop=scored,
     )
-    assert claim_box(projects, user_id="owner-9", email=None) is not None, (
+    assert claim_box(fact_root(), user_id="owner-9", email=None) is not None, (
         "the host's claim moved a tree a registered pass scores"
     )
     assert (projects / "default" / "campaigns" / scored.campaign_id).is_dir()
@@ -5929,7 +5929,7 @@ async def test_the_hosts_claim_carries_the_terminals_dismissals_to_the_host() ->
     await _filed(terminal, PostBulletinPayload(text="a wipe at noon", pops_up=True), Door.TERMINAL)
     (posted,) = bulletins.account_bulletins(terminal).bulletins
     await _filed(terminal, DismissBulletinPayload(bulletin_id=posted.id), Door.TERMINAL)
-    claimed = await asyncio.to_thread(claim_box, fact_root().projects_root, user_id="owner-9", email=None)
+    claimed = await asyncio.to_thread(claim_box, fact_root(), user_id="owner-9", email=None)
     assert claimed is None
     assert read_board(IdentityPaths(fact_root().projects_root).bulletins).dismissed == {"owner-9": (posted.id,)}
 
