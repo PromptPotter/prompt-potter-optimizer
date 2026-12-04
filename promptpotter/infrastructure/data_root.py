@@ -12,22 +12,17 @@ from promptpotter.config.paths import (
     ACCOUNTS_LOCK,
     ADMISSION_LOCK,
     BLOCK_PACKS_DIR,
-    ENDED_JOBS_DIR,
+    BOX_LOG_FILE,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
     JUDGE_REUSE_DIR,
-    LANDING_FILE,
     LEDGER_FOLDS_DIR,
-    LIVE_JOBS_INDEX,
     MACHINE_DIR,
     MEASUREMENTS_DIR,
     OPTIMIZER_REUSE_DIR,
     PRODUCERS_DIR,
     PROJECTS_DIR,
-    QUEUED_JOBS_DIR,
     READOUT_POINTER,
-    REFUSED_JOBS_DIR,
-    UNSWEPT_DIR,
 )
 from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
@@ -35,14 +30,13 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
-from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER, QUEUED_LAUNCH
+from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
-from promptpotter.domain.job import JOB_ADAPTER, LIVE_JOB_IDS, UNSWEPT_FAULTS
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.prompt_block import BlockPack
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
@@ -191,22 +185,14 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
         ("dataset fetch cache", f"{INSTALL_CACHE_DIR}/huggingface/**", _CACHE, _TREE),
         ("ledger fold snapshot", f"{LEDGER_FOLDS_DIR}/*.pickle", _CACHE, _PICKLED),
-        # Today's launches are what the daily quota counts, so a reset keeps them.
-        ("job", f"{JOBS_DIR}/*.json", _SURVIVOR, JOB_ADAPTER),
-        ("live-jobs index", f"{JOBS_DIR}/{LIVE_JOBS_INDEX}", _SURVIVOR, LIVE_JOB_IDS),
-        # A queued launch's ask is run data (decisions.md § 0011): one a landing drops leaves its job
-        # read dead with its producer (`holders.py::in_flight`), which the sweep ends.
-        ("queued launch", f"{JOBS_DIR}/{QUEUED_JOBS_DIR}/*.json", _RUN, QUEUED_LAUNCH),
-        ("ended job", f"{JOBS_DIR}/{ENDED_JOBS_DIR}/*.json", _RUN, JOB_ADAPTER),
-        # Run data, never the job's: a survivor's model holds no served words.
-        ("launch refusal", f"{JOBS_DIR}/{REFUSED_JOBS_DIR}/*.json", _RUN, TypeAdapter(Refusal)),
-        ("landing", f"{JOBS_DIR}/{LANDING_FILE}", _MACHINE, HELD),
+        # Every launch's history, the landing and each step's last pass (`records/box.py`): the daily quota counts
+        # today's launches off it, so a reset keeps it, and a line no fold takes refuses the landing.
+        ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _SURVIVOR, BOX_LINE),
         ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
         ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
         ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, HELD),
-        ("unswept step", f"{JOBS_DIR}/{UNSWEPT_DIR}/*.json", _RUN, UNSWEPT_FAULTS),
         ("account opening lock", f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", _MACHINE, HELD),
         ("sandbox owner", f"{INNER_SANDBOXES_DIR}/*/{_SANDBOX_OWNER}", _RUN, TypeAdapter(SandboxOwner)),
         ("readout pointer", READOUT_POINTER, _RUN, FOR_A_PERSON),
@@ -395,6 +381,9 @@ RETIRED_KINDS: tuple[Kind, ...] = (
         ("retired run file", "campaigns/*/**", _RUN, _RETIRED),
         ("retired draft file", f"{_DRAFT}/**", _RUN, _RETIRED),
     ),
+    # Under the jobs dir, the per-job files the box log replaced (a job, the live-jobs index, the ended, refused,
+    # queued and unswept dirs, the landing marker): a landing drops each, counted, and the daily launch quota restarts.
+    *rows(_INSTALL, ("retired job file", f"{JOBS_DIR}/**", _RUN, _RETIRED)),
 )
 
 

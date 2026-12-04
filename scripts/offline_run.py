@@ -97,6 +97,7 @@ from promptpotter.application.evidence.head_to_head import GuardState, HeadToHea
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.stages import Inline, Launched
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, complete_registries
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
@@ -1231,14 +1232,14 @@ def left(stores: Stores) -> dict[str, Any]:
     (cycle,) = stores.campaigns.campaign_cycle_dirs(campaign_id)
     hop = CycleHop(campaign_id=campaign_id, cycle_id=cycle.name)
     state = stores.campaigns.run_state(hop)
-    jobs = [json.loads(p.read_text(encoding="utf-8")) for p in stores.jobs_dir.glob("*.json")]
+    jobs = JobRegistry.attach(stores.jobs_dir).list_all()
     (mint,) = _commands(stores, WORKSPACE_SUBJECT)[CommandKind.MINT_CAMPAIGN]
     assert isinstance(mint, MintCampaignPayload)
     started = _commands(stores, stores.campaigns.subject(hop).key).get(CommandKind.START_RUN, [])
     return {
         "state": str(state),
         "phase": state.run_phase,
-        "held": state.producer.attached or any(j["released_at"] is None for j in jobs),
+        "held": state.producer.attached or any(not job.released for job in jobs),
         "minted_config": mint.campaign_config is not None,
         "started": len(started),
         "served_wrong": served_wrong(stores),

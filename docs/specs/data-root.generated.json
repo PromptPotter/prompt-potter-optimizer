@@ -1321,6 +1321,843 @@
       ],
       "shape": null
     },
+    "box log": {
+      "fate": "SURVIVOR",
+      "patterns": [
+        "jobs/box.jsonl"
+      ],
+      "shape": {
+        "$defs": {
+          "ActValue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          },
+          "Asker": {
+            "description": "Who asked an act kept past its request (a queued launch's): its principal, a delegate's own\naccount, and the door and token it came by, never what it was let do, which its account answers\nagain at the act (`identity/accounts.py::identity_of_asker`).",
+            "properties": {
+              "carried_by": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "cookie",
+                      "bearer"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Carried By"
+              },
+              "principal": {
+                "title": "Principal",
+                "type": "string"
+              },
+              "token_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Token Id"
+              }
+            },
+            "required": [
+              "principal",
+              "carried_by",
+              "token_id"
+            ],
+            "title": "Asker",
+            "type": "object"
+          },
+          "CampaignLaunch": {
+            "additionalProperties": false,
+            "description": "A campaign run: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
+            "properties": {
+              "campaign_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Campaign Id"
+              },
+              "dataset_name": {
+                "title": "Dataset Name",
+                "type": "string"
+              },
+              "draft_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Draft Id"
+              },
+              "kind": {
+                "const": "campaign_launch",
+                "default": "campaign_launch",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "dataset_name"
+            ],
+            "title": "CampaignLaunch",
+            "type": "object"
+          },
+          "CommandKind": {
+            "description": "A command kind: the `/commands/{kind}` path and the command log's key, one `Row`.",
+            "enum": [
+              "pause",
+              "submit-arms",
+              "skip-searchpoint",
+              "set-sample-lookahead",
+              "start-run",
+              "fork-cycle",
+              "mint-campaign",
+              "head-to-head",
+              "start-checkin",
+              "verify-candidate",
+              "held-out",
+              "cancel",
+              "set-limits",
+              "set-concurrent-cycles",
+              "cancel-queued",
+              "delete-cycle",
+              "cleanup-empty-cycles",
+              "archive-campaign",
+              "unarchive-campaign",
+              "delete-campaign",
+              "rename-campaign",
+              "compact-archive",
+              "edit-draft-campaign",
+              "resolve-origin",
+              "discard-draft",
+              "ingest-upload",
+              "open-dataset-draft",
+              "open-origin-draft",
+              "set-user-settings",
+              "accept-terms",
+              "post-bulletin",
+              "withdraw-bulletin",
+              "dismiss-bulletin",
+              "block-email",
+              "unblock-email",
+              "grant-delegation",
+              "revoke-delegation",
+              "set-coupon",
+              "delete-account",
+              "set-api-key",
+              "remove-api-key",
+              "mint-api-token",
+              "list-api-tokens",
+              "revoke-api-token"
+            ],
+            "title": "CommandKind",
+            "type": "string"
+          },
+          "CycleHop": {
+            "additionalProperties": false,
+            "description": "One ``(campaign, cycle)`` step of a cycle path; neither id names a cycle alone.",
+            "properties": {
+              "campaign_id": {
+                "title": "Campaign Id",
+                "type": "string"
+              },
+              "cycle_id": {
+                "title": "Cycle Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "campaign_id",
+              "cycle_id"
+            ],
+            "title": "CycleHop",
+            "type": "object"
+          },
+          "Door": {
+            "description": "Where a call is filed, which its kind's `Press` admits or refuses (`CommandKind.pressed_at`).",
+            "enum": [
+              "api",
+              "terminal",
+              "host"
+            ],
+            "title": "Door",
+            "type": "string"
+          },
+          "EmbeddedRun": {
+            "additionalProperties": false,
+            "description": "A host program's run: a share and a reservation, never a slot, since the host schedules itself.",
+            "properties": {
+              "dataset_name": {
+                "title": "Dataset Name",
+                "type": "string"
+              },
+              "kind": {
+                "const": "embedded_run",
+                "default": "embedded_run",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "dataset_name"
+            ],
+            "title": "EmbeddedRun",
+            "type": "object"
+          },
+          "InnerRun": {
+            "additionalProperties": false,
+            "description": "An L4 inner campaign: a share of what its enclosing run's book has left, and nothing more.",
+            "properties": {
+              "dataset_name": {
+                "title": "Dataset Name",
+                "type": "string"
+              },
+              "kind": {
+                "const": "inner_run",
+                "default": "inner_run",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "dataset_name"
+            ],
+            "title": "InnerRun",
+            "type": "object"
+          },
+          "JobAdmitted": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "title": "At",
+                "type": "string"
+              },
+              "event": {
+                "const": "admitted",
+                "default": "admitted",
+                "title": "Event",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "at"
+            ],
+            "title": "JobAdmitted",
+            "type": "object"
+          },
+          "JobAdopted": {
+            "additionalProperties": false,
+            "description": "The process that runs the job holds it from here: no lifecycle move, a new producer.",
+            "properties": {
+              "code_revision": {
+                "title": "Code Revision",
+                "type": "string"
+              },
+              "event": {
+                "const": "adopted",
+                "default": "adopted",
+                "title": "Event",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              },
+              "producer_id": {
+                "title": "Producer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "producer_id",
+              "code_revision"
+            ],
+            "title": "JobAdopted",
+            "type": "object"
+          },
+          "JobAsked": {
+            "additionalProperties": false,
+            "description": "A launch asked, with a slot (``STARTING``) or a place in the queue.",
+            "properties": {
+              "code_revision": {
+                "title": "Code Revision",
+                "type": "string"
+              },
+              "created_at": {
+                "title": "Created At",
+                "type": "string"
+              },
+              "event": {
+                "const": "asked",
+                "default": "asked",
+                "title": "Event",
+                "type": "string"
+              },
+              "holder": {
+                "discriminator": {
+                  "mapping": {
+                    "campaign_launch": "#/$defs/CampaignLaunch",
+                    "embedded_run": "#/$defs/EmbeddedRun",
+                    "inner_run": "#/$defs/InnerRun",
+                    "paid_call": "#/$defs/PaidCall",
+                    "scoring_pass": "#/$defs/ScoringPass"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/CampaignLaunch"
+                  },
+                  {
+                    "$ref": "#/$defs/ScoringPass"
+                  },
+                  {
+                    "$ref": "#/$defs/EmbeddedRun"
+                  },
+                  {
+                    "$ref": "#/$defs/InnerRun"
+                  },
+                  {
+                    "$ref": "#/$defs/PaidCall"
+                  }
+                ],
+                "title": "Holder"
+              },
+              "hop": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CycleHop"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              },
+              "principal_id": {
+                "title": "Principal Id",
+                "type": "string"
+              },
+              "producer_id": {
+                "title": "Producer Id",
+                "type": "string"
+              },
+              "stage": {
+                "enum": [
+                  "queued",
+                  "starting"
+                ],
+                "title": "Stage",
+                "type": "string"
+              },
+              "user_id": {
+                "title": "User Id",
+                "type": "string"
+              },
+              "workspace": {
+                "title": "Workspace",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "user_id",
+              "principal_id",
+              "workspace",
+              "hop",
+              "holder",
+              "stage",
+              "created_at",
+              "producer_id",
+              "code_revision"
+            ],
+            "title": "JobAsked",
+            "type": "object"
+          },
+          "JobClaimed": {
+            "additionalProperties": false,
+            "description": "The queue's head took its slot for the process its claimer starts, still asked (`LaunchMove.CLAIM`).",
+            "properties": {
+              "code_revision": {
+                "title": "Code Revision",
+                "type": "string"
+              },
+              "event": {
+                "const": "claimed",
+                "default": "claimed",
+                "title": "Event",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              },
+              "producer_id": {
+                "title": "Producer Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "producer_id",
+              "code_revision"
+            ],
+            "title": "JobClaimed",
+            "type": "object"
+          },
+          "JobEnded": {
+            "additionalProperties": false,
+            "description": "Its release; *refusal* is the ending no run of it declared, filed in the same line (`JobRegistry.release`).",
+            "properties": {
+              "at": {
+                "title": "At",
+                "type": "string"
+              },
+              "event": {
+                "const": "ended",
+                "default": "ended",
+                "title": "Event",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              },
+              "refusal": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Refusal"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "job_id",
+              "at",
+              "refusal"
+            ],
+            "title": "JobEnded",
+            "type": "object"
+          },
+          "JobLanded": {
+            "additionalProperties": false,
+            "properties": {
+              "event": {
+                "const": "landed",
+                "default": "landed",
+                "title": "Event",
+                "type": "string"
+              },
+              "hop": {
+                "$ref": "#/$defs/CycleHop"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "hop"
+            ],
+            "title": "JobLanded",
+            "type": "object"
+          },
+          "JobQueued": {
+            "additionalProperties": false,
+            "description": "A queued launch's ask, filed once its command is acked: the job waits on it, its asker free to go. Its\ncommand's id rides the ask (`QueuedLaunch.command_id`).",
+            "properties": {
+              "ask": {
+                "$ref": "#/$defs/QueuedLaunch"
+              },
+              "event": {
+                "const": "queued",
+                "default": "queued",
+                "title": "Event",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "ask"
+            ],
+            "title": "JobQueued",
+            "type": "object"
+          },
+          "JobStarted": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "title": "At",
+                "type": "string"
+              },
+              "event": {
+                "const": "started",
+                "default": "started",
+                "title": "Event",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "at"
+            ],
+            "title": "JobStarted",
+            "type": "object"
+          },
+          "LandingClosed": {
+            "additionalProperties": false,
+            "description": "Admission closed to every process not on *target*: the code the restarted box runs.",
+            "properties": {
+              "event": {
+                "const": "landing_closed",
+                "default": "landing_closed",
+                "title": "Event",
+                "type": "string"
+              },
+              "target": {
+                "title": "Target",
+                "type": "string"
+              }
+            },
+            "required": [
+              "target"
+            ],
+            "title": "LandingClosed",
+            "type": "object"
+          },
+          "MeasurementRole": {
+            "description": "Why a scoring pass ran, stamped on every answer it files: provenance an id cannot carry.",
+            "enum": [
+              "origin",
+              "panel",
+              "parent",
+              "overlap",
+              "verify",
+              "bench",
+              "noise_floor"
+            ],
+            "title": "MeasurementRole",
+            "type": "string"
+          },
+          "NextAct": {
+            "additionalProperties": false,
+            "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads.",
+            "properties": {
+              "field": {
+                "default": "",
+                "title": "Field",
+                "type": "string"
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/CommandKind"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "reads": {
+                "default": "",
+                "title": "Reads",
+                "type": "string"
+              },
+              "value": {
+                "$ref": "#/$defs/ActValue",
+                "default": ""
+              }
+            },
+            "title": "NextAct",
+            "type": "object"
+          },
+          "PaidCall": {
+            "additionalProperties": false,
+            "description": "One LLM call outside any run (a check-in, a chat turn): a hold, never a slot.",
+            "properties": {
+              "bucket": {
+                "enum": [
+                  "checkin",
+                  "turn"
+                ],
+                "title": "Bucket",
+                "type": "string"
+              },
+              "kind": {
+                "const": "paid_call",
+                "default": "paid_call",
+                "title": "Kind",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bucket"
+            ],
+            "title": "PaidCall",
+            "type": "object"
+          },
+          "QueuedLaunch": {
+            "additionalProperties": false,
+            "description": "A queued launch's ask, filed on its job's box log line (`records/box.py::JobQueued`) once its command is acked: the\nact a free slot runs in its own process (`JobRegistry.promote`), its asker long gone or not. It lives while its job\nis queued, and holds who asked, never a credential nor what the asker was let do.",
+            "properties": {
+              "asker": {
+                "$ref": "#/$defs/Asker"
+              },
+              "command_id": {
+                "title": "Command Id",
+                "type": "string"
+              },
+              "door": {
+                "$ref": "#/$defs/Door"
+              },
+              "install_datasets_root": {
+                "format": "path",
+                "title": "Install Datasets Root",
+                "type": "string"
+              },
+              "job_id": {
+                "title": "Job Id",
+                "type": "string"
+              },
+              "jobs_dir": {
+                "format": "path",
+                "title": "Jobs Dir",
+                "type": "string"
+              },
+              "projects_root": {
+                "format": "path",
+                "title": "Projects Root",
+                "type": "string"
+              },
+              "research_datasets_root": {
+                "anyOf": [
+                  {
+                    "format": "path",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Research Datasets Root"
+              },
+              "shared_root": {
+                "format": "path",
+                "title": "Shared Root",
+                "type": "string"
+              }
+            },
+            "required": [
+              "job_id",
+              "jobs_dir",
+              "projects_root",
+              "shared_root",
+              "install_datasets_root",
+              "research_datasets_root",
+              "asker",
+              "command_id",
+              "door"
+            ],
+            "title": "QueuedLaunch",
+            "type": "object"
+          },
+          "Refusal": {
+            "additionalProperties": false,
+            "description": "A refusal as served: the rest of the answer it rides in serves on beside it.",
+            "properties": {
+              "code": {
+                "description": "The code a client branches on: the refusal's kind.",
+                "title": "Code",
+                "type": "string"
+              },
+              "details": {
+                "additionalProperties": true,
+                "description": "The refusal's facts, by name.",
+                "title": "Details",
+                "type": "object"
+              },
+              "message": {
+                "description": "The sentence an operator reads, naming its remedy; never a verb or flag.",
+                "title": "Message",
+                "type": "string"
+              },
+              "next_acts": {
+                "default": [],
+                "description": "The acts past it, as a stop's; each door spells its own.",
+                "items": {
+                  "$ref": "#/$defs/NextAct"
+                },
+                "title": "Next Acts",
+                "type": "array"
+              },
+              "notes": {
+                "default": [],
+                "description": "What the refusal's path left past its sentence, each line as said.",
+                "items": {
+                  "type": "string"
+                },
+                "title": "Notes",
+                "type": "array"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "details"
+            ],
+            "title": "Refusal",
+            "type": "object"
+          },
+          "ScoringPass": {
+            "additionalProperties": false,
+            "description": "A paid pass scoring outside any run: its hop is the cycle it scores, or none at all.",
+            "properties": {
+              "kind": {
+                "const": "scoring_pass",
+                "default": "scoring_pass",
+                "title": "Kind",
+                "type": "string"
+              },
+              "pass_kind": {
+                "$ref": "#/$defs/MeasurementRole"
+              }
+            },
+            "required": [
+              "pass_kind"
+            ],
+            "title": "ScoringPass",
+            "type": "object"
+          },
+          "StepPassed": {
+            "additionalProperties": false,
+            "description": "A periodic step's last pass, whole: a clean one (no faults) clears what an earlier one left.",
+            "properties": {
+              "event": {
+                "const": "step_passed",
+                "default": "step_passed",
+                "title": "Event",
+                "type": "string"
+              },
+              "faults": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Faults",
+                "type": "array"
+              },
+              "step": {
+                "title": "Step",
+                "type": "string"
+              }
+            },
+            "required": [
+              "step",
+              "faults"
+            ],
+            "title": "StepPassed",
+            "type": "object"
+          }
+        },
+        "discriminator": {
+          "mapping": {
+            "admitted": "#/$defs/JobAdmitted",
+            "adopted": "#/$defs/JobAdopted",
+            "asked": "#/$defs/JobAsked",
+            "claimed": "#/$defs/JobClaimed",
+            "ended": "#/$defs/JobEnded",
+            "landed": "#/$defs/JobLanded",
+            "landing_closed": "#/$defs/LandingClosed",
+            "queued": "#/$defs/JobQueued",
+            "started": "#/$defs/JobStarted",
+            "step_passed": "#/$defs/StepPassed"
+          },
+          "propertyName": "event"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/JobAsked"
+          },
+          {
+            "$ref": "#/$defs/JobQueued"
+          },
+          {
+            "$ref": "#/$defs/JobClaimed"
+          },
+          {
+            "$ref": "#/$defs/JobAdopted"
+          },
+          {
+            "$ref": "#/$defs/JobAdmitted"
+          },
+          {
+            "$ref": "#/$defs/JobLanded"
+          },
+          {
+            "$ref": "#/$defs/JobStarted"
+          },
+          {
+            "$ref": "#/$defs/JobEnded"
+          },
+          {
+            "$ref": "#/$defs/LandingClosed"
+          },
+          {
+            "$ref": "#/$defs/StepPassed"
+          }
+        ]
+      }
+    },
     "bulletins": {
       "fate": "SURVIVOR",
       "patterns": [
@@ -2109,320 +2946,6 @@
         "type": "object"
       }
     },
-    "job": {
-      "fate": "SURVIVOR",
-      "patterns": [
-        "jobs/*.json"
-      ],
-      "shape": {
-        "$defs": {
-          "CampaignLaunch": {
-            "additionalProperties": false,
-            "description": "A campaign run: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
-            "properties": {
-              "campaign_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Campaign Id"
-              },
-              "dataset_name": {
-                "title": "Dataset Name",
-                "type": "string"
-              },
-              "draft_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Draft Id"
-              },
-              "kind": {
-                "const": "campaign_launch",
-                "default": "campaign_launch",
-                "title": "Kind",
-                "type": "string"
-              }
-            },
-            "required": [
-              "dataset_name"
-            ],
-            "title": "CampaignLaunch",
-            "type": "object"
-          },
-          "CycleHop": {
-            "additionalProperties": false,
-            "description": "One ``(campaign, cycle)`` step of a cycle path; neither id names a cycle alone.",
-            "properties": {
-              "campaign_id": {
-                "title": "Campaign Id",
-                "type": "string"
-              },
-              "cycle_id": {
-                "title": "Cycle Id",
-                "type": "string"
-              }
-            },
-            "required": [
-              "campaign_id",
-              "cycle_id"
-            ],
-            "title": "CycleHop",
-            "type": "object"
-          },
-          "EmbeddedRun": {
-            "additionalProperties": false,
-            "description": "A host program's run: a share and a reservation, never a slot, since the host schedules itself.",
-            "properties": {
-              "dataset_name": {
-                "title": "Dataset Name",
-                "type": "string"
-              },
-              "kind": {
-                "const": "embedded_run",
-                "default": "embedded_run",
-                "title": "Kind",
-                "type": "string"
-              }
-            },
-            "required": [
-              "dataset_name"
-            ],
-            "title": "EmbeddedRun",
-            "type": "object"
-          },
-          "InnerRun": {
-            "additionalProperties": false,
-            "description": "An L4 inner campaign: a share of what its enclosing run's book has left, and nothing more.",
-            "properties": {
-              "dataset_name": {
-                "title": "Dataset Name",
-                "type": "string"
-              },
-              "kind": {
-                "const": "inner_run",
-                "default": "inner_run",
-                "title": "Kind",
-                "type": "string"
-              }
-            },
-            "required": [
-              "dataset_name"
-            ],
-            "title": "InnerRun",
-            "type": "object"
-          },
-          "MeasurementRole": {
-            "description": "Why a scoring pass ran, stamped on every answer it files: provenance an id cannot carry.",
-            "enum": [
-              "origin",
-              "panel",
-              "parent",
-              "overlap",
-              "verify",
-              "bench",
-              "noise_floor"
-            ],
-            "title": "MeasurementRole",
-            "type": "string"
-          },
-          "PaidCall": {
-            "additionalProperties": false,
-            "description": "One LLM call outside any run (a check-in, a chat turn): a hold, never a slot.",
-            "properties": {
-              "bucket": {
-                "enum": [
-                  "checkin",
-                  "turn"
-                ],
-                "title": "Bucket",
-                "type": "string"
-              },
-              "kind": {
-                "const": "paid_call",
-                "default": "paid_call",
-                "title": "Kind",
-                "type": "string"
-              }
-            },
-            "required": [
-              "bucket"
-            ],
-            "title": "PaidCall",
-            "type": "object"
-          },
-          "ScoringPass": {
-            "additionalProperties": false,
-            "description": "A paid pass scoring outside any run: its hop is the cycle it scores, or none at all.",
-            "properties": {
-              "kind": {
-                "const": "scoring_pass",
-                "default": "scoring_pass",
-                "title": "Kind",
-                "type": "string"
-              },
-              "pass_kind": {
-                "$ref": "#/$defs/MeasurementRole"
-              }
-            },
-            "required": [
-              "pass_kind"
-            ],
-            "title": "ScoringPass",
-            "type": "object"
-          }
-        },
-        "additionalProperties": false,
-        "description": "Outlives its release to the end of its UTC day: the daily launch quota counts it. It holds\nwhat the quota, a landing and the live listings read, never how its run ended: that is its\ncycle's stop, or the ending its release filed beside it (`JobRegistry.release`).",
-        "properties": {
-          "admitted_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Admitted At"
-          },
-          "code_revision": {
-            "title": "Code Revision",
-            "type": "string"
-          },
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "holder": {
-            "discriminator": {
-              "mapping": {
-                "campaign_launch": "#/$defs/CampaignLaunch",
-                "embedded_run": "#/$defs/EmbeddedRun",
-                "inner_run": "#/$defs/InnerRun",
-                "paid_call": "#/$defs/PaidCall",
-                "scoring_pass": "#/$defs/ScoringPass"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/$defs/CampaignLaunch"
-              },
-              {
-                "$ref": "#/$defs/ScoringPass"
-              },
-              {
-                "$ref": "#/$defs/EmbeddedRun"
-              },
-              {
-                "$ref": "#/$defs/InnerRun"
-              },
-              {
-                "$ref": "#/$defs/PaidCall"
-              }
-            ],
-            "title": "Holder"
-          },
-          "hop": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/CycleHop"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          },
-          "principal_id": {
-            "title": "Principal Id",
-            "type": "string"
-          },
-          "producer_id": {
-            "default": "",
-            "title": "Producer Id",
-            "type": "string"
-          },
-          "released_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Released At"
-          },
-          "stage": {
-            "anyOf": [
-              {
-                "enum": [
-                  "queued",
-                  "starting"
-                ],
-                "type": "string"
-              },
-              {
-                "const": "running",
-                "type": "string"
-              }
-            ],
-            "title": "Stage"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "user_id": {
-            "title": "User Id",
-            "type": "string"
-          },
-          "workspace": {
-            "title": "Workspace",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_id",
-          "user_id",
-          "principal_id",
-          "workspace",
-          "hop",
-          "holder",
-          "stage",
-          "created_at",
-          "started_at",
-          "released_at",
-          "code_revision"
-        ],
-        "title": "Job",
-        "type": "object"
-      }
-    },
     "judge_reuse": {
       "fate": "CACHE",
       "patterns": [
@@ -2669,18 +3192,6 @@
         ".cache/ledger-folds/*.pickle"
       ],
       "shape": null
-    },
-    "live-jobs index": {
-      "fate": "SURVIVOR",
-      "patterns": [
-        "jobs/.live-jobs"
-      ],
-      "shape": {
-        "items": {
-          "type": "string"
-        },
-        "type": "array"
-      }
     },
     "model capabilities": {
       "fate": "CACHE",
