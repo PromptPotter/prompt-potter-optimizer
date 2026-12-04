@@ -1012,6 +1012,13 @@ def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwner
     return line_owners(own.rounds, own.entered, cut_round, below, cycle_dir)
 
 
+def closing_audit(cycle_dir: Path, round_num: int) -> RoundAudit | None:
+    """The round the run is closing, on its own ledger: `round_audits` answers it once its close lands."""
+    ledger = LedgerIndex.of(CycleLayout(cycle_dir).ledger)
+    audit: RoundAudit | None = ledger.view(CycleState, read=methodcaller("closing_audit", round_num))
+    return audit
+
+
 def round_audits(cycle_dir: Path, round_nums: list[int]) -> list[RoundAudit | None]:
     ran = fork_line_owners(cycle_dir).candidates
     return [

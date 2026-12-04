@@ -11,6 +11,7 @@ from promptpotter.application import optimizer_contract
 from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
+    ClosingRound,
     CycleRead,
     Lineage,
     MeasuredRound,
@@ -40,7 +41,7 @@ from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs
-from promptpotter.domain.round import OptimizerFact, Round
+from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.strict_model import StrictModel
 
@@ -231,13 +232,13 @@ class Pareto(optimizer_contract.RankingSelector):
     elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
-    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        banked = round_result.closed_state
+    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        banked = closing.round.closed_state
         if not (scores := banked.slice(ParetoScores).scores):
             return []
-        arms = round_result.proposed.values()
+        arms = closing.round.proposed.values()
         accepted = sum(1 for arm in arms if isinstance(arm, Measured))
-        rejected = optimizer_contract.eliminated_arms(round_result)
+        rejected = optimizer_contract.eliminated_arms(closing.round)
         leading = len(pareto_frequencies(scores, banked.slice(ParetoSet).keys))
         return [
             stat_fact("minibatch", "Minibatch", f"{accepted} accepted · {rejected} rejected", accepted),

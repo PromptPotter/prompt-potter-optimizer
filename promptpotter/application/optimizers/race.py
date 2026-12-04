@@ -23,6 +23,7 @@ from promptpotter.application.intelligence.rasch import (
 )
 from promptpotter.application.optimizer_contract import (
     Bounds,
+    ClosingRound,
     CycleRead,
     Draw,
     Lineage,
@@ -91,8 +92,8 @@ class Race:
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         return self.test.limits(self.name, selected)
 
-    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        return self.test.round_facts(round_result)
+    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        return self.test.round_facts(closing.round)
 
     def refuse_pipeline(self, _schema: PipelineSchema) -> None:
         return None
