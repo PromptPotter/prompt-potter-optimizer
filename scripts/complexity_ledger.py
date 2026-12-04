@@ -46,9 +46,9 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 100204,
+    "package_lines": 100095,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 135,
+    "model_copy_updates": 134,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -74,7 +74,7 @@ BASELINE = {
     "type_cycles": 6,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
-    "ladder_edges": 10,
+    "ladder_edges": 9,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 11,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
