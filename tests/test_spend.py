@@ -2075,7 +2075,7 @@ def test_sharing_divides_the_campaigns_ceiling_never_what_the_account_admits(
         )
     )
     spender, claimed = _line(World(delegate, offline, tmp_path / "delegate"), 1)
-    delegate.charges.grant(delegate.grant.set(Budget(usd=50.0, tokens=50_000), afresh=False, opened_at=_OPENED))
+    delegate.charges.grant(Budget(usd=50.0, tokens=50_000), afresh=False, opened_at=_OPENED)
     _sent_on(delegate, CycleEventLog.open(CycleDir(delegate.campaigns.cycle_dir(spender))), 3.0)
     claim = shared.request_slot(
         user_id="sub-d",
@@ -4083,7 +4083,7 @@ def _account_stores(
     )
     stores.users.save(user)
     if face is not None:
-        stores.charges.grant(stores.grant.set(face, afresh=False, opened_at=_OPENED))
+        stores.charges.grant(face, afresh=False, opened_at=_OPENED)
     if own_key is not None:
         stores.api_keys.put(own_key, SecretStr("sk-own"))
     if spent is not None:
@@ -4703,7 +4703,7 @@ def _web_account(sub: str) -> Stores:
 @pytest.mark.usefixtures("run_bound")
 def test_a_scoring_pass_holds_a_slot_and_its_reservation_against_a_launch_beside_it() -> None:
     passing = _web_account("sub-8")
-    passing.charges.grant(passing.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    passing.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     payer = account_of(passing)
     slots = JobRegistry.attach(passing.jobs_dir)
 
@@ -4789,7 +4789,7 @@ def test_a_set_limits_moves_its_ceiling_claims_and_reserve_in_one_book_write_and
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     stores = _web_account("sub-9")
-    stores.charges.grant(stores.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    stores.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     hop = _minted(stores, offline).hop
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = registry.request_slot(
@@ -4821,7 +4821,7 @@ def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(monke
     # One tick ranks its jobs by their random ids; an arm admitted before an earlier-ranked
     # sibling still asked reads it contending, and refuses the whole act.
     host = _web_account("sub-arms")
-    host.charges.grant(host.grant.set(Budget(usd=10.0), afresh=False, opened_at=_OPENED))
+    host.charges.grant(Budget(usd=10.0), afresh=False, opened_at=_OPENED)
     monkeypatch.setattr(registry_mod, "utcnow_iso", lambda: _OPENED)
     admitted = admit_arms(
         [(Budget(usd=0.1), _CELLS)] * 6,
@@ -4857,7 +4857,7 @@ def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(tmp
     )
     _admitted(forker, registry, job.job_id, Budget(usd=0.8))
     claimed(forker, fork, job.job_id, Budget(usd=0.8))
-    forker.charges.grant(forker.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    forker.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     allowance = account_of(forker)
     # A changed ceiling is admitted as a launch is: dollars its cells cannot be held to refuse.
     with pytest.raises(BudgetUnenforceableError):
@@ -4887,7 +4887,7 @@ def test_a_clamped_spend_cap_reads_asked_armed_and_the_campaigns_own_spend(tmp_p
             ledger = CycleEventLog.open(CycleDir(clamped.campaigns.cycle_dir(at)))
             _pay(ledger, usd, input_tokens=1_000, output_tokens=0)
     registry = JobRegistry(clamped.jobs_dir, capacity=lambda _live: 1)
-    clamped.charges.grant(clamped.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    clamped.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     dispatcher = CommandDispatcher(clamped, registry)
     armed = _change_run_limits(dispatcher, sibling, Budget(usd=5.0))
     assert armed.usd == pytest.approx(1.0), "a $5 ask past the $1 allowance was not clamped"
@@ -5036,7 +5036,7 @@ def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once
 def _two_admitted_runs(tmp_path: Path, offline: Router) -> tuple[Stores, JobRegistry, list[CycleHop]]:
     """Two runs admitted at $0 reserve on one $0.30 coupon: the account, its registry, their hops."""
     racer = _web_account("sub-8")
-    racer.charges.grant(racer.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED))
+    racer.charges.grant(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
     racing = JobRegistry(tmp_path / "8" / "jobs", capacity=lambda _live: 2)
     raced = [_minted(racer, offline).hop for _ in range(2)]
     for racing_hop in raced:
@@ -5116,7 +5116,7 @@ def test_a_set_limits_raced_by_a_delete_answers_not_found_and_leaves_no_campaign
 def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_typed_refusal(offline: Router) -> None:
     # The cycle's holder is a launch whose hold is not written yet: money waits, rounds land.
     starter = _web_account("sub-6")
-    starter.charges.grant(starter.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    starter.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     registry = JobRegistry(starter.jobs_dir, capacity=lambda _live: 1)
     at = _minted(starter, offline).hop
     job = registry.request_slot(
@@ -5138,7 +5138,7 @@ def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_ty
 @pytest.mark.usefixtures("run_bound")
 def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> None:
     own = _web_account("sub-5")
-    own.charges.grant(own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    own.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 1)
     at = _minted(own, offline).hop
     job = registry.request_slot(
@@ -5172,7 +5172,7 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
 # The window between a sibling's line end, which releases its hold, and its job's exit.
 def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_coupon(offline: Router) -> None:
     own = _web_account("sub-6")
-    own.charges.grant(own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    own.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 2)
     at = _minted(own, offline).hop
     job = registry.request_slot(
@@ -5192,7 +5192,7 @@ def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_
 def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_spend(offline: Router) -> None:
     # The campaign's past spend widens its ceiling's room, never the coupon's.
     resumer = _web_account("sub-4")
-    resumer.charges.grant(resumer.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED))
+    resumer.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     at = _minted(resumer, offline).hop
     with scoped(account=resumer):
         ledger = CycleEventLog.open(CycleDir(resumer.campaigns.cycle_dir(at)))
@@ -5236,7 +5236,7 @@ def _open_send(hold_id: str, parent: str, usd: float, ledger: str) -> Hold:
 def _live_run(offline: Router) -> tuple[Stores, JobRegistry, Any, CycleHop, SpendBook]:
     """A run holding a $0.20 reserve on a $0.30 coupon: account, registry, job, hop, its book."""
     biller = _web_account("sub-6")
-    biller.charges.grant(biller.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED))
+    biller.charges.grant(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
     billed_hop = _minted(biller, offline).hop
     billing = JobRegistry(biller.jobs_dir, capacity=lambda _live: 2)
     live = _slot(billing, biller, "sub-6", billed_hop)
@@ -5300,7 +5300,7 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_and_the_sweep_close
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     biller = _web_account("sub-6")
-    biller.charges.grant(biller.grant.set(Budget(usd=0.15), afresh=False, opened_at=_OPENED))
+    biller.charges.grant(Budget(usd=0.15), afresh=False, opened_at=_OPENED)
     billed_hop = _minted(biller, offline).hop
     billing = JobRegistry(biller.jobs_dir, capacity=lambda _live: 2)
     # A call on no run is held under its own job, which holds what its calls out hold.
@@ -5329,7 +5329,7 @@ def test_a_dead_runs_reserve_frees_the_coupon_at_once_and_an_unreadable_runs_nev
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     killed = _web_account("sub-7")
-    killed.charges.grant(killed.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED))
+    killed.charges.grant(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
     registry = JobRegistry(killed.jobs_dir, capacity=lambda _live: 1)
     job = _slot(registry, killed, "sub-7", _minted(killed, offline).hop)
     _admitted(killed, registry, job.job_id, Budget(usd=0.30))

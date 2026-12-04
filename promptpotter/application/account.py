@@ -49,7 +49,7 @@ from promptpotter.infrastructure.store.user_store import (
     count_accounts,
     read_accounts,
 )
-from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant, GrantStore
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -465,9 +465,7 @@ def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool)
     user = UserStore(workspace).load()
     if user is None:
         raise NotFoundError(f"No account {user_id!r} on this install.")
-    grant = GrantStore(workspace).set(face, afresh=afresh, opened_at=user.created_at)
-    ChargeBook(workspace).grant(grant)
-    return grant
+    return ChargeBook(workspace).grant(face, afresh=afresh, opened_at=user.created_at)
 
 
 class AccountDeleted(StrictModel):

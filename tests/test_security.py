@@ -865,7 +865,7 @@ _HOST_CELLS = (BackendCells("termnorm", "host", priced=True),)
 
 def _metered(stores: Stores) -> Stores:
     """*stores*' account, its coupon holding $0.30."""
-    stores.charges.grant(stores.grant.set(Budget(usd=0.30), afresh=False, opened_at="2000-01-01T00:00:00Z"))
+    stores.charges.grant(Budget(usd=0.30), afresh=False, opened_at="2000-01-01T00:00:00Z")
     return stores
 
 
@@ -5249,7 +5249,7 @@ def test_an_identity_document_the_base_wrote_loads_and_an_edit_and_its_undo_rest
     assert bearer is not None and bearer.id == "t1", "a base token no longer names its bearer"
     assert read_board(paths.bulletins).dismissed == {"u1": ("b1",)}, "a base dismissal did not load"
     log = tmp_path / "audit.jsonl"
-    grant.set(Budget(usd=5.0, tokens=1000), afresh=False, opened_at="2000")
+    ChargeBook(tmp_path / "account").grant(Budget(usd=5.0, tokens=1000), afresh=False, opened_at="2000")
     grant_principal(paths.grants, sub_principal_user_id="sub2", delegated_by_user_id="owner", capabilities=frozenset(), note="", actor="op", audit_path=log)  # fmt: skip
     revoke_principal(paths.grants, sub_principal_user_id="sub2", actor="op", audit_path=log)
     block_email(paths.blocklist, "b@x.io", actor="op", audit_path=log)
