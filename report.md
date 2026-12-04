@@ -20,7 +20,7 @@
 17. empty: e51150ab7's key hashes schemas without words
 18. money: 1 book, 2 claims/ceilings, 2 holds, 185 token_usage
 
-All 57 homes land. The desk home has 98 files proven and 5 route caches re-cut. `cycles` and `evidence` read it, money is equal across 120 subjects, and the key is unchanged.
+All 57 homes land. The desk home: 98 files proven, 5 route caches re-cut; `cycles` and `evidence` read it; money equal; key unchanged.
 
 **Refuses:**
 - a reading no pass graded
@@ -39,8 +39,7 @@ All 57 homes land. The desk home has 98 files proven and 5 route caches re-cut. 
 
 **Symptom:**
 - Every campaign minted before 882efc640 refuses resume and fork with ConfigDriftError (origin 0832bfed2874→289fe2407668).
-- The cause is that the origin now renders the scorer's form; the steps are not involved.
-- This needs the operator's call.
+- Cause: the origin now renders the scorer's form, not the steps. Operator's call.
 
 **Rows to file:**
 - pre-882 campaigns cannot be resumed
