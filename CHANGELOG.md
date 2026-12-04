@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **You hear when a security fix is out**: once a day the app asks pypi.org whether your version was yanked for security or has an advisory, and shows the host a banner and a line on `new` and `resume`. `RELEASE_CHECK=false` turns it off.
+
 ### Changed
 
 - PromptPotter now needs Python 3.14.

@@ -21,6 +21,7 @@ function me(filable: Filable[], deletable: boolean): MeResponse {
     terms_version: "1",
     terms_accepted_version: "1",
     deletable,
+    release: null,
   };
 }
 

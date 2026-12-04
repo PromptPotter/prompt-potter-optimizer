@@ -1,6 +1,6 @@
 import { FailureLine, Said } from "@/components/ui";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
-import { healthRead } from "@/lib/api";
+import { healthRead, meRead } from "@/lib/api";
 import { commands, cycleAddress } from "@/lib/api/commands";
 import { cx } from "@/lib/cx";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -11,7 +11,7 @@ import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
 import { useWorkspace } from "@/lib/state/workspace";
 
 // The pinned line: the connection's own row, else the loudest of the run's served `said`, its
-// backend probe's and the page's own build. A connection row is the one said row the client makes.
+// backend probe's, the page's own build and a security release. A connection row is the one said row the client makes.
 export function CriticalAlertBanner() {
   const { read, dash } = useViewedDashboard();
   const { viewed, chosen, goneAddress } = useWorkspace();
@@ -22,6 +22,9 @@ export function CriticalAlertBanner() {
   const pause = useCommand<"pause">("critical-alert", cycleId);
   const { health } = useBackend();
   const page = readyData(useRead(healthRead()))?.webapp ?? null;
+  // Served to the host alone, who can upgrade the install; a newer release is the About tab's line.
+  const release = readyData(useRead(meRead()))?.release ?? null;
+  const security = release?.state === "security" ? release.said : null;
 
   // The workspace's verdict wins: the dashboard has already reset onto another address. With no
   // unit in view, the reads that list and point at runs are the connection.
@@ -35,7 +38,7 @@ export function CriticalAlertBanner() {
       : { key: "backend", ...BACKEND_REACHABILITY_INFO[health.status], value: null, sub: null, detail: null };
   const said: SaidRow | null =
     connection ??
-    ([dash?.said ?? null, backend, page]
+    ([dash?.said ?? null, backend, page, security]
       .filter((row) => row !== null)
       .sort((a, b) => TONES.indexOf(b.tone) - TONES.indexOf(a.tone))[0] ?? null);
   if (!said) return null;

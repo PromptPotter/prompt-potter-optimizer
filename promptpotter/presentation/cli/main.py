@@ -819,6 +819,16 @@ def verb_handler(verb: str) -> Callable[[argparse.Namespace], Coroutine[Any, Any
     )
 
 
+# The verbs a person opens a session by, beside the welcome: each says a release worth taking on entry.
+_SAYS_RELEASE = frozenset({"new", "resume"})
+
+
+def _say_release() -> None:
+    release = importlib.import_module("promptpotter.application.release_notice")
+    if (line := release.entry_line()) is not None:
+        print(line, file=sys.stderr)
+
+
 def main() -> None:
 
     parser = _PARSER
@@ -842,9 +852,12 @@ def main() -> None:
                 f"Docs: {settings.BRAND_DOCS_URL}",
                 sep="\n",
             )
+            _say_release()
             return
         # Appended to the ORIGINAL argv, so `resume`'s defaults populate without dropping the globals before the verb.
         args = parser.parse_args([*sys.argv[1:], "resume"])
+    if args.command in _SAYS_RELEASE:
+        _say_release()
 
     runner = asyncio.Runner()
     try:

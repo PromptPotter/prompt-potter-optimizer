@@ -13,6 +13,7 @@ from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.read_params import CycleDashboardParams, ReadParams
+from promptpotter.application.release_notice import entry_line
 from promptpotter.application.runner.entry import run_held
 from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
@@ -71,6 +72,12 @@ async def answer_read(params: ReadParams, stores: Stores | None = None) -> objec
     return await params.answered(Caller(await enter(stores)))
 
 
+async def _tell_release(readout_sink: StatusFn | None) -> None:
+    """A security notice or a newer release, first on the run's readout, where the host watches it."""
+    if readout_sink is not None and (line := await asyncio.to_thread(entry_line)) is not None:
+        readout_sink(line)
+
+
 async def run_campaign(
     target: str | CycleHop | DefinitionDocuments,
     campaign_config: CampaignLayer | None = None,
@@ -90,6 +97,7 @@ async def run_campaign(
     it closes on every exit. Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an
     ``arm_gate`` it blocks until ``submit-arms`` answers."""
     stores = await enter(stores)
+    await _tell_release(readout_sink)
     if isinstance(target, DefinitionDocuments):
         write_own_definition(stores, target)
         target = target.slug
@@ -129,6 +137,7 @@ async def run_head_to_head(
     Raises what ``head-to-head`` refuses the browser's and the terminal's act on.
     """
     stores = await enter(stores)
+    await _tell_release(readout_sink)
 
     async def _run(held: HeldLaunch) -> tuple[Session, CycleResult]:
         return await run_held(held, readout_sink=readout_sink)
