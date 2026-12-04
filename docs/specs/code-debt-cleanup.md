@@ -889,10 +889,6 @@ never a copy of history.
   promised that a live frame de-duplicates on (cycle, offset), but no client does this. Root: the stream envelope
   serves a field no reader uses. Either the webapp de-duplicates on it, or the field goes; served values stay
   served until the final-shape UI (operator). **Re-test:** `complexity_ledger.py`'s `p_unread_fields` back to 17.
-- **The review rides no served channel** (x24-terminal, 12-03): behaviour checks, the round-1 verdict and the six
-  cycle stats reach only `readout.log` (`optimizer_contract.py::Reviewer`, one caller in `views/readout.py`). Root: a
-  read of the round's audits and the campaign framing at `runner/round.py::close_round`, so potter's `round_facts`
-  emits the checks onto `Round.optimizer_facts`. **Re-test:** `git grep -c "class Reviewer" -- promptpotter` 1 → 0.
 - **`RankAgreement` serves two fields nothing reads** (x24-readings2b, 12-03, a symptom):
   `evidence/comparison.py::RankAgreement` serves `df` and `kendall_w`, which no webapp or package reader names; only
   its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a reader

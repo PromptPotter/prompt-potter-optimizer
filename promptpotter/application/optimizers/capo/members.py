@@ -9,6 +9,7 @@ from promptpotter.application import optimizer_contract
 from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
+    ClosingRound,
     CycleRead,
     Draw,
     Lineage,
@@ -38,7 +39,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.round import OptimizerFact, Round
+from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
@@ -145,11 +146,11 @@ class Blocks(optimizer_contract.Sampler):
         n_blocks = min(knobs.max_blocks, search // knobs.block_size)
         return optimizer_contract.DrawSize(cells=n_blocks * knobs.block_size, block_size=knobs.block_size)
 
-    def round_facts(self, selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        if not round_result.proposed:
+    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        if not closing.round.proposed:
             return []
         block_size = selected.knobs_of(self.name, BlocksKnobs).block_size
-        deepest = max((-(-len(round_result.rows(key)) // block_size) for key in round_result.proposed), default=0)
+        deepest = max((-(-len(closing.round.rows(key)) // block_size) for key in closing.round.proposed), default=0)
         return [stat_fact("blocks", "Blocks raced", str(deepest), deepest)]
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:

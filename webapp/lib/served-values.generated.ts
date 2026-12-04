@@ -5188,7 +5188,7 @@ export const SERVED: ServedValues = {
     "sub": null,
     "detail": "Replayed from our own archive — no provider was reached, so the cell cost nothing and there is no discount to report."
    },
-   "series_version": "00000000000000e4",
+   "series_version": "00000000000000e8",
    "series_held": false,
    "observed": {
     "key": "0000000000000040",
