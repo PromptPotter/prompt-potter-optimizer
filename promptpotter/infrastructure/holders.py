@@ -1,55 +1,31 @@
-"""Who holds a resource. Every holder is a job, alive while it is unreleased and its producer's OS
-lock is held; a cycle's holder is the job whose claim of it the account's book filed last, and its
-run's own hold is the cycle lock, the one hold a process outside the registry can take."""
+"""Who holds a resource. Every holder is a job, the fold of its lines in the box log (`BoxLog`), alive while it is
+unreleased and its producer's OS lock is held; a cycle's holder is the job whose claim of it the account's book filed
+last, and its run's own hold is the cycle lock, the one hold a process outside the registry can take."""
 
 from pathlib import Path
 from typing import NamedTuple
 
-from pydantic import ValidationError
-
-from promptpotter.config.paths import ENDED_JOBS_DIR, QUEUED_JOBS_DIR, REFUSED_JOBS_DIR
-from promptpotter.domain.cycle_paths import validate_path_component
-from promptpotter.domain.job import JOB_ADAPTER, Job, ScoringPass
+from promptpotter.config.paths import BOX_LOG_FILE
+from promptpotter.domain.job import Job, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
+from promptpotter.domain.records.box import BOX_LINE, Box, BoxFold, BoxLine
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.store.io import open_text_robust
-from promptpotter.shared.errors import FileKind, FileUnreadableError, NotFoundError, validation_reason
+from promptpotter.infrastructure.store.log import Log
+from promptpotter.infrastructure.store.read_model import LineIndex
 
 
-def job_path(jobs_dir: Path, job_id: str) -> Path:
-    try:
-        return jobs_dir / f"{validate_path_component(job_id)}.json"
-    except ValueError:
-        # Names no file a registry could hold, so no job: refused as any absent one is.
-        raise NotFoundError(f"no job {job_id!r}") from None
+class BoxLog(Log[BoxLine]):
+    """The box's one append-only log (`config/paths.py::BOX_LOG_FILE`), kept whole: no job's history is cut."""
+
+    def __init__(self, jobs_dir: Path) -> None:
+        super().__init__(jobs_dir / BOX_LOG_FILE, BOX_LINE.dump_json)
+
+    def box(self) -> Box:
+        return LineIndex.of(self.path, (BoxFold,)).view(BoxFold)
 
 
-def queued_path(jobs_dir: Path, job_id: str) -> Path:
-    """Where a queued job's ask is filed (`command_events.py::QueuedLaunch`)."""
-    return job_path(jobs_dir, job_id).parent / QUEUED_JOBS_DIR / f"{job_id}.json"
-
-
-def refused_path(jobs_dir: Path, job_id: str) -> Path:
-    """Where a job's release files the ending no run of it declared (`JobRegistry.release`)."""
-    return job_path(jobs_dir, job_id).parent / REFUSED_JOBS_DIR / f"{job_id}.json"
-
-
-def ended_path(jobs_dir: Path, job_id: str) -> Path:
-    """Where a released job is kept once no count reads it (`JobRegistry._persist`)."""
-    return job_path(jobs_dir, job_id).parent / ENDED_JOBS_DIR / f"{job_id}.json"
-
-
-def read_job(path: Path) -> Job | None:
-    """``None``: no such job, or one deleted since the listing; a file that does not load raises."""
-    try:
-        with open_text_robust(path) as fh:
-            raw = fh.read()
-    except FileNotFoundError:
-        return None
-    try:
-        return JOB_ADAPTER.validate_json(raw)
-    except ValidationError as exc:
-        raise FileUnreadableError(FileKind.JOB, path=str(path), reason=validation_reason(exc, shown=1)) from exc
+def read_box(jobs_dir: Path) -> Box:
+    return BoxLog(jobs_dir).box()
 
 
 def producer_alive(jobs_dir: Path, producer_id: str) -> bool:
@@ -63,13 +39,13 @@ def producer_alive(jobs_dir: Path, producer_id: str) -> bool:
     return producer_lock.held(path)
 
 
-def in_flight(jobs_dir: Path, job: Job) -> bool:
+def in_flight(jobs_dir: Path, job: Job, box: Box) -> bool:
     """THE death rule: a job holds while unreleased and its producer's lock is held, whichever
     process asks; no in-process task stands in for the lock. A queued one whose ask is filed
     waits on disk, its asker gone or not, until a free slot promotes it or the sweep expires it."""
     if job.released:
         return False
-    if job.queued and queued_path(jobs_dir, job.job_id).is_file():
+    if job.queued and job.job_id in box.asks:
         return True
     return producer_alive(jobs_dir, job.producer_id)
 
@@ -77,14 +53,14 @@ def in_flight(jobs_dir: Path, job: Job) -> bool:
 def hold_released(jobs_dir: Path, hold: str | None) -> bool:
     """The job *hold* names is no longer in flight: what frees its claim, its pauses and its money (`ChargeBook.money`)
     in the same read, its end filed or not. A hold no job names (the cycle lock alone) ends only at its run boundary's
-    void; one whose job does not load is held, as no job is known dead for it (`JobRegistry.unloadable` names it)."""
+    void; one a box log line cannot be read for is held, as no job is known dead for it (`Box.faults`)."""
     if hold is None:
         return False
-    try:
-        job = read_job(job_path(jobs_dir, hold))
-    except FileUnreadableError:
+    box = read_box(jobs_dir)
+    if box.faulted(hold):
         return False
-    return job is None or not in_flight(jobs_dir, job)
+    job = box.jobs.get(hold)
+    return job is None or not in_flight(jobs_dir, job, box)
 
 
 class CycleHolder(NamedTuple):
@@ -112,7 +88,8 @@ class CycleHolder(NamedTuple):
 def holder_of(jobs_dir: Path, cycle_dir: Path, claimer: str | None) -> CycleHolder | None:
     """Who holds the cycle: *claimer*, the job whose claim of it the account's book filed last
     (`ChargeBook.claimer`), while it is in flight; else its run, while the cycle lock is held."""
-    job = None if claimer is None else read_job(job_path(jobs_dir, claimer))
-    if job is not None and in_flight(jobs_dir, job):
+    box = read_box(jobs_dir)
+    job = None if claimer is None else box.jobs.get(claimer)
+    if job is not None and in_flight(jobs_dir, job, box):
         return CycleHolder(job)
     return CycleHolder(None) if producer_lock.cycle_held(cycle_dir) else None

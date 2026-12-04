@@ -84,7 +84,7 @@ class PaidCall:
     kind: Literal["paid_call"] = "paid_call"
 
 
-# Where a launch stands, read off its job's stamps (`Job.state`): ADMITTED holds its money on no
+# Where a launch stands, read off its job's lines (`Job.state`): ADMITTED holds its money on no
 # named cycle yet, HELD names the cycle it holds. It moves only by a `LAUNCH_MOVES` row.
 LaunchState = enum.StrEnum("LaunchState", ["ASKED", "ADMITTED", "HELD", "RUNNING", "ENDED"])
 # CLAIM: the queue's head takes its slot, still asked; LAND: onto the cycle its mint named, or a
@@ -113,9 +113,9 @@ JobHolder = Annotated[CampaignLaunch | ScoringPass | EmbeddedRun | InnerRun | Pa
 
 @dataclass(frozen=False)
 class Job:
-    """Outlives its release to the end of its UTC day: the daily launch quota counts it. It holds
-    what the quota, a landing and the live listings read, never how its run ended: that is its
-    cycle's stop, or the ending its release filed beside it (`JobRegistry.release`)."""
+    """The fold of its lines in the box log (`records/box.py::BoxFold`), which keeps it past its release: the daily
+    launch quota counts it. It holds what the quota, a landing and the live listings read, never how its run ended:
+    that is its cycle's stop, or the refusal its release filed (`JobRegistry.release`)."""
 
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
@@ -221,10 +221,3 @@ class LaunchedAs(StrictModel):
             if TypeAdapter(field.annotation).validate_python(wire[name]) != held:
                 raise ValueError(f"{type(self).__name__}.{name} does not read back as written: {held!r}")
         return self
-
-
-JOB_ADAPTER = TypeAdapter(Job)
-# The live-jobs index: each unreleased job's id, kept by `JobRegistry`'s writer.
-LIVE_JOB_IDS = TypeAdapter(tuple[str, ...])
-# A periodic step's faults, its last pass's whole: the sweep's unreadable cycles, or its raise.
-UNSWEPT_FAULTS = TypeAdapter(tuple[str, ...])
