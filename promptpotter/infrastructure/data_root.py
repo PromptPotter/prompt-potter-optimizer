@@ -371,13 +371,20 @@ KINDS: tuple[Kind, ...] = (
 # Asked after every row and its write lock: a file under a campaign or a draft that nothing above
 # names is run data a retired writer left, which no reader takes, so a landing drops it.
 RETIRED_KINDS: tuple[Kind, ...] = (
-    # The book and the cycle ledgers from before every limit was a hold on the one book: each run's money is the
-    # book's, so a dropped book takes every campaign and draft with it, and the archive and caches stay.
-    *rows(Scope.ACCOUNT, ("retired charge book", "charges.jsonl", _RUN, _RETIRED)),
+    # The books and the cycle ledgers from before every limit was a line on the one book (a grant's face, a replay's
+    # meter): each run's money is the book's, so a dropped book takes every campaign and draft with it, and the
+    # archive, the caches, `grant.json` (filed on the new book by the landing), users and keys stay.
+    *rows(
+        Scope.ACCOUNT,
+        ("retired charge book", "charges.jsonl", _RUN, _RETIRED),
+        ("retired held-limits book", "charge_book.jsonl", _RUN, _RETIRED),
+    ),
     *rows(
         _WS,
         ("retired cycle ledger", f"campaigns/*/{CYCLES_DIR}/*/.runtime/ledger.jsonl", _RUN, _RETIRED_RUN),
         ("retired draft ledger", f"{_DRAFT}/.runtime/ledger.jsonl", _RUN, _RETIRED_RUN),
+        ("retired metering ledger", f"campaigns/*/{CYCLES_DIR}/*/.runtime/cycle_ledger.jsonl", _RUN, _RETIRED_RUN),
+        ("retired metering draft ledger", f"{_DRAFT}/.runtime/cycle_ledger.jsonl", _RUN, _RETIRED_RUN),
         ("retired run file", "campaigns/*/**", _RUN, _RETIRED),
         ("retired draft file", f"{_DRAFT}/**", _RUN, _RETIRED),
     ),

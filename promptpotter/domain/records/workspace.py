@@ -7,7 +7,6 @@ from pydantic import Field
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.run_phase import Ended, Paused
-from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import FrozenModel
 
 
@@ -22,18 +21,15 @@ class BankedStop(FrozenModel):
 
 
 class TombstoneRecord(CycleRecord):
-    """On the WORKSPACE ledger, a destroyer's one commit: deleting a campaign's cycle can neither
-    re-earn its ceiling nor delete that its run stopped. Its sends' bills are the account's
-    charges' (`store/wallet_store.py::ChargeBook`), filed by ledger, which no delete reaches."""
+    """On the WORKSPACE ledger, a destroyer's one commit: deleting a campaign's cycle cannot delete that its run
+    stopped. What its sends and replays metered is the account's book's (`store/wallet_store.py::ChargeBook`), filed
+    by ledger, which no delete reaches."""
 
     record_type: Literal["tombstone"] = "tombstone"
     # Its subject's address: a cycle, or a whole campaign (no cycle), in its sandbox chain.
     campaign_id: str
     cycle_id: str = ""
     inside: CyclePath = ()
-    # What the campaign's ceiling counted of its replays in each meter, priced off their rows and
-    # on no charge, so a bank needs no manifest to name one.
-    replays_metered: dict[CeilingMeter, Budget]
     stops: tuple[BankedStop, ...] = ()
 
     @property
