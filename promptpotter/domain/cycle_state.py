@@ -124,6 +124,8 @@ class CycleFacts(NamedTuple):
     resumed_ending: StopReason | None = None
     final: CycleFinalRecord | None = None
     superseded_by: str | None = None
+    # Every fork whose take superseded this cycle, a line taken back since included.
+    taken_forks: frozenset[str] = frozenset()
     error: ErrorRecord | None = None
     spawned_by: SpawnedBy | None = None
     # The last bench a run declared: its close's, which carries the run's own word on its ending.
@@ -190,7 +192,8 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
         case CycleFinalRecord():
             held = held._replace(final=record)
         case CycleSupersededRecord():
-            held = held._replace(superseded_by=record.successor_cycle_id)
+            successor = record.successor_cycle_id
+            held = held._replace(superseded_by=successor, taken_forks=held.taken_forks | {successor})
         case SpawnedRecord():
             held = held._replace(spawned_by=record.spawned_by)
         case BenchScoredRecord():

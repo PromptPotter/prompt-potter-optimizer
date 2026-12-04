@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from pydantic import SerializeAsAny, model_validator
 
-from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.optimizer_state import STATE_KINDS, StatePart
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records import CycleRecord
@@ -60,14 +59,9 @@ class DecisionRecord(CycleRecord):
 
 
 def decision(inputs: DecisionInputs, outcome: Any, *, node: str | None, round: int | None = None) -> DecisionRecord:
-    """What *inputs* decided, filed where its caller keeps it: the cycle's pending decisions, the
-    run's ledger, or a parent's own as a fork's cut."""
+    """What *inputs* decided, filed where its caller keeps it: the cycle's pending decisions or the
+    run's ledger."""
     return DecisionRecord(kind=inputs.kind, node=node, inputs=inputs, outcome=outcome, round=round)
-
-
-class ForkCutFrom(DecisionInputs, kind="fork_cut"):
-    from_round: int
-    fork: ForkSpec
 
 
 class PanelCoverage(DecisionInputs, kind="panel_coverage"):
