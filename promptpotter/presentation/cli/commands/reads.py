@@ -10,7 +10,7 @@ from typing import cast
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application import health, notices
-from promptpotter.application.account import local_stores, tenant_trail, trail_by_email
+from promptpotter.application.account import tenant_trail, trail_by_email
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.jobs.registry import JobRegistry
@@ -62,7 +62,7 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     verb = next(verb for verb in VERBS if verb.name == args.command)
     assert verb.read is not None
     model = PARAMS_FOR_READ[verb.read]
-    stores = local_stores(args.root, tenant=args.tenant)
+    stores = args.stores
     fields = given_fields(args, model)
     if CycleAddressed in model.__mro__:
         hop = cycle_target(stores, args.campaign, args.cycle)
@@ -77,7 +77,7 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_close_admission(args: argparse.Namespace) -> CommandResult:
-    registry = JobRegistry.attach(local_stores(args.root, tenant=args.tenant).jobs_dir)
+    registry = JobRegistry.attach(args.stores.jobs_dir)
     held = await asyncio.to_thread(registry.close_for_landing, args.target)
     return CommandResult(
         data={"target": args.target, "held": [job.job_id for job in held]},
@@ -90,7 +90,7 @@ async def cmd_close_admission(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_health(args: argparse.Namespace) -> CommandResult:
-    checked = await asyncio.to_thread(notices.check_and_tell, args.root)
+    checked = await asyncio.to_thread(notices.check_and_tell, args.stores.root)
     return CommandResult(
         data={one.probe.name: one.reading._asdict() for one in checked},
         # The state leads each line: `deploy-linux/update.sh` reads it.
@@ -101,7 +101,7 @@ async def cmd_health(args: argparse.Namespace) -> CommandResult:
 
 async def cmd_trail(args: argparse.Namespace) -> CommandResult:
     email = args.email.strip()
-    trail = trail_by_email(args.root, email) if email else tenant_trail(local_stores(args.root, tenant=args.tenant))
+    trail = trail_by_email(args.stores.root, email) if email else tenant_trail(args.stores)
     nothing = "Nothing recorded yet." if trail.own else f"No account with email {email}."
     return CommandResult(
         data={

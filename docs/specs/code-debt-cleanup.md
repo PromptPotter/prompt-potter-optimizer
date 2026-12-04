@@ -570,9 +570,13 @@ sole route for a backend tunable.
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
 - **A process's `Root` is built by hand past its door** (x16-envdoor, 12-03): `store/root.py::Root.pacings`
   defaults to an uncapped book, so `store/stores.py::tenant_stores`, `health.py::_box` and
-  `browser_sign_in.py:110` build `Root(path)` with no install caps and a book of their own (the landing gave
+  `browser_sign_in.py:32,98` build `Root(path)` with no install caps and a book of their own (the landing gave
   `jobs/launcher/held.py::stores_of` the caps). Root: `pacings` has no default; a door's `Root` rides down.
   **Re-test:** `git grep -n "Root(" -- promptpotter | grep -v "Root()"` reads 0 outside `root.py` and the doors.
+- **`tenant_stores` survives in the jobs files** (x25-envacct, 12-04): `build_stores` is the one opener of an
+  account, but `jobs/reaper.py` and `jobs/install_spend.py` still open one through `stores.py::tenant_stores`.
+  Root: each takes its door's `Root` and opens through `build_stores`. **Re-test:** `git grep -c "def tenant_stores"
+  -- promptpotter` == 0.
 - **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
   is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
   `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
@@ -601,7 +605,9 @@ sole route for a backend tunable.
   so "the bound account, else a parameter" would be a fallback chain, and a `root` parameter on about ten pricing
   defs repeats b9-selection's growth. Open: whether the API process's and the admin bot's box-level entries can
   reach the landed `Root`, and whether `default_routes`' and `refuse_below_reasoning_floor`'s callers hold a
-  `Resolution`. **Re-test:** `git grep -n "home_from_env(" -- promptpotter ':!promptpotter/infrastructure/store'`
+  `Resolution`. x25-envacct (ENVDOOR) stopped at census: its hand-in crossed `reaper.py`, `spend_book.py` and
+  `admission.py`, then owned by x25-boxlog and x25-limits; both are landed, so it is re-cut once the fork is decided.
+  **Re-test:** `git grep -n "home_from_env(" -- promptpotter ':!promptpotter/infrastructure/store'`
   reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
   `Root`s opened.
 - **A run's routes are assembled twice, and selection caches I/O by hand-kept stamps** (x15-admit, 12-03):

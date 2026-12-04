@@ -19,18 +19,17 @@ from promptpotter.infrastructure.identity.accounts import (
 )
 from promptpotter.infrastructure.identity.oidc import ProviderIdentity
 from promptpotter.infrastructure.outbound import forward_new_account_to_crm, notify_operator
-from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import build_stores, tenant_stores
+from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.user_store import count_accounts
 from promptpotter.shared.errors import CycleBusyError, fault_said
-from promptpotter.shared.identity import TERMINAL_IDENTITY_ID, IdentityContext, display_name
+from promptpotter.shared.identity import TERMINAL_IDENTITY_ID, IdentityContext, default_identity, display_name
 
 
 def claim_box(root: Path, *, user_id: str, email: str | None) -> str | None:
     """`accounts.py::claim_default` under `destroying` of each of the terminal's campaigns, so no
     run or pass takes a cycle of the tree it moves: ``None`` once claimed, else why it refused."""
-    terminal = tenant_stores(root, tenant_workspace(root, TERMINAL_IDENTITY_ID))
+    terminal = build_stores(default_identity(tenant_id=TERMINAL_IDENTITY_ID), root=Root(root.parent))
     registry = JobRegistry.attach(terminal.jobs_dir)
     try:
         with ExitStack() as gated:
