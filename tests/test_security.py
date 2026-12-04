@@ -538,15 +538,14 @@ async def test_a_sweep_leaves_the_containers_of_a_producer_another_process_holds
 def test_one_sweep_reclaims_a_dead_producers_containers_and_then_its_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    projects_root = tmp_path / "home" / "projects"
-    projects_root.mkdir(parents=True)
-    home = jobs_dir(projects_root) / PRODUCERS_DIR
+    root = Root.at(tmp_path / "home")
+    home = root.jobs_dir / PRODUCERS_DIR
     dead = take_lock(home / "dead.lock", wait_s=0)
     assert dead is not None
     dead.release()
     (home / "dead.machine").touch()
     removed = _docker_answering(monkeypatch, tmp_path, [("c-dead", "dead")])
-    sweep(projects_root)
+    sweep(root)
     assert removed == ["c-dead"], "a sweep left a dead producer's container"
     assert not (home / "dead.lock").exists(), "a sweep left a dead producer's lock"
     assert not (home / "dead.machine").exists(), "a sweep left a dead producer's claim"
@@ -569,11 +568,10 @@ async def test_a_dead_producer_that_claimed_no_machine_is_reclaimed_with_docker_
 
 
 async def test_a_sweep_called_on_the_event_loop_raises_and_files_no_fault(tmp_path: Path) -> None:
-    projects_root = tmp_path / "home" / "projects"
-    projects_root.mkdir(parents=True)
+    root = Root.at(tmp_path / "home")
     with pytest.raises(RuntimeError):
-        sweep_dead_cycles(projects_root)
-    assert JobRegistry.attach(jobs_dir(projects_root)).unswept() == [], "a loop's sweep was filed"
+        sweep_dead_cycles(root)
+    assert JobRegistry.attach(root.jobs_dir).unswept() == [], "a loop's sweep was filed"
 
 
 async def test_a_blocking_lock_refuses_on_the_event_loop_and_takes_nothing(tmp_path: Path) -> None:
@@ -919,7 +917,7 @@ def test_a_sweep_whose_promotion_fails_claims_no_launch(monkeypatch: pytest.Monk
         raise OSError("no memory to start a process")
 
     monkeypatch.setattr(spawning, "start", refused)
-    sweep(stores.projects_root)
+    sweep(stores.root)
     claimed = registry.get(waiting.job_id)
     assert claimed is None or claimed.queued or claimed.released, (
         "a queued launch stood claimed for a process that never started"
@@ -1109,7 +1107,7 @@ def test_one_accounts_unreadable_charge_book_holds_back_no_other_accounts_dead_r
     _admitted_run(torn, registry)
     torn.charges.path.write_text('{"record_type": "hold"}\n', encoding="utf-8")
     producer_lock.retire_producer(kept.jobs_dir)
-    sweep(kept.projects_root)
+    sweep(kept.root)
     assert kept_run.job_id not in kept.charges.money().open, (
         "one account's unreadable charge book left another's dead run holding its coupon"
     )
@@ -2025,7 +2023,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
     (projects / "owner-9").mkdir(parents=True)
 
     def claim() -> str | None:
-        return claim_box(projects, user_id="owner-9", email="owner-9@x.com")
+        return claim_box(fact_root(), user_id="owner-9", email="owner-9@x.com")
 
     assert claim() is not None and (projects / "default").is_dir(), "a claim merged two accounts"
     (projects / "owner-9").rmdir()
@@ -2048,7 +2046,7 @@ def test_a_pass_registered_on_a_terminal_cycle_refuses_the_hosts_claim(offline: 
         holder=ScoringPass(MeasurementRole.BENCH),
         hop=scored,
     )
-    assert claim_box(projects, user_id="owner-9", email=None) is not None, (
+    assert claim_box(fact_root(), user_id="owner-9", email=None) is not None, (
         "the host's claim moved a tree a registered pass scores"
     )
     assert (projects / "default" / "campaigns" / scored.campaign_id).is_dir()
@@ -3147,7 +3145,7 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     async with world.vanished() as hop:
         cycle_dir, ledger = campaigns.cycle_dir(hop), campaigns.ledger(hop)
         os.utime(ledger, (0, 0))
-        await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
+        await asyncio.to_thread(sweep_dead_cycles, built_stores.root)
         quiet = campaigns.read(hop, CYCLE_FACTS, moment=None)
         assert quiet.stop_reason is None, "a quiet held producer was reaped"
         assert built_stores.campaigns.mark_producer_vanished(hop) is False
@@ -3168,12 +3166,12 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
         ProducerState.SILENT,
         False,
     ), "a dead producer's accepted pause read as a clean pause"
-    await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
+    await asyncio.to_thread(sweep_dead_cycles, built_stores.root)
     swept = campaigns.read(hop, CYCLE_FACTS, moment=None)
     assert swept.stop_reason is StopReason.PRODUCER_VANISHED
     assert built_stores.campaigns.inbox(hop).pause is None, "a reaped cycle's pause still stood"
     ended_ledger = campaigns.ledger(hop).read_bytes()
-    await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
+    await asyncio.to_thread(sweep_dead_cycles, built_stores.root)
     assert campaigns.ledger(hop).read_bytes() == ended_ledger, "one dead producer was swept twice"
     # A finished run still writing its last files holds the cycle against a delete.
     await asyncio.to_thread(hold_cycle, cycle_dir)
@@ -3219,7 +3217,7 @@ async def test_a_cycle_deleted_between_a_reap_writes_temporary_and_its_replace_l
 
     with monkeypatch.context() as patched:
         patched.setattr(os, "replace", deleting_first)
-        await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
+        await asyncio.to_thread(sweep_dead_cycles, built_stores.root)
     # The first replace is a projection's, past the ending's append: that cycle was reaped, then deleted.
     assert deleted, "the sweep reaped no cycle"
     unswept = JobRegistry.attach(jobs_dir(built_stores.projects_root)).unswept()
@@ -3247,7 +3245,7 @@ def test_reclaim_spares_a_sandbox_whose_owner_cycle_exists_and_one_with_no_owner
     owned = inner_sandbox(built_stores, hop.campaign_id, hop.cycle_id)
     unprovable = inner_sandbox_dir(built_stores.shared_root, "t", CycleHop(campaign_id="c__aaaaaa", cycle_id="cycle-x"))
     (unprovable / "tenant").mkdir(parents=True)
-    reclaim_orphan_sandboxes(built_stores.projects_root)
+    reclaim_orphan_sandboxes(built_stores.root)
     assert (owned / built_stores.tenant_id).is_dir() and unprovable.is_dir(), "a sandbox with an owner was reaped"
 
 
@@ -3262,12 +3260,12 @@ def test_an_orphan_sandbox_the_sweep_cannot_delete_stands_in_machine_status(
 
     with monkeypatch.context() as patched:
         patched.setattr(CampaignStore, "delete_inner_sandbox", refused)
-        sweep(built_stores.projects_root)
+        sweep(built_stores.root)
     unswept = JobRegistry.attach(jobs_dir(built_stores.projects_root)).unswept()
     assert orphan.is_dir() and any(f.startswith("orphans: ") and orphan.name in f for f in unswept), (
         f"an undeletable orphan sandbox was swallowed: {unswept}"
     )
-    sweep(built_stores.projects_root)
+    sweep(built_stores.root)
     assert not orphan.exists(), "a deletable orphan sandbox survived the sweep"
     assert not JobRegistry.attach(jobs_dir(built_stores.projects_root)).unswept(), (
         "a clean pass left the refusal standing"
@@ -4208,7 +4206,7 @@ async def test_a_loop_command_accepted_by_its_act_is_taken_by_its_loop_or_voided
     async with world.vanished() as dead:
         skipped = SkipSearchpointPayload(campaign_id=dead.campaign_id, cycle_id=dead.cycle_id)
         await log.sender.dispatch(CommandCall(skipped, "loop-left", door=Door.HOST))
-    await asyncio.to_thread(sweep_dead_cycles, stores.projects_root)
+    await asyncio.to_thread(sweep_dead_cycles, stores.root)
     reaped = stores.campaigns.read(dead, CYCLE_FACTS, moment=None)
     assert reaped.stop_reason is StopReason.PRODUCER_VANISHED, "a dead loop's cycle was not reaped"
     voided = ("voided", "cancelled", "cancelled", "-", 2)
@@ -5939,7 +5937,7 @@ async def test_the_hosts_claim_carries_the_terminals_dismissals_to_the_host() ->
     await _filed(terminal, PostBulletinPayload(text="a wipe at noon", pops_up=True), Door.TERMINAL)
     (posted,) = bulletins.account_bulletins(terminal).bulletins
     await _filed(terminal, DismissBulletinPayload(bulletin_id=posted.id), Door.TERMINAL)
-    claimed = await asyncio.to_thread(claim_box, fact_root().projects_root, user_id="owner-9", email=None)
+    claimed = await asyncio.to_thread(claim_box, fact_root(), user_id="owner-9", email=None)
     assert claimed is None
     assert read_board(IdentityPaths(fact_root().projects_root).bulletins).dismissed == {"owner-9": (posted.id,)}
 

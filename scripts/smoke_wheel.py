@@ -54,11 +54,11 @@ def main() -> int:
     assert home, "set PROMPTPOTTER_HOME to a scratch dir before running this"
     home_path = Path(home).expanduser().resolve()
 
+    from promptpotter.application.maintenance.landing import entry_root
     from promptpotter.config import paths
     from promptpotter.config.settings import ENV_FILE
-    from promptpotter.infrastructure.store.root import Root
 
-    root = Root.from_env()
+    root = entry_root()
     assert paths.source_checkout_root() is None, (
         f"running from a checkout at {paths.source_checkout_root()} — "
         "install the wheel into a clean venv and run from outside the repo"

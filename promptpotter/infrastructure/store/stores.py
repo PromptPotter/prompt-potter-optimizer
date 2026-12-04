@@ -29,7 +29,7 @@ from promptpotter.infrastructure.store.tenant_dataset_store import TenantDataset
 from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore, TenantApiKeyStore
 from promptpotter.shared.errors import BadRequestError, NotFoundError
-from promptpotter.shared.identity import IdentityContext, TenantId, default_identity
+from promptpotter.shared.identity import IdentityContext, TenantId
 
 
 @dataclass(frozen=True)
@@ -160,11 +160,6 @@ def build_stores(
         charges=charges,
         commands=commands,
     )
-
-
-def tenant_stores(projects_root: Path, workspace: WorkspaceDir) -> Stores:
-    """A tenant dir's Stores, as the CLI's `--tenant` builds them: no `user.json` asked."""
-    return build_stores(default_identity(tenant_id=workspace.name), root=Root(projects_root.parent))
 
 
 def sandbox_store(stores: Stores, outer: CycleHop) -> Stores:

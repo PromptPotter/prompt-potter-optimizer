@@ -403,6 +403,13 @@ bill.
   read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
   so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
   bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
+- **The quota reads one thing off the box log** (x26-limits2, 12-04): `jobs/quota.py::campaigns_today` reads
+  `load_campaign` for the mint's date beside the box log's fold. Root: the box log's LAND line says whether it minted
+  (`records/box.py`). **Re-test:** `git grep -c "load_campaign" -- promptpotter/application/jobs/quota.py` == 0.
+- **A coupon's face is saved before its book line** (x26-money3, 12-04): `wallet_store.py::ChargeBook.grant` saves
+  `grant.json` before it files `Granted`, so a crash between the two leaves the book's face stale, and
+  `landing.py::_grants_on_books` restates it only where the book names none. Root: the book line first; `grant.json`
+  restates it. **Re-test:** a grant whose `grant.json` write fails still reads its new face off the book.
 
 ## 06 · Jobs, launch, commands
 
@@ -497,6 +504,9 @@ box log lines, appended under the gate.
 - **A terminal payload-file reader lives among the acts** (x23-merge, 12-03): `cycle_acts.py::read_payload_file`'s
   one caller is `presentation/cli/commands/writes.py::given_fields`. Root: the reader moves into `writes.py`.
   **Re-test:** `git grep -c read_payload_file -- promptpotter/application/commands` is 0.
+- **A faulted job is never filed ended** (x26-append, 12-04): `jobs/registry.py::JobRegistry.reap_orphans` skips it
+  and `get` raises on it, so `machine-status` names it until a wipe, though it holds nothing. Root: the sweep ends a
+  fault whose producer is gone. **Re-test:** the sweep files an end for a faulted job whose producer is gone.
 
 ## 07 · Config, pipeline, datasets
 
@@ -546,47 +556,15 @@ sole route for a backend tunable.
   a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
 - **A process's `Root` is built by hand past its door** (x16-envdoor, 12-03): `store/root.py::Root.pacings`
-  defaults to an uncapped book, so `store/stores.py::tenant_stores`, `health.py::_box` and
-  `browser_sign_in.py:32,98` build `Root(path)` with no install caps and a book of their own (a job's process takes the caps
-  through `Root.from_env`, `worker.py::work`). Root: `pacings` has no default; a door's `Root` rides down.
-  **Re-test:** `git grep -n "Root(" -- promptpotter | grep -v "Root()"` reads 0 outside `root.py` and the doors.
-- **`tenant_stores` survives in the jobs files** (x25-envacct, 12-04): `build_stores` is the one opener of an
-  account, but `jobs/reaper.py` and `jobs/install_spend.py` still open one through `stores.py::tenant_stores`.
-  Root: each takes its door's `Root` and opens through `build_stores`. **Re-test:** `git grep -c "def tenant_stores"
-  -- promptpotter` == 0.
+  defaults to an uncapped book, so `health.py::_box` builds `Root(path)` with no install caps and a book of its own (a
+  job's process takes the caps through `Root.from_env`, `worker.py::work`). Root: `pacings` has no default; a door's
+  `Root` rides down. **Re-test:** `git grep -n "Root(" -- promptpotter | grep -v "Root()"` reads 0 outside `root.py`
+  and the doors.
 - **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
   is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
   `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
   read off the tier the `Stores` names. **Re-test:** `git grep -n "install_datasets_root()" --
   promptpotter/application/datasets/authored.py promptpotter/infrastructure/store/dataset_access.py` reads 0.
-- **The install's per-home files are read off the environment, under the send path** (b9-selection, 11-30;
-  x16-envdoor closed `grants.py`, `outbound.py` and `visit_records.py`, whose callers take the door's `Root`): five
-  readers call `home_from_env()`: `llm/capabilities.py`, `llm/model_catalogue.py` and
-  `llm/pricing.py` (3), all read under a send by `pricing.py`. The history below is b9's. None of their callers held a
-  `Root`: the LLM send path (`llm/base.py::hold_ceiling` → `rate_ceiling`, `llm/telemetry.py::rate_priced_usd`,
-  `llm/registry.py::default_routes` → `catalogue()`, `connectors/protocol.py`'s `priced_as`, `harbor.py`'s
-  `context_window`), and the account and notice reads (`account.py`, `health.py::probes`, `app_visits.py`,
-  `notices.py`, `browser_sign_in.py`, `admin_bot`, `account_acts`). After b9-placer they are 565 of the 576
-  `home_from_env` calls left in `test_archive.py::line`'s build (4,067 before), and a process that writes
-  `rates.json` before it opens its home raises (`io.py::_durable`). `visit_records.py:71`'s store is placed only
-  because another door opened the same home. Their cost is now small (about 0.6 s of the desk's build at the
-  profile's 1.1 ms a call). Root: no new carrier (critique 7). `RunScope.account` is the `Stores` at its binding
-  sites, read under a send by `run_scope.py::bound_account` (as `wallet.py:128` does), and `Stores.root` exists.
-  **Waits on a fork** (recon at `9609a2577`): the callers split three ways. Under a send are pricing,
-  capabilities and the catalogue. Holding a `Stores` or a `Resolution` are `resolve_menu`,
-  `remembered_priced(res)`, `tenant_trail(stores)` and `open_cycle.py:101`. Holding neither are the reaper's
-  `refresh_rates` and `refresh_route_answers`, `main.py:72` (which holds the landed `Root`), the six `account.py`
-  operator verbs, `health.probes`, nine `notify_operator` callers, the visit middleware and digest, and
-  `account.py:406,435`. Pricing is reached both under a send and off it (`pricing.py::route_priced` from
-  `preflight.py:344`, the reaper),
-  so "the bound account, else a parameter" would be a fallback chain, and a `root` parameter on about ten pricing
-  defs repeats b9-selection's growth. Open: whether the API process's and the admin bot's box-level entries can
-  reach the landed `Root`, and whether `default_routes`' and `refuse_below_reasoning_floor`'s callers hold a
-  `Resolution`. x25-envacct (ENVDOOR) stopped at census: its hand-in crossed `reaper.py`, `spend_book.py` and
-  `admission.py`, then owned by x25-boxlog and x25-limits; both are landed, so it is re-cut once the fork is decided.
-  **Re-test:** `git grep -n "home_from_env(" -- promptpotter ':!promptpotter/infrastructure/store'`
-  reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
-  `Root`s opened.
 - **A run's routes are assembled twice, and selection caches I/O by hand-kept stamps** (x15-admit, 12-03):
   `preflight.py::unpriced_routes` and `_unlisted_refusal` each gather the task routes plus the optimizer's llm nodes,
   both now inside `route_refusal` (x16-conn), so one gather feeds both;
@@ -1067,6 +1045,10 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **A head-to-head's end lines name no arm key** (x23-launchverbs, 12-03): `views/render/answers.py::command` says
   each job by its `what` (campaign/cycle), so a terminal reader maps arms by campaign. Root: `LaunchedJob`/`Job.what`
   carries no arm seat. **Re-test:** `head-to-head`'s end text names each arm key.
+- **The CLI's welcome branch enters twice** (x26-envdoor, 12-04): `cli/main.py` calls `landing.py::entry_root` to read
+  the pointer, then a bare `promptpotter` falls through to `resume`, whose `landing.py::land_at_entry` calls it again:
+  two `Root`s, two env reads. Root: `land_at_entry` takes the `Root` its caller entered. **Re-test:**
+  `git grep -c "entry_root()" -- promptpotter/presentation/cli/main.py` == 1.
 
 ## 13 · Identity, accounts, access
 
@@ -1267,3 +1249,7 @@ budgets.
 - **Imports stay as from-imports** (operator, 12-03; declined, not open): module-qualified imports measured −1,421
   lines and were sound, and the operator declined them on readability grounds: a bare name reads faster than its
   module path at every site. No survey proposes them again. **Re-test:** none; a reversal is the operator's.
+- **`gate.py --changed` never regenerates the served values** (x25-potter, 12-04): a prompt move passes `--changed`
+  per link and goes red only in the full gate, where `webapp/lib/served-values.generated.ts` is stale. Root: the
+  changed-set map omits the served-values build. **Re-test:** a prompt move under `gate.py --changed` regenerates
+  `served-values.generated.ts` or is red.

@@ -5262,7 +5262,7 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_and_the_sweep_close
         assert account_wallet(biller).headroom.usd == pytest.approx(0.15), (
             "a crashed run, or a dead chat turn's open send, held the coupon past its death"
         )
-        sweep(biller.projects_root)
+        sweep(biller.root)
     assert chat.job_id not in biller.charges.money().open, "the sweep brought the chat back"
 
 
@@ -5933,7 +5933,7 @@ def test_a_reclaimed_orphan_sandbox_banks_its_inner_cycles_spend_once(
         sent = {"input_tokens": input_tokens, "output_tokens": 100, "duration_s": 1.0}
         _sent_on(stores, inner_ledger, cost_usd, kind="backend", node="llm_only", **sent)
     banked_before, billed = len(tombstones()), spent_campaign.account_usd()
-    reclaim_orphan_sandboxes(stores.projects_root)
+    reclaim_orphan_sandboxes(stores.root)
     assert not sandbox.exists(), "a reclaimed sandbox survived"
     assert len(tombstones()) == banked_before + 1, "a reclaimed inner cycle was banked twice, or not at all"
     assert spent_campaign.account_usd() == pytest.approx(billed), "a reclaimed inner cycle's bills left the account's"
