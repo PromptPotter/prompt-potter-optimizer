@@ -3,14 +3,13 @@ whose spend is cumulative-from-seed and double-counts a fork; the account's is i
 
 from collections.abc import Iterable
 from datetime import datetime
-from functools import reduce
 from pathlib import Path, PurePosixPath
 from typing import ClassVar, NamedTuple
 
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.money_fold import bill_paid, still_held
-from promptpotter.domain.records.money import Bill, Granted, Hold, Refund
+from promptpotter.domain.records.money import Bill, Granted, Hold
 from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.spend import ZERO_SPEND, PaidSpend, UserSpend
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -41,20 +40,18 @@ class WorkspaceBank(NamedTuple):
 
 
 class _Bills:
-    """An account's bills, the ledger each hold's sends land on, its refunds and its coupon's window: for the activity
-    windows, the account's bill and a landing's refund (`billed_under`); opened by those reads alone, never by a
-    send."""
+    """An account's bills, the ledger each hold's sends land on and its coupon's window: for the activity windows and a
+    landing's refund (`billed_under`); opened by those reads alone, never by a send."""
 
-    records: ClassVar[RecordClasses] = (Bill, Hold, Refund, Granted)
+    records: ClassVar[RecordClasses] = (Bill, Hold, Granted)
 
     def __init__(self) -> None:
         self._bills: list[Bill] = []
         # Where the coupon draws from (`Granted.since`): ``None`` is the account's whole life.
         self.since: str | None = None
         self._ledger_of: dict[str, str | None] = {}
-        self.refunds: list[Refund] = []
 
-    def feed(self, line: Bill | Hold | Refund | Granted) -> None:
+    def feed(self, line: Bill | Hold | Granted) -> None:
         match line:
             case Granted():
                 self.since = line.since
@@ -62,8 +59,6 @@ class _Bills:
                 self._bills.append(line)
             case Hold():
                 self._ledger_of[line.hold_id] = line.ledger
-            case Refund():
-                self.refunds.append(line)
 
     def billed_under(self, under: PurePosixPath) -> UserSpend:
         """What the host's key billed in the coupon's window on the holds whose ledger lies under *under*."""
@@ -78,10 +73,6 @@ class _Bills:
             ):
                 billed = billed.plus(bill_paid(bill).host)
         return billed
-
-    @property
-    def refunded(self) -> UserSpend:
-        return reduce(UserSpend.plus, (refund.refunded.spend for refund in self.refunds), ZERO_SPEND)
 
     def value(self) -> _Bills:
         return self
@@ -119,7 +110,7 @@ def account_bill(charges: ChargeBook) -> PaidSpend:
     landing's refund is a line of its own, less. What the coupon drew is its window's (`Money.coupon_spent`)."""
     money = money_on(charges.path)
     bill = money.spent.plus(still_held(money.unpriced))
-    return bill._replace(host=bill.host.less(LedgerIndex.of(charges.path).view(_Bills).refunded))
+    return bill._replace(host=bill.host.less(money.refunded))
 
 
 def billed_under(charges: ChargeBook, roots: Iterable[Path]) -> dict[Path, UserSpend]:

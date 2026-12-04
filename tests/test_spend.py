@@ -23,6 +23,7 @@ import urllib.request
 import uuid
 from collections.abc import Callable, Coroutine, Iterator
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn, cast, get_args
 
@@ -160,6 +161,7 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import TermNormSession
+from promptpotter.domain import money_admit
 from promptpotter.domain.arms import CutKind, Measuring
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
@@ -200,7 +202,9 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Layer, fold_layers
 from promptpotter.domain.money_admit import (
     AllowanceState,
     BackendCells,
+    CouponTerms,
     LaunchAsk,
+    Launching,
     ProviderSend,
     Send,
     job_hold,
@@ -211,7 +215,15 @@ from promptpotter.domain.money_admit import (
 from promptpotter.domain.money_fold import Money, MoneyFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phases import STOP_REASON_INFO, CampaignPhase, PauseCause, StopOutcome, StopReason, worst_exit
+from promptpotter.domain.phases import (
+    STOP_REASON_INFO,
+    CampaignPhase,
+    PauseCause,
+    RunPhase,
+    StopOutcome,
+    StopReason,
+    worst_exit,
+)
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode, PipelineSchema
@@ -221,6 +233,7 @@ from promptpotter.domain.records.money import (
     BankedSpend,
     Bill,
     CallPrice,
+    Granted,
     Hold,
     PricedKeyRecord,
     PriceRead,
@@ -4024,6 +4037,35 @@ _OWN_ONLY = (ProviderSend("openrouter", "user", "OPENROUTER_API_KEY"),)
 _OPENED = "2000-01-01T00:00:00Z"
 
 
+def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
+    # No store is read: the coupon's face and every hold are book lines, the box's terms and jobs the ask's.
+    def job(job_id: str, created_at: str) -> Job:
+        holder = CampaignLaunch(dataset_name="d")
+        return Job(job_id, "u", "u", "w", None, holder, RunPhase.QUEUED, created_at, None, None, "rev")
+
+    fold = MoneyFold()
+    for line in (Granted(face=Budget(usd=1.0), since=_OPENED), job_hold("other", Budget(usd=0.6), None)):
+        fold.feed(line)
+    mine, earlier = job("mine", "2026-01-02T00:00:00Z"), job("earlier", "2026-01-01T00:00:00Z")
+    # The box's face, $0.3, is not the granted $1.0 the book names: a launch declaring $0.3 fits only the grant's.
+    terms = CouponTerms(Budget(usd=0.3), host=False, grace_usd=0.0)
+    for declared, running, refused in (
+        (0.5, (), HostAllowanceExhaustedError),
+        (0.3, (), None),
+        (0.3, (earlier,), RateLimitedError),
+    ):
+        ask = LaunchAsk(None, None, Budget(usd=declared), _CELLS)
+        decide = partial(money_admit.admit, fold.value(), ask, job=mine, campaign=None, on=None)
+        if refused is not None:
+            with pytest.raises(refused):
+                decide(drawn=Launching(terms, None, running))
+            continue
+        lines, held = decide(drawn=Launching(terms, None, running))
+        assert [line.hold_id for line in lines] == ["mine"], "a launch with no cycle filed more than its hold"
+        assert held.admitted.usd == pytest.approx(declared), "the launch was clamped, not admitted whole"
+        assert (lines[0].bound.usd or 0.0) <= 0.4 + 1e-9, "the reserve took more than the grant less the other hold"
+
+
 def _other(user: User, tenant: str) -> User:
     """*user* as an account of its own in the fact's home."""
     return user.model_copy(update={"user_id": tenant, "tenant_id": tenant})
@@ -5020,7 +5062,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     # Set-limits is an admission, so the reserves stand within the face.
     racer, racing, raced = _two_admitted_runs(tmp_path, offline)
     first_read, second_at_gate, go = threading.Event(), threading.Event(), threading.Event()
-    wallet_of, gate_of = admission.wallet_on, racing.admission_gate
+    wallet_of, gate_of = money_admit.wallet_on, racing.admission_gate
 
     def paused_wallet(*args: Any, **kwargs: Any) -> Any:
         read = wallet_of(*args, **kwargs)

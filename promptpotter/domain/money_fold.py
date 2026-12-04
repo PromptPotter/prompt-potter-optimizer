@@ -15,7 +15,7 @@ from promptpotter.domain.records.money import (
     Hold,
     Refund,
     Release,
-    Replayed,
+    ReplayMetered,
     SentPart,
     TokenUsageRecord,
 )
@@ -57,7 +57,7 @@ def still_held(unpriced: Iterable[Hold]) -> PaidSpend:
     return reduce(PaidSpend.plus, map(_unpriced_of, unpriced), NOTHING_PAID)
 
 
-MoneyRecord = Hold | Bill | Release | Refund | Granted | Replayed | TokenUsageRecord
+MoneyRecord = Hold | Bill | Release | Refund | Granted | ReplayMetered | TokenUsageRecord
 
 
 class BilledPart(NamedTuple):
@@ -141,6 +141,8 @@ class Money(NamedTuple):
     # What the box's keys billed, and what landings refunded, in the coupon's window (`Granted.since`, else ever).
     coupon_billed: UserSpend
     coupon_refunded: UserSpend
+    # Every landing's refund: the account's bill is less it (`account_spend.py::account_bill`).
+    refunded: UserSpend
     # On a ledger: its replays priced by round, and its sent parts, which the book prices (`priced_by_round`).
     by_round: dict[int, SpendRollup]
     sent: tuple[Sent, ...]
@@ -308,7 +310,7 @@ class MoneyFold:
                 self._refund(record)
             case Granted():
                 self._grant(record)
-            case Replayed():
+            case ReplayMetered():
                 self._replayed(record)
             case TokenUsageRecord():
                 self._call(record)
@@ -372,7 +374,7 @@ class MoneyFold:
         if self._in_window(at):
             self._coupon_refunded = self._coupon_refunded.plus(spend)
 
-    def _replayed(self, replayed: Replayed) -> None:
+    def _replayed(self, replayed: ReplayMetered) -> None:
         """A replay charges nothing: it meters at its own price where a meter prices it."""
         price = replayed.price
         for ledger, kind in self._filings(replayed.ledger, price.kind, replayed.hold_id):
@@ -468,7 +470,7 @@ class MoneyFold:
             self._calls += 1
             self._worked_s += usage.duration_s
         elif isinstance(price := usage.money, CallPrice):
-            # A replay carries no charge; what it meters is the book's (`Replayed`).
+            # A replay carries no charge; what it meters is the book's (`ReplayMetered`).
             rollup = spend_slot(self._by_round, usage.spend_round, SpendRollup)
             rollup.bank(usage, price.kind, price, billed=False)
         if usage.root_filing is not None:
@@ -491,6 +493,7 @@ class MoneyFold:
                 self._granted,
                 self._coupon_billed,
                 self._coupon_refunded,
+                _summed(spend for _, spend in self._refunded),
                 {n: held.model_copy(deep=True) for n, held in self._by_round.items()},
                 tuple(self._sent),
                 self._calls,
@@ -502,11 +505,11 @@ class MoneyFold:
         return self._view
 
 
-NO_MONEY = MoneyFold().value()
-
-
 def _summed(spends: Iterable[UserSpend]) -> UserSpend:
     return reduce(UserSpend.plus, spends, ZERO_SPEND)
+
+
+NO_MONEY = MoneyFold().value()
 
 
 def filed(own: Money, span: NamedSpan) -> Money:

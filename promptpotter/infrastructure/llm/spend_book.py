@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.money_fold import Money, still_held
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
-from promptpotter.domain.records.money import Bill, CallPrice, Hold, Replayed, RootFiling, SentPart
+from promptpotter.domain.records.money import Bill, CallPrice, Hold, ReplayMetered, RootFiling, SentPart
 from promptpotter.domain.spend import (
     CYCLE_AXES,
     METER_KINDS,
@@ -538,7 +538,7 @@ class SpendBook:
 
     def file_replay(self, ledger: Path, price: CallPrice) -> None:
         """A replay its run filed on *ledger*: what it meters is the account's book's."""
-        self.charges.file(Replayed(hold_id=self.hold_id, ledger=self.charges.held_on(ledger), price=price))
+        self.charges.file(ReplayMetered(hold_id=self.hold_id, ledger=self.charges.held_on(ledger), price=price))
 
     def prices_sends(self) -> bool:
         return self.allotment.usd is not None or self.reserve.usd is not None

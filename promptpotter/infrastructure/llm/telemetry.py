@@ -102,7 +102,7 @@ def rate_priced_usd(
 def emit_replay_usage(
     *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None
 ) -> None:
-    """On the ledger its run bound, and its meter on its run's book (`Replayed`); a muted ledger files nothing, and a
+    """On the ledger its run bound, and its meter on its run's book (`ReplayMetered`); a muted ledger files nothing, and a
     replay no book admits (a check-in's) meters no ceiling."""
     if (ledger := bound_ledger("a replay")) is None:
         return

@@ -22,7 +22,7 @@ from promptpotter.domain.records.money import (
     Hold,
     Refund,
     Release,
-    Replayed,
+    ReplayMetered,
 )
 from promptpotter.domain.spend import Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel
@@ -199,7 +199,7 @@ class ChargeBook:
         jobs = jobs_dir(self.account_dir.parent)
         return money_on(self.path).leased(lambda job_id: hold_released(jobs, job_id))
 
-    def file(self, *lines: Hold | Replayed | Granted) -> None:
+    def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
         """*lines* filed or restated in one write: an admission's hold, claim and reshare, a set-limits' every move of
         a ceiling, its claims and its run's hold, a call's hold, a replay's meter, a grant's face."""
         if lines:

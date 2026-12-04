@@ -253,11 +253,11 @@ class Granted(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
-class Replayed(FrozenModel):
+class ReplayMetered(FrozenModel):
     """A replay's price, which no wallet paid and a replay-pricing ceiling meters (`METER_PRICES_REPLAYS`): filed on
     its *ledger* at its kind, and on each spawned job's spawner's above *hold_id* at that job's kind, as a bill is."""
 
-    record_type: Literal["replayed"] = "replayed"
+    record_type: Literal["replay_metered"] = "replay_metered"
     # The job's hold whose run replayed it.
     hold_id: str
     # Relative to the account, as `Hold.ledger` is.
@@ -267,7 +267,7 @@ class Replayed(FrozenModel):
 
 
 # One line of the account's charge book (`store/wallet_store.py::ChargeBook`).
-ChargeLine = Annotated[Hold | Bill | Release | Refund | Granted | Replayed, Field(discriminator="record_type")]
+ChargeLine = Annotated[Hold | Bill | Release | Refund | Granted | ReplayMetered, Field(discriminator="record_type")]
 
 
 class RootFiling(FrozenModel):
