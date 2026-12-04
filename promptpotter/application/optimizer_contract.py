@@ -53,6 +53,7 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash
@@ -457,8 +458,9 @@ class NodeMember(Protocol):
     def limits(self, _selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         return ()
 
-    def round_facts(self, _selected: SelectedOptimizer, _round_result: Round) -> list[OptimizerFact]:
-        """Read off the round file ALONE; the close stamps the roster's as ``Round.optimizer_facts``."""
+    def round_facts(self, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
+        """Read off the closing round and what its close read beside it; the close stamps the
+        roster's as ``Round.optimizer_facts``."""
         return []
 
     def refuse_pipeline(self, _schema: PipelineSchema) -> None:
@@ -496,6 +498,18 @@ class ReviewReading:
     check_ids: tuple[str, ...]
     verdict: ReviewStat | None
     stats: tuple[ReviewStat, ...]
+
+
+@dataclass(frozen=True)
+class ClosingRound:
+    """A round at its close, with what the close read once beside it (`runner/round.py::close_round`)."""
+
+    round: Round
+    line: Sequence[Round]
+    """The line's rounds through this one: the origin first, this one last."""
+    audits: Sequence[RoundAudit | None]
+    """One per round of ``line``; ``None`` where the round made no optimizer call."""
+    framing: TaskDecomposition
 
 
 @dataclass(frozen=True)
@@ -951,15 +965,6 @@ class Controller(NodeMember, Protocol):
 
     async def act(self, ctx: NodeContext, cause: str) -> None:
         """On the next round's opening, under its context, on the rule the round before banked."""
-
-
-@runtime_checkable
-class Reviewer(NodeMember, Protocol):
-    """The member whose reading the readout's review prints; a roster holds at most one, and none says N/A."""
-
-    def review(
-        self, rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str]
-    ) -> ReviewReading: ...
 
 
 class OperatorSeat(NodeMember):

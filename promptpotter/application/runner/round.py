@@ -19,7 +19,14 @@ from promptpotter.application.bench.node_context import (
     line_series,
     reread_walk,
 )
-from promptpotter.application.optimizer_contract import OPERATOR_SEAT, MeasuredRound, Proposals, RoundOpening, RoundWalk
+from promptpotter.application.optimizer_contract import (
+    OPERATOR_SEAT,
+    ClosingRound,
+    MeasuredRound,
+    Proposals,
+    RoundOpening,
+    RoundWalk,
+)
 from promptpotter.application.origin import checkin_plan, noise_floor, origin_gate
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.measure import measure_overlap, measure_population
@@ -47,6 +54,7 @@ from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
+from promptpotter.infrastructure.store.read_model import closing_audit, round_audits
 from promptpotter.shared.errors import SendRefusedError, fault_said
 
 if TYPE_CHECKING:
@@ -459,9 +467,17 @@ def flush_pending_decisions(cycle: Cycle) -> None:
         cycle.pending_decisions.pop(0)
 
 
+def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
+    """The closing round beside its line's audits, a fork's below its cut included, and the campaign's framing."""
+    before = [rr for rr in cycle.rounds if rr.round < stood.round]
+    cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
+    audits = [*round_audits(cycle_dir, [rr.round for rr in before]), closing_audit(cycle_dir, stood.round)]
+    return ClosingRound(round=stood, line=[*before, stood], audits=audits, framing=cycle.framing)
+
+
 async def close_round(cycle: Cycle, round_result: Round, round_num: int, session: Session) -> Round:
     stood = round_result.model_copy(update={"optimizer_state": cycle.close_state(round_num)})
-    facts = cycle.session.optimizer.round_facts(stood)
+    facts = cycle.session.optimizer.round_facts(closing_round(cycle, stood))
     closing = cycle.lay(stood.model_copy(update={"optimizer_facts": facts}))
     flush_pending_decisions(cycle)
     close = RoundClosedRecord.of(

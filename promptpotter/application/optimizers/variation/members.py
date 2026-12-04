@@ -9,6 +9,7 @@ from pydantic import Field
 from promptpotter.application import optimizer_contract
 from promptpotter.application.optimizer_contract import (
     Children,
+    ClosingRound,
     CycleRead,
     Lineage,
     NodeContext,
@@ -23,7 +24,7 @@ from promptpotter.application.optimizers.descriptors import stat_fact
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.round import OptimizerFact, Round
+from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.strict_model import StrictModel
 
 MatingPool = Literal["population", "measured"]
@@ -187,10 +188,10 @@ class Survival(optimizer_contract.Survivor):
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     knobs: ClassVar[type[StrictModel]] = SurvivalKnobs
 
-    def round_facts(self, selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        if not round_result.proposed:
+    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        if not closing.round.proposed:
             return []
-        kept = len(round_result.closed_state.population)
+        kept = len(closing.round.closed_state.population)
         size = selected.knobs_of(self.name, SurvivalKnobs).size
         return [stat_fact("population", "Population", f"{kept} kept (μ {size})", kept)]
 
