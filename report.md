@@ -17,9 +17,8 @@ field, four door lines; ledger raised with reasons in the commit body: package_l
 **Live read** (0.9.1): `current | v0.9.1 is the latest release`.
 
 **Proof** Two facts in `tests/test_security.py` § 13 (red at base: the module did not exist). Full gate: 31 checks green.
-Equals-main: 59 legs `UNMOVED; derived UNMOVED`; digests identical at base and tip (potter `a84f8bd9db28050e`,
-capo `326a00b8218a89ce`, gepa `3a9c55265a5f98ed`, levi `4908e021ba6b49bf`, capo-pobb `f0b6efcdb14eb5ba`, estimator `fbf5c7990e9d531a`).
-No wipes. Decided in-run: the application layer may not log (`faults`), so embedded's channel is the readout sink.
+Equals-main: 59 legs `UNMOVED; derived UNMOVED`; all six digests identical (potter `a84f8bd9db28050e`).
+No wipes. Decided in-run: `application/` may not log (`faults`), so embedded's channel is the readout sink.
 
 ## Rows to file
 - **A release check reads newer as "PyPI's latest differs from this release"**: a prerelease installed above the latest would read newer. `maintenance/landing.py::_release` (int-tuple parse, outside my Owns) is the one version order; a shared release-order rule both read closes it.
