@@ -23,7 +23,6 @@ from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization.mint import assert_origin_ready
 from promptpotter.application.initialization.stages import ForkAsk, HeldLaunch, Launched, LaunchRequest, MintAsk, admit
 from promptpotter.application.jobs.launcher.admission import account_wallet, admitted_off_loop
-from promptpotter.application.jobs.launcher.held import launched_as
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
@@ -39,7 +38,6 @@ from promptpotter.application.pipeline_responses import ForkPreviewResponse, res
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
-from promptpotter.domain.command_events import CommandEffect, QueuedLaunch
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelQueuedRunPayload,
@@ -57,7 +55,7 @@ from promptpotter.domain.command_payloads import (
     sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.job import InnerRun, Job
+from promptpotter.domain.job import InnerRun, Job, LaunchCommand
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
 from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
@@ -162,26 +160,20 @@ def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> No
 
 async def _admitted[P: CommandPayload](dispatched: Dispatched[P], request: LaunchRequest) -> LaunchRequest:
     """*request*, held where its dispatcher holds it (`Inline`), planned (`LaunchRequest.planned`),
-    then admitted for the command it acts, off the loop: its sweep and its admission wait on the gate. A refusal closes
-    what its arms planned off. A queued one's ask names that command, which its own process acts again (`QueuedLaunch`),
-    filed in the same act, so an asker gone meanwhile leaves neither."""
+    then admitted for the command it acts, which each of its jobs names (`Job.command`), off the loop: its sweep and its
+    admission wait on the gate. A refusal closes what its arms planned off. A queued one's ask, which its own process
+    acts again (`worker.py`), is filed in the same act, so an asker gone meanwhile leaves neither."""
     dispatcher = dispatched.dispatcher
     stores, jobs = dispatcher.stores, dispatcher.job_registry
-    request = await replace(request, inline=dispatcher.inline).planned(stores)
+    command = LaunchCommand(dispatched.command_id, Asker.of(stores.identity), dispatched.door)
+    request = await replace(request, inline=dispatcher.inline, command=command).planned(stores)
 
     def admitted_and_asked() -> LaunchRequest:
         admitted = admit(request, stores=stores, job_registry=jobs)
         for job in (opening.job for opening in admitted.openings if opening.job.queued):
             with ExitStack() as unasked:
                 unasked.callback(jobs.cancel_queued, job.job_id)
-                jobs.file_ask(
-                    QueuedLaunch(
-                        **dict(launched_as(stores, jobs.jobs_dir, job.job_id)),
-                        asker=Asker.of(stores.identity),
-                        command_id=dispatched.command_id,
-                        door=dispatched.door,
-                    )
-                )
+                jobs.file_ask(job.job_id)
                 unasked.pop_all()
         return admitted
 
@@ -217,11 +209,6 @@ async def _hand_over(
         return held
 
     return await admitted.launched(at_depth())
-
-
-def _launched_effect(ran: Launched) -> CommandEffect:
-    """Every launch kind's ack: each job its act launched or admitted."""
-    return LaunchedEffect(launches=ran.launches)
 
 
 async def relaunched(replaying: Replaying[Any]) -> Launched:
@@ -293,7 +280,7 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
         admitted = await _admitted(dispatched, ask)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
-    return Applier(_apply_start, effect_fn=_launched_effect)
+    return Applier(_apply_start)
 
 
 async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier[Launched]:
@@ -313,7 +300,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
         held = _held_fork(dispatched, admitted)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
 
-    return Applier(_apply_fork, effect_fn=_launched_effect)
+    return Applier(_apply_fork)
 
 
 async def _held_fork(dispatched: Dispatched[ForkCyclePayload], admitted: LaunchRequest) -> list[HeldLaunch]:
@@ -363,7 +350,7 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
         admitted = await _admitted(dispatched, request)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
-    return Applier(_apply_mint, effect_fn=_launched_effect)
+    return Applier(_apply_mint)
 
 
 async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Applier[Launched]:
@@ -377,7 +364,7 @@ async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Ap
         admitted = await _admitted(dispatched, LaunchRequest(dataset, Budget(), ask))
         return admitted.answer if admitted.hosted is not None else await admitted.launched()
 
-    return Applier(_act, effect_fn=_launched_effect, rides=Launched.withdraw)
+    return Applier(_act, rides=Launched.withdraw)
 
 
 async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Applier[Launched]:
@@ -396,7 +383,7 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
         ask = MintAsk(checkin=served, claim=claim, label=draft.dataset_name, arms=start.head_to_head)
         return (await _admitted(dispatched, LaunchRequest(None, start.budget, ask))).answer
 
-    return Applier(_run, effect_fn=_launched_effect, ack="accepted", rides=Launched.withdraw)
+    return Applier(_run, ack="accepted", rides=Launched.withdraw)
 
 
 async def launched(result: Launched, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door) -> Launched:
