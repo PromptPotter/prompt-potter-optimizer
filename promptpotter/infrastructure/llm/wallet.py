@@ -1,38 +1,29 @@
 """The wallet door: the host coupon and the one payer rule ([decisions.md](../../../docs/decisions.md)
 § 0003), below the connectors so a cell's sends go through it too. Every send carries its key from
 here (`sending_key`), none from the process environment; what the coupon has left is DERIVED from
-its face less what the account's charges since the grant say the box's keys paid."""
+its face less what the account's book says the box's keys paid in its window (`money_admit.py::Coupon.of`)."""
 
 from collections.abc import Iterable, Mapping
 
 from promptpotter.config.settings import settings
 from promptpotter.domain.connector import CellConnector
-from promptpotter.domain.money_admit import AccountWallet, Coupon, ProviderSend
+from promptpotter.domain.money_admit import AccountWallet, Coupon, CouponTerms, ProviderSend
 from promptpotter.domain.spend import Budget, KeySource, draws_coupon
 from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
 from promptpotter.infrastructure.llm.registry import get_llm_client, host_key, host_key_attr
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import bound_account, held
-from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.wallet_store import CouponGrant, HeldKey
+from promptpotter.infrastructure.store.wallet_store import HeldKey
 
 
-def face_of(grant: CouponGrant | None, *, host: bool) -> Budget:
-    """Per unit, what the box's keys may pay for an account over its life; unset is unbounded."""
-    if host:
-        return Budget()
-    if grant is not None:
-        return grant.face
-    return Budget(usd=settings.HOST_COUPON.usd, tokens=settings.HOST_COUPON.tokens)
-
-
-def read_coupon(stores: Stores) -> Coupon:
-    """The box's default coupon draws on the account's whole life, a grant from its `granted_at`."""
-    grant = stores.grant.load()
-    since = None if grant is None else grant.granted_at
-    return Coupon(face=face_of(grant, host=stores.identity.host), spent=account_bill(stores.charges, since=since).host)
+def coupon_terms(*, host: bool) -> CouponTerms:
+    """What the account's coupon reads beside its book: the box's default face, which a grant on the book replaces,
+    drawing on the account's whole life; whether the account runs the box (*host*); the grace an unpriced bill is
+    lent."""
+    face = Budget(usd=settings.HOST_COUPON.usd, tokens=settings.HOST_COUPON.tokens)
+    return CouponTerms(default_face=face, host=host, grace_usd=settings.UNPRICED_GRACE_USD)
 
 
 def paying_key(keys: Mapping[str, HeldKey], provider: str) -> ProviderKey | None:
@@ -75,7 +66,9 @@ def sending_key(provider: str) -> ProviderKey:
         raise provider_send(keys, provider).unpaid()
     book = require_spend_book(what).root()
     if draws_coupon(key.paid_by) and (left := book.left(host=True)).run_out and not book.reserve_is_own():
-        raise AccountWallet(read_coupon(stores), left.budget, grace_usd=settings.UNPRICED_GRACE_USD).refused(
+        terms = coupon_terms(host=stores.identity.host)
+        coupon = Coupon.of(stores.charges.money(), terms)
+        raise AccountWallet(coupon, left.budget, grace_usd=terms.grace_usd).refused(
             provider_send(keys, provider), what="this account"
         )
     return key

@@ -865,7 +865,7 @@ _HOST_CELLS = (BackendCells("termnorm", "host", priced=True),)
 
 def _metered(stores: Stores) -> Stores:
     """*stores*' account, its coupon holding $0.30."""
-    stores.grant.set(Budget(usd=0.30), afresh=False, opened_at="2000-01-01T00:00:00Z")
+    stores.charges.grant(stores.grant.set(Budget(usd=0.30), afresh=False, opened_at="2000-01-01T00:00:00Z"))
     return stores
 
 

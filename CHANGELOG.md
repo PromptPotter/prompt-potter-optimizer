@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - PromptPotter now needs Python 3.14.
 - **Campaigns and drafts from before this version are cleared; measurements and caches are kept. Queued and past jobs are cleared, and today's launch quota restarts.** A running job now holds its cycle until it is released, and a mint or fork files its money in one write when it lands.
+- **Your spending history, campaigns and drafts are cleared once more; your sign-in, API keys and coupon are kept.** Each account starts a new money book, and your coupon is written into it when the box upgrades. A launch now holds its reserve from the moment it is asked, and a replayed answer counts toward a campaign's limit in that book.
 - **An ended job's history is kept**, no longer cut after seven days. A promoted launch that dies before taking its job is refused with its last words.
 - **The campaign tree's API docs are one line per field**: each field of the hierarchy read says what it holds in a sentence; no field moved.
 - **`machine-status` no longer serves the concurrent-run and account limits**: `quota-status` serves both.
