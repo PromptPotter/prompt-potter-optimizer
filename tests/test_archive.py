@@ -2904,7 +2904,7 @@ def test_a_coupon_grant_moves_the_account_a_drafts_start_refusal_reads(world: Wo
     stores = world.stores
     jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
     fed = feed_versions(stores, jobs, "account")["account"]
-    stores.charges.grant(stores.grant.set(Budget(usd=5.0), afresh=True, opened_at="2026-01-01T00:00:00Z"))
+    stores.charges.grant(Budget(usd=5.0), afresh=True, opened_at="2026-01-01T00:00:00Z")
     assert feed_versions(stores, jobs, "account")["account"].n > fed.n, (
         "a coupon grant left the account version a draft's Start refusal stands on"
     )
