@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import zipfile
+from collections import Counter
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -181,7 +182,8 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.capo.members import ShotCrossover, cross_shots, mutate_shots
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
-from promptpotter.application.optimizers.potter.dispatch.bundle import l1_target_schema, offers_param
+from promptpotter.application.optimizers.potter.dispatch import facade
+from promptpotter.application.optimizers.potter.dispatch.bundle import Item, l1_target_schema, offers_param
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import build_l1_response_schema
@@ -300,6 +302,7 @@ from promptpotter.domain.opt_search_point import (
     candidate_delta,
 )
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE
+from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import PauseCause, RunPhase, StopReason
 from promptpotter.domain.pipeline_overlay import (
     normalize_model_id,
@@ -4644,7 +4647,7 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
         assert spans == sorted(view.ruler.position_of[bank[sid].key] for sid in grades), (
             f"the critique may cluster rows {spans}, not every one the parent itself ran"
         )
-        shown = [i.row for i in DispatchHub.render_items("sample_transcripts", view) if i.whole]
+        shown = [i.row for i in view.rendered("sample_transcripts")[0] if i.whole]
         worst = [view.ruler.position_of[bank[sid].key] for sid in (1, 3, 4, 2, 0)]
         assert shown == worst, f"transcripts run {shown}, not the parent's worst first"
         potter = select_optimizer(bench_choice("potter"), fact_root())
@@ -4654,6 +4657,35 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
     assert filled.rendered["sample_transcripts"].count(trace) == len(grades), (
         "the critique was not handed every run its knobs declare, whole, past its budget"
     )
+
+
+@on_jumping_clock
+async def test_one_prompt_renders_each_panel_once(
+    built_stores: Stores, offline: Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # L1's prompt is filled, then its wire schema reads which panels render nothing: one render serves both.
+    bank = samples(8, "TRUE")
+    offline.backend.answers = lambda _prompt, _query: False
+    renders: Counter[str] = Counter()
+    real = facade._rendered
+
+    def counted(name: str, view: PotterView) -> tuple[list[Item], RoundWarningRecord | None]:
+        renders[name] += 1
+        return real(name, view)
+
+    monkeypatch.setattr(facade, "_rendered", counted)
+    async with opened_round(built_stores, offline, bank, optimization={"optimizer": "potter"}) as seated:
+        own = [measurement(sid, 0.0, objective=0.0, sample_key=bank[sid].key) for sid in range(4)]
+        parent = arm_state("parent", individual=seated.cycle.parent)
+        latest = round_result(1, arms=[parent], cells={PARENT: sheet(own)}, selected=seated.cycle.parent.id)
+        set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
+        view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
+        potter = select_optimizer(bench_choice("potter"), fact_root())
+        with scoped(book=spend_book()):
+            DispatchHub.fill(running_prompt("l1_generate", potter.node_config("l1_generate"), potter.manifest), view)
+        assert view.silent_l1_panels != NODE_LAYOUTS["l1_generate"].possible, "vacuous — nothing rendered"
+    twice = sorted(name for name, n in renders.items() if n > 1)
+    assert not twice, f"one prompt rendered {twice} more than once"
 
 
 @on_jumping_clock
@@ -4674,11 +4706,22 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
     origin = [said(sid, "TRUE") for sid in range(8)]
     own = [said(sid, answer) for sid, answer in enumerate(("TRUE", "FALSE", "TRUE", "TRUE"))]
     async with opened_round(built_stores, offline, bank, optimization={"optimizer": "potter"}) as seated:
-        latest = round_result(1, arms=[arm_state("parent")], cells={PARENT: sheet(own)})
+        # An edit of the origin, so every panel the fill composes reads a node the pipeline declares.
+        node, held = next(iter(seated.cycle.parent.prompts.items()))
+        field_name, text = next(iter(held.fields.items()))
+        edited = NodePrompt(fields={**held.fields, field_name: f"{text} Decide."})
+        child = OptSearchPoint(prompts={**seated.cycle.parent.prompts, node: edited})
+        parent = arm_state("parent", individual=child)
+        latest = round_result(1, arms=[parent], cells={ArmKey(child.id): sheet(own)}, selected=child.id)
         set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
         view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
-        assert view.lineage.parent.id == PARENT, "vacuous — the subject is still the origin"
-        tally = DispatchHub.render("answer_distribution", view)
+        assert len(view.parent_rows) == len(own), "vacuous — the subject is not the parent's own rows"
+        potter = select_optimizer(bench_choice("potter"), fact_root())
+        with scoped(book=spend_book()):
+            shown = DispatchHub.fill(
+                running_prompt("l1_generate", potter.node_config("l1_generate"), potter.manifest), view
+            ).rendered
+        tally = shown["answer_distribution"]
         assert "TRUE 3 (75%)" in tally and "TRUE 7" not in tally, (
             f"the answer tally counts rows the parent never answered: {tally}"
         )
@@ -4686,8 +4729,7 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
         theta = judging.frontier(scorer.graded(own))
         frontier = judging.frontier(scorer.graded([*own, *origin[4:]]))
         assert theta is not None and frontier is not None and theta.theta != frontier.theta, "vacuous"
-        measurand = DispatchHub.render("measurand", view)
-    assert f"θ {theta.theta:+.3f}" in measurand, f"L1 is told another arm's θ: {measurand}"
+    assert f"θ {theta.theta:+.3f}" in shown["measurand"], f"L1 is told another arm's θ: {shown['measurand']}"
 
 
 @on_jumping_clock
@@ -4706,7 +4748,7 @@ async def test_the_l4_generator_and_its_steer_are_shown_the_inner_optimizer_prom
         grown_text = fields["instruction"] + ("\nRead every panel." * grown_by)[:grown_by]
         grown = NodePrompt(fields={**fields, "instruction": grown_text})
         origin = OptSearchPoint(prompts={**start.prompts, "l1_generate": grown})
-        shown = "".join(i.text for i in DispatchHub.render_items("rendered_prompt", _view(outer, origin)))
+        shown = "".join(i.text for i in _view(outer, origin).rendered("rendered_prompt")[0])
         subject_chars = len(shown)
         assert grown_text in shown and subject_chars > 16_000, (
             f"a {start_chars + grown_by}c parent the length budget admits renders as {subject_chars}c"
@@ -4726,7 +4768,7 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(worl
     adopted = world.adopt(l4_outer)
     async with _l4_round(adopted) as outer:
         view = _view(outer, outer.cycle.parent)
-        shown = "".join(i.text for i in DispatchHub.render_items("rendered_prompt", view))
+        shown = "".join(i.text for i in view.rendered("rendered_prompt")[0])
     capo = select_optimizer(bench_choice("capo"), fact_root())
     run = read_dataset_definition(resolve_dataset(adopted.stores, L4_PANEL))
     assert run is not None and run.panel is not None, "guard"

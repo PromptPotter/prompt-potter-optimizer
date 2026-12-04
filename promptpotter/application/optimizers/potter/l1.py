@@ -14,7 +14,6 @@ from promptpotter.application.optimizer_contract import (
     ReviewReading,
     ReviewStat,
     Ruler,
-    Target,
 )
 from promptpotter.application.optimizers.descriptors import note_fact, stat_fact
 from promptpotter.application.optimizers.potter.behavior_checks import (
@@ -23,7 +22,7 @@ from promptpotter.application.optimizers.potter.behavior_checks import (
     run_all_checks,
     run_all_l2_checks,
 )
-from promptpotter.application.optimizers.potter.dispatch.bundle import RECOMBINATION_ID_CHARS, l1_target_schema
+from promptpotter.application.optimizers.potter.dispatch.bundle import RECOMBINATION_ID_CHARS
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import format_l1_critique_for_prompt
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids, detectable_rows
@@ -84,15 +83,14 @@ class L1Generation:
     exploration_budget: str
 
 
-async def l1_generate(ctx: NodeContext) -> L1Generation:
+async def l1_generate(view: PotterView) -> L1Generation:
     """Under the round's knobs and call settings, L2's steer laid (`L1Generate.bounded_steer`)."""
+    ctx = view.ctx
     calls, knobs = ctx.read(Calls), ctx.knobs(L1GenerateKnobs)
     n_variants = knobs.n_variants
     if n_variants <= 0:
         raise ValueError(f"n_variants must be >0, got {n_variants}")
-    opt_sp = ctx.read(Lineage).parent
-
-    view = PotterView(ctx, ctx.slice(Ladder))
+    opt_sp = view.lineage.parent
     pipeline_schema = view.pipeline_schema
     filled = DispatchHub.fill(calls.prompt(), view)
     budget = view.exploration_budget
@@ -202,10 +200,7 @@ def applied_edits(
         if len(spans) != 1:
             failures.append(
                 ValidationFailure(
-                    axis=locus.name,
-                    value=edit.anchor[:300],
-                    allowed=[],
-                    reason=ValidationReason.EDIT_ANCHOR_NOT_ONE_SPAN,
+                    axis=locus.name, value=edit.anchor[:300], reason=ValidationReason.EDIT_ANCHOR_NOT_ONE_SPAN
                 )
             )
             continue
@@ -305,15 +300,11 @@ def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
 
 
 async def propose_l1_population(ctx: NodeContext) -> Proposals:
-    lineage, target = ctx.read(Lineage), ctx.read(Target)
-    generation = await l1_generate(ctx)
+    view = PotterView(ctx, ctx.slice(Ladder))
+    lineage, target = view.lineage, view.target
+    generation = await l1_generate(view)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
-    parsed = parse_population(
-        checked,
-        lineage.parent,
-        l1_target_schema(target.schema, target.nodes_ran),
-        runtime_failures=target.runtime_failures(),
-    )
+    parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
     generation = replace(generation, proposals=parsed)
     ctx.emit(l1_readout(ctx, generation))
     return Proposals(proposals=generation.proposals)

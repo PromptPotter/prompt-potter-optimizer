@@ -5009,7 +5009,6 @@
         "required": [
           "axis",
           "value",
-          "allowed",
           "reason"
         ],
         "title": "ValidationFailure",
