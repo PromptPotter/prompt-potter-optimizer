@@ -494,7 +494,7 @@ class FileKind(enum.Enum):
     EXPORT = ("export_unreadable", "An export is disposable: re-run the cycle to export it.")
     # The landing drops the run it belongs to whole.
     MANIFEST = ("manifest_unreadable", *_LANDED)
-    JOB = ("job_unreadable", *_LANDED)
+    BOX_LOG = ("box_log_unreadable", *_LANDED)
     # A line this build cannot read refuses every reader of its kind.
     LEDGER = ("ledger_unreadable", *_LANDED)
     # The account's: a line it cannot take refuses every command filed and every one read.

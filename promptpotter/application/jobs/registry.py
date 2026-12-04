@@ -1,27 +1,22 @@
 import asyncio
-import contextlib
 import secrets
+import tempfile
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import IO
 
 from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.capacity import resolve_run_capacity
-from promptpotter.application.jobs.interlock import AdmissionGate
-from promptpotter.config.paths import ENDED_JOBS_DIR, LIVE_JOBS_INDEX, UNSWEPT_DIR
+from promptpotter.application.jobs.interlock import AdmissionGate, landing_of
 from promptpotter.config.settings import CODE_REVISION, settings
 from promptpotter.domain.campaign import CampaignRefusedError
 from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import (
-    JOB_ADAPTER,
     LAUNCH_MOVES,
-    LIVE_JOB_IDS,
-    UNSWEPT_FAULTS,
     CampaignLaunch,
     Job,
     JobHolder,
@@ -30,25 +25,32 @@ from promptpotter.domain.job import (
     SlotHolder,
 )
 from promptpotter.domain.phases import LaunchStage, RunPhase
-from promptpotter.domain.refusal import Refusal
-from promptpotter.infrastructure import holders
-from promptpotter.infrastructure.holders import in_flight, job_path, queued_path, read_job
-from promptpotter.infrastructure.producer_lock import this_producer
-from promptpotter.infrastructure.store.io import (
-    read_bytes_optional,
-    read_text_optional,
-    unlink_robust,
-    write_bytes,
-    write_json,
+from promptpotter.domain.records.box import (
+    Adopted,
+    Admitted,
+    Asked,
+    Box,
+    Claimed,
+    Ended,
+    LandingClosed,
+    LaunchLine,
+    Landed,
+    Queued,
+    Started,
+    StepPassed,
+    asked_job,
+    moved,
 )
-from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.domain.refusal import Refusal
+from promptpotter.infrastructure.holders import BoxLog, in_flight
+from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.shared.clock import iso_z, utcnow_iso
-from promptpotter.shared.errors import ConflictError, FileUnreadableError, PotterError
+from promptpotter.shared.errors import ConflictError, FileKind, FileUnreadableError, PotterError
 
 # What runs a promoted launch's ask in its own process: a process boundary, never an import.
 _QUEUED_LAUNCH_MODULE = "promptpotter.application.queued_launch"
-# How long a reaped job's ending stays readable by its id.
-_ENDED_KEPT = timedelta(days=7)
+# How much of what a promoted process said before it died its refusal keeps.
+_LAST_WORDS_BYTES = 2000
 
 
 def _counted_on(job: Job, day: str) -> bool:
@@ -57,8 +59,19 @@ def _counted_on(job: Job, day: str) -> bool:
 
 
 def _died(job: Job) -> ConflictError:
+    if not job.admitted:
+        # Its money may have been filed before its admit line: that hold ended with its producer (`hold_released`).
+        return ConflictError("its producer died before its admission was stamped, any hold it filed ending with it")
     ran = "ended" if job.started_at else "held the cycle"
     return ConflictError(f"its producer died before its run {ran}")
+
+
+def _last_words(said: IO[bytes]) -> str:
+    """The tail of what a process wrote to its log before it died, as one line."""
+    said.seek(0, 2)
+    said.seek(max(0, said.tell() - _LAST_WORDS_BYTES))
+    words = " ".join(said.read().decode("utf-8", "replace").split())
+    return f": {words}" if words else ""
 
 
 def launch_interrupted(exc: BaseException) -> bool:
@@ -67,7 +80,8 @@ def launch_interrupted(exc: BaseException) -> bool:
 
 
 class JobRegistry:
-    """No process reaps another's live job without proving its producer gone."""
+    """The box log's one writer (`holders.py::BoxLog`): no process reaps another's live job without proving its
+    producer gone."""
 
     @classmethod
     def attach(cls, jobs_dir: Path) -> JobRegistry:
@@ -75,7 +89,8 @@ class JobRegistry:
 
     def __init__(self, jobs_dir: Path, *, capacity: Callable[[int], int]) -> None:
         self.jobs_dir = jobs_dir
-        # Made by its first write (a job, a lock), never here: a landing's plan reads it and writes nothing.
+        # Made by its first write (a line, a lock), never here: a landing's plan reads it and writes nothing.
+        self._log = BoxLog(jobs_dir)
         # Every thread's and process's, reentrant: under `admission_gate`, `release` retakes it.
         self._gate = AdmissionGate(jobs_dir)
         self._capacity = capacity
@@ -84,9 +99,12 @@ class JobRegistry:
         """The slots the machine admits with *live* held."""
         return self._capacity(live)
 
-    def _producer(self) -> dict[str, Any]:
+    def _box(self) -> Box:
+        return self._log.box()
+
+    def _producer(self) -> tuple[str, str]:
         # Not at construction: the token takes a process-lifetime lock, and a reader is no producer.
-        return {"producer_id": this_producer(self.jobs_dir), "code_revision": CODE_REVISION}
+        return this_producer(self.jobs_dir), CODE_REVISION
 
     def create(
         self,
@@ -100,13 +118,14 @@ class JobRegistry:
     ) -> Job:
         """A launch ASKED: with a slot (``STARTING``) or a place in the queue."""
         with self.admission_gate():
-            if (landing := self._gate.landing()) is not None:
+            if (landing := self.landing()) is not None:
                 raise PotterError(
                     f"This box is landing code {landing[:12]} and admits nothing else until it "
                     "restarts on it. Nothing was started; launch again shortly.",
                     code="landing",
                 )
-            job = Job(
+            producer_id, code_revision = self._producer()
+            asked = Asked(
                 job_id=secrets.token_urlsafe(12),
                 user_id=user_id,
                 principal_id=principal_id,
@@ -114,13 +133,12 @@ class JobRegistry:
                 hop=hop,
                 holder=holder,
                 stage=stage,
-                created_at=utcnow_iso(),
-                started_at=None,
-                released_at=None,
-                **self._producer(),
+                at=utcnow_iso(),
+                producer_id=producer_id,
+                code_revision=code_revision,
             )
-            self._persist(job)
-        return job
+            self._log.append(asked)
+        return asked_job(asked)
 
     @contextmanager
     def admission_gate(self, *, launching: bool = False) -> Iterator[None]:
@@ -144,18 +162,23 @@ class JobRegistry:
                 user_id=user_id, principal_id=principal_id, workspace=workspace, hop=hop, holder=holder, stage=stage
             )
 
+    def occupied(self) -> int:
+        """Slots held machine-wide: every live slot, and each job a box log line cannot be read for."""
+        box = self._box()
+        return len(self._live(box, lambda j: j.holds_slot, user_id=None)) + box.held_faults()
+
     def has_room(self, count: int) -> bool:
         """Whether *count* slots asked together all start now; ask it under the gate that takes them."""
         with self.admission_gate():
-            live = len(self.list_running())
+            live = self.occupied()
             return all(live + i < self._capacity(live + i) for i in range(count))
 
     def file_ask(self, ask: QueuedLaunch) -> None:
-        """A queued launch's ask, filed beside its job once its command is acked: from here the
-        job waits on disk, its asker free to go (`holders.py::in_flight`)."""
+        """A queued launch's ask, filed on its job once its command is acked: from here the
+        job waits on the box log, its asker free to go (`holders.py::in_flight`)."""
         with self.admission_gate():
-            if (job := self.get(ask.job_id)) is not None and job.queued:
-                write_bytes(queued_path(self.jobs_dir, ask.job_id), ask.model_dump_json().encode())
+            if (job := self._box().jobs.get(ask.job_id)) is not None and job.queued:
+                self._log.append(Queued(job_id=ask.job_id, ask=ask))
 
     def queue_order(self) -> list[Job]:
         """Least-served first: plain FIFO lets one account's burst push everyone else behind it."""
@@ -164,21 +187,25 @@ class JobRegistry:
 
     def promote(self) -> None:
         """What frees a slot (a release, the sweep) promotes, never a waiter's clock. Off the gate:
-        the process it starts takes it."""
+        the process it starts takes it. Its log is its own from its start: one dying before it
+        adopts its job is refused with its last words."""
         while (claimed := self._claim_head()) is not None:
             job_id, ask = claimed
+            said = tempfile.TemporaryFile()
             try:
-                child = spawning.start(_QUEUED_LAUNCH_MODULE, ask, log=None)
+                child = spawning.start(_QUEUED_LAUNCH_MODULE, ask, log=said)
             except OSError as refused:
+                said.close()
                 # Its claimer lives on, so no lease ends it: ended here, with why. The rest wait
                 # for the next promotion, as a start this machine refused it refuses again.
                 with self.admission_gate():
                     self._end(job_id, ConflictError(f"its process did not start: {refused}"))
                 return
 
-            def unadopted(took: bool, job_id: str = job_id) -> None:
-                if not took:
-                    self.release(job_id, ConflictError("refused before its admission"))
+            def unadopted(took: bool, job_id: str = job_id, said: IO[bytes] = said) -> None:
+                with said:
+                    if not took:
+                        self.release(job_id, ConflictError(f"refused before its admission{_last_words(said)}"))
 
             # This process may exit first, and the sweep then ends a job never taken.
             spawning.on_adoption(child, job_id, unadopted)
@@ -186,12 +213,13 @@ class JobRegistry:
     def _claim_head(self) -> tuple[str, bytes] | None:
         # A landing holds the queue: what an older process promotes, it starts on older code.
         with self.admission_gate():
-            if not self.has_room(1) or self._gate.landing() is not None:
+            if not self.has_room(1) or self.landing() is not None:
                 return None
+            asks = self._box().asks
             for job in self.queue_order():
-                if (ask := read_bytes_optional(queued_path(self.jobs_dir, job.job_id))) is not None:
+                if (ask := asks.get(job.job_id)) is not None:
                     self.move(job.job_id, LaunchMove.CLAIM)
-                    return job.job_id, ask
+                    return job.job_id, ask.model_dump_json().encode()
         return None
 
     def cancel_queued(self, job_id: str) -> Job | None:
@@ -205,55 +233,51 @@ class JobRegistry:
 
     def move(self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None) -> Job | None:
         """THE one writer of a launch's phase, every door's: *move* by its `LAUNCH_MOVES` row, a LAND onto *hop*.
-        ``None`` where the job is gone, or an END finds it ended (stamped once: a queue waiter waking on a job already
+        ``None`` where the job is gone, or an END finds it ended (once: a queue waiter waking on a job already
         ended raises into a second release); an undeclared move raises `LaunchMoveError`."""
-        sources, targets = LAUNCH_MOVES[move]
-        stamp: dict[str, Any]
+        line: LaunchLine
         match move:
             case LaunchMove.CLAIM:
                 # The claimer holds it until the process it starts adopts it.
-                stamp = {"stage": RunPhase.STARTING, **self._producer()}
+                producer_id, code_revision = self._producer()
+                line = Claimed(job_id=job_id, producer_id=producer_id, code_revision=code_revision)
             case LaunchMove.ADMIT:
-                stamp = {"admitted_at": utcnow_iso()}
+                line = Admitted(job_id=job_id, at=utcnow_iso())
             case LaunchMove.LAND:
                 assert hop is not None, "a launch lands on a cycle"
-                stamp = {"hop": hop}
+                line = Landed(job_id=job_id, hop=hop)
             case LaunchMove.START:
-                stamp = {"stage": RunPhase.RUNNING, "started_at": utcnow_iso()}
+                line = Started(job_id=job_id, at=utcnow_iso())
             case LaunchMove.END:
-                stamp = {"released_at": utcnow_iso()}
+                line = Ended(job_id=job_id, at=utcnow_iso(), refusal=None)
+        return self._moved(move, line)
 
-        def change(job: Job) -> Mapping[str, Any] | None:
-            if move is LaunchMove.END and job.released:
+    def _moved(self, move: LaunchMove, line: LaunchLine) -> Job | None:
+        # Read and appended under the gate: a move read outside it lands on a job another move changed.
+        sources, targets = LAUNCH_MOVES[move]
+        with self.admission_gate():
+            job = self.get(line.job_id)
+            if job is None or (move is LaunchMove.END and job.released):
                 return None
             if job.state not in sources:
-                raise LaunchMoveError(f"job {job_id} is {job.state}: no {move} from there")
-            moved = replace(job, **stamp)
-            if moved.state not in targets:
-                raise LaunchMoveError(f"job {job_id}: {move} from {job.state} reads {moved.state}")
-            return stamp
-
-        moved = self._stamp(job_id, change)
-        if moved is not None and not moved.queued:
-            unlink_robust(queued_path(self.jobs_dir, job_id))
-        return moved
-
-    def _stamp(self, job_id: str, change: Callable[[Job], Mapping[str, Any] | None]) -> Job | None:
-        # Under the gate: a stamp outside it overwrote one inside (a lowered reserve, a release).
-        with self.admission_gate():
-            if (job := self.get(job_id)) is None or (fields := change(job)) is None:
-                return None
-            self._persist(stamped := replace(job, **fields))
-            return stamped
+                raise LaunchMoveError(f"job {job.job_id} is {job.state}: no {move} from there")
+            if (after := moved(job, line)).state not in targets:
+                raise LaunchMoveError(f"job {job.job_id}: {move} from {job.state} reads {after.state}")
+            self._log.append(line)
+            return after
 
     def adopt(self, job_id: str) -> Job | None:
         """The job as this process adopted it; ``None`` where it is no longer in flight: a job
         read dead held nothing from then on, so none comes back."""
-        adopted = self._producer()
-        return self._stamp(job_id, lambda job: adopted if self.in_flight(job) else None)
+        with self.admission_gate():
+            if (job := self.get(job_id)) is None or not self.in_flight(job):
+                return None
+            producer_id, code_revision = self._producer()
+            self._log.append(adopted := Adopted(job_id=job_id, producer_id=producer_id, code_revision=code_revision))
+            return moved(job, adopted)
 
     def landing(self) -> str | None:
-        return self._gate.landing()
+        return landing_of(self._box())
 
     def close_for_landing(self, target: str) -> list[Job]:
         """Admission closes to every process not on *target*, unless a live job on other code holds it
@@ -261,13 +285,13 @@ class JobRegistry:
         with self.admission_gate():
             held = [job for job in self.list_holding_spend() if job.code_revision != target]
             if not held:
-                self._gate.close_for(target)
+                self._log.append(LandingClosed(target=target))
             return held
 
     def release(self, job_id: str, ended: BaseException | None = None) -> bool:
         """Ends the job, answering whether its raise *ended* ends an admitted run, whose stop its
         cycle declares (`opening.py::Opening`'s exit). Any other raise (queued, before its start,
-        by its campaign, past its producer) is filed beside it first, so no reader finds it
+        by its campaign, past its producer) is filed on its ended line, so no reader finds it
         released unsaid (`run_state.py::derive_run_state`). Its slot promotes the queue's head."""
         with self.admission_gate():
             declares = self._end(job_id, ended)
@@ -284,93 +308,79 @@ class JobRegistry:
             or (job.started_at is None and not launch_interrupted(ended))
             or not self.in_flight(job)
         )
-        if refused:
-            said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended)))
-            write_json(holders.refused_path(self.jobs_dir, job_id), said.model_dump(mode="json"))
-        self.move(job_id, LaunchMove.END)
+        said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended))) if refused else None
+        self._moved(LaunchMove.END, Ended(job_id=job_id, at=utcnow_iso(), refusal=said))
         return ended is not None and not refused and not job.queued
 
     def refusal(self, job_id: str) -> Refusal | None:
         """What *job_id* ended on unsaid by its run, as filed; one unswept, as the sweep files it."""
-        if filed := read_file(holders.refused_path(self.jobs_dir, job_id), Refusal.model_validate_json):
+        box = self._box()
+        if (filed := box.refusals.get(job_id)) is not None:
             return filed
-        if (job := self.get(job_id)) is None or job.released or self.in_flight(job):
+        if (job := box.jobs.get(job_id)) is None or job.released or in_flight(self.jobs_dir, job, box):
             return None
         return Refusal.of(_died(job))
 
     def launched_by(self, job_ids: Sequence[str], *, principal_id: str) -> list[Job] | None:
-        """Each of *job_ids* as *principal_id* launched it, a reaped one as its release stamped it; ``None`` where any
-        is unknown or another's launch. Read as filed: whether one is still in flight is `in_flight`'s."""
-        jobs = [self.get(job_id) or read_job(holders.ended_path(self.jobs_dir, job_id)) for job_id in job_ids]
+        """Each of *job_ids* as *principal_id* launched it; ``None`` where any is unknown or another's launch. Read
+        as filed: whether one is still in flight is `in_flight`'s."""
+        jobs = [self.get(job_id) for job_id in job_ids]
         known = [job for job in jobs if job is not None and job.principal_id == principal_id]
         return None if not job_ids or len(known) != len(jobs) else known
 
     def get(self, job_id: str) -> Job | None:
-        return read_job(self._path(job_id))
+        """``None``: no such job; one a box log line cannot be read for raises, as no fold of it is whole."""
+        box = self._box()
+        if box.faulted(job_id):
+            why = "; ".join(fault.said() for fault in box.faults if fault.job_id == job_id)
+            raise FileUnreadableError(FileKind.BOX_LOG, path=str(self._log.path), reason=why)
+        return box.jobs.get(job_id)
 
     def list_all(self, *, user_id: str | None = None) -> list[Job]:
-        """Released jobs included, until `reap_orphans` ends one launched before today."""
-        out = [j for j in self._loaded(self.jobs_dir.glob("*.json")) if user_id in (None, j.user_id)]
+        """Every job the box log holds, released ones included, newest first."""
+        box = self._box()
+        out = [j for j in box.jobs.values() if user_id in (None, j.user_id) and not box.faulted(j.job_id)]
         return sorted(out, key=lambda j: j.created_at, reverse=True)
 
-    def _loaded(self, paths: Iterable[Path]) -> Iterator[Job]:
-        """Each job of *paths* that loads: one that does not is left out of every listing, never
-        raised out of it, and named by `unloadable` (`machine-status`); a landing refuses on it."""
-        for path in paths:
-            with contextlib.suppress(FileUnreadableError):
-                if (job := read_job(path)) is not None:
-                    yield job
-
     def unloadable(self) -> list[str]:
-        named: list[str] = []
-        for path in sorted(self.jobs_dir.glob("*.json")):
-            try:
-                read_job(path)
-            except FileUnreadableError as exc:
-                named.append(f"{path.name}: {exc}")
-        return named
+        """Each box log line no fold takes: its job is left out of every listing and counted as a held slot."""
+        return [fault.said() for fault in self._box().faults]
 
     def unswept(self) -> list[str]:
-        named: list[str] = []
-        for path in sorted(self.jobs_dir.joinpath(UNSWEPT_DIR).glob("*.json")):
-            try:
-                faults = read_file(path, UNSWEPT_FAULTS.validate_json) or ()
-            except FileUnreadableError as exc:
-                faults = (str(exc),)
-            named += [f"{path.stem}: {fault}" for fault in faults]
-        return named
+        return [f"{step}: {fault}" for step, faults in sorted(self._box().unswept.items()) for fault in faults]
 
     def record_pass(self, step: str, faults: Sequence[str]) -> None:
-        """*step*'s last pass, whole: a clean one clears what an earlier one left."""
-        path = self.jobs_dir / UNSWEPT_DIR / f"{step}.json"
-        if faults:
-            write_json(path, list(faults))
-        else:
-            unlink_robust(path)
+        """*step*'s last pass, whole, appended only where it changes what the box reads: a clean one clears
+        what an earlier one left, and a pass like the last appends nothing."""
+        if self._box().unswept.get(step, ()) != tuple(faults):
+            self._log.append(StepPassed(step=step, faults=tuple(faults)))
 
     def list_running(self, *, user_id: str | None = None) -> list[Job]:
         """A plain read: a job whose producer is gone is left out, never released."""
-        return self._live(lambda j: j.holds_slot, user_id=user_id)
+        return self._live(self._box(), lambda j: j.holds_slot, user_id=user_id)
 
     def list_holding_spend(self, *, user_id: str | None = None) -> list[Job]:
-        return self._live(lambda j: j.holds_spend, user_id=user_id)
+        return self._live(self._box(), lambda j: j.holds_spend, user_id=user_id)
 
     def list_queued(self, *, user_id: str | None = None) -> list[Job]:
-        return self._live(lambda j: j.queued, user_id=user_id)
+        return self._live(self._box(), lambda j: j.queued, user_id=user_id)
 
     def in_flight(self, job: Job) -> bool:
-        """`holders.py::in_flight` over this jobs dir: what every live listing reads, and the quota."""
-        return in_flight(self.jobs_dir, job)
+        """`holders.py::in_flight` over this box: what every live listing reads, and the quota."""
+        return in_flight(self.jobs_dir, job, self._box())
 
-    def _live(self, wanted: Callable[[Job], bool], *, user_id: str | None) -> list[Job]:
-        """Oldest first, read off the live-jobs index, never a glob of every job file."""
-        indexed = self._loaded(self._path(job_id) for job_id in self._indexed())
-        live = [j for j in indexed if user_id in (None, j.user_id) and wanted(j) and self.in_flight(j)]
+    def _live(self, box: Box, wanted: Callable[[Job], bool], *, user_id: str | None) -> list[Job]:
+        """Oldest first: each unreleased job *wanted* whose producer holds, none a box log line cannot be read for."""
+        live = [
+            j
+            for j in box.jobs.values()
+            if not j.released
+            and user_id in (None, j.user_id)
+            and wanted(j)
+            and not box.faulted(j.job_id)
+            and in_flight(self.jobs_dir, j, box)
+        ]
         return sorted(live, key=lambda j: (j.created_at, j.job_id))
-
-    def _indexed(self) -> tuple[str, ...]:
-        raw = read_text_optional(self.jobs_dir / LIVE_JOBS_INDEX)
-        return LIVE_JOB_IDS.validate_json(raw) if raw.strip() else ()
 
     def list_launches(self, *, user_id: str | None = None) -> list[Job]:
         """Campaign launches in flight, queued included: what an account's concurrency limit holds."""
@@ -386,7 +396,7 @@ class JobRegistry:
 
     def draft_starts(self, *, user_id: str) -> dict[str, LaunchStage]:
         starts: dict[str, LaunchStage] = {}
-        for job in self._live(lambda j: not j.released, user_id=user_id):
+        for job in self._live(self._box(), lambda j: not j.released, user_id=user_id):
             if not isinstance(job.holder, CampaignLaunch) or job.holder.draft_id is None:
                 continue
             if job.stage in (RunPhase.QUEUED, RunPhase.STARTING):
@@ -395,22 +405,15 @@ class JobRegistry:
 
     def reap_orphans(self) -> None:
         """The sweep's (`reaper.py::sweep`): a death the lock observed, which no reader waits on.
-        Its scans are off the gate, which takes each orphan alone, asked again."""
-        today = utcnow_iso()[:10]
-        kept_from = iso_z(datetime.now(UTC) - _ENDED_KEPT)
-        for path in self.jobs_dir.joinpath(ENDED_JOBS_DIR).glob("*.json"):
-            if (ended := read_job(path)) is not None and (ended.released_at or "") < kept_from:
-                unlink_robust(holders.refused_path(self.jobs_dir, ended.job_id))
-                unlink_robust(path)
+        Its scan is off the gate, which takes each orphan alone, asked again."""
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
-        for job in self.list_all():
-            if job.released and not _counted_on(job, today):
-                self._persist(job)
+        box = self._box()
+        for job in [j for j in box.jobs.values() if not j.released and not box.faulted(j.job_id)]:
             # A launch queued past the longest wait is withdrawn: nothing ran or was spent.
             if job.queued and job.created_at < waited_from:
                 self.cancel_queued(job.job_id)
                 continue
-            if job.released or self.in_flight(job):
+            if in_flight(self.jobs_dir, job, box):
                 continue
             with self.admission_gate():
                 # Asked again: an adoption since the scan moved it to a live producer.
@@ -418,18 +421,3 @@ class JobRegistry:
                     self._end(job.job_id, _died(job))
         # A slot a dead producer held, or a landing reopened, is the queue's head's.
         self.promote()
-
-    def _persist(self, job: Job) -> None:
-        """A live job file is a survivor; an ended one is run data, filed among the ended once no count reads it: every
-        release but today's campaign launches, which the daily quota counts off the jobs dir under the gate."""
-        ended = job.released and not _counted_on(job, utcnow_iso()[:10])
-        path = holders.ended_path(self.jobs_dir, job.job_id) if ended else self._path(job.job_id)
-        write_json(path, JOB_ADAPTER.dump_python(job, mode="json"))
-        if ended:
-            unlink_robust(self._path(job.job_id))
-        # After the job file: a reader between the two reads a released job, which no live listing counts.
-        if (job.job_id in (indexed := set(self._indexed()))) == job.released:
-            write_json(self.jobs_dir / LIVE_JOBS_INDEX, sorted(indexed ^ {job.job_id}))
-
-    def _path(self, job_id: str) -> Path:
-        return job_path(self.jobs_dir, job_id)
