@@ -95,7 +95,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.root = root
     app.state.identity_bundle = bundle
     app.state.job_registry = registry
-    sweep_task = asyncio.create_task(periodic_sweep(root.projects_root))
+    sweep_task = asyncio.create_task(periodic_sweep(root))
     async with MCP_DOOR.running():
         yield
     sweep_task.cancel()

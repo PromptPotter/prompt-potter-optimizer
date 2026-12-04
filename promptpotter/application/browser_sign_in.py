@@ -2,7 +2,6 @@
 under the gate every destroyer holds (`jobs/launcher/opening.py::destroying`)."""
 
 from contextlib import ExitStack
-from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal, sign_in
@@ -26,16 +25,16 @@ from promptpotter.shared.errors import CycleBusyError, fault_said
 from promptpotter.shared.identity import TERMINAL_IDENTITY_ID, IdentityContext, default_identity, display_name
 
 
-def claim_box(root: Path, *, user_id: str, email: str | None) -> str | None:
+def claim_box(root: Root, *, user_id: str, email: str | None) -> str | None:
     """`accounts.py::claim_default` under `destroying` of each of the terminal's campaigns, so no
     run or pass takes a cycle of the tree it moves: ``None`` once claimed, else why it refused."""
-    terminal = build_stores(default_identity(tenant_id=TERMINAL_IDENTITY_ID), root=Root(root.parent))
+    terminal = build_stores(default_identity(tenant_id=TERMINAL_IDENTITY_ID), root=root)
     registry = JobRegistry.attach(terminal.jobs_dir)
     try:
         with ExitStack() as gated:
             for campaign_id in terminal.campaigns.list_campaign_ids():
                 gated.enter_context(destroying(terminal, registry, campaign_id))
-            return accounts.claim_default(projects_root=root, user_id=user_id, email=email)
+            return accounts.claim_default(projects_root=root.projects_root, user_id=user_id, email=email)
     except CycleBusyError:
         return f"a run holds a cycle under {terminal.base_dir}: pause it or let it end, then sign in"
 
@@ -59,13 +58,13 @@ class SignInRefused(NamedTuple):
 
 
 def sign_in_oidc(
-    bundle: IdentityBundle, verified: ProviderIdentity, *, device: Device | None
+    bundle: IdentityBundle, verified: ProviderIdentity, root: Root, *, device: Device | None
 ) -> SignedIn | SignInRefused:
     """THE browser sign-in: blocked, the box's claim, the account ceiling and the opening are
     decided here, and a session stands only for an account that does."""
     user_id = str(derive_user_id(verified.issuer, verified.subject))
     host_admin = accounts.is_declared_host(verified.email)
-    root, rings = bundle.paths.projects_root, list[str]()
+    rings = list[str]()
     # A blocked account still gets a session: the session seam empties its capabilities per request.
     blocked = resolve_access_state(verified.email, bundle.paths) == "blocked"
     if host_admin and not blocked:
@@ -73,7 +72,7 @@ def sign_in_oidc(
         refused = claim_box(root, user_id=user_id, email=verified.email)
         if refused is not None:
             rings.append(f"Your sign-in did not claim this box: {refused}")
-    elif not blocked and accounts.host_user_id(root) is None:
+    elif not blocked and accounts.host_user_id(root.projects_root) is None:
         why = (
             "HOST_ADMIN_EMAIL's account has not signed in yet"
             if settings.HOST_ADMIN_EMAIL.strip()
@@ -95,8 +94,7 @@ def sign_in_oidc(
     try:
         # Resolved as every later request resolves it, so a delegate's sign-in lands where its commands do.
         identity = identity_of_session(session, bundle)
-        stores = build_stores(identity, root=Root(root.parent))
-        arrival = sign_in(stores, device=device)
+        arrival = sign_in(build_stores(identity, root=root), device=device)
         return SignedIn(session_id, identity, arrival, device, host_admin, tuple(rings))
     except AccountCeilingError as full:
         rings.append(f"Sign-up refused for {verified.email or 'no email'}: {full.message}")
