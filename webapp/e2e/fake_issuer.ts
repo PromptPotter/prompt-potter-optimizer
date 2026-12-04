@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -98,14 +98,13 @@ export async function startFakeIssuer(
     seedCouponFace(tenantId, usd) {
       const dir = path.join(home, "projects", tenantId);
       mkdirSync(dir, { recursive: true });
-      // `wallet_store.py::CouponGrant`: a named-null `tokens` lifts that axis, so USD alone binds.
-      writeFileSync(
-        path.join(dir, "grant.json"),
-        JSON.stringify({
-          face: { usd, tokens: "unbounded" },
-          granted_at: new Date().toISOString(),
-        }),
-      );
+      // `wallet_store.py::CouponGrant`: a named-null `tokens` lifts that axis, so USD alone binds. Its face is read
+      // off the account's book, as `wallet_store.py::ChargeBook.grant` files it (`records/money.py::Granted`).
+      const face = { usd, tokens: "unbounded" };
+      const at = new Date().toISOString();
+      writeFileSync(path.join(dir, "grant.json"), JSON.stringify({ face, granted_at: at }));
+      const granted = { record_type: "granted", face, since: at, timestamp: at };
+      appendFileSync(path.join(dir, "money_book.jsonl"), `${JSON.stringify(granted)}\n`);
     },
 
     blockEmails(emails) {
