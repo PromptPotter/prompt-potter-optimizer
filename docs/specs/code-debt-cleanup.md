@@ -718,6 +718,10 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **`ReviewReading.check_ids` is read by no one** (x25-review, 12-04): `potter/l1.py::review_reading` writes it,
+  and the readout's `_reviewed` that read it is gone now the review rides the round's facts. Root: drop the field
+  from `optimizer_contract.py::ReviewReading` and its writer in `l1.py` (x25-potter's file). **Re-test:**
+  `git grep -c "check_ids" -- promptpotter` → 0.
 - **Dataset-derived text still ships as `TrustedText`** (x17-small, 12-03): `layer_state.py::_r_task_context`,
   `_r_rendered_prompt`, `catalogues.py::_r_pipeline_param_catalogue`, `_r_block_pool` / `_pool_items` and
   `panels.py::_r_answer_distribution` (`top_label`, a reply's answer) render text a dataset or a reply wrote, unfenced.
@@ -907,10 +911,6 @@ never a copy of history.
   promised that a live frame de-duplicates on (cycle, offset), but no client does this. Root: the stream envelope
   serves a field no reader uses. Either the webapp de-duplicates on it, or the field goes; served values stay
   served until the final-shape UI (operator). **Re-test:** `complexity_ledger.py`'s `p_unread_fields` back to 17.
-- **The review rides no served channel** (x24-terminal, 12-03): behaviour checks, the round-1 verdict and the six
-  cycle stats reach only `readout.log` (`optimizer_contract.py::Reviewer`, one caller in `views/readout.py`). Root: a
-  read of the round's audits and the campaign framing at `runner/round.py::close_round`, so potter's `round_facts`
-  emits the checks onto `Round.optimizer_facts`. **Re-test:** `git grep -c "class Reviewer" -- promptpotter` 1 → 0.
 - **`RankAgreement` serves two fields nothing reads** (x24-readings2b, 12-03, a symptom):
   `evidence/comparison.py::RankAgreement` serves `df` and `kendall_w`, which no webapp or package reader names; only
   its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a reader

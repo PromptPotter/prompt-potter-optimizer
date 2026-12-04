@@ -12,6 +12,7 @@ from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
     Adapter,
     BehaviourKeys,
+    ClosingRound,
     Controller,
     CountKnob,
     DrawSize,
@@ -21,8 +22,6 @@ from promptpotter.application.optimizer_contract import (
     MintFacts,
     NodeMember,
     Proposer,
-    Reviewer,
-    ReviewReading,
     RoundWalk,
     Sampler,
     Selector,
@@ -67,8 +66,7 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.round import OptimizerFact, Round
-from promptpotter.domain.round_audit import RoundAudit
+from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, snapshot_path
@@ -456,21 +454,12 @@ class ManifestSelection:
     def limits(self) -> tuple[OptimizerLimit, ...]:
         return tuple(limit for member in self.members for limit in member.limits(self))
 
-    def round_facts(self, round_result: Round) -> list[OptimizerFact]:
-        return [fact for member in self.members for fact in member.round_facts(self, round_result)]
+    def round_facts(self, closing: ClosingRound) -> list[OptimizerFact]:
+        return [fact for member in self.members for fact in member.round_facts(self, closing)]
 
     def refuse_pipeline(self, schema: PipelineSchema) -> None:
         for member in self.members:
             member.refuse_pipeline(schema)
-
-    def review(
-        self, rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str]
-    ) -> ReviewReading | None:
-        """``None`` where no member keeps a reading of its own; the readout's review then says N/A."""
-        reviewer = next((m for m in self.members if isinstance(m, Reviewer)), None)
-        if reviewer is None:
-            return None
-        return reviewer.review(rounds, audits, context_object=context_object)
 
     @property
     def phases(self) -> frozenset[str]:
@@ -990,8 +979,6 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
             open_.append(f"{[p.name for p in walk]} add no arm: no member answers a round's arms")
         if editors := [p.name for p in walk if p.proposes == "edits" and p.arms(selected)]:
             open_.append(f"{editors} edit the arms they are handed and count arms of their own")
-    if len(reviewers := sorted(n for n, m in members.items() if isinstance(m, Reviewer))) > 1:
-        open_.append(f"{reviewers} each answer the readout's review, which one member answers")
     return open_
 
 
