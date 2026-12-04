@@ -178,15 +178,16 @@ def _omitted_unset(model: type[BaseModel]) -> frozenset[str]:
     return frozenset(name for name in model.model_fields if name not in dumped)
 
 
-def _computed_return_type(model: type[BaseModel], name: str) -> typing.Any:
-    """``ComputedFieldInfo.return_type`` is undefined where the decorator ran before the type it names."""
-    prop = getattr(model, name)
-    fget = getattr(prop, "fget", None) or prop
-    return typing.get_type_hints(fget).get("return", typing.Any)
+def _computed_fields(model: type[BaseModel]) -> dict[str, ComputedFieldInfo]:
+    """Each computed field with its `return_type`, which pydantic (2.13) fills only as the model's
+    schema builds: a `defer_build` model (`StrictModel`) is built here, else the type reads undefined."""
+    if model.model_computed_fields:
+        model.model_rebuild()
+    return model.model_computed_fields
 
 
-def _emit_computed_field(model: type[BaseModel], name: str, info: ComputedFieldInfo) -> str:
-    ts_type = _emit_type(_computed_return_type(model, name))
+def _emit_computed_field(name: str, info: ComputedFieldInfo) -> str:
+    ts_type = _emit_type(info.return_type)
     return f"{_jsdoc((info.description or '').strip())}  {name}: {ts_type};"
 
 
@@ -533,7 +534,7 @@ def _emit_interface(model: type) -> str:
         _emit_field(name, info, hints.get(name, info.annotation), omittable=name in omitted)
         for name, info in _wire_fields(model)
     ]
-    body_lines += [_emit_computed_field(model, name, info) for name, info in model.model_computed_fields.items()]
+    body_lines += [_emit_computed_field(name, info) for name, info in _computed_fields(model).items()]
     if model.model_config.get("extra") == "allow":
         body_lines.append("  [key: string]: unknown;")
     if not body_lines:
@@ -625,7 +626,7 @@ def _wire_hints(owner: type) -> dict[str, typing.Any]:
     if issubclass(owner, BaseModel):
         hints = typing.get_type_hints(owner, include_extras=True)
         keys = {info.alias or n: hints.get(n, info.annotation) for n, info in _wire_fields(owner)}
-        return keys | {n: _computed_return_type(owner, n) for n in owner.model_computed_fields}
+        return keys | {n: info.return_type for n, info in _computed_fields(owner).items()}
     hints = typing.get_type_hints(owner)
     if dataclasses.is_dataclass(owner):
         return {f.name: hints[f.name] for f in dataclasses.fields(owner)}
