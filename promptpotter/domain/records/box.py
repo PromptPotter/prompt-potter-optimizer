@@ -1,7 +1,7 @@
 """The box's log (`holders.py::BoxLog`, `jobs/box.jsonl`): every launch's moves, its queued ask and how it ended,
 the landing, and each periodic step's last pass, one line each and in order. A `Job` is the fold of its lines."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, replace
 from typing import Annotated, ClassVar, Literal, assert_never
 
@@ -125,6 +125,18 @@ BoxLine = Annotated[
 BOX_LINE: TypeAdapter[BoxLine] = TypeAdapter(BoxLine)
 
 
+def told_line(line: Mapping[str, object], asked: Container[str]) -> BoxLine | str:
+    """THE fold's reading of a line, read after the jobs *asked* before it: the line it takes, or why it cannot take it.
+    `BoxFold.feed` reads by it, and `holders.py::BoxLog.append` refuses by it, so no such line is written."""
+    try:
+        told = BOX_LINE.validate_python(line)
+    except ValidationError as exc:
+        return validation_reason(exc, shown=1)
+    if isinstance(told, JobAsked | LandingClosed | StepPassed) or told.job_id in asked:
+        return told
+    return f"{told.event} names no asked job"
+
+
 def asked_job(line: JobAsked) -> Job:
     asked = dict(line)
     del asked["event"]
@@ -151,11 +163,18 @@ def moved(job: Job, line: LaunchLine | JobAdopted) -> Job:
 
 @dataclass(frozen=True)
 class BoxFault:
-    """A line the fold could not take: never dropped, its job (where it names one) held and counted as a slot."""
+    """A line the fold could not take: never dropped, its job (where it names one) held and counted as a slot while
+    *producer_id* holds, the producer the line names, else its job's as read before it ("" where neither is known)."""
 
     offset: int
     job_id: str | None
+    producer_id: str
     why: str
+
+    @property
+    def slot(self) -> str | int:
+        """The one slot its lines hold: its job's, else its own line's."""
+        return self.offset if self.job_id is None else self.job_id
 
     def said(self) -> str:
         return f"box log line {self.offset + 1}{'' if self.job_id is None else f' (job {self.job_id})'}: {self.why}"
@@ -174,18 +193,19 @@ class Box:
     def faulted(self, job_id: str) -> bool:
         return any(fault.job_id == job_id for fault in self.faults)
 
-    def held_faults(self) -> int:
-        """The slots the unreadable lines hold: each one whose job is not read ended since."""
-        unnamed = sum(1 for fault in self.faults if fault.job_id is None)
-        return unnamed + len({f.job_id for f in self.faults if f.job_id is not None and not self._ended(f.job_id)})
+    def held_faults(self, alive: Callable[[str], bool]) -> list[BoxFault]:
+        """The unreadable lines that hold: each whose job is not read ended since, while the producer it names is
+        *alive* (`holders.py::producer_alive`), so one whose producer is gone holds nothing, as a readable job's."""
+        return [fault for fault in self.faults if alive(fault.producer_id) and not self._ended(fault.job_id)]
 
-    def _ended(self, job_id: str) -> bool:
-        return (job := self.jobs.get(job_id)) is not None and job.released
+    def _ended(self, job_id: str | None) -> bool:
+        return job_id is not None and (job := self.jobs.get(job_id)) is not None and job.released
 
 
 class BoxFold:
     """The box log's line fold (`read_model.py::line_view`); `at_offset` is stamped before each line. A line that is
-    not JSON blocks it from that line on (`read_model.py::_Feeder`); one that fails its schema is a counted fault."""
+    not JSON blocks it from that line on (`read_model.py::_Feeder`); one `told_line` refuses is a counted fault, which
+    only a line written past `BoxLog.append` can be."""
 
     kind: ClassVar[FileKind] = FileKind.BOX_LOG
     at_offset = 0
@@ -199,25 +219,26 @@ class BoxFold:
         self._unswept: dict[str, tuple[str, ...]] = {}
 
     def feed(self, line: dict[str, object]) -> None:
-        named = line.get("job_id")
-        job_id = named if isinstance(named, str) else None
-        try:
-            told = BOX_LINE.validate_python(line)
-        except ValidationError as exc:
-            self._faults.append(BoxFault(self.at_offset, job_id, validation_reason(exc, shown=1)))
-            return
-        if isinstance(told, LandingClosed):
+        told = told_line(line, self._jobs)
+        if isinstance(told, str):
+            self._faults.append(self._fault(line, told))
+        elif isinstance(told, LandingClosed):
             self._landing = told.target
         elif isinstance(told, StepPassed):
             self._unswept[told.step] = told.faults
         elif isinstance(told, JobAsked):
             self._jobs[told.job_id] = asked_job(told)
-        elif (job := self._jobs.get(told.job_id)) is None:
-            self._faults.append(BoxFault(self.at_offset, told.job_id, f"{told.event} names no asked job"))
         elif isinstance(told, JobQueued):
             self._asks.add(told.job_id)
         else:
-            self._take(moved(job, told), told)
+            self._take(moved(self._jobs[told.job_id], told), told)
+
+    def _fault(self, line: dict[str, object], why: str) -> BoxFault:
+        named, producer = line.get("job_id"), line.get("producer_id")
+        job_id = named if isinstance(named, str) else None
+        if not isinstance(producer, str):
+            producer = "" if job_id is None or (job := self._jobs.get(job_id)) is None else job.producer_id
+        return BoxFault(self.at_offset, job_id, producer, why)
 
     def _take(self, job: Job, line: LaunchLine | JobAdopted) -> None:
         self._jobs[job.job_id] = job

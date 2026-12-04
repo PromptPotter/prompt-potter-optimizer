@@ -123,7 +123,7 @@ class MachineStatusResponse(StrictModel):
     queue: list[MachineQueueEntry] = Field(default_factory=list, description="Caller's waiting launches, oldest first.")
     refused: list[MachineRefusal] = Field(default_factory=list, description="Caller's refusals today, newest first.")
     unloadable: list[str] = Field(
-        default_factory=list, description="Each box log line no fold takes, and why: each holds a slot in `occupied`."
+        default_factory=list, description="Each box log line no fold takes and why: an `occupied` slot while it lives."
     )
     unswept: list[str] = Field(default_factory=list, description="Each periodic step whose last pass left a fault.")
     notice: Said | None = Field(description="The NEXT launch's fact: a landing, `busy` or the caller's queue place.")
