@@ -1,7 +1,6 @@
 """The operator-admin read (decisions.md § 0004), never an inbound API route; a ``Stores`` is one tenant's, hence the root."""
 
 import functools
-from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import WorkspaceDir
@@ -10,10 +9,12 @@ from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import face_of
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.stores import tenant_stores
+from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.user_store import Torn, User, read_accounts
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.shared.errors import FileUnreadableError
+from promptpotter.shared.identity import default_identity
 
 
 class AccountUsage(NamedTuple):
@@ -43,14 +44,14 @@ class InstallSpend(NamedTuple):
         return sum(1 for r in self.accounts if r.unreadable)
 
 
-def read_install_spend(projects_root: Path) -> InstallSpend:
+def read_install_spend(root: Root) -> InstallSpend:
     rows: list[AccountUsage] = []
-    for account in read_accounts(projects_root):
+    for account in read_accounts(root.projects_root):
         if isinstance(account.user, Torn):
             rows.append(_unreadable_row(account.workspace, account.user.why))
             continue
         try:
-            campaigns = tenant_stores(projects_root, account.workspace).campaigns
+            campaigns = build_stores(default_identity(account.workspace.name), root=root).campaigns
             rows.append(_account_row(account.user, campaigns))
         except (OSError, FileUnreadableError) as exc:
             # A ledger that will not scan is the same row as a `user.json` that will not load.

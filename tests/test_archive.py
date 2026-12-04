@@ -2937,7 +2937,7 @@ def test_a_sandbox_whose_owner_does_not_parse_is_kept_and_listed_to_the_host_alo
     size = sum(p.stat().st_size for p in sandbox.rglob("*") if p.is_file())
     for reclaimed in (False, True):
         if reclaimed:
-            assert reclaim_orphan_sandboxes(host.projects_root) == []
+            assert reclaim_orphan_sandboxes(host.root) == []
         listed = workspace_storage(host).unreadable_sandboxes or []
         assert [(s.key, s.bytes, bool(s.why)) for s in listed] == [("unreadable", size, True)], (
             "the host's report missed the unreadable sandbox, or its reason"

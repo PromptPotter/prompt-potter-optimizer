@@ -423,7 +423,7 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
     holder, inline = request.holder, request.inline
     if request.arms is not None:
         assert not isinstance(holder, InnerRun), "an inner seat asks no head-to-head"
-        sweep(stores.projects_root)
+        sweep(stores.root)
         configs = [(effective_config(p.spec), p.session.backend_client.connector) for p in request.plans]
         asks = [(c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
         openings = admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder)
@@ -438,7 +438,7 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
                     refuse_campaign(stores, campaign)
                 refused.pop_all()
         case CampaignLaunch():
-            sweep(stores.projects_root)
+            sweep(stores.root)
             (job,) = request_jobs(stores=stores, job_registry=job_registry, holder=holder, hop=hop)
             if job.queued and inline is not None and inline.no_wait:
                 refuse_as_busy(job_registry, job)
