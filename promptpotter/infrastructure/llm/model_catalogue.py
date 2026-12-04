@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import PACKAGE_ROOT, home_from_env
+from promptpotter.config.paths import PACKAGE_ROOT, entered_home
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import read_yaml_optional
@@ -59,7 +59,7 @@ CATALOGUE_SHAPE = TypeAdapter(CatalogueFile)
 
 
 def host_catalogue() -> Path:
-    return home_from_env() / CATALOGUE_FILE
+    return entered_home() / CATALOGUE_FILE
 
 
 def catalogue_sig() -> tuple[Signature | None, Signature | None]:
