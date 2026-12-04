@@ -3979,7 +3979,7 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
     # No store is read: the coupon's face and every hold are book lines, the box's terms and jobs the ask's.
     def job(job_id: str, created_at: str) -> Job:
         holder = CampaignLaunch(dataset_name="d")
-        return Job(job_id, "u", "u", "w", None, holder, RunPhase.QUEUED, created_at, None, None, "rev")
+        return Job(job_id, "u", "u", "w", None, holder, None, RunPhase.QUEUED, created_at, None, None, "rev")
 
     fold = MoneyFold()
     for line in (Granted(face=Budget(usd=1.0), since=_OPENED), job_hold("other", Budget(usd=0.6), None)):
