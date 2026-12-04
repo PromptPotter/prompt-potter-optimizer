@@ -581,18 +581,189 @@ def _walks_bound_their_pool(tree: StepTree) -> None:
     _mend_export_benches(tree, lambda _export, bench: bench.pop("scopes"))
 
 
+# ---- 6af47ef7 → f61d4c93: money is the book's; a price says how it was read ----------------------------------------
+
+
+def _price_as_read(price: dict[str, Any], where: Path) -> dict[str, Any]:
+    """A price by how it was read: a bill the provider reported, our rate's price of a call none reported (who
+    priced it unfiled), or neither. A reported bill below zero is kept as said, unread."""
+    bill, rated = price.pop("cost_usd"), price.pop("rate_priced_usd")
+    if bill is not None and rated is not None:
+        raise StepRefusedError(where, "a price both billed and rate-priced")
+    if bill is not None and bill < 0:
+        return {**price, "read": "unread", "usd": None, "priced_by": None, "said": repr(bill)}
+    read = "reported" if bill is not None else "rate_priced" if rated is not None else "unread"
+    return {**price, "read": read, "usd": bill if bill is not None else rated, "priced_by": None, "said": None}
+
+
+def _held(hold: dict[str, Any], **on: Any) -> dict[str, Any]:
+    """*hold* as the move files it: what it is on, and the fields that say so, in the writer's order."""
+    head = {key: hold[key] for key in ("record_type", "hold_id")}
+    rest = {key: hold[key] for key in ("parent", "key_source", "bound", "resource", "node", "ledger")}
+    filed = {"on": "account", "spawned": False, "job": None, "asked": {}} | on
+    return head | {"on": filed.pop("on")} | rest | filed | {"timestamp": hold["timestamp"]}
+
+
+class _BookLines:
+    """What the account's ledgers hand its book: each cycle's claims, as the job holding it filed them, and each
+    campaign root's ceiling, with what the operator asked of it."""
+
+    def __init__(self) -> None:
+        self.claimed: dict[Path, list[dict[str, Any]]] = {}
+
+    def claim(self, account: Path, line: dict[str, Any], held_on: str) -> None:
+        job = line["hold_id"]
+        self.claimed.setdefault(account, []).append(
+            _held(line, hold_id=f"{job}@{held_on}", on="cycle", parent=None, ledger=held_on, job=job)
+        )
+
+    def ceiling(self, account: Path, line: dict[str, Any], campaign: str, asked: dict[str, Any]) -> None:
+        self.claimed.setdefault(account, []).append(
+            _held(line, hold_id=campaign, on="campaign", ledger=campaign, asked=asked)
+        )
+
+    def spawners(self, account: Path) -> dict[str, list[tuple[str, str]]]:
+        """Each job's cycles as its claims name them, in time order: where a run it spawned files its sends."""
+        spawners: dict[str, list[tuple[str, str]]] = {}
+        for claim in self.claimed.get(account, ()):
+            if claim["on"] == "cycle":
+                spawners.setdefault(claim["job"], []).append((claim["timestamp"], claim["ledger"]))
+        return spawners
+
+
+class _MoneyOnTheBook:
+    """One ledger's money lines, read in file order: a send names its part of the call, whose bill the book holds;
+    a replay's price says how it was read; a claim goes to the book, its holder kept; a ceiling goes to the book with
+    what the operator asked of it, folded off the root's standing budgets."""
+
+    def __init__(self, ledger: Path, tree: StepTree, book: _BookLines) -> None:
+        self._ledger = ledger
+        self._account = _account_of(tree, ledger)
+        self._book = book
+        self._parts: Counter[str] = Counter()
+        self._asked: dict[str, Any] = {}
+
+    def held(self, line: dict[str, Any]) -> bool | None:
+        """A claim (drawn on its campaign's ceiling) leaves its holder here; a ceiling (drawn on nothing) leaves."""
+        held_on = _held_on(self._account, self._ledger)
+        if line["parent"] is None:
+            campaign = _held_on(self._account, self._ledger.parent.parent.parent.parent)
+            self._book.ceiling(self._account, line, campaign, dict(self._asked))
+            return None
+        self._book.claim(self._account, line, held_on)
+        job = line["hold_id"]
+        holder = _held(line, on="cycle", parent=None, bound={}, ledger=None, job=job)
+        line.clear()
+        line |= holder
+        return True
+
+    def sent(self, line: dict[str, Any]) -> None:
+        """A send's part of its call, at its run's kind; its root filing names no kind (its spawned hold's)."""
+        bill = line["money"]
+        hold = bill["hold_id"]
+        line["money"] = {"record_type": "sent", "hold_id": hold, "part": self._parts[hold], "kind": bill["price"]["kind"]}
+        self._parts[hold] += 1
+        if (filing := line["root_filing"]) is not None:
+            filing["kind"] = None
+
+    def mended(self, line: dict[str, Any]) -> bool | None:
+        match line["record_type"]:
+            case "hold":
+                return self.held(line)
+            case "standing_budget":
+                self._asked |= line.pop("asked")
+                return True
+            case "token_usage" if line["money"].get("record_type") == "bill":
+                self.sent(line)
+                return True
+            case "token_usage":
+                line["money"] = _price_as_read(line["money"], self._ledger)
+                return True
+            case _:
+                return False
+
+    def forked(self, ledger: Path) -> "_MoneyOnTheBook":
+        fork = copy.deepcopy(self)
+        fork._ledger, fork._book = ledger, self._book
+        return fork
+
+
+def _job_ids(tree: StepTree) -> set[str]:
+    """Every job the box filed, by its file's name: live, ended or refused."""
+    return {path.stem for path in tree.files(f"{_JOBS}/*.json", f"{_JOBS}/ended/*.json", f"{_JOBS}/refused/*.json")}
+
+
+def _spawner_ledger(spawners: dict[str, list[tuple[str, str]]], hold: dict[str, Any], book: Path) -> str:
+    """The cycle the spawning job held when it spawned *hold*'s run: its last claim filed by then, else its first."""
+    claims = spawners.get(hold["parent"], [])
+    before = [ledger for stamp, ledger in claims if stamp <= hold["timestamp"]]
+    if not claims:
+        raise StepRefusedError(book, f"spawned run {hold['hold_id']}'s spawner {hold['parent']} claims no cycle")
+    return before[-1] if before else claims[0][1]
+
+
+def _book_translated(tree: StepTree, book: Path, lines: list[dict[str, Any]], money: _BookLines) -> list[dict[str, Any]]:
+    """The book's own lines as the move files them, the account's claims and ceilings merged in by their time."""
+    jobs, spawners = _job_ids(tree), money.spawners(book.parent)
+    parts: Counter[str] = Counter()
+    kept: list[dict[str, Any]] = []
+    for line in lines:
+        match line["record_type"]:
+            case "hold" if line["hold_id"] in jobs and line["parent"] is not None and line["resource"] is not None:
+                kept.append(_held(line, ledger=_spawner_ledger(spawners, line, book), spawned=True))
+                tree.did["spawned run hold(s) filed on their spawner's ledger"] += 1
+            case "hold":
+                kept.append(_held(line))
+            case "bill":
+                price = _price_as_read(line["price"], book)
+                kept.append({**line, "part": parts[line["hold_id"]], "price": price})
+                parts[line["hold_id"]] += 1
+            case "lapse":
+                kept.append({"record_type": "release", "hold_id": line["hold_id"], "timestamp": line["timestamp"]})
+                tree.did["lapse(s) filed as releases"] += 1
+            case _:
+                kept.append(line)
+    moved = sorted(money.claimed.get(book.parent, ()), key=lambda hold: str(hold["timestamp"]))
+    tree.did["claim(s) and ceiling(s) moved onto the book"] += len(moved)
+    return _merged(kept, moved)
+
+
+def _stops_meter_replays_alone(tree: StepTree) -> None:
+    """A tombstone's banked stop meters only its replays: its sends' bills are the book's. A stop that spent or
+    metered anything refuses, since its replays' share cannot be told from its sends'."""
+    for ledger in tree.files(*(f"{ws}/.workspace/events.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(ledger)
+        stops = [stop for line in lines if line.get("record_type") == "tombstone" for stop in line.get("stops", ())]
+        for stop in stops:
+            spent, metered = stop.pop("spent"), stop.pop("metered")
+            if spent or any(budget for budget in metered.values()):
+                raise StepRefusedError(ledger, "a deleted cycle's meter, which no step can split into sends and replays")
+            stop["replays_metered"] = metered
+        if stops:
+            tree.write_lines(ledger, lines)
+            tree.did["tombstone stop(s) metering replays alone"] += len(stops)
+
+
+def _money_is_the_books(tree: StepTree) -> None:
+    """The account's book holds a call's bill alone (its ledger line names the part), each cycle's claim (its ledger
+    keeps the holder) and each campaign's ceiling with what was asked of it; a hold says what it is on, a spawned
+    run's names its spawner's ledger, a lapse is a release, and a price says how it was read."""
+    money = _BookLines()
+    _mend_ledgers(tree, "ledger.jsonl", lambda ledger: _MoneyOnTheBook(ledger, tree, money))
+    for book in tree.files("projects/*/charges.jsonl"):
+        tree.write_lines(book, _book_translated(tree, book, tree.lines(book), money))
+        tree.did["book(s) carried"] += 1
+    _stops_meter_replays_alone(tree)
+
+
 # ---- bed2839e → c88d15d3: x25 limits, a cycle's holder is its claim on the book ----------------------------------
 
 
 def _limits_are_holds(tree: StepTree) -> None:
     """`charges.jsonl` becomes `charge_book.jsonl`; a ledger's holder line goes, since the book's claim of the cycle
     names its holder, and the ledger becomes `cycle_ledger.jsonl`."""
-    for ledger in _ledgers(tree, "ledger.jsonl"):
-        lines = tree.lines(ledger)
-        kept = [line for line in lines if line.get("record_type") != "hold"]
-        tree.did["ledger holder line(s) dropped, the book's claim names the holder"] += len(lines) - len(kept)
-        tree.move(ledger, ledger.with_name("cycle_ledger.jsonl"), kept if len(kept) < len(lines) else None)
-        tree.did["ledger(s) renamed to cycle_ledger.jsonl"] += 1
+    _mend_lines(tree, "ledger.jsonl", lambda _ledger, line: None if line["record_type"] == "hold" else False)
+    _renamed_ledgers(tree, "ledger.jsonl", "cycle_ledger.jsonl")
     for book in tree.files("projects/*/charges.jsonl"):
         _renamed_book(tree, book, "charge_book.jsonl", tree.lines(book), ledger=("ledger.jsonl", "cycle_ledger.jsonl"))
 
@@ -843,12 +1014,12 @@ def _commands_ride_the_ask(tree: StepTree) -> None:
                     line.setdefault("granted", None)
         tree.write_lines(box, lines)
         tree.did["box log line(s) carried"] += len(lines)
-    for ledger in _ledgers(tree, "cycle_events.jsonl"):
-        lines = tree.lines(ledger)
-        kept = [line for line in lines if not (line.get("record_type") == "decision" and line["kind"] == "fork_cut")]
-        if dropped := len(lines) - len(kept):
-            tree.write_lines(ledger, kept)
-            tree.did["fork_cut decision(s) dropped, the fork's mint and supersede kept"] += dropped
+    _mend_lines(tree, "cycle_events.jsonl", _no_fork_cut)
+
+
+def _no_fork_cut(_ledger: Path, line: dict[str, Any]) -> bool | None:
+    """A `fork_cut` decision drops (its fork the mint and the supersede already filed); every other line stands."""
+    return None if line["record_type"] == "decision" and line["kind"] == "fork_cut" else False
 
 
 # Every move of the landing key from v0.9.1's on, in order.
@@ -868,9 +1039,9 @@ STEPS: tuple[Step, ...] = (
     Step("e1d941c752c8c3e3", "b3df459667bbb7c0", "conn: a draw files two-valued keys", _draws_file_two_valued_observations),
     Step("b3df459667bbb7c0", "298bfa9a5de5c1d2", "stop, h2h: a stop reason added; no filed shape moves"),
     Step("298bfa9a5de5c1d2", "589e21a6a3066726", "walk, cap: a walk ceiling counts its pool", _walks_bound_their_pool),
-    Step("589e21a6a3066726", "9bf7f1d88b3c9378", "a1d745546"),
-    Step("9bf7f1d88b3c9378", "6af47ef7f9288c63", "e51150ab7"),
-    Step("6af47ef7f9288c63", "f61d4c9329e8295a", "311773f07"),
+    Step("589e21a6a3066726", "9bf7f1d88b3c9378", "knobs: a coupling's severity typed, as every one filed"),
+    Step("9bf7f1d88b3c9378", "6af47ef7f9288c63", "landing: the key hashes schemas without their words"),
+    Step("6af47ef7f9288c63", "f61d4c9329e8295a", "money: the book's alone; a price says how read", _money_is_the_books),
     Step("f61d4c9329e8295a", "182ecf6accd6304f", "x23 book, box, launch verbs: every v0.9.1 line still reads"),
     Step("182ecf6accd6304f", "ad06599d5968c9e1", "x23 rows and readings: a wider unread pair, every line reads"),
     Step("ad06599d5968c9e1", "bed2839e795911e9", "x24 money, journal, terminal: rows renamed, no file's shape"),
