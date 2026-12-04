@@ -17,7 +17,7 @@ from promptpotter.domain.command_kinds import NextAct, ReadKind
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES, RequestBody
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.api.middleware.oidc import Resolved
 from promptpotter.shared.errors import OperatorInputError, PotterError, UnauthorizedError
 from promptpotter.shared.identity import IdentityContext
@@ -56,14 +56,6 @@ def resolve_identity(request: Request) -> IdentityContext:
 IdentityDep = Annotated[IdentityContext, Depends(resolve_identity)]
 
 
-def build_stores_from_identity(request: Request, identity: IdentityDep) -> Stores:
-    """An inner sandbox is reached by DESCENT (``?descend=``), never by a store at another root."""
-    return build_stores(identity, root=served_root(request))
-
-
-StoresDep = Annotated[Stores, Depends(build_stores_from_identity)]
-
-
 def get_job_registry(request: Request) -> JobRegistry:
     registry: JobRegistry | None = getattr(request.app.state, "job_registry", None)
     if registry is None:
@@ -89,25 +81,27 @@ def _drawn(request: Request, identity: IdentityDep) -> None:
     refuse_request_rate(identity, read=getattr(route, "name", "") in ReadKind)
 
 
-def _caller(request: Request, stores: Stores, jobs: JobRegistry) -> Caller:
-    """It reads only: an account opens at sign-in or at its first act (`account_of`), never at a read."""
-    carrier = getattr(request.state, "carrier", None) if stores.identity.carried_by else None
+def _caller(request: Request, identity: IdentityContext, jobs: JobRegistry) -> Caller:
+    """The account opened at the served root, handed inward; an inner sandbox is reached by DESCENT
+    (``?descend=``), never by a store at another root. It reads only: an account opens at sign-in
+    or at its first act (`account_of`), never at a read."""
+    carrier = getattr(request.state, "carrier", None) if identity.carried_by else None
+    stores = build_stores(identity, root=served_root(request))
     return Caller(stores, jobs, require_identity_bundle(request), carrier)
 
 
 def open_caller(
-    request: Request, _rate: Annotated[None, Depends(_drawn)], stores: StoresDep, jobs: JobRegistryDep
+    request: Request, _rate: Annotated[None, Depends(_drawn)], identity: IdentityDep, jobs: JobRegistryDep
 ) -> Caller:
     """A session mount's gate: the request drawn on its rate first (`_drawn`, solved before the
-    stores), then its caller on the request's one `StoresDep`."""
-    return _caller(request, stores, jobs)
+    stores), then its caller, the request's one."""
+    return _caller(request, identity, jobs)
 
 
 def mounted_caller(request: Request) -> Caller:
     """An ASGI mount's gate, applied before its app runs: the caller a session mount's would be,
     drawn on no rate, since what the app serves draws its own (`HostSession.answer`)."""
-    stores = build_stores_from_identity(request, resolve_identity(request))
-    return _caller(request, stores, get_job_registry(request))
+    return _caller(request, resolve_identity(request), get_job_registry(request))
 
 
 CallerDep = Annotated[Caller, Depends(open_caller)]

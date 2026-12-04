@@ -67,8 +67,9 @@ BASELINE = {
     # transition written as a branch beside the tables was policy the count could not see.
     "escalation_rules": 10,
     # Function-local imports of the package's own modules. The bare invocation's first-run check
-    # is an application read, and `--help` loads no use case, so it is named as a string in `main()`.
-    "deferred_imports": 6,
+    # is an application read, and `--help` loads no use case, so it is named as a string in `main()`,
+    # as is the account the terminal door opens and hands each verb (`args.stores`).
+    "deferred_imports": 8,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
     "type_cycles": 6,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;

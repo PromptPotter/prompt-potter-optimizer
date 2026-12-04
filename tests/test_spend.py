@@ -75,10 +75,11 @@ from world import Shared, World, mint_now, minted_now, minted_plans, shared_run
 
 from promptpotter import connectors
 from promptpotter.application import free_tier
-from promptpotter.application.account import account_of, local_stores, set_coupon
+from promptpotter.application.account import account_of, registered_or_default_identity, set_coupon
 from promptpotter.application.account_activity import account_activity
 from promptpotter.application.bench.fork import cut_operator_fork, stand_held_budget
 from promptpotter.application.bench.line import cycle_bench, live_cycle_run
+from promptpotter.application.caller import Caller
 from promptpotter.application.commands.cycle_acts import change_run_limits
 from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, DispatchedToCycle
 from promptpotter.application.commands.measuring import grade_line_bench
@@ -5323,7 +5324,7 @@ _DUEL_CAMPAIGN: dict[str, Any] = {"optimization": {"degradation_threshold": 0.4}
 def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
     """The host's `duel` dataset on a 60-row bank with no bench split; each arm's process exits at once."""
     monkeypatch.setenv(PROVIDER_KEYS[0], NOT_A_KEY)
-    stores = local_stores(fact_root(), tenant=None)
+    stores = workspace(registered_or_default_identity(fact_root()))
     definition = stores.tenant_datasets.dataset_dir("duel") / DEFINITION_FILE
     pipeline = {
         "connector": "termnorm",
@@ -5447,7 +5448,11 @@ def test_a_retry_under_the_acts_key_at_the_rest_door_answers_the_arms_it_minted(
     answers = [
         asyncio.run(
             route.endpoint(  # type: ignore[attr-defined]
-                response=Response(), job_registry=registry, stores=stores, payload=funded, key="duel-2-once"
+                response=Response(),
+                job_registry=registry,
+                caller=Caller.holding(stores),
+                payload=funded,
+                key="duel-2-once",
             )
         )
         for _ in range(2)

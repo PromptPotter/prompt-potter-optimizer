@@ -40,7 +40,6 @@ except ModuleNotFoundError:
     raise
 
 from promptpotter.application import host_surface
-from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import HostAnswer, HostHold, HostSession, HostTask
 from promptpotter.config.settings import settings
@@ -411,6 +410,6 @@ async def cmd_mcp(args: argparse.Namespace) -> CommandResult:
     """The `mcp` verb, here so only it imports this module: the guard above refuses an install
     without the extra by name, and no other verb reaches it. As the principal every other verb
     acts as: a host is one more door of the terminal's."""
-    await serve_stdio(Caller.holding(local_stores(args.root, tenant=args.tenant)))
+    await serve_stdio(Caller.holding(args.stores))
     # Nothing to report: stdout was the wire, and its host has hung up.
     return CommandResult(human="")

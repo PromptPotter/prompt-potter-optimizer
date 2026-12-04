@@ -14,7 +14,6 @@ from typing import Any
 
 from pydantic_core import to_jsonable_python
 
-from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts
@@ -74,7 +73,7 @@ def _launch_verb(verb: _Verb) -> Callable[[argparse.Namespace], Coroutine[Any, A
             ensure_api_key()
         setup_logging(style="full" if args.verbose else "cli")
         inline = Inline(no_wait=getattr(args, "no_wait", False))
-        return verb(args, CommandDispatcher(local_stores(args.root, tenant=args.tenant), inline=inline))
+        return verb(args, CommandDispatcher(args.stores, inline=inline))
 
     return preamble
 

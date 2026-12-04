@@ -4,7 +4,7 @@ of its ceiling and no machine slot."""
 import asyncio
 from collections.abc import Sequence
 
-from promptpotter.application.account import local_stores
+from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.initialization.mint import Hosted
@@ -31,7 +31,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import OperatorInputError
 
 # This module IS the embedded surface: a capability it does not name is one a host cannot find.
@@ -56,7 +56,7 @@ async def enter(stores: Stores | None = None) -> Stores:
     landed and swept off the loop, as no server ticks for a host. A sync host awaits `asyncio.run`."""
     setup_logging()
     root = await asyncio.to_thread(landing.land_at_entry, every_treatment=False)
-    stores = local_stores(root, tenant=None) if stores is None else stores
+    stores = build_stores(registered_or_default_identity(root), root=root) if stores is None else stores
     await asyncio.to_thread(sweep, stores.projects_root)
     return stores
 

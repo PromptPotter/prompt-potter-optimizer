@@ -3,7 +3,6 @@
 import argparse
 import logging
 
-from promptpotter.application.account import local_stores
 from promptpotter.application.commands import measuring
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target, launched
@@ -24,7 +23,7 @@ from promptpotter.shared.errors import BadRequestError, OperatorInputError
 
 async def cmd_ab(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
-    stores = local_stores(args.root, tenant=args.tenant)
+    stores = args.stores
     hop = cycle_target(stores, args.campaign, args.cycle)
     async with open_diagnostic(stores, stores.campaigns.campaign_cycle(hop)) as opened:
         report = ab_replay_cycle(hop, opened.session)
@@ -62,7 +61,7 @@ logger = logging.getLogger("promptpotter.presentation.cli.held_out")
 
 
 async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
-    store = local_stores(args.root, tenant=args.tenant)
+    store = args.stores
     campaign_id = args.campaign or launched(store).campaign_id
     call = CommandCall(HeldOutPayload(campaign_id=campaign_id), door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
@@ -81,7 +80,7 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
             "verify takes one searchpoint and no mask: "
             "`candidate:<campaign>/<cycle>/r<round>/<candidate_id>[;in=<c::y~…>]`."
         )
-    stores = local_stores(args.root, tenant=args.tenant)
+    stores = args.stores
     fields = {**given_fields(args, VerifyCandidatePayload), **spec.command_fields, "candidate_id": spec.candidate_id}
     payload = OperatorInputError.validating(VerifyCandidatePayload, fields)
     call = CommandCall(payload, door=Door.TERMINAL)
