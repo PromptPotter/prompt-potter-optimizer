@@ -59,7 +59,6 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 )
 from promptpotter.application.optimizers.potter.election import crowning_cells, elect_on_pairings
 from promptpotter.application.optimizers.potter.escalation import (
-    EscalationInputs,
     EscalationReading,
     EscalationRule,
     Fire,
@@ -467,8 +466,8 @@ class L3Plan(LayoutNode):
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
         ctx.put(L3Memory(plan=result.plan, note=result.l3_note, guard_breaches=list(result.l3_guard_breaches)))
 
-    def record(self, ladder: Ladder, fire: Fire) -> Ladder:
-        return l3_fired(ladder, fire.ask.l3)
+    def record(self, _ladder: Ladder, fire: Fire) -> Ladder:
+        return l3_fired(fire.ask.l3)
 
     def enter_act(self, ctx: NodeContext, fire: Fire) -> StepOpened:
         return StepOpened(
@@ -576,21 +575,19 @@ class Escalation(optimizer_contract.Controller):
         knobs = ctx.knobs(EscalationKnobs)
         ladder = bank_round(ctx.slice(Ladder), round_result.origin_panel.reading.stall)
         event = decide_escalation(
-            EscalationInputs(
-                l1_stall_count=ladder.l1_stall_count,
-                l1_patience=knobs.l1_patience,
-                escalation_ladder=knobs.escalation_ladder,
-                # Structural, not a stall: heals L2 now instead of burning l1_patience rounds.
-                l1_mandatory_breach=any(
-                    vf.reason == ValidationReason.DROPPED_MANDATORY_PLACEHOLDER
-                    for arm in round_result.proposed.values()
-                    for vf in arm.validation_failures
-                ),
-                # The same structural fault with an empty panel, so it rides `l1_parse_failure`.
-                l1_zero_candidates=(ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None),
-                # The stamped grade's own rates, so routing and verdict cannot diverge.
-                evidence_starved=(evidence_starved_node(round_result.health.node_failure_rates) is not None),
-            )
+            l1_stall_count=ladder.l1_stall_count,
+            l1_patience=knobs.l1_patience,
+            escalation_ladder=knobs.escalation_ladder,
+            # Structural, not a stall: heals L2 now instead of burning l1_patience rounds.
+            l1_mandatory_breach=any(
+                vf.reason == ValidationReason.DROPPED_MANDATORY_PLACEHOLDER
+                for arm in round_result.proposed.values()
+                for vf in arm.validation_failures
+            ),
+            # The same structural fault with an empty panel, so it rides `l1_parse_failure`.
+            l1_zero_candidates=(ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None),
+            # The stamped grade's own rates, so routing and verdict cannot diverge.
+            evidence_starved=(evidence_starved_node(round_result.health.node_failure_rates) is not None),
         )
         ctx.put(ladder)
         return event.rule if event.next_action == NextAction.FIRE_L2 else None
@@ -608,11 +605,7 @@ class Escalation(optimizer_contract.Controller):
         # Recorded fired or not.
         replay = ctx.read(Replay)
         replay.decide(
-            L2EscalationTrigger(
-                reading=EscalationReading.read(
-                    ask.l2, patience=opt.l2_patience, fires=ctx.slice(Ladder).l2.fires, rule=cause
-                )
-            ),
+            L2EscalationTrigger(reading=EscalationReading.read(ask.l2, patience=opt.l2_patience, rule=cause)),
             ask.next_action == NextAction.FIRE_L2,
         )
 
@@ -631,9 +624,7 @@ class Escalation(optimizer_contract.Controller):
         else:
             fire = Fire(EscalationRule.L2_PATIENCE_SPENT, ask)
 
-        reading = EscalationReading.read(
-            fire.ask.l3, patience=opt.l3_patience, fires=ctx.slice(Ladder).l3.fires, rule=fire.cause
-        )
+        reading = EscalationReading.read(fire.ask.l3, patience=opt.l3_patience, rule=fire.cause)
         fires = fire.ask.next_action == NextAction.FIRE_L3
         replay.decide(L3EscalationTrigger(reading=reading, heal=fire.heal, l2_guard_breaches=breaches), fires)
         if fires:

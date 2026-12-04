@@ -110,7 +110,6 @@ from promptpotter.application.optimizers.potter.dispatch.injections.layer_state 
 from promptpotter.application.optimizers.potter.dispatch.schemas import L1Edit, fork_proposal_model
 from promptpotter.application.optimizers.potter.election import RoundDecision, RoundWinner, crowning_cells, seated
 from promptpotter.application.optimizers.potter.escalation import (
-    EscalationInputs,
     LadderAsk,
     NextAction,
     as_read_by,
@@ -2634,14 +2633,12 @@ def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_spac
     def actions(ladder: EscalationLadder) -> set[NextAction]:
         return {
             decide_escalation(
-                EscalationInputs(
-                    l1_stall_count=stall,
-                    l1_patience=patience,
-                    escalation_ladder=ladder,
-                    l1_mandatory_breach=mandatory,
-                    l1_zero_candidates=zero,
-                    evidence_starved=starved,
-                )
+                l1_stall_count=stall,
+                l1_patience=patience,
+                escalation_ladder=ladder,
+                l1_mandatory_breach=mandatory,
+                l1_zero_candidates=zero,
+                evidence_starved=starved,
             ).next_action
             for stall, patience, mandatory, zero, starved in grid
         }
@@ -2667,15 +2664,15 @@ def test_a_heal_fire_spends_no_l3_patience() -> None:
             if asked.next_action is NextAction.FIRE_L2:
                 healed = l2_fired(healed, asked.l2)
                 if heal_first and len(asks) == 1:
-                    healed = l3_fired(healed, LadderAsk.held(healed).l3)
+                    healed = l3_fired(LadderAsk.held(healed).l3)
         return asks[-1]
 
     gate = stretch(StallEffect.COUNTS, heal_first=True)
     assert gate.next_action is NextAction.FIRE_L3, "the heal wiped L2; the gate reached is L3's FIRST"
-    healed = l3_fired(healed, gate.l3)
+    healed = l3_fired(gate.l3)
     gate = stretch(StallEffect.RESETS, heal_first=True)
     assert gate.next_action is NextAction.FIRE_L3, "a later heal must not re-base the comparison"
-    healed = l3_fired(healed, gate.l3)
+    healed = l3_fired(gate.l3)
     assert stretch(StallEffect.COUNTS, heal_first=False).next_action is NextAction.STOP_L3_PATIENCE, (
         "the patience a heal did not spend still binds a flat run"
     )
@@ -2716,9 +2713,9 @@ def test_a_landed_fire_moves_the_ladder_and_an_unlanded_one_moves_nothing() -> N
         "the prompt that fire composed still reported the verdict that asked for it"
     )
     snapshot()
-    landed = l3_fired(landed, LadderAsk.held(landed).l3)  # a heal: it bumps L3, the patience ratchet stays unset
+    landed = l3_fired(LadderAsk.held(landed).l3)  # a heal: it bumps L3, the patience ratchet stays unset
     snapshot()
-    landed = l3_fired(landed, ask_at(3).l3)
+    landed = l3_fired(ask_at(3).l3)
     snapshot()
     assert trace == [
         (1, 0, 1, 0, 0, None, 0),

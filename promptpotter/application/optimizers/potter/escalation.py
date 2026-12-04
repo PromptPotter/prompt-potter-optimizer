@@ -36,24 +36,10 @@ class NextAction(enum.StrEnum):
     STOP_L3_PATIENCE = "stop_l3_patience"
 
 
-NEXT_ACTION_STOP: dict[NextAction, StopReason] = {NextAction.STOP_L3_PATIENCE: StopReason.OPTIMIZER_EXHAUSTED}
-
-
 @dataclass(frozen=True)
 class EscalationEvent:
     next_action: NextAction
     rule: EscalationRule
-
-
-@dataclass(frozen=True)
-class EscalationInputs:
-    l1_stall_count: int
-    l1_patience: int
-    escalation_ladder: EscalationLadder
-    l1_mandatory_breach: bool = False
-    l1_zero_candidates: bool = False
-    # NEVER stops the loop here: the stop authority stays with the LLM tier.
-    evidence_starved: bool = False
 
 
 class EscalationRule(enum.StrEnum):
@@ -71,15 +57,24 @@ class EscalationRule(enum.StrEnum):
     L2_LANDED = "l2_landed"
 
 
-def decide_escalation(s: EscalationInputs) -> EscalationEvent:
-    """Every rule above `l1_continue` preempts patience; `l1_only_ladder` preempts every FIRE_L2 below it."""
-    if not s.escalation_ladder.fires_l2:
+def decide_escalation(
+    *,
+    l1_stall_count: int,
+    l1_patience: int,
+    escalation_ladder: EscalationLadder,
+    l1_mandatory_breach: bool,
+    l1_zero_candidates: bool,
+    evidence_starved: bool,
+) -> EscalationEvent:
+    """Every rule above `l1_continue` preempts patience; `l1_only_ladder` preempts every FIRE_L2 below it.
+    A starved evidence fires L2 and NEVER stops the loop here: the stop authority stays with the LLM tier."""
+    if not escalation_ladder.fires_l2:
         return EscalationEvent(NextAction.CONTINUE, EscalationRule.L1_ONLY_LADDER)
-    if s.l1_mandatory_breach or s.l1_zero_candidates:
+    if l1_mandatory_breach or l1_zero_candidates:
         return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_GENERATE_UNUSABLE)
-    if s.evidence_starved:
+    if evidence_starved:
         return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_EVIDENCE_STARVED)
-    if s.l1_stall_count < s.l1_patience:
+    if l1_stall_count < l1_patience:
         return EscalationEvent(NextAction.CONTINUE, EscalationRule.L1_CONTINUE)
     return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_TO_L2)
 
@@ -105,33 +100,23 @@ class PotterPhase(enum.StrEnum):
     MODIFY_PLAN = "modify_plan"
 
 
-@dataclass(frozen=True)
-class LayerReading:
-    stall_count: int
-    # ``None`` only on a heal's record, which reads a layer that was never seeded.
-    entered_round: int | None
-
-    def onto(self, held: LayerCounters, *, fired: bool = False) -> LayerCounters:
-        return LayerCounters(fires=held.fires + fired, stall_count=self.stall_count, entered_round=self.entered_round)
-
-
 @dataclass(frozen=True, kw_only=True)
 class LadderAsk:
-    """L3's gate is read on every ask and binds only past L2's patience."""
+    """L3's gate is read on every ask and binds only past L2's patience; each layer as the ask read
+    it off the ladder it asks of, its ``entered_round`` ``None`` only on a heal's unseeded layer."""
 
     next_action: NextAction
-    l2: LayerReading
-    l3: LayerReading
+    l2: LayerCounters
+    l3: LayerCounters
 
     @property
     def stop_reason(self) -> StopReason | None:
-        return NEXT_ACTION_STOP.get(self.next_action)
+        return StopReason.OPTIMIZER_EXHAUSTED if self.next_action is NextAction.STOP_L3_PATIENCE else None
 
     @classmethod
     def held(cls, ladder: Ladder) -> Self:
         """A heal's: no gate read it, so it fires L3 on the counters the ladder holds."""
-        l2, l3 = (LayerReading(c.stall_count, c.entered_round) for c in (ladder.l2, ladder.l3))
-        return cls(next_action=NextAction.FIRE_L3, l2=l2, l3=l3)
+        return cls(next_action=NextAction.FIRE_L3, l2=ladder.l2, l3=ladder.l3)
 
 
 def bank_round(ladder: Ladder, stall: StallEffect) -> Ladder:
@@ -144,15 +129,17 @@ def bank_round(ladder: Ladder, stall: StallEffect) -> Ladder:
             return ladder
 
 
-def _read_layer(layer: LayerCounters, rounds: Sequence[Round]) -> LayerReading:
+def _read_layer(layer: LayerCounters, rounds: Sequence[Round]) -> LayerCounters:
     """The stall stream L1 patience and the lives read: a layer's first read only seeds it, a RESETS round past its entry resets it, any other ask stalls it."""
     now = max(rr.round for rr in rounds)
     entered = layer.entered_round
     if entered is None:
-        return LayerReading(layer.stall_count, now)
-    if any(rr.round > entered and rr.origin_panel.reading.stall is StallEffect.RESETS for rr in rounds):
-        return LayerReading(0, now)
-    return LayerReading(layer.stall_count + 1, entered)
+        stall, entered = layer.stall_count, now
+    elif any(rr.round > entered and rr.origin_panel.reading.stall is StallEffect.RESETS for rr in rounds):
+        stall, entered = 0, now
+    else:
+        stall = layer.stall_count + 1
+    return LayerCounters(fires=layer.fires, stall_count=stall, entered_round=entered)
 
 
 def ask_l2_escalation(
@@ -171,18 +158,23 @@ def ask_l2_escalation(
 
 
 def as_read_by(ladder: Ladder, ask: LadderAsk) -> Ladder:
-    read = {"l2": ask.l2.onto(ladder.l2)}
+    read = {"l2": ask.l2}
     if ask.next_action is not NextAction.FIRE_L2:
-        read["l3"] = ask.l3.onto(ladder.l3)
+        read["l3"] = ask.l3
     return ladder.model_copy(update=read)
 
 
-def l2_fired(ladder: Ladder, reading: LayerReading) -> Ladder:
-    return ladder.model_copy(update={"l1_stall_count": 0, "l2": reading.onto(ladder.l2, fired=True)})
+def _fired(read: LayerCounters) -> LayerCounters:
+    return LayerCounters(fires=read.fires + 1, stall_count=read.stall_count, entered_round=read.entered_round)
 
 
-def l3_fired(ladder: Ladder, reading: LayerReading) -> Ladder:
-    return Ladder(l3=reading.onto(ladder.l3, fired=True))
+def l2_fired(ladder: Ladder, read: LayerCounters) -> Ladder:
+    return ladder.model_copy(update={"l1_stall_count": 0, "l2": _fired(read)})
+
+
+def l3_fired(read: LayerCounters) -> Ladder:
+    """L3 starts the ladder below it afresh."""
+    return Ladder(l3=_fired(read))
 
 
 @dataclass
@@ -279,14 +271,8 @@ class EscalationReading(FrozenModel):
     rule: str
 
     @classmethod
-    def read(cls, reading: LayerReading, *, patience: int | Unbounded, fires: int, rule: str) -> Self:
-        return cls(
-            patience=patience,
-            fires=fires,
-            stall_count=reading.stall_count,
-            entered_round=reading.entered_round,
-            rule=rule,
-        )
+    def read(cls, layer: LayerCounters, *, patience: int | Unbounded, rule: str) -> Self:
+        return cls(patience=patience, rule=rule, **layer.model_dump())
 
 
 # Archived, never replayed: each folds the cycle's escalation history, which no replay holds.
