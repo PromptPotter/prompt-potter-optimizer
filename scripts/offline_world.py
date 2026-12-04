@@ -461,7 +461,7 @@ def inner_cell(stores: Stores, hop: CycleHop) -> str:
 
 def _asker() -> str:
     """Empty for the run's own call; an L4 cell's inner campaign by its `inner_cell`, at the cycle
-    whose ledger its run binds (`<cycle dir>/.runtime/ledger.jsonl`)."""
+    whose ledger its run binds (`<cycle dir>/.runtime/cycle_ledger.jsonl`)."""
     scope = run_scope()
     if (book := bound_book()) is None or book.enclosing is None:
         return ""

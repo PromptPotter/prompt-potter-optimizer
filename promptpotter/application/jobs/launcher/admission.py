@@ -61,7 +61,7 @@ from promptpotter.domain.money_admit import (
 )
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import PauseCause, RunState
-from promptpotter.domain.records.money import StandingBudgetRecord
+from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.spend import (
@@ -183,7 +183,8 @@ def request_jobs(
             for _ in range(count)
         ]
         if hop is not None:
-            stores.campaigns.file_holder(hop, jobs[0].job_id)
+            # Its claim, unshared until its admission shares it, takes the cycle (`holders.py::holder_of`).
+            stores.charges.file(stores.campaigns.cycle_claim(hop, jobs[0].job_id, Budget()))
         return jobs
 
 
@@ -211,8 +212,35 @@ def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
     """*ask* admitted under the one admission gate, which its caller's stand is a step of: a
     sibling admitted after it reads its claim. Waits on the gate and scans every ledger: off the loop."""
     with opening.job_registry.admission_gate():
-        opening.held = admit_money(ask, stores=opening.stores, job_registry=opening.job_registry, job=opening.job)
-        yield opening.held
+        _admit_opening(ask, opening)
+        yield opening.granted
+
+
+def _admit_opening(ask: LaunchAsk, opening: Opening) -> None:
+    """An ask on a cycle on disk is filed now; one whose cycle its stand cuts or its open mints is decided now, its
+    refusal raised before any cut or plan, and filed at its LAND (`land_admitted`)."""
+    stores, job_registry, job = opening.stores, opening.job_registry, opening.job
+    if ask.at is not None:
+        opening.held = admit_money(ask, stores=stores, job_registry=job_registry, job=job)
+        return
+    _, opening.held = _decided(ask, stores=stores, job_registry=job_registry, job=job)
+    opening.ask = ask
+    job_registry.move(job.job_id, LaunchMove.ADMIT)
+
+
+def land_admitted(opening: Opening, at: CampaignCycle) -> None:
+    """THE LAND of a launch onto the cycle its stand cut or its open minted, under the admission gate its caller holds:
+    its admission decided again as the account's book stands, and its hold, its claim of *at*'s cycle and its
+    campaign's ceiling filed in one write, so no crash leaves a hold that claims no cycle."""
+    if opening.ask is None:
+        raise RuntimeError(f"job {opening.job_id} lands with no admission waiting on its cycle")
+    stores, job_registry, job = opening.stores, opening.job_registry, opening.job
+    opening.owns(at.hop)
+    ask = opening.ask._replace(at=at, campaign=at.campaign)
+    lines, opening.held = _decided(ask, stores=stores, job_registry=job_registry, job=job)
+    stores.charges.file(*lines)
+    job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop)
+    opening.ask = None
 
 
 def admit_arms(
@@ -232,9 +260,7 @@ def admit_arms(
         # arm admitted before an earlier-ranked one still asked would read it contending.
         asks = sorted(zip(openings, declared, strict=True), key=cmp_to_key(_ranked))
         for opening, (budget, sends) in asks:
-            opening.held = admit_money(
-                LaunchAsk(None, None, budget, sends), stores=stores, job_registry=job_registry, job=opening.job
-            )
+            _admit_opening(LaunchAsk(None, None, budget, sends), opening)
         refused.pop_all()
     return openings
 
@@ -459,15 +485,6 @@ def _landed(stores: Stores, job: Job, hop: CycleHop, meter: CeilingMeter | None)
     return Landed(job, hop, stores.charges.held_on(campaigns.ledger(hop)), metered)
 
 
-def move_campaign_money(
-    money: Budget, *, asked: Budget, stores: Stores, job_registry: JobRegistry, campaign: Campaign
-) -> None:
-    """A fresh mint's ceiling, stored once its campaign exists, under the admission gate."""
-    with job_registry.admission_gate():
-        held, running = _account_read(stores, job_registry)
-        stores.charges.file(*reshare(held, campaign_share(stores, campaign, running), money, asked=asked))
-
-
 def change_budget(
     requested: Budget,
     *,
@@ -519,9 +536,17 @@ def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, lis
 
 
 def admit_money(ask: LaunchAsk, *, stores: Stores, job_registry: JobRegistry, job: Job) -> HeldBudget:
-    """THE door of every run's, arm's and pass's admission, under the admission gate its caller
-    holds: the account's money read once, with what `money_admit.py::admit` decides on beside it,
-    and its lines filed in one write; a launch charges its account, a spawn its spawner's book."""
+    """THE door of every run's, arm's and pass's admission on a cycle on disk or none, under the admission gate its
+    caller holds: its lines filed in one write (`_decided`)."""
+    lines, held_budget = _decided(ask, stores=stores, job_registry=job_registry, job=job)
+    stores.charges.file(*lines)
+    job_registry.move(job.job_id, LaunchMove.ADMIT)
+    return held_budget
+
+
+def _decided(ask: LaunchAsk, *, stores: Stores, job_registry: JobRegistry, job: Job) -> tuple[list[Hold], HeldBudget]:
+    """The account's money read once, with what `money_admit.py::admit` decides on beside it: the lines an admission
+    files; a launch charges its account, a spawn its spawner's book."""
     money, running = _account_read(stores, job_registry)
     share = None if ask.campaign is None else campaign_share(stores, ask.campaign, running)
     on = None if ask.at is None else _landed(stores, job, ask.at.hop, None if share is None else share.meter)
@@ -534,10 +559,7 @@ def admit_money(ask: LaunchAsk, *, stores: Stores, job_registry: JobRegistry, jo
         drawn = Launching(wallet, tier_ceiling(stores))
     else:
         drawn = spawned_of(stores, ask.spawner, money)
-    lines, held_budget = admit(money, ask, job=job, campaign=share, on=on, drawn=drawn)
-    stores.charges.file(*lines)
-    job_registry.move(job.job_id, LaunchMove.ADMIT)
-    return held_budget
+    return admit(money, ask, job=job, campaign=share, on=on, drawn=drawn)
 
 
 def spawned_of(stores: Stores, spawner: Spawner, money: Money) -> Spawned:

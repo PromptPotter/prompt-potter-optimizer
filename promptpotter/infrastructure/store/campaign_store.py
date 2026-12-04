@@ -19,7 +19,6 @@ from promptpotter.domain.cycle_state import (
     ARM_ACTS,
     CAMPAIGN_REPLAYS_METERED,
     CYCLE_FACTS,
-    CYCLE_HOLDS,
     CYCLE_INDEX,
     CYCLE_REPLAYS_METERED,
     OWN_ROUNDS,
@@ -27,7 +26,6 @@ from promptpotter.domain.cycle_state import (
     RUN_LIMITS,
     STANDING_ROSTER,
     STANDING_ROUNDS,
-    CycleHolds,
     CycleState,
     LedgerSpend,
     SpentSpan,
@@ -165,7 +163,7 @@ class CampaignStore:
 
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self.inbox(hop)
-        state = derive_run_state(cycle_dir, inbox, self._jobs_dir, own_job=own_job)
+        state = derive_run_state(cycle_dir, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
         return state._replace(inner=self.inner, runs_on=successor_of(self.cycle_dir(hop)))
 
     def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
@@ -192,7 +190,7 @@ class CampaignStore:
                 return False
             if reason is not StopReason.PRODUCER_VANISHED:
                 return True
-            run = derive_run_state(layout.cycle_dir, Controls(), self._jobs_dir, own_hold=own_hold)
+            run = derive_run_state(layout.cycle_dir, Controls(), self._jobs_dir, self.claimer(hop), own_hold=own_hold)
             return run.producer.state is ProducerState.SILENT
 
         # A held cycle's producer declares its own stop; asked first, so no caller waits out a live
@@ -559,7 +557,7 @@ class CampaignStore:
         return self.line(hop, moment=moment)[-1]
 
     def holder(self, hop: CycleHop) -> CycleHolder | None:
-        return holder_of(self._jobs_dir, self.cycle_dir(hop))
+        return holder_of(self._jobs_dir, self.cycle_dir(hop), self.claimer(hop))
 
     def campaign_cycles(self, campaign_id: str | None = None) -> list[tuple[CycleHop, CycleIndex]]:
         """Each cycle (of *campaign_id*, where named) whose ledger folds to an index."""
@@ -650,14 +648,10 @@ class CampaignStore:
         """Read live by the book at each send, so a running change binds its next one."""
         return LedgerIndex.of(self.ledger(hop)).live(CycleState).standing_budget
 
-    def holds(self, hop: CycleHop) -> CycleHolds:
-        return self.read(hop, CYCLE_HOLDS)
-
-    def file_holder(self, hop: CycleHop, job_id: str) -> None:
-        """THE job holding *hop*'s cycle, filed on its ledger unless it holds it already."""
-        held = self.holds(hop).holder
-        if held is None or held.hold_id != job_id:
-            self.append(hop, Hold.holder(job_id))
+    def claimer(self, hop: CycleHop) -> str | None:
+        """The job whose claim of *hop*'s cycle the account's book filed last: its holder while in
+        flight (`holders.py::holder_of`)."""
+        return self._charges.claimer(self.ledger(hop))
 
     def cycle_claim(self, hop: CycleHop, job_id: str, share: Budget) -> Hold:
         """*job_id*'s claim of *hop*'s cycle at *share*, the line the account's book files it as."""
@@ -670,9 +664,11 @@ class CampaignStore:
         return money_on(self._charges.path).holds.get(claimed)
 
     def ceiling_of(self, campaign_id: str) -> str:
-        """The hold a campaign that still stands files its ceiling as (`Hold.ceiling`), under the
-        admission gate every destroyer takes."""
-        return self._charges.held_on(self.campaign_root_dir(self.campaign(campaign_id).campaign_id))
+        """The hold a campaign whose directory still stands (a mint's before its manifest) files its
+        ceiling as (`Hold.ceiling`), under the admission gate every destroyer takes."""
+        if not (root := self.campaign_root_dir(campaign_id)).is_dir():
+            raise NotFoundError(f"campaign not found: {campaign_id}")
+        return self._charges.held_on(root)
 
     def read_ceiling(self, campaign_id: str) -> Hold | None:
         """The campaign's ceiling, which every cycle of it reads, off the account's book: keyed by

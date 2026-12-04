@@ -13,7 +13,7 @@ from promptpotter.domain.archive_row import FiledAnswer
 from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, PipelineData
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.holders import holder_of
-from promptpotter.infrastructure.store.layout import inner_sandboxes_dir
+from promptpotter.infrastructure.store.layout import CycleLayout, inner_sandboxes_dir
 from promptpotter.infrastructure.store.measurement_archive import (
     ArchiveFile,
     CellRewrite,
@@ -24,6 +24,8 @@ from promptpotter.infrastructure.store.measurement_archive import (
     rejoined,
 )
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.user_store import account_dirs
+from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, fault_said
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -44,10 +46,13 @@ def archive_writers(root: pathlib.Path) -> list[str]:
     """Each cycle whose holder can still append to the shared archive (`holders.py::holder_of`),
     named with its holder."""
     jobs = jobs_dir(root)
+    # An inner sandbox's cycles are claimed on their owner's book, which the path does not name.
+    books = [ChargeBook(account) for account in account_dirs(root)]
     named: list[str] = []
-    for ledger_path in (p for t in workspace_trees(root) for p in t.glob("**/.runtime/ledger.jsonl")):
+    for ledger_path in (p for t in workspace_trees(root) for p in t.glob(f"**/{CycleLayout.ledger.rel}")):
         cycle_dir = ledger_path.parent.parent
-        if (holder := holder_of(jobs, cycle_dir)) is not None:
+        claimer = next((job for book in books if (job := book.claimer(ledger_path)) is not None), None)
+        if (holder := holder_of(jobs, cycle_dir, claimer)) is not None:
             who = "its run" if holder.job is None else f"{holder.job.what} ({holder.job.job_id})"
             named.append(f"{cycle_dir.name}, held by {who}")
     return named

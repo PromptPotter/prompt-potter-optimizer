@@ -567,10 +567,7 @@ def spend_counts(
     claimed job's set-aside and calls out, once however many of its cycles a rebase claimed."""
     books = {
         cycle: SpendBook(
-            charges=charges,
-            hold_id=holder.hold_id if (holder := campaigns.holds(cycle).holder) else "",
-            metered_on=campaigns.ledger(cycle),
-            meters=meter,
+            charges=charges, hold_id=campaigns.claimer(cycle) or "", metered_on=campaigns.ledger(cycle), meters=meter
         )
         for cycle in {hop, *campaigns.campaign_cycle_hops(hop.campaign_id)}
     }

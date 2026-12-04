@@ -58,7 +58,7 @@ from promptpotter.domain.records.lineage import (
     SpawnedRecord,
 )
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord
-from promptpotter.domain.records.money import Hold, PricedKeyRecord, SentPart, StandingBudgetRecord, TokenUsageRecord
+from promptpotter.domain.records.money import PricedKeyRecord, SentPart, StandingBudgetRecord, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import (
     BenchScoredRecord,
@@ -897,39 +897,6 @@ ARM_ACTS: Line[list[ArmAct], list[ArmAct]] = Line(
 LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)
 
 
-class CycleHolds(NamedTuple):
-    """A cycle ledger's last hold (`Hold.holder`): the job that last held the cycle, whose share
-    is its claim on the account's book, and whether a run declared itself since it took it."""
-
-    holder: Hold | None = None
-    declared: bool = False
-
-
-class _HoldsFold:
-    records: ClassVar[RecordClasses] = (Hold, RunPhaseRecord)
-
-    def __init__(self) -> None:
-        self._held = CycleHolds()
-
-    def feed(self, record: Hold | RunPhaseRecord) -> None:
-        match record:
-            case RunPhaseRecord():
-                self._held = self._held._replace(declared=self._held.holder is not None)
-            case Hold():
-                # The same job filed again is the same holder: what its run declared stands.
-                same = (held := self._held.holder) is not None and held.hold_id == record.hold_id
-                self._held = CycleHolds(record, same and self._held.declared)
-            case _:
-                assert_never(record)
-
-    def value(self) -> CycleHolds:
-        return self._held
-
-
-# The cycle's OWN holder: a fork's is its own, never its parent's.
-CYCLE_HOLDS = Line(_HoldsFold, CycleHolds, lambda _held, own, _: own, CYCLE)
-
-
 class Liveness(NamedTuple):
     progressed_at: float | None = None
     waiting_since: float | None = None
@@ -1292,7 +1259,6 @@ SCREENED = (
     LastOf(RunWiringRecord),
     LastOf(ScoringLockedRecord),
     LastOf(ResolvedRunRecord),
-    _HoldsFold,
     LedgerClock,
     EachOf(ArmActRecord),
     EachOf(LaunchClockRecord),

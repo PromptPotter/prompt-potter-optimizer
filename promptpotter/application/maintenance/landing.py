@@ -544,7 +544,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
 
 def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
     """Who mints the campaign *unit*: a mint lands its job on the cycle only past its first writes
-    (`opening.py::Opening.land`), so a live job landed nowhere reaches its whole workspace."""
+    (`admission.py::land_admitted`), so a live job landed nowhere reaches its whole workspace."""
     return holder_in_reach(jobs, (unit,), _locks(data_root, unit))
 
 
