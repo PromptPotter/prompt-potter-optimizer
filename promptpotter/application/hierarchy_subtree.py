@@ -436,11 +436,81 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
     return found
 
 
+class _Hang(NamedTuple):
+    """Where an inner campaign hangs: on the candidate its spawn record names, else under its asking cycle or the
+    cycle whose sandbox holds it, saying why."""
+
+    held: CycleReads
+    spawned: SpawnedBy | None
+    asker: _ListedCycle | None
+    host: _Candidate | None
+    cycle: _ListedCycle
+
+    def hung(self, nested: HierarchyCampaign) -> HierarchyCampaign:
+        if self.host is not None:
+            return nested.model_copy(update={"parent": self.host.address})
+        under = self.asker or self.cycle
+        unplaced = caveat_row("unplaced", unplaced_reason(self.spawned, asker_listed=self.asker is not None))
+        return nested.model_copy(update={"parent": under.address, "lines": [*nested.lines, unplaced]})
+
+
 class _Build:
     def __init__(self, moment: Moment | None) -> None:
         self.moment = moment
         # Each listed cycle's entry, by address: what its card and a retirement's tag name.
         self.entries: dict[str, HierarchyCycle] = {}
+
+    def holding(self, stores: Stores, address: str) -> HierarchyCampaign:
+        """The campaign *address* sits in, built whole and hung as the whole tree hangs it: each campaign above it is
+        only placed, down the sandboxes the address names."""
+        subject = Subject.parse_address(address)
+        campaign = stores.campaigns.campaign(subject.root_campaign_id)
+        held = campaign_cycle_reads(stores, campaign, moment=self.moment)
+        inside: CyclePath = ()
+        hung: _Hang | None = None
+        below = (*(hop.campaign_id for hop in subject.inside), subject.campaign_id)[1:]
+        for hop, name in zip(subject.inside, below, strict=True):
+            cycles, _ = self._placed(stores, inside, held, None if hung is None else hung.host)
+            cycle = next((c for c in cycles if c.hop == hop), None)
+            sandbox = None if cycle is None or len(inside) >= MAX_CYCLE_DEPTH else inner_sandbox_store(stores, hop)
+            nested = None if sandbox is None else sandbox.campaigns.load_campaign(name)
+            hung = (
+                None
+                if cycle is None or sandbox is None or nested is None
+                else self._hang(sandbox, nested, cycle, cycles)
+            )
+            if sandbox is None or nested is None or hung is None:
+                raise NotFoundError(f"No hierarchy entry at {address!r}")
+            stores, inside, campaign, held = sandbox, (*inside, hop), nested, hung.held
+        depth = MAX_CYCLE_DEPTH - len(inside)
+        built = self.campaign(stores, inside, campaign, held, depth=depth, host=None if hung is None else hung.host)
+        return built if hung is None else hung.hung(built)
+
+    def _placed(
+        self, stores: Stores, inside: CyclePath, held: CycleReads, host: _Candidate | None
+    ) -> tuple[list[_ListedCycle], dict[str, _Candidate]]:
+        cycles = _listed(held, inside)
+        found = _place_lines(stores, cycles, self.moment)
+        for cycle in cycles:
+            spec, then = cycle.index.fork, cycle.head.below
+            if spec is None:
+                cycle.hangs_from = host
+            elif then is not None and (address := then.address(spec.from_candidate)) is not None:
+                cycle.hangs_from = found[address]
+        return cycles, found
+
+    def _hang(
+        self, sandbox: Stores, listed: Campaign, cycle: _ListedCycle, siblings: list[_ListedCycle]
+    ) -> _Hang | None:
+        """Where *listed*, in *cycle*'s sandbox, hangs: looked up, never searched for; None where its root is unread."""
+        held = campaign_cycle_reads(sandbox, listed, moment=self.moment)
+        index = next((i for hop, i, _ in held.cycles if hop == listed.root_hop), None)
+        if index is None:
+            return None
+        spawned = index.spawned_by
+        by_cycle = {s.hop.cycle_id: s for s in siblings}
+        asker = None if spawned is None else by_cycle.get(spawned.cycle_id or "")
+        return _Hang(held, spawned, asker, inner_host(spawned, None if asker is None else asker.ran), cycle)
 
     def campaign(
         self,
@@ -454,14 +524,7 @@ class _Build:
     ) -> HierarchyCampaign:
         entry = campaign_entry(stores, inside, campaign, held, depth=1)
         self.entries |= {listed.address: listed for listed in entry.children}
-        cycles = _listed(held, inside)
-        found = _place_lines(stores, cycles, self.moment)
-        for cycle in cycles:
-            spec, then = cycle.index.fork, cycle.head.below
-            if spec is None:
-                cycle.hangs_from = host
-            elif then is not None and (address := then.address(spec.from_candidate)) is not None:
-                cycle.hangs_from = found[address]
+        cycles, found = self._placed(stores, inside, held, host)
         _descents(list(found.values()))
         for cycle in cycles:
             sandbox = inner_sandbox_store(stores, cycle.hop)
@@ -474,7 +537,7 @@ class _Build:
             deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
             filable=list(kinds),
             filable_refusal=FILABLE_REFUSAL,
-            candidates=sum(isinstance(e, HierarchyCandidate) for c in children for e in entries_under(c)),
+            candidates=len(found),
         )
         # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
         facts = entry.facts.model_copy(update={"deep": deep})
@@ -483,25 +546,14 @@ class _Build:
     def _inner(
         self, sandbox: Stores, inside: CyclePath, cycle: _ListedCycle, siblings: list[_ListedCycle], *, depth: int
     ) -> None:
-        """Each run hangs under the candidate its spawn record names, looked up, never searched for."""
-        by_cycle = {s.hop.cycle_id: s for s in siblings}
         for listed in sandbox.campaigns.list_campaigns(None, lifecycle="all"):
-            held = campaign_cycle_reads(sandbox, listed, moment=self.moment)
-            index = next((i for hop, i, _ in held.cycles if hop == listed.root_hop), None)
-            if index is None:
+            if (hang := self._hang(sandbox, listed, cycle, siblings)) is None:
                 continue
-            spawned = index.spawned_by
-            asker = None if spawned is None else by_cycle.get(spawned.cycle_id or "")
-            host = inner_host(spawned, None if asker is None else asker.ran)
-            nested = self.campaign(sandbox, inside, listed, held, depth=depth, host=host)
-            if host is not None:
-                host.inner.append(nested.model_copy(update={"parent": host.address}))
-                continue
-            under = asker or cycle
-            unplaced = caveat_row("unplaced", unplaced_reason(spawned, asker_listed=asker is not None))
-            under.unplaced.append(
-                nested.model_copy(update={"parent": under.address, "lines": [*nested.lines, unplaced]})
-            )
+            nested = hang.hung(self.campaign(sandbox, inside, listed, hang.held, depth=depth, host=hang.host))
+            if hang.host is not None:
+                hang.host.inner.append(nested)
+            else:
+                (hang.asker or cycle).unplaced.append(nested)
 
     def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> HierarchyCycle:
         head = cycle.head
@@ -621,13 +673,11 @@ def hierarchy_subtree(
     stores: Stores, address: str, lens: Lens | None, samples: frozenset[int] | None, *, moment: Moment | None
 ) -> HierarchyEntry:
     """The entry at *address* with everything under it; *moment* replays the ledgers only."""
-    campaign = stores.campaigns.campaign(Subject.parse_address(address).root_campaign_id)
-    held = campaign_cycle_reads(stores, campaign, moment=moment)
-    root = _Build(moment).campaign(stores, (), campaign, held, depth=MAX_CYCLE_DEPTH, host=None)
+    tree = _Build(moment).holding(stores, address)
     if lens is not None or samples:
-        root = lensed(stores, root, lens, samples)
-    root = _read_under(root, lens, samples, moment)
-    found = next((entry for entry in entries_under(root) if entry.address == address), None)
+        tree = lensed(stores, tree, lens, samples)
+    tree = _read_under(tree, lens, samples, moment)
+    found = next((entry for entry in entries_under(tree) if entry.address == address), None)
     if found is None:
         raise NotFoundError(f"No hierarchy entry at {address!r}")
     return found

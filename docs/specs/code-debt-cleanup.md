@@ -818,16 +818,12 @@ never a copy of history.
   reads no closed round.
 - **The lineage subtree re-matches every moved locus per read**: `hierarchy_subtree.py::_descent` compares
   each candidate's moved loci with every earlier candidate's by `SequenceMatcher` (~0.7 ms a 2.6k-char
-  pair), behind `_text_ratio`'s lru of 4096 that thrashes from ~90 candidates; the subtree read also builds
-  the whole top family per request. x14-reads (12-02) folded descent once per read. Root: a candidate's gene
-  sources are a fact filed once, on the ledger: a record kind. **Rides with:** the next record-kind step.
+  pair), behind `_text_ratio`'s lru of 4096 that thrashes from ~90 candidates. On the offline L4 home (22
+  campaigns, 68 candidates, median text locus 142 chars) `_descents` is 0.8% of a 2.7 s head read, and each
+  campaign's listing entry (`hierarchy_listing.py::campaign_entry`, its admission, bench and verify) is 79%;
+  long real prompts may rank it higher. Root: a candidate's gene sources are a fact filed once, on the ledger: a
+  record kind. **Rides with:** the next record-kind step.
   **Re-test:** `git grep -c "lru_cache" -- promptpotter/application/hierarchy_subtree.py` is 0.
-- **An L4 outer cycle's lineage counts its inner runs' candidates** (12-04, seen on
-  `promptpotter-self.e2e-wide__e671af`): `hierarchy_subtree.py::_Build.campaign` sums `CampaignDeep.candidates`
-  over every depth, and `_inner` hangs each inner campaign under its host candidate, so the tree chip and the freed
-  tree say "101 candidates, R1–R6" for 8 candidates over 3 rounds, laying 93 inner candidates as the outer's rows.
-  Root: the outer/inner line is drawn where the subtree descends into a `.inner/` sandbox: an inner run is its
-  host's measurement, never a lineage row of the outer. **Re-test:** that campaign's freed tree reads 8 candidates.
 - **An inner run's steps read as the outer's rounds** (12-04, same campaign): the outer cycle's steps read
   (`GET /hierarchy/{cycle}/@`) interleaves 86 of 200 inner-cycle steps worded "Round 0/1/2", their inner
   ledger's rounds, among the outer's own; the candidates' time lane hangs them under their host by the served

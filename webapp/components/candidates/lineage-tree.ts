@@ -8,7 +8,7 @@ import type {
   HierarchyCampaign,
   HierarchyCycle,
 } from "@/lib/api/types";
-import { candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
+import { campaignCandidates, candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
 import { type CyclePath, pathOfAddress } from "@/lib/ids";
 import { fmtUnit } from "@/lib/format";
 import type { CandidateBar } from "@/lib/types";
@@ -261,9 +261,6 @@ function pickWinner(cands: readonly HierarchyCandidate[]): HierarchyCandidate | 
   return cands.find((c) => c.facts.selected) ?? null;
 }
 
-const innerCycles = (cand: HierarchyCandidate): HierarchyCycle[] =>
-  cand.children.flatMap((c) => c.children);
-
 export function expandedLaneSpan(cands: readonly HierarchyCandidate[]): number {
   let max = 1;
   for (const n of groupRounds(cands).values()) {
@@ -282,8 +279,7 @@ export interface LaneLayout {
   // In LANE_H units.
   laneOffset: number;
   laneSpan: number;
-  baseCol: number;
-  // The candidate address the lane hangs from: a fork's spawn candidate, an inner run's spawner.
+  // The candidate address the lane hangs from: a fork's spawn candidate.
   anchor: string | null;
   parentKey: string | null;
 }
@@ -293,52 +289,18 @@ export interface CladogramAnchor {
   address: string;
 }
 
-// The campaigns hung inside a cycle: off its candidates, and off the cycle where none claims one.
-const campaignsIn = (cycle: HierarchyCycle): HierarchyCampaign[] => [
-  ...candidatesOf(cycle).flatMap((c) => c.children),
-  ...cycle.children.filter((c) => c.entry_kind === "campaign"),
-];
-
-function pointAt(campaign: HierarchyCampaign, address: string): HierarchyCandidate | null {
-  for (const cycle of campaign.children) {
-    const own = candidatesOf(cycle).find((c) => c.address === address);
-    if (own) return own;
-    for (const inner of campaignsIn(cycle)) {
-      const found = pointAt(inner, address);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-// The chain that PRODUCED the anchor is its served `main_line`, across forks and inner hosts; the
-// seed runs that measured it stay whole.
+// The chain that PRODUCED the anchor is its served `main_line`, across forks.
 export function extentKeys(
   root: HierarchyCampaign,
   anchor: CladogramAnchor,
 ): ReadonlySet<string> | null {
-  const point = pointAt(root, anchor.address);
-  if (point === null) return null;
-  const keys = new Set([point.address, ...point.facts.main_line.flatMap((s) => s.candidates)]);
-  const addMeasurements = (cand: HierarchyCandidate): void => {
-    for (const cycle of innerCycles(cand)) {
-      if (cycle.facts.mint !== "inner") continue;
-      for (const c of candidatesOf(cycle)) {
-        keys.add(c.address);
-        addMeasurements(c);
-      }
-    }
-  };
-  addMeasurements(point);
-  return keys;
+  const point = campaignCandidates(root).find((c) => c.address === anchor.address);
+  if (point === undefined) return null;
+  return new Set([point.address, ...point.facts.main_line.flatMap((s) => s.candidates)]);
 }
 
-// A lane stands while it, or a run hung inside it, holds a kept candidate.
-const holdsKept = (cycle: HierarchyCycle, keep: ReadonlySet<string>): boolean =>
-  candidatesOf(cycle).some((c) => keep.has(c.address)) ||
-  campaignsIn(cycle).some((inner) => inner.children.some((c) => holdsKept(c, keep)));
-
-// Lanes key on the cycle address, never a cycle id: inner cycle ids repeat across `.inner/` sandboxes.
+// One lane per cycle of the campaign, never a nested campaign's: a fork shares its parent's round
+// axis and hangs at its spawn candidate.
 function lanes(
   root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
@@ -351,25 +313,22 @@ function lanes(
   const laneByKey = new Map<string, LaneLayout>();
   let nextRow = 0;
   let maxCol = 0;
-  const visitCycle = (
-    cycle: HierarchyCycle,
-    baseCol: number,
-    anchor: string | null,
-    parentKey: string | null,
-  ): void => {
+  for (const cycle of root.children) {
     const key = cycle.address;
-    if (keep !== null && !holdsKept(cycle, keep)) return;
     const cands = candidatesOf(cycle).filter((c) => keep === null || keep.has(c.address));
+    // A lane stands while it holds a kept candidate.
+    if (keep !== null && cands.length === 0) continue;
     const isExpanded = expanded.has(key);
     const laneSpan = isExpanded ? expandedLaneSpan(cands) : 1;
     const laneOffset = nextRow;
     nextRow += laneSpan;
-    const rightmost = cands.length > 0 ? baseCol + Math.max(...cands.map(candidateRound)) : baseCol;
+    const rightmost = cands.length > 0 ? Math.max(...cands.map(candidateRound)) : 0;
     if (rightmost > maxCol) maxCol = rightmost;
     const electsOn = new Map<number, RoundFacts["elects_on"]>();
     for (const rnd of cycle.children) {
       if (rnd.entry_kind === "round") electsOn.set(rnd.facts.round, rnd.facts.elects_on);
     }
+    const spawn = cycle.facts.spawn;
     laneByKey.set(key, {
       cycle,
       cyclePathKey: key,
@@ -378,34 +337,10 @@ function lanes(
       expanded: isExpanded,
       laneOffset,
       laneSpan,
-      baseCol,
-      anchor,
-      parentKey,
+      anchor: spawn ? (cycle.facts.deep?.from_candidate ?? null) : null,
+      parentKey: spawn?.parent ?? null,
     });
-    for (const cand of cands) {
-      for (const inner of cand.children) {
-        visitCampaign(inner, baseCol + candidateRound(cand) + 1, cand.address, key);
-      }
-    }
-    // An inner campaign no candidate holds hangs from the cycle itself, its caveat saying why.
-    for (const inner of cycle.children) {
-      if (inner.entry_kind === "campaign") visitCampaign(inner, baseCol, null, key);
-    }
-  };
-  // A fork shares its parent's round axis and hangs at its spawn candidate.
-  const visitCampaign = (
-    campaign: HierarchyCampaign,
-    baseCol: number,
-    anchor: string | null,
-    parentKey: string | null,
-  ): void => {
-    for (const cycle of campaign.children) {
-      const spawn = cycle.facts.spawn;
-      if (spawn) visitCycle(cycle, baseCol, cycle.facts.deep?.from_candidate ?? null, spawn.parent);
-      else visitCycle(cycle, baseCol, anchor, parentKey);
-    }
-  };
-  visitCampaign(root, 0, null, null);
+  }
   return { laneByKey, totalLaneRows: nextRow, maxCol };
 }
 
@@ -414,7 +349,6 @@ export interface RoundNodePos {
   cyclePath: CyclePath;
   cyclePathKey: string;
   round: number;
-  col: number;
   x: number;
   y: number;
   // The candidate's label; a collapsed round's, its winner's or none.
@@ -448,10 +382,6 @@ function bandCenterY(l: LaneLayout): number {
   return TOP_PAD + (l.laneOffset + (l.laneSpan - 1) / 2) * LANE_H;
 }
 
-function bandLeftX(l: LaneLayout, d: Density): number {
-  return d.leftPad + l.baseCol * d.colW;
-}
-
 function placedNode(
   laneKey: string,
   l: LaneLayout,
@@ -468,7 +398,6 @@ function placedNode(
     cyclePath: pathOfAddress(l.cycle.address),
     cyclePathKey: l.cyclePathKey,
     round,
-    col: l.baseCol + round,
     x,
     y,
     label,
@@ -503,7 +432,7 @@ function laneEnds(laneByKey: ReadonlyMap<string, LaneLayout>, d: Density): LaneE
     const rounds = [...groupRounds(l.candidates).keys()];
     if (rounds.length === 0) return [];
     const gap = l.expanded ? LANE_LABEL_GAP.expanded : LANE_LABEL_GAP.collapsed;
-    const x = d.leftPad + (l.baseCol + Math.max(...rounds)) * d.colW + gap;
+    const x = d.leftPad + Math.max(...rounds) * d.colW + gap;
     const hearts = figureOf(l.cycle, "lives")?.value ?? null;
     return [{ lane: l, x, y: bandCenterY(l), name: l.cycle.label, hearts }];
   });
@@ -546,7 +475,7 @@ function freed(
 
   for (const [laneKey, l] of laneByKey) {
     const rounds = [...groupRounds(l.candidates).entries()].sort((a, b) => a[0] - b[0]);
-    const colX = (round: number): number => d.leftPad + (l.baseCol + round) * d.colW;
+    const colX = (round: number): number => d.leftPad + round * d.colW;
 
     if (!l.expanded) {
       const y = bandCenterY(l);
@@ -608,21 +537,20 @@ function freed(
     const parentLayout = laneByKey.get(l.parentKey);
     if (!parentLayout) continue;
     const anchorNode = l.anchor ? nodeByCandidate.get(l.anchor) : undefined;
-    const anchorX = anchorNode?.x ?? bandLeftX(parentLayout, d);
+    const anchorX = anchorNode?.x ?? d.leftPad;
     const anchorY = anchorNode?.y ?? bandCenterY(parentLayout);
 
     const childBandY = bandCenterY(l);
-    // A fork shares its parent's round axis; an inner run starts a column right of its spawner.
-    const minChildX = l.cycle.facts.spawn ? anchorX : anchorX + d.colW;
+    // A fork shares its parent's round axis, so it starts no left of its anchor.
     const firstRound = l.candidates.length > 0
       ? Math.min(...l.candidates.map(candidateRound))
       : null;
-    let childX = minChildX;
+    let childX = anchorX;
     if (firstRound != null) {
       const firstNode = spineByKeyRound.get(`${laneKey}::r${firstRound}`);
       if (firstNode) childX = firstNode.x;
     }
-    if (childX < minChildX) childX = minChildX;
+    if (childX < anchorX) childX = anchorX;
     seg(anchorX, anchorY, childX - d.stub, childBandY, "fork");
     seg(childX - d.stub, childBandY, childX, childBandY, "fork");
   }

@@ -2225,7 +2225,7 @@
         "additionalProperties": false,
         "properties": {
           "candidates": {
-            "description": "The candidates served under it, at every depth.",
+            "description": "Its own cycles' candidates; a nested campaign's are its own.",
             "minimum": 0.0,
             "title": "Candidates",
             "type": "integer"

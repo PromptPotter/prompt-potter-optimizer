@@ -58,6 +58,7 @@ export interface LineageIndex {
   byAddress: ReadonlyMap<string, HierarchyRow>;
   // Every cycle at any depth, a campaign's root first.
   cycles: readonly HierarchyCycle[];
+  // One campaign's own (`campaignCandidates`), never a nested campaign's.
   candidates: readonly HierarchyCandidate[];
 }
 
@@ -72,17 +73,21 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   if (known) return known;
   const byAddress = new Map<string, HierarchyRow>();
   const cycles: HierarchyCycle[] = [];
-  const candidates: HierarchyCandidate[] = [];
   const visit = (entry: HierarchyEntry): void => {
     if (entry.entry_kind !== "round") byAddress.set(entry.address, entry);
     if (entry.entry_kind === "cycle") cycles.push(entry);
-    if (entry.entry_kind === "candidate") candidates.push(entry);
     entry.children.forEach(visit);
   };
   visit(root);
-  const index = { byAddress, cycles, candidates };
+  const index = { byAddress, cycles, candidates: campaignCandidates(root) };
   indexed.set(root, index);
   return index;
+}
+
+// A campaign's own candidates, cycle by cycle: a campaign nested under one is its host's measurement,
+// never a row of this lineage.
+export function campaignCandidates(campaign: HierarchyCampaign): HierarchyCandidate[] {
+  return campaign.children.flatMap(candidatesOf);
 }
 
 export function cycleAt(index: LineageIndex, path: CyclePath | null): HierarchyCycle | null {
@@ -145,7 +150,7 @@ export function armAt(
 }
 
 // Every candidate *edited* holds and each descending from one along the served descent
-// (`descends_from`, `donor`), by address: an edit withdraws every measurement under it.
+// (`descends_from`, `donor`), by address at any depth: an edit withdraws every measurement under it.
 export function withdrawnUnder(
   index: LineageIndex,
   edited: (c: HierarchyCandidate) => boolean,
@@ -162,7 +167,7 @@ export function withdrawnUnder(
     settled.set(c.address, out);
     return out;
   };
-  return new Set(index.candidates.filter((c) => walk(c.address)).map((c) => c.address));
+  return new Set([...index.byAddress.keys()].filter(walk));
 }
 
 export type LineStep = { kind: "step"; node: HierarchyCandidate } | { kind: "held"; round: number };

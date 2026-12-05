@@ -106,6 +106,20 @@ function family() {
 const under = (edited: string[], index = family()) =>
   [...withdrawnUnder(index, (c) => edited.includes(c.address))].sort();
 
+describe("indexLineage", () => {
+  it("lists the campaign's own candidates: a host's nested campaign adds none, yet its addresses resolve", () => {
+    const index = family();
+    expect(index.candidates.map((c) => c.address)).toEqual([
+      C0,
+      R11,
+      at(C, 1, "R1.2"),
+      at(C, 2, "R2.1"),
+      at(C, 2, "X2.2"),
+    ]);
+    expect(index.byAddress.get(F11)?.entry_kind).toBe("candidate");
+  });
+});
+
 describe("withdrawnUnder", () => {
   it("takes the whole line under an edited point, across cycles and through a donor", () => {
     expect(under([R11])).toEqual(

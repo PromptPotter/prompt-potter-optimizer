@@ -215,21 +215,17 @@ describe("layout, freed: lanes", () => {
     expect(laneByKey.get(B)!.laneOffset).toBe(1);
   });
 
-  it("two sandboxes' identically-named inner runs get their own lanes", () => {
-    const inA = inner(A, "inner_camp", "cycle_inner", [1]);
-    const inB = inner(B, "inner_camp", "cycle_inner", [1]);
-    const a = cycle(A, [1, 1]);
+  it("a campaign nested under a candidate or a cycle takes no lane: the lineage is the campaign's own", () => {
+    const hosted = inner(A, "inner_camp", "cycle_inner", [1]);
+    const loose = inner(A, "seed0", "cycle_seed", [1, 1]);
+    const a = hangOffWinner(cycle(A, [1, 1]), 1, hosted.campaign);
     const tree = campaign("camp", [
-      hangOffWinner(a, 1, inA.campaign),
-      hangOffWinner(forkAt(a, 1, [1]), 2, inB.campaign),
+      { ...a, children: [...a.children, loose.campaign] },
+      forkAt(a, 1, [1]),
     ]);
     const { totalLaneRows, laneByKey } = freed(tree, new Set());
-    expect(totalLaneRows).toBe(4);
-    expect(laneByKey.size).toBe(4);
-    expect(inA.run.address).not.toBe(inB.run.address);
-    expect(laneByKey.get(inA.run.address)!.laneOffset).not.toBe(
-      laneByKey.get(inB.run.address)!.laneOffset,
-    );
+    expect([...laneByKey.keys()]).toEqual([A, B]);
+    expect(totalLaneRows).toBe(2);
   });
 
   it("expanded cycle reserves its span and pushes lanes below it down", () => {
@@ -240,19 +236,6 @@ describe("layout, freed: lanes", () => {
     expect(laneByKey.get(A)!.laneOffset).toBe(0);
     expect(laneByKey.get(B)!.laneOffset).toBe(4);
     expect(totalLaneRows).toBe(5);
-  });
-
-  it("an inner run starts one column right of its spawner; a fork shares its parent's axis", () => {
-    const seed = inner(A, "inner_camp", "cycle_seed", [1]);
-    const a = hangOffWinner(cycle(A, [2, 2]), 2, seed.campaign);
-    const { laneByKey } = freed(
-      campaign("camp", [a, forkAt(a, 2, [1])]),
-      new Set(),
-    );
-    expect(laneByKey.get(A)!.baseCol).toBe(0);
-    // Hung off round 2 (column 2) ⇒ the run's round 0 is column 3.
-    expect(laneByKey.get(seed.run.address)!.baseCol).toBe(3);
-    expect(laneByKey.get(B)!.baseCol).toBe(0);
   });
 
   it("cut at a candidate: its served line; later rounds and the cycles cut after it take no row", () => {
@@ -299,57 +282,28 @@ describe("layout, freed: lanes", () => {
     expect(laneByKey.has(B)).toBe(false);
   });
 
-  it("the seed runs that measured the point stay whole; a fork beside it goes", () => {
+  it("a cut at a host keeps its line, never the runs that measured it; a fork beside it goes", () => {
     const measured = inner(A, "inner_camp", "cycle_seed", [1, 1]);
     const a = hangOffWinner(cycle(A, [1, 1]), 1, measured.campaign);
     const tree = campaign("camp", [a, forkAt(a, 1, [1])]);
     const keep = extentKeys(tree, anchor(A, "c1_0"))!;
+    expect([...keep]).toEqual([anchor(A, "c1_0").address]);
     const { laneByKey } = freed(tree, new Set(), keep);
-    const seedLane = laneByKey.get(measured.run.address)!;
-    expect(seedLane.candidates.length).toBe(2);
-    expect(seedLane.baseCol).toBeGreaterThan(laneByKey.get(A)!.baseCol);
-    expect(laneByKey.has(B)).toBe(false);
+    expect([...laneByKey.keys()]).toEqual([A]);
   });
 
-  it("a point inside a seed cuts within it, and the sibling seeds are out", () => {
+  it("a point inside a nested campaign has no extent on its outer; its own campaign's tree cuts at it", () => {
     const host = cycle(A, [1]);
     const mine = inner(A, "seed0", "cycle_seed", [1, 1, 1], winnerAt(host, 1));
-    const sibling = inner(
-      A,
-      "seed1",
-      "cycle_seed",
-      [1, 1, 1],
-      winnerAt(host, 1),
-    );
-    const a = hangOffWinner(
-      hangOffWinner(host, 1, mine.campaign),
-      1,
-      sibling.campaign,
-    );
-    const tree = campaign("camp", [a]);
-    const keep = extentKeys(tree, anchor(mine.run.address, "c2_0"))!;
-    const { laneByKey } = freed(tree, new Set(), keep);
+    const tree = campaign("camp", [hangOffWinner(host, 1, mine.campaign)]);
+    const point = anchor(mine.run.address, "c2_0");
+    expect(extentKeys(tree, point)).toBeNull();
+    const keep = extentKeys(mine.campaign, point)!;
+    const { laneByKey } = freed(mine.campaign, new Set(), keep);
     expect(ids(laneByKey.get(mine.run.address)!.candidates)).toEqual([
       "c1_0",
       "c2_0",
     ]);
-    expect(laneByKey.has(sibling.run.address)).toBe(false);
-    expect(ids(laneByKey.get(A)!.candidates)).toEqual(["c1_0"]);
-  });
-
-  it("a point inside an inner run no candidate claims keeps its host's lane, and no round of it", () => {
-    const loose = inner(A, "seed0", "cycle_seed", [1, 1, 1]);
-    const host = cycle(A, [1, 1]);
-    const tree = campaign("camp", [
-      { ...host, children: [...host.children, loose.campaign] },
-    ]);
-    const keep = extentKeys(tree, anchor(loose.run.address, "c2_0"))!;
-    const { laneByKey } = freed(tree, new Set(), keep);
-    expect(ids(laneByKey.get(loose.run.address)!.candidates)).toEqual([
-      "c1_0",
-      "c2_0",
-    ]);
-    expect(ids(laneByKey.get(A)!.candidates)).toEqual([]);
   });
 
   it("an anchor this tree does not hold has no extent", () => {

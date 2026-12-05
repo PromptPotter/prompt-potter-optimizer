@@ -179,7 +179,7 @@ class CampaignDeep(FrozenModel):
     deletable_stubs: int = Field(description="What `cleanup-empty-cycles` deletes now; 0 where its reader may not.")
     filable: list[CommandKind] = Field(description="The kinds this read's reader may file.")
     filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
-    candidates: int = Field(ge=0, description="The candidates served under it, at every depth.")
+    candidates: int = Field(ge=0, description="Its own cycles' candidates; a nested campaign's are its own.")
 
 
 class CycleSpawn(FrozenModel):

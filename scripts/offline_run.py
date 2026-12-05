@@ -2204,6 +2204,7 @@ class ServedLeg:
     where the error is charged to the configuration that answered."""
 
     stores: Stores
+    campaigns: list[HierarchyCampaign]
     cycles: list[ServedCycle]
     verdicts: set[str]
 
@@ -2216,12 +2217,14 @@ class ServedLeg:
                 held[ledger] = _jsonl(ledger)
             return held[ledger]
 
-        cycles = []
+        campaigns, cycles = [], []
         book = WrittenBook.of(_jsonl(stores.charges.path))
         for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
             tree = await answer_read(HierarchySubtreeParams(address=campaign.campaign_id), stores)
             assert isinstance(tree, HierarchyCampaign), "a campaign's address serves its entry"
             for entry in entries_under(tree):
+                if isinstance(entry, HierarchyCampaign):
+                    campaigns.append(entry)
                 if not isinstance(entry, HierarchyCycle):
                     continue
                 subject = Subject.parse_address(entry.address)
@@ -2253,7 +2256,7 @@ class ServedLeg:
             for row in _jsonl(path)
             if row["error"] is None or ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged
         }
-        return cls(stores, cycles, verdicts)
+        return cls(stores, campaigns, cycles, verdicts)
 
 
 def _chain(ledger: Path, lines: Callable[[Path], list[dict[str, Any]]]) -> list[tuple[Path, int | None]]:
@@ -2266,6 +2269,17 @@ def _chain(ledger: Path, lines: Callable[[Path], list[dict[str, Any]]]) -> list[
         cycle = CycleLayout.of_ledger(ledger).cycle_dir
         ledger = CycleLayout(Path(os.path.normpath(cycle / mint["parent"]))).ledger
         spans.insert(0, (ledger, mint["forked_at_offset"]))
+
+
+def candidates_its_own(leg: ServedLeg) -> Iterator[str]:
+    """A campaign serves as its candidates those its own cycles' rounds hold: an L4 outer never
+    counts its inner runs'."""
+    for campaign in leg.campaigns:
+        deep = campaign.facts.deep
+        assert deep is not None, "the subtree read serves every campaign deep"
+        own = sum(len(r.children) for c in campaign.children for r in c.children if isinstance(r, HierarchyRound))
+        if deep.candidates != own:
+            yield f"{campaign.address} serves {deep.candidates} candidates, its own cycles hold {own}"
 
 
 def counted_as_drawn(leg: ServedLeg) -> Iterator[str]:
@@ -2470,6 +2484,7 @@ def ranked_crown(leg: ServedLeg) -> Iterator[str]:
 
 
 INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
+    candidates_its_own,
     counted_as_drawn,
     closed_as_lined,
     walked_once,

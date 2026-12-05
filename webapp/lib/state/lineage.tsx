@@ -1,7 +1,13 @@
 import { useMemo } from "react";
 import { subtreeRead, type SubtreeMask, type SubtreeMoment } from "@/lib/api/reads";
 import type { Said, HierarchyCampaign, HierarchyCycle } from "@/lib/api/types";
-import { cycleAt, indexLineage, tagValue, type LineageIndex } from "@/lib/derivations";
+import {
+  campaignCandidates,
+  cycleAt,
+  indexLineage,
+  tagValue,
+  type LineageIndex,
+} from "@/lib/derivations";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import type { CyclePath } from "@/lib/ids";
@@ -37,8 +43,11 @@ function useTree(key: TreeKey | null): CampaignTree {
 }
 
 interface ViewedLineage {
+  // The viewed leaf's own campaign in the read; null until its cycle resolves there.
   tree: HierarchyCampaign | null;
+  // The top-level campaign's read the leaf's campaign sits in.
   treeRead: CampaignTree;
+  // Every address of the read; the candidates of `tree` alone.
   index: LineageIndex;
   // The served line naming what re-read this tree's stats; null on the realized record.
   readUnder: Said | null;
@@ -48,16 +57,23 @@ export function useViewedLineage(): ViewedLineage {
   const viewed = useViewed();
   const leafPath = viewed?.path ?? null;
   const treeRead = useTree(useViewedTreeKey());
-  const tree = shownData(treeRead);
-  const index = indexLineage(tree);
+  const whole = indexLineage(shownData(treeRead));
+  const cycle = cycleAt(whole, leafPath);
+  // A cycle's `parent` is its campaign's address.
+  const owner = cycle?.parent ? whole.byAddress.get(cycle.parent) : undefined;
+  const tree = owner?.entry_kind === "campaign" ? owner : null;
+  const index = useMemo<LineageIndex>(
+    () => ({ ...whole, candidates: tree ? campaignCandidates(tree) : [] }),
+    [whole, tree],
+  );
   return useMemo(
     () => ({
       tree,
       treeRead,
       index,
-      readUnder: cycleAt(index, leafPath)?.lines.find((l) => l.key === "read_under") ?? null,
+      readUnder: cycle?.lines.find((l) => l.key === "read_under") ?? null,
     }),
-    [tree, treeRead, index, leafPath],
+    [tree, treeRead, index, cycle],
   );
 }
 

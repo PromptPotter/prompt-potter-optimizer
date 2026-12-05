@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { commands } from "@/lib/api";
+import { commands, cycleAddress } from "@/lib/api";
 import type { HierarchyCycle, HierarchyCampaign, DisplayMetric } from "@/lib/api/types";
 import {
   candidatesAtPath,
@@ -39,7 +39,8 @@ interface CampaignForest {
   treeFreed: boolean;
   setTreeFreed: (freed: boolean) => void;
   revealLane: (cycleKey: string) => void;
-  // What the tree draws, as the subtree read counts it (`CampaignFacts.candidates`); null until read.
+  // What the tree draws, its campaign's own as the subtree read counts them (`CampaignDeep.candidates`);
+  // null until read.
   candidates: number | null;
   viewedHasRounds: boolean;
   // The viewed fork's parent as the tree serves it (`facts.spawn.parent`); null for a root.
@@ -120,30 +121,33 @@ export function useCampaignForest({
 
   // No read offers the stub's delete: its reader's kinds say whether it is drawn.
   const files = useFiles(path);
-  const cmd = useCommand<"cleanup-empty-cycles">("lineage-cleanup", campaignId);
+  // The cleanup acts on the drawn campaign, the viewed leaf's own, a nested one included.
+  const cleanupOn = tree?.address ?? null;
+  const cmd = useCommand<"cleanup-empty-cycles">("lineage-cleanup", cleanupOn);
   const del = useCommand<"delete-cycle">("lineage-delete", cycleId);
   // The dialog and its answer are the campaign's they were pressed on: another campaign reads neither.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [ackedOn, setAckedOn] = useState<string | null>(null);
   const cleanup: LineageCleanup = {
-    open: openOn !== null && openOn === campaignId,
+    open: openOn !== null && openOn === cleanupOn,
     failure: cmd.failure,
     cleaning: cmd.pending !== null,
-    acked: ackedOn !== null && ackedOn === campaignId,
+    acked: ackedOn !== null && ackedOn === cleanupOn,
     stubCount: tree?.facts.deep?.deletable_stubs ?? null,
     request: () => {
       cmd.clear();
-      setOpenOn(campaignId);
+      setOpenOn(cleanupOn);
     },
     cancel: () => {
       setOpenOn(null);
       cmd.clear();
     },
     confirm: () => {
-      const rootId = tree ? pathOfAddress(tree.facts.root).at(-1)?.cycleId : undefined;
-      if (!campaignId || !rootId) return;
-      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"]({ campaign_id: campaignId, cycle_id: rootId }), () => {
-        setAckedOn(campaignId);
+      if (!tree) return;
+      const pressedOn = tree.address;
+      const root = cycleAddress(pathOfAddress(tree.facts.root));
+      void cmd.run("cleanup-empty-cycles", () => commands["cleanup-empty-cycles"](root), () => {
+        setAckedOn(pressedOn);
         setOpenOn(null);
       });
     },
