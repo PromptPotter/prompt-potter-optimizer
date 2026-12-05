@@ -12,9 +12,8 @@ import type {
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { reaskRead, type ReadFailure, type ReadResult } from "@/lib/read-cache";
 import type { AddressRefusal } from "@/lib/address";
-import { seedScoringMask } from "./scoring-mask";
-import { createModuleStore } from "./module-store";
-import { useMomentAt, useWorkspace, type GoneAddress } from "./workspace";
+import { setViewState, useViewState } from "./view-state";
+import { reportAddressGone, useKeys, useMomentAt, useViewed, type GoneAddress } from "./workspace";
 
 export const DASHBOARD_PENDING = "Waiting for this run’s dashboard…";
 
@@ -79,7 +78,8 @@ interface DashboardPoll {
 // A cycle's dashboard: every caller naming one unit and moment shares one read, re-asked when the
 // feed says its store moved.
 export function useDashboard(path: CyclePath | null): DashboardPoll {
-  const { reportAddressGone, keys, viewed } = useWorkspace();
+  const keys = useKeys();
+  const viewed = useViewed();
   const at = useMomentAt(path);
   // The pinned sample set is the viewed cycle's view key, so only its read is asked on it.
   const samples = path && viewed && encodeCyclePath(path) === viewed.address ? keys.samples : null;
@@ -94,24 +94,11 @@ export function useDashboard(path: CyclePath | null): DashboardPoll {
   return useMemo(() => ({ read, dash, isLive }), [read, dash, isLive]);
 }
 
-// The viewed cycle's dashboard, and the one place its scoring mask is seeded from: keyed on the
-// address whose dashboard it read, so an inner run drilled into seeds its own criterion.
 export function useViewedDashboard(): DashboardPoll {
-  const { viewed } = useWorkspace();
-  const poll = useDashboard(viewed?.path ?? null);
-  if (viewed !== null && poll.dash !== null) seedScoringMask(viewed.address, poll.dash);
-  return poll;
+  return useDashboard(useViewed()?.path ?? null);
 }
 
 const RAY_WINDOW = 200;
-
-// How far back the operator paged the viewed cycle: naming no view, it outlives the ray's mount.
-// The pages ride the cursor the head had when first paged, so a moving head never slides them.
-const paging = createModuleStore<{ unit: string | null; anchor: string | null; pages: number }>({
-  unit: null,
-  anchor: null,
-  pages: 0,
-});
 
 interface TimeRay {
   steps: HierarchyStep[];
@@ -123,13 +110,14 @@ interface TimeRay {
 
 // The viewed cycle's steps: a head window the feed moves, then pages asked one by one.
 export function useTimeRay(): TimeRay {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const path = viewed?.path ?? null;
   const unit = viewed?.address ?? null;
   const head = useRead(path ? stepsRead(path, RAY_WINDOW, null) : null);
   const headWindow = shownData(head);
-  const paged = paging.useStore();
-  const own = paged.unit === unit && paged.anchor !== null ? paged : null;
+  // The pages ride the cursor the head had when first paged, so a moving head never slides them.
+  const paged = useViewState(unit, "paging");
+  const own = paged.anchor !== null ? paged : null;
   const anchor = own?.anchor ?? null;
   const earlierAsk = path && anchor ? earlierStepsRead(path, RAY_WINDOW, anchor, { pages: paged.pages }) : null;
   const earlier = useRead(earlierAsk);
@@ -149,8 +137,8 @@ export function useTimeRay(): TimeRay {
     if (earlierStatus === "failed") {
       if (earlierId !== null) reaskRead(earlierId);
     } else if (earlierStatus === "loading" || cursor === null) return;
-    else if (own) paging.set({ pages: own.pages + 1 });
-    else paging.set({ unit, anchor: cursor, pages: 1 });
+    else if (own) setViewState(unit, { paging: { anchor: own.anchor, pages: own.pages + 1 } });
+    else setViewState(unit, { paging: { anchor: cursor, pages: 1 } });
   }, [earlierStatus, earlierId, cursor, own, unit]);
 
   const earlierSteps = earlierWindow?.steps;

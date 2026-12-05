@@ -1,10 +1,8 @@
 import { useMemo } from "react";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { servedMask, type ScoringMask } from "@/lib/state/scoring-mask";
+import { servedMask, type ServedScoring } from "@/lib/state/scoring-mask";
 
-interface ServedCriterion {
-  formula: string | null;
-  mask: ScoringMask;
+interface ServedCriterion extends ServedScoring {
   // `null` where the formula is not the anchored shape.
   anchors: Readonly<Record<string, number>> | null;
 }

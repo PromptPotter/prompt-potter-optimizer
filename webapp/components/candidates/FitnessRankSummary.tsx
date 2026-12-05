@@ -16,7 +16,7 @@ export function FitnessRankSummary({
   views: CandidateBar[];
   // served: `CycleEntryFacts.lens_shift` — the top by composite, not the θ-elected round winner.
   shift: LensShift | null;
-  // `lensOf(mask) != null`, not "are tiles ticked": Expression mode builds a criterion with no tiles.
+  // The address carries a lens, not "are tiles ticked": Expression mode builds a criterion with no tiles.
   criterion: boolean;
 }) {
   if (views.length === 0) {

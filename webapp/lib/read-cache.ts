@@ -45,8 +45,6 @@ export interface ReadDescriptor<T, B = T> {
   load: ReadLoad<B>;
   // Idle until the session is confirmed; a 401 re-probes it.
   auth?: boolean;
-  // The key is not known yet: the read shows its keep body as `loading` and asks nothing.
-  held?: true;
   // A 404 is this read's ordinary empty answer: it lands as a null body, answered like any other —
   // no incident, no gone verdict.
   expects?: null extends B ? "gone" : never;
@@ -191,7 +189,7 @@ function remember(read: AnyRead, data: unknown): void {
   keeps.delete(read.keep);
   keeps.set(read.keep, data);
   evict();
-  // A sibling id still loading under this key now keeps this body, mounted or not: a held slot
+  // A sibling id still loading under this key now keeps this body, mounted or not: a loading slot
   // subscribed later shows the key's newest body, never the one it was made under.
   for (const slot of slots.values()) {
     if (slot.entry !== null) continue;
@@ -291,7 +289,6 @@ function supersede(slot: Slot): void {
 }
 
 function ask(slot: Slot, fresh: boolean): void {
-  if (descriptorOf(slot).held) return;
   if (fresh) supersede(slot);
   if (!slot.flight) start(slot, descriptorOf(slot));
 }

@@ -13,7 +13,7 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { DASHBOARD_PENDING, useViewedDashboard } from "@/lib/state/poll";
-import { useWorkspace } from "@/lib/state/workspace";
+import { navigate, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { pickOf } from "@/lib/derivations";
 import { pathOfAddress } from "@/lib/ids";
 import { CleanupConfirmModal } from "./CleanupConfirmModal";
@@ -35,7 +35,8 @@ export function ForestCard() {
 }
 
 function ReadForestCard({ dash }: { dash: ServedDashboard }) {
-  const { viewed, pick, pickCandidate, navigate } = useWorkspace();
+  const viewed = useViewed();
+  const pick = usePick();
   const campaignId = viewed?.root.campaignId ?? null;
   const cycleId = viewed?.root.cycleId ?? null;
   const viewedPath = viewed?.path ?? null;
@@ -72,7 +73,7 @@ function ReadForestCard({ dash }: { dash: ServedDashboard }) {
           ? pickCandidate(null)
           : pickCandidate(pickOf(n.node), n.cyclePath),
     }),
-    [viewed, pick, pickCandidate],
+    [viewed, pick],
   );
 
   return (

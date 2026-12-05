@@ -8,13 +8,15 @@ import { useBackend } from "@/lib/hooks/useConnector";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
 import { connectionSaid, useViewedDashboard } from "@/lib/state/poll";
 import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
 
 // The pinned line: the connection's own row, else the loudest of the run's served `said`, its
 // backend probe's, the page's own build and a security release. A connection row is the one said row the client makes.
 export function CriticalAlertBanner() {
   const { read, dash } = useViewedDashboard();
-  const { viewed, chosen, goneAddress } = useWorkspace();
+  const viewed = useViewed();
+  const chosen = useChosen();
+  const goneAddress = useGoneAddress();
   const viewedPath = viewed?.path ?? null;
   const cycleId = viewed?.root.cycleId ?? null;
   const registryFailure = failureOf(useRegistry().read);

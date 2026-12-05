@@ -6,13 +6,13 @@ import {
   type IngestFlow,
 } from "@/lib/hooks/useIngestFlow";
 import type { DraftCampaignWire } from "@/lib/api/types";
-import { useWorkspace } from "@/lib/state/workspace";
+import { navigate, useCheckin, useViewed } from "@/lib/state/workspace";
 
 // The viewed check-in: a draft id, `NEW_CHECKIN` before one is minted, null while a run is viewed.
 // Nothing viewed at all (no run yet, or none followed) is a fresh check-in too.
 export function useCheckinSubject(): CheckinSubject {
-  const { viewed, checkin } = useWorkspace();
-  const viewedPath = viewed?.path ?? null;
+  const checkin = useCheckin();
+  const viewedPath = useViewed()?.path ?? null;
   return checkin !== null
     ? (checkin.draftId ?? NEW_CHECKIN)
     : viewedPath === null
@@ -24,7 +24,6 @@ export function useCheckinSubject(): CheckinSubject {
 const IngestFlowContext = createContext<IngestFlow | null>(null);
 
 export function IngestFlowProvider({ children }: { children: ReactNode }) {
-  const { navigate } = useWorkspace();
   const subject = useCheckinSubject();
   // Read by the flow's continuations, which outlive the render that started them.
   const subjectRef = useRef(subject);

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useLocalStorage } from "@/lib/hooks/useLocalStorage";
-import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { setDevice, useDevice } from "@/lib/state/view-state";
 import { Button } from "./Button";
 import s from "./SidePanel.module.css";
 
@@ -33,9 +32,11 @@ export function SidePanel({
   onStep?: (shift: -1 | 1) => void;
   children: ReactNode;
 }) {
-  const [stored, setStored] = useLocalStorage<number>(STORAGE_KEYS.sidePanel(panelId), DEFAULT_PX);
+  const widths = useDevice("sidePanelWidths");
+  const setStored = (px: number) => setDevice({ sidePanelWidths: { ...widths, [panelId]: px } });
+  const stored = widths[panelId];
   const [dragging, setDragging] = useState<number | null>(null);
-  const width = dragging ?? (Number.isFinite(stored) && stored >= MIN_PX ? stored : DEFAULT_PX);
+  const width = dragging ?? (stored !== undefined && stored >= MIN_PX ? stored : DEFAULT_PX);
   const endDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => endDrag.current?.(), []);
 

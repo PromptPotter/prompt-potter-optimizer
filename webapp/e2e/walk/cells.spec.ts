@@ -51,7 +51,7 @@ test("a seat cell drills into the inner run that measured it", DESKTOP, async ({
 
   // The row's name opens on its model's vendor mark, then the label.
   const row = page.getByRole("button", { name: new RegExp(`(^|\\s)${escape(name)}(\\s|$)`) }).first();
-  // No row opens itself (`view-memory.tsx::useNodeToggle`): the viewed campaign is opened down to its cells.
+  // No row opens itself (`view-state.ts::useOpenRow`): the viewed campaign is opened down to its cells.
   const viewed = page.locator(".sidebar-tree-family.selected");
   await expect(viewed).toBeVisible({ timeout: 60_000 });
   const own = viewed.getByRole("button", { name: "Expand" });

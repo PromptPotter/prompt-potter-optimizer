@@ -6,6 +6,7 @@ import {
   applyFlatEdits,
   type channelArms,
   mainLineOf,
+  indexLineage,
   withdrawnUnder,
   type CompareItem,
   type LineageIndex,
@@ -13,7 +14,7 @@ import {
 import type { CellsPreset } from "@/lib/hooks/useCells";
 import { shownData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
-import { lineageIndexOf, useLineageTree } from "@/lib/state/lineage";
+import { useLineageTree } from "@/lib/state/lineage";
 import { fmtBand, fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
 
 import { type CyclePath, decodeCyclePath, encodeCyclePath, pathOfAddress } from "@/lib/ids";
@@ -37,7 +38,7 @@ export function useChannelTree(run: HierarchyCampaign | null) {
     [rootAddress],
   );
   const read = useLineageTree(run?.address ?? "", rootPath.length > 0);
-  return { read, index: lineageIndexOf(shownData(read)), rootPath };
+  return { read, index: indexLineage(shownData(read)), rootPath };
 }
 
 export function useChannelHead(

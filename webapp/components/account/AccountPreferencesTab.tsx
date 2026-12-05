@@ -5,7 +5,7 @@ import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
 import { applyTheme, readStoredTheme, useThemeVersion } from "@/lib/theme";
-import { useShowCandidates } from "@/lib/prefs/tree";
+import { setDevice, useDevice } from "@/lib/state/view-state";
 
 export function AccountPreferencesTab() {
   const read = useRead(userSettingsRead());
@@ -69,7 +69,7 @@ function StageViewSection() {
 }
 
 function CampaignTreeSection() {
-  const [show, setShow] = useShowCandidates();
+  const show = useDevice("treeShowCandidates");
   return (
     <AccountSection
       title="Campaign tree"
@@ -78,7 +78,7 @@ function CampaignTreeSection() {
         <Switch
           label="Open campaigns into their candidates"
           checked={show}
-          onChange={() => setShow(!show)}
+          onChange={() => setDevice({ treeShowCandidates: !show })}
         />
       }
     />

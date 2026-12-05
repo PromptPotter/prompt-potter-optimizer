@@ -1,5 +1,5 @@
 import { Icon, SegmentedControl } from "@/components/ui";
-import { useWorkspace } from "@/lib/state/workspace";
+import { arrange, useViews } from "@/lib/state/workspace";
 import { PRESETS } from "./families";
 import { preloadLazyPanes } from "./lazy-panes";
 
@@ -17,7 +17,7 @@ const SEGMENTS = PRESETS.map((p) => ({
 
 // A preset presses only while the open views are exactly its families.
 export function ViewTabs() {
-  const { views, arrange } = useWorkspace();
+  const views = useViews();
   const lit = PRESETS.find(
     (p) => p.families.length === views.length && views.every((v) => p.families.includes(v.family)),
   );

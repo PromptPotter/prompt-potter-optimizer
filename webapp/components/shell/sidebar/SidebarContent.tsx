@@ -4,19 +4,14 @@ import { useAuth } from "@/lib/state/auth";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { ForestRows } from "./ForestRows";
-import {
-  clearListedFilter,
-  datasetOf,
-  isFiltered,
-  listedUnder,
-  useListedFilter,
-} from "./listed-filter";
+import { useDevice } from "@/lib/state/view-state";
+import { clearListedFilter, datasetOf, isFiltered, listedUnder } from "./listed-filter";
 import { SidebarFilterPopover } from "./SidebarFilterPopover";
 
 export function SidebarContent() {
   const { status } = useAuth();
   const { read, entries } = useRegistry();
-  const filter = useListedFilter();
+  const filter = useDevice("listedFilter");
   const loaded = shownData(read) !== null;
   const failure = failureOf(read);
 

@@ -4,11 +4,11 @@ import { commands, mintCommandId } from "@/lib/api/commands";
 import { PASS_REFUSAL_INFO } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useViewedCycle } from "@/lib/state/lineage";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 
 // The bench's one control, on the Leader it grades: a refusal is the served reason, read on its Term.
 export function BenchGradeAction() {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const status = useViewedCycle()?.facts.bench?.status ?? null;
   const scope = viewed?.address ?? null;
   const cmd = useCommand<"held-out">("held-out", scope);

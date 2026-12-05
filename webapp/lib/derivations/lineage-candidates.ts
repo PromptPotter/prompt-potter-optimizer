@@ -63,8 +63,13 @@ export interface LineageIndex {
 
 export const EMPTY_LINEAGE: LineageIndex = { byAddress: new Map(), cycles: [], candidates: [] };
 
+// Keyed on the body it read: every reader of one tree shares one index.
+const indexed = new WeakMap<HierarchyCampaign, LineageIndex>();
+
 export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   if (!root) return EMPTY_LINEAGE;
+  const known = indexed.get(root);
+  if (known) return known;
   const byAddress = new Map<string, HierarchyRow>();
   const cycles: HierarchyCycle[] = [];
   const candidates: HierarchyCandidate[] = [];
@@ -75,7 +80,9 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
     entry.children.forEach(visit);
   };
   visit(root);
-  return { byAddress, cycles, candidates };
+  const index = { byAddress, cycles, candidates };
+  indexed.set(root, index);
+  return index;
 }
 
 export function cycleAt(index: LineageIndex, path: CyclePath | null): HierarchyCycle | null {

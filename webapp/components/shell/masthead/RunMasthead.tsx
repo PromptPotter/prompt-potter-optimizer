@@ -25,13 +25,23 @@ import { useViewedCycle, useViewedDatasetName, useViewedLineage } from "@/lib/st
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { TERMS } from "@/lib/terms";
-import { useViewedListing, useWorkspace } from "@/lib/state/workspace";
+import {
+  navigate,
+  openView,
+  useCheckin,
+  useChosen,
+  useViewed,
+  useViewedListing,
+  useViews,
+} from "@/lib/state/workspace";
 
 // "Where is this run", over every subject: its title row, and under a run its setup and the viewed
 // cycle's served figures, each the door to the view that reads it; any other open view gets a door
 // of its own. A phone's title row leads with the way back to the list.
 export function RunMasthead() {
-  const { viewed, chosen, checkin, navigate, open } = useWorkspace();
+  const viewed = useViewed();
+  const chosen = useChosen();
+  const checkin = useCheckin();
   const viewedPath = viewed?.path ?? null;
   const { running } = useRegistry();
   const listing = useViewedListing();
@@ -47,7 +57,7 @@ export function RunMasthead() {
             variant="ghost"
             className={cx("run-back", running.length > 0 && "tone-live")}
             aria-label={running.length > 0 ? `Campaigns — ${running.length} running` : "Campaigns"}
-            onClick={() => open("campaigns")}
+            onClick={() => openView("campaigns")}
           >
             <Icon size={20} viewBox="0 0 20 20" strokeWidth={1.6}>
               <path d="M11.5 5 6.5 10l5 5" />
@@ -109,7 +119,7 @@ function useViewedCampaign(): HierarchyCampaign | null {
 
 // The open views no served figure is the door of; with one view open there is nowhere to go.
 function useUnnamedViews(named: readonly (FamilyId | null)[]): FamilyId[] {
-  const columns = openColumns(useWorkspace().views);
+  const columns = openColumns(useViews());
   if (columns.length < 2) return [];
   return columns.map((v) => v.family).filter((family) => !named.includes(family));
 }

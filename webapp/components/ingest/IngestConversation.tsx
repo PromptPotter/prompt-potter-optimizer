@@ -19,7 +19,7 @@ import { useSeededOnce } from "@/lib/hooks/useSeededOnce";
 import type { BlockItem } from "@/lib/state/chat-thread";
 import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
-import { useWorkspace } from "@/lib/state/workspace";
+import { arrange, navigate, useViews } from "@/lib/state/workspace";
 import { familiesNamed } from "@/components/shell/families";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
@@ -162,7 +162,6 @@ function RefusalDoors({ refusal }: { refusal: Refusal }) {
 // The check-in's own blocks; the pane mounts them only while a check-in is the subject.
 export function useIngestItems(threadEmpty: boolean): { head: BlockItem[]; tail: BlockItem[] } {
   const flow = useIngest();
-  const { navigate } = useWorkspace();
   const { status } = useAuth();
   const openDraft = (draftId: string) => navigate({ draftId });
   // An anon page mounts no entry, so it reads nothing for one (I5).
@@ -186,7 +185,7 @@ export function useIngestItems(threadEmpty: boolean): { head: BlockItem[]; tail:
 export function IngestComposer() {
   const flow = useIngest();
   const subject = useCheckinSubject();
-  const { views, arrange } = useWorkspace();
+  const views = useViews();
   const [words, setWords] = useState("");
   const onRun = subject === null;
   const asking = !onRun && flow.awaitingContext;

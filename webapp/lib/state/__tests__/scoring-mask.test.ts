@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_DIALS, dialsOf, dialsText, lensOf, servedMask } from "../scoring-mask";
+import { NO_DIALS, dialsOf, dialsText, lensOf, maskOf, servedMask } from "../scoring-mask";
 
 describe("dials — the one spelling the draft, the scoring block and the lens share", () => {
   it("drops a dial at 0 and orders by the served vocabulary, so one set is one string", () => {
@@ -20,18 +20,39 @@ describe("dials — the one spelling the draft, the scoring block and the lens s
 
 describe("lensOf", () => {
   it("mints a `dials:` lens and never a formula — the server owns the anchors", () => {
-    expect(lensOf({ kind: "dials", weights: { tokens: 0.08 } }, [])).toBe("dials:tokens=0.08");
+    expect(lensOf({ kind: "dials", weights: { tokens: 0.08 } }, [], null)).toBe("dials:tokens=0.08");
   });
 
-  it("is null when nothing is asked: every dial off, a blank expression, no mask", () => {
-    expect(lensOf(NO_DIALS, [])).toBeNull();
-    expect(lensOf({ kind: "dials", weights: { tokens: 0 } }, [])).toBeNull();
-    expect(lensOf({ kind: "expression", lens: "  " }, [])).toBeNull();
-    expect(lensOf(null, [])).toBeNull();
+  it("is null when nothing is asked: every dial off, a blank expression", () => {
+    expect(lensOf(NO_DIALS, [], null)).toBeNull();
+    expect(lensOf({ kind: "dials", weights: { tokens: 0 } }, [], null)).toBeNull();
+    expect(lensOf({ kind: "expression", lens: "  " }, [], null)).toBeNull();
   });
 
   it("passes an expression through verbatim", () => {
-    expect(lensOf({ kind: "expression", lens: " abort:floor " }, [])).toBe("abort:floor");
+    expect(lensOf({ kind: "expression", lens: " abort:floor " }, [], null)).toBe("abort:floor");
+  });
+
+  it("never sends the served criterion as a lens, as its formula or its dials", () => {
+    const formula = { formula: "fitness", mask: servedMask("fitness", null) };
+    expect(lensOf({ kind: "expression", lens: "score:fitness" }, [], formula)).toBeNull();
+    expect(lensOf({ kind: "expression", lens: "score:fitness - cost" }, [], formula)).toBe("score:fitness - cost");
+    const noDials = { formula: "fitness", mask: servedMask("fitness", {}) };
+    expect(lensOf({ kind: "expression", lens: "score:fitness" }, [], noDials)).toBeNull();
+    const dials = { formula: "fitness * 0.9", mask: servedMask("fitness * 0.9", { tokens: 0.08 }) };
+    expect(lensOf({ kind: "dials", weights: { tokens: 0.08, latency: 0 } }, [], dials)).toBeNull();
+  });
+});
+
+describe("maskOf", () => {
+  it("re-opens a `dials:` lens as its dials, which mint that lens again", () => {
+    const lens = "dials:latency=0.1,tokens=0.08";
+    expect(maskOf(lens)).toEqual({ kind: "dials", weights: { latency: 0.1, tokens: 0.08 } });
+    expect(lensOf(maskOf(lens), [], null)).toBe(lens);
+  });
+
+  it("re-opens any other lens as an expression, never decomposed into weights", () => {
+    expect(maskOf("score:fitness - cost")).toEqual({ kind: "expression", lens: "score:fitness - cost" });
   });
 });
 

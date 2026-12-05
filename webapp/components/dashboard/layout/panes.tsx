@@ -5,11 +5,10 @@ import { HEALTH_GRADE_INFO } from "@/lib/api/types";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";
-import { useViewMemory } from "@/lib/state/view-memory";
 import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { hasTag } from "@/lib/derivations";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { useWorkspace } from "@/lib/state/workspace";
+import { pickCandidate, useKeys, useViewed } from "@/lib/state/workspace";
 import { TopStrip } from "./TopStrip";
 import { CandidatesCard } from "@/components/shell/lazy-panes";
 import { ForestCard } from "@/components/candidates/ForestCard";
@@ -54,7 +53,7 @@ const DegradedRounds = memo(function DegradedRounds() {
 });
 
 export function LeaderPane() {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   const campaignId = viewed?.root.campaignId ?? null;
   const rootSelfOpt = hasTag(useEntry(campaignId), "self_optimization");
@@ -70,15 +69,14 @@ export function LeaderPane() {
 
 export function CandidatesPane() {
   const picked = usePickedCandidate();
-  const { viewed, pickCandidate } = useWorkspace();
-  const { treeFreed } = useViewMemory().viewFor(viewed?.root.campaignId ?? null);
+  const keys = useKeys();
   return (
     <>
       <TopStrip />
       <CandidatesCard />
       <OriginStart />
       <DegradedRounds />
-      {treeFreed && <ForestCard />}
+      {keys.treeFreed && <ForestCard />}
       {picked && (
         <div className="card card-full inspector-card">
           <ScoringInspector selected={picked} onClose={() => pickCandidate(null)} />

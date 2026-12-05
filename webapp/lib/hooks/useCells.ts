@@ -1,23 +1,11 @@
 import { cellsRead } from "../api/reads";
-import type { CellStatus, CellsResponse, HardSampleOrder, HardSamplesScope } from "@/lib/api/types";
-import type { CyclePath } from "../ids";
+import type { CellStatus, CellsResponse, HardSamplesScope } from "@/lib/api/types";
+import { encodeCyclePath, type CyclePath } from "../ids";
 import type { ReadResult } from "../read-cache";
-import { createModuleStore } from "../state/module-store";
-import { useMomentAt, useWorkspace } from "@/lib/state/workspace";
+import { setViewState, useViewState, type SubjectView } from "../state/view-state";
+import { useMomentAt, useViewed } from "@/lib/state/workspace";
 import { useViewedDatasetName } from "@/lib/state/lineage";
 import { useRead } from "./useRead";
-
-// The roster's controls. `rankedBy` moves on click, while every LABEL names the served `order`
-// until the rows land; the optimizer's picker runs on the dataset scope regardless of `scope`.
-interface CellsView {
-  scope: HardSamplesScope;
-  rankedBy: HardSampleOrder | null;
-}
-
-const view = createModuleStore<CellsView>({ scope: "campaign", rankedBy: null });
-
-export const setCellsView = view.set;
-export const useCellsView = view.useStore;
 
 // IDENTITY only: an unset field is the viewed unit's, the roster's scope or dataset.
 export interface CellsPreset {
@@ -34,16 +22,21 @@ interface Cells {
   // Answered null where no slice is pooled yet. Consumers MUST render its failure: an empty roster
   // and a broken read spell the rows the same way.
   read: ReadResult<CellsResponse | null>;
+  // The roster's controls on its cycle. `rankedBy` moves on click, while every LABEL names the served
+  // `order` until the rows land; the optimizer's picker runs on the dataset scope regardless of `scope`.
+  view: SubjectView["cells"];
+  setView: (view: SubjectView["cells"]) => void;
 }
 
 // Every list of measured cells reads here: `useCells({})` is the viewed unit's roster, and a pane
 // naming the same preset shares its read.
 export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells {
-  const { viewed } = useWorkspace();
-  const viewedPath = viewed?.path ?? null;
-  const { scope, rankedBy } = useCellsView();
+  const viewedPath = useViewed()?.path ?? null;
   const leafDatasetName = useViewedDatasetName();
   const path = preset?.path ?? viewedPath;
+  const subject = path && encodeCyclePath(path);
+  const view = useViewState(subject, "cells");
+  const { scope, rankedBy } = view;
   const datasetName = preset?.datasetName ?? leafDatasetName;
   const at = useMomentAt(path);
   const read = useRead(
@@ -58,5 +51,5 @@ export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells
         )
       : null,
   );
-  return { datasetName, read };
+  return { datasetName, read, view, setView: (cells) => setViewState(subject, { cells }) };
 }

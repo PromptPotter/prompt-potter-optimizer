@@ -5,7 +5,7 @@ import { armAt, originAt, originOf } from "@/lib/derivations";
 import type { CandidatePick } from "@/lib/address";
 import type { CyclePath } from "@/lib/ids";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { useWorkspace } from "@/lib/state/workspace";
+import { openView } from "@/lib/state/workspace";
 
 interface CompareWithOrigin {
   run: (() => void) | null;
@@ -22,7 +22,6 @@ export function useCompareWithOrigin(
   pick: CandidatePick | null,
 ): CompareWithOrigin {
   const { show } = useCompareSelection();
-  const { open } = useWorkspace();
   const { index } = useViewedLineage();
   // Primitives, so a pick rebuilt each render re-keys nothing.
   const round = pick?.round ?? null;
@@ -45,8 +44,8 @@ export function useCompareWithOrigin(
   const run = useCallback(() => {
     if (!pair) return;
     show(pair.subjects);
-    open("compare");
-  }, [pair, show, open]);
+    openView("compare");
+  }, [pair, show]);
 
   return {
     run: pair ? run : null,

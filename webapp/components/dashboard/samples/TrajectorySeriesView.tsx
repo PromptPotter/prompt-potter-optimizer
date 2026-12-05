@@ -1,7 +1,6 @@
 import { HoverCard, pressable } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { useSelection } from "@/lib/state/selection";
-import { useWorkspace } from "@/lib/state/workspace";
+import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import {
   orderAtStep,
   sameSampleSet,
@@ -30,7 +29,6 @@ export function SeriesView({
   maxHeight?: number;
 }) {
   const { columns } = sorted;
-  const { setViewKeys } = useWorkspace();
 
   return (
     <div
@@ -93,7 +91,7 @@ export function SeriesView({
 
 // The sample order at one step, read only while its card is open.
 function StepOrderCard({ step }: { step: Step }) {
-  const { sampleSet } = useSelection();
+  const sampleSet = useKeys().samples;
   const order = orderAtStep(step.selection, step.sampleId, step.position);
   const seedSet = seedFromOrder(order, step.selectMode);
   const isLoaded = sameSampleSet(sampleSet, seedSet);

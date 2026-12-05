@@ -26,7 +26,7 @@ export function ChannelMask({
   const cellTerms = useCellTerms();
   const commit = (next: ScoringMask, nextSamples: string) => {
     const address = maskedSubject(subject, {
-      lens: lensOf(next, cellTerms),
+      lens: lensOf(next, cellTerms, null),
       samples: nextSamples.trim(),
     });
     if (address !== subject.key) onApply(subject.key, address);

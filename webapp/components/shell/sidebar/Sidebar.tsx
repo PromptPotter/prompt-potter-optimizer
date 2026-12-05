@@ -1,9 +1,9 @@
 // The disabled footer search icon is an INTENTIONAL placeholder: never sweep it as non-functional.
-import { useWorkspace } from "@/lib/state/workspace";
+import { navigate, openView, useViews } from "@/lib/state/workspace";
 import { useAuth } from "@/lib/state/auth";
 import { ACCOUNT, postLogout } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useSidebarCollapsed } from "@/lib/prefs/sidebar";
+import { setDevice, useDevice } from "@/lib/state/view-state";
 import { BRAND } from "@/lib/brand";
 import { TERMS } from "@/lib/terms";
 import { Icon, Term } from "@/components/ui";
@@ -19,10 +19,10 @@ function flipTheme() {
 }
 
 export function Sidebar() {
-  const { views, open, navigate } = useWorkspace();
+  const views = useViews();
   // `+ New campaign`: a fresh check-in's address.
   const onNewCycle = () => navigate({ draftId: null });
-  const [collapsed, onToggleCollapse] = useSidebarCollapsed();
+  const collapsed = useDevice("sidebarCollapsed");
 
   const { status, openAuthPrompt } = useAuth();
   // Nothing polls the session; the navigation below is the read-back.
@@ -37,7 +37,7 @@ export function Sidebar() {
       <button
         type="button"
         className="sidebar-toggle"
-        onClick={onToggleCollapse}
+        onClick={() => setDevice({ sidebarCollapsed: !collapsed })}
         title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         aria-expanded={!collapsed}
@@ -69,7 +69,7 @@ export function Sidebar() {
             type="button"
             className="sidebar-view"
             aria-current={views.some((v) => v.family === "compare") ? "page" : undefined}
-            onClick={() => open("compare")}
+            onClick={() => openView("compare")}
           >
             <Icon size={16} viewBox="0 0 16 16" strokeWidth={1.3}>
               <path d="M4 13V7M8 13V3M12 13V9M2 13h12" />
@@ -115,7 +115,7 @@ export function Sidebar() {
               type="button"
               className="account-trigger"
               aria-label="Open account"
-              onClick={() => open("account")}
+              onClick={() => openView("account")}
             >
               <Icon size={16} viewBox="0 0 16 16" strokeWidth={1.4}>
                 <circle cx="8" cy="5.5" r="2.5" />

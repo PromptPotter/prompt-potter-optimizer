@@ -24,7 +24,7 @@ import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
-import { useWorkspace } from "@/lib/state/workspace";
+import { openView } from "@/lib/state/workspace";
 import { ACCOUNT, couponRead, quotaRead, commands } from "@/lib/api";
 
 const SEGMENTED_MAX = 8;
@@ -67,7 +67,6 @@ function Meter({ share, warn = false }: { share: number; warn?: boolean }) {
 }
 
 function AllowanceSection({ coupon }: { coupon: CouponStatus }) {
-  const { open } = useWorkspace();
   const own = coupon.own_key_spend;
   const said = coupon.headline;
   const held = coupon.routes.filter((r) => r.key !== null).length;
@@ -75,7 +74,7 @@ function AllowanceSection({ coupon }: { coupon: CouponStatus }) {
     <AccountSection
       title="Host allowance"
       lede={said.detail}
-      aside={<Button onClick={() => open("account", "keys")}>{ACCOUNT_TAB_INFO.keys.label}</Button>}
+      aside={<Button onClick={() => openView("account", "keys")}>{ACCOUNT_TAB_INFO.keys.label}</Button>}
     >
       <div className="account-wallet">
         <div className="account-wallet-cell">

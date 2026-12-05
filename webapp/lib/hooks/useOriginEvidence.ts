@@ -2,7 +2,7 @@ import type { Evidence, PairwiseComparison, SubjectReading } from "@/lib/api/typ
 import { armAt, type ObservePoint } from "@/lib/derivations";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import { useCompareWithOrigin } from "./useCompareWithOrigin";
 import { useEvidence, type EvidenceAsk } from "./useEvidence";
 import { readyData } from "./useRead";
@@ -44,7 +44,7 @@ function changesOf(
 }
 
 export function useOriginEvidence(point: ObservePoint | null): OriginEvidence {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   const { index } = useViewedLineage();
   const { dash } = useViewedDashboard();

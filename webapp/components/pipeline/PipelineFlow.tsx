@@ -11,7 +11,7 @@ import { nodeKey, type NodeScope } from "@/lib/address";
 import { readGap, shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { useViewedNode, useWorkspace } from "@/lib/state/workspace";
+import { closeView, openView, useViewedNode } from "@/lib/state/workspace";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { interiorNodes, layoutGrid, nodeModel, rowHopD, wrapAt } from "@/lib/derivations";
 import { reportIncident } from "@/lib/diagnostics";
@@ -128,7 +128,6 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
   const { active, reach: reachByNode, scope, nestsNode } = layer;
   const lit = (id: string) => active !== null && scope === "optimizer" && active.node === id;
   const selected = useViewedNode();
-  const { open, close } = useWorkspace();
   const served = shownData(useConnector());
   // The layer's own served rows at the viewed config: the model a node is configured with, nothing a run reported.
   const rows =
@@ -152,8 +151,8 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
   const isSel = (id: string) => scope != null && selected?.scope === scope && selected.id === id;
   const activate = (id: string) => {
     if (scope == null) return;
-    if (isSel(id)) close("node");
-    else open("node", nodeKey({ id, scope }));
+    if (isSel(id)) closeView("node");
+    else openView("node", nodeKey({ id, scope }));
   };
 
   // The view serves ranks 0..cols-1 on the rail; a rank past them breaks that contract.

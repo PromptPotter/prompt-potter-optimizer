@@ -1,6 +1,5 @@
-import { CELL_TERM_META, type CellTerm, type ServedDashboard } from "@/lib/api/types";
+import { CELL_TERM_META, type CellTerm } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
-import { createModuleStore } from "@/lib/state/module-store";
 
 // A dial at weight 0 is off, so the weights ARE the selection.
 export type ScoringMask =
@@ -48,48 +47,27 @@ export function servedMask(
 const SCORE = "score:";
 const DIALS = "dials:";
 
-export function lensOf(mask: ScoringMask | null, own: readonly CellTerm[]): string | null {
-  if (mask == null) return null;
+function spelled(mask: ScoringMask, own: readonly CellTerm[]): string | null {
   if (mask.kind === "expression") return mask.lens.trim() || null;
   const text = dialsText(mask.weights, own);
   return text ? DIALS + text : null;
 }
 
-// Module state, not a context: the candidates card and `lib/lineage.tsx` share no ancestor.
-export interface MaskState {
-  open: boolean;
+// The run's own criterion: its formula, and the mask `servedMask` reads off it.
+export interface ServedScoring {
+  formula: string | null;
   mask: ScoringMask;
-  // The viewed address (`ViewedCycle.address`, the leaf's whole path) the mask was seeded for.
-  seededFor: string | null;
 }
 
-const store = createModuleStore<MaskState>({ open: false, mask: NO_DIALS, seededFor: null });
-
-export const setScoringMask = store.set;
-
-// Every mask reader reads the store alone, never the dashboard: a reader keyed on it (the time ray,
-// a sidebar row's tree) re-renders only when the mask moves, never on a dashboard landing. Until
-// `seededFor` names the viewed address, its mask is not known and a tree under it is held.
-export const useMaskState = store.useStore;
-
-// The viewed cycle's mask is its served criterion until the operator edits it: seeded once per
-// viewed address, where its dashboard lands (`poll.tsx::useViewedDashboard`). A dashboard serving
-// no formula (a run that died in INIT) seeds no dials.
-export function seededMask(
-  state: MaskState,
-  address: string,
-  dash: Pick<ServedDashboard, "composite_fitness_formula" | "composite_fitness_weights">,
-): MaskState {
-  if (state.seededFor === address) return state;
-  return {
-    open: state.open,
-    mask: servedMask(dash.composite_fitness_formula, dash.composite_fitness_weights),
-    seededFor: address,
-  };
+// The one minter of a lens; null asks nothing. The *served* criterion, in either spelling, never
+// goes out as a lens: sent as one, it re-scores the whole tree.
+export function lensOf(mask: ScoringMask, own: readonly CellTerm[], served: ServedScoring | null): string | null {
+  const lens = spelled(mask, own);
+  if (served === null || lens === null) return lens;
+  return lens === spelled(served.mask, own) || lens === SCORE + served.formula ? null : lens;
 }
 
-export function seedScoringMask(address: string, dash: ServedDashboard): void {
-  const state = store.get();
-  const next = seededMask(state, address, dash);
-  if (next !== state) store.set(next);
+// A lens as its editor re-opens it: `dials:` as its dials, any other as an expression.
+export function maskOf(lens: string): ScoringMask {
+  return lens.startsWith(DIALS) ? { kind: "dials", weights: dialsOf(lens.slice(DIALS.length)) } : { kind: "expression", lens };
 }

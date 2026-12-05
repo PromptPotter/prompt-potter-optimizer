@@ -2,7 +2,7 @@ import { Activity, useEffect, useRef, useState, type RefObject } from "react";
 import { Button, IconClose } from "@/components/ui";
 import type { FamilyId } from "@/lib/address";
 import { BusyPane } from "@/lib/state/busy";
-import { useWorkspace } from "@/lib/state/workspace";
+import { closeView, useReveal, useViews } from "@/lib/state/workspace";
 import { FAMILIES, openColumns } from "./families";
 
 // The row scrolls, never `scrollIntoView`: that moves where Tab starts, past the skip link.
@@ -49,8 +49,8 @@ function useOnScreen(
 // screen shows as many as fit. Past one, each column heads with its name and its close. A column off
 // screen keeps its state and reads nothing (`<Activity>`); swiped into, it re-asks what moved meanwhile.
 export function Views() {
-  const { views, reveal, close } = useWorkspace();
-  const columns = openColumns(views).reverse();
+  const reveal = useReveal();
+  const columns = openColumns(useViews()).reverse();
   const row = useRef<HTMLDivElement>(null);
   const onScreen = useOnScreen(
     row,
@@ -68,7 +68,7 @@ export function Views() {
             {columns.length > 1 && (
               <div className="view-head">
                 <span>{label}</span>
-                <Button variant="ghost" aria-label={`Close ${label}`} onClick={() => close(family)}>
+                <Button variant="ghost" aria-label={`Close ${label}`} onClick={() => closeView(family)}>
                   <IconClose />
                 </Button>
               </div>

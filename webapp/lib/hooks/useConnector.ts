@@ -11,7 +11,7 @@ import type {
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useCheckinDraft } from "@/lib/state/ingest-flow";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import type { NodeScope } from "@/lib/address";
 import { nodeSchemaReading } from "@/lib/derivations";
 import type { NodeSchemaReading } from "@/lib/types";
@@ -37,7 +37,7 @@ export function useCampaignPipeline(
 // The viewed leaf as a cycle subject: the hops ABOVE it are its chain, so an L4 inner run
 // resolves its OWN pipeline.
 export function useLeafSubject(): string | null {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   return useMemo(
     () =>
       viewed
@@ -48,7 +48,7 @@ export function useLeafSubject(): string | null {
 }
 
 export function useConnector(): ReadResult<CampaignPipelineResponse> {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const draft = useCheckinDraft();
   const served = useCampaignPipeline(draft ? null : (viewed?.leaf.campaignId ?? null), useLeafSubject());
   // A viewed check-in's draft (`resolve_pipeline_for_draft`) is a second transport of the same answer, never a second source.

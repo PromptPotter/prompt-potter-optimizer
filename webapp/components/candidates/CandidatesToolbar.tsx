@@ -1,6 +1,5 @@
 import { metricInkToken } from "./series";
 import type { CandidatesModel } from "./useCandidatesModel";
-import { setCandidatesState } from "@/lib/state/candidates";
 import {
   Badge,
   Chip,
@@ -28,8 +27,7 @@ import {
   SCORE_LENS_LABELS,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
-import { setScoringMask } from "@/lib/state/scoring-mask";
-import { useEveryCandidate } from "@/lib/prefs/candidates";
+import { setDevice, useDevice } from "@/lib/state/view-state";
 
 const lensOptions = (labels: Record<string, string>) =>
   wordRows(labels).map(([value, label]) => ({ value, label }));
@@ -42,9 +40,15 @@ const LENS_OPTIONS: readonly { value?: string; label?: string; heading?: string 
   ...lensOptions(ABORT_LENS_LABELS),
 ];
 
+// A lens no preset names (the criterion panel's) is ticked as itself: one lens, one reading.
+function lensOptionsWith(lens: string | null): typeof LENS_OPTIONS {
+  if (lens === null || LENS_OPTIONS.some((o) => o.value === lens)) return LENS_OPTIONS;
+  return [...LENS_OPTIONS, { heading: "Custom" }, { value: lens, label: lens }];
+}
+
 export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
   const { rung, hasOverlap, viewedPath } = m;
-  const [every, setEvery] = useEveryCandidate();
+  const every = useDevice("everyCandidate");
   const overlapNext = [
     hasOverlap
       ? "Read C0 and each new best since on the one set of cells all of them answered. The bars beside it stay on each candidate's own cells."
@@ -116,29 +120,26 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
       <ToolbarFold
         label="More candidate options"
         hint="Lens, scoring mask, replayed answers, every candidate, and the θ explainer"
-        lit={m.lensActive || m.maskOpen || m.showCache || !every}
+        lit={m.lens !== null || m.maskOpen || m.showCache || !every}
         actions={viewedPath && <RunExports viewedPath={viewedPath} />}
         menu={
           <>
             <MenuRadioGroup
-              label={m.scoringMaskActive ? "Lens — driven by the scoring mask" : "Lens"}
-              value={m.scoringMaskActive ? "" : m.lens}
-              options={LENS_OPTIONS}
-              onChange={(v) => {
-                if (m.scoringMaskActive) return;
-                m.setLens(v);
-              }}
+              label="Lens"
+              value={m.lens ?? ""}
+              options={lensOptionsWith(m.lens)}
+              onChange={(lens) => m.setLens({ kind: "expression", lens })}
             />
             <MenuSep />
             <HoverCard content="Pick per-cell terms and reweight them to re-read every score under a criterion you choose.">
-              <MenuCheck on={m.maskOpen} onClick={() => setScoringMask({ open: !m.maskOpen })}>
+              <MenuCheck on={m.maskOpen} onClick={() => m.setMaskOpen(!m.maskOpen)}>
                 Scoring mask
               </MenuCheck>
             </HoverCard>
             <HoverCard content={m.replayed.detail}>
               <MenuCheck
                 on={m.showCache}
-                onClick={() => setCandidatesState({ showCache: !m.showCache })}
+                onClick={() => setDevice({ showCache: !m.showCache })}
               >
                 {/* "Replayed", never "cache": `cache` names the provider's prefix discount elsewhere. */}
                 {m.replayed.label}
@@ -146,7 +147,7 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
               </MenuCheck>
             </HoverCard>
             <HoverCard content="Off, each round shows the one arm its election is read off; the round in flight shows every arm it races.">
-              <MenuCheck on={every} onClick={() => setEvery(!every)}>
+              <MenuCheck on={every} onClick={() => setDevice({ everyCandidate: !every })}>
                 Every candidate
               </MenuCheck>
             </HoverCard>

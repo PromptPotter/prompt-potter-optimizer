@@ -20,10 +20,9 @@ import type {
   HierarchyCycle,
   UnstartedCampaign,
 } from "@/lib/api/types";
-import { useShowCandidates } from "@/lib/prefs/tree";
 import { useLineageTree } from "@/lib/state/lineage";
-import { useNodeToggle } from "@/lib/state/view-memory";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useDevice, useOpenRow } from "@/lib/state/view-state";
+import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { PLACEHOLDER } from "@/lib/format";
 import { HoverCard, ReadState } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
@@ -31,12 +30,13 @@ import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 import { CompareToggle } from "./CompareToggle";
 import { RowHoverCard } from "./RowHoverCard";
 
-// Every row starts closed; only the operator's press opens one (`view-memory.tsx::useNodeToggle`).
+// Every row starts closed; only the operator's press opens one (`view-state.ts::useOpenRow`).
 
 // The WHOLE path, not the leaf cycleId: `cycle_id` is an origin hash two campaigns can share. A
 // candidate picked on the viewed path selects no cycle row.
 function useIsViewed(cycleAddress: string): boolean {
-  const { viewed, pick } = useWorkspace();
+  const viewed = useViewed();
+  const pick = usePick();
   return viewed != null && encodeCyclePath(viewed.path) === cycleAddress && pick === null;
 }
 
@@ -91,7 +91,7 @@ function ListedRow({ campaign }: { campaign: ListedCampaign }) {
 
 // No cycle, so no subtree to open and no line to compare: a tap reopens its check-in.
 function UnstartedRow({ campaign }: { campaign: UnstartedCampaign }) {
-  const { checkin, navigate } = useWorkspace();
+  const checkin = useCheckin();
   const selected = checkin?.draftId === campaign.address;
   return (
     <RowHoverCard card={campaign}>
@@ -154,14 +154,13 @@ function CampaignRow({
   controls?: ReactNode;
   children: ReactNode;
 }) {
-  const { navigate } = useWorkspace();
-  const nodes = useNodeToggle();
-  const [showCandidates] = useShowCandidates();
+  const row = useOpenRow(campaign.address);
+  const showCandidates = useDevice("treeShowCandidates");
   // A campaign's own candidates are the dashboard's candidate window, so the tree stops above them
   // unless the preference asks; a self-optimization campaign opens regardless, since each of its
   // candidates CONTAINS inner runs.
   const opens = showCandidates || hasTag(campaign, "self_optimization");
-  const open = opens && nodes.isOpen(campaign.address);
+  const open = opens && row.open;
   const archived = campaign.facts.lifecycle === "archived";
   // The row is its line: it opens whichever cycle the line stands on, and follows the next fork.
   const selected = useIsViewed(campaign.facts.live_cycle);
@@ -169,7 +168,7 @@ function CampaignRow({
     <>
       <RowHoverCard card={campaign}>
         <div className={cx("sidebar-tree-family", selected && "selected", archived && "archived")}>
-          {opens ? <Twist open={open} onClick={() => nodes.toggle(campaign.address)} /> : null}
+          {opens ? <Twist open={open} onClick={row.toggle} /> : null}
           <button
             type="button"
             className="sidebar-tree-item"
@@ -205,15 +204,13 @@ function CampaignBody({ body }: { body: HierarchyCampaign }) {
 }
 
 function CycleRow({ cycle }: { cycle: HierarchyCycle }) {
-  const { navigate } = useWorkspace();
-  const nodes = useNodeToggle();
-  const open = nodes.isOpen(cycle.address);
+  const { open, toggle } = useOpenRow(cycle.address);
   const selected = useIsViewed(cycle.address);
   return (
     <>
       <RowHoverCard card={cycle}>
         <div className={cx("sidebar-tree-family", selected && "selected")}>
-          <Twist open={open} onClick={() => nodes.toggle(cycle.address)} />
+          <Twist open={open} onClick={toggle} />
           <button
             type="button"
             className="sidebar-tree-item"
@@ -287,15 +284,13 @@ function CycleRowLabel({ cycle }: { cycle: HierarchyCycle }) {
 }
 
 function RetiredGroupRow({ cycle, group }: { cycle: HierarchyCycle; group: RetiredGroup }) {
-  const nodes = useNodeToggle();
-  const key = `${cycle.address}/retired/${group.branch}`;
-  const open = nodes.isOpen(key);
+  const { open, toggle } = useOpenRow(`${cycle.address}/retired/${group.branch}`);
   const n = group.candidates.length;
   const [first] = group.candidates;
   return (
     <>
       <div className="sidebar-tree-family retired">
-        <Twist open={open} onClick={() => nodes.toggle(key)} />
+        <Twist open={open} onClick={toggle} />
         <span className="sidebar-tree-item">
           <span className="sidebar-tree-row">
             <span className="sidebar-tree-name">
@@ -322,8 +317,7 @@ function RetiredGroupRow({ cycle, group }: { cycle: HierarchyCycle; group: Retir
 
 function CandidateRow({ cand }: { cand: HierarchyCandidate }) {
   const inner = cand.children;
-  const nodes = useNodeToggle();
-  const open = nodes.isOpen(cand.address);
+  const { open, toggle } = useOpenRow(cand.address);
   const { isPicked, pick } = useSelectNode({ resume: true });
   const selected = isPicked(cand);
   const retired = tagValue(cand, "superseded") !== null;
@@ -333,7 +327,7 @@ function CandidateRow({ cand }: { cand: HierarchyCandidate }) {
     <>
       <RowHoverCard card={cand}>
         <div className={cx("sidebar-tree-family", selected && "selected", retired && "retired")}>
-          {inner.length > 0 ? <Twist open={open} onClick={() => nodes.toggle(cand.address)} /> : null}
+          {inner.length > 0 ? <Twist open={open} onClick={toggle} /> : null}
           <button
             type="button"
             className="sidebar-tree-item candidate-label"

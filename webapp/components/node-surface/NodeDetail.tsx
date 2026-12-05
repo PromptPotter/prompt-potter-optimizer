@@ -8,10 +8,9 @@ import {
   type PipelineViewNode,
 } from "@/lib/api/types";
 import type { ObserveState, SelectedNode } from "@/lib/address";
-import { useSelection } from "@/lib/state/selection";
 import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
 import { draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivations";
-import { useWorkspace } from "@/lib/state/workspace";
+import { closeView, setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readGap, shownData } from "@/lib/hooks/useRead";
@@ -41,7 +40,6 @@ function startPrompts(id: string, origin: OptimizerNodePrompt | null): Record<st
 export function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const { id, scope } = selected;
   const isOptimizer = scope === "optimizer";
-  const { close } = useWorkspace();
   const flow = useIngest();
   const draft = useCheckinDraft();
   const onPromptApply = draft ? flow.applyPatch : undefined;
@@ -129,7 +127,7 @@ export function NodeDetail({ node: selected }: { node: SelectedNode }) {
             <button
               type="button"
               className="bnode-close"
-              onClick={() => close("node")}
+              onClick={() => closeView("node")}
               aria-label="Close detail"
               title="Close"
             >
@@ -244,7 +242,7 @@ function TargetProgram({
   onPromptApply: ((patch: DraftPatch) => void) | undefined;
   writtenIn: EditSubject | null;
 }) {
-  const { setObserve } = useSelection();
+  const setObserve = (observe: ObserveState) => setViewKeys({ observe });
   if (authoring) {
     const scoped = node != null;
     return (
@@ -372,7 +370,7 @@ function CallRun({
   const reasoning = block?.output.reasoning;
   const usage = block?.usage;
   const variants = variantsOf(response);
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   // The round's own arms: the server lists no parent it re-read.
   const { arms } = useRound(variants ? (viewed?.path ?? null) : null, round);
   const prefix = block?.prefix;

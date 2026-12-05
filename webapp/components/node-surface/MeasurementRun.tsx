@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useWorkspace } from "@/lib/state/workspace";
+import { pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { useRound } from "@/lib/hooks/useRound";
 import { ARM_END_INFO, type ServedArm } from "@/lib/api/types";
 import type { CellsPreset } from "@/lib/hooks/useCells";
@@ -24,7 +24,8 @@ export function MeasurementRun({
   round: number;
 }) {
   const { dash, isLive } = useViewedDashboard();
-  const { viewed, pick, pickCandidate } = useWorkspace();
+  const viewed = useViewed();
+  const pick = usePick();
   const viewedPath = viewed?.path ?? null;
   const onSelectCandidate = (c: ServedArm | null): void => {
     const arm = c?.reading.arm;

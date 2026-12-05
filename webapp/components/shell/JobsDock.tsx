@@ -1,5 +1,5 @@
 import { useRegistry } from "@/lib/hooks/useRegistry";
-import { useWorkspace } from "@/lib/state/workspace";
+import { navigate, openView, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { decodeCyclePath, encodeCyclePath } from "@/lib/ids";
 import { fmtAgo } from "@/lib/format";
@@ -19,7 +19,7 @@ function passLabel(s: MachineSlot): string {
 
 export function JobsDock() {
   const { running, byAddress } = useRegistry();
-  const { viewed, navigate, open } = useWorkspace();
+  const viewed = useViewed();
   const viewedRoot = viewed ? encodeCyclePath([viewed.root]) : null;
   const machine = readyData(useMachineStatus());
   // A slot holding a cycle is that cycle, already listed above; only a cycleless pass is the
@@ -35,7 +35,7 @@ export function JobsDock() {
     const path = decodeCyclePath(c.address);
     if (path) navigate({ path });
   };
-  const openUsage = () => open("account", "usage");
+  const openUsage = () => openView("account", "usage");
 
   // Served words only: the campaign the job belongs to, then which cycle of it — none for its root.
   const wordsOf = (c: HierarchyCycle): [string, string | null] => {

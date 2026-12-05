@@ -3,7 +3,7 @@ import { HoverCard, Term } from "@/components/ui";
 import type { FamilyId } from "@/lib/address";
 import type { Said } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { useWorkspace } from "@/lib/state/workspace";
+import { openView, useViews } from "@/lib/state/workspace";
 import { FAMILIES } from "./families";
 
 // The one row of figures every entry and the masthead draw: label over value, a sub line under. It wraps.
@@ -63,8 +63,7 @@ export function ViewDoor({ family }: { family: FamilyId }) {
 }
 
 function FigureDoor({ label, family }: { label: string; family: FamilyId }) {
-  const { views, open } = useWorkspace();
-  const lit = views.some((v) => v.family === family);
+  const lit = useViews().some((v) => v.family === family);
   const view = FAMILIES[family].label;
   return (
     <button
@@ -72,7 +71,7 @@ function FigureDoor({ label, family }: { label: string; family: FamilyId }) {
       className={cx("figure-door", lit && "is-lit")}
       aria-label={view.toLowerCase() === label.toLowerCase() ? `Open ${label}` : `${label}: open ${view}`}
       aria-current={lit || undefined}
-      onClick={() => open(family)}
+      onClick={() => openView(family)}
     >
       {label}
     </button>

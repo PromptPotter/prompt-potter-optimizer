@@ -15,7 +15,7 @@ import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { fmtUsd } from "@/lib/format";
 import { capInput, capWords, parseCapIn, type Cap } from "@/lib/run-limits";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, Switch } from "@/components/ui";
 
 type Drafts = Record<CapAxis, string>;
@@ -75,7 +75,7 @@ interface Props {
 }
 
 export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   // Where its reader may not file `set-limits`, the caps read, unpressable.
   const filer = useFiles(viewedPath);

@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import { FileSelection, FileTree, type FilePick } from "./FileTree";
 import { FileViewer } from "./FileViewer";
 
 export function FilesPane() {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const campaignId = viewed?.root.campaignId ?? null;
   const cycleId = viewed?.root.cycleId ?? null;
   const [selected, setSelected] = useState<FilePick | null>(null);

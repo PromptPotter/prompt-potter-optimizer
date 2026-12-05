@@ -1,4 +1,4 @@
-// Not in `view-memory.tsx`: that record is per campaign, and a comparison spans several.
+// Not in `view-state.ts`: that record is per subject, and a comparison spans several.
 
 import { useMemo } from "react";
 import type { HierarchyCampaign, HierarchyCandidate } from "@/lib/api/types";

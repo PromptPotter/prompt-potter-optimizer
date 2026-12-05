@@ -1,0 +1,231 @@
+import { useCallback } from "react";
+import type {
+  HardSampleOrder,
+  HardSamplesScope,
+  HierarchyCampaign,
+  LookaheadAbreastStep,
+  LookaheadDepth,
+} from "@/lib/api/types";
+import { ownerOfAddress } from "@/lib/ids";
+import { STORAGE_KEYS, type StorageKey } from "@/lib/storage-keys";
+import { createModuleStore } from "./module-store";
+
+// What this device remembers about a subject, keyed by the address of the subject a field is
+// about: a campaign's own fields sit under its campaign address. Ids, flags and UI keys only —
+// never a measurement, a mask or a lens.
+export interface SubjectView {
+  // Sidebar rows the operator opened, under their campaign: every row starts closed.
+  opened: readonly string[];
+  // The cycle and pick last chosen on the campaign (`address.ts::formatPick`'s spelling).
+  viewedPath: string | null;
+  viewedPick: string | null;
+  // Lane keys (cycle addresses), the same space `lineage-tree.ts::layout` matches.
+  expandedLanes: readonly string[];
+  // The viewed lane last opened for its visit: a manual collapse is not undone.
+  expandedForLane: string | null;
+  // The candidates card's scoring-mask panel, on its campaign.
+  maskOpen: boolean;
+  // How far back the cycle's steps were paged, on the cursor the head had when first paged.
+  paging: { anchor: string | null; pages: number };
+  // The cycle's cell roster controls; `rankedBy` null reads the served order.
+  cells: { scope: HardSamplesScope; rankedBy: HardSampleOrder | null };
+  // The cycle's look-ahead as pressed before Max speed went on: switching it off returns there.
+  beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
+}
+
+// What this device shows whatever the subject: its display preferences.
+export interface DeviceView {
+  sidebarCollapsed: boolean;
+  sidebarWidth: number;
+  // Off, so the `/hierarchy/{address}` read behind the sidebar's candidate rows never fires.
+  treeShowCandidates: boolean;
+  // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
+  // (`candidateBars`), for a run of hundreds of rounds.
+  everyCandidate: boolean;
+  // Each `SidePanel`'s width, by its panel id.
+  sidePanelWidths: Readonly<Record<string, number>>;
+  // The candidates card's replayed-answer bars.
+  showCache: boolean;
+  // The sidebar's filter: a reload lists every active campaign again.
+  listedFilter: { lifecycle: HierarchyCampaign["facts"]["lifecycle"]; dataset: string | null };
+}
+
+export type ViewField = keyof SubjectView;
+export type DeviceField = keyof DeviceView;
+
+// Each field's default, and the shape a stored one must have to be read; a transient field has
+// none and never reaches storage.
+type Fields<V> = { readonly [K in keyof V]: { initial: V[K]; stored: ((x: unknown) => boolean) | null } };
+
+const strings = (x: unknown) => Array.isArray(x) && x.every((s) => typeof s === "string");
+const key = (x: unknown) => x === null || typeof x === "string";
+const flag = (x: unknown) => typeof x === "boolean";
+const count = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+
+const FIELDS: Fields<SubjectView> = {
+  opened: { initial: [], stored: strings },
+  viewedPath: { initial: null, stored: key },
+  viewedPick: { initial: null, stored: key },
+  expandedLanes: { initial: [], stored: strings },
+  expandedForLane: { initial: null, stored: key },
+  maskOpen: { initial: false, stored: flag },
+  paging: { initial: { anchor: null, pages: 0 }, stored: null },
+  cells: { initial: { scope: "campaign", rankedBy: null }, stored: null },
+  beforeMaxSpeed: { initial: null, stored: null },
+};
+
+export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
+export const UNFILTERED: DeviceView["listedFilter"] = { lifecycle: "active", dataset: null };
+
+const DEVICE_FIELDS: Fields<DeviceView> = {
+  sidebarCollapsed: { initial: false, stored: flag },
+  sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
+  treeShowCandidates: { initial: false, stored: flag },
+  everyCandidate: { initial: true, stored: flag },
+  sidePanelWidths: {
+    initial: {},
+    stored: (x) => typeof x === "object" && x !== null && !Array.isArray(x) && Object.values(x).every(count),
+  },
+  showCache: { initial: false, stored: null },
+  listedFilter: { initial: UNFILTERED, stored: null },
+};
+
+const storedNames = <V>(fields: Fields<V>) => (Object.keys(fields) as (keyof V)[]).filter((f) => fields[f].stored !== null);
+
+export const STORED_FIELDS = storedNames(FIELDS);
+export const STORED_DEVICE_FIELDS = storedNames(DEVICE_FIELDS);
+
+const defaultsOf = <V>(fields: Fields<V>): V =>
+  Object.fromEntries((Object.keys(fields) as (keyof V)[]).map((f) => [f, fields[f].initial])) as V;
+
+// A field is read by its shape alone: one reshaped starts at its default, and the others stay.
+function storedOf<V>(fields: Fields<V>, raw: object): Partial<V> {
+  const kept = Object.entries(raw).filter(([f, x]) => f in fields && fields[f as keyof V].stored?.(x) === true);
+  return Object.fromEntries(kept) as Partial<V>;
+}
+
+const transientOf = <V>(fields: Fields<V>, state: Partial<V>): Partial<V> =>
+  Object.fromEntries(Object.entries(state).filter(([f]) => !(f in fields) || fields[f as keyof V].stored === null)) as Partial<V>;
+
+// Private mode, or a blob this version did not write: nothing is remembered.
+function readStored(storageKey: StorageKey): Record<string, unknown> {
+  if (typeof window === "undefined") return {};
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(storageKey) ?? "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStored(storageKey: StorageKey, value: unknown): void {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(value));
+  } catch {
+    /* private mode / quota — nothing persists */
+  }
+}
+
+// Another tab's write: its stored fields replace this tab's, and this tab's transient ones stay.
+function onOtherTab(storageKey: StorageKey, adopt: () => void): void {
+  if (typeof window === "undefined") return;
+  window.addEventListener("storage", (e) => {
+    if (e.key === storageKey) adopt();
+  });
+}
+
+type Entry = Partial<SubjectView> & { at: number };
+type Store = Readonly<Record<string, Entry>>;
+
+const TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_CAMPAIGNS = 24;
+
+function storedEntry(raw: unknown): Entry | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const at = (raw as { at?: unknown }).at;
+  if (typeof at !== "number") return null;
+  const kept = storedOf(FIELDS, raw);
+  return Object.keys(kept).length > 0 ? { ...kept, at } : null;
+}
+
+// The stored fields of every subject under the 24 campaigns viewed last, within the TTL.
+export function pruneStore(store: Readonly<Record<string, unknown>>, now: number): Store {
+  const fresh = Object.entries(store).flatMap(([address, raw]) => {
+    const entry = storedEntry(raw);
+    return entry && now - entry.at < TTL_MS ? [[address, entry] as const] : [];
+  });
+  const last = new Map<string, number>();
+  for (const [address, { at }] of fresh) {
+    const owner = ownerOfAddress(address) ?? address;
+    last.set(owner, Math.max(at, last.get(owner) ?? 0));
+  }
+  const kept = new Set([...last].sort((a, b) => b[1] - a[1]).slice(0, MAX_CAMPAIGNS).map(([owner]) => owner));
+  return Object.fromEntries(fresh.filter(([address]) => kept.has(ownerOfAddress(address) ?? address)));
+}
+
+const loadedSubjects = (): Store => pruneStore(readStored(STORAGE_KEYS.viewState), Date.now());
+
+const store = createModuleStore<{ subjects: Store }>({ subjects: loadedSubjects() });
+
+onOtherTab(STORAGE_KEYS.viewState, () => {
+  const subjects: Record<string, Entry> = Object.fromEntries(
+    Object.entries(store.get().subjects).map(([address, entry]) => [address, { ...transientOf(FIELDS, entry), at: entry.at }]),
+  );
+  for (const [address, entry] of Object.entries(loadedSubjects())) subjects[address] = { ...subjects[address], ...entry };
+  store.set({ subjects });
+});
+
+export function viewStateOf(address: string | null): SubjectView {
+  const entry = address === null ? undefined : store.get().subjects[address];
+  return { ...defaultsOf(FIELDS), ...entry };
+}
+
+// Called from the handler that changed the field, never during render; a null subject keeps nothing.
+export function setViewState(address: string | null, patch: Partial<SubjectView>): void {
+  if (address === null) return;
+  const { subjects } = store.get();
+  const next = { ...subjects, [address]: { ...subjects[address], ...patch, at: Date.now() } };
+  store.set({ subjects: next });
+  if (Object.keys(patch).some((f) => STORED_FIELDS.includes(f as ViewField))) {
+    writeStored(STORAGE_KEYS.viewState, pruneStore(next, Date.now()));
+  }
+}
+
+export function useViewState<K extends ViewField>(address: string | null, field: K): SubjectView[K] {
+  const select = useCallback(
+    (s: { subjects: Store }): SubjectView[K] => {
+      const entry = address === null ? undefined : s.subjects[address];
+      return entry !== undefined && field in entry ? (entry[field] as SubjectView[K]) : FIELDS[field].initial;
+    },
+    [address, field],
+  );
+  return store.useStore(select);
+}
+
+// A sidebar row's twist: open only once pressed, kept under its campaign.
+export function useOpenRow(row: string): { open: boolean; toggle: () => void } {
+  const owner = ownerOfAddress(row);
+  const opened = useViewState(owner, "opened");
+  const toggle = useCallback(() => {
+    const now = viewStateOf(owner).opened;
+    setViewState(owner, { opened: now.includes(row) ? now.filter((r) => r !== row) : [...now, row] });
+  }, [owner, row]);
+  return { open: opened.includes(row), toggle };
+}
+
+const loadedDevice = (): Partial<DeviceView> => storedOf(DEVICE_FIELDS, readStored(STORAGE_KEYS.device));
+
+const device = createModuleStore<DeviceView>({ ...defaultsOf(DEVICE_FIELDS), ...loadedDevice() });
+
+onOtherTab(STORAGE_KEYS.device, () => device.set({ ...defaultsOf(DEVICE_FIELDS), ...transientOf(DEVICE_FIELDS, device.get()), ...loadedDevice() }));
+
+export function setDevice(patch: Partial<DeviceView>): void {
+  device.set(patch);
+  if (Object.keys(patch).some((f) => STORED_DEVICE_FIELDS.includes(f as DeviceField))) {
+    writeStored(STORAGE_KEYS.device, storedOf(DEVICE_FIELDS, device.get()));
+  }
+}
+
+export function useDevice<K extends DeviceField>(field: K): DeviceView[K] {
+  return device.useStore(useCallback((s: DeviceView) => s[field], [field]));
+}

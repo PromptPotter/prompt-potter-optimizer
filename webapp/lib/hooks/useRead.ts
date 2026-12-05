@@ -56,7 +56,7 @@ export function useRead<T, B = T>(read: ReadDescriptor<T, B> | null): ReadResult
 
   // A read in flight marks its pane, whatever the pane draws meanwhile (`lib/state/busy.tsx`).
   const mark = useBusyMark();
-  const flying = live !== null && !live.held && result.status === "loading";
+  const flying = live !== null && result.status === "loading";
   useEffect(() => (flying ? mark() : undefined), [flying, mark]);
 
   // A 401 re-probes the session, so one that died mid-run halts the polls.

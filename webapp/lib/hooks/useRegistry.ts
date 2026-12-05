@@ -37,7 +37,7 @@ const EMPTY: RegistryIndex = {
 // Keyed on the body it read: every caller of one listing shares one index.
 const indexed = new WeakMap<HierarchyResponse, RegistryIndex>();
 
-function indexOf(body: HierarchyResponse | null): RegistryIndex {
+export function registryOf(body: HierarchyResponse | null): RegistryIndex {
   if (body === null) return EMPTY;
   const hit = indexed.get(body);
   if (hit) return hit;
@@ -66,7 +66,7 @@ function indexOf(body: HierarchyResponse | null): RegistryIndex {
 
 export function useRegistry(): RegistryIndex & { read: ReadResult<HierarchyResponse> } {
   const read = useRead(hierarchyRead());
-  const index = indexOf(shownData(read));
+  const index = registryOf(shownData(read));
   return useMemo(() => ({ read, ...index }), [read, index]);
 }
 

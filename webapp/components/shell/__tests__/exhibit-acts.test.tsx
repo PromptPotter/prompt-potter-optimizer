@@ -22,7 +22,7 @@ import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { clearReadCache } from "@/lib/read-cache";
 import { ThreadProvider } from "@/lib/state/chat-thread";
 import { IngestFlowProvider } from "@/lib/state/ingest-flow";
-import { useWorkspace } from "@/lib/state/workspace";
+import { navigate } from "@/lib/state/workspace";
 import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { selectedCandidateOf } from "@/lib/types";
@@ -150,7 +150,6 @@ function serve(filable: Filable[]): void {
 
 // A click that pins the followed path, as a candidate pick, a forest pick or a scrub does.
 function Pin() {
-  const { navigate } = useWorkspace();
   return (
     <button type="button" onClick={() => navigate({ path: PATH })}>
       pin

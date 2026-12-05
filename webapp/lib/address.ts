@@ -1,8 +1,9 @@
 // The hash: the viewed subject in `domain/cycle_paths.py::Subject`'s hierarchy grammar
 // (`ids.ts::encodeCyclePath`, then `/r{round}/{arm}`), the open views, then the view keys as `;name=value`.
 
-import { CYCLE_PATH_HOP_SEP, CYCLE_PATH_UNIT_SEP } from "@/lib/api/types";
-import { decodeCyclePath, encodeCyclePath, validIdComponent, type CyclePath } from "./ids";
+import { CYCLE_PATH_HOP_SEP, CYCLE_PATH_UNIT_SEP, DISPLAY_METRIC_INFO, type DisplayMetric } from "@/lib/api/types";
+import { wordKeys } from "@/lib/api/words";
+import { decodeCyclePath, encodeCyclePath, ownerOfAddress, pathRoot, validIdComponent, type CyclePath } from "./ids";
 
 // A client-side closed set on purpose: no route names a view. `components/shell/families.tsx` labels each.
 export const FAMILY_IDS = [
@@ -90,9 +91,51 @@ export interface ViewKeys {
   samples: number[] | null;
   // `null` follows `resolveObserveSubject`'s own rule.
   observe: ObserveState | null;
+  // Minted by `scoring-mask.ts::lensOf` alone; `null` reads under the run's own criterion.
+  lens: string | null;
+  // The lineage tree freed from the bars into its own card (`;tree=freed`).
+  treeFreed: boolean;
+  // The bars shown, in served order; `null` is fitness and the elected metric.
+  metrics: DisplayMetric[] | null;
+  // The overlap reading hidden where a round serves one (`;overlap=off`).
+  overlapHidden: boolean;
 }
 
-export const NO_KEYS: ViewKeys = { round: null, samples: null, observe: null };
+export const NO_KEYS: ViewKeys = {
+  round: null,
+  samples: null,
+  observe: null,
+  lens: null,
+  treeFreed: false,
+  metrics: null,
+  overlapHidden: false,
+};
+
+// The keys a move within the root campaign keeps: the lens and the arrangement.
+export function campaignKeys({ lens, treeFreed, metrics, overlapHidden }: ViewKeys): ViewKeys {
+  return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden };
+}
+
+function rootOf(subject: ViewedSubject): string | null {
+  if (subject === null || "draftId" in subject) return null;
+  return "path" in subject ? pathRoot(subject.path).campaignId : ownerOfAddress(subject.campaign);
+}
+
+function pickOf(subject: ViewedSubject): string | null {
+  return subject !== null && "path" in subject && subject.pick ? formatPick(subject.pick) : null;
+}
+
+// The keys a move from the viewed *here* to *to* keeps: another path keeps the campaign's keys within
+// its root campaign and clears the rest; a pick changed on the same path reads its own round.
+export function keysAfter(from: Address, here: CyclePath | null, to: ViewedSubject): ViewKeys {
+  const toPath = to !== null && "path" in to ? encodeCyclePath(to.path) : null;
+  if (here === null) return NO_KEYS;
+  if (toPath !== encodeCyclePath(here)) {
+    return rootOf(to) === pathRoot(here).campaignId ? campaignKeys(from.keys) : NO_KEYS;
+  }
+  if (pickOf(to) === pickOf(from.subject)) return from.keys;
+  return { ...from.keys, observe: null, round: pickOf(to) || pickOf(from.subject) ? null : from.keys.round };
+}
 
 export interface Address {
   subject: ViewedSubject;
@@ -143,6 +186,11 @@ export function formatAddress({ subject, views, keys }: Address): string {
   if (keys.round !== null) named.push(`round=${keys.round}`);
   if (keys.samples !== null) named.push(`samples=${keys.samples.join(",")}`);
   if (keys.observe !== null) named.push(`observe=${keys.observe}`);
+  // A formula may hold `;` or `/`.
+  if (keys.lens !== null) named.push(`lens=${encodeURIComponent(keys.lens)}`);
+  if (keys.treeFreed) named.push("tree=freed");
+  if (keys.metrics !== null) named.push(`metrics=${keys.metrics.join(",")}`);
+  if (keys.overlapHidden) named.push("overlap=off");
   return `#/${[segs.join("/"), ...named].join(";")}`;
 }
 
@@ -159,6 +207,23 @@ function parseView(seg: string): View | null {
 }
 
 const COUNT_RE = /^\d+$/;
+
+// The served metrics named, in served order; null where one is no metric.
+function metricsOf(value: string): DisplayMetric[] | null {
+  const named = value.split(",");
+  const served = wordKeys(DISPLAY_METRIC_INFO);
+  if (!named.every((m) => (served as string[]).includes(m))) return null;
+  return served.filter((m) => named.includes(m));
+}
+
+function decoded(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch (e) {
+    if (e instanceof URIError) return null;
+    throw e;
+  }
+}
 
 // Takes the subject's segments off the front of *segs*; undefined is a malformed subject.
 function takeSubject(segs: string[]): ViewedSubject | undefined {
@@ -218,7 +283,17 @@ export function parseAddress(hash: string): Address | RefusedAddress {
     else if (name === "round" && COUNT_RE.test(value)) keys.round = Number(value);
     else if (name === "observe" && (OBSERVE_STATES as readonly string[]).includes(value)) keys.observe = value as ObserveState;
     else if (name === "samples" && /^(\d+(,\d+)*)?$/.test(value)) keys.samples = value ? value.split(",").map(Number) : [];
-    else return MALFORMED;
+    else if (name === "lens" && value) {
+      const lens = decoded(value);
+      if (lens === null) return MALFORMED;
+      keys.lens = lens;
+    } else if (name === "tree" && value === "freed") keys.treeFreed = true;
+    else if (name === "overlap" && value === "off") keys.overlapHidden = true;
+    else if (name === "metrics") {
+      const metrics = metricsOf(value);
+      if (metrics === null) return MALFORMED;
+      keys.metrics = metrics;
+    } else return MALFORMED;
   }
   return {
     subject: subject !== null && "path" in subject ? { ...subject, at } : subject,

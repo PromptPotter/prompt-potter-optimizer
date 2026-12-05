@@ -1,25 +1,14 @@
 import type { HierarchyCampaign, ListedCampaign } from "@/lib/api/types";
 import { tagValue } from "@/lib/derivations";
-import { createModuleStore } from "@/lib/state/module-store";
+import { setDevice, UNFILTERED, type DeviceView } from "@/lib/state/view-state";
 
 // What a filter can pick is a state a campaign is in: the wire's "all" would list nothing here.
 export type ListedLifecycle = HierarchyCampaign["facts"]["lifecycle"];
 
-interface ListedFilter {
-  lifecycle: ListedLifecycle;
-  dataset: string | null;
-}
-
-const UNFILTERED: ListedFilter = { lifecycle: "active", dataset: null };
-
-// The sidebar's filter: transient, so a reload lists every active campaign again.
-const store = createModuleStore<ListedFilter>(UNFILTERED);
-
-export const useListedFilter = store.useStore;
-export const setListedFilter = store.set;
+type ListedFilter = DeviceView["listedFilter"];
 
 export function clearListedFilter(): void {
-  store.set(UNFILTERED);
+  setDevice({ listedFilter: UNFILTERED });
 }
 
 export function isFiltered(filter: ListedFilter): boolean {

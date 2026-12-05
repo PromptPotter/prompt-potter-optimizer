@@ -928,10 +928,10 @@ the served contract is generated and the browser derives nothing; mobile first.
   `fork_118f1a79`: the chart and round list stopped at round 5 while the run was at round 10. The run controls
   also died (`run_declined`), and the sidebar row lost its highlight. The server stitches the line correctly:
   the live cycle's dashboard serves rounds 0..9, two forks deep. Defect:
-  `webapp/lib/state/workspace.tsx::WorkspaceProvider` stores the cycle id, not "this campaign's line".
+  `webapp/lib/state/workspace.tsx`'s address store holds the cycle id, not "this campaign's line".
   `ForestRows.tsx` writes `live_cycle` as a path when a row is clicked. The view memory restored on a
   campaign switch checks only that the address exists, and a retired cycle passes. Re-targeting rides only
-  on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-memory.tsx`,
+  on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-state.ts`,
   `compare-selection.ts`, and `OptimizerCard.tsx`, which reads `successor` as a label only. Action: the
   viewed subject is the campaign line, and its leaf is derived from the served `live_cycle` on every render;
   a concrete cycle is pinned only when a person picks an old one. `address.ts::ViewedSubject` gained a

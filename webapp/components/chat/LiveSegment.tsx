@@ -1,6 +1,6 @@
 import { commands, cycleAddress } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import type { CyclePath } from "@/lib/ids";
 import { FailureLine, Said } from "@/components/ui";
@@ -20,7 +20,7 @@ export function LiveSegment({
   listening: boolean;
   decision: ActivityDecision | null;
 }) {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const cmd = useCommand<string>("decision", viewed?.address ?? null);
   const viewedPath = viewed?.path ?? null;
 

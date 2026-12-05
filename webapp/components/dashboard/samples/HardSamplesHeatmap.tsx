@@ -3,7 +3,7 @@ import { fitnessStyle } from "@/lib/derivations";
 import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { useWorkspace } from "@/lib/state/workspace";
+import { openView } from "@/lib/state/workspace";
 import { RosterNote } from "@/components/measurements/RosterNote";
 import { SampleTrajectory, SampleTrajectoryMiniButton } from "./SampleTrajectory";
 
@@ -11,7 +11,6 @@ export function HardSamplesHeatmap() {
   const { read } = useCells({});
   const samples = shownData(read)?.samples ?? [];
   const { dash } = useViewedDashboard();
-  const { open } = useWorkspace();
   const [bankExpanded, setBankExpanded] = useState(false);
   const rosterShown = failureOf(read) === null && samples.length > 0;
 
@@ -25,7 +24,7 @@ export function HardSamplesHeatmap() {
           <button
             type="button"
             className="hs-mini-btn resizable"
-            onClick={() => open("samples")}
+            onClick={() => openView("samples")}
             aria-label="Open the Samples leaderboard"
           >
             <span className="hs-mini-tiles" aria-hidden="true">

@@ -5,7 +5,7 @@ import { tagValue } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useIngest } from "@/lib/state/ingest-flow";
-import { useWorkspace } from "@/lib/state/workspace";
+import { navigate, useViewed } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, Menu, MenuItem, Switch } from "@/components/ui";
 
 export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
@@ -16,8 +16,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const [draft, setDraft] = useState("");
   const renameFormId = useId();
   // The ROOT hop: a drilled-in inner leaf still belongs to the campaign being deleted.
-  const { viewed, navigate } = useWorkspace();
-  const viewedCampaignId = viewed?.root.campaignId ?? null;
+  const viewedCampaignId = useViewed()?.root.campaignId ?? null;
   const flow = useIngest();
   // An unstarted campaign has no run to rename or archive: Delete is its one action.
   const unstarted = campaign.entry_kind === "unstarted";

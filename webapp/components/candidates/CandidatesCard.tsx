@@ -1,5 +1,7 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
+import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
+import { useCellTerms } from "@/lib/hooks/useConnector";
 import { FitnessChart } from "./FitnessChart";
 import { DendrogramStrip } from "./DendrogramStrip";
 import { CandidatesToolbar } from "./CandidatesToolbar";
@@ -7,12 +9,13 @@ import { useCandidatesModel, type CandidatesModel } from "./useCandidatesModel";
 import { CardFrame, Empty, HoverCard, Lanes, Loading, ReadState } from "@/components/ui";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
-import { setScoringMask } from "@/lib/state/scoring-mask";
+import { lensOf, maskOf, type ScoringMask } from "@/lib/state/scoring-mask";
 import { FitnessRankSummary } from "./FitnessRankSummary";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { DASHBOARD_PENDING, useViewedDashboard } from "@/lib/state/poll";
+import { setViewKeys } from "@/lib/state/workspace";
 import { TreePairing } from "./TreePairing";
 import { TimeLane, useTimeLane } from "./TimeLane";
 
@@ -143,24 +146,7 @@ function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
             ]}
           />
         </div>
-        {maskOpen && !drilled && (
-          <Criterion
-            className="fitness-mask"
-            startRung={1}
-            mask={m.mask}
-            onMask={(next) => setScoringMask({ mask: next })}
-            anchors={m.anchors}
-            formula={m.lensCriterion}
-            note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
-            summary={
-              <FitnessRankSummary
-                views={views}
-                shift={m.lensShift}
-                criterion={m.criterionActive}
-              />
-            }
-          />
-        )}
+        {maskOpen && !drilled && <LensCriterion model={m} />}
         {maskOpen && !drilled && (
           <ApplyScenarioPanel
             path={m.viewedPath}
@@ -171,5 +157,47 @@ function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
         )}
       </div>
     </CardFrame>
+  );
+}
+
+// The panel's edit is a draft, committed to the address's lens once it rests. It re-seeds from the
+// lens, else the served criterion; a pending edit rides a move within its campaign, as the key does.
+function LensCriterion({ model: m }: { model: CandidatesModel }) {
+  const cellTerms = useCellTerms();
+  const keyed: ScoringMask = m.lens === null ? m.served.mask : maskOf(m.lens);
+  const campaign = m.viewedPath?.[0]?.campaignId ?? null;
+  const seed = { address: m.viewedAddress, campaign, lens: m.lens, mask: keyed, edited: false };
+  const [draft, setDraft] = useState(seed);
+  const own = lensOf(draft.mask, cellTerms, m.served);
+  const moved = draft.address !== m.viewedAddress;
+  if (moved && draft.edited && draft.campaign === campaign && m.lens === draft.lens) {
+    setDraft({ ...draft, address: m.viewedAddress });
+  } else if (moved || (m.lens !== draft.lens && m.lens !== own)) {
+    setDraft(seed);
+  } else if (m.lens !== draft.lens) {
+    setDraft({ ...draft, lens: m.lens, edited: false });
+  }
+
+  useEffect(() => {
+    if (!draft.edited) return;
+    // Only an edit arms the commit: a moved served criterion never writes the draft.
+    const t = setTimeout(() => {
+      setViewKeys({ lens: own });
+      setDraft((d) => ({ ...d, edited: false }));
+    }, MASK_LENS_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [draft, own]);
+
+  return (
+    <Criterion
+      className="fitness-mask"
+      startRung={1}
+      mask={draft.mask}
+      onMask={(mask) => setDraft((d) => ({ ...d, mask, edited: true }))}
+      anchors={m.served.anchors}
+      formula={m.lensCriterion}
+      note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
+      summary={<FitnessRankSummary views={m.views} shift={m.lensShift} criterion={m.lens !== null} />}
+    />
   );
 }

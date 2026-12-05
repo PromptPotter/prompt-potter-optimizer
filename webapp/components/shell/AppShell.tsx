@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
-import { useWorkspace } from "@/lib/state/workspace";
-import { SIDEBAR_WIDTH, useSidebarCollapsed, useSidebarWidth } from "@/lib/prefs/sidebar";
+import { useViewed, useViews } from "@/lib/state/workspace";
+import { SIDEBAR_WIDTH, setDevice, useDevice } from "@/lib/state/view-state";
 import { cx } from "@/lib/cx";
 import { VendorSprite } from "@/components/ui";
 import { Sidebar } from "@/components/shell/sidebar/Sidebar";
@@ -25,10 +25,11 @@ export function AppShell() {
 }
 
 function AppShellInner() {
-  const { viewed, views } = useWorkspace();
-  const [sidebarCollapsed] = useSidebarCollapsed();
+  const viewed = useViewed();
+  const views = useViews();
+  const sidebarCollapsed = useDevice("sidebarCollapsed");
   // Applied inline only while expanded, so the collapsed rail's class rule still wins.
-  const [sidebarWidth, setSidebarWidth] = useSidebarWidth();
+  const sidebarWidth = useDevice("sidebarWidth");
 
   return (
     <div
@@ -50,7 +51,7 @@ function AppShellInner() {
       {!sidebarCollapsed && (
         <SidebarResizer
           width={sidebarWidth}
-          setWidth={setSidebarWidth}
+          setWidth={(w) => setDevice({ sidebarWidth: w })}
           min={SIDEBAR_WIDTH.min}
           max={SIDEBAR_WIDTH.max}
         />

@@ -3,7 +3,7 @@ import { type DatasetItem, HIT_SPREAD_LABELS } from "@/lib/api/types";
 import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, readGap, shownData } from "@/lib/hooks/useRead";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { useWorkspace } from "@/lib/state/workspace";
+import { openView } from "@/lib/state/workspace";
 import { RosterNote } from "@/components/measurements/RosterNote";
 import { Loading, Said } from "@/components/ui";
 import { fmtSampleTag, fmtUnit, PLACEHOLDER } from "@/lib/format";
@@ -20,7 +20,6 @@ export function HardSamplesPreview() {
   const items = useMemo(() => body?.samples ?? NO_SAMPLES, [body]);
   const measured = body?.measured_samples ?? 0;
   const { dash } = useViewedDashboard();
-  const { open } = useWorkspace();
   const ranked = useMemo(() => items.map((it) => it.position), [items]);
 
   const walk = dash?.walk ?? null;
@@ -120,7 +119,7 @@ export function HardSamplesPreview() {
         <button
           type="button"
           className="hsp-spread"
-          onClick={() => open("samples")}
+          onClick={() => openView("samples")}
           title={
             measured > 0
               ? `${measured} of ${items.length} rows measured in this scope - open Samples`

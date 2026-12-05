@@ -3,14 +3,9 @@
 export const STORAGE_KEYS = {
   theme: "promptpotter.theme",
   diagnostics: "promptpotter.diagnostics.incidents",
-  viewMemory: "promptpotter.view.byCampaign",
-  sidebarCollapsed: "promptpotter.sidebar.collapsed",
-  sidebarWidth: "promptpotter.sidebar.width",
-  treeShowCandidates: "promptpotter.tree.showCandidates",
-  everyCandidate: "promptpotter.candidates.every",
+  viewState: "promptpotter.view.byCampaign",
+  device: "promptpotter.device",
   chunkReloadAt: "promptpotter.chunk-reload-at",
-  sidePanel: (panelId: string) => `promptpotter.side-panel.${panelId}` as const,
 } as const;
 
-type Keys = typeof STORAGE_KEYS;
-export type StorageKey = { [K in keyof Keys]: Keys[K] extends (id: string) => infer R ? R : Keys[K] }[keyof Keys];
+export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];

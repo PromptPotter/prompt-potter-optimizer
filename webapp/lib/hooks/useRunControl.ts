@@ -4,7 +4,7 @@ import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import type { RunAdmission } from "@/lib/api/types";
 import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 
 interface RunControl {
   action: RunAdmission["offers"];
@@ -26,7 +26,7 @@ interface RunControl {
 
 export function useRunControl(): RunControl | null {
   const { dash } = useViewedDashboard();
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   const address = viewed?.address ?? null;
   const cmd = useCommand<"pause" | "start-run">("run-control", address);

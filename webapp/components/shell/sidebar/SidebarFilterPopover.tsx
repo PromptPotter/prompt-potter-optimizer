@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Icon, Popover, SegmentedControl, type Segment } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { isFiltered, type ListedLifecycle, setListedFilter, useListedFilter } from "./listed-filter";
+import { setDevice, useDevice } from "@/lib/state/view-state";
+import { isFiltered, type ListedLifecycle } from "./listed-filter";
 
 const FILTER_GLYPH = (
   <Icon size={15} strokeWidth={1.7}>
@@ -23,7 +24,7 @@ const LIFECYCLE_SEGMENTS: readonly Segment<ListedLifecycle>[] = [
 ];
 
 export function SidebarFilterPopover({ datasetNames }: { datasetNames: string[] }) {
-  const active = isFiltered(useListedFilter());
+  const active = isFiltered(useDevice("listedFilter"));
 
   return (
     <Popover
@@ -48,7 +49,9 @@ export function SidebarFilterPopover({ datasetNames }: { datasetNames: string[] 
 }
 
 function FilterPanel({ datasetNames }: { datasetNames: string[] }) {
-  const { lifecycle, dataset } = useListedFilter();
+  const filter = useDevice("listedFilter");
+  const { lifecycle, dataset } = filter;
+  const setListedFilter = (patch: Partial<typeof filter>) => setDevice({ listedFilter: { ...filter, ...patch } });
   const [q, setQ] = useState("");
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();

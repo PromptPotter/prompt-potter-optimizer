@@ -23,7 +23,7 @@ import {
 } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import type { DraftEdit } from "@/lib/hooks/useIngestFlow";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import {
   Badge,
   Button,
@@ -84,7 +84,7 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
     : undefined;
   const read = useConnector();
   const served = shownData(read);
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const campaignId = viewed?.root.campaignId ?? null;
   const rosterRead = useRead(optimizerRosterRead());
 

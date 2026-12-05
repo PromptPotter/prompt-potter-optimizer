@@ -1,25 +1,18 @@
 import { useCallback, useMemo, useState } from "react";
 import { activeSeries, type SeriesCtx } from "./series";
 import { type PlotGeometry, geomEqual } from "./FitnessChart";
-import {
-  setCandidatesState,
-  showOverlapOf,
-  toggleMetric,
-  useCandidatesState,
-  useMetrics,
-} from "@/lib/state/candidates";
 import { useCandidateBars } from "./useCandidateBars";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { candidateSubject, withMask } from "@/lib/api/reads";
 import { useCompareSelection } from "@/lib/state/compare-selection";
-import { useSelection } from "@/lib/state/selection";
-import { lensOf, useMaskState } from "@/lib/state/scoring-mask";
+import { lensOf, type ScoringMask } from "@/lib/state/scoring-mask";
+import { setViewState, useDevice, useViewState } from "@/lib/state/view-state";
 import { useCellTerms } from "@/lib/hooks/useConnector";
 import type { HierarchyCycle, ServedDashboard, DisplayMetric } from "@/lib/api/types";
-import { cycleAt } from "@/lib/derivations";
+import { cycleAt, shownMetrics, toggledMetrics } from "@/lib/derivations";
 import { pickedAddressOf } from "@/lib/address";
 import { encodeCyclePath, pathOfAddress } from "@/lib/ids";
-import { useWorkspace } from "@/lib/state/workspace";
+import { navigate, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { useViewedLineage } from "@/lib/state/lineage";
@@ -31,30 +24,35 @@ export type CandidatesModel = ReturnType<typeof useCandidatesModel>;
 export function useCandidatesModel(dash: ServedDashboard) {
   const { isLive } = useViewedDashboard();
   const unit = dash.measured_unit;
-  const { viewed, pick, pickCandidate, navigate, setViewKeys } = useWorkspace();
+  const viewed = useViewed();
+  const pick = usePick();
+  const keys = useKeys();
+  const lens = keys.lens;
   const campaignId = viewed?.root.campaignId ?? null;
   const cycleId = viewed?.root.cycleId ?? null;
   const viewedPath = viewed?.path ?? null;
-  const { sampleSet } = useSelection();
+  const sampleSet = keys.samples;
   const comparing = useCompareSelection();
 
-  const { showOverlap: overlapPicked, showCache } = useCandidatesState();
+  const showCache = useDevice("showCache");
   const displayMetric = dash.display_metric;
-  const metrics = useMetrics(cycleId, displayMetric);
+  const keyedMetrics = keys.metrics;
+  const metrics = useMemo(() => shownMetrics(keyedMetrics, displayMetric), [keyedMetrics, displayMetric]);
   const overlay = useViewedLineage();
-  const { lens, setLens, maskActive, readUnder, scoringMaskActive } = overlay;
+  const { readUnder } = overlay;
   const { history, overlap, coverage, sampleUniverse, viewedNode, areCycles, views } =
     useCandidateBars(overlay.index);
 
-  const { open: maskOpen, mask } = useMaskState();
+  const maskOpen = useViewState(campaignId, "maskOpen");
   const served = useServedCriterion();
   const cellTerms = useCellTerms();
-  const activeLens = maskOpen ? lensOf(mask, cellTerms) : null;
+  // Both editors, the Lens menu and the criterion panel, write the one key.
+  const setLens = (mask: ScoringMask) => setViewKeys({ lens: lensOf(mask, cellTerms, served) });
 
   const compareKey =
     pick && viewed
       ? withMask(candidateSubject(pickedAddressOf(encodeCyclePath(viewed.path), pick)), {
-          lens: activeLens, samples: sampleSet?.length ? sampleSet.join(",") : null,
+          lens, samples: sampleSet?.length ? sampleSet.join(",") : null,
         })
       : null;
 
@@ -78,7 +76,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
       if (!v?.reading) pickCandidate(null);
       else pickCandidate({ round: barRound(v), arm: v.reading.arm.key }, pathOfAddress(v.key));
     },
-    [pickCandidate],
+    [],
   );
 
   const onFreeHierarchy = useCallback(
@@ -86,7 +84,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
       revealLane(cycle.address);
       navigate({ path: pathOfAddress(cycle.address) });
     },
-    [revealLane, navigate],
+    [revealLane],
   );
 
   const pickedAddress = pick?.address ?? null;
@@ -113,35 +111,25 @@ export function useCandidatesModel(dash: ServedDashboard) {
     [views],
   );
 
-  const lensActive = lens !== "" && !scoringMaskActive;
-
   // Off the served reading, not the views, which null `overlap` for everyone off the set.
   const hasOverlap = overlap != null && !areCycles;
 
-  const showOverlap = showOverlapOf(overlapPicked, cycleId, overlap != null);
-  const setShowOverlap = (on: boolean) =>
-    cycleId !== null && setCandidatesState({ showOverlap: { cycleId, value: on } });
-
   const pickedSet = sampleSet != null && !areCycles;
-  const rung = pickedSet ? 2 : showOverlap && hasOverlap ? 1 : 0;
+  const rung = pickedSet ? 2 : !keys.overlapHidden && hasOverlap ? 1 : 0;
   const overlapBasis = sampleSet != null ? sampleSet.length : overlap == null ? null : overlap.positions.length;
   const overlapDisabled = areCycles || (!hasOverlap && sampleUniverse.length === 0);
   const stepOverlap = () => {
-    if (rung === 2) {
-      setViewKeys({ samples: null });
-      setShowOverlap(false);
-    } else if (rung === 1 || !hasOverlap) {
-      setViewKeys({ samples: overlap?.positions ?? sampleUniverse });
-      setShowOverlap(true);
-    } else {
-      setShowOverlap(true);
-    }
+    if (rung === 2) setViewKeys({ samples: null, overlapHidden: true });
+    else if (rung === 1 || !hasOverlap) {
+      setViewKeys({ samples: overlap?.positions ?? sampleUniverse, overlapHidden: false });
+    } else setViewKeys({ overlapHidden: false });
   };
 
   const seriesCtx = useMemo<SeriesCtx>(
     () => ({
       metrics,
-      showMask: maskOpen,
+      // `lens_value` is served under a lens alone.
+      showMask: maskOpen && lens !== null,
       showCache,
       showOverlap: rung > 0,
       views,
@@ -149,7 +137,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
       benchBasis: dash.bench_line_n,
       displayMetric,
     }),
-    [metrics, maskOpen, showCache, rung, views, overlapBasis, dash.bench_line_n, displayMetric],
+    [metrics, maskOpen, lens, showCache, rung, views, overlapBasis, dash.bench_line_n, displayMetric],
   );
   const legend = useMemo(
     () => activeSeries(seriesCtx).filter((s) => s.metric == null),
@@ -177,7 +165,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
     views,
     areCycles,
     metrics,
-    toggleMetric: (m: DisplayMetric) => toggleMetric(m, cycleId, metrics),
+    toggleMetric: (m: DisplayMetric) => setViewKeys({ metrics: toggledMetrics(m, metrics, displayMetric) }),
     showCache,
     // served: the line's replayed arms, worded beside its CANDIDATES figure.
     replayed: dash.line_replayed,
@@ -191,18 +179,15 @@ export function useCandidatesModel(dash: ServedDashboard) {
     onSelect,
     onFreeHierarchy,
     selectedKey,
+    viewedAddress: viewed?.address ?? null,
     maskOpen,
-    mask,
-    anchors: served.anchors,
-    criterionActive: activeLens != null,
+    setMaskOpen: (open: boolean) => setViewState(campaignId, { maskOpen: open }),
+    served,
     lens,
     setLens,
-    lensActive,
     lensCriterion,
     lensShift: viewedNode?.entry_kind === "cycle" ? (viewedNode.facts.deep?.lens_shift ?? null) : null,
-    maskActive,
     readUnder,
-    scoringMaskActive,
     lensFork,
     divergenceBoundary,
     inFlightIndices,

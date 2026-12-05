@@ -1,7 +1,7 @@
 // The disabled controls are INTENTIONAL placeholders (`docs/specs/roadmap.md` § Host assistant): never hide them.
 import { useState } from "react";
 import { useViewedCycle, useViewedDatasetName } from "@/lib/state/lineage";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import { NEW_CHECKIN } from "@/lib/hooks/useIngestFlow";
 import { useCheckinSubject } from "@/lib/state/ingest-flow";
 import { IngestComposer, useIngestItems } from "@/components/ingest/IngestConversation";
@@ -24,7 +24,7 @@ import { useAuth } from "@/lib/state/auth";
 export function ChatPane() {
   const { status } = useAuth();
   const datasetName = useViewedDatasetName();
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   const subject = useCheckinSubject();
   const threads = useThreads<HierarchyCycle>();

@@ -8,17 +8,16 @@ import {
   cycleAt,
   type LineageIndex,
 } from "@/lib/derivations";
-import { useWorkspace } from "@/lib/state/workspace";
-import { useEveryCandidate } from "@/lib/prefs/candidates";
+import { usePick, useViewed } from "@/lib/state/workspace";
+import { useDevice } from "@/lib/state/view-state";
 import type { CandidateBar } from "@/lib/types";
 
 const NO_LINE: LineArm[] = [];
 
 export function useCandidateBars(index: LineageIndex) {
   const { dash } = useViewedDashboard();
-  const { viewed, pick } = useWorkspace();
-  const viewedPath = viewed?.path ?? null;
-  const pickedAddress = pick?.address ?? null;
+  const viewedPath = useViewed()?.path ?? null;
+  const pickedAddress = usePick()?.address ?? null;
 
   const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
 
@@ -38,7 +37,7 @@ export function useCandidateBars(index: LineageIndex) {
   const line = dash?.line ?? NO_LINE;
   const areCycles = useMemo(() => barsAreCycles(viewedNode), [viewedNode]);
 
-  const [every] = useEveryCandidate();
+  const every = useDevice("everyCandidate");
   const views = useMemo<CandidateBar[]>(
     () =>
       candidateBars({

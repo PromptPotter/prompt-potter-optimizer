@@ -4,7 +4,7 @@ import { useConnector } from "@/lib/hooks/useConnector";
 import type { DraftEdit } from "@/lib/hooks/useIngestFlow";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { heldRead } from "@/lib/read-cache";
-import { useWorkspace } from "@/lib/state/workspace";
+import { closeView } from "@/lib/state/workspace";
 import { ReadState, SegmentedControl } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeKnobsPanel } from "@/components/pipeline/NodeKnobsPanel";
@@ -15,7 +15,6 @@ export function OptimizerSetupSection({ onApply }: { onApply: (edit: DraftEdit) 
   const optimizer = pipeline?.optimizer ?? null;
   const setup = pipeline?.optimizer_setup ?? null;
   const rosterRead = useRead(optimizerRosterRead());
-  const { close } = useWorkspace();
 
   return (
     <>
@@ -37,7 +36,7 @@ export function OptimizerSetupSection({ onApply }: { onApply: (edit: DraftEdit) 
                 value={optimizer ?? ""}
                 onChange={(name) => {
                   if (name === optimizer) return;
-                  close("node");
+                  closeView("node");
                   onApply({ config: { optimization: { optimizer: name } } });
                 }}
                 ariaLabel="Optimizer"

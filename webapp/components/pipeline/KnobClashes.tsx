@@ -6,7 +6,7 @@ import {
   type Coupling,
   COUPLING_SEVERITY_TONE,
 } from "@/lib/api/types";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import { Badge, ReadState } from "@/components/ui";
 
 // The couplings this campaign's config VIOLATES — the preflight's own check, so no surface
@@ -19,7 +19,7 @@ export function useKnobClashes(): {
   read: ReadResult<ConfigMapResponse>;
   active: Coupling[] | null;
 } {
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const campaignId = viewed?.root.campaignId ?? null;
   const read = useRead(campaignId ? configMapRead(campaignId) : null);
   const map = readyData(read);

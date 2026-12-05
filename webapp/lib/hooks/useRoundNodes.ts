@@ -3,7 +3,7 @@ import { roundAuditRead } from "@/lib/api";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useObserveSubject } from "./useObserveSubject";
 import { readyData, useRead } from "./useRead";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import type { NodeBlock, RoundAudit } from "@/lib/api/types";
 import type { ReadResult } from "@/lib/read-cache";
 
@@ -20,7 +20,7 @@ interface RoundNodes {
 
 export function useRoundNodes(): RoundNodes {
   const { dash } = useViewedDashboard();
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   const { round } = useObserveSubject();
   const showsCurrent = round != null && round === (dash?.current_round.round ?? null);

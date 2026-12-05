@@ -2,11 +2,11 @@ import { useMemo } from "react";
 import type { Evidence, HierarchyCandidate, SubjectReading } from "@/lib/api/types";
 import { CardFrame, DataTable, Empty, ReadState, type Column } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { mainLineOf, readingAddress, type LineageIndex } from "@/lib/derivations";
+import { indexLineage, mainLineOf, readingAddress, type LineageIndex } from "@/lib/derivations";
 import { cycleAddressOf, pathRoot } from "@/lib/ids";
 import { readingPath } from "@/lib/api/reads";
 import { shownData } from "@/lib/hooks/useRead";
-import { lineageIndexOf, useLineageTree } from "@/lib/state/lineage";
+import { useLineageTree } from "@/lib/state/lineage";
 import { seriesVar } from "@/lib/theme";
 import { ChannelRestore, ConfigCell, pointKeyOf } from "./config-edit";
 
@@ -178,7 +178,7 @@ function CampaignSpines({
 }) {
   const read = useLineageTree(campaignId, true);
   const root = shownData(read);
-  const index = lineageIndexOf(root);
+  const index = indexLineage(root);
 
   const spines = useMemo(() => buildSpines(index, subjects), [index, subjects]);
 

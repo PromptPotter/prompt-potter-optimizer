@@ -13,9 +13,9 @@ import {
 import { wordKeys } from "@/lib/api/words";
 import { fmtLogits, fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import { setCellsView, useCells, useCellsView, type CellsPreset } from "@/lib/hooks/useCells";
+import { useCells, type CellsPreset } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
-import { useWorkspace } from "@/lib/state/workspace";
+import { openView } from "@/lib/state/workspace";
 import {
   Chip,
   DataTable,
@@ -111,13 +111,11 @@ export function MeasurementsPane({
   cell?: string | null;
   heading?: ReactNode;
 }) {
-  const view = useCellsView();
-  const { open: openView } = useWorkspace();
   const [groupBy, setGroupBy] = useState<GroupBy>(preset.groupBy ?? "none");
   const [status, setStatus] = useState<StatusPick>("all");
   const [hideUnmeasured, setHideUnmeasured] = useState(false);
 
-  const { datasetName, read } = useCells(preset, status === "all" ? undefined : status);
+  const { datasetName, read, view, setView } = useCells(preset, status === "all" ? undefined : status);
   const body = shownData(read);
   const failure = failureOf(read);
   const { samples, candidates, cells, unit } = useMemo(
@@ -243,7 +241,7 @@ export function MeasurementsPane({
                     value={view.scope}
                     options={SCOPES}
                     onChange={(v) => {
-                      setCellsView({ ...view, scope: v });
+                      setView({ ...view, scope: v });
                       close();
                     }}
                   />
@@ -257,7 +255,7 @@ export function MeasurementsPane({
                     value={view.rankedBy ?? ranked}
                     options={ORDERS}
                     onChange={(v) => {
-                      setCellsView({ ...view, rankedBy: v });
+                      setView({ ...view, rankedBy: v });
                       close();
                     }}
                   />

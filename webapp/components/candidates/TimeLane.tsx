@@ -2,8 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Button, FailureLine, Loading, Said } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { cssPct, fmtGap } from "@/lib/format";
-import { useWorkspace } from "@/lib/state/workspace";
-import { useSelection } from "@/lib/state/selection";
+import { navigate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/workspace";
 import { useTimeRay } from "@/lib/state/poll";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import { useViewedLineage } from "@/lib/state/lineage";
@@ -19,7 +18,8 @@ export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 // and the playhead: the step picked to read, which folds nothing (rewinding the run to it is an act in
 // its reading). Unpicked, it stands on the latest step.
 export function useTimeLane(views: readonly CandidateBar[], plot: PlotGeometry | null) {
-  const { viewed, at } = useWorkspace();
+  const viewed = useViewed();
+  const at = useAt();
   const rootKey = viewed ? encodeCyclePath(viewed.path) : "";
   const { index } = useViewedLineage();
   const ray = useTimeRay();
@@ -117,8 +117,9 @@ export function TimeLane({ lane }: { lane: TimeLaneModel }) {
 }
 
 function StepReading({ lane }: { lane: TimeLaneModel }) {
-  const { viewed, pick, navigate, at } = useWorkspace();
-  const { setSelectionForRound } = useSelection();
+  const viewed = useViewed();
+  const pick = usePick();
+  const at = useAt();
   const { index } = useViewedLineage();
   const { pick: pickNode } = useSelectNode();
   const placed = lane.placed[lane.k];
@@ -132,7 +133,7 @@ function StepReading({ lane }: { lane: TimeLaneModel }) {
     [`Pick ${node?.label}`, () => node && pickNode(node), node],
     ["Rewind here", () => {
       navigate({ path: viewed.path, pick, at: step.offset });
-      if (step.round !== null) setSelectionForRound(step.round);
+      if (step.round !== null) setViewKeys({ round: step.round, observe: null });
     }, own && at !== step.offset],
     ["Open that run", () => navigate({ path: step.path }), !own],
     ["Now ›", () => navigate({ path: viewed.path, pick, at: null }), at !== null],

@@ -4,9 +4,8 @@ import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useOrigin } from "@/lib/hooks/useOrigin";
 import { useOriginEvidence } from "@/lib/hooks/useOriginEvidence";
 import { useSearchpointRead } from "@/lib/hooks/useSearchpointRead";
-import { useSelection } from "@/lib/state/selection";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
-import { useWorkspace } from "@/lib/state/workspace";
+import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import type { ObserveState } from "@/lib/address";
 import { readGap } from "@/lib/hooks/useRead";
 import { CopyButton, Empty, FailureLine, Loading, ReadState, SegmentedControl } from "@/components/ui";
@@ -19,7 +18,7 @@ import { WinnerStanding } from "./WinnerStanding";
 
 export function SubjectBox() {
   const { read } = useViewedDashboard();
-  const { setObserve } = useSelection();
+  const setObserve = (observe: ObserveState) => setViewKeys({ observe });
   const subject = useObserveSubject();
   const { point, reading } = subject;
   const shown = useSearchpointRead(point);
@@ -29,7 +28,7 @@ export function SubjectBox() {
 
   const cfg = shown.cfg;
   const evidence = useOriginEvidence(point);
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const copy = useSearchpointCopy({
     path: viewed?.path ?? null,
     round: point?.round ?? null,

@@ -560,13 +560,16 @@ export function subjectRoot(subject: string): string {
   return root;
 }
 
+// The lens's one name on the wire: a subject's `;lens=` segment and a tree read's `?lens=`.
+const LENS = "lens";
+
 // `;` separates because it cannot appear in a safe-AST formula; the server splits on it.
 export function withMask(
   address: string,
   mask: { lens?: string | null; samples?: string | null },
 ): string {
   const segments = [
-    mask.lens ? `lens=${mask.lens}` : "",
+    mask.lens ? `${LENS}=${mask.lens}` : "",
     mask.samples ? `samples=${mask.samples}` : "",
   ].filter(Boolean);
   return [address, ...segments].join(";");
@@ -632,25 +635,13 @@ export interface SubtreeMoment {
 }
 
 // The campaign at `address` with every level under it; any other level there is a failed read.
-// `"seeding"`: the mask is the viewed cycle's own seed, not landed yet — the read waits on its
-// keep body rather than sending a tree under another cycle's mask.
 export function subtreeRead(
   address: string,
-  mask: SubtreeMask | "seeding" | null,
+  mask: SubtreeMask | null,
   moment: SubtreeMoment | null,
 ): ReadDescriptor<HierarchyCampaign> {
-  const keep = `subtree${SEP}${address}`;
-  if (mask === "seeding") {
-    return {
-      id: `subtree${SEP}${address}${SEP}seeding`,
-      auth: true,
-      held: true,
-      keep,
-      load: () => Promise.reject(new Error(`a seeding tree asks nothing: ${address}`)),
-    };
-  }
   const params = new URLSearchParams();
-  if (mask?.lens) params.set("lens", mask.lens);
+  if (mask?.lens) params.set(LENS, mask.lens);
   if (mask?.samples && mask.samples.length > 0) params.set("samples", mask.samples.join(","));
   if (moment) {
     params.set("at", String(moment.at));
@@ -661,7 +652,7 @@ export function subtreeRead(
     id: entry.id,
     auth: true,
     // A mask or moment re-keys the read; the campaign's last tree stands meanwhile.
-    keep,
+    keep: `subtree${SEP}${address}`,
     // Its family spans the inner stores under it; its run states read the account's inbox.
     subject: STORES_AND_ACCOUNT,
     load: async (signal, validator, subject) => {

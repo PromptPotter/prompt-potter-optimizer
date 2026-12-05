@@ -38,7 +38,7 @@ A data-backed surface is `anon` (public preview, demo content), `auth_empty` (no
 
 ## State reset on prop change
 
-When an identity prop changes, reset in the render phase (`if (key !== prevKey) { … }`), **never in a `useEffect`**, which paints one stale frame. View memory (`lib/state/view-memory.tsx`) holds ids, flags and UI keys, never a measurement or a mask; a display preference is one `storage-keys.ts::STORAGE_KEYS` row and one `lib/prefs/` hook.
+When an identity prop changes, reset in the render phase (`if (key !== prevKey) { … }`), **never in a `useEffect`**, which paints one stale frame. View memory is the keyed store (`lib/state/view-state.ts`): per subject address, ids, flags and UI keys, never a measurement or a mask; a display preference is a field of its device scope.
 
 ## Testing posture
 

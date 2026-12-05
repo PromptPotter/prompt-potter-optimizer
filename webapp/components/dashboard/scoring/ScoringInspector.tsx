@@ -3,7 +3,7 @@ import type { CellsPreset } from "@/lib/hooks/useCells";
 import { failureOf } from "@/lib/hooks/useRead";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { useWorkspace } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import type { SelectedCandidate } from "@/lib/types";
 import { COPY_WITHOUT_CELLS } from "@/lib/derivations";
 import { CopyButton, FailureLine, Toolbar, ToolbarSpacer } from "@/components/ui";
@@ -25,7 +25,7 @@ export function ScoringInspector({ selected, onClose }: Props) {
 
 function Inspector({ selected, onClose }: { selected: SelectedCandidate; onClose: () => void }) {
   const { dash } = useViewedDashboard();
-  const { viewed } = useWorkspace();
+  const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   const round = useRound(viewedPath, selected.round);
   const reading = round.reading(selected.arm);

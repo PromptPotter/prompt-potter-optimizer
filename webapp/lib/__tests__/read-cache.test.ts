@@ -228,21 +228,6 @@ describe("read cache — subscribers", () => {
     expect(readResult(second)).toEqual({ status: "loading", kept: "one" });
   });
 
-  it("holds a read whose key is not known yet on its keep body, asking nothing", async () => {
-    watch(at("d\x1f1", body("one"), { keep: "d" }));
-    await settle();
-    let asked = 0;
-    const pending = at("d\x1fseeding", async () => ({ kind: "ok", data: `x${++asked}`, validator: null }), {
-      keep: "d",
-      held: true,
-    });
-    watch(pending);
-    reaskRead(pending.id);
-    await settle();
-    expect(asked).toBe(0);
-    expect(readResult(pending)).toEqual({ status: "loading", kept: "one" });
-  });
-
   it("re-asks a read lost to the network or throttled on the reconnect beat, and rests one the server refused", async () => {
     const asked = { lost: 0, denied: 0, empty: 0, throttled: 0, capped: 0 };
     // The request-rate throttle passes; a spend cap, a 409, would answer the same again.
@@ -282,20 +267,6 @@ describe("read cache — subscribers", () => {
     await vi.advanceTimersByTimeAsync(RECONNECT_POLL_MS);
     expect(readResult(lost)).toEqual({ status: "ready", data: 2 });
     expect(asked).toEqual({ lost: 2, denied: 1, empty: 1, throttled: 2, capped: 1 });
-  });
-
-  it("shows a held read subscribed again the key's newest body, not the one it was made under", async () => {
-    watch(at("d\x1f1", body("one"), { keep: "d" }));
-    await settle();
-    const seeding = at("d\x1fseeding", body("never"), { keep: "d", held: true });
-    const unwatch = subscribe(() => seeding as ReadDescriptor<unknown>, () => {});
-    expect(readResult(seeding)).toEqual({ status: "loading", kept: "one" });
-    unwatch();
-
-    watch(at("d\x1f2", body("two"), { keep: "d" }));
-    await settle();
-    watch(seeding);
-    expect(readResult(seeding)).toEqual({ status: "loading", kept: "two" });
   });
 
   it("stays loading on a body the read does not accept", async () => {

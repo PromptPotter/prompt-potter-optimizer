@@ -2,8 +2,7 @@ import { useState } from "react";
 import type { MeasuredUnit, OverlapReading, SampleCoverage, ServedRound } from "@/lib/api/types";
 import { fmtSampleTag, unitCount } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import { useSelection } from "@/lib/state/selection";
-import { useWorkspace } from "@/lib/state/workspace";
+import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import { sameSampleSet, toggleInSet } from "@/lib/derivations";
 import { Button, Chip, ChipGroup, HoverCard, SegmentedControl, type Segment } from "@/components/ui";
 import { SampleTrajectorySeries } from "@/components/dashboard/samples/SampleTrajectory";
@@ -26,8 +25,7 @@ export function SampleSetControl({
   overlap: OverlapReading | null;
   unit: MeasuredUnit;
 }) {
-  const { sampleSet } = useSelection();
-  const { setViewKeys } = useWorkspace();
+  const sampleSet = useKeys().samples;
   const [detailOpen, setDetailOpen] = useState(false);
   const [load, setLoad] = useState<LoadMode>("measured");
 
