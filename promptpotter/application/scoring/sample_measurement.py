@@ -23,6 +23,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
     PipelineSchema,
     WebSpendBound,
+    reply_slot,
 )
 from promptpotter.domain.scoring import (
     NO_RESULT,
@@ -548,6 +549,8 @@ def _candidate_and_sample_facts(
     ]
     if rendered:
         facts["target_prompt_chars"] = sum(map(len, rendered))
+    if (scored := pipeline_schema.scored_node) is not None:
+        facts["reply_slot"] = reply_slot(pipeline_params.node(scored.name), scored.output_schema) or ""
     # Banked so a JUDGE can read it: a judge is handed this row and never the `Sample`.
     if sample.question:
         facts["question"] = sample.question

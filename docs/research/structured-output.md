@@ -90,6 +90,10 @@ that slot alone, so a mode flip carries its own. Where it answers none (no match
 form) the field stays authored. Every door that would write it is refused by one def
 (`pipeline_schema.py::PipelineNode.taking`).
 
+**The form of a slot-asked reply is the slot's, never the matcher's text read.** A cell banks how its scored node was
+asked (`PipelineData.reply_slot`, by the rule `reply_at` reads, `pipeline_schema.py::reply_slot`), and
+`scoring.py::Scorer.grade` reads a span off a one-slot reply `in_form` wherever its backend found the slot.
+
 ## Several graded fields — one item per call
 
 A node is optimized as a whole when `answer_fields` names several slots and the per-sample formula is

@@ -306,13 +306,12 @@ def scoring_matcher(cfg: CampaignConfig) -> str | None:
 
 
 def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineSchema:
-    """*schema* with *form* laid on the node scoring reads, the chain's last, where it bears a
+    """*schema* with *form* laid on the node scoring reads, the last that runs, where it bears a
     prompt declaring `REPLY_FORM_FIELD`: that node renders the form, and takes it from no one."""
-    last = schema.running_nodes[-1:]
-    if form is None or not last or REPLY_FORM_FIELD not in last[0].prompt_fields:
+    scored = schema.scored_node
+    if form is None or scored is None or REPLY_FORM_FIELD not in scored.prompt_fields:
         return schema
-    on = last[0].name
-    laid = [n.model_copy(update={"reply_form": form}) if n.name == on else n for n in schema.declared_nodes]
+    laid = [n.model_copy(update={"reply_form": form}) if n.name == scored.name else n for n in schema.declared_nodes]
     return schema.model_copy(update={"declared_nodes": laid})
 
 

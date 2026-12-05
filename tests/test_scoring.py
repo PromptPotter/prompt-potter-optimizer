@@ -269,7 +269,14 @@ from promptpotter.domain.phases import (
     stop_reason_outcome,
 )
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, PipelineNode
+from promptpotter.domain.pipeline_schema import (
+    ANSWER_AS_TEXT,
+    SCHEMA_TOGGLE_PARAM,
+    ManifestNodeOverlay,
+    NodeOutputSchema,
+    PipelineNode,
+    reply_slot,
+)
 from promptpotter.domain.records.passes import SampleStartedRecord, UntakenBoughtRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
@@ -471,25 +478,42 @@ def test_the_label_matcher_reads_the_last_bold_or_the_last_line() -> None:
     )
 
 
-def test_a_grade_files_whether_its_matcher_read_the_reply_in_form() -> None:
+def test_a_grade_files_whether_the_reply_carried_its_answer_in_form() -> None:
     words = "bandwidth hidebound wreak"
-    for formula, said, truth, span, form in (
-        ("label_match", "x\n\nbandwidth\nhidebound\nwreak", words, "wreak", "fell_back"),
-        ("label_match", f"so **{words}**", words, words, "in_form"),
-        ("label_match", "", "a", "", "none"),
-        ("math_match", "so **3**", "3", "3", "fell_back"),
-        ("math_match", "\\boxed{3}", "3", "3", "in_form"),
-        ("gsm8k_match", "it is 42", "#### 42", "42", "fell_back"),
-        ("blocksworld_plan_match", "no plan", '{"below": {}, "goal": []}', "", "none"),
+    for formula, said, truth, slot, span, form in (
+        ("label_match", "x\n\nbandwidth\nhidebound\nwreak", words, "", "wreak", "fell_back"),
+        ("label_match", f"so **{words}**", words, "", words, "in_form"),
+        ("label_match", "", "a", "", "", "none"),
+        ("math_match", "so **3**", "3", "", "3", "fell_back"),
+        ("math_match", "\\boxed{3}", "3", "", "3", "in_form"),
+        ("gsm8k_match", "it is 42", "#### 42", "", "42", "fell_back"),
+        ("blocksworld_plan_match", "no plan", '{"below": {}, "goal": []}', "", "", "none"),
+        # Asked in one JSON slot: its backend found the slot, whatever the matcher reads off the bare value.
+        ("label_match", "Uncertain", "TRUE", "answer", "Uncertain", "in_form"),
+        ("gsm8k_match", "42", "#### 42", "answer", "42", "in_form"),
+        ("label_match", NO_RESULT, "TRUE", "answer", NO_RESULT, "none"),
+        # How it was asked unrecorded: no claim.
+        ("label_match", "Uncertain", "TRUE", None, "Uncertain", None),
     ):
-        grade = (
-            scorer_of(f"{formula}(predicted, ground_truth)")
-            .grade(measurement(0, None, predicted=said, ground_truth=truth).facts)
-            .grade
-        )
-        assert (grade.span, grade.answer_form) == (span, form), f"{formula} read {said!r}"
+        asked = measurement(0, None, predicted=said, ground_truth=truth, pipeline_data={"reply_slot": slot})
+        grade = scorer_of(f"{formula}(predicted, ground_truth)").grade(asked.facts).grade
+        assert (grade.span, grade.answer_form) == (span, form), f"{formula} read {said!r} asked in {slot!r}"
     rr = scorer_of("rr(ground_truth_rank)").grade(measurement(0, None, predicted="a").facts)
     assert rr.grade.answer_form is None, "a formula reading no answer text filed a form"
+
+
+def test_a_call_answers_in_one_slot_only_in_json_on_exactly_one() -> None:
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
+    declared = NodeOutputSchema(fields=["answer"])
+    for call, served, slot in (
+        ({"output_schema": schema, "answer_fields": ["answer"]}, None, "answer"),
+        ({"answer_fields": ["answer"]}, declared, "answer"),
+        ({"answer_fields": ["answer"]}, None, None),
+        ({"output_schema": schema, "answer_fields": ["answer"], SCHEMA_TOGGLE_PARAM: ANSWER_AS_TEXT}, None, None),
+        ({"output_schema": schema, "answer_fields": ["answer", "why"]}, None, None),
+        ({"output_schema": schema}, None, None),
+    ):
+        assert reply_slot(NodeCall.model_validate(call), served) == slot, f"{call} on {served}"
 
 
 def test_the_exact_matcher_normalizes_as_squad_does_but_a_number_keeps_its_point_and_sign() -> None:

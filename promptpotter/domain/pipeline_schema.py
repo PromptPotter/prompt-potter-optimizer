@@ -517,6 +517,13 @@ def answers_in_json(call: NodeCall, declared: NodeOutputSchema | None) -> bool:
     return laid.get(SCHEMA_TOGGLE_PARAM) != ANSWER_AS_TEXT and (laid_schema or declared is not None)
 
 
+def reply_slot(call: NodeCall, declared: NodeOutputSchema | None) -> str | None:
+    """The one JSON slot *call* answers in alone, which its backend hands back bare; ``None`` where
+    it answers in text or on several slots."""
+    slots = list(call.laid_keys().get(ANSWER_FIELDS_KEY) or [])
+    return slots[0] if len(slots) == 1 and answers_in_json(call, declared) else None
+
+
 class ReplyForm(FrozenModel):
     """The form a node's reply must take for its scorer to read it (`matchers.py::reply_form`):
     laid on the resolved chain, spliced into `REPLY_FORM_FIELD` at render, stored on no individual."""
@@ -606,10 +613,11 @@ class PipelineNode(FrozenModel):
         JSON reply on several slots or to a matcher reading no span)."""
         if (form := self.reply_form) is None:
             return ""
-        if not answers_in_json(call, self.output_schema):
+        slot = reply_slot(call, self.output_schema)
+        if slot is None and not answers_in_json(call, self.output_schema):
             ask = form.text
-        elif form.spans and len(slots := list(call.laid_keys().get(ANSWER_FIELDS_KEY) or [])) == 1:
-            ask = f"Put the final answer alone in the '{slots[0]}' field."
+        elif slot is not None and form.spans:
+            ask = f"Put the final answer alone in the '{slot}' field."
         else:
             return ""
         labels = " | ".join(form.labels)
@@ -1041,6 +1049,12 @@ class PipelineSchema(FrozenModel):
                 if n.name not in on_chain and (n.name in phased or not runs.isdisjoint(n.fired_on))
             ),
         ]
+
+    @property
+    def scored_node(self) -> PipelineNode | None:
+        """The node scoring reads, the last that runs: its reply is the cell's answer."""
+        running = self.running_nodes
+        return running[-1] if running else None
 
     @property
     def running(self) -> tuple[str, ...]:

@@ -336,14 +336,14 @@ assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
 _REUSED = TypeAdapter(LLMResponse)
 
 
-def _archive_glob(file: ArchiveFile) -> str:
+def archive_glob(file: ArchiveFile) -> str:
     name = file.file_name("") if not file.keyed else f"*{file.suffix}"
     return "/".join(part for part in (MEASUREMENTS_DIR, file.folder, name) if part)
 
 
 ARCHIVE_KINDS: tuple[Kind, ...] = rows(
     Scope.ARCHIVE_HOME,
-    *((f"archive {f.name.lower()}", _archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
+    *((f"archive {f.name.lower()}", archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
     *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
 )
 

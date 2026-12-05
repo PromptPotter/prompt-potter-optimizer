@@ -3,7 +3,7 @@
 ## Stores
 
 - **A new content-addressed cache joins `config/paths.py::SHARED_CACHE_DIRS`** (an L4 sandbox isolates campaign state, never a content-keyed cache); a new file joins `data_root.py::KINDS` as one row, its shape its reader's own model; a reshape of a file a row names is a step in `application/maintenance/steps.py::STEPS`, never a reader of two shapes ([decisions](../../../docs/decisions.md) § 0011).
-- **A new measurement field that is a FACT joins `MeasuredCell`, a STAMP joins `FiledAnswer`**; a `pipeline_data` key needs `_INFRA_KEYS` or an observation mapping, or it is dropped at measure time in silence.
+- **A new measurement field that is a FACT joins `MeasuredCell`, a STAMP joins `FiledAnswer`**; a `pipeline_data` key needs `_INFRA_KEYS`, an observation mapping or a birth stamp (`sample_measurement.py::_candidate_and_sample_facts`), or it is dropped at measure time in silence.
 - **`optimizer_reuse` and `judge_reuse` are separate `LLMReuseCache` instances**: a grader reading the loop's cached answers would be a ruler fed by what it measures.
 - **`store/__init__.py` re-exports nothing**, or a leaf import cycles back through `ledger`. <!-- probe: git grep -cE "^(from|import) " -- promptpotter/infrastructure/store/__init__.py == 0 -->
 - **JSON for what code writes, YAML for the operator-authored tier; there is no tolerant YAML reader.** <!-- probe: git grep -cE "read_yaml_tolerant" -- promptpotter/*.py == 0 -->

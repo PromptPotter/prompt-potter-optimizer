@@ -14,7 +14,9 @@ from promptpotter.application.datasets.authored import dataset_campaign_block, r
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
 from promptpotter.application.scoring.formula.compiler import split_scoring_block
 from promptpotter.application.scoring.formula.matchers import matcher_of, reply_form
-from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, REPLY_FORM_FIELD
+from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, REPLY_FORM_FIELD, NodeOutputSchema, reply_slot
+from promptpotter.infrastructure.data_root import archive_glob
 from promptpotter.infrastructure.holders import producer_alive
 from promptpotter.infrastructure.store.dataset_access import (
     ORIGIN_FILE,
@@ -22,8 +24,10 @@ from promptpotter.infrastructure.store.dataset_access import (
     origin_layer,
     tenant_dataset,
 )
+from promptpotter.infrastructure.store.file_kinds import Scope
 from promptpotter.infrastructure.store.io import yaml_text
-from promptpotter.shared.errors import PotterError
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.shared.errors import PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
 
 # Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner sandbox's.
@@ -1125,6 +1129,42 @@ def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
         tree.did[f"origin(s) moved their {REPLY_FORM_FIELD} into the instruction"] += 1
 
 
+# ---- 125c9866 → c7125c2e: a cell states how its reply was asked ----------------------------------------------------
+
+
+def _cells_state_how_their_reply_was_asked(tree: StepTree) -> None:
+    """Each archive cell that answered states the slot it was asked to answer in alone, else ``""``, read off the
+    last call of the configuration it files (the chain's last, which scoring reads). An errored cell is never graded,
+    so it states none, as at its birth."""
+    homes = Scope.ARCHIVE_HOME.prefixes
+    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in homes)):
+        rows = tree.lines(cells)
+        slots: dict[str, str] = {}
+        for row in rows:
+            if is_error_result(row):
+                tree.did["errored archive cell(s) left stating none"] += 1
+                continue
+            if (key := row["config_key"]) not in slots:
+                slots[key] = _asked_slot(tree, cells, key)
+            row["pipeline_data"] = {**(row["pipeline_data"] or {}), "reply_slot": slots[key]}
+            tree.did["archive cell(s) asked in one JSON slot" if slots[key] else "archive cell(s) asked otherwise"] += 1
+        tree.write_lines(cells, rows)
+
+
+def _asked_slot(tree: StepTree, cells: Path, key: str) -> str:
+    config = cells.parent.parent / ArchiveFile.CONFIG.folder / f"{key}{ArchiveFile.CONFIG.suffix}"
+    if ArchiveFile.CONFIG.key_of(config.name) != key or not config.is_file():
+        raise StepRefusedError(cells, f"a cell files under configuration {key!r}, which no config file describes")
+    chain = tree.json(config)["node_configs"]
+    try:
+        call = NodeCall.model_validate(chain[-1][1])
+    except (IndexError, ValueError) as unread:
+        raise StepRefusedError(config, f"its last call does not read: {unread}") from unread
+    if (slot := reply_slot(call, None)) != reply_slot(call, NodeOutputSchema()):
+        raise StepRefusedError(config, "its last call answers in one slot only on a schema its backend declared")
+    return slot or ""
+
+
 # Every move of the landing key from v0.9.1's on, in order.
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
@@ -1165,5 +1205,11 @@ STEPS: tuple[Step, ...] = (
         "125c98666e150acb",
         "s2a arm spend: a send names its arm; an origin's form is its scorer's",
         _sends_name_their_arm,
+    ),
+    Step(
+        "125c98666e150acb",
+        "c7125c2e868e00bd",
+        "reply: a cell states how its reply was asked",
+        _cells_state_how_their_reply_was_asked,
     ),
 )

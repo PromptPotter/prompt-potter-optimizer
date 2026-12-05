@@ -3744,14 +3744,48 @@ def test_a_step_moves_an_origins_reply_form_into_its_scored_nodes_instruction_lo
         pipeline = {"nodes": {node: {"type": "llm"} for node in nodes}}
         write_yaml(datasets / name / "dataset.yaml", {"pipeline": pipeline, **campaign})
         write_yaml(datasets / name / "origin.yaml", origin)
-    list(translated(StepTree(tmp_path), (STEPS[-1],)))
+    scored = steps_from("8c7e1a0b21afb091", "125c98666e150acb", STEPS)
+    list(translated(StepTree(tmp_path), scored))
     read = {name: read_yaml(datasets / name / "origin.yaml") for name, _ in rows}
     assert read == expected, read
     # A graph its backend serves declares no node here, so two origin nodes leave the scored one unnamed.
     write_yaml(datasets / "served/dataset.yaml", {"pipeline": {"connector": "termnorm"}})
     write_yaml(datasets / "served/origin.yaml", {"fetch": held, "answer": held})
     with pytest.raises(StepRefusedError, match="the chain's last"):
-        list(translated(StepTree(tmp_path), (STEPS[-1],)))
+        list(translated(StepTree(tmp_path), scored))
+
+
+def test_a_step_states_how_each_archive_cell_was_asked_and_refuses_one_it_cannot_place(tmp_path: Path) -> None:
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
+    calls: dict[str, tuple[dict[str, Any], str]] = {  # its configuration's last call → its answered cell's slot
+        "a": ({"model": "m"}, ""),
+        "b": ({"output_schema": schema, "answer_fields": ["answer"]}, "answer"),
+        "c": ({"output_schema": schema, "answer_fields": ["answer", "why"]}, ""),
+    }
+    asked = steps_from("125c98666e150acb", "c7125c2e868e00bd", STEPS)
+
+    def filed(home: Path, key: str, call: dict[str, Any] | None) -> Path:
+        if call is not None:
+            (config := home / f"measurements/configs/{key}.json").parent.mkdir(parents=True, exist_ok=True)
+            config.write_text(json.dumps({"node_configs": [["solve", call]]}), encoding="utf-8")
+        answered = {"sample_key": "s", "predicted": "x", "config_key": key, "pipeline_data": {"total_time": 1.0}}
+        errored = {"sample_key": "t", "config_key": key, "error_category": "SERVER", "pipeline_data": None}
+        (cells := home / f"measurements/cells/{key}.jsonl").parent.mkdir(parents=True, exist_ok=True)
+        cells.write_text("".join(f"{json.dumps(row)}\n" for row in (answered, errored)), encoding="utf-8")
+        return cells
+
+    stated = {name: (filed(tmp_path / "projects/u", name * 32, call), slot) for name, (call, slot) in calls.items()}
+    list(translated(StepTree(tmp_path), asked))
+    for name, (cells, slot) in stated.items():
+        answered, errored = StepTree(tmp_path).lines(cells)
+        assert answered["pipeline_data"] == {"total_time": 1.0, "reply_slot": slot}, name
+        assert errored["pipeline_data"] is None, f"{name}: an errored cell, never graded, states how it was asked"
+    # No config describes its cells; its one slot answers in JSON only on a schema its backend declared.
+    refused = (("gone", None, "no config file"), ("served", {"answer_fields": ["answer"]}, "backend declared"))
+    for name, call, why in refused:
+        filed(tmp_path / name / "projects/u", "d" * 32, call)
+        with pytest.raises(StepRefusedError, match=why):
+            list(translated(StepTree(tmp_path / name), asked))
 
 
 def test_a_price_carried_onto_the_book_says_how_it_was_read_and_one_both_billed_and_rated_refuses(

@@ -49,6 +49,8 @@ from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.pipeline_manifest import prompt_key
+from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_schema import ANSWER_AS_TEXT, SCHEMA_TOGGLE_PARAM
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -230,9 +232,13 @@ class World:
     ) -> Ran:
         """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry;
         *step_rounds* pauses it at that round's boundary, as `--step` does; *origin_gate* gates
-        its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches; *formless* has it answer out of the reply form. *cell_usd* is the cost each cell reports, which *budget*
+        its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches; *formless* asks each cell in text and has it answer out of the reply form. *cell_usd* is the cost each cell reports, which *budget*
         cuts a round by."""
         config = campaign_config(optimizer, rounds, bench_trigger="at_end", knobs=knobs)
+        if formless:
+            # A reply asked in one JSON slot is in form wherever the slot came back.
+            in_text = {"llm_only": NodeCall.model_validate({SCHEMA_TOGGLE_PARAM: ANSWER_AS_TEXT})}
+            config = config.model_copy(update={"pipeline_overlay": {**config.pipeline_overlay, **in_text}})
         gates = {
             gate: mode for gate, mode in (("origin_gate", origin_gate), ("panel_gate", panel_gate)) if mode is not None
         }

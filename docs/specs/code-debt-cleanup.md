@@ -698,6 +698,15 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
+- **A provider's schema-parse refusal reaches us as a backend fault, not a model's miss** (L4 pilot, 12-05): 8
+  justlogic arms were cut `broken: scoring_error_abort`, owner operator, each on ONE cell, a Groq-via-OpenRouter HTTP
+  400 "Parsing failed. The model generated output that could not be parsed" / "Generated JSON does not match the
+  expected schema". `sample_measurement.py::_OUTPUT_FAILURE_CODES` already files a model's `json_parse_failed` /
+  `schema_validation_failed` as a measured MISS of its configuration, but TermNorm reports these upstream 400s as a
+  generic upstream error, so they never reach that code. Root (TermNorm's repo): its upstream-error classifier maps a
+  provider's generation-parse refusal to its output-failure codes. Not yet shown candidate-caused (0 of 80 parent
+  cells vs 8 of ~650 candidate cells); read each 400's `failed_generation` against its arm's edit first.
+  **Re-test:** a cell whose provider refuses its generated JSON grades a miss, and its arm runs on.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -1236,8 +1245,10 @@ budgets.
 - **The offline world's label hits all came through the fallback** (x13-form, 12-02): at its base, all 9,756
   `label_match` hits on the offline legs came from `extract_last_bold`'s last-line fallback, because the world
   answered bare labels (it now answers the form, `WORLD` 3). That is evidence about the world, not models: it
-  decides nothing about keeping the fallback. **Next:** count `answer_form=fell_back` on a paid run's hits before
-  deciding. **Re-test:** a run's readout counts its hits by `answer_form`.
+  decides nothing about keeping the fallback. **Next:** count `answer_form=fell_back` on a paid TEXT-asked run's
+  hits before deciding. A slot-asked reply reads its form off `PipelineData.reply_slot`, never the fallback; the
+  L4 pilot's 60/60 justlogic `fell_back` (12-05) was that defect, not evidence. **Re-test:** a run's readout counts
+  its hits by `answer_form`.
 - **A security fact reads another worker's draft under parallel load** (x13-form, 12-02):
   `tests/test_security.py::test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process_door_does`
   saw a draft whose `pipeline` differs, in a parallel run only; alone and on rerun it passes. Suspected root:
