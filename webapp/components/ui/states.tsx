@@ -57,7 +57,8 @@ export function FailureLine({
   );
 }
 
-// Data kept from an earlier read renders through a reload or a failure; `empty` returns null for data that is not.
+// Data kept from an earlier read renders through a reload or a failure, and a failure that does not pass says
+// itself above it; `empty` returns null for data that is not.
 export function ReadState<T>({
   read,
   subject,
@@ -75,7 +76,22 @@ export function ReadState<T>({
 }) {
   if (read.status === "idle") return idle;
   const data = shownData(read);
-  if (data !== null) return empty?.(data) ?? children(data);
+  if (data !== null) {
+    const body = empty?.(data) ?? children(data);
+    // Offline (`transient`, as `poll.tsx::connectionSaid` reads it) is stale under the connection banner; any other
+    // failure, a throttle included, is said over the body it no longer is (I2).
+    if (read.status !== "failed" || read.failure.kind === "transient") return body;
+    return (
+      <>
+        <FailureLine
+          failure={read.failure}
+          lead={`Could not re-read ${subject}; this is its last read.`}
+          className={className}
+        />
+        {body}
+      </>
+    );
+  }
   if (read.status === "failed") {
     return (
       <FailureLine failure={read.failure} lead={`Could not load ${subject}.`} className={className} />
