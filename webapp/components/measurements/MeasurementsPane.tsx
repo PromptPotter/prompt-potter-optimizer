@@ -14,12 +14,11 @@ import { wordKeys } from "@/lib/api/words";
 import { fmtLogits, fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { useCells, type CellsPreset } from "@/lib/hooks/useCells";
-import { failureOf, shownData } from "@/lib/hooks/useRead";
+import { shownData } from "@/lib/hooks/useRead";
 import { openView } from "@/lib/state/workspace";
 import {
   Chip,
   DataTable,
-  FailureLine,
   IconMore,
   Menu,
   MenuCheck,
@@ -31,7 +30,7 @@ import {
   type Column,
   type RowGroup,
 } from "@/components/ui";
-import { Fitness, OpenedCell, Verdict } from "./CellBody";
+import { Fitness, OpenedCell, Verdict } from "./OpenedCell";
 
 type GroupBy = "sample" | "candidate" | "none";
 
@@ -115,7 +114,6 @@ export function MeasurementsPane({
 
   const { datasetName, read, view, setView } = useCells(preset, status === "all" ? undefined : status);
   const body = shownData(read);
-  const failure = failureOf(read);
   const { samples, candidates, cells, unit } = useMemo(
     () => ({
       samples: body?.samples ?? NO_SAMPLES,
@@ -226,85 +224,82 @@ export function MeasurementsPane({
     <>
       <SegmentedControl ariaLabel="Cell status" value={status} onChange={setStatus} options={STATUSES} />
       <ToolbarSpacer />
-        <Menu
-          renderTrigger={({ open, toggle }) => (
-            <Chip icon on={open} expanded={open} ariaLabel="More measurement options" onClick={toggle}>
-              <IconMore />
-            </Chip>
-          )}
-        >
-          {({ close }) => (
-            <>
-              <MenuRadioGroup
-                label="Group by"
-                value={groupBy}
-                options={GROUPS}
-                onChange={(v) => {
-                  setGroupBy(v);
-                  close();
-                }}
-              />
-              {preset.scope === undefined && (
-                <>
-                  <MenuSep />
-                  <MenuRadioGroup
-                    label="Data scope"
-                    value={view.scope}
-                    options={SCOPES}
-                    onChange={(v) => {
-                      setView({ ...view, scope: v });
-                      close();
-                    }}
-                  />
-                </>
-              )}
-              {ranked && (
-                <>
-                  <MenuSep />
-                  <MenuRadioGroup
-                    label="Rank samples by"
-                    value={view.rankedBy ?? ranked}
-                    options={ORDERS}
-                    onChange={(v) => {
-                      setView({ ...view, rankedBy: v });
-                      close();
-                    }}
-                  />
-                </>
-              )}
-              {groupBy === "sample" && (
-                <>
-                  <MenuSep />
-                  <MenuCheck on={hideUnmeasured} onClick={() => setHideUnmeasured((v) => !v)}>
-                    Hide unmeasured
-                  </MenuCheck>
-                </>
-              )}
-            </>
-          )}
-        </Menu>
+      <Menu
+        renderTrigger={({ open, toggle }) => (
+          <Chip icon on={open} expanded={open} ariaLabel="More measurement options" onClick={toggle}>
+            <IconMore />
+          </Chip>
+        )}
+      >
+        {({ close }) => (
+          <>
+            <MenuRadioGroup
+              label="Group by"
+              value={groupBy}
+              options={GROUPS}
+              onChange={(v) => {
+                setGroupBy(v);
+                close();
+              }}
+            />
+            {preset.scope === undefined && (
+              <>
+                <MenuSep />
+                <MenuRadioGroup
+                  label="Data scope"
+                  value={view.scope}
+                  options={SCOPES}
+                  onChange={(v) => {
+                    setView({ ...view, scope: v });
+                    close();
+                  }}
+                />
+              </>
+            )}
+            {ranked && (
+              <>
+                <MenuSep />
+                <MenuRadioGroup
+                  label="Rank samples by"
+                  value={view.rankedBy ?? ranked}
+                  options={ORDERS}
+                  onChange={(v) => {
+                    setView({ ...view, rankedBy: v });
+                    close();
+                  }}
+                />
+              </>
+            )}
+            {groupBy === "sample" && (
+              <>
+                <MenuSep />
+                <MenuCheck on={hideUnmeasured} onClick={() => setHideUnmeasured((v) => !v)}>
+                  Hide unmeasured
+                </MenuCheck>
+              </>
+            )}
+          </>
+        )}
+      </Menu>
     </>
   );
 
+  // A 404 answers no cells yet: a landed read with none is the table's empty, never a wait.
   return (
-    <Pane toolbar={toolbar} detail={detail}>
-      <div className={cx("ms-pane", read.status === "loading" && "is-stale")}>
+    <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements">
+      <div className={cx("ms-body", read.status === "loading" && "is-stale")}>
         <p className="ms-summary">{summary}</p>
-        {failure !== null ? (
-          <FailureLine failure={failure} lead="Couldn’t read the measurements." />
-        ) : (
-          <DataTable
-            ariaLabel="Measured cells"
-            columns={columns}
-            rows={groups ? undefined : cells}
-            groups={groups}
-            getRowId={cellId}
-            activeRowId={activeRowId}
-            onRowClick={open}
-            expandedByDefault={groupBy !== "sample"}
-            empty={read.status === "ready" ? "No measured cells here yet." : "Loading…"}
-          />
-        )}
+        <DataTable
+          ariaLabel="Measured cells"
+          columns={columns}
+          rows={groups ? undefined : cells}
+          groups={groups}
+          getRowId={cellId}
+          activeRowId={activeRowId}
+          onRowClick={open}
+          expandedByDefault={groupBy !== "sample"}
+          empty="No measured cells here yet."
+        />
       </div>
     </Pane>
   );

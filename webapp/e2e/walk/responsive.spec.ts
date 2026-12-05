@@ -42,12 +42,11 @@ for (const vp of WIDTHS) {
       await ready(page);
       await noSidewaysScroll(page);
       await everyTapLands(page);
-      // A phone's tabs fold behind ⋯: open, every tap in it lands, and ⋯ again closes it. The pane's
-      // head stands over its scrolling body, so the open fold covers the body, as any open panel does.
+      // A phone's tabs fold behind ⋯: open, every tap in it lands, and ⋯ again closes it.
       const fold = page.getByRole("button", { name: "Account tabs" });
       if (await fold.isVisible()) {
         await press(fold);
-        await everyTapLands(page, '[role="group"][aria-label="Account tabs"]');
+        await everyTapLands(page);
         await press(fold);
         await expect(fold).toHaveAttribute("aria-expanded", "false");
       }

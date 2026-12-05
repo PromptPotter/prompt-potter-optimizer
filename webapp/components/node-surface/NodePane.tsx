@@ -7,7 +7,7 @@ import {
   NODE_KIND_INFO,
   type PipelineViewNode,
 } from "@/lib/api/types";
-import type { ObserveState, SelectedNode } from "@/lib/address";
+import { nodeOfKey, type ObserveState, type SelectedNode } from "@/lib/address";
 import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
 import { draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivations";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
@@ -36,8 +36,21 @@ function startPrompts(id: string, origin: OptimizerNodePrompt | null): Record<st
   return origin ? { [id]: { fields: origin.fields, shots: [] } } : {};
 }
 
-// The `node` view's pane; under a check-in it authors the draft, under a run it reads what ran.
-export function NodeDetail({ node: selected }: { node: SelectedNode }) {
+// The `node` view's pane, keyed by the node it reads.
+export function NodePane({ nodeKey }: { nodeKey: string | null }) {
+  const node = nodeKey === null ? null : nodeOfKey(nodeKey);
+  if (node === null) {
+    return (
+      <Pane>
+        <Empty>Pick a node in a pipeline graph.</Empty>
+      </Pane>
+    );
+  }
+  return <NodeDetail node={node} />;
+}
+
+// Under a check-in it authors the draft, under a run it reads what ran.
+function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const { id, scope } = selected;
   const isOptimizer = scope === "optimizer";
   const flow = useIngest();
@@ -122,7 +135,7 @@ export function NodeDetail({ node: selected }: { node: SelectedNode }) {
 
   return (
     <Pane toolbar={toolbar}>
-      <section className={cx("bnode", "setup-preview", isOptimizer && "bnode-wide")}>
+      <section className={cx("bnode", isOptimizer && "bnode-wide")}>
         {node && <p className="bnode-role">{roleLine(node)}</p>}
 
         {isOptimizer ? (
@@ -202,7 +215,7 @@ function OptimizerProgram({
         writtenIn={writtenIn}
       />
       {origin && origin.versions_declared > 1 && (
-        <p className="inspector-note">
+        <p className="detail-note">
           Showing prompt {origin.version} of {origin.versions_declared} this node declares.
         </p>
       )}
@@ -271,7 +284,7 @@ function TargetProgram({
             mode="values"
           />
           {Object.keys(cfg.prompts).length === 0 && (
-            <p className="inspector-note">
+            <p className="detail-note">
               The optimizer has not changed this node&apos;s prompt — it still runs the
               one its dataset shipped.
             </p>
@@ -281,10 +294,10 @@ function TargetProgram({
         <FailureLine
           failure={observed.read.failure}
           lead="Could not read this searchpoint."
-          className="inspector-note"
+          className="detail-note"
         />
       ) : (
-        <p className="inspector-note">
+        <p className="detail-note">
           {observed.read.status === "loading"
             ? "Loading the searchpoint…"
             : isLive

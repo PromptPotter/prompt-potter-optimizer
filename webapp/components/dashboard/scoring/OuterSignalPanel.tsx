@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useId, useMemo } from "react";
 import { useViewedDashboard } from "@/lib/state/poll";
 import {
   type MeasuredLift,
@@ -76,6 +76,7 @@ function LiftRow({ d, domain, latest }: { d: Lift; domain: IntervalDomain; lates
 }
 
 export const OuterSignalPanel = memo(function OuterSignalPanel() {
+  const headId = useId();
   const { dash } = useViewedDashboard();
   const rounds = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
   const lifts = useMemo(() => liftsOf(rounds), [rounds]);
@@ -99,7 +100,10 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
   if (!rounds.some((r) => r.round > 0)) return null;
 
   return (
-    <section aria-label="Outer signal">
+    <section aria-labelledby={headId}>
+      <h3 id={headId} className="ov-head">
+        Outer signal
+      </h3>
       {!latest || domain === null ? (
         <Empty>
           No round&apos;s pick was read against the origin on the origin panel, so no interval can be

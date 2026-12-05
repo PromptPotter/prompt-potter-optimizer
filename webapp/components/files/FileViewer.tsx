@@ -2,14 +2,14 @@ import { useMemo } from "react";
 import { renderMarkdownSafe } from "@/lib/markdown";
 import { cycleFileRead } from "@/lib/api";
 import type { FileContentResponse } from "@/lib/api/types";
-import { shownData, useRead } from "@/lib/hooks/useRead";
+import { useRead } from "@/lib/hooks/useRead";
 import { ReadState } from "@/components/ui";
 import { RoundFileView } from "./RoundFileView";
 
 interface Props {
   campaignId: string | null;
   cycleId: string | null;
-  selected: { scope: string; path: string } | null;
+  selected: { scope: string; path: string };
 }
 
 interface ViewerState {
@@ -17,13 +17,10 @@ interface ViewerState {
   isMarkdown: boolean;
 }
 
-const NO_FILE =
-  "Select a file from the tree to preview its content. JSON renders with formatting; .md renders as Markdown; .log renders as plain text. Round files (rounds/round_NNNN.json) render as their served round: a scoreboard + its measured cells.";
-
 const ROUND_FILE_RE = /^rounds\/round_(\d+)\.json$/;
 
-function roundOfFile(selected: { scope: string; path: string } | null): number | null {
-  const n = selected?.scope === "cycle" ? ROUND_FILE_RE.exec(selected.path)?.[1] : undefined;
+function roundOfFile(selected: { scope: string; path: string }): number | null {
+  const n = selected.scope === "cycle" ? ROUND_FILE_RE.exec(selected.path)?.[1] : undefined;
   return n === undefined ? null : Number(n);
 }
 
@@ -54,7 +51,7 @@ function viewerState(r: FileContentResponse): ViewerState {
 }
 
 export function FileViewer({ campaignId, cycleId, selected }: Props) {
-  const ready = campaignId && cycleId && selected ? { campaignId, cycleId, selected } : null;
+  const ready = campaignId && cycleId ? { campaignId, cycleId, selected } : null;
 
   const read = useRead(
     ready
@@ -65,27 +62,20 @@ export function FileViewer({ campaignId, cycleId, selected }: Props) {
         )
       : null,
   );
-  const file = shownData(read);
   const round = ready ? roundOfFile(ready.selected) : null;
 
-  const headerPath = selected ? `${selected.scope}: ${selected.path}` : "(no file selected)";
+  // Pane's detail names the file; the read says its size and kind.
   return (
     <div className="viewer-pane">
-      <div className="viewer-header">
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {headerPath}
-        </span>
-        <span style={{ color: "var(--color-text-secondary)" }}>
-          {file ? `${file.size} B • ${file.content_type}` : ""}
-        </span>
-      </div>
-      <ReadState
-        read={read}
-        subject="this file"
-        className="viewer-body"
-        idle={<div className="viewer-body empty">{NO_FILE}</div>}
-      >
-        {(f) => <FileBody file={f} round={ready && round !== null ? { at: ready, n: round } : null} />}
+      <ReadState read={read} subject="this file" className="viewer-body">
+        {(f) => (
+          <>
+            <p className="viewer-meta">
+              {f.size} B • {f.content_type}
+            </p>
+            <FileBody file={f} round={ready && round !== null ? { at: ready, n: round } : null} />
+          </>
+        )}
       </ReadState>
     </div>
   );

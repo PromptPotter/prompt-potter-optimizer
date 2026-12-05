@@ -389,24 +389,28 @@ export async function noSidewaysScroll(page: Page) {
  *  after the scroll: an open panel follows its trigger a frame later (`ui/overlay.ts::useAnchored`),
  *  so the scroll's own frame shows it where no user sees it. A tap hovers nothing, so a mouse's last
  *  press is taken off the page first: left over a row, it opens the row's card (`ui/HoverCard`,
- *  portalled to `body`), which on a phone width spans the list it would be checked against. */
-export async function everyTapLands(page: Page, scope = "body") {
+ *  portalled to `body`), which on a phone width spans the list it would be checked against. An open
+ *  portal (a menu, a fold) lies over the page by design: a button under it is skipped, and its own
+ *  buttons are checked as any. */
+export async function everyTapLands(page: Page) {
   const touch = base.info().project.use.hasTouch === true;
   if (!touch) {
     await page.mouse.move(-1, -1);
     await expect(page.locator('body > [role="note"]')).toHaveCount(0);
   }
   await drawn(page);
-  const wrong = await page.evaluate(async ([touch, scope]) => {
+  const wrong = await page.evaluate(async (touch) => {
     const settle = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const portalled = (el: Element) => el.closest("body > :not(#root)") !== null;
     const cover = (b: HTMLButtonElement) => {
       b.scrollIntoView({ block: "center", inline: "nearest" });
       const r = b.getBoundingClientRect();
       const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-      return top && !b.contains(top) ? `${top.tagName.toLowerCase()}.${[...top.classList].join(".")}` : null;
+      if (!top || b.contains(top) || (portalled(top) && !portalled(b))) return null;
+      return `${top.tagName.toLowerCase()}.${[...top.classList].join(".")}`;
     };
     const out: string[] = [];
-    for (const b of document.querySelector(scope)!.querySelectorAll("button")) {
+    for (const b of document.querySelectorAll("button")) {
       if (!b.checkVisibility()) continue;
       const name = (b.getAttribute("aria-label") || b.textContent || "").trim().slice(0, 30);
       let over = cover(b);
@@ -421,6 +425,6 @@ export async function everyTapLands(page: Page, scope = "body") {
       if (over) out.push(`"${name}" is under ${over}`);
     }
     return out;
-  }, [touch, scope] as const);
+  }, touch);
   expect(wrong, "a tap lands off the control drawn there").toEqual([]);
 }

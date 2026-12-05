@@ -1,10 +1,10 @@
-import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { readGap } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { Button } from "./Button";
 import { IconClose } from "./icons";
-import { ReadState } from "./states";
+import { Empty, ReadState } from "./states";
 import { Toolbar } from "./Toolbar";
 import s from "./Pane.module.css";
 
@@ -18,8 +18,8 @@ export const PaneColumn = createContext<{
   onClose: (() => void) | null;
 } | null>(null);
 
-// The same reading of the picked child subject. Its close is the pane's one close, so it steps back
-// before the column goes.
+// The same reading of the picked child subject: beside the body in a wide column, under it in a
+// narrow one, in its place on a phone, where the column's close steps it back first.
 export type PaneDetail = {
   label: string;
   actions?: ReactNode;
@@ -28,11 +28,23 @@ export type PaneDetail = {
   children: ReactNode;
 };
 
-type Read = { read: ReadResult<unknown>; subject: string } | { read?: undefined; subject?: undefined };
+type Read =
+  | { read: ReadResult<unknown>; subject: string; idle?: ReactNode }
+  | { read?: undefined; subject?: undefined; idle?: undefined };
+
+const NOTHING_VIEWED = "No run is viewed yet.";
 
 function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+}
+
+function Close({ label, onClose, className }: { label: string; onClose: () => void; className: string | undefined }) {
+  return (
+    <Button variant="ghost" className={cx(s.close, className)} aria-label={`Close ${label}`} onClick={onClose}>
+      <IconClose />
+    </Button>
+  );
 }
 
 // The one frame of a view: under a column, its title, toolbar row, close and detail; elsewhere a block
@@ -52,53 +64,52 @@ export function Pane({
   const column = useContext(PaneColumn);
   const titleId = useId();
   const own = useRef<HTMLElement>(null);
-  const live = useRef(detail);
-  useEffect(() => {
-    live.current = detail;
-  });
-  useEffect(() => {
-    const el = own.current;
-    if (!el) return;
-    const onKey = (e: KeyboardEvent) => {
-      const d = live.current;
-      if (!d || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
-      if (e.key === "Escape") d.onClose();
-      else if (e.key === "j" && d.step?.hasNext) d.step.onStep(1);
-      else if (e.key === "k" && d.step?.hasPrev) d.step.onStep(-1);
-      else return;
-      e.preventDefault();
-    };
-    el.addEventListener("keydown", onKey);
-    return () => el.removeEventListener("keydown", onKey);
-  }, []);
-  // An opened detail takes the focus: a narrow column hides the row that opened it, and its keys with it.
   const opened = useRef<HTMLElement>(null);
   const isOpen = detail !== null;
+  // A detail opened from inside this pane takes the focus and hands it back on close, as a phone hides
+  // the row that opened it; one opened from elsewhere leaves the focus where it is.
   useEffect(() => {
-    if (isOpen) opened.current?.focus({ preventScroll: true });
+    const el = own.current;
+    const opener = document.activeElement;
+    if (!isOpen || !el || !(opener instanceof HTMLElement) || !el.contains(opener)) return;
+    opened.current?.focus({ preventScroll: true });
+    return () => {
+      const at = document.activeElement;
+      if (at === document.body || el.contains(at)) opener.focus({ preventScroll: true });
+    };
   }, [isOpen]);
+
+  // React's own event, so a control inside that spends a key (an open menu's Escape) goes first.
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    if (!detail || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
+    if (e.key === "Escape") detail.onClose();
+    else if (e.key === "j" && detail.step?.hasNext) detail.step.onStep(1);
+    else if (e.key === "k" && detail.step?.hasPrev) detail.step.onStep(-1);
+    else return;
+    e.preventDefault();
+  };
 
   const gap = stands.read ? readGap(stands.read) : null;
   const body = gap ? (
-    <ReadState read={gap} subject={stands.subject!}>
+    <ReadState read={gap} subject={stands.subject!} idle={stands.idle ?? <Empty>{NOTHING_VIEWED}</Empty>}>
       {() => null}
     </ReadState>
   ) : (
     children
   );
-  const close = detail
-    ? { label: detail.label, onClose: detail.onClose }
-    : column?.onClose
-      ? { label: column.title, onClose: column.onClose }
-      : null;
+  const columnClose = column?.onClose ?? null;
   return (
     <PaneColumn value={null}>
+      {/* A column takes the focus of a press anywhere in it, so its keys reach the detail. */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the frame hears its detail's keys; its controls stay the controls */}
       <section
         ref={own}
         className={cx(s.pane, column && s.column, detail && s.withDetail, className)}
         aria-labelledby={column ? titleId : undefined}
+        tabIndex={column ? -1 : undefined}
+        onKeyDown={onKeyDown}
       >
-        {(column !== null || toolbar !== undefined || close !== null) && (
+        {(column !== null || toolbar !== undefined || detail !== null) && (
           <Toolbar className={s.head}>
             {column && (
               <h2 id={titleId} className={s.title}>
@@ -106,10 +117,9 @@ export function Pane({
               </h2>
             )}
             {toolbar}
-            {close && (
-              <Button variant="ghost" className={s.close} aria-label={`Close ${close.label}`} onClick={close.onClose}>
-                <IconClose />
-              </Button>
+            {detail && <Close label={detail.label} onClose={detail.onClose} className={s.atPhone} />}
+            {columnClose && (
+              <Close label={column!.title} onClose={columnClose} className={detail ? s.pastPhone : undefined} />
             )}
           </Toolbar>
         )}
@@ -126,7 +136,7 @@ export function Pane({
                   <>
                     <Button
                       variant="ghost"
-                      aria-label="Previous row (k)"
+                      aria-label={`Before ${detail.label} (k)`}
                       disabled={!detail.step.hasPrev}
                       onClick={() => detail.step?.onStep(-1)}
                     >
@@ -134,7 +144,7 @@ export function Pane({
                     </Button>
                     <Button
                       variant="ghost"
-                      aria-label="Next row (j)"
+                      aria-label={`After ${detail.label} (j)`}
                       disabled={!detail.step.hasNext}
                       onClick={() => detail.step?.onStep(1)}
                     >
@@ -142,6 +152,7 @@ export function Pane({
                     </Button>
                   </>
                 )}
+                <Close label={detail.label} onClose={detail.onClose} className={s.pastPhone} />
               </Toolbar>
               {detail.children}
             </section>

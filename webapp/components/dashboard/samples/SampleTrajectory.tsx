@@ -86,9 +86,9 @@ export function SampleTrajectory({ rounds, columns }: Props) {
   if (sorted.rounds.length === 0) return null;
 
   return (
-    <section className="st-card" aria-label="Sample trajectory">
+    <section className="st-panel" aria-label="Sample trajectory">
       <Toolbar>
-        <span className="st-card-title">Sample trajectory</span>
+        <span className="st-title">Sample trajectory</span>
         <ToolbarSpacer />
         <span className="st-objective">{OBJECTIVE_LABEL}</span>
         <SegmentedControl

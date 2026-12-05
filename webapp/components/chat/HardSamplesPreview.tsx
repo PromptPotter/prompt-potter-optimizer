@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { type DatasetItem, HIT_SPREAD_LABELS } from "@/lib/api/types";
 import { useCells } from "@/lib/hooks/useCells";
-import { failureOf, readGap, shownData } from "@/lib/hooks/useRead";
+import { shownData } from "@/lib/hooks/useRead";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { openView } from "@/lib/state/workspace";
-import { RosterNote } from "@/components/measurements/RosterNote";
-import { Loading, Said } from "@/components/ui";
+import { Roster } from "@/components/measurements/Roster";
+import { Said } from "@/components/ui";
 import { fmtSampleTag, fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { cx } from "@/lib/cx";
 
@@ -37,10 +37,6 @@ export function HardSamplesPreview() {
 
   const byId = useMemo(() => new Map(items.map((it) => [it.position, it])), [items]);
 
-  // In flight it says so; only a landed read with no row is the roster's note.
-  if (readGap(read)?.status === "loading") return <Loading>Reading the hardest rows…</Loading>;
-  if (failureOf(read) !== null || items.length === 0) return <RosterNote />;
-
   const maxStart = Math.max(0, ids.length - ROWS);
   const follow = Math.min(maxStart, Math.max(0, cursor - 1));
   const start = pinned == null ? follow : Math.min(maxStart, Math.max(0, pinned));
@@ -63,6 +59,8 @@ export function HardSamplesPreview() {
   const held = running ? (dash?.held_call ?? null) : null;
 
   return (
+    <Roster>
+      {() => (
     <div className="hsp">
       <div className="hsp-walk">
         <div className="hsp-nav">
@@ -141,6 +139,8 @@ export function HardSamplesPreview() {
         </button>
       </div>
     </div>
+      )}
+    </Roster>
   );
 }
 

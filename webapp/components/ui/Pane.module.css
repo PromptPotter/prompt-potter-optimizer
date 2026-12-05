@@ -60,7 +60,7 @@
   gap: var(--space-6);
 }
 
-.column .detail {
+.column > .split > .detail {
   overflow-y: auto;
   padding: var(--space-12);
 }
@@ -79,20 +79,49 @@
   white-space: nowrap;
 }
 
-/* Under `--bp-md` a column reads the detail in the body's place; past it, beside it. */
+/* Under `--bp-md` a column stacks the detail under the body; past it, beside it. */
 @container column (max-width: 879px) {
-  .withDetail > .split > .body {
-    display: none;
+  .withDetail > .split > .detail {
+    border-top: 0.5px solid var(--color-border);
+  }
+
+  .column.withDetail > .split {
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 
 @container column (min-width: 880px) {
   .withDetail > .split {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 3fr) minmax(360px, 2fr);
   }
 
   .withDetail > .split > .detail {
     border-inline-start: 0.5px solid var(--color-border);
+  }
+}
+
+/* A phone reads the detail in the body's place, and its close takes the column close's place. */
+@media (max-width: 640px) {
+  .withDetail > .split > .body {
+    display: none;
+  }
+
+  .column.withDetail > .split {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .withDetail > .split > .detail {
+    border-top: 0;
+  }
+
+  .close.pastPhone {
+    display: none;
+  }
+}
+
+@media not all and (max-width: 640px) {
+  .close.atPhone {
+    display: none;
   }
 }
 }

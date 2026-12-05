@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
 import { useCellTerms } from "@/lib/hooks/useConnector";
@@ -87,16 +87,35 @@ const DegradedRounds = memo(function DegradedRounds({ dash }: { dash: ServedDash
   );
 });
 
-// The bars are the lineage tree's rows, so the pane waits on that read as well as the dashboard.
+// The run's health, which needs only its dashboard: it stands round the bars, and without them.
+function Health({ dash, children }: { dash: ServedDashboard | null; children: ReactNode }) {
+  return (
+    <>
+      <TopStrip />
+      {children}
+      {dash && <OriginStart dash={dash} />}
+      {dash && <DegradedRounds dash={dash} />}
+    </>
+  );
+}
+
+// The bars are the lineage tree's rows, so they wait on that read as well as the dashboard.
 export function CandidatesPane() {
   const { dash, read } = useViewedDashboard();
   const { tree, treeRead } = useViewedLineage();
   if (dash && tree !== null) return <ReadCandidatesPane dash={dash} />;
   return (
     <Pane read={read} subject={CANDIDATES}>
-      <ReadState read={treeRead} subject={CANDIDATES} className="lineage-empty">
-        {() => <Loading className="lineage-empty">{LINEAGE_WARMING}</Loading>}
-      </ReadState>
+      <Health dash={dash}>
+        <ReadState
+          read={treeRead}
+          subject={CANDIDATES}
+          idle={<Loading className="lineage-empty">Reading {CANDIDATES}…</Loading>}
+          className="lineage-empty"
+        >
+          {() => <Loading className="lineage-empty">{LINEAGE_WARMING}</Loading>}
+        </ReadState>
+      </Health>
     </Pane>
   );
 }
@@ -120,7 +139,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         }
       }
     >
-      <TopStrip />
+      <Health dash={dash}>
       {/* Freed, the tree leaves the bars a row of their own: they take the row's width. */}
       <div className={cx("fitness-body", (m.treeFreed || maskOpen) && "box-full", maskOpen && "mask-open")}>
         {m.pickedSet && <SampleSetControl rounds={m.history} coverage={m.coverage} overlap={m.overlap} unit={m.unit} />}
@@ -184,8 +203,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
           />
         )}
       </div>
-      <OriginStart dash={dash} />
-      <DegradedRounds dash={dash} />
+      </Health>
       {m.treeFreed && <FreedForest dash={dash} />}
     </Pane>
   );

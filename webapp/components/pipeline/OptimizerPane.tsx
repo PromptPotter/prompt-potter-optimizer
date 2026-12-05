@@ -36,9 +36,7 @@ export function OptimizerPane() {
   // One predicate, `isLive`, for its class and its glow (the served `active` is null unless
   // appending). What the round axis beside it does not already say: where the line runs on, the node firing,
   // else the SERVER's phase (never a local "idle": that word covers paused, held and dead alike).
-  const status = !dash
-    ? null
-    : (dash.successor?.label ?? (isLive ? (active?.node ?? null) : (runState?.value ?? null)));
+  const status = dash?.successor?.label ?? (isLive ? (active?.node ?? null) : (runState?.value ?? null));
 
   const toolbar = (
     <>
@@ -76,7 +74,7 @@ export function OptimizerPane() {
   );
 
   return (
-    <Pane toolbar={toolbar} className="optimizer-pane">
+    <Pane toolbar={toolbar} className="optimizer-pane" read={read} subject="this run’s optimizer">
       <BackendRevisionDrift />
       <BackendRetries />
       <div className="workflow-graph box-full">

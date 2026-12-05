@@ -69,7 +69,16 @@ export function Popover({
   }, [open, close]);
 
   return (
-    <div className={cx(s.wrap, className)} ref={setTrigger} onMouseDownCapture={press}>
+    // An Escape this panel spends is marked so, so a frame around it (`Pane`'s detail) keeps its own.
+    <div
+      role="presentation"
+      className={cx(s.wrap, className)}
+      ref={setTrigger}
+      onMouseDownCapture={press}
+      onKeyDown={(e) => {
+        if (open && e.key === "Escape") e.preventDefault();
+      }}
+    >
       {renderTrigger({ open, toggle })}
       {at &&
         createPortal(

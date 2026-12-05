@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
-import { FAMILY_IDS, nodeOfKey, type FamilyId, type View } from "@/lib/address";
+import { FAMILY_IDS, type FamilyId, type View } from "@/lib/address";
 import type { FigureKey } from "@/lib/derivations";
-import { Empty, Pane, type Reading } from "@/components/ui";
-import { NodeDetail } from "@/components/node-surface/NodeDetail";
+import { Pane, type Reading } from "@/components/ui";
+import { NodePane } from "@/components/node-surface/NodePane";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { HeatmapPane } from "@/components/dashboard/samples/HeatmapPane";
 import { OptimizerPane } from "@/components/pipeline/OptimizerPane";
@@ -40,7 +40,6 @@ export const FAMILIES: Record<FamilyId, Family> = {
   optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
   node: { label: "Node", reading: "document", glances: [], body: (key) => <NodePane nodeKey={key} /> },
   files: { label: "Files", reading: "rows", glances: [], body: () => <FilesPane /> },
-  // Compare's surface is the Leader's to absorb (webapp-v2 § Sequence step 4); its row frames it.
   compare: {
     label: "Compare",
     reading: "rows",
@@ -66,18 +65,6 @@ export function openColumns(views: readonly View[]): View[] {
 
 // Every family a column draws, in the address's order: each has a door before it is opened.
 export const DOORS: readonly FamilyId[] = FAMILY_IDS.filter((f) => FAMILIES[f].body !== null);
-
-function NodePane({ nodeKey }: { nodeKey: string | null }) {
-  const node = nodeKey === null ? null : nodeOfKey(nodeKey);
-  if (node === null) {
-    return (
-      <Pane>
-        <Empty>Pick a node in a pipeline graph.</Empty>
-      </Pane>
-    );
-  }
-  return <NodeDetail node={node} />;
-}
 
 // The bottom nav, a named list of arrangements apart from the rows: a preset orders several
 // families, and a phone shows its LAST family first, so the dashboard opens on its leader with the

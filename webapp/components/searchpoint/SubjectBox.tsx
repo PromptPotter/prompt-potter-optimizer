@@ -14,7 +14,8 @@ import { SubjectHeadline } from "./SubjectHeadline";
 import { SubjectSignals } from "./SubjectSignals";
 import { WinnerStanding } from "./WinnerStanding";
 
-const NOTHING_MEASURED = "Nothing measured yet.";
+// No searchpoint to read and a read with no config are one state: nothing measured.
+const nothing = <Empty>Nothing measured yet.</Empty>;
 
 export function SubjectBox() {
   const setObserve = (observe: ObserveState) => setViewKeys({ observe });
@@ -55,17 +56,15 @@ export function SubjectBox() {
         <WinnerStanding standing={standing} />
       ) : null}
       <RoundFacts reading={reading} />
-      <ReadState read={shown.read} subject="the searchpoint" idle={<Empty>{NOTHING_MEASURED}</Empty>}>
+      <ReadState read={shown.read} subject="the searchpoint" idle={nothing} empty={() => (cfg ? null : nothing)}>
         {() =>
-          cfg ? (
+          cfg && (
             <SubjectDiff
               cfg={cfg}
               changes={evidence.changes}
               read={evidence.read}
               verdict={<RoundVerdict reading={reading} />}
             />
-          ) : (
-            <Empty>{NOTHING_MEASURED}</Empty>
           )
         }
       </ReadState>

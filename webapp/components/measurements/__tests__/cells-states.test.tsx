@@ -7,7 +7,7 @@ import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { fixture } from "@/lib/test-fixtures";
 import { SubjectFlips } from "@/components/searchpoint/SubjectFlips";
 import { MeasurementsPane } from "../MeasurementsPane";
-import { RosterNote } from "../RosterNote";
+import { Roster } from "../Roster";
 
 // Signed out, so every gated read rests idle; the cells read, ungated, answers 404.
 function serveNoSlice(): void {
@@ -42,12 +42,12 @@ describe("a cells read's answer, as its panes say it", () => {
 
   it("says an idle roster read names nothing to read, never that it loads", async () => {
     serveNoSlice();
-    view(<RosterNote />);
+    view(<Roster>{() => null}</Roster>);
     await act(async () => {});
     expect(
       screen.getByText("Open a campaign to see its samples."),
     ).toBeTruthy();
-    expect(screen.queryByText("Loading this campaign’s samples…")).toBeNull();
+    expect(screen.queryByText(/^Reading this campaign’s samples/)).toBeNull();
     expect(
       screen.queryByText("No samples on this campaign’s dataset yet."),
     ).toBeNull();

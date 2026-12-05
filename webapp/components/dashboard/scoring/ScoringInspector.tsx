@@ -33,7 +33,7 @@ export function ScoringInspector({ selected }: { selected: SelectedCandidate }) 
 
   return (
     <>
-      <FailureLine failure={copy.cellsFailure} lead={COPY_WITHOUT_CELLS} className="inspector-note" />
+      <FailureLine failure={copy.cellsFailure} lead={COPY_WITHOUT_CELLS} className="detail-note" />
       <SearchpointDrillIn
         reading={reading}
         cfg={cfg}
