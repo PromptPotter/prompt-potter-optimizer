@@ -956,6 +956,10 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
+- **Spend's chart draws no key** (webapp-v2 step 1, 12-05): `dashboard/scoring/SpendPane.tsx` asks for
+  `legend: { display: true }`, but `webapp/lib/chart.ts` never registers chart.js's Legend plugin, so the stacked
+  kinds wear inks nothing names. Root: the Plot step's one legend from the series registry. **Re-test:** the Spend
+  lane names each ink.
 - **An act on an inner run asks the top campaign who files it** (webapp-v2 landing fix pass, 12-05).
   - `webapp/lib/hooks/useFiles.ts::useFiles` reads `path[0]`'s campaign. So pause, skip, fork or delete-cycle on a
     drilled-in inner run is offered, and the dispatcher refuses it (`dispatcher.py::_inner_refusal`), which breaks I3.

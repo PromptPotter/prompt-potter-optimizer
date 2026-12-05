@@ -7,7 +7,6 @@ export function CardFrame({
   className,
   style,
   headingTag = "div",
-  span = "column",
   children,
 }: {
   title: ReactNode;
@@ -16,11 +15,10 @@ export function CardFrame({
   style?: CSSProperties;
   // "h2" wraps the title alone, keeping `actions` out of the heading's accessible name.
   headingTag?: "div" | "h2";
-  span?: "column" | "full";
   children: ReactNode;
 }) {
   return (
-    <div className={cx("card", span === "full" && "card-full", className)} style={style}>
+    <div className={cx("card", className)} style={style}>
       <div className="card-title">
         {headingTag === "h2" ? <h2>{title}</h2> : title}
         {actions}

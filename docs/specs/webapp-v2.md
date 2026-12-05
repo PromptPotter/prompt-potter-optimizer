@@ -16,8 +16,9 @@ branches, and showing N subjects at once grew into a second app (Compare). The s
   - four for measured cells;
   - three trees;
   - four legends;
-  - four close buttons;
-  - seven DETAIL mechanisms.
+  - five view-level close buttons;
+  - at least twelve DETAIL mechanisms.
+- **Compare's writers are scattered**: eight call sites over five actions.
 - **State is not keyed by its subject.**
   - "The value chosen on this subject" is hand-rolled nine times, as a global slot or a `useState` plus an owner
     tag.
@@ -186,8 +187,8 @@ Around these four:
 ## Sequence
 
 Central pieces come first. Each served field lands in the step whose client-side mint it deletes.
-1. **View model**: subjects × reading × arrangement on the address, one Pane, the family rows as data, and the
-   roster key. Compare's store goes.
+1. **View model**: subjects × reading × arrangement on the address. One Pane and the family rows as data have
+   landed (§ Already standing); the reading and the arrangement on the address are owed.
 2. **Plot**: the axis, the series registry, the arrangement and the cursor. The cost lane lands here, and chart.js
    leaves.
    - Served here: the trajectory objective's word on the served round.
@@ -199,8 +200,8 @@ Central pieces come first. Each served field lands in the step whose client-side
 3. **Rows**: the core with Table, Tree and Matrix. Heatmap becomes Matrix; the sidebar and Files become Tree.
    - Served here: a rank on evidence rows (`lift-columns.tsx::withReadRank` mints one from the row's index today).
      A rank is a score, and the column registry must not ship a minted one.
-4. **Compare into Leader**: the roster table and the Evidence card, with the pins inked in the bars. The channel
-   stack goes.
+4. **Compare into Leader**: the pins, the roster key, the roster table and the Evidence card, with the pins inked in
+   the bars. The channel stack and Compare's store go; Compare is the one family whose row still frames its pane.
    - Served here: the resolved hierarchy address and the unmasked subject on the evidence subject reading, which
      deletes three client-side key rebuilders.
    - Served here: the evidence verdict prose as `Said` rows.
@@ -245,7 +246,11 @@ As of 2026-12-04:
   - the address as a module store whose callers read slices;
 - a campaign's lineage holds only its own candidates, on the server and in the client. An inner run is its host
   candidate's child subject, read at its own address;
-- a filed round's rank, served on each arm (`ServedArm.rank`). A place the re-read parent held is a gap.
+- a filed round's rank, served on each arm (`ServedArm.rank`). A place the re-read parent held is a gap;
+- `ui/Pane`, the one frame of every view: the column's title, one toolbar row, one close (an open detail's first),
+  a read's state through `ReadState`, and one detail slot, beside the body or in its place under `--bp-md`;
+- the family rows as data (`shell/families.tsx`): label, reading, glances and body, with a masthead door for every
+  family a column draws.
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
 
