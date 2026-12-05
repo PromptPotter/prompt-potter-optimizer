@@ -703,10 +703,24 @@ selection explicit.
   400 "Parsing failed. The model generated output that could not be parsed" / "Generated JSON does not match the
   expected schema". `sample_measurement.py::_OUTPUT_FAILURE_CODES` already files a model's `json_parse_failed` /
   `schema_validation_failed` as a measured MISS of its configuration, but TermNorm reports these upstream 400s as a
-  generic upstream error, so they never reach that code. Root (TermNorm's repo): its upstream-error classifier maps a
-  provider's generation-parse refusal to its output-failure codes. Not yet shown candidate-caused (0 of 80 parent
-  cells vs 8 of ~650 candidate cells); read each 400's `failed_generation` against its arm's edit first.
-  **Re-test:** a cell whose provider refuses its generated JSON grades a miss, and its arm runs on.
+  generic upstream error, so they never reach that code. It cost the pilot's best inner arm (12-05 run 4, justlogic
+  seat f060 R4, 0.270 → 0.486 paired, n=37, p=0.02, cut on one such cell). Root, in TermNorm's working tree and
+  awaiting the operator's commit there: its `_generation_failure` (`core/llm_providers.py`) maps the provider's
+  report (Groq's `json_validate_failed`, and its message relayed by OpenRouter) to `output_truncated` /
+  `json_parse_failed` / `schema_validation_failed`, one 422 envelope with TermNorm's own parse
+  (`_output_failure`); this row goes when that lands. **Re-test:** a cell whose provider refuses its generated JSON
+  grades a miss, and its arm runs on.
+- **A repair attempt files no trace of where its tokens went** (L4 pilot, 12-05): two inner `l2_context` calls
+  (minimax-m3.1-flash via Together, effort low) billed their whole 8,000-token cap for 482 and 527 chars of raw
+  content, reasoning reported 0; the `RepairAttempt` filed on the call (`openai_compat.py::_retried`) keeps the
+  content length and the parse error, never the length of the reasoning the attempt returned
+  (`_Choice.reasoning`), so returned-but-unfiled reasoning and none-returned read the same. Root: the attempt
+  files its returned reasoning's length beside `chars`. A third call (run 4 round 1) ran away on BOTH rungs
+  (16,000 output tokens billed, raised to the caller): its last attempt reads `reasoning_chars=0`, so the host
+  returned no reasoning, and each visible JSON stops one closing `}` short with `\n  ,\n` drift between fields —
+  the shape of a constrained-decoding loop emitting what the host does not return. Next: attribute one payload by
+  block and send it to a second host of the model before deciding L2's route. **Re-test:** a runaway attempt's
+  record says whether its tokens came back as reasoning.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -1171,6 +1185,13 @@ the served contract is generated and the browser derives nothing; mobile first.
   subject's whole top campaign under the "cut" caption while a channel has no reading. Root: no reading draws the
   warming state (`LINEAGE_WARMING`), never a second source. **Re-test:** a channel whose reading has not landed draws
   "warming", not a forest.
+- **`ReadState` reads a 404's ready-null answer as loading forever** (arc/v2-pane, 12-05): Samples routes around it
+  through Pane's own read gap (`MeasurementsPane`). Root: `components/ui/states.tsx::ReadState` maps a ready-null 404
+  to its gone or empty state, and the route-around goes (S1c's fix pass owns `states.tsx`). **Re-test:** a Samples
+  read that 404s shows a word, never a spinner.
+- **With no root cycle the Files pick does nothing** (arc/v2-pane, 12-05): `files/FileTree.tsx`'s `filePick` setter
+  is silently inert. Root: the Files pane's subject is the viewed cycle, and with none it says so instead of offering
+  picks. **Re-test:** Files with no viewed cycle offers no inert pick.
 
 ## 13 · Identity, accounts, access
 
