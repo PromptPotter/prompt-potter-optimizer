@@ -10,7 +10,7 @@ A module lives by what it IS: `api/` the wire, `state/` one provider or store pe
 |---|---|---|
 | `dashboard.json` | `lib/state/poll.tsx` → `useViewedDashboard()` | in-flight `current_round` + `rounds[]`: FitnessChart and the SPEND breakdown |
 | `/hierarchy` | `lib/hooks/useRegistry.ts` | every surface that lists, switches, docks or heads a run |
-| `/hierarchy/{address}` | `lib/state/lineage.tsx` | the genealogy at any depth |
+| `/hierarchy/{address}` | `lib/state/lineage.tsx` | the genealogy at any depth, a campaign's at its own address (`ids.ts::campaignAddressOf`), an inner run's never carved from its outer's |
 | `/campaigns/{id}/cycles/{id}/rounds/{n}` | `lib/hooks/useRound.ts` | the round, filed or not yet (`RoundView.unfiled`); `round_NNNN.json` only as raw text in Files |
 | `…/rounds/{n}/audit` | `lib/hooks/useRoundNodes.ts` | per-node LLM I/O |
 | `/datasets/{name}/cells` | `lib/hooks/useCells.ts::useCells` | every list of measured cells |

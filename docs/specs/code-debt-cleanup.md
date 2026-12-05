@@ -859,12 +859,11 @@ never a copy of history.
   never launched from a row, can never offer, plus bench (17%) and verify (8%) that no outer reader draws. The
   scrub's playhead waits on this read (webapp-v2 § Plot). Root: the outer hangs each inner run as only what its host
   candidate's bars and address resolution read; the inner run's full entry is read at its own address (0.5 s since
-  S1b). **Re-test:** the outer's folded read calls `campaign_entry` once. Its client half (S1c):
-  `lib/state/lineage.tsx::useViewedLineage` keys the viewed read on the root campaign, so an inner run is carved out
-  of the outer's 2.8 s read and S1b's nested path has no webapp caller. Root: the viewed read asks the leaf campaign's
-  own address. Open first: whether an inner store's feed frame re-asks it, what a moment before the inner campaign
-  existed answers, and the nested lens path (a 400 may turn 200) under `score:` and `dials:`. **Re-test:** viewing
-  an inner run asks `GET /hierarchy/{inner address}` once, and an inner write re-asks it.
+  S1b), as every webapp reader of an inner run but compare's already asks it (S1c). **Blocked by** compare, which
+  still reads a nested campaign whole off its top campaign's read: `components/compare/ChannelMap.tsx:40-55` hands
+  `pathCampaign` of an inner reading to `Forest` (an outline would stand "warming" forever), as `ChannelDetail.tsx:51-53`
+  and `SearchpointPanels.tsx:268-272` name it; `channel-hooks.ts::useChannelTree` keys on the listed top campaign.
+  **Re-test:** the outer's folded read calls `campaign_entry` once.
 - **A nested address's walk is spelled twice** (land/v2-a, 12-05): `hierarchy_subtree.py::_Build.holding` and the
   descent through `_inner` each spell an inner campaign's host → asker → cycle order. Root: one walk of a nested
   address's hops, owned by `_Hang`, read by both. **Re-test:** `holding` places an inner campaign through the call
@@ -956,15 +955,14 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
-- **An act on an inner run asks the top campaign who files it** (webapp-v2 landing fix pass, 12-05).
-  - `webapp/lib/hooks/useFiles.ts::useFiles` reads `path[0]`'s campaign. So pause, skip, fork or delete-cycle on a
-    drilled-in inner run is offered, and the dispatcher refuses it (`dispatcher.py::_inner_refusal`), which breaks I3.
-  - The deep read now serves a nested campaign's `filable` without the kinds whose payload declares an
-    `inner_refusal` (`hierarchy_subtree.py`). Its one `filable_refusal`, though, still says "not yours to set" for
-    those kinds, which is wrong for them.
-  - Root: the offer and its reason are one domain rule, read by the dispatcher and the served `filable` alike. The
-    refusal is served per reason, as groups of kinds with their sentence, on the account read and the deep read.
-    `useFiles` reads the path's own campaign (`lineage-candidates.ts::pathCampaign`).
+- **An inner run's refused act says "not yours to set"** (webapp-v2 landing fix pass, 12-05).
+  - `webapp/lib/hooks/useFiles.ts::useFiles` reads the path's own campaign (S1c), whose deep read serves `filable`
+    without the kinds whose payload declares an `inner_refusal` (`hierarchy_subtree.py`), so no such control is
+    offered. Its one `filable_refusal` still says "not yours to set" for those kinds, which is wrong for them.
+  - Root: the offer and its reason are one domain rule, read by the dispatcher (`dispatcher.py::_inner_refusal`) and
+    the served `filable` alike. The refusal is served per reason, as groups of kinds with their sentence, on the
+    account read and the deep read. It reaches `command_payloads.py` (each payload's `inner_refusal`, the § 06 row
+    "A command kind's inner refusal and retry match ride its payload") and `phases.py` (its `INNER_*_REFUSAL`).
   - **Re-test:** on a drilled-in inner run, no control for an inner-refused kind looks operable, and each says its
     kind's own refusal.
 - **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves

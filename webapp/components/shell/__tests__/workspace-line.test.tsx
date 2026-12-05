@@ -42,9 +42,9 @@ describe("a campaign's address views its line, never the cycle it stood on when 
     expect(window.location.hash).toBe(`#/${CAMPAIGN}`);
   });
 
-  it("views a nested campaign's line off its outer's deep read, and the bar names no cycle", async () => {
+  it("views a nested campaign's line off its own address's deep read, never its outer's, and the bar names no cycle", async () => {
     const a = nestedLine(CAMPAIGN, "inner__bbbbbb");
-    serveTrees([a]);
+    const asked = serveTrees([a]);
     window.history.replaceState(null, "", `#/${a.inner}`);
     render(
       <InWorkspace>
@@ -53,6 +53,8 @@ describe("a campaign's address views its line, never the cycle it stood on when 
     );
     expect(await screen.findByText(a.leaf)).toBeTruthy();
     expect(window.location.hash).toBe(`#/${a.inner}`);
+    const deep = asked.filter((p) => p.includes("/hierarchy/")).map((p) => p.split("/hierarchy/")[1]);
+    expect(new Set(deep)).toEqual(new Set([a.inner]));
   });
 
   it("judges a nested line gone only against its own campaign's read, never the one it left", async () => {
@@ -78,24 +80,25 @@ function Gone() {
   return <p>{useGoneAddress()?.address ?? "nothing gone"}</p>;
 }
 
-// A top-level campaign whose one cycle holds a nested campaign, its line standing on its own leaf.
+// A campaign nested under a top-level campaign's cycle, its line standing on its own leaf.
 function nestedLine(top: string, innerId: string) {
   const inner = `${top}::cycle_a~${innerId}`;
   const leaf = `${inner}::cycle_b`;
-  const outer = fixture("HierarchyCampaign");
-  const cycle = fixture("HierarchyCycle");
-  const nested = { ...outer, address: inner, facts: { ...outer.facts, live_cycle: leaf }, children: [] };
-  const tree = { ...outer, address: top, children: [{ ...cycle, address: `${top}::cycle_a`, children: [nested] }] };
-  return { top, inner, leaf, tree };
+  const campaign = fixture("HierarchyCampaign");
+  const tree = { ...campaign, address: inner, facts: { ...campaign.facts, live_cycle: leaf }, children: [] };
+  return { inner, leaf, tree };
 }
 
-// Signed in; the listing serves no campaign, and each top-level campaign's deep read its tree.
-function serveTrees(lines: ReturnType<typeof nestedLine>[]): void {
+// Signed in; the listing serves no campaign, and each nested campaign's own address its deep read.
+function serveTrees(lines: ReturnType<typeof nestedLine>[]): string[] {
+  const asked: string[] = [];
   vi.stubGlobal("fetch", async (url: string) => {
     const path = decodeURIComponent(new URL(url, "http://x").pathname);
+    asked.push(path);
     if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
     if (path.endsWith("/hierarchy")) return Response.json({ entries: [], docked: [] });
-    const line = lines.find((l) => path.endsWith(`/hierarchy/${l.top}`));
+    const line = lines.find((l) => path.endsWith(`/hierarchy/${l.inner}`));
     return line ? Response.json(line.tree) : new Response(null, { status: 404 });
   });
+  return asked;
 }

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  campaignAddressOf,
   cycleAddressOf,
   decodeCyclePath,
   encodeCyclePath,
@@ -59,6 +60,12 @@ describe("CyclePath", () => {
       expect(cycleAddressOf(candidate)).toBe(cycle);
       expect(cycleAddressOf(cycle)).toBe(cycle);
       expect(pathOfAddress(candidate)).toEqual(depth2);
+    });
+
+    it("addresses a path's leaf campaign bare at depth 1, behind its hops when deep, none off no hop", () => {
+      expect(campaignAddressOf(depth1)).toBe("justlogic__ab12cd");
+      expect(campaignAddressOf(depth2)).toBe(`${encodeCyclePath(depth1)}~justlogic__ff00aa`);
+      expect(campaignAddressOf([])).toBeNull();
     });
 
     it("names no path for a campaign address", () => {

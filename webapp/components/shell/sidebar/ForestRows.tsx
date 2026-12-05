@@ -12,7 +12,7 @@ import {
   tagLabel,
   tagValue,
 } from "@/lib/derivations";
-import { encodeCyclePath, pathOfAddress } from "@/lib/ids";
+import { campaignAddressOf, encodeCyclePath, pathOfAddress } from "@/lib/ids";
 import type {
   HierarchyCampaign,
   HierarchyCandidate,
@@ -23,7 +23,7 @@ import type {
 import { useLineageTree } from "@/lib/state/lineage";
 import { useDevice, useOpenRow } from "@/lib/state/view-state";
 import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
-import { PLACEHOLDER } from "@/lib/format";
+import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { HoverCard, ReadState } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
@@ -126,7 +126,7 @@ function RunRow({ campaign }: { campaign: HierarchyCampaign }) {
   );
 }
 
-// Mounted only while its row is open: an open campaign fetches its subtree.
+// Mounted only while its row is open: an open campaign, top-level or inner, fetches its own subtree.
 function RunSubtree({ address }: { address: string }) {
   const tree = useLineageTree(address, true);
   return (
@@ -136,12 +136,33 @@ function RunSubtree({ address }: { address: string }) {
   );
 }
 
-// An inner run's subtree came with its outer's read.
+// Closed, an inner run draws what its outer's read hangs of it; opened, it reads its own address.
 function InnerCampaignRow({ campaign }: { campaign: HierarchyCampaign }) {
+  const { open, toggle } = useOpenRow(campaign.address);
+  const viewed = useViewed();
+  const pick = usePick();
+  // The row is its line: any of its cycles viewed, no candidate picked.
+  const selected = viewed != null && pick === null && campaignAddressOf(viewed.path) === campaign.address;
   return (
-    <CampaignRow campaign={campaign}>
-      <CampaignBody body={campaign} />
-    </CampaignRow>
+    <>
+      <RowHoverCard card={campaign}>
+        <div className={cx("sidebar-tree-family", selected && "selected")}>
+          <Twist open={open} onClick={toggle} />
+          <button
+            type="button"
+            className="sidebar-tree-item"
+            onClick={() => navigate({ campaign: campaign.address }, { resume: true })}
+            aria-current={selected ? "true" : undefined}
+          >
+            <span className="sidebar-tree-row">
+              <span className="sidebar-tree-name">{campaign.label}</span>
+              <span className="sidebar-tree-sub">{fmtAgo(campaign.span.last_at)}</span>
+            </span>
+          </button>
+        </div>
+      </RowHoverCard>
+      {open && <RunSubtree address={campaign.address} />}
+    </>
   );
 }
 

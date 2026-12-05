@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeStream } from "@/lib/__tests__/fake-stream";
 import { DEFAULT_VIEWS, NO_KEYS, formatAddress } from "@/lib/address";
 import { commands } from "@/lib/api";
-import type { HierarchyCampaign } from "@/lib/api/types";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { clearReadCache } from "@/lib/read-cache";
 import { navigate } from "@/lib/state/workspace";
@@ -13,11 +12,13 @@ import { InWorkspace as wrapper } from "@/lib/test-utils/in-workspace";
 
 const useForest = () => useCampaignForest({ path: null, displayMetric: "fitness" });
 
+// The paths each test's reads asked.
+const asked: string[] = [];
+
 // A campaign at *address* whose one cycle `cycleId` is its root, with *stubs* deletable stubs.
-function served(address: string, cycleId: string, stubs: number, nested: HierarchyCampaign[] = []) {
+function served(address: string, cycleId: string, stubs: number) {
   const root = `${address}::${cycleId}`;
   const cycle = fixture("HierarchyCycle", { address: root, parent: address });
-  cycle.children = [...cycle.children, ...nested];
   const tree = fixture("HierarchyCampaign", { address, children: [cycle] });
   return { ...tree, facts: { ...tree.facts, root, deep: { ...tree.facts.deep!, deletable_stubs: stubs } } };
 }
@@ -35,16 +36,20 @@ describe("useCampaignForest — the lineage cleanup is the drawn campaign's it w
       formatAddress({ subject: { path: [{ campaignId: "A", cycleId: "c0" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
     );
     vi.stubGlobal("EventSource", FakeStream);
-    // A holds a campaign nested under its root cycle, served no stub: the dispatcher refuses its cleanup.
+    // A holds a campaign nested under its root cycle, its own address serving it with no stub: the
+    // dispatcher refuses its cleanup.
     const trees: Record<string, unknown> = {
-      "/hierarchy/A": served("A", "c0", 2, [served("A::c0~inner", "ci", 0)]),
+      "/hierarchy/A": served("A", "c0", 2),
+      "/hierarchy/A::c0~inner": served("A::c0~inner", "ci", 0),
       "/hierarchy/B": served("B", "c0", 3),
     };
+    asked.length = 0;
     vi.stubGlobal("fetch", async (url: string) => {
-      const asked = new URL(url, "http://x").pathname;
-      if (asked.endsWith("/auth/me"))
+      const path = decodeURIComponent(new URL(url, "http://x").pathname);
+      asked.push(path);
+      if (path.endsWith("/auth/me"))
         return Response.json({ tenant_id: "t", user_id: "u" });
-      const hit = Object.keys(trees).find((route) => asked.endsWith(route));
+      const hit = Object.keys(trees).find((route) => path.endsWith(route));
       return hit === undefined ? new Response(null, { status: 404 }) : Response.json(trees[hit]);
     });
     vi.spyOn(commands, "cleanup-empty-cycles").mockResolvedValue({} as never);
@@ -85,10 +90,11 @@ describe("useCampaignForest — the lineage cleanup is the drawn campaign's it w
     expect(result.current.cleanup.open).toBe(false);
   });
 
-  it("a drilled-in inner run draws its own campaign, offers no cleanup, and keeps its own lanes", async () => {
+  it("a drilled-in inner run reads its own address, offers no cleanup, and keeps its own lanes", async () => {
     const { result } = renderHook(useForest, { wrapper });
     act(() => navigate({ path: A_INNER }));
     await waitFor(() => expect(result.current.tree?.address).toBe("A::c0~inner"));
+    expect(asked.filter((p) => p.endsWith("/hierarchy/A::c0~inner"))).toHaveLength(1);
     expect(result.current.cleanup.stubCount).toBe(0);
     act(() => result.current.onLaneActivate("A::c0~inner::ci"));
     expect(result.current.expanded.has("A::c0~inner::ci")).toBe(true);

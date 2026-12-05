@@ -24,6 +24,14 @@ export function encodeCyclePath(path: CyclePath): string {
   return path.map((h) => unitKey(h.campaignId, h.cycleId)).join(HOP_SEP);
 }
 
+// The address of the campaign *path*'s leaf cycle sits in: its hops above, then its campaign id
+// (`domain/cycle_paths.py::Subject.address`); bare at depth 1, null on an empty path.
+export function campaignAddressOf(path: CyclePath): string | null {
+  const leaf = path[path.length - 1];
+  if (leaf === undefined) return null;
+  return [...(path.length > 1 ? [encodeCyclePath(path.slice(0, -1))] : []), leaf.campaignId].join(HOP_SEP);
+}
+
 export function decodeCyclePath(s: string): CyclePath | null {
   if (!s) return null;
   const hops: CyclePath = [];
