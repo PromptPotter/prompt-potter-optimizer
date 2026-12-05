@@ -123,6 +123,8 @@ def dashboard(
             lines.append(said_text(dash.said))
         lines.append(dash.caps.said)
         lines += [f"parallel calls: {line}" for line in dash.lookahead.lines()]
+        lines += dash.rounds[-1].spend_lines() if dash.rounds else []
+        lines += [] if dash.round_axis.live is None else dash.current_round.spend_lines()
     if dash.stop is not None:
         lines.append(dash.stop.said)
     if (refused := admission.refused_with) is not None:

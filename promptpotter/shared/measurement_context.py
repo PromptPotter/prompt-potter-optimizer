@@ -1,5 +1,4 @@
 import enum
-from dataclasses import dataclass
 
 
 class MeasurementRole(enum.StrEnum):
@@ -26,9 +25,3 @@ class RoleScope(enum.StrEnum):
     DECISION = "decision"
     REPORT = "report"
     BENCH = "bench"
-
-
-@dataclass(frozen=True)
-class MeasuredPass:
-    individual_id: str
-    role: MeasurementRole

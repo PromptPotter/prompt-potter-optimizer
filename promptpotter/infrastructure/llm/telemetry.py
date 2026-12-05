@@ -130,7 +130,7 @@ def token_usage_record(
     sent_at: str | None = None,
 ) -> TokenUsageRecord:
     """Filed once, on the ledger its run bound; a nested run's names how its root files it."""
-    book = run_scope().book
+    book, measured = run_scope().book, run_scope().measured
     return TokenUsageRecord(
         node=node,
         served_by=served_by,
@@ -145,7 +145,8 @@ def token_usage_record(
         money=money,
         root_filing=None if book is None else book.root_filing(),
         round=current_round(),
-        role=cand.role if (cand := run_scope().measured) else None,
+        role=None if measured is None else measured.role,
+        arm=None if measured is None else measured.individual_id,
     )
 
 

@@ -618,7 +618,7 @@ def _represent_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
 _YamlDumper.add_representer(str, _represent_str)
 
 
-def _yaml_text(data: object) -> str:
+def yaml_text(data: object) -> str:
     return yaml.dump(
         data,
         Dumper=_YamlDumper,
@@ -632,7 +632,7 @@ def _yaml_text(data: object) -> str:
 
 
 def write_yaml(path: Path, data: Any) -> None:
-    write_text(path, _yaml_text(data))
+    write_text(path, yaml_text(data))
 
 
 _YAML_LOADER: type = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
@@ -643,7 +643,7 @@ _YAML_1_1_HAZARDS = (
     *("1", "1.5", "0755", "1e5", "2026-07-26", "v1.0"),
 )
 _hazards = {h: h for h in _YAML_1_1_HAZARDS} | {"nested": {"labels": list(_YAML_1_1_HAZARDS)}}
-if yaml.load(_yaml_text(_hazards), Loader=_YAML_LOADER) != _hazards:
+if yaml.load(yaml_text(_hazards), Loader=_YAML_LOADER) != _hazards:
     raise RuntimeError("write_yaml leaves a YAML 1.1 scalar bare, so read_yaml reads another type")
 del _hazards
 

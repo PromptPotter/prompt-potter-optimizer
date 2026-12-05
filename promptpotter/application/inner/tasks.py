@@ -20,6 +20,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
+from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, NodeSearchNarrowing, PipelineNode
 from promptpotter.domain.run_handles import Spawner
@@ -296,13 +297,17 @@ def inner_instrument_config(cell: Seat, base: CampaignConfig, *, solver: Sequenc
     )
 
 
-def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str) -> tuple[ArmOf, Spawner]:
-    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks."""
+def enter_inner_cell(
+    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str, host: MeasuredPass | None
+) -> tuple[ArmOf, Spawner]:
+    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks; *host* is the
+    outer pass whose cell it is, which only the outer task knows."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
     spawner = Spawner(
         require_spend_book("an inner cell"),
         filed_kind(CELL.kind),
         run_scope().round,
+        host,
         billing_ledger("an inner cell").path,
     )
     rescope(filed_as=None)

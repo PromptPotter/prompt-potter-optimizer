@@ -6,7 +6,6 @@ from collections.abc import AsyncIterator, Callable
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord
 from promptpotter.domain.records.passes import CellBeatRecord
@@ -79,7 +78,7 @@ async def heartbeat(
                         ledger.append(
                             CellBeatRecord(
                                 round=round_num,
-                                arm=None if arm is None else ArmKey(arm.individual_id),
+                                arm=None if arm is None else arm.individual_id,
                                 position=position,
                                 elapsed_s=elapsed_s,
                                 detail=detail,

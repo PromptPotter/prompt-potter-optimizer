@@ -525,7 +525,8 @@ def _serve(
             banked["backpressure"] = ServedBackpressure.at(held, standing.at)
     verify = None if standing is None else standing.verify
     graded = {} if verify is None else {key: read for key, (_, read) in verify.graded.items()}
-    rounds = [r.verified(graded) for r in state.rounds]
+    rounds = [r.served(graded, spend.by_round.get(r.round)) for r in state.rounds]
+    current = banked["current_round"] = state.current_round.served(spend.by_round.get(state.current_round.round))
     formula = state.composite_fitness_formula
     dials = None if formula is None else anchored_criterion_dials(formula)
     live = standing is not None and run.producer.appending
@@ -560,8 +561,8 @@ def _serve(
         return kept(line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates)
 
     in_flight_line = kept(
-        line_arm(state.current_round.round, c.reading, None, bool(c.open_cells))
-        for c in state.current_round.candidates
+        line_arm(current.round, c.reading, None, bool(c.open_cells))
+        for c in current.candidates
         if state.unfiled() is not None
     )
     # A pinned set's rates are a function of the closed state and the set, so the set's ids

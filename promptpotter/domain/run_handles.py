@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.records.money import CallPrice, ReplayPart, RootFiling
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.identity import TenantId
@@ -39,10 +40,11 @@ class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
 @dataclass(frozen=True)
 class Spawner:
     """An L4 inner cell's spawner (`tasks.py::enter_inner_cell`): its book, the kind it files the
-    cell's sends as, the ROOT's round, the ledger it files them on. Its seat's job holds on it
-    (`money_admit.py::job_hold`); the cell's run's book nests in it."""
+    cell's sends as, the ROOT's round and the outer pass whose cell it is, the ledger it files them
+    on. Its seat's job holds on it (`money_admit.py::job_hold`); the cell's run's book nests in it."""
 
     book: SpendHandle
     kind: TokenUsageKind
     root_round: int | None
+    root_pass: MeasuredPass | None
     ledger: Path

@@ -196,6 +196,13 @@ def interval_side(value: float, p_value: float, alpha: float) -> LiftSide:
 ArmKey = NewType("ArmKey", str)
 
 
+class MeasuredPass(FrozenModel):
+    """The scoring pass a run scope measures in: the arm it reads and why it ran."""
+
+    individual_id: ArmKey
+    role: MeasurementRole
+
+
 class RoundArm(FrozenModel):
     """One arm of one round, by its record's address: a later round can propose the same individual again."""
 

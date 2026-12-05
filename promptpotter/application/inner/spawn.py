@@ -45,6 +45,7 @@ from promptpotter.domain.l4.proxies import (
     outer_proxies_of,
 )
 from promptpotter.domain.layer_fold import Layer
+from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, HEALED_HOLES, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
@@ -79,13 +80,13 @@ _REFUSALS: dict[StopReason | None, ErrorCategory] = {
 Overrides = dict[str, dict[str, Any]]
 
 
-def _spawn_provenance(ctx: InnerSpawnContext, round_num: int, query: str) -> dict[str, Any]:
-    cand = run_scope().measured
+def _spawn_provenance(cell: _InnerCell, round_num: int, query: str) -> dict[str, Any]:
+    cand = cell.host
     return {
         "round": round_num,
         "individual_id": cand.individual_id if cand else None,
         "role": cand.role if cand else None,
-        "cycle_id": ctx.enclosing[-1].cycle_id if cand else None,
+        "cycle_id": cell.ctx.enclosing[-1].cycle_id if cand else None,
         "task": query,
     }
 
@@ -104,6 +105,8 @@ class _InnerCell(NamedTuple):
     dataset: str
     overrides: Overrides
     campaign_id: str
+    # The outer pass whose cell it is; ``None`` outside one.
+    host: MeasuredPass | None
 
 
 def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
@@ -114,7 +117,8 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     pinned = panel_cell(sample, cells.cells)
     arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
     dataset = cells.dataset(pinned.cell)
-    return _InnerCell(ctx, pinned.cell, dataset, arm, inner_campaign_id(dataset, pinned.cell, arm))
+    campaign_id = inner_campaign_id(dataset, pinned.cell, arm)
+    return _InnerCell(ctx, pinned.cell, dataset, arm, campaign_id, run_scope().measured)
 
 
 def claim_sandbox(ctx: InnerSpawnContext) -> Stores:
@@ -252,7 +256,7 @@ async def _run_inner_campaign(
     LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included."""
     store = claim_sandbox(cell.ctx)
     # Over the seat too: its init reads what this cell remembers.
-    memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id)
+    memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id, cell.host)
     with scoped(memory=memory):
         async with _open_seat(cell, store, spawner) as held, AsyncExitStack() as unrun:
             # The seat's run ends inside: its opening's exit is its END.
@@ -287,7 +291,7 @@ async def run_inner_cycle(
     minted: list[CycleHop] = []
     fresh = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns.load_campaign(cell.campaign_id) is None
     # Captured in the OUTER task: the inner task's context copy rebinds the round.
-    spawned_by = _spawn_provenance(cell.ctx, bound_round(), query)
+    spawned_by = _spawn_provenance(cell, bound_round(), query)
 
     # The backend's hole is not the optimizer prompt's: asked once more, the cell resumes and
     # re-measures it, and only a second hole grades it.

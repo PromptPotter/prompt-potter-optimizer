@@ -47,6 +47,7 @@ from promptpotter.domain.scoring import (
     is_verifier_graded,
 )
 from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -112,7 +113,7 @@ def build_candidate_rows(
         )
         rows.append(
             LiveCandidate(
-                **dict(ServedArm.of(reading, arm)),
+                **dict(ServedArm.of(reading, arm, None)),
                 pipeline_overlay=arm.overlay,
                 samples=[sample_row(s) for s in samples.get(key, ())],
                 open_cells=open_cells.get(key, []),
@@ -143,6 +144,15 @@ class CurrentRound(StrictModel):
     candidates: list[LiveCandidate] = Field(default_factory=list)
     nodes: dict[str, NodeBlock] = Field(default_factory=dict)
 
+    def served(self, spent: SpendRollup | None) -> CurrentRound:
+        """Each candidate with its own bill so far off the round's calls (`ServedRound.served`)."""
+        candidates = [c.model_copy(update={"reading": c.reading.served(None, spent)}) for c in self.candidates]
+        return self.model_copy(update={"candidates": candidates})
+
+    def spend_lines(self) -> list[str]:
+        """Each candidate's own bill so far: the terminal's rendering."""
+        return [f"round {self.round} in flight", *(c.spend_line("no bill read") for c in self.candidates)]
+
 
 class DashboardFacts(StrictModel):
     model_config = ConfigDict(validate_assignment=False)
@@ -155,7 +165,7 @@ class DashboardFacts(StrictModel):
 
     round: int = 0
 
-    # Its verify readings are the serving seam's (`ServedRound.verified`).
+    # Its verify readings and bills are the serving seam's (`ServedRound.served`), as the live round's are.
     rounds: list[ServedRound] = Field(default_factory=list)
 
     composite_fitness_formula: str | None = None

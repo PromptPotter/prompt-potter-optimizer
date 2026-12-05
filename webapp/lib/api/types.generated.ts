@@ -1180,6 +1180,11 @@ export interface ArmReading {
   bench: BenchReading | null;
   /** Its last `verify` pass, on search cells its rounds never bought. */
   verify: VerifyReading | null;
+  /** Its own calls' bill: every pass on it filed in its round, so far on the live
+   * round, a shared call never split in. Null where none was filed, where its
+   * round's split is unknown (`RoundRemainder.unknown`), and off the
+   * dashboard. */
+  spend: BilledSpend | null;
   /** Its rate on the origin panel, per the newest overlap reading. */
   on_origin_panel: LineRate | null;
   /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
@@ -1259,6 +1264,18 @@ export interface VerifyReading {
   vs_origin: ReadPair | UnreadPair;
   /** Whether the 95% band of fresh minus recorded reaches 0. */
   held: boolean | null;
+}
+
+/** Calls' bill by kind, as `SpendByRound` reads a round's: what providers
+ * reported, a replay free; our rate's price of the calls none billed beside
+ * it, never in it. */
+export interface BilledSpend {
+  /** The bill per kind, in `SPEND_KIND_LABELS` order. */
+  billed_usd: number[];
+  /** What our rate priced of its calls no provider billed; never spent. */
+  rate_priced_usd: number;
+  /** The bill in one line, `≥` where it is a floor, then each kind it sent to. */
+  reading: string;
 }
 
 /** One member of the best-so-far line as an overlap reading holds it. */
@@ -1458,6 +1475,9 @@ export interface ServedRound {
   measured: number[];
   /** This round's promotion read on every row it met; null if none. */
   hold_up: Estimate | null;
+  /** What it billed beyond its arms' own; null where its ledger filed no call in
+   * it, and off the dashboard. */
+  remainder: RoundRemainder | null;
 }
 
 /** One candidate as `dashboard.json` serves it, the same shape live or closed. */
@@ -1525,6 +1545,16 @@ export interface OptimizerFact {
   text: string;
   value: number | null;
   kind: 'stat' | 'note';
+}
+
+/** What a round billed beyond its arms' own (`ArmReading.spend`). */
+export interface RoundRemainder {
+  /** The calls its arms share (L1 generate, critique, L2, a panel's) and every pass
+   * on no arm of it (a parent re-read, a displaced arm); null where `unknown`
+   * says why. */
+  spend: BilledSpend | null;
+  /** Why neither this nor any arm's own bill reads; null where they all do. */
+  unknown: string | null;
 }
 
 /** An attempt that failed and will be retried: a transport fault or a 5xx, never
@@ -5188,7 +5218,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7232bc11afde4076";
+export const SERVED_CONTRACT = "8b962c10f45d2d5c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

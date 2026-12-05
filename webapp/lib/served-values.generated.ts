@@ -141,6 +141,7 @@ export const SERVED: ServedValues = {
     }
    },
    "verify": null,
+   "spend": null,
    "on_origin_panel": {
     "arm": {
      "key": "0000000000000001",
@@ -432,6 +433,13 @@ export const SERVED: ServedValues = {
       },
       "bench": null,
       "verify": null,
+      "spend": {
+       "billed_usd": [
+        0.0
+       ],
+       "rate_priced_usd": 0.0,
+       "reading": "$0.00 · connector $0.00"
+      },
       "on_origin_panel": null,
       "vs_reference_name": "vs parent on the round's cells"
      },
@@ -810,6 +818,13 @@ export const SERVED: ServedValues = {
      }
     },
     "verify": null,
+    "spend": {
+     "billed_usd": [
+      0.0
+     ],
+     "rate_priced_usd": 0.0,
+     "reading": "$0.00 · connector $0.00 · bench $0.00"
+    },
     "on_origin_panel": {
      "arm": {
       "key": "0000000000000001",
@@ -1707,6 +1722,7 @@ export const SERVED: ServedValues = {
       }
      },
      "verify": null,
+     "spend": null,
      "on_origin_panel": {
       "arm": {
        "key": "0000000000000001",
@@ -2524,6 +2540,7 @@ export const SERVED: ServedValues = {
         }
        },
        "verify": null,
+       "spend": null,
        "on_origin_panel": {
         "arm": {
          "key": "0000000000000001",
@@ -2811,6 +2828,13 @@ export const SERVED: ServedValues = {
     },
     "bench": null,
     "verify": null,
+    "spend": {
+     "billed_usd": [
+      0.0
+     ],
+     "rate_priced_usd": 0.0,
+     "reading": "$0.00 · connector $0.00"
+    },
     "on_origin_panel": null,
     "vs_reference_name": "vs parent on the round's cells"
    },
@@ -3312,6 +3336,7 @@ export const SERVED: ServedValues = {
       },
       "bench": null,
       "verify": null,
+      "spend": null,
       "on_origin_panel": null,
       "vs_reference_name": null
      },
@@ -3435,6 +3460,7 @@ export const SERVED: ServedValues = {
     },
     "bench": null,
     "verify": null,
+    "spend": null,
     "on_origin_panel": null,
     "vs_reference_name": null
    },
@@ -3764,6 +3790,7 @@ export const SERVED: ServedValues = {
     },
     "bench": null,
     "verify": null,
+    "spend": null,
     "on_origin_panel": null,
     "vs_reference_name": null
    },
@@ -3939,6 +3966,13 @@ export const SERVED: ServedValues = {
          }
         },
         "verify": null,
+        "spend": {
+         "billed_usd": [
+          0.0
+         ],
+         "rate_priced_usd": 0.0,
+         "reading": "$0.00 · connector $0.00 · bench $0.00"
+        },
         "on_origin_panel": {
          "arm": {
           "key": "0000000000000001",
@@ -4039,7 +4073,17 @@ export const SERVED: ServedValues = {
      "measured": [
       30
      ],
-     "hold_up": null
+     "hold_up": null,
+     "remainder": {
+      "spend": {
+       "billed_usd": [
+        0.0
+       ],
+       "rate_priced_usd": 0.0,
+       "reading": "$0.00"
+      },
+      "unknown": null
+     }
     }
    ],
    "composite_fitness_formula": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))",
@@ -4242,6 +4286,13 @@ export const SERVED: ServedValues = {
        },
        "bench": null,
        "verify": null,
+       "spend": {
+        "billed_usd": [
+         0.0
+        ],
+        "rate_priced_usd": 0.0,
+        "reading": "$0.00 · connector $0.00"
+       },
        "on_origin_panel": null,
        "vs_reference_name": "vs parent on the round's cells"
       },
@@ -5129,6 +5180,13 @@ export const SERVED: ServedValues = {
        }
       },
       "verify": null,
+      "spend": {
+       "billed_usd": [
+        0.0
+       ],
+       "rate_priced_usd": 0.0,
+       "reading": "$0.00 · connector $0.00 · bench $0.00"
+      },
       "on_origin_panel": {
        "arm": {
         "key": "0000000000000001",
@@ -5326,6 +5384,13 @@ export const SERVED: ServedValues = {
        }
       },
       "verify": null,
+      "spend": {
+       "billed_usd": [
+        0.0
+       ],
+       "rate_priced_usd": 0.0,
+       "reading": "$0.00 · connector $0.00 · bench $0.00"
+      },
       "on_origin_panel": {
        "arm": {
         "key": "0000000000000001",
@@ -5426,7 +5491,17 @@ export const SERVED: ServedValues = {
    "measured": [
     30
    ],
-   "hold_up": null
+   "hold_up": null,
+   "remainder": {
+    "spend": {
+     "billed_usd": [
+      0.0
+     ],
+     "rate_priced_usd": 0.0,
+     "reading": "$0.00"
+    },
+    "unknown": null
+   }
   },
   VerificationMark: {
    "kind": "bench",

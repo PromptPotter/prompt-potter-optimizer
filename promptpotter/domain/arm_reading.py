@@ -30,6 +30,7 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import PrefixReading, TokenAccount
+from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -235,6 +236,11 @@ class ArmReading(FrozenModel):
     election: ArmElection
     bench: BenchReading | None = Field(description="On the held-out bench set; null unless a pass graded it.")
     verify: VerifyReading | None = Field(description="Its last `verify` pass, on search cells its rounds never bought.")
+    spend: BilledSpend | None = Field(
+        description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
+        "never split in. Null where none was filed, where its round's split is unknown (`RoundRemainder.unknown`), "
+        "and off the dashboard."
+    )
     # The one level two arms of different rounds may be differenced on; null off the best-so-far line and untriggered.
     on_origin_panel: LineRate | None = Field(
         description="Its rate on the origin panel, per the newest overlap reading."
@@ -288,8 +294,16 @@ class ArmReading(FrozenModel):
             election=election,
             bench=None,
             verify=None,
+            spend=None,
             on_origin_panel=None,
         )
 
     def on_line(self, line: Mapping[str, LineRate]) -> ArmReading:
         return self.model_copy(update={"on_origin_panel": line.get(self.arm.key)})
+
+    def served(self, verify: VerifyReading | None, spent: SpendRollup | None) -> ArmReading:
+        """With its verify reading and its own bill off its round's calls (*spent*, priced on the
+        account's book; ``None`` where the round filed none): only the serving seam holds them."""
+        return self.model_copy(
+            update={"verify": verify, "spend": None if spent is None else spent.own_bill(self.arm.key)}
+        )

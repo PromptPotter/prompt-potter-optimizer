@@ -2353,6 +2353,78 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.bill}"
 
 
+def sends_name_their_arm(leg: ServedLeg) -> Iterator[str]:
+    """Every send filed inside a pass names the arm it measured, and every send an L4 inner run
+    filed names, in its root filing, the outer pass and arm whose cell the run measures."""
+    for cycle in leg.cycles:
+        for line in cycle.own:
+            if line["record_type"] == "token_usage" and line["role"] is not None and line["arm"] is None:
+                yield f"{cycle.entry.address}: a {line['role']} send of {line['node']} names no arm"
+        for line in cycle.nested:
+            if line["record_type"] == "token_usage" and line["root_filing"]["arm"] is None:
+                yield f"{cycle.entry.address}: an inner send of {line['node']} names no host arm"
+
+
+def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
+    """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
+    run's on its host), null where none was; the remainder every other send's, so with the arms it sums to
+    the round's bill; and where an arm's pass filed a send naming no arm, no arm's bill and no remainder."""
+
+    def near(a: list[float], b: list[float]) -> bool:
+        return all(isclose(x, y, abs_tol=1e-6) for x, y in zip(a, b, strict=True))
+
+    for cycle in leg.cycles:
+        if isinstance(cycle.dashboard, WarmingDashboard):
+            continue
+        nested = {id(line) for line in cycle.nested}
+        billed: defaultdict[tuple[int, str | None, str], float] = defaultdict(float)
+        filed: set[tuple[int, str | None]] = set()
+        unknown: set[int] = set()
+        for n, kind, send, bill in cycle.sends():
+            arm = send["root_filing"]["arm"] if id(send) in nested else send["arm"]
+            filed.add((n, arm))
+            role = send["role"]
+            if arm is None and (id(send) in nested or (role is not None and MeasurementRole(role).is_proposal)):
+                unknown.add(n)
+            if bill is not None and bill["price"]["read"] == "reported":
+                billed[n, arm, kind] += bill["price"]["usd"]
+        by_round = cycle.dashboard.spend_by_round
+        round_bill = {
+            (n, kind): usd
+            for kind, series in zip(SPEND_KIND_LABELS, by_round.series, strict=True)
+            for n, usd in zip(by_round.rounds, series.billed_usd, strict=True)
+        }
+        for r in cycle.dashboard.rounds:
+            where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in r.candidates}
+            served = [(c.reading.arm.key, c.reading.spend) for c in r.candidates]
+            if r.remainder is None:
+                if any(n == r.round for n, _ in filed):
+                    yield f"{where} filed sends, served no remainder"
+                continue
+            if r.round in unknown:
+                if r.remainder.unknown is None or any(spend is not None for _, spend in served):
+                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
+                continue
+            rest = [
+                sum(usd for (n, arm, k), usd in billed.items() if n == r.round and arm not in keys and k == kind)
+                for kind in SPEND_KIND_LABELS
+            ]
+            if (spent := r.remainder.spend) is None or not near(spent.billed_usd, rest):
+                yield f"{where} filed {rest} beyond its arms, served {spent}"
+                continue
+            for key, spend in served:
+                own = [billed[r.round, key, kind] for kind in SPEND_KIND_LABELS]
+                if (spend is None) != ((r.round, key) not in filed):
+                    yield f"{where}/{key} filed {'no' if (r.round, key) not in filed else 'a'} send, served {spend}"
+                elif spend is not None and not near(spend.billed_usd, own):
+                    yield f"{where}/{key} filed {own}, served {spend.billed_usd}"
+            parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]
+            summed = [sum(column) for column in zip(*parts, strict=True)]
+            whole = [round_bill.get((r.round, kind), 0.0) for kind in SPEND_KIND_LABELS]
+            if not near(summed, whole):
+                yield f"{where} serves its arms and remainder at {summed}, its round's bill at {whole}"
+
+
 def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
     """An arm's served counts are the rows its round filed for it: the cells it holds, those of
     them replayed, and those its archive files a verdict of."""
@@ -2525,6 +2597,8 @@ INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
     closed_as_lined,
     walked_once,
     round_bills_as_filed,
+    sends_name_their_arm,
+    arm_bills_as_filed,
     cells_as_filed,
     stop_as_declared,
     bench_counts_as_filed,

@@ -1,6 +1,6 @@
 """A ledger's sends folded: by kind, by round and by meter, and the spend a stop banks."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import get_args
 
 from pydantic import Field, PrivateAttr, field_validator
@@ -16,6 +16,7 @@ from promptpotter.domain.money_text import (
     replay_text,
     usd_text,
 )
+from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.money import CallPrice, TokenUsageRecord
 from promptpotter.domain.spend import (
     METER_KINDS,
@@ -144,6 +145,8 @@ class SpendRollup(StrictModel):
     _by_role: dict[MeasurementRole | None, SpendBucket] = PrivateAttr(default={})
     _by_node: dict[str, SpendBucket] = PrivateAttr(default={})
     _by_nested_node: dict[str, SpendBucket] = PrivateAttr(default={})
+    _by_arm: dict[ArmKey | None, dict[TokenUsageKind, SpendBucket]] = PrivateAttr(default={})
+    _arm_unknown: bool = PrivateAttr(default=False)
 
     @field_validator("by_kind")
     @classmethod
@@ -154,12 +157,17 @@ class SpendRollup(StrictModel):
         """*part* (a sent part, priced by its bill on the account's book, or a replay) at *price*,
         filed as *kind*; *billed* where a bill closed it."""
         buckets = [self.by_kind[kind]]
-        if part.node.startswith(NESTED_NODE_PREFIX):
+        nested = part.node.startswith(NESTED_NODE_PREFIX)
+        if nested:
             node = part.node.removeprefix(NESTED_NODE_PREFIX)
             buckets.append(spend_slot(self._by_nested_node, node, SpendBucket))
         else:
             buckets.append(spend_slot(self._by_node, part.node, SpendBucket))
             buckets.append(spend_slot(self._by_role, part.role, SpendBucket))
+        # Every nested send ran in a host's pass; a parent re-read is never one of its round's arms.
+        if part.arm is None and (nested or (part.role is not None and part.role.is_proposal)):
+            self._arm_unknown = True
+        buckets.append(spend_slot(self._by_arm, part.arm, _bucket_per_kind)[kind])
         for bucket in buckets:
             bucket.bank(part, price, billed=billed)
         self._retotal()
@@ -169,7 +177,27 @@ class SpendRollup(StrictModel):
         _absorb_into(self._by_role, other.by_role)
         _absorb_into(self._by_node, other.by_node)
         _absorb_into(self._by_nested_node, other.by_nested_node)
+        for key, theirs in other._by_arm.items():
+            _absorb_into(spend_slot(self._by_arm, key, _bucket_per_kind), theirs)
+        self._arm_unknown = self._arm_unknown or other.arm_unknown
         self._retotal()
+
+    def own_bill(self, arm: ArmKey) -> BilledSpend | None:
+        """*arm*'s own calls' bill, a nested one by its host's; ``None`` where it filed none, or
+        where which arm paid a call is unknown (`arm_unknown`)."""
+        kinds = self._by_arm.get(arm)
+        return None if kinds is None or self._arm_unknown else BilledSpend.of(kinds)
+
+    def bill_beyond(self, arms: Collection[ArmKey]) -> BilledSpend | None:
+        """Every call on none of *arms*, a call no arm names included; ``None`` where which arm paid a
+        call is unknown."""
+        if self._arm_unknown:
+            return None
+        rest = _bucket_per_kind()
+        for key, kinds in self._by_arm.items():
+            if key not in arms:
+                _absorb_into(rest, kinds)
+        return BilledSpend.of(rest)
 
     def _retotal(self) -> None:
         buckets = self.by_kind.values()
@@ -193,6 +221,11 @@ class SpendRollup(StrictModel):
     def by_nested_node(self) -> Mapping[str, SpendBucket]:
         """What nested runs billed onto this ledger, by THEIR node (``NESTED_NODE_PREFIX`` off)."""
         return self._by_nested_node
+
+    @property
+    def arm_unknown(self) -> bool:
+        """A call an arm's pass made names no arm (filed before arms were): which arm paid it is unknown."""
+        return self._arm_unknown
 
     @property
     def sent_usd(self) -> float:
@@ -311,6 +344,29 @@ def _buckets_line(meter: CeilingMeter, kinds: Mapping[TokenUsageKind, KindSpend]
 
     inside, beside = said(True), said(False)
     return f"{CEILING_METER_LABELS[meter]}: {inside}" + (f" — beside: {beside}" if beside else "")
+
+
+class BilledSpend(FrozenModel):
+    """Calls' bill by kind, as `SpendByRound` reads a round's: what providers reported, a replay
+    free; our rate's price of the calls none billed beside it, never in it."""
+
+    billed_usd: list[float] = Field(description="The bill per kind, in `SPEND_KIND_LABELS` order.")
+    rate_priced_usd: float = Field(description="What our rate priced of its calls no provider billed; never spent.")
+    reading: str = Field(description="The bill in one line, `≥` where it is a floor, then each kind it sent to.")
+
+    @classmethod
+    def of(cls, by_kind: Mapping[TokenUsageKind, SpendBucket]) -> BilledSpend:
+        kinds = {kind: by_kind[kind] for kind in SPEND_KIND_LABELS}
+        used = round(sum(b.used_usd for b in kinds.values()), 6)
+        rate_priced = round(sum(b.rate_priced_usd for b in kinds.values()), 6)
+        rated = rate_priced_text(rate_priced, priced=calls_rate_priced(rate_priced))
+        said = [
+            bill_text(used, floor=bill_is_floor(sum(b.unpriced_tokens for b in kinds.values()))),
+            *(f"{SPEND_KIND_LABELS[kind].lower()} {usd_text(b.used_usd)}" for kind, b in kinds.items() if b.sent),
+            *([] if rated is None else [rated]),
+        ]
+        billed = [b.used_usd for b in kinds.values()]
+        return cls(billed_usd=billed, rate_priced_usd=rate_priced, reading=" · ".join(said))
 
 
 class StopSpend(FrozenModel):

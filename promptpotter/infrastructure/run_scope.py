@@ -11,9 +11,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.run_handles import AccountHandle, LedgerHandle, MemoryHandle, SendBudgetHandle, SpendHandle
 from promptpotter.domain.spend import TokenUsageKind
-from promptpotter.shared.measurement_context import MeasuredPass
 
 
 @dataclass(frozen=True)

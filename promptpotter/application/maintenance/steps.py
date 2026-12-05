@@ -10,8 +10,20 @@ from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
+from promptpotter.application.datasets.authored import dataset_campaign_block, read_dataset_definition
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
+from promptpotter.application.scoring.formula.compiler import split_scoring_block
+from promptpotter.application.scoring.formula.matchers import matcher_of, reply_form
+from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, REPLY_FORM_FIELD
 from promptpotter.infrastructure.holders import producer_alive
+from promptpotter.infrastructure.store.dataset_access import (
+    ORIGIN_FILE,
+    declared_pipelines,
+    origin_layer,
+    tenant_dataset,
+)
+from promptpotter.infrastructure.store.io import yaml_text
+from promptpotter.shared.errors import PotterError
 from promptpotter.shared.hashing import stable_hash
 
 # Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner sandbox's.
@@ -1061,6 +1073,58 @@ def _no_fork_cut(_ledger: Path, line: dict[str, Any]) -> bool | None:
     return None if line["record_type"] == "decision" and line["kind"] == "fork_cut" else False
 
 
+# ---- 8c7e1a0b → 125c9866: S2a arm spend, a send names the arm whose pass it is, a root filing its host pass; -------
+# ---- an origin leaves its reply form to the scorer                                                          -------
+
+
+def _sends_name_their_arm(tree: StepTree) -> None:
+    _mend_lines(tree, "cycle_events.jsonl", _arm_unknown)
+    _origins_leave_the_form_to_the_scorer(tree)
+
+
+def _arm_unknown(_ledger: Path, line: dict[str, Any]) -> bool | None:
+    """A token row names no arm, and its root filing no host pass: filed before they were, which is unknown."""
+    if line["record_type"] != "token_usage":
+        return False
+    line["arm"] = None
+    if (filing := line["root_filing"]) is not None:
+        filing |= {"role": None, "arm": None}
+    return True
+
+
+def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
+    """An account's origin keeps no reply form on the node its scorer's is laid on (`pipeline_resolve.py::
+    laid_reply_form`), which refuses it at Start (`PipelineNode.taking`): its words end that node's instruction,
+    so nothing the operator wrote is lost. A scorer declaring no form, or another node's field, stays."""
+    for path in tree.files(f"{_WORKSPACES[0]}/datasets/**/{ORIGIN_FILE}"):
+        origin = origin_layer(tree.read(path)) or {}
+        if not any(REPLY_FORM_FIELD in fields for fields in origin.values()):
+            continue
+        try:
+            if (definition := read_dataset_definition(tenant_dataset(path.parent.name, path.parent))) is None:
+                continue
+            scoring = split_scoring_block(dataset_campaign_block(definition).get("scoring"), judge_instrument=None)
+        except (PotterError, ValueError) as unread:
+            raise StepRefusedError(path, f"its definition does not read: {unread}") from unread
+        if reply_form(matcher_of(scoring.per_sample), None) is None:
+            continue
+        # A backend serving its graph declares no node here: then only a sole origin node is the chain's last.
+        declared = declared_pipelines(definition.pipeline).get(DEFAULT_PIPELINE)
+        if not declared and len(origin) != 1:
+            raise StepRefusedError(
+                path, "no node of its definition is the chain's last, which its scorer's form is laid on"
+            )
+        last = (declared or list(origin))[-1]
+        fields = origin.get(last, {})
+        if (said := fields.pop(REPLY_FORM_FIELD, None)) is None:
+            continue
+        if not isinstance(said, str) or not isinstance(held := fields.get("instruction", ""), str):
+            raise StepRefusedError(path, f"node {last!r} holds a {REPLY_FORM_FIELD} or instruction that is no text")
+        fields["instruction"] = "\n\n".join(text for text in (held.rstrip(), said.strip()) if text)
+        tree.write(path, yaml_text(origin).encode("utf-8"))
+        tree.did[f"origin(s) moved their {REPLY_FORM_FIELD} into the instruction"] += 1
+
+
 # Every move of the landing key from v0.9.1's on, in order.
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
@@ -1096,4 +1160,10 @@ STEPS: tuple[Step, ...] = (
     Step("1f3028dd2379af42", "4c5723430cdfc331", "x26 money3: a replay's price filed once", _replays_named_by_id),
     Step("4c5723430cdfc331", "a70515085973ae8a", "x26 worker, fork: command on the ask", _commands_ride_the_ask),
     Step("a70515085973ae8a", "8c7e1a0b21afb091", "landing: a proof's clone is a machine row; no file's shape"),
+    Step(
+        "8c7e1a0b21afb091",
+        "125c98666e150acb",
+        "s2a arm spend: a send names its arm; an origin's form is its scorer's",
+        _sends_name_their_arm,
+    ),
 )

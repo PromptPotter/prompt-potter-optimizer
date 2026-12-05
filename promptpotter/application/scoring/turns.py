@@ -258,7 +258,7 @@ class _ScoringPhase[K: Hashable]:
         """The rows, by walk and sample id, its arms' walks read this round before a pause, as
         the ledger stands them (`StandingRounds.reads`): an ``arrival`` resume reads them so."""
         arms = {
-            ArmKey(walk.ctx.recorded.individual_id): i
+            walk.ctx.recorded.individual_id: i
             for i, walk in enumerate(self.walks)
             if walk is not None and walk.ctx.recorded is not None and PASSES[walk.ctx.kind].arm
         }

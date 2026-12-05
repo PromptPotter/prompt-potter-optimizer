@@ -15,6 +15,7 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
+from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import (
     NESTED_NODE_PREFIX,
@@ -273,10 +274,19 @@ ChargeLine = Annotated[Hold | Bill | Release | Refund | Granted | ReplayMetered,
 
 
 class RootFiling(FrozenModel):
-    """How an L4 outer files a send its inner run filed: in the outer's round, at the kind its
-    spawned hold names on the book (`Hold.spawned`)."""
+    """How an L4 outer files a send its inner run filed: in the outer's round, in the pass whose cell
+    the run measures, at the kind its spawned hold names on the book (`Hold.spawned`)."""
 
     round: int | None
+    # Both ``None`` only on a send filed before host passes were, which is unknown.
+    role: MeasurementRole | None
+    arm: ArmKey | None
+
+    @model_validator(mode="after")
+    def _a_host_is_a_pass(self) -> Self:
+        if (self.role is None) != (self.arm is None):
+            raise ValueError(f"a root filing names role {self.role} and arm {self.arm}")
+        return self
 
 
 class SentPart(FrozenModel):
@@ -321,9 +331,18 @@ class TokenUsageRecord(CycleRecord):
     # A nested run's send, filed once on its own ledger: how its root's folds file it.
     root_filing: RootFiling | None = None
     round: int | None = None
-    # ``None`` outside a candidate's pass; a nested run's copy keeps ITS pass: `by_role` skips it.
+    # ``None`` outside a candidate's pass; a nested run's copy reads its host's: `by_role` skips it.
     role: MeasurementRole | None = None
+    # The individual its pass measured (`ArmReading.arm.key`); with a role, ``None`` only on a row
+    # filed before arms were, which is unknown.
+    arm: ArmKey | None
     timestamp: str = Field(default_factory=utcnow_iso)
+
+    @model_validator(mode="after")
+    def _no_arm_outside_a_pass(self) -> Self:
+        if self.arm is not None and self.role is None:
+            raise ValueError(f"{self.node}: a send outside every pass names arm {self.arm}")
+        return self
 
     @property
     def sent(self) -> SentPart | None:
@@ -331,12 +350,18 @@ class TokenUsageRecord(CycleRecord):
         return self.money if isinstance(self.money, SentPart) else None
 
     def filed_by_root(self) -> TokenUsageRecord:
-        """This nested send as its root's folds read it: in its round, its node marked, at the kind
-        its spawned hold names on the book."""
+        """This nested send as its root's folds read it: in its round and its host's pass, whatever
+        pass its own run filed it in, its node marked, at the kind its spawned hold names on the book."""
         if (filing := self.root_filing) is None:
             raise ValueError(f"{self.node}: a send its own run filed has no root filing")
         return self.model_copy(
-            update={"node": f"{NESTED_NODE_PREFIX}{self.node}", "round": filing.round, "root_filing": None}
+            update={
+                "node": f"{NESTED_NODE_PREFIX}{self.node}",
+                "round": filing.round,
+                "role": filing.role,
+                "arm": filing.arm,
+                "root_filing": None,
+            }
         )
 
     @property

@@ -33,6 +33,7 @@ from promptpotter.domain.spend import (
     CeilingMeter,
     SpendCount,
 )
+from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.clock import duration_words
@@ -112,14 +113,18 @@ class DashboardCandidate(FrozenModel):
 
     reading: ArmReading
 
+    def spend_line(self, unread: str) -> str:
+        """Its own bill as the terminal prints it, *unread* where none is served."""
+        spend = self.reading.spend
+        return f"  {self.reading.arm.label} {unread if spend is None else spend.reading}"
+
 
 class ServedArm(DashboardCandidate):
     """One arm as every round read serves it: its reading, its searchpoint and why it was refused."""
 
     rank: int | None = Field(
-        default=None,
         description="`Round.ranked`'s rank over every arm the round read, the re-read parent included, so a place "
-        "the parent held is a gap among the served arms; null where nothing is ranked (unfiled or live).",
+        "the parent held is a gap among the served arms; null where nothing is ranked (unfiled or live)."
     )
     prompts: dict[str, NodePrompt] | None = Field(
         default=None, description="`OptSearchPoint.prompts`; null until the candidate is announced."
@@ -129,7 +134,7 @@ class ServedArm(DashboardCandidate):
     evidence_grounding: EvidenceGrounding | None = None
 
     @classmethod
-    def of(cls, reading: ArmReading, arm: ArmState, rank: int | None = None) -> ServedArm:
+    def of(cls, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
         return cls(
             reading=reading,
             rank=rank,
@@ -344,6 +349,21 @@ class RoundHealth(FrozenModel):
         )
 
 
+ARM_SPLIT_UNKNOWN = (
+    "A call of an arm's pass in this round was filed before calls named their arm, so which arm paid it is unknown."
+)
+
+
+class RoundRemainder(FrozenModel):
+    """What a round billed beyond its arms' own (`ArmReading.spend`)."""
+
+    spend: BilledSpend | None = Field(
+        description="The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of "
+        "it (a parent re-read, a displaced arm); null where `unknown` says why."
+    )
+    unknown: str | None = Field(description="Why neither this nor any arm's own bill reads; null where they all do.")
+
+
 class ServedRound(FrozenModel):
     """A closed round as a dashboard serves it: its arms, its election and its health."""
 
@@ -367,14 +387,38 @@ class ServedRound(FrozenModel):
     selection_movement: list[SampleMovement] = Field(description="How each `selection` sample moved since measured.")
     measured: list[int] = Field(description="The samples `selection` holds, each once, in id order.")
     hold_up: Estimate | None = Field(description="This round's promotion read on every row it met; null if none.")
+    remainder: RoundRemainder | None = Field(
+        description="What it billed beyond its arms' own; null where its ledger filed no call in it, and off the "
+        "dashboard."
+    )
 
-    def verified(self, verify: Mapping[ArmKey, VerifyReading]) -> ServedRound:
-        """Each candidate with its arm's verify reading, which only the serving seam holds."""
+    def served(self, verify: Mapping[ArmKey, VerifyReading], spent: SpendRollup | None) -> ServedRound:
+        """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of
+        *spent* (its calls priced on the account's book; ``None`` where it filed none): only the serving seam
+        holds them."""
+        remainder = (
+            None
+            if spent is None
+            else RoundRemainder(
+                spend=spent.bill_beyond({row.reading.arm.key for row in self.candidates}),
+                unknown=ARM_SPLIT_UNKNOWN if spent.arm_unknown else None,
+            )
+        )
         candidates = [
-            DashboardCandidate(reading=row.reading.model_copy(update={"verify": verify.get(row.reading.arm.key)}))
+            DashboardCandidate(reading=row.reading.served(verify.get(row.reading.arm.key), spent))
             for row in self.candidates
         ]
-        return self.model_copy(update={"candidates": candidates})
+        return self.model_copy(update={"candidates": candidates, "remainder": remainder})
+
+    def spend_lines(self) -> list[str]:
+        """The round's remainder, then each arm's own bill: the terminal's rendering."""
+        rest = self.remainder
+        if rest is None:
+            return [f"round {self.round} · no call filed"]
+        if rest.spend is None:
+            return [f"round {self.round} · {rest.unknown}"]
+        own = [row.spend_line("no call filed") for row in self.candidates]
+        return [f"round {self.round} · beyond its arms {rest.spend.reading}", *own]
 
 
 def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Collection[int]) -> list[SampleMovement]:
@@ -482,6 +526,7 @@ def served_rounds(
                 selection_movement=movement,
                 measured=sorted(set(selection)),
                 hold_up=None if series is None or ending is None or not ending.moves_line else series.hold(close.round),
+                remainder=None,
             )
         )
     return served

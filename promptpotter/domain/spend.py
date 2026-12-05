@@ -9,7 +9,7 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
-from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, StrictModel, WireInt
+from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
 from promptpotter.domain.wire_record import ALWAYS, FLAT, WireRecord
 from promptpotter.shared.worded import Worded
 
@@ -525,7 +525,7 @@ class Overshoot(FrozenModel):
 NO_OVERSHOOT = Overshoot(calls=0, usd=0.0)
 
 
-def spend_slot[K, M: StrictModel](held: dict[K, M], key: K, make: type[M]) -> M:
+def spend_slot[K, M](held: dict[K, M], key: K, make: Callable[[], M]) -> M:
     """``held[key]``, made on first use. Never ``setdefault(key, M())``: that builds a model per
     record on a ledger fold's hot path."""
     slot = held.get(key)

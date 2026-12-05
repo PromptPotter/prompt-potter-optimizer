@@ -93,7 +93,8 @@ def arm_run_controls(session: Session) -> None:
     book.ledger = billing_ledger("the run's book")
     # A nested run (an L4 inner cell) arms in its spawner's book, which admits it too.
     if (spawner := session.span.spawner) is not None:
-        book.enclosing, book.root_round = held(spawner.book, SpendBook), spawner.root_round
+        book.enclosing = held(spawner.book, SpendBook)
+        book.root_round, book.root_pass = spawner.root_round, spawner.root_pass
     rescope(book=book)
     store = session.store
     session.span.control = replace(

@@ -21,6 +21,7 @@ from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.measurement_provenance import grade_answer
+from promptpotter.domain.paired_reading import ArmKey, MeasuredPass
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, WalkEnd
 from promptpotter.domain.records.passes import (
@@ -44,7 +45,7 @@ from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ErrorCategory
-from promptpotter.shared.measurement_context import MeasuredPass, MeasurementRole
+from promptpotter.shared.measurement_context import MeasurementRole
 
 MAX_CONSECUTIVE_ERRORS: int = 3
 
@@ -573,7 +574,7 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
     node_configs = [] if row.fresh else entry.node_configs
     # No node configs, no cell identity: every such searchpoint would share one claim per sample.
     feed = ReplayFeed(store.archive, node_configs) if node_configs else None
-    measuring = None if measured is None else MeasuredPass(measured, kind)
+    measuring = None if measured is None else MeasuredPass(individual_id=ArmKey(measured), role=kind)
     ctx = WalkState(
         search_point=search_point,
         session=session,

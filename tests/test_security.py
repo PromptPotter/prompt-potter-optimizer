@@ -312,6 +312,7 @@ from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.file_kinds import Fate
 from promptpotter.infrastructure.store.io import (
     append_jsonl,
+    read_yaml,
     rmtree_robust,
     take_lock,
     write_bytes,
@@ -3592,11 +3593,19 @@ def _stamped(root: Root, key: str) -> None:
 
 def _as_v091_wrote_it(root: Root, book: ChargeBook, ledger: Path) -> None:
     """The run's files in v0.9.1's names and shapes: its book, its ledger (a replay's price on its line, the holder
-    line its run filed), and each job a file of its own."""
+    line its run filed, a send naming no arm, an inner send's root filing naming its round alone), and each job a
+    file of its own."""
     lines = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
+    for line in lines:
+        if line["record_type"] == "token_usage":
+            del line["arm"]
     sent = next(line for line in lines if line["record_type"] == "token_usage")
     price = {"kind": "backend", "model": "m", "provider": "p", "read": "reported", "usd": 0.0, "priced_by": None}
-    lines += [{**sent, "money": {**price, "said": None}, "sent_at": None}, {"record_type": "hold", "job": "j"}]
+    lines += [
+        {**sent, "money": {**price, "said": None}, "sent_at": None},
+        {**sent, "root_filing": {"round": None}},
+        {"record_type": "hold", "job": "j"},
+    ]
     ledger.with_name("ledger.jsonl").write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
     old_book = book.path.read_text(encoding="utf-8").replace("/cycle_events.jsonl", "/ledger.jsonl")
     book.path.with_name("charges.jsonl").write_text(old_book, encoding="utf-8")
@@ -3713,6 +3722,36 @@ def test_a_step_files_a_reelections_displaced_ending_off_its_lines_close_and_dro
     read = {name: StepTree(tmp_path).lines(cycles / name / ".runtime/ledger.jsonl")[-1]["election"] for name in "xy"}
     assert read["y"] == {"ending": "reelected", "reelection": {**stated, "displaced": "moved"}}, read["y"]
     assert read["x"] == {"ending": "held", "reelection": None}, "a null verdict sentence stayed on its line"
+
+
+def test_a_step_moves_an_origins_reply_form_into_its_scored_nodes_instruction_losing_no_word(tmp_path: Path) -> None:
+    said = "End on **the answer**."
+    held = {"persona": "P", "instruction": "Do X.", "answer_format": said}
+    rows = (  # name → (scoring, declared nodes, origin) → origin after the step
+        ("em", ("em_match(predicted, ground_truth)", ["solve"], {"solve": held})),
+        ("unformed", ("rr(predicted, ground_truth)", ["solve"], {"solve": held})),
+        ("chain", (None, ["fetch", "answer"], {"fetch": held, "answer": {"answer_format": said}})),
+    )
+    moved = {"persona": "P", "instruction": f"Do X.\n\n{said}"}
+    expected = {
+        "em": {"solve": moved},
+        "unformed": {"solve": held},
+        "chain": {"fetch": held, "answer": {"instruction": said}},
+    }
+    datasets = tmp_path / "projects/a/datasets"
+    for name, (scoring, nodes, origin) in rows:
+        campaign = {} if scoring is None else {"campaign": {"scoring": scoring}}
+        pipeline = {"nodes": {node: {"type": "llm"} for node in nodes}}
+        write_yaml(datasets / name / "dataset.yaml", {"pipeline": pipeline, **campaign})
+        write_yaml(datasets / name / "origin.yaml", origin)
+    list(translated(StepTree(tmp_path), (STEPS[-1],)))
+    read = {name: read_yaml(datasets / name / "origin.yaml") for name, _ in rows}
+    assert read == expected, read
+    # A graph its backend serves declares no node here, so two origin nodes leave the scored one unnamed.
+    write_yaml(datasets / "served/dataset.yaml", {"pipeline": {"connector": "termnorm"}})
+    write_yaml(datasets / "served/origin.yaml", {"fetch": held, "answer": held})
+    with pytest.raises(StepRefusedError, match="the chain's last"):
+        list(translated(StepTree(tmp_path), (STEPS[-1],)))
 
 
 def test_a_price_carried_onto_the_book_says_how_it_was_read_and_one_both_billed_and_rated_refuses(

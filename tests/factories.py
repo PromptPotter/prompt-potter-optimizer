@@ -386,7 +386,7 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
         account.charges.file(job_hold(job, reserve, None))
     else:
         assert spawner.ledger is not None, "a spawner's run bills its ledger"
-        spawned = spawned_of(account, Spawner(spawner, kind, None, spawner.ledger.path), spawner.charges.money())
+        spawned = spawned_of(account, Spawner(spawner, kind, None, None, spawner.ledger.path), spawner.charges.money())
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)
     return job
@@ -540,7 +540,7 @@ def sent_call(
     account's *book* as a settle files them, priced as `priced` prices *fields*' price terms; the
     rest of *fields* bend its ledger line, which is returned for its caller to append."""
     terms = {term: fields.pop(term) for term in ("model", "provider", "rate_priced_usd") if term in fields}
-    record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0} | fields
+    record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0, "arm": None} | fields
     hold_id = uuid.uuid4().hex
     call = Hold(
         hold_id=hold_id,
@@ -563,7 +563,7 @@ def sent_call(
 
 def replayed_call(*, kind: TokenUsageKind = "optimizer", **fields: Any) -> TokenUsageRecord:
     """A replay's ledger line, whose price only its book's meter files; *fields* bend it."""
-    record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0} | fields
+    record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0, "arm": None} | fields
     return TokenUsageRecord(money=ReplayPart(replay_id=uuid.uuid4().hex, kind=kind), **record)
 
 
@@ -877,7 +877,9 @@ async def inner_seat(
             cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
             async with (
                 spawn._open_seat(
-                    cell, spawn.claim_sandbox(spawning), Spawner(outer, "backend", 0, stores.campaigns.ledger(owner))
+                    cell,
+                    spawn.claim_sandbox(spawning),
+                    Spawner(outer, "backend", 0, None, stores.campaigns.ledger(owner)),
                 ) as held,
                 held.closing,
                 launched(held, round_num=round_num) as ctx,

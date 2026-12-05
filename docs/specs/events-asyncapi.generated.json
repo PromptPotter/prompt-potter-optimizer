@@ -330,6 +330,17 @@
             "title": "Sp Hash",
             "type": "string"
           },
+          "spend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilledSpend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null where none was filed, where its round's split is unknown (`RoundRemainder.unknown`), and off the dashboard."
+          },
           "state": {
             "description": "Where the arm's walk stands: proposed, being measured, or ended.",
             "enum": [
@@ -411,6 +422,7 @@
           "election",
           "bench",
           "verify",
+          "spend",
           "on_origin_panel",
           "vs_reference_name"
         ],
@@ -742,6 +754,37 @@
           "level"
         ],
         "title": "BenchReading",
+        "type": "object"
+      },
+      "BilledSpend": {
+        "additionalProperties": false,
+        "description": "Calls' bill by kind, as `SpendByRound` reads a round's: what providers reported, a replay\nfree; our rate's price of the calls none billed beside it, never in it.",
+        "properties": {
+          "billed_usd": {
+            "description": "The bill per kind, in `SPEND_KIND_LABELS` order.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Billed Usd",
+            "type": "array"
+          },
+          "rate_priced_usd": {
+            "description": "What our rate priced of its calls no provider billed; never spent.",
+            "title": "Rate Priced Usd",
+            "type": "number"
+          },
+          "reading": {
+            "description": "The bill in one line, `≥` where it is a floor, then each kind it sent to.",
+            "title": "Reading",
+            "type": "string"
+          }
+        },
+        "required": [
+          "billed_usd",
+          "rate_priced_usd",
+          "reading"
+        ],
+        "title": "BilledSpend",
         "type": "object"
       },
       "Budget": {
@@ -1960,7 +2003,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "description": "`Round.ranked`'s rank over every arm the round read, the re-read parent included, so a place the parent held is a gap among the served arms; null where nothing is ranked (unfiled or live).",
             "title": "Rank"
           },
@@ -1996,7 +2038,8 @@
           }
         },
         "required": [
-          "reading"
+          "reading",
+          "rank"
         ],
         "title": "LiveCandidate",
         "type": "object"
@@ -3403,6 +3446,41 @@
         "title": "RoundHealth",
         "type": "object"
       },
+      "RoundRemainder": {
+        "additionalProperties": false,
+        "description": "What a round billed beyond its arms' own (`ArmReading.spend`).",
+        "properties": {
+          "spend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilledSpend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of it (a parent re-read, a displaced arm); null where `unknown` says why."
+          },
+          "unknown": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why neither this nor any arm's own bill reads; null where they all do.",
+            "title": "Unknown"
+          }
+        },
+        "required": [
+          "spend",
+          "unknown"
+        ],
+        "title": "RoundRemainder",
+        "type": "object"
+      },
       "RunAdmission": {
         "additionalProperties": false,
         "description": "What the one run control offers: a cycle's run verbs, its campaign's refusal and its reader's kinds.",
@@ -4402,6 +4480,17 @@
           "panel_reading": {
             "$ref": "#/components/schemas/OverlapReading"
           },
+          "remainder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoundRemainder"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it billed beyond its arms' own; null where its ledger filed no call in it, and off the dashboard."
+          },
           "round": {
             "title": "Round",
             "type": "integer"
@@ -4438,7 +4527,8 @@
           "panel_precision_verdict",
           "selection_movement",
           "measured",
-          "hold_up"
+          "hold_up",
+          "remainder"
         ],
         "title": "ServedRound",
         "type": "object"

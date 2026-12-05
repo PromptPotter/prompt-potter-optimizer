@@ -2034,7 +2034,7 @@ CHECKS: tuple[Check, ...] = (
         "walk-world",
         "web",
         _walk_world,
-        mb=390,  # 306
+        mb=390,  # 306 (12-05, the nested-read invariant; ~3 the arm fold); 237 -> 299 predates both, cause not found
         tier="landing",
         engine=True,
         reads=(*OFFLINE_RUN_READS, *_GATE),

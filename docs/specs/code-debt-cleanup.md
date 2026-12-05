@@ -158,6 +158,13 @@ and `landing.py::landing_key`; what it found is a row below).
   clone, gone once it ends. A write's temp file caught by a dry run over a live root reads as a file no row names.
   Root: the clone is removed without a mode change, and a proof's paths are said on the root. **Re-test:** a dry run
   over a read-only file leaves its mode, and its refusal names a path that exists.
+- **A rule across a definition's files passes the landing and moves no key** (L4 pilot, 12-05): 882efc640 made an
+  origin's `answer_format` on the scored node refuse at Start under a scorer declaring a form (`PipelineNode.taking`),
+  but the "dataset origin" row's reader (`dataset_access.py::origin_layer`) reads the file alone, so the landing
+  proved every account's untranslated origin and the key never moved. The translation had to ride S2a's key move
+  (`steps.py::_origins_leave_the_form_to_the_scorer`). Root: the landing proves each account dataset as Start reads
+  it (definition, origin and scorer together), and a change to that read moves the key. **Re-test:** an origin
+  carrying a field its scored node refuses fails `land-data --dry-run`, named.
 
 ## 03 · Runner, round, bench
 
@@ -377,6 +384,18 @@ bill.
 **Unexamined:** `infrastructure/llm/pricing.py`, `jobs/quota.py`, `spend_book.py`,
 `domain/spend.py`
 
+- **An L4 outer cell replayed from the archive reads its arm's spend as unknown, not a measured $0** (S2a review,
+  12-05).
+  - An outer cell's row carries no `step_tokens` on purpose (`inner/spawn.py` ~:335): its inner sends were already
+    billed.
+  - So a replay of that row files no `ReplayPart` (`bench/walk.py` ~:410). The arm then has no billed row, and
+    `ArmReading.spend` serves null where the brief's contract is a replayed cell's $0.
+  - Root: the outer row records what its inner run billed, without `cell_billing` billing it twice, so a replay
+    files its measured $0.
+  - **Re-test:** an L4 outer resumed over its archive serves each replayed arm `spend` $0, never null.
+- **The live round's per-arm spend is proven by no leg** (S2a fix pass, 12-05): `CurrentRound.served` fills the live
+  round's arms, but every offline leg ends with no live round. Root: a paused leg reads its dashboard mid-round.
+  **Re-test:** the paused leg's served live arms sum, with the remainder, to the live round's bill.
 - **The default host pin is a trial with no verdict**: `domain/pipeline_overlay.py::pin_default_routes`
   writes each model's default host into every node config, and `bench/llm_call.py:231` pins the optimizer's
   own calls too. Decided: a model keeps its pin only where its
@@ -1183,6 +1202,11 @@ budgets.
   `domain/verification.py`) counts as unread, and moving a text onto its value raises the row. Root: a read is any
   site outside the declaring module. **Re-test:** `p_served` falls by one with `ReadPair.beside` unmoved.
 
+- **`walk-world`'s peak rose ~60 MB unexplained** (s2a-arm-spend, 12-05): its cap's comment recorded 237 MB, but
+  its runs at e20868a21 (off 4664e9b0b, before the arm fold) peaked at 298 and 299 MB against the 300 MB cap;
+  the arm fold added ~3 MB (301–302), and the cap went to 375 to admit it. Root unmeasured: no commit between the
+  237 measure and 4664e9b0b is named as the one that raised it. **Re-test:** bisect `gate.py --only walk-world`'s
+  peak between the 237 measure's commit and 4664e9b0b; the cap returns to 1.25× the peak once the rise is named.
 - **A steered fork is refused while its paused sibling's hold stands** (x14-gate, 12-02): `cold/launch.spec.ts:34`
   went red 1 in 3 `--web` runs, the fork refused `campaign_ceiling_held` with $0.0236 of a $0.0250 ceiling still
   held by the line's other cycle. Suspected root: a paused cycle's hold is released after the fork's admission

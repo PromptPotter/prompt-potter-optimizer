@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.money_fold import Money, still_held
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
+from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, ReplayMetered, ReplayPart, RootFiling, SentPart
 from promptpotter.domain.spend import (
@@ -232,9 +233,10 @@ class SpendBook:
         self.ledger: CycleEventLog | None = None
         # A nested run's spawner's book, bound around the run as it arms: each send is admitted
         # against this book AND every book enclosing it, which files it as its job's hold names
-        # (`nested_kind`), in its root's round, which a late bill names too.
+        # (`nested_kind`), in its root's round and its host's pass, which a late bill names too.
         self.enclosing: SpendBook | None = None
         self.root_round: int | None = None
+        self.root_pass: MeasuredPass | None = None
 
     def binds(self, kind: TokenUsageKind) -> bool:
         return kind in METER_KINDS[self.meters]
@@ -530,10 +532,15 @@ class SpendBook:
 
     def root_filing(self) -> RootFiling | None:
         """How the root files a send of this nested book: in the ROOT's round (the nested run binds
-        its own), at its spawned hold's kind (`MoneyFold._filings`); ``None`` on a root book."""
+        its own), in its host's pass, at its spawned hold's kind (`MoneyFold._filings`); ``None`` on a root book."""
         if self.enclosing is None:
             return None
-        return RootFiling(round=self.root_round)
+        host = self.root_pass
+        return RootFiling(
+            round=self.root_round,
+            role=None if host is None else host.role,
+            arm=None if host is None else host.individual_id,
+        )
 
     def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None:
         """The price of a replay its run filed on *ledger*: the account's book's alone."""

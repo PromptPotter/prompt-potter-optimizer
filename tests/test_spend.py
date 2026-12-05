@@ -2229,18 +2229,18 @@ def test_a_duplicate_key_refuses_inside_the_write_under_two_writers(tmp_path: Pa
 
 @pytest.mark.usefixtures("run_bound")
 def test_a_remote_cell_open_at_the_runs_wall_clock_is_cut_on_it(world: World) -> None:
-    clock = spend_book(None, usd_reserve=None, wall_clock_s=30.0)
-
-    async def cut_cell() -> tuple[MeasuredCell, float]:
+    async def cut_cell() -> tuple[SpendBook, MeasuredCell, float]:
         loop = asyncio.get_running_loop()
         async with world.opened() as session:
             world.net.backend.faults = {"/matches": [Hang()]}
+            # The book's clock is real seconds: it opens where the wait does, so the session's opening spends none of it.
+            clock = spend_book(None, usd_reserve=None, wall_clock_s=30.0)
             began = loop.time()
             with scoped(book=clock):
                 row = await measure_sample(session.bank.samples[0], session, session.pipeline_params)
-        return row, loop.time() - began
+        return clock, row, loop.time() - began
 
-    row, waited = jumping_clock(cut_cell())
+    clock, row, waited = jumping_clock(cut_cell())
     assert row.error_category == ErrorCategory.HALTED, (
         "a cell open at the wall clock's edge ended as anything but a HALTED cut"
     )
@@ -2731,7 +2731,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     # Spawned by the root's bench pass: the bench's price on the root, the call's own kind inside.
     with scoped(filed_as="bench"), scoped(book=book):
         _, spawner = enter_inner_cell(
-            _inner_seat(built_stores, inner_cells("potter"), opens=False)[0].spawn, built_stores.campaigns, "c"
+            _inner_seat(built_stores, inner_cells("potter"), opens=False)[0].spawn, built_stores.campaigns, "c", None
         )
         with _billing_on(benched, spend_book(5.0, spawner=book, kind=spawner.kind)):
             telemetry.emit_replay_usage(
@@ -2883,9 +2883,9 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     with _billing_on(nested, inner):
         jumping_clock(_owned_chat("inner", "nested"))
     assert _token_bills(root) == [], "a nested send was copied onto its root's ledger"
-    assert [(r.node, r.root_filing) for r in _token_bills(nested)] == [("inner", RootFiling(round=None))], (
-        "a nested send was not filed once, on its own ledger, in its root's round, kindless"
-    )
+    assert [(r.node, r.root_filing) for r in _token_bills(nested)] == [
+        ("inner", RootFiling(round=None, role=None, arm=None))
+    ], "a nested send was not filed once, on its own ledger, in its root's round, kindless"
     assert _unpriced_sends(nested) == 0, "a billed nested send stayed held"
     metered_usd = book.spent.sent_usd
     assert 0.0 < metered_usd == pytest.approx(spent_under(book.charges, root.path).total.sent_usd), (
@@ -2928,7 +2928,7 @@ def test_a_run_spawned_under_a_cell_the_book_let_go_is_decided_by_its_spawners_j
         refused = None
         try:
             with scoped(reservation=in_scope):
-                spawner = Spawner(book, "bench", None, book.ledger.path)
+                spawner = Spawner(book, "bench", None, None, book.ledger.path)
                 ask = LaunchAsk(None, None, Budget(), (), spawner=spawner)
                 admit_money(ask, stores=stores, job_registry=registry, job=job)
         except PotterError as error:
@@ -6259,7 +6259,7 @@ def test_a_reported_zero_of_reasoning_reaches_a_step_as_zero_and_none_as_unrepor
     replayed = ReplayPart(replay_id="r", kind="backend")
     parts = {"reasoning_tokens": 0, "cache_read_tokens": 0, "cache_write_tokens": 0}
     line = TokenUsageRecord.model_validate(
-        {"node": "n", "input_tokens": 9, "output_tokens": 4, "money": replayed.model_dump(), **parts}
+        {"node": "n", "input_tokens": 9, "output_tokens": 4, "money": replayed.model_dump(), "arm": None, **parts}
     )
     assert (line.reasoning_tokens, line.cache_write_tokens) == (0, 0)
 
