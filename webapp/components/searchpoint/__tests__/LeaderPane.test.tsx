@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_VIEWS, NO_KEYS, formatAddress } from "@/lib/address";
 import { clearReadCache } from "@/lib/read-cache";
 import { InWorkspace } from "@/lib/test-utils/in-workspace";
-import { SubjectBox } from "../SubjectBox";
+import { LeaderPane } from "../LeaderPane";
 
-describe("SubjectBox — the Leader card says why it shows no leader (I1)", () => {
+describe("LeaderPane — the Leader says why it shows no leader (I1)", () => {
   beforeEach(() => {
     clearReadCache(true);
     window.history.replaceState(
@@ -29,7 +29,7 @@ describe("SubjectBox — the Leader card says why it shows no leader (I1)", () =
   it("names its failure where the viewed run's dashboard is not read", async () => {
     render(
       <InWorkspace>
-        <SubjectBox />
+        <LeaderPane />
       </InWorkspace>,
     );
     expect(await screen.findByText(/Could not load the viewed run's leader/)).toBeTruthy();

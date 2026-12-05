@@ -512,7 +512,7 @@ routing before the library grows.
   prompt node (`DraftFile.origin_prompts`), a fork inherits it, a reorder re-keys every cell. **Decided
   2026-11-27:** an operator setting, not an optimizer axis (a reorder re-keys every cell).
 - **Arrangeable workspace (A4):** panels resize, collapse, pop out and dock back; on a phone they stack.
-  Owed: one view, one panel (`components/dashboard/layout/panes.tsx`); the arrangement as data on the
+  Owed: one view, one panel (`webapp/components/ui/Pane.tsx`); the arrangement as data on the
   address (`lib/state/workspace.tsx`); one panel-chrome primitive; the tapped candidate's before/after.
   **Decided 2026-12-04:** built as [`webapp-v2.md`](webapp-v2.md)'s view model, its first closure.
   **Closes when** an arrangement survives a reload on a phone and a desktop.

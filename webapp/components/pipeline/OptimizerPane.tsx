@@ -12,15 +12,17 @@ import {
   Dialog,
   HoverCard,
   IconSliders,
-  Toolbar,
+  Pane,
   ToolbarSpacer,
 } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeKnobsPanel } from "@/components/pipeline/NodeKnobsPanel";
+import { BackendRetries } from "./BackendRetries";
+import { BackendRevisionDrift } from "./BackendRevisionDrift";
 import { KnobClashes, useKnobClashes } from "./KnobClashes";
 import { RoundAxis } from "./RoundAxis";
 
-export function OptimizerCard() {
+export function OptimizerPane() {
   const [knobsOpen, setKnobsOpen] = useState(false);
   const clashes = useKnobClashes();
   const clashCount = clashes.active?.length ?? 0;
@@ -38,23 +40,21 @@ export function OptimizerCard() {
     ? null
     : (dash.successor?.label ?? (isLive ? (active?.node ?? null) : (runState?.value ?? null)));
 
-  return (
-    <div className={cx("workflow-card", isLive && "running")}>
-      <Toolbar className="workflow-toolbar">
-        <span className="workflow-title">Optimizer</span>
-        <RoundAxis />
-        <span className={cx("workflow-status", isLive && "is-running")} aria-live="polite">
-          {status}
-        </span>
-        <ToolbarSpacer />
-        {Object.keys(roundNodes).length === 0 ? (
-          <HoverCard content="No node of this round has finished yet">
-            <CopyButton data={roundNodes} disabled title="Copy the viewed round's nodes as JSON" />
-          </HoverCard>
-        ) : (
-          <CopyButton data={roundNodes} title="Copy the viewed round's nodes as JSON" />
-        )}
-        <Button
+  const toolbar = (
+    <>
+      <RoundAxis />
+      <span className={cx("workflow-status", isLive && "is-running")} aria-live="polite">
+        {status}
+      </span>
+      <ToolbarSpacer />
+      {Object.keys(roundNodes).length === 0 ? (
+        <HoverCard content="No node of this round has finished yet">
+          <CopyButton data={roundNodes} disabled title="Copy the viewed round's nodes as JSON" />
+        </HoverCard>
+      ) : (
+        <CopyButton data={roundNodes} title="Copy the viewed round's nodes as JSON" />
+      )}
+      <Button
           variant="ghost"
           className={cx("workflow-mech", clashCount > 0 && "has-clash")}
           aria-haspopup="dialog"
@@ -71,9 +71,15 @@ export function OptimizerCard() {
         >
           <IconSliders />
           {clashCount > 0 ? <span className="workflow-mech-count">{clashCount}</span> : null}
-        </Button>
-      </Toolbar>
-      <div className="workflow-graph">
+      </Button>
+    </>
+  );
+
+  return (
+    <Pane toolbar={toolbar} className="optimizer-pane">
+      <BackendRevisionDrift />
+      <BackendRetries />
+      <div className="workflow-graph box-full">
         <PipelineFlow
           bare
           layer={{
@@ -98,6 +104,6 @@ export function OptimizerCard() {
         <KnobClashes />
         <NodeKnobsPanel />
       </Dialog>
-    </div>
+    </Pane>
   );
 }

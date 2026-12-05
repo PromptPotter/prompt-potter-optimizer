@@ -8,7 +8,6 @@ import {
   ROUND_ADVANCE_INFO,
 } from "@/lib/api/types";
 import {
-  CardFrame,
   Badge,
   Empty,
   IntervalRow,
@@ -100,7 +99,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
   if (!rounds.some((r) => r.round > 0)) return null;
 
   return (
-    <CardFrame title="Outer signal" headingTag="h2" span="full">
+    <section aria-label="Outer signal">
       {!latest || domain === null ? (
         <Empty>
           No round&apos;s pick was read against the origin on the origin panel, so no interval can be
@@ -134,6 +133,6 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
           beat.
         </p>
       ) : null}
-    </CardFrame>
+    </section>
   );
 });

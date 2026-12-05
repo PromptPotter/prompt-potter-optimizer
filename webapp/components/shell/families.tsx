@@ -4,8 +4,10 @@ import type { FigureKey } from "@/lib/derivations";
 import { Empty, Pane, type Reading } from "@/components/ui";
 import { NodeDetail } from "@/components/node-surface/NodeDetail";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { HeatmapPane, LeaderPane, OptimizerPane } from "@/components/dashboard/layout/panes";
-import { AccountView, CandidatesPane, ChatPane, ComparePane, CostStrip, FilesPane } from "./lazy-panes";
+import { HeatmapPane } from "@/components/dashboard/samples/HeatmapPane";
+import { OptimizerPane } from "@/components/pipeline/OptimizerPane";
+import { LeaderPane } from "@/components/searchpoint/LeaderPane";
+import { AccountView, CandidatesPane, ChatPane, ComparePane, FilesPane, SpendPane } from "./lazy-panes";
 
 // The label is the view's command word (WCAG 2.5.3) and its pane's title; `glances` key the figures the
 // masthead draws as its door. A null body is chrome's; an `authed` door is authed chrome (I4).
@@ -19,16 +21,7 @@ type Family = {
 
 export const FAMILIES: Record<FamilyId, Family> = {
   chat: { label: "Chat", reading: "document", glances: ["state"], body: () => <ChatPane /> },
-  leader: {
-    label: "Leader",
-    reading: "document",
-    glances: ["selection"],
-    body: () => (
-      <Pane>
-        <LeaderPane />
-      </Pane>
-    ),
-  },
+  leader: { label: "Leader", reading: "document", glances: ["selection"], body: () => <LeaderPane /> },
   // The rounds are the candidates' axis, and their steps its third lane.
   candidates: {
     label: "Candidates",
@@ -36,26 +29,8 @@ export const FAMILIES: Record<FamilyId, Family> = {
     glances: ["candidates", "rounds"],
     body: () => <CandidatesPane />,
   },
-  spend: {
-    label: "Spend",
-    reading: "plot",
-    glances: ["spend"],
-    body: () => (
-      <Pane>
-        <CostStrip />
-      </Pane>
-    ),
-  },
-  heatmap: {
-    label: "Heatmap",
-    reading: "rows",
-    glances: [],
-    body: () => (
-      <Pane>
-        <HeatmapPane />
-      </Pane>
-    ),
-  },
+  spend: { label: "Spend", reading: "plot", glances: ["spend"], body: () => <SpendPane /> },
+  heatmap: { label: "Heatmap", reading: "rows", glances: [], body: () => <HeatmapPane /> },
   samples: {
     label: "Samples",
     reading: "rows",
@@ -66,16 +41,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
       </Pane>
     ),
   },
-  optimizer: {
-    label: "Optimizer",
-    reading: "graph",
-    glances: ["optimizer"],
-    body: () => (
-      <Pane>
-        <OptimizerPane />
-      </Pane>
-    ),
-  },
+  optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
   node: {
     label: "Node",
     reading: "document",

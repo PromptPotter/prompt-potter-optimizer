@@ -997,7 +997,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   `ForestRows.tsx` writes `live_cycle` as a path when a row is clicked. The view memory restored on a
   campaign switch checks only that the address exists, and a retired cycle passes. Re-targeting rides only
   on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-state.ts`,
-  `compare-selection.ts`, and `OptimizerCard.tsx`, which reads `successor` as a label only. Action: the
+  `compare-selection.ts`, and `OptimizerPane.tsx`, which reads `successor` as a label only. Action: the
   viewed subject is the campaign line, and its leaf is derived from the served `live_cycle` on every render;
   a concrete cycle is pinned only when a person picks an old one. `address.ts::ViewedSubject` gained a
   `{ campaign }` line subject after this was filed: run the re-test before building. Same fact elsewhere:

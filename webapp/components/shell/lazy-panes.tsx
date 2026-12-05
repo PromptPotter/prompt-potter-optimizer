@@ -8,7 +8,7 @@ const loadFiles = () => import("@/components/files/FilesPane");
 const loadCompare = () => import("@/components/compare/ComparePane");
 const loadAccount = () => import("@/components/account/AccountView");
 const loadCandidates = () => import("@/components/candidates/CandidatesPane");
-const loadSpend = () => import("@/components/dashboard/scoring/CostStrip");
+const loadSpend = () => import("@/components/dashboard/scoring/SpendPane");
 
 const PANE_LOADING = (
   <Pane>
@@ -33,7 +33,7 @@ export const AccountView = suspended(lazy(() => loadAccount().then((m) => ({ def
 export const CandidatesPane = suspended(
   lazy(() => loadCandidates().then((m) => ({ default: m.CandidatesPane }))),
 );
-export const CostStrip = suspended(lazy(() => loadSpend().then((m) => ({ default: m.CostStrip }))));
+export const SpendPane = suspended(lazy(() => loadSpend().then((m) => ({ default: m.SpendPane }))));
 
 // A miss is swallowed: it resurfaces at the real load, which `ui/ErrorBoundary` owns.
 export function preloadLazyPanes(): void {

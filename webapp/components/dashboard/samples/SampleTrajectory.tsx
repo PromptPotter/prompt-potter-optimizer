@@ -1,6 +1,6 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { type ServedRound, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
-import { CardFrame, SegmentedControl } from "@/components/ui";
+import { SegmentedControl, Toolbar, ToolbarSpacer } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { type SelectMode, buildSorted, type SortedRounds } from "@/lib/derivations";
 import { SeriesView } from "./TrajectorySeriesView";
@@ -86,30 +86,27 @@ export function SampleTrajectory({ rounds, columns }: Props) {
   if (sorted.rounds.length === 0) return null;
 
   return (
-    <CardFrame
-      title={<span className="st-card-title">Sample trajectory</span>}
-      actions={
-        <div className="st-card-actions">
-          <span className="st-objective">{OBJECTIVE_LABEL}</span>
-          <SegmentedControl
-            ariaLabel="Sample trajectory view"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "delta", label: "Delta" },
-              { value: "series", label: "Series" },
-            ]}
-          />
-        </div>
-      }
-      className="st-card"
-    >
+    <section className="st-card" aria-label="Sample trajectory">
+      <Toolbar>
+        <span className="st-card-title">Sample trajectory</span>
+        <ToolbarSpacer />
+        <span className="st-objective">{OBJECTIVE_LABEL}</span>
+        <SegmentedControl
+          ariaLabel="Sample trajectory view"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "delta", label: "Delta" },
+            { value: "series", label: "Series" },
+          ]}
+        />
+      </Toolbar>
       {view === "delta" ? (
         <DeltaView sorted={sorted} />
       ) : (
         <SeriesView sorted={sorted} />
       )}
-    </CardFrame>
+    </section>
   );
 }
 

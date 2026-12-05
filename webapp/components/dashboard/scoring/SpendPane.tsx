@@ -3,20 +3,18 @@ import { Bar } from "react-chartjs-2";
 import type { ChartOptions } from "chart.js";
 import { CHART_DEFAULTS, ensureChartRegistered } from "@/lib/chart";
 import { seriesColor, useThemeVersion } from "@/lib/theme";
-import { CardFrame, ChartReading, useChartReading } from "@/components/ui";
+import { ChartReading, Empty, Pane, ReadState, useChartReading } from "@/components/ui";
 import { useViewedDashboard } from "@/lib/state/poll";
 
 ensureChartRegistered();
 
 // How the bill splits by round, as served (`SpendByRound`); the bill itself is the masthead's SPEND.
-export const CostStrip = memo(function CostStrip() {
-  const { dash } = useViewedDashboard();
+export const SpendPane = memo(function SpendPane() {
+  const { dash, read } = useViewedDashboard();
   useThemeVersion();
   const spend = dash?.spend_by_round;
   const rounds = spend?.rounds ?? [];
   const { at, events, frame } = useChartReading(rounds.length);
-  // The served sentence where nothing billed: an empty axis says nothing.
-  const empty = spend === undefined ? null : spend.empty;
 
   const labels = rounds.map(String);
   // A kind's ink is its place in the served order, every kind served.
@@ -40,33 +38,29 @@ export const CostStrip = memo(function CostStrip() {
   };
 
   const readings = spend?.readings ?? [];
-  const drawn = spend !== undefined && empty === null;
+  // The served sentence where nothing billed: an empty axis says nothing.
   return (
-    <CardFrame title={<span>Spend by round</span>}>
-      <div className="chart-frame" {...frame}>
-        {drawn ? (
-          <Bar
-            data={{ labels, datasets }}
-            options={options}
-            aria-label="Spend per round, stacked by the buckets that round carried"
-          />
-        ) : (
-          <div
-            style={{
-              color: "var(--color-text-secondary)",
-              fontSize: "var(--text-sm)",
-              padding: "var(--space-16)",
-            }}
-          >
-            {empty}
+    <Pane>
+      <ReadState
+        read={read}
+        subject="this run’s spend"
+        empty={({ spend_by_round: { empty } }) => (empty === null ? null : <Empty>{empty}</Empty>)}
+      >
+        {() => (
+          <div>
+            <div className="chart-frame" {...frame}>
+              <Bar
+                data={{ labels, datasets }}
+                options={options}
+                aria-label="Spend per round, stacked by the buckets that round carried"
+              />
+            </div>
+            <ChartReading hint="Hover, tap or press ← → on the chart to read a round's bill.">
+              {at === null ? null : (readings[at] ?? null)}
+            </ChartReading>
           </div>
         )}
-      </div>
-      {drawn && (
-        <ChartReading hint="Hover, tap or press ← → on the chart to read a round's bill.">
-          {at === null ? null : (readings[at] ?? null)}
-        </ChartReading>
-      )}
-    </CardFrame>
+      </ReadState>
+    </Pane>
   );
 });
