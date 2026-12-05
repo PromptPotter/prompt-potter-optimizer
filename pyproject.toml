@@ -56,7 +56,8 @@ api = [
     # The whole set is reachable only through `main.py` and `presentation/api/`, cryptography
     # included — identity gates the API and nothing else asks it a question.
     "fastapi>=0.119.0",        # why kept: the operator API + root webapp mount.
-    "starlette>=1.0.1",        # why kept: FastAPI's ASGI core (not imported directly). Pinned because FastAPI's own floor (>=0.46.0) leaves the resolver on a Starlette with PYSEC-2026-161 / CVE-2025-54121 / CVE-2025-62727; this floor clears all three.
+    "opentelemetry-api!=1.46.0", # why kept: FastAPI's telemetry (not imported directly) calls a private `_logs.get_logger` signature 1.46.0 broke, so every request 500s; drop once upstream ships its fix.
+    "starlette>=1.0.1",       # why kept: FastAPI's ASGI core (not imported directly). Pinned because FastAPI's own floor (>=0.46.0) leaves the resolver on a Starlette with PYSEC-2026-161 / CVE-2025-54121 / CVE-2025-62727; this floor clears all three.
     "python-multipart>=0.0.27", # why kept: multipart/form-data transport for POST /commands/ingest-upload tabular-file upload (FastAPI fails at route registration without it). Floor past CVE-2026-24486/40347/42561.
     "scalar-fastapi>=1.0.0",   # why kept: API doc UI on the FastAPI app
     "uvicorn[standard]>=0.27.0",  # why kept: ASGI server for the API
@@ -138,6 +139,7 @@ all = [
     # opted into. Reach for `.[all,dev,benchmarks]` when you actually fetch a public bank.
     # `harbor` is out for the same reason.
     "fastapi>=0.119.0",
+    "opentelemetry-api!=1.46.0",
     "starlette>=1.0.1",
     "python-multipart>=0.0.27",
     "scalar-fastapi>=1.0.0",
@@ -366,6 +368,7 @@ DEP002 = [
     "uvicorn",
     "python-multipart",  # imported by FastAPI at runtime for multipart/form-data, never directly by promptpotter/
     "python-dotenv",     # a CVE floor for pydantic-settings' `env_file` read; see [project] dependencies
+    "opentelemetry-api", # a version FastAPI's telemetry breaks on, fenced; see the `api` extra
     "pytest",
     "pytest-asyncio",
     "ruff",

@@ -1,6 +1,6 @@
-"""A landing's one write to the data root, under the code it lands: every file proven to load, and
-all of it written only where nothing refuses. Nothing may roll the code back once it has written:
-the old code would run on what it wrote."""
+"""A landing's one write to the data root, under the code it lands: every file proven to load, its steps' writes
+proven on a clone first, and all of it written only where nothing refuses. Nothing may roll the code back once it has
+written: the old code would run on what it wrote."""
 
 import contextlib
 import functools
@@ -19,7 +19,7 @@ from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
+from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.reset import ResetPlan, holder_in_reach, live_jobs, plan_reset, resetting
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.notices import tell_landed
@@ -48,6 +48,7 @@ from promptpotter.infrastructure.data_root import (
     CHECKIN_SHADOW,
     KINDS,
     LANDED_SCHEMA_FILE,
+    LANDING_PROOF_DIR,
     LIVE_LOCKS,
     LOAD_ERRORS,
     OPTIMIZER_SHADOW,
@@ -55,7 +56,6 @@ from promptpotter.infrastructure.data_root import (
     classify,
     drop_unloadable_rows,
     run_owner,
-    run_unit,
     unloadable_rows,
     unloadable_why,
 )
@@ -72,6 +72,7 @@ from promptpotter.infrastructure.store.io import (
     INNER_SANDBOXES_DIR,
     complete_durable,
     iter_files,
+    link_tree,
     read_json,
     read_text_optional,
     rmtree_robust,
@@ -177,7 +178,7 @@ class RowDrops(NamedTuple):
 
 
 class Refunded(NamedTuple):
-    """A dropped run's refund to the account whose charge book billed it."""
+    """A deleted torn mint's refund to the account whose charge book billed it."""
 
     book: ChargeBook
     unit: Path
@@ -207,16 +208,15 @@ _NAMED = 3
 class Landing(NamedTuple):
     # Asked with `--reset`: every account's run data, whether it loads or not.
     reset: ResetPlan | None
-    # What the landing drops unasked: each cache file that does not load, each line cache's rows that do not, and each
-    # run that does not, its campaign or draft whole where the file is one of its records (`data_root.run_unit`).
+    # What the landing drops unasked: each cache file that does not load, and each line cache's rows that do not. Run
+    # data never: a wipe is the operator's word (`reset`).
     caches: tuple[Unloadable, ...]
     rows: tuple[RowDrops, ...]
-    runs: tuple[Unloadable, ...]
     # A workspace campaign a mint left before its manifest: no verb lists it, and a draft's billed
     # ledger may sit in it, so it goes as `delete` takes a campaign, its spend banked first.
     torn: tuple[Unloadable, ...]
     proven: int
-    # What refuses the landing: a file no row names, a survivor that does not load, a live run's.
+    # What refuses the landing: a file no row names, and a survivor's or a run's file that does not load.
     unknown: tuple[Path, ...]
     unloadable: tuple[Unloadable, ...]
     # What the act found a run or a pass took since the plan, or a mint it planned torn that wrote its manifest since,
@@ -226,17 +226,29 @@ class Landing(NamedTuple):
     swaps: tuple[Path, ...]
     # The package version that last landed the root, where it is newer than this code's.
     newer: str | None
-    # One per dropped run (`runs`, `torn`) and account its host key billed for it.
+    # One per deleted torn mint and account its host key billed for it.
     refunds: tuple[Refunded, ...] = ()
     # Each step walked before the proof, its line (`migration.py::Step.said`).
     migrated: tuple[str, ...] = ()
-    # A dry run over steps not yet written: the proof reads what they write, so it waits for them.
-    proof_waits: bool = False
+    # Where a step could not translate a file, a writer may yet write the root, or its clone did not link: nothing past.
+    steps_refused: LandingRefusal | None = None
+    # Steps walked and proven on a clone of the root (`_proven_on_clone`): nothing here was written to the root, and
+    # every path it names lies under the clone.
+    on_clone: bool = False
+    # A dry run's: the live process whose token refuses the landing itself while it holds (`land`).
+    held_by: Path | None = None
+
+    @property
+    def walked_root(self) -> bool:
+        """Its steps walked the root itself, never a clone: written, whatever refused after them."""
+        return bool(self.migrated) and not self.on_clone
 
     @property
     def refused(self) -> LandingRefusal | None:
         if self.newer is not None:
             return LandingRefusal(f"v{self.newer} landed it, and this code is v{APP_VERSION}", ())
+        if self.steps_refused is not None:
+            return self.steps_refused
         survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
         if unread := tuple(one.path for one in survivors if one.found.kind.shape is not BOX_LINE):
             return LandingRefusal(
@@ -259,7 +271,10 @@ class Landing(NamedTuple):
             )
         if self.unloadable:
             return LandingRefusal(
-                "a live run's file does not load", tuple(one.path for one in self.unloadable), "pause or stop it first"
+                "a run's file does not load",
+                tuple(one.path for one in self.unloadable),
+                "pause or stop a live run first; else its key move's step owes it a translation"
+                " (`application/maintenance/steps.py::STEPS`), or `land-data --reset` wipes run data on your word",
             )
         return None
 
@@ -279,7 +294,6 @@ class Landing(NamedTuple):
             *(f"complete the definition swap {swap}" for swap in self.swaps),
             *(f"drop {one.said}" for one in self.caches),
             *(f"drop {one.said}" for one in self.rows),
-            *(f"drop {one.said}" for one in self.runs),
             *(f"delete {one.why}, its spend banked" for one in self.torn),
             *(one.said for one in self.refunds),
             *(f"kept {one.why}" for one in self.kept),
@@ -289,7 +303,7 @@ class Landing(NamedTuple):
     @property
     def tally(self) -> str:
         """Its lines counted by what each did to which kind: one line, however large the landing."""
-        dropped = Counter(one.found.kind.name for one in (*self.caches, *self.runs))
+        dropped = Counter(one.found.kind.name for one in self.caches)
         rows: Counter[tuple[str, str]] = Counter()
         for one in self.rows:
             rows.update({(one.found.kind.name, why): n for why, n in one.why.items()})
@@ -319,7 +333,7 @@ def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
 
 
 def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ...]:
-    """Each dropped run's host-billed sends, refunded to each account that paid for them since
+    """Each deleted torn mint's host-billed sends, refunded to each account that paid for them since
     its coupon's grant: the coupon draws from there (`Money.coupon_spent`)."""
     refunds: list[Refunded] = []
     for path in books:
@@ -357,19 +371,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
             why_at[path] = unloadable_why(path, found)
     # A job file that does not load refuses the landing as a survivor: no run is asked about then.
     jobs = () if survivor_refuses else live_jobs(JobRegistry.attach(jobs_dir(projects_root)))
-    runs: dict[Path, Unloadable] = {}
     unloadable: list[Unloadable] = []
-    # A run's directory is walked for its locks once, never once per file of it that fails.
-    holding = functools.cache(lambda unit: holder_in_reach(jobs, (unit,), _locks(data_root, unit)))
-    for path, why in why_at.items():
-        found = found_at[path]
-        if why is None or found is None or found.kind.fate is not Fate.RUN:
-            continue
-        unit = data_root / run_unit(path.relative_to(data_root), found.kind)
-        if holding(unit) is not None:
-            unloadable.append(Unloadable(path, found, why))
-        else:
-            runs.setdefault(unit, Unloadable(unit, found, f"{path}: {why}"))
     # An inner sandbox's torn mint goes with its sandbox, banked by the outer campaign's delete.
     manifestless: dict[Path, Found] = {}
     for path, found in found_at.items():
@@ -380,8 +382,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
             and owner is not None
             and owner.parts[0] != INNER_SANDBOXES_DIR
             and owner.parts[-2] == CAMPAIGNS_DIR
-            and (unit := data_root / owner) not in runs
-            and CampaignLayout(unit).manifest not in found_at
+            and CampaignLayout(unit := data_root / owner).manifest not in found_at
         ):
             manifestless.setdefault(unit, found)
     torn: list[Unloadable] = []
@@ -394,26 +395,23 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     caches: list[Unloadable] = []
     unknown: list[Path] = []
     proven = 0
-    # By ancestry, never by pairing each file with each dropped unit: a landing that drops every
-    # run over a real root otherwise holds every other entry for minutes.
-    dropped = {*runs, *(one.path for one in torn)}
+    # By ancestry, never by pairing each file with each deleted unit: over a real root that holds every other entry.
+    dropped = {one.path for one in torn}
     books = [path for path, found in found_at.items() if found is not None and found.kind is CHARGES and not found.lock]
     for path, found in found_at.items():
         if path in gone or path in dropped or not dropped.isdisjoint(path.parents):
             continue
         if found is None:
             unknown.append(path)
-        elif (why := why_at[path]) is None:
+        elif (fault := why_at[path]) is None:
             proven += 1
-        elif found.kind.fate is Fate.CACHE:
-            caches.append(Unloadable(path, found, why))
-        elif found.kind.fate is not Fate.RUN:
-            unloadable.append(Unloadable(path, found, why))
+        else:
+            # Run data too: never dropped unasked, a step owes it a translation.
+            (caches if found.kind.fate is Fate.CACHE else unloadable).append(Unloadable(path, found, fault))
     return Landing(
         swept,
         tuple(caches),
         tuple(one for one in rows if one.path not in gone and dropped.isdisjoint(one.path.parents)),
-        tuple(runs.values()),
         tuple(torn),
         proven,
         tuple(unknown),
@@ -486,8 +484,8 @@ def _refusal(data_root: Path, refused: LandingRefusal) -> ConflictError:
 
 
 class LandedStamp(FrozenModel):
-    """The root's last landing: the record schema it landed under (``None`` where it kept what moved since its plan, so
-    the next entry lands it again), the package version that landed it (older code refuses to land the root again),
+    """The root's last landing: the record schema it landed under (``None`` where it kept what moved since its plan, or
+    its steps walked with the proof's writes still owed, so the next entry lands it again), the package version that landed it (older code refuses to land the root again),
     when, and what it wrote, dropped and kept (`Landing.said`)."""
 
     key: str | None
@@ -498,15 +496,14 @@ class LandedStamp(FrozenModel):
 
 def apply_landing(root: Root, landing: Landing) -> Landing:
     """A refused landing raises before a write, and so does a reset's own refusal, asked again.
-    Every wipe asks again at its act, under the admission gate: a run's files a run or a pass took
-    since the plan are kept, and so is a torn mint that wrote its manifest since. Returns the landing as
-    applied, and stamps the root with what it did (`Landing.said`)."""
+    Every delete asks again at its act, under the admission gate: a torn mint that wrote its manifest since the plan,
+    or one a job mints since, is kept. Returns the landing as applied, and stamps the root with what it did
+    (`Landing.said`)."""
     data_root, projects_root = root.home, root.projects_root
     if (refused := landing.refused) is not None:
         raise _refusal(data_root, refused)
     # ONE registry: its gate is reentrant per instance, and every guard below retakes it.
     registry = JobRegistry.attach(jobs_dir(projects_root))
-    runs: list[Unloadable] = []
     torn: list[Unloadable] = []
     kept: list[Unloadable] = []
     with registry.admission_gate() if landing.reset is None else resetting(landing.reset, registry):
@@ -518,15 +515,6 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             one._replace(why=whys) for one in landing.rows if (whys := drop_unloadable_rows(one.path, one.found.kind))
         ]
         jobs = live_jobs(registry)
-        for run in landing.runs:
-            if (held := holder_in_reach(jobs, (run.path,), _locks(data_root, run.path))) is not None:
-                kept.append(run._replace(why=f"{run.path}: {held} holds it"))
-                continue
-            if run.path.is_dir():
-                rmtree_robust(run.path)
-            else:
-                unlink_robust(run.path)
-            runs.append(run)
         for mint in landing.torn:
             # Every hold is admitted on its campaign read under the gate (a handoff re-claims under
             # its parent's live claim), so only a mint that wrote its manifest since the plan can be
@@ -541,12 +529,12 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             with destroying(stores, registry, mint.path.name):
                 stores.campaigns.delete_campaign(mint.path.name, keep_results=False)
             torn.append(mint)
-        gone = {one.path for one in (*runs, *torn)}
+        gone = {one.path for one in torn}
         refunds = tuple(refund for refund in landing.refunds if refund.unit in gone)
         for refund in refunds:
             refund.book.refund(refund.unit, refund.refunded)
         _grants_on_books(projects_root)
-    applied = landing._replace(rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
+    applied = landing._replace(rows=tuple(rows), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
     stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
     write_text(_stamp(projects_root), stamp.model_dump_json())
     return applied
@@ -597,41 +585,100 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
         lock.release()
 
 
-def walk_steps(root: Root, *, writes: bool) -> tuple[str, ...]:
-    """The steps from the key the root last landed under to this code's (`steps.py::STEPS`), each one's line. Writing,
-    each stamps the root with the key it enters, so a walk cut short resumes past it. Refused, having written nothing
-    more, where a step cannot translate a file or a live process holds the root: a step rewrites run files whole."""
+def _pending(root: Root) -> tuple[Step, ...]:
+    """The steps from the key the root last landed under to this code's (`steps.py::STEPS`): none where it never
+    landed, or newer code did. A key no step leaves refuses (`StepRefusedError`)."""
     landed = _landed_as_stamped(root.projects_root)
     if landed is None or landed.key is None or _newer(root.projects_root) is not None:
         return ()
+    return steps_from(landed.key, landing_key(), STEPS)
+
+
+# A landing no proof has read: its steps' lines, and what refused them.
+_UNPLANNED = Landing(
+    reset=None, caches=(), rows=(), torn=(), proven=0, unknown=(), unloadable=(), kept=(), swaps=(), newer=None
+)
+
+
+def _steps_refused(said: Sequence[str], refused: StepRefusedError) -> Landing:
+    why = f"{'; '.join((*said, ''))}a step cannot translate it: {refused.why}"
+    paths = () if refused.path is None else (refused.path,)
+    refusal = LandingRefusal(why, paths, "run the release that wrote it, then land again")
+    return _UNPLANNED._replace(migrated=tuple(said), steps_refused=refusal)
+
+
+def _held(holder: str, paths: tuple[Path, ...] = ()) -> Landing:
+    refusal = LandingRefusal(
+        f"{holder} may yet write the root, whose files a step rewrites whole", paths, "let it end, then land again"
+    )
+    return _UNPLANNED._replace(steps_refused=refusal)
+
+
+def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
+    """*walk* over the root, unproven, each step stamping it with the key it enters, so a walk cut short resumes past
+    it; the last stamps none, so the root lands again at its next entry until the proof's writes stamp this code's key.
+    Refused, having written nothing more, where a step cannot translate a file: a step rewrites a file whole."""
     said: list[str] = []
     try:
-        walk = steps_from(landed.key, landing_key(), STEPS)
-        jobs = jobs_dir(root.projects_root)
-        if walk and (live := [path for path in producer_lock.other_producers(jobs) if producer_lock.held(path)]):
-            raise StepRefusedError(live[0], "a live process holds the data root: let it end first")
-        for step, line in translated(StepTree(root.home, writes=writes), walk):
+        for step, line in translated(StepTree(root.home), walk):
             said.append(line)
-            if writes:
-                stamp = LandedStamp(key=step.enters, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
-                write_text(_stamp(root.projects_root), stamp.model_dump_json())
+            key = None if step is walk[-1] else step.enters
+            stamp = LandedStamp(key=key, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
+            write_text(_stamp(root.projects_root), stamp.model_dump_json())
     except StepRefusedError as refused:
-        why = f"{'; '.join((*said, ''))}a step cannot translate it: {refused.why}"
-        paths = () if refused.path is None else (refused.path,)
-        raise _refusal(
-            root.home, LandingRefusal(why, paths, "run the release that wrote it, then land again")
-        ) from None
-    return tuple(said)
+        return _steps_refused(said, refused)
+    return _UNPLANNED._replace(migrated=tuple(said))
+
+
+def _proven_on_clone(root: Root, walk: Sequence[Step], *, reset: bool) -> Landing:
+    """*walk* walked, and the proof read, on a clone of the root whose every file links its original
+    (`io.py::link_tree`): a step and the proof replace a file whole or write nothing, so the root stays as it was."""
+    clone = root.home / LANDING_PROOF_DIR
+    try:
+        try:
+            link_tree(root.home, clone)
+        except OSError as failed:
+            # Another mount under the root, a filesystem without hard links, a file this user may not link.
+            refusal = LandingRefusal(
+                f"its clone cannot link {failed.filename}: {failed.strerror}",
+                () if failed.filename is None else (Path(failed.filename),),
+                "keep the root on one filesystem its user may hard-link in, then land again",
+            )
+            return _UNPLANNED._replace(steps_refused=refusal, on_clone=True)
+        cloned = Root.at(clone)
+        if (walked := walk_steps(cloned, walk)).refused is None:
+            walked = plan_landing(cloned, reset=reset)._replace(migrated=walked.migrated)
+        # A job names its workspace on the root, never on the clone, so the proof reads no job's reach: none may stand.
+        if walked.refused is None and (live := live_jobs(JobRegistry.attach(jobs_dir(cloned.projects_root)))):
+            walked = _held(f"{live[0].what} ({live[0].job_id})")._replace(migrated=walked.migrated)
+        return walked._replace(on_clone=True)
+    finally:
+        rmtree_robust(clone)
 
 
 def land(root: Root, *, reset: bool, writes: bool) -> Landing:
-    """The landing every door runs, under its hold: the steps from the key the root was written under, then the proof
-    and, *writes*, its writes; a refused proof is returned unwritten. A dry run over steps proves nothing: the proof
-    reads what they write."""
-    migrated = walk_steps(root, writes=writes)
-    if migrated and not writes:
-        return Landing(None, (), (), (), (), 0, (), (), (), (), None, migrated=migrated, proof_waits=True)
-    landing = plan_landing(root, reset=reset)._replace(migrated=migrated)
+    """The landing every door runs, under its hold. Steps pending from the key the root was written under walk a clone
+    of it first, which the proof reads (`_proven_on_clone`): a refusal there, and a dry run, end with the root
+    unwritten. Then, *writes*, they walk the root, the proof reads it again, and its writes land."""
+    # A crashed proof's clone, whether a step is pending or not: its links would hold old files' bytes on disk.
+    rmtree_robust(root.home / LANDING_PROOF_DIR)
+    try:
+        walk = _pending(root)
+    except StepRefusedError as refused:
+        return _steps_refused((), refused)
+    walked = _UNPLANNED
+    if walk:
+        jobs = jobs_dir(root.projects_root)
+        live = next((path for path in producer_lock.other_producers(jobs) if producer_lock.held(path)), None)
+        # No step walks the root under a live writer; a dry run proves past one, on the clone, and names it.
+        if writes and live is not None:
+            return _held(f"the live process holding {live}", (live,))
+        proof = _proven_on_clone(root, walk, reset=reset)._replace(held_by=live)
+        if proof.refused is not None or not writes:
+            return proof
+        if (walked := walk_steps(root, walk)).refused is not None:
+            return walked
+    landing = plan_landing(root, reset=reset)._replace(migrated=walked.migrated)
     return apply_landing(root, landing) if writes and landing.refused is None else landing
 
 

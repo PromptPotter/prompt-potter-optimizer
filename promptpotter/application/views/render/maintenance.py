@@ -6,6 +6,7 @@ from promptpotter.application.maintenance.archive_maintenance import ArchiveInve
 from promptpotter.application.maintenance.landing import LandedStamp, Landing
 from promptpotter.application.maintenance.reset import ResetPlan
 from promptpotter.domain.command_payloads import ARCHIVE_MODE_INFO, ArchiveMode
+from promptpotter.infrastructure.data_root import LANDING_PROOF_DIR
 
 _MB = 1024 * 1024
 
@@ -37,14 +38,15 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
-    if landing.proof_waits:
-        lines.append("would land: the proof reads what the steps write, so it runs once they have")
-    elif landing.refusal is None:
-        lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s)")
+    # Its paths name the clone the steps were proven on, which went with the proof.
+    clone = f" on a clone of the root ({LANDING_PROOF_DIR}, gone)" if landing.on_clone else ""
+    if landing.refusal is None:
+        lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s){clone}")
+        if landing.held_by is not None:
+            lines.append(f"the landing itself refuses while the live process holding {landing.held_by} runs")
     else:
-        # Steps a landing walked are written: the proof that refused after them writes nothing.
-        written_so_far = "the steps written, nothing else" if landing.migrated else "nothing written"
-        lines.append(f"refused, {written_so_far}: {landing.refusal}")
+        written_so_far = "the steps written, nothing else" if landing.walked_root else "nothing written"
+        lines.append(f"refused{clone}, {written_so_far}: {landing.refusal}")
     return "\n".join(lines)
 
 

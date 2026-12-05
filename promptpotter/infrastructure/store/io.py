@@ -341,6 +341,22 @@ def rmtree_robust(path: Path) -> None:
     stamp(path)
 
 
+def link_tree(source: Path, clone: Path) -> None:
+    """*clone*, a directory directly under *source*, as a copy of the rest of it whose every file is a hard link to its
+    original: a write that replaces a file whole (`write_bytes`) or unlinks it reaches no original; one in place
+    would. So a subject's stamps, which every write there grows in place (`stamp`), are the clone's own copies. A file
+    removed since the walk read it is passed over, as the walk passes one (`iter_files`); a link the filesystem
+    refuses (another mount under *source*, a file this user may not link) raises."""
+    for path, _st in iter_files(source, skip=frozenset({clone.name})):
+        to = clone / path.relative_to(source)
+        os.makedirs(long_form(to.parent), exist_ok=True)
+        with contextlib.suppress(FileNotFoundError):
+            if path.name in (STAMP_FILE, STAMP_EPOCH_FILE):
+                shutil.copyfile(long_form(path), long_form(to))
+            else:
+                os.link(long_form(path), long_form(to))
+
+
 def iter_files(root: Path, *, skip: frozenset[str] = frozenset()) -> Iterator[tuple[Path, os.stat_result]]:
     """Every file under *root*, past `MAX_PATH` too; one removed mid-walk is passed over.
 

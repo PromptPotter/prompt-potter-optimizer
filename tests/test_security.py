@@ -253,7 +253,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget
 from promptpotter.infrastructure import docker_host, producer_lock
-from promptpotter.infrastructure.data_root import classify
+from promptpotter.infrastructure.data_root import LANDING_PROOF_DIR, classify
 from promptpotter.infrastructure.holders import BoxLog, read_box
 from promptpotter.infrastructure.identity import bulletin_board, sealing
 from promptpotter.infrastructure.identity.accounts import (
@@ -3316,7 +3316,7 @@ def test_a_resets_plan_carries_its_refusal_of_a_held_draft_or_cycle_so_a_dry_run
     held_draft = new_draft(slug="held", basis=DatasetBasis(dataset="held"), n_samples=1, sample_preview=[], headers=[])
     built_stores.drafts.write_draft(held_draft)
     written = plan_landing(built_stores.root, reset=False)
-    assert not (written.refused or written.caches or written.rows or written.runs), (
+    assert not (written.refused or written.caches or written.rows), (
         f"a writer files what no data-root row names, or what its reader refuses: {written}"
     )
     with built_stores.drafts.hold(held_draft.draft_id):
@@ -3471,25 +3471,26 @@ def test_older_code_refuses_to_land_a_root_newer_code_landed_and_drops_nothing(b
 
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_dry_run_landing_at_a_root_older_code_landed_writes_nothing(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch
+    built_stores: Stores, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # The deploy's no-write check (`deploy-linux/update.sh`): the old API still serves the root and
-    # a roll-back puts the old code back on it, so the new code's dry run may not land it at entry.
+    # a roll-back puts the old code back on it, so the new code's dry run may not land it at entry,
+    # nor walk the step it proves on a clone.
     projects_root = built_stores.projects_root
     apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     landed = last_landing(projects_root)
     assert landed is not None
-    older = {**landed.model_dump(mode="json"), "key": "older", "version": "0.0.1"}
+    older = {**landed.model_dump(mode="json"), "key": STEPS[-1].leaves, "version": "0.0.1"}
     write_text(landing_module._stamp(projects_root), json.dumps(older))
     fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
     write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
     with monkeypatch.context() as cli:
         cli.setenv("PROMPTPOTTER_HOME", str(projects_root.parent))
         cli.setattr(sys, "argv", ["promptpotter", "land-data", "--dry-run"])
-        with contextlib.suppress(SystemExit):
-            cli_main.main()
+        cli_main.main()
+    assert "would land" in capsys.readouterr().out, "vacuous: the dry run proved no step"
     after = last_landing(projects_root)
-    assert after is not None and after.key == "older", "a dry run landed the root at its entry"
+    assert after is not None and after.key == STEPS[-1].leaves, "a dry run landed the root or walked its step"
     assert fold.exists(), "a dry run dropped a cache this build cannot read"
 
 
@@ -3532,7 +3533,7 @@ def test_an_entry_finding_a_landing_in_flight_says_so_and_waits_it_out(
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(built_stores: Stores) -> None:
+def test_a_landing_refuses_a_charge_book_whose_settle_another_writer_split(built_stores: Stores) -> None:
     def hold(hold_id: str) -> Hold:
         return Hold(
             hold_id=hold_id, on="account", parent=None, key_source="host", bound=Budget(usd=1.0),
@@ -3541,23 +3542,23 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(built_s
 
     book = ChargeBook(built_stores.campaigns.workspace)
     booked(book, hold("whole"), bill_of("whole", 0.1), bill_of("whole", 0.1, part=1))
-    assert not plan_landing(built_stores.root, reset=False).runs, "a whole settle dropped"
+    assert not plan_landing(built_stores.root, reset=False).refused, "a whole settle refused"
     # Written before one fact landed in one append: another writer's hold between a settle's parts.
     split = (hold("split"), bill_of("split", 0.1), hold("other"), bill_of("split", 0.1, part=1))
     for line in split:
         booked(book, line)
     found = plan_landing(built_stores.root, reset=False)
-    assert [one.path for one in found.runs] == [book.path], "a book that does not fold was kept"
-    assert not found.refused, "a run file no live run reaches refused the landing"
+    assert found.refused and [one.path for one in found.unloadable] == [book.path], "a book that does not fold landed"
+    with pytest.raises(ConflictError):
+        apply_landing(built_stores.root, found)
+    assert book.path.is_file(), "a landing dropped the money a book held"
 
 
-def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it_billed_there(
-    built_stores: Stores,
-) -> None:
+def test_a_landing_that_deletes_a_torn_mint_gives_its_coupon_back_what_it_billed_there(built_stores: Stores) -> None:
     campaigns, book = built_stores.campaigns, built_stores.charges
     hop = CycleHop(campaign_id="c__aaaaaa", cycle_id="x")
     ledger = laid_ledger(campaigns.cycle_dir(hop))
-    # A book as v0.8.21 wrote it: a call's hold on the dropped campaign's ledger, one off it.
+    # A call's hold on the torn campaign's ledger (no manifest: a mint cut short), one off it.
     for hold_id, cost, on in (("in", 0.25, book.held_on(ledger.path)), ("off", 0.5, None)):
         hold = Hold(
             hold_id=hold_id, on="account", parent=None, key_source="host", bound=Budget(usd=1.0),
@@ -3569,10 +3570,10 @@ def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it
     before = account_bill(book).host.used_usd
     planned = plan_landing(built_stores.root, reset=False)
     unit = campaigns.campaign_root_dir(hop.campaign_id)
-    assert [one.unit for one in planned.refunds] == [unit] and planned.runs, planned.said
+    assert [one.unit for one in planned.refunds] == [unit] and planned.torn, planned.said
     applied = apply_landing(built_stores.root, planned)
     assert account_bill(book).host.used_usd == pytest.approx(before - 0.25), (
-        "a landing that dropped a campaign kept its bills on the account's coupon"
+        "a landing that deleted a torn mint kept its bills on the account's coupon"
     )
     assert f"refunded {book.account_dir.name} $0.2500" in applied.tally, applied.tally
     again = apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
@@ -3617,9 +3618,26 @@ async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_drop
     ledger = CycleLayout(world.stores.campaigns.cycle_dir(ran.hop)).ledger
     spent, jobs = book.money().spent, set(read_box(jobs_dir(root.projects_root)).jobs)
     _as_v091_wrote_it(root, book, ledger)
+    # A live process (an API still serving) is named by a dry run, which proves past it on a clone, and refuses the
+    # landing itself: each writes nothing.
+    producer = jobs_dir(root.projects_root) / PRODUCERS_DIR / "1-deadbeef.lock"
+    producer.parent.mkdir(parents=True, exist_ok=True)
+    assert await asyncio.to_thread(producer_lock.take, producer)
+
+    def files() -> dict[Path, bytes]:
+        return {p: p.read_bytes() for p, _st in store_io.iter_files(root.home) if p.parent != producer.parent}
+
+    before = files()
+    proof = await asyncio.to_thread(land, root, reset=False, writes=False)
+    assert proof.refused is None and proof.on_clone and proof.held_by == producer, proof.said
+    held = await asyncio.to_thread(land, root, reset=False, writes=True)
+    assert held.refused is not None and not held.walked_root, held.said
+    assert files() == before, "a dry run, or a landing a live process refused, wrote the root"
+    producer_lock.release(producer)
     landed = await asyncio.to_thread(land, root, reset=False, writes=True)
-    assert landed.refused is None and len(landed.migrated) == 9, landed.said
-    assert not (landed.runs or landed.torn or landed.caches or landed.rows), f"a landing dropped: {landed.tally}"
+    walk = steps_from(_V091_KEY, landing_key(), STEPS)
+    assert landed.refused is None and len(landed.migrated) == len(walk), landed.said
+    assert not (landed.torn or landed.caches or landed.rows), f"a landing dropped: {landed.tally}"
     assert book.money().spent == spent, "the money a v0.9.1 book held reads otherwise once carried"
     assert set(read_box(jobs_dir(root.projects_root)).jobs) == jobs, "a job's history was cut"
     records = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
@@ -3637,7 +3655,7 @@ def _walked_to_v091(home: Path, files: dict[str, list[dict[str, object]]]) -> No
     for name, lines in files.items():
         (home / name).parent.mkdir(parents=True, exist_ok=True)
         (home / name).write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
-    for _step in translated(StepTree(home, writes=True), steps_from(_PRE_BOOK_KEY, _V091_KEY, STEPS)):
+    for _step in translated(StepTree(home), steps_from(_PRE_BOOK_KEY, _V091_KEY, STEPS)):
         pass
 
 
@@ -3661,9 +3679,40 @@ def test_a_step_dropping_a_parents_line_keeps_its_forks_cut_on_the_same_record(t
             "projects/a/charges.jsonl": [_bill("t1", 0.1, None)],
         },
     )
-    kept = StepTree(tmp_path, writes=False).lines(tmp_path / cycles / "x/.runtime/ledger.jsonl")
-    cut = StepTree(tmp_path, writes=False).lines(tmp_path / cycles / "y/.runtime/ledger.jsonl")[0]["forked_at_offset"]
+    kept = StepTree(tmp_path).lines(tmp_path / cycles / "x/.runtime/ledger.jsonl")
+    cut = StepTree(tmp_path).lines(tmp_path / cycles / "y/.runtime/ledger.jsonl")[0]["forked_at_offset"]
     assert kept[:cut] == [parent[0], parent[2]], "the fork inherits a parent line it never read, or loses one it did"
+
+
+def test_a_step_files_a_reelections_displaced_ending_off_its_lines_close_and_drops_a_null_verdict(
+    tmp_path: Path,
+) -> None:
+    cycles = tmp_path / "projects/a/campaigns/c/cycles"
+
+    def close(rnd: int, ending: str, reelection: dict[str, object] | None = None) -> dict[str, object]:
+        election = {"ending": ending, "verdict_reason": None, "reelection": reelection}
+        return {"record_type": "round_closed", "round": rnd, "election": election}
+
+    stated: dict[str, object] = {"by": {"id": "L2/round_3", "display": "L2"}, "reason": "stalled"}
+    minted: dict[str, object] = {"record_type": "cycle_minted", "parent": None}
+    cut: dict[str, object] = {"record_type": "cycle_minted", "parent": "../x", "forked_at_offset": 2}
+    ledgers = {
+        "x": [minted, close(1, "moved"), close(2, "held")],
+        "y": [cut, close(1, "crowned", stated)],
+        "z": [cut, close(2, "crowned", stated)],
+    }
+    for name, lines in ledgers.items():
+        (ledger := cycles / name / ".runtime/ledger.jsonl").parent.mkdir(parents=True)
+        ledger.write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
+    deciding = steps_from("4e7597d9d6a05d96", "66f642bfb8fac717", STEPS)
+    # z restates round 2, which closed past its cut: no close of its line holds the ending it displaced.
+    with pytest.raises(StepRefusedError, match="round 2's re-election follows no close of the round"):
+        list(translated(StepTree(tmp_path), deciding))
+    (cycles / "z").rename(tmp_path / "z")
+    list(translated(StepTree(tmp_path), deciding))
+    read = {name: StepTree(tmp_path).lines(cycles / name / ".runtime/ledger.jsonl")[-1]["election"] for name in "xy"}
+    assert read["y"] == {"ending": "reelected", "reelection": {**stated, "displaced": "moved"}}, read["y"]
+    assert read["x"] == {"ending": "held", "reelection": None}, "a null verdict sentence stayed on its line"
 
 
 def test_a_price_carried_onto_the_book_says_how_it_was_read_and_one_both_billed_and_rated_refuses(
@@ -3677,10 +3726,7 @@ def test_a_price_carried_onto_the_book_says_how_it_was_read_and_one_both_billed_
     )
     book = tmp_path / "projects/a/charges.jsonl"
     _walked_to_v091(tmp_path, {"projects/a/charges.jsonl": [_bill(f"t{i}", *was) for i, (was, _) in enumerate(rows)]})
-    read = [
-        (b["price"]["read"], b["price"]["usd"], b["price"]["said"])
-        for b in StepTree(tmp_path, writes=False).lines(book)
-    ]
+    read = [(b["price"]["read"], b["price"]["usd"], b["price"]["said"]) for b in StepTree(tmp_path).lines(book)]
     assert read == [now for _, now in rows], read
     with pytest.raises(StepRefusedError, match="both billed and rate-priced"):
         _walked_to_v091(tmp_path / "both", {"projects/a/charges.jsonl": [_bill("t0", 0.1, 0.1)]})
@@ -3691,16 +3737,45 @@ def test_a_landing_refuses_a_root_no_step_leaves_and_one_a_live_process_holds_wr
 ) -> None:
     root = built_stores.root
     producer = jobs_dir(root.projects_root) / PRODUCERS_DIR / "1-deadbeef.lock"
-    for key, held in (("0000000000000000", False), (_V091_KEY, True)):
+    for key, held, why in (("0000000000000000", False, "a step cannot translate it"), (_V091_KEY, True, "may yet")):
         _stamped(root, key)
         if held:
             producer.parent.mkdir(parents=True, exist_ok=True)
             assert producer_lock.take(producer)
-        with pytest.raises(ConflictError, match="a step cannot translate it"):
-            land(root, reset=False, writes=True)
+        refusal = land(root, reset=False, writes=True).refusal
+        assert refusal is not None and why in refusal, refusal
         stamp = last_landing(root.projects_root)
         assert stamp is not None and stamp.key == key, "a refused walk stamped the root"
     producer_lock.release(producer)
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_landing_with_a_step_pending_refuses_while_a_job_may_yet_write_the_root_writing_nothing(
+    built_stores: Stores, tmp_path: Path
+) -> None:
+    # A job names its workspace on the root, never on the clone its step is proven on, so no job's reach is read
+    # there: a queued one refuses, a dry run and a landing alike.
+    root = built_stores.root
+    machine = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 0)
+    waiting = machine.request_slot(
+        user_id="ada-id", principal_id="ada-id", workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1")
+    )
+    machine.file_ask(waiting.job_id)
+    assert [job.job_id for job in machine.list_queued()] == [waiting.job_id], "guard: the job waits queued"
+    _stamped(root, STEPS[-1].leaves)
+    for writes in (False, True):
+        refused = land(root, reset=False, writes=writes)
+        assert refused.refusal is not None and waiting.job_id in refused.refusal, refused.said
+        stamp = last_landing(root.projects_root)
+        assert stamp is not None and stamp.key == STEPS[-1].leaves, f"a refused landing stamped (writes={writes})"
+    machine.release(waiting.job_id)
+    # A root its steps walked, the proof's writes still owed (a crash between them), lands again at its next entry.
+    landing_module.walk_steps(root, (STEPS[-1],))
+    walked = last_landing(root.projects_root)
+    assert walked is not None and walked.key is None, "a walked root read as landed before its proof's writes"
+    landed = land(root, reset=False, writes=True)
+    stamp = last_landing(root.projects_root)
+    assert landed.refused is None and stamp is not None and stamp.key == landing_key(), landed.said
 
 
 def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_stores: Stores) -> None:
@@ -3829,28 +3904,37 @@ def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writ
         assert refused.refused and list(refused.unknown) == [stray], "a file no row names landed"
         with pytest.raises(ConflictError):
             apply_landing(stores.root, refused)
-    assert [one.path for one in refused.runs] == [] and refused.reset is not None
+    assert refused.reset is not None
     assert unread.events.is_file(), "a refused landing dropped run data"
 
 
-# One landing: planned, a run started since, applied (kept), the run released, applied again.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_landing_keeps_the_files_of_a_run_started_since_its_plan_and_drops_them_once_it_ends(unread: _Unread) -> None:
-    stores = unread.stores
-    landed = plan_landing(stores.root, reset=False)
-    assert not landed.refused, f"a landing refused run data it drops itself: {landed}"
-    assert {one.path for one in landed.runs} == {unread.events}, "run data no reader takes was kept"
-    since_jobs, since = _pass_started(stores, unread.kept_hop)
-    held_runs = apply_landing(stores.root, landed)
-    assert unread.events.exists() and not held_runs.runs, "a landing dropped the files of a run started since its plan"
-    unlanded = last_landing(stores.projects_root)
-    assert sum(line.startswith("kept ") for line in held_runs.said) == 1, held_runs.said
-    assert unlanded is not None and unlanded.key is None, "a landing that kept a run read landed"
-    since_jobs.release(since.job_id)
-    apply_landing(stores.root, plan_landing(stores.root, reset=False))
-    assert not unread.events.exists(), "a landing kept run data this build cannot read"
-    again = plan_landing(stores.root, reset=False)
-    assert not again.refused, "a second landing left the tree unproven"
+def test_a_landing_refuses_run_data_no_reader_takes_and_drops_none_of_it(unread: _Unread) -> None:
+    root = unread.stores.root
+    refused = plan_landing(root, reset=False)
+    assert refused.refused and [one.path for one in refused.unloadable] == [unread.events], refused.said
+    with pytest.raises(ConflictError):
+        apply_landing(root, refused)
+    assert unread.events.is_file(), "a landing dropped run data unasked"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_landing_proves_its_steps_on_a_clone_so_a_refused_or_dry_one_writes_nothing(unread: _Unread) -> None:
+    # A step pending, which drops a cycle's fork cut (a write, stamped where it lands); then the account's events,
+    # which no step translates, refuse the proof.
+    root = unread.stores.root
+    _stamped(root, "4c5723430cdfc331")
+    ledger = laid_ledger(unread.stores.campaigns.cycle_dir(unread.kept_hop)).path
+    append_jsonl(ledger, {"record_type": "decision", "kind": "fork_cut"})
+    before = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
+    clone, events = root.home / LANDING_PROOF_DIR, unread.events.relative_to(root.home)
+    for writes in (False, True):
+        proof = land(root, reset=False, writes=writes)
+        named = [one.path.relative_to(clone) for one in proof.unloadable]
+        assert proof.refused and proof.on_clone and named == [events], proof.said
+        assert "1 decision line(s) dropped" in proof.migrated[0], proof.migrated
+        after = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
+        assert after == before, f"a landing its clone refused wrote the root (writes={writes})"
 
 
 @pytest.mark.usefixtures("optimizing_memory", "offline")

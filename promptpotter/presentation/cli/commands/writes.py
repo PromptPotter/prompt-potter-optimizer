@@ -1,7 +1,6 @@
 import argparse
 import asyncio
 import sys
-from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +83,8 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
 
 # A plan that ran and refused, having written nothing; a crash exits 1, an argument error 2.
 REFUSED = 3
+# A landing refused past the steps it wrote to the root (`Landing.walked_root`): its next entry lands it again.
+REFUSED_PAST_STEPS = 4
 
 
 async def cmd_reset(args: argparse.Namespace) -> CommandResult:
@@ -127,10 +128,10 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
     last = last_landing(root.projects_root)
 
     def landing_once() -> tuple[Landing, bool]:
-        # A dry run writes nothing, its hold's lock file included.
-        with nullcontext() if args.dry_run else holding_landing(root.projects_root):
+        # A dry run takes the hold too: it proves pending steps on a clone of the root, which no two may share.
+        with holding_landing(root.projects_root):
             landing = land(root, reset=args.reset, writes=not args.dry_run)
-            return landing, not (landing.refused or args.dry_run)
+            return landing, landing.walked_root or not (landing.refused or args.dry_run)
 
     # Off the loop: the hold waits on a landing another entry has in flight.
     landing, written = await asyncio.to_thread(landing_once)
@@ -145,7 +146,7 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
             "unloadable": [one.said for one in landing.unloadable],
         },
         human=render_landing(landing, written=written, last=last),
-        exit_code=REFUSED if landing.refused else 0,
+        exit_code=0 if landing.refused is None else REFUSED_PAST_STEPS if landing.walked_root else REFUSED,
     )
 
 

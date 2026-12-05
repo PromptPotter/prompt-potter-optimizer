@@ -28,13 +28,11 @@ class StepRefusedError(Exception):
 
 
 class StepTree:
-    """A data root as one walk of steps reads and writes it: on disk, or, for a dry run, into an overlay that each
-    later step reads, so its counts are the ones a landing would write. Counts what each step did, by what."""
+    """A data root as one walk of steps reads and writes it, a dry run's on a clone (`landing.py::_proven_on_clone`).
+    Counts what each step did, by what."""
 
-    def __init__(self, home: Path, *, writes: bool) -> None:
+    def __init__(self, home: Path) -> None:
         self.home = home
-        self._writes = writes
-        self._overlay: dict[Path, bytes | None] = {}
         # Listed once, then kept by the steps' own writes and removes: a root's archive is large.
         self._present: set[Path] | None = None
         self.did: Counter[str] = Counter()
@@ -50,8 +48,7 @@ class StepTree:
         return sorted(p for p in self._listed() if matcher.match(p.relative_to(self.home).as_posix()) is not None)
 
     def read(self, path: Path) -> bytes:
-        raw = self._overlay[path] if path in self._overlay else read_bytes_optional(path)
-        if raw is None:
+        if (raw := read_bytes_optional(path)) is None:
             raise StepRefusedError(path, "gone since the step listed it")
         return raw
 
@@ -77,26 +74,21 @@ class StepTree:
         return rows
 
     def write(self, path: Path, raw: bytes) -> None:
+        """Whole, replacing the file (`io.py::write_bytes`), never in place: a clone's write reaches no original."""
         self._listed().add(path)
-        if self._writes:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            write_bytes(path, raw)
-        else:
-            self._overlay[path] = raw
+        path.parent.mkdir(parents=True, exist_ok=True)
+        write_bytes(path, raw)
 
     def write_lines(self, path: Path, rows: Iterable[dict[str, Any]]) -> None:
         self.write(path, "".join(f"{json.dumps(row, separators=(',', ':'))}\n" for row in rows).encode("utf-8"))
 
     def remove(self, path: Path) -> None:
         self._listed().discard(path)
-        if self._writes:
-            unlink_robust(path)
-        else:
-            self._overlay[path] = None
+        unlink_robust(path)
 
     def move(self, path: Path, to: Path, rows: Iterable[dict[str, Any]] | None = None) -> None:
         """*path* under the name *to*, as its bytes or as *rows*, its write lock gone with it: no process holds one
-        while a landing walks its steps (`landing.py::walk_steps`)."""
+        while a landing walks its steps (`landing.py::land`)."""
         if rows is None:
             self.write(to, self.read(path))
         else:

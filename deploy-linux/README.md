@@ -213,13 +213,14 @@ knowing:
   leaves launches refused until the next one lands.
 - **It refuses to land code that cannot load the data root, and never rolls back once it wrote it.**
   Right after the checkout, the landed code's `land-data --dry-run` loads every file under the data
-  root (a survivor is pinned in `docs/specs/data-root.generated.json`), writing nothing. On an
-  `unloadable SURVIVOR` line, the script checks the previous commit back out, reopens admission to
-  it, starts it again and exits 1. A file no row names refuses the same way. Run data and a cache
-  that will not load are dropped unasked, a campaign or draft whole when its own record is the file;
-  a live run's refuses. `--reset` (`./update.sh v0.8.19 --reset`) drops every account's run data
-  besides, refused while a run is live. Last, with the API and the admin bot stopped, `land-data`
-  plans again and writes; from then on nothing rolls back. A roll-back that itself fails, or a `land-data` that crashed, exits 3,
+  root (a survivor is pinned in `docs/specs/data-root.generated.json`), its pending steps walked on a
+  hard-link clone of the root, writing nothing to it; the API still serving is named, not refused, but a
+  job still running or queued refuses (a step rewrites what it may write). On an `unloadable` line (a survivor's or a
+  run's), the script checks the previous commit back out, reopens admission to it, starts it again
+  and exits 1. A file no row names refuses the same way. Only a cache that will not load is dropped
+  unasked. `--reset` (`./update.sh v0.8.19 --reset`) drops every account's run data besides,
+  refused while a run is live. Last, with the API and the admin bot stopped, `land-data`
+  plans again and writes; from then on nothing rolls back. A roll-back that itself fails, or a `land-data` that crashed or refused past its steps, exits 3,
   naming the commit the checkout is on, with the services stopped.
 - **Before the first update past `/site-records` (CHANGELOG, 2b82aa95a), move `site_records/` out of
   the data root**: no row names it, so the landing refuses it and the deploy rolls back. Re-runnable:

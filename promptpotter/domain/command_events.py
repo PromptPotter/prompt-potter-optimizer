@@ -53,7 +53,7 @@ def subject_of(spelled: str) -> Subject | None:
 
 
 def _reads_back(spelled: str) -> str:
-    """A retired spelling refuses on load, so the landing drops a log every reader would refuse."""
+    """A retired spelling refuses on load, so the landing refuses a log every reader would, until a step translates it."""
     try:
         subject_of(spelled)
     except PotterError as refused:

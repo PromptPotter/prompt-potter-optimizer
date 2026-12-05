@@ -115,7 +115,7 @@ def account_bill(charges: ChargeBook) -> PaidSpend:
 
 def billed_under(charges: ChargeBook, roots: Iterable[Path]) -> dict[Path, UserSpend]:
     """What the host's key billed the account in its coupon's window (`Granted.since`) for the sends that landed under
-    each of *roots* (a run's directory): a landing that drops it refunds that (`Refund`). Folded once, held by no
+    each of *roots* (a torn mint's directory): a landing that deletes it refunds that (`Refund`). Folded once, held by no
     index, so a landing's plan writes nothing (no fold snapshot)."""
     bills = folded(charges.path, _Bills, start=None, until=None)
     return {root: bills.billed_under(PurePosixPath(charges.held_on(root))) for root in roots}

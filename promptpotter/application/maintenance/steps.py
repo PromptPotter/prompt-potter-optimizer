@@ -17,6 +17,8 @@ from promptpotter.shared.hashing import stable_hash
 # Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner sandbox's.
 _WORKSPACES = ("projects/*", ".inner/*/*")
 _RUNTIME = ".runtime"
+# A pop's default where the key, never its value, says whether a line moved: a null one goes too.
+_ABSENT = object()
 
 
 def _ledgers(tree: StepTree, name: str) -> list[Path]:
@@ -250,7 +252,7 @@ def _mend_drafts(tree: StepTree, mend: Callable[[dict[str, Any]], bool]) -> None
 
 def _reply_form_is_the_scorers(tree: StepTree) -> None:
     """A draft keeps no column label sets: the bank's closed labels are its scorer's reply form, laid at resolve."""
-    _mend_drafts(tree, lambda draft: draft.pop("column_label_sets", None) is not None)
+    _mend_drafts(tree, lambda draft: draft.pop("column_label_sets", _ABSENT) is not _ABSENT)
 
 
 # ---- a85d789f → cbe02cbf: a round's health is the pipeline's; the origin reads apart --------------------------------
@@ -327,16 +329,39 @@ def _drift_reads_the_laid_floor(tree: StepTree) -> None:
 # ---- 4e7597d9 → 66f642bf: a round is headlined by its deciding reading ----------------------------------------------
 
 
-def _headlined_by_its_deciding_reading(tree: StepTree) -> None:
-    """An election files no verdict sentence: its deciding pair is its headline, and a selector that filed none
-    reads none."""
+class _DecidingHeadlines:
+    """One line's closes, read in file order: how each round's selector ended it, as the round's last close filed
+    it."""
 
-    def no_verdict_sentence(_ledger: Path, line: dict[str, Any]) -> bool:
+    def __init__(self, ledger: Path) -> None:
+        self._ledger = ledger
+        self._selector_endings: dict[int, str] = {}
+
+    def mended(self, line: dict[str, Any]) -> bool:
         if line["record_type"] != "round_closed" or (election := line["election"]) is None:
             return False
-        return election.pop("verdict_reason", None) is not None
+        moved = election.pop("verdict_reason", _ABSENT) is not _ABSENT
+        rnd = line["round"]
+        if (stated := election.get("reelection")) is not None and "displaced" not in stated:
+            # The restatement overwrote the selector's ending, which the round's close before it on the line keeps.
+            if (displaced := self._selector_endings.get(rnd)) is None:
+                raise StepRefusedError(self._ledger, f"round {rnd}'s re-election follows no close of the round")
+            stated["displaced"], election["ending"] = displaced, "reelected"
+            moved = True
+        self._selector_endings[rnd] = election["ending"] if stated is None else stated["displaced"]
+        return moved
 
-    _mend_lines(tree, "ledger.jsonl", no_verdict_sentence)
+    def forked(self, ledger: Path) -> _DecidingHeadlines:
+        fork = _DecidingHeadlines(ledger)
+        fork._selector_endings = dict(self._selector_endings)
+        return fork
+
+
+def _headlined_by_its_deciding_reading(tree: StepTree) -> None:
+    """An election files no verdict sentence: its deciding pair is its headline, and a selector that filed none
+    reads none. A layer's re-election is the round's ending, `reelected`, filing the selector's ending it displaces;
+    its deciding pair stays as filed (none)."""
+    _mend_ledgers(tree, "ledger.jsonl", _DecidingHeadlines)
 
 
 # ---- 3ffc8a93 → 3ed11bad: a started cell files whether its press expires -------------------------------------------
@@ -1070,4 +1095,5 @@ STEPS: tuple[Step, ...] = (
     Step("fc303fdbbde0f00c", "1f3028dd2379af42", "x26 limits2: every limit on the book", _every_limit_on_the_book),
     Step("1f3028dd2379af42", "4c5723430cdfc331", "x26 money3: a replay's price filed once", _replays_named_by_id),
     Step("4c5723430cdfc331", "a70515085973ae8a", "x26 worker, fork: command on the ask", _commands_ride_the_ask),
+    Step("a70515085973ae8a", "8c7e1a0b21afb091", "landing: a proof's clone is a machine row; no file's shape"),
 )

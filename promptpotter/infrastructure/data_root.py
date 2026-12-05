@@ -141,6 +141,8 @@ _PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and co
 
 # The key of the record schema the data root last landed under (`maintenance/landing.py`).
 LANDED_SCHEMA_FILE = ".landed-schema"
+# Where a landing proves its steps: a clone of the root, its files hard links (`landing.py::_proven_on_clone`).
+LANDING_PROOF_DIR = ".landing-proof"
 
 _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
 _BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
@@ -189,6 +191,8 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         # today's launches off it, so a reset keeps it, and a line no fold takes refuses the landing.
         ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _SURVIVOR, BOX_LINE),
         ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
+        # A crashed proof's: the next landing removes it before its own.
+        ("landing proof", f"{LANDING_PROOF_DIR}/**", _MACHINE, Opaque("a landing's clone of the root, gone with it")),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
         ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
@@ -251,10 +255,6 @@ class CampaignRow(NamedTuple):
 
 
 _DRAFT_SHAPE: Shape = TypeAdapter(DraftFile)
-
-
-# A run file whose drop takes its campaign or draft whole (`run_unit`).
-_RUN_RECORDS = (LEDGER, CampaignLayout.manifest.shape, _DRAFT_SHAPE)
 
 
 def _layout_rows(where: str, layout: type, at: str = "") -> tuple[CampaignRow, ...]:
@@ -369,14 +369,6 @@ def run_owner(rel: PurePath) -> PurePath | None:
     if len(rel.parts) <= owner + 2 or rel.parts[owner] not in (CAMPAIGNS_DIR, DRAFTS_DIR):
         return None
     return PurePath(*rel.parts[: owner + 2])
-
-
-def run_unit(rel: PurePath, kind: Kind) -> PurePath:
-    """What a run file that does not load takes with it: a campaign's or a draft's record its
-    campaign or draft whole, so no husk is left that no reader can open; any other file itself."""
-    if kind.shape not in _RUN_RECORDS or kind.scope is not Scope.WORKSPACE:
-        return rel
-    return run_owner(rel) or rel
 
 
 def _named_first(kind: Kind, pattern: str) -> bool:

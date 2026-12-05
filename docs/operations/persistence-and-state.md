@@ -65,7 +65,7 @@ projects/{tenant_id}/
         job.log                       # a detached launch's stderr
 ```
 
-**A reshape of run data's on-disk form migrates it at the landing**: one step per landing-key move (`application/maintenance/steps.py::STEPS`), and `land-data --dry-run` lists each step with what it would translate. A wipe (`land-data --reset`) runs only on the operator's word; the archive and every survivor row stay untouched, the host's bulletins among them, so a wipe's warning posted before the landing is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
+**A reshape of run data's on-disk form migrates it at the landing**: one step per landing-key move (`application/maintenance/steps.py::STEPS`), walked and proven on a hard-link clone of the root before the root is written (`application/maintenance/landing.py::_proven_on_clone`), so `land-data --dry-run` lists each step with what it would translate and every file the proof would refuse. A run's file that still does not load refuses the landing, named, never dropped. A wipe (`land-data --reset`) runs only on the operator's word; the archive and every survivor row stay untouched, the host's bulletins among them, so a wipe's warning posted before the landing is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
 
 ## File reference
 

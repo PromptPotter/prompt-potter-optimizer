@@ -478,7 +478,7 @@ def validation_reason(exc: ValidationError, *, shown: int) -> str:
 # The one remedy for a file this build cannot read that a reader cannot repair: the landing's, a
 # terminal verb alone (`gate.py`'s refusal-words scans the remedy's sentence).
 _LANDED = (
-    "Landing the data root drops run data this build cannot read, and refuses a survivor it cannot.",
+    "Landing the data root translates what a step names, and refuses a file this build cannot read.",
     (PlainAct(field="land-data"),),
 )
 
@@ -495,7 +495,7 @@ class FileKind(enum.Enum):
         "No reader repairs it: delete it, and a dataset with a source re-fetches it on its next start.",
     )
     EXPORT = ("export_unreadable", "An export is disposable: re-run the cycle to export it.")
-    # The landing drops the run it belongs to whole.
+    # The landing refuses it, named, until a step translates it.
     MANIFEST = ("manifest_unreadable", *_LANDED)
     BOX_LOG = ("box_log_unreadable", *_LANDED)
     # A line this build cannot read refuses every reader of its kind.

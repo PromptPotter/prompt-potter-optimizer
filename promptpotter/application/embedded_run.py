@@ -90,8 +90,8 @@ async def run_campaign(
     step_rounds: int | None = None,
     mode: RunMode,
 ) -> tuple[Session, CycleResult]:
-    """*target* is a dataset (a host's, written past the one `enter`, since a landing drops a
-    definition written before it), whose campaign the run mints under *campaign_config* (the dataset's own where none),
+    """*target* is a dataset (a host's, written past the one `enter`, since a landing refuses a
+    definition written before it that does not load), whose campaign the run mints under *campaign_config* (the dataset's own where none),
     or a cycle, which it resumes under its campaign's declaration and *mode*. Filed as `mint-campaign` or `start-run` at
     the host's door, held here (`Hosted`). Answers the session bound to the cycle the run ended on, whose backend client
     it closes on every exit. Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an

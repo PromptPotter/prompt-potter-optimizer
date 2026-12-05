@@ -147,6 +147,17 @@ and `landing.py::landing_key`; what it found is a row below).
   into its caller, where the readability bar keeps it (a name a reader looks for stays). **Re-test:** `git grep -cE
   "def (inbox|iter_cycle_ledgers|cycle_claim|ceiling_of|run_held_cycles|mark_producer_vanished)\b" --
   promptpotter/infrastructure/store/campaign_store.py` 6 → 0.
+- **A job names its workspace by an absolute path** (landing review, 12-04): the box log files `Job.workspace` as the
+  home's absolute path, so `reset.py::_reaches` reads no reach on a root that moved (a restored backup, a clone), and
+  a wipe there passes a queued job's workspace. The landing's proof on a clone therefore refuses any live job
+  (`landing.py::_proven_on_clone`) where it should read reach. Root: a home-relative workspace, one box-line step.
+  **Re-test:** a queued job in one tenant's workspace lets a step-pending proof delete another tenant's torn mint.
+- **A proof's clone leaks through three edges** (landing review, 12-04): `io.py::rmtree_robust` on a `PermissionError`
+  chmods through a clone's link, so the original's mode moves; an `rmtree_robust` that raises in
+  `landing.py::_proven_on_clone`'s `finally` masks the proof's result; and a dry run's refusal names paths under the
+  clone, gone once it ends. A write's temp file caught by a dry run over a live root reads as a file no row names.
+  Root: the clone is removed without a mode change, and a proof's paths are said on the root. **Re-test:** a dry run
+  over a read-only file leaves its mode, and its refusal names a path that exists.
 
 ## 03 · Runner, round, bench
 
@@ -829,7 +840,25 @@ never a copy of history.
   never launched from a row, can never offer, plus bench (17%) and verify (8%) that no outer reader draws. The
   scrub's playhead waits on this read (webapp-v2 § Plot). Root: the outer hangs each inner run as only what its host
   candidate's bars and address resolution read; the inner run's full entry is read at its own address (0.5 s since
-  S1b). **Re-test:** the outer's folded read calls `campaign_entry` once.
+  S1b). **Re-test:** the outer's folded read calls `campaign_entry` once. Its client half (S1c):
+  `lib/state/lineage.tsx::useViewedLineage` keys the viewed read on the root campaign, so an inner run is carved out
+  of the outer's 2.8 s read and S1b's nested path has no webapp caller. Root: the viewed read asks the leaf campaign's
+  own address. Open first: whether an inner store's feed frame re-asks it, what a moment before the inner campaign
+  existed answers, and the nested lens path (a 400 may turn 200) under `score:` and `dials:`. **Re-test:** viewing
+  an inner run asks `GET /hierarchy/{inner address}` once, and an inner write re-asks it.
+- **A nested address's walk is spelled twice** (land/v2-a, 12-05): `hierarchy_subtree.py::_Build.holding` and the
+  descent through `_inner` each spell an inner campaign's host → asker → cycle order. Root: one walk of a nested
+  address's hops, owned by `_Hang`, read by both. **Re-test:** `holding` places an inner campaign through the call
+  the descent uses; `offline_run.py::nested_reads_as_top` stays green.
+- **A lens equal to the viewed cycle's served criterion is still sent** (S1, 12-04, accepted then): a `;lens=`
+  surviving a move into a cycle whose criterion it equals re-scores the whole deep tree (4.28 s vs 3.51 s on :8001,
+  a `read_under` line on 9 cycles, `lens_value` on 22 candidates). Root: `lib/state/workspace.tsx::navigate` drops a
+  lens equal to the viewed cycle's served criterion at the move. **Re-test:** the next read after such a move carries
+  no `lens`.
+- **A re-score under the served formula disagrees with the served tree** (S1, 12-04, PLAUSIBLE, root unmeasured):
+  `lens=score:fitness`, the served formula, flipped one candidate's divergent mark in the same measurement.
+  Owner: `mask/tree_lens.py::lensed`. **Re-test:** under `lens=score:<served formula>`, every candidate's value and
+  divergent mark equal the unlensed read's.
 - **A nested address's input stamp walks the whole family** (S1b, 12-04): `read_params.py::HierarchySubtreeParams`'
   `validated` stamps every store of the top campaign's family, which is 53% of an inner run's 0.5 s read. Root: the
   stamp covers the stores the body reads. Needs a proof that an outer-only write never serves a stale 304.
@@ -1102,6 +1131,14 @@ the served contract is generated and the browser derives nothing; mobile first.
   the pointer, then a bare `promptpotter` falls through to `resume`, whose `landing.py::land_at_entry` calls it again:
   two `Root`s, two env reads. Root: `land_at_entry` takes the `Root` its caller entered. **Re-test:**
   `git grep -c "entry_root()" -- promptpotter/presentation/cli/main.py` == 1.
+- **The mask panel's open state is keyed on the root campaign** (land/v2-a, 12-05):
+  `candidates/useCandidatesModel.ts::useCandidatesModel` keys `maskOpen` on `viewed.root.campaignId`, so opening the
+  mask on one inner run opens it on the outer and on every sibling. Root: key it on the drawn campaign
+  (`pathCampaign`), as the lanes are. **Re-test:** the mask opened on inner run A reads closed on inner run B.
+- **Compare's map falls back to the top campaign** (land/v2-a, 12-05): `compare/ChannelMap.tsx::ChannelMap` draws the
+  subject's whole top campaign under the "cut" caption while a channel has no reading. Root: no reading draws the
+  warming state (`LINEAGE_WARMING`), never a second source. **Re-test:** a channel whose reading has not landed draws
+  "warming", not a forest.
 
 ## 13 · Identity, accounts, access
 

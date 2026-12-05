@@ -192,7 +192,7 @@ WEBAPP_TOUCHED=1
 build_webapp || roll_back "the webapp build failed"
 # The data root lands last of all, with nothing writing it: a run is its own process and stays up,
 # and `--reset` refuses while one is live. It plans again and writes only what it proved; exit 3 is
-# that refusal, with nothing written (`presentation/cli/commands/writes.py::REFUSED`).
+# that refusal, with nothing written (`presentation/cli/commands/writes.py::REFUSED`), exit 4 one past its steps.
 sudo systemctl stop "$SERVICE_NAME"
 if has_bot; then sudo systemctl stop "$BOT_SERVICE_NAME"; fi
 land_rc=0
@@ -200,7 +200,7 @@ land_out="$(as_unit land-data ${RESET:+--reset})" || land_rc=$?
 printf '%s\n' "$land_out"
 (( land_rc != 3 )) || roll_back "the data root no longer lands; nothing was written"
 DATA_TOUCHED=1
-(( land_rc == 0 )) || stuck "land-data crashed (exit $land_rc) and may have written part of its landing"
+(( land_rc == 0 )) || stuck "land-data exited $land_rc (4: refused past its steps, 1: crashed) and may have written part of its landing"
 start_services || bad "the services did not start on the landed code"
 
 # --- backend (optional): sync → deps → restart ------------------------------
