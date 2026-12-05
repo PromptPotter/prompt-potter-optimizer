@@ -41,7 +41,8 @@ test.describe("dashboard", () => {
   test("the round charts draw, and survive a poll", async ({ page }) => {
     await page.locator("#view-spend").scrollIntoViewIfNeeded();
     // Sit through a poll: the spend map arrives on the wire, not at mount.
-    await expect(page.getByRole("region", { name: "Spend", exact: true })).toBeVisible();
+    const chart = page.getByRole("region", { name: "Spend", exact: true }).locator("canvas[aria-label^='Spend per round']");
+    await expect(chart).toBeVisible();
     await page.waitForTimeout(6000);
     await ready(page);
   });

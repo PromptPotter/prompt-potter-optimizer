@@ -66,7 +66,7 @@ describe("the keyed view store", () => {
 
   it("stores the device's display preferences, and neither the replayed bars nor the sidebar filter", () => {
     expect([...STORED_DEVICE_FIELDS].sort()).toEqual(
-      ["everyCandidate", "sidePanelWidths", "sidebarCollapsed", "sidebarWidth", "treeShowCandidates"].sort(),
+      ["everyCandidate", "sidebarCollapsed", "sidebarWidth", "treeShowCandidates"].sort(),
     );
   });
 

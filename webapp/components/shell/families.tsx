@@ -35,33 +35,11 @@ export const FAMILIES: Record<FamilyId, Family> = {
     label: "Samples",
     reading: "rows",
     glances: [],
-    body: (key) => (
-      <Pane>
-        <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} />
-      </Pane>
-    ),
+    body: (key) => <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} />,
   },
   optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
-  node: {
-    label: "Node",
-    reading: "document",
-    glances: [],
-    body: (key) => (
-      <Pane>
-        <NodePane nodeKey={key} />
-      </Pane>
-    ),
-  },
-  files: {
-    label: "Files",
-    reading: "rows",
-    glances: [],
-    body: () => (
-      <Pane>
-        <FilesPane />
-      </Pane>
-    ),
-  },
+  node: { label: "Node", reading: "document", glances: [], body: (key) => <NodePane nodeKey={key} /> },
+  files: { label: "Files", reading: "rows", glances: [], body: () => <FilesPane /> },
   // Compare's surface is the Leader's to absorb (webapp-v2 § Sequence step 4); its row frames it.
   compare: {
     label: "Compare",
@@ -73,17 +51,7 @@ export const FAMILIES: Record<FamilyId, Family> = {
       </Pane>
     ),
   },
-  account: {
-    label: "Account",
-    reading: "document",
-    glances: [],
-    body: (key) => (
-      <Pane>
-        <AccountView tab={key} />
-      </Pane>
-    ),
-    authed: true,
-  },
+  account: { label: "Account", reading: "document", glances: [], body: (key) => <AccountView tab={key} />, authed: true },
   campaigns: { label: "Campaigns", reading: "rows", glances: [], body: null },
 };
 
@@ -101,7 +69,13 @@ export const DOORS: readonly FamilyId[] = FAMILY_IDS.filter((f) => FAMILIES[f].b
 
 function NodePane({ nodeKey }: { nodeKey: string | null }) {
   const node = nodeKey === null ? null : nodeOfKey(nodeKey);
-  if (node === null) return <Empty className="box-full">Pick a node in a pipeline graph.</Empty>;
+  if (node === null) {
+    return (
+      <Pane>
+        <Empty>Pick a node in a pipeline graph.</Empty>
+      </Pane>
+    );
+  }
   return <NodeDetail node={node} />;
 }
 

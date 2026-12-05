@@ -1,6 +1,5 @@
-/* Side by side where both fit their floor, stacked where they do not: one shape at every width. */
-.files-pane{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-14)}
-.tree-pane{flex:0 1 min(var(--box-min),100%);max-height:var(--box-scroll-max);background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow-y:auto;padding:var(--space-8) var(--space-6)}
+/* The tree is the Files pane's body; the picked file reads in its detail, placed by `ui/Pane`. */
+.tree-pane{background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow-y:auto;padding:var(--space-8) var(--space-6)}
 .viewer-pane{flex:1 1 min(var(--box-min),100%);background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow:hidden;display:flex;flex-direction:column;min-width:0}
 .viewer-header{padding:var(--space-10) var(--space-16);border-bottom:0.5px solid var(--color-border);font-family:var(--font-mono);font-size:var(--text-base);color:var(--color-text-secondary);display:flex;justify-content:space-between;align-items:center}
 .viewer-body{flex:1;max-height:var(--box-scroll-max);overflow:auto;padding:var(--space-14) var(--space-16);font-family:var(--font-mono);font-size:var(--text-base);line-height:1.5;color:var(--color-text-primary);white-space:pre-wrap}

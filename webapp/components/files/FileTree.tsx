@@ -1,8 +1,11 @@
-import { createContext, useContext, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { filesRead } from "@/lib/api";
 import type { FileEntry, FilesResponse } from "@/lib/api/types";
 import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
 import { failureOf, useRead } from "@/lib/hooks/useRead";
+import { encodeCyclePath } from "@/lib/ids";
+import { setViewState, useViewState } from "@/lib/state/view-state";
+import { useViewed } from "@/lib/state/workspace";
 import { Empty, FailureLine, ReadState } from "@/components/ui";
 
 interface DirNode {
@@ -53,8 +56,12 @@ function buildTree(entries: FileEntry[]): ScopedTree {
 
 export type FilePick = { scope: string; path: string };
 
-// The Files pane's one picked file and its one writer, read by the row that picks it.
-export const FileSelection = createContext<[FilePick | null, (f: FilePick) => void]>([null, () => {}]);
+// The Files pane's one picked file, kept under the root cycle it lists, and its one writer.
+export function useFilePick(): [FilePick | null, (f: FilePick | null) => void] {
+  const root = useViewed()?.root ?? null;
+  const cycle = root?.cycleId ? encodeCyclePath([{ campaignId: root.campaignId, cycleId: root.cycleId }]) : null;
+  return [useViewState(cycle, "filePick"), (f) => setViewState(cycle, { filePick: f })];
+}
 
 export function FileTree({ campaignId, cycleId }: { campaignId: string | null; cycleId: string | null }) {
   const registryFailure = failureOf(useRegistry().read);
@@ -103,7 +110,7 @@ function ScopeBlock({ label, node, scope }: Omit<DirBlockProps, "name" | "topLev
 }
 
 function DirBlock({ name, node, scope, topLevel }: DirBlockProps) {
-  const [selected, onSelect] = useContext(FileSelection);
+  const [selected, onSelect] = useFilePick();
   const [collapsed, setCollapsed] = useState(false);
   const dirs = Object.entries(node.dirs).sort(([a], [b]) => a.localeCompare(b));
   const files = node.files.slice().sort((a, b) => a.name.localeCompare(b.name));

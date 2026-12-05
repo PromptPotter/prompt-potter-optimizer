@@ -10,7 +10,7 @@ import {
 import type { ObserveState, SelectedNode } from "@/lib/address";
 import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
 import { draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivations";
-import { closeView, setViewKeys, useViewed } from "@/lib/state/workspace";
+import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readGap, shownData } from "@/lib/hooks/useRead";
@@ -20,7 +20,7 @@ import { useSearchpointRead, type SearchpointRead } from "@/lib/hooks/useSearchp
 import { useRound } from "@/lib/hooks/useRound";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
 import { fmtSecs, fmtUnit, fmtValue, PLACEHOLDER } from "@/lib/format";
-import { CopyButton, Empty, FailureLine, Loading, SegmentedControl, Term } from "@/components/ui";
+import { CopyButton, Empty, FailureLine, Loading, Pane, SegmentedControl, Term, ToolbarSpacer } from "@/components/ui";
 import { NodeSurface } from "./NodeSurface";
 import type { EditSubject } from "./PromptFieldsEditor";
 import { MeasurementRun } from "./MeasurementRun";
@@ -102,40 +102,27 @@ export function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const active = dash?.active ?? null;
   const isLiveNow = active !== null && isOptimizer && active.node === id;
 
-  return (
-    <div className={cx("bnode", "box-full", isOptimizer && "bnode-wide")}>
-      <section className="setup-preview">
-        <header className="setup-preview-head">
-          <span className="setup-preview-title">
-            {servedKind && (
-              <span className={cx("bnode-kind", `kind-${servedKind}`)}>
-                {NODE_KIND_INFO[servedKind].label}
-              </span>
-            )}
-            <code className="opt-detail-id">{id}</code>
-          </span>
-          {/* A div: `CopyButton`'s choices menu opens a `Popover`, which is flow content. */}
-          <div className="setup-preview-side">
-            {/* The round axis sets the round; the dot lights while this node is the one firing. */}
-            <span className={cx("opt-detail-status", isLiveNow && "live")}>
-              ●{" "}
-              {isOptimizer && viewedRound != null
-                ? `round ${viewedRound}${viewingLive ? " · live" : ""}`
-                : scopeLabel(isOptimizer)}
-            </span>
-            <CopyButton choices={copyChoices} title="Copy this node as JSON" />
-            <button
-              type="button"
-              className="bnode-close"
-              onClick={() => closeView("node")}
-              aria-label="Close detail"
-              title="Close"
-            >
-              ×
-            </button>
-          </div>
-        </header>
+  const toolbar = (
+    <>
+      {servedKind && (
+        <span className={cx("bnode-kind", `kind-${servedKind}`)}>{NODE_KIND_INFO[servedKind].label}</span>
+      )}
+      <code className="opt-detail-id">{id}</code>
+      <ToolbarSpacer />
+      {/* The round axis sets the round; the dot lights while this node is the one firing. */}
+      <span className={cx("opt-detail-status", isLiveNow && "live")}>
+        ●{" "}
+        {isOptimizer && viewedRound != null
+          ? `round ${viewedRound}${viewingLive ? " · live" : ""}`
+          : scopeLabel(isOptimizer)}
+      </span>
+      <CopyButton choices={copyChoices} title="Copy this node as JSON" />
+    </>
+  );
 
+  return (
+    <Pane toolbar={toolbar}>
+      <section className={cx("bnode", "setup-preview", isOptimizer && "bnode-wide")}>
         {node && <p className="bnode-role">{roleLine(node)}</p>}
 
         {isOptimizer ? (
@@ -172,7 +159,7 @@ export function NodeDetail({ node: selected }: { node: SelectedNode }) {
           />
         )}
       </section>
-    </div>
+    </Pane>
   );
 }
 

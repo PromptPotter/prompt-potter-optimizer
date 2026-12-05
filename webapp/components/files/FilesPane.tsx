@@ -1,21 +1,24 @@
-import { useState } from "react";
+import { Pane } from "@/components/ui";
 import { useViewed } from "@/lib/state/workspace";
-import { FileSelection, FileTree, type FilePick } from "./FileTree";
+import { FileTree, useFilePick } from "./FileTree";
 import { FileViewer } from "./FileViewer";
 
+// The root cycle's record as a tree; the picked file reads in the detail.
 export function FilesPane() {
   const viewed = useViewed();
   const campaignId = viewed?.root.campaignId ?? null;
   const cycleId = viewed?.root.cycleId ?? null;
-  const [selected, setSelected] = useState<FilePick | null>(null);
+  const [selected, setSelected] = useFilePick();
+  const detail = selected && {
+    label: `${selected.scope}: ${selected.path}`,
+    onClose: () => setSelected(null),
+    children: <FileViewer campaignId={campaignId} cycleId={cycleId} selected={selected} />,
+  };
   return (
-    <div className="files-pane box-full">
-      <div className="tree-pane" role="navigation" aria-label="Files">
-        <FileSelection.Provider value={[selected, setSelected]}>
-          <FileTree campaignId={campaignId} cycleId={cycleId} />
-        </FileSelection.Provider>
+    <Pane detail={detail}>
+      <div className="tree-pane box-full" role="navigation" aria-label="Files">
+        <FileTree campaignId={campaignId} cycleId={cycleId} />
       </div>
-      <FileViewer campaignId={campaignId} cycleId={cycleId} selected={selected} />
-    </div>
+    </Pane>
   );
 }

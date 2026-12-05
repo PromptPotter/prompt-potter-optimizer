@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import {
   type CellCandidate,
   type CellRow,
@@ -25,13 +25,13 @@ import {
   MenuCheck,
   MenuRadioGroup,
   MenuSep,
+  Pane,
   SegmentedControl,
-  Toolbar,
   ToolbarSpacer,
   type Column,
   type RowGroup,
 } from "@/components/ui";
-import { CellPanel, Fitness, Verdict } from "./CellPanel";
+import { Fitness, OpenedCell, Verdict } from "./CellBody";
 
 type GroupBy = "sample" | "candidate" | "none";
 
@@ -105,11 +105,9 @@ function CandidateHeader({ c, n }: { c: CellCandidate; n: number }) {
 export function MeasurementsPane({
   preset = {},
   cell = null,
-  heading,
 }: {
   preset?: MeasurementsPreset;
   cell?: string | null;
-  heading?: ReactNode;
 }) {
   const [groupBy, setGroupBy] = useState<GroupBy>(preset.groupBy ?? "none");
   const [status, setStatus] = useState<StatusPick>("all");
@@ -209,12 +207,25 @@ export function MeasurementsPane({
     .filter(Boolean)
     .join(" · ");
 
-  return (
-    <section className={cx("ms-pane", read.status === "loading" && "is-stale")} aria-label="Measurements">
-      {heading}
-      <Toolbar>
-        <SegmentedControl ariaLabel="Cell status" value={status} onChange={setStatus} options={STATUSES} />
-        <ToolbarSpacer />
+  const opened = openIdx >= 0 ? walk[openIdx]! : null;
+  const detail = cell === null || unit === null ? null : {
+    label: opened ? `Sample ${opened.position}` : "Sample",
+    step: {
+      hasPrev: openIdx > 0,
+      hasNext: openIdx >= 0 && openIdx < walk.length - 1,
+      onStep: (shift: -1 | 1) => {
+        const next = walk[openIdx + shift];
+        if (next) open(next);
+      },
+    },
+    onClose: () => openView("samples", null),
+    children: <OpenedCell answer={cell} unit={unit} />,
+  };
+
+  const toolbar = (
+    <>
+      <SegmentedControl ariaLabel="Cell status" value={status} onChange={setStatus} options={STATUSES} />
+      <ToolbarSpacer />
         <Menu
           renderTrigger={({ open, toggle }) => (
             <Chip icon on={open} expanded={open} ariaLabel="More measurement options" onClick={toggle}>
@@ -272,36 +283,29 @@ export function MeasurementsPane({
             </>
           )}
         </Menu>
-      </Toolbar>
-      <p className="ms-summary">{summary}</p>
-      {failure !== null ? (
-        <FailureLine failure={failure} lead="Couldn’t read the measurements." />
-      ) : (
-        <DataTable
-          ariaLabel="Measured cells"
-          columns={columns}
-          rows={groups ? undefined : cells}
-          groups={groups}
-          getRowId={cellId}
-          activeRowId={activeRowId}
-          onRowClick={open}
-          expandedByDefault={groupBy !== "sample"}
-          empty={read.status === "ready" ? "No measured cells here yet." : "Loading…"}
-        />
-      )}
-      {cell !== null && unit && (
-        <CellPanel
-          unit={unit}
-          answer={cell}
-          onClose={() => openView("samples", null)}
-          hasPrev={openIdx > 0}
-          hasNext={openIdx >= 0 && openIdx < walk.length - 1}
-          onStep={(shift) => {
-            const next = walk[openIdx + shift];
-            if (next) open(next);
-          }}
-        />
-      )}
-    </section>
+    </>
+  );
+
+  return (
+    <Pane toolbar={toolbar} detail={detail}>
+      <div className={cx("ms-pane", read.status === "loading" && "is-stale")}>
+        <p className="ms-summary">{summary}</p>
+        {failure !== null ? (
+          <FailureLine failure={failure} lead="Couldn’t read the measurements." />
+        ) : (
+          <DataTable
+            ariaLabel="Measured cells"
+            columns={columns}
+            rows={groups ? undefined : cells}
+            groups={groups}
+            getRowId={cellId}
+            activeRowId={activeRowId}
+            onRowClick={open}
+            expandedByDefault={groupBy !== "sample"}
+            empty={read.status === "ready" ? "No measured cells here yet." : "Loading…"}
+          />
+        )}
+      </div>
+    </Pane>
   );
 }

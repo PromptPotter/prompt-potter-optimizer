@@ -13,8 +13,11 @@
   gap: 0;
 }
 
+/* A phone's row wraps rather than widen the column: the title and close come on top of a surface's own row. */
 .column > .head {
   flex: 0 0 auto;
+  flex-wrap: wrap;
+  row-gap: var(--space-4);
   padding: var(--space-4) var(--space-6) var(--space-4) var(--space-14);
   border-bottom: 0.5px solid var(--color-border);
 }

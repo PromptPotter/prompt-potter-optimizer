@@ -390,14 +390,14 @@ export async function noSidewaysScroll(page: Page) {
  *  so the scroll's own frame shows it where no user sees it. A tap hovers nothing, so a mouse's last
  *  press is taken off the page first: left over a row, it opens the row's card (`ui/HoverCard`,
  *  portalled to `body`), which on a phone width spans the list it would be checked against. */
-export async function everyTapLands(page: Page) {
+export async function everyTapLands(page: Page, scope = "body") {
   const touch = base.info().project.use.hasTouch === true;
   if (!touch) {
     await page.mouse.move(-1, -1);
     await expect(page.locator('body > [role="note"]')).toHaveCount(0);
   }
   await drawn(page);
-  const wrong = await page.evaluate(async (touch) => {
+  const wrong = await page.evaluate(async ([touch, scope]) => {
     const settle = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const cover = (b: HTMLButtonElement) => {
       b.scrollIntoView({ block: "center", inline: "nearest" });
@@ -406,7 +406,7 @@ export async function everyTapLands(page: Page) {
       return top && !b.contains(top) ? `${top.tagName.toLowerCase()}.${[...top.classList].join(".")}` : null;
     };
     const out: string[] = [];
-    for (const b of document.querySelectorAll("button")) {
+    for (const b of document.querySelector(scope)!.querySelectorAll("button")) {
       if (!b.checkVisibility()) continue;
       const name = (b.getAttribute("aria-label") || b.textContent || "").trim().slice(0, 30);
       let over = cover(b);
@@ -421,6 +421,6 @@ export async function everyTapLands(page: Page) {
       if (over) out.push(`"${name}" is under ${over}`);
     }
     return out;
-  }, touch);
+  }, [touch, scope] as const);
   expect(wrong, "a tap lands off the control drawn there").toEqual([]);
 }

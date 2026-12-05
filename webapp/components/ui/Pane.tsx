@@ -71,6 +71,12 @@ export function Pane({
     el.addEventListener("keydown", onKey);
     return () => el.removeEventListener("keydown", onKey);
   }, []);
+  // An opened detail takes the focus: a narrow column hides the row that opened it, and its keys with it.
+  const opened = useRef<HTMLElement>(null);
+  const isOpen = detail !== null;
+  useEffect(() => {
+    if (isOpen) opened.current?.focus({ preventScroll: true });
+  }, [isOpen]);
 
   const gap = stands.read ? readGap(stands.read) : null;
   const body = gap ? (
@@ -112,7 +118,7 @@ export function Pane({
             {column && column.reading !== "document" ? <div className="box-grid">{body}</div> : body}
           </div>
           {detail && (
-            <section className={s.detail} aria-label={detail.label}>
+            <section ref={opened} className={s.detail} aria-label={detail.label} tabIndex={-1}>
               <Toolbar className={s.detailHead}>
                 <span className={s.detailTitle}>{detail.label}</span>
                 {detail.actions}

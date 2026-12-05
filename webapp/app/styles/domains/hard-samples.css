@@ -17,7 +17,6 @@
 .hs-mini-cell.absent{background:var(--color-background-tertiary)}
 .st-card{margin-bottom:12px;width:100%}
 .st-card-title{font-family:var(--font-mono);font-size:var(--text-sm)}
-.st-card-actions{display:flex;align-items:center;gap:var(--space-10)}
 .st-objective{font-size:var(--text-xs);color:var(--color-text-secondary);font-family:var(--font-mono)}
 .st-sq{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-size:var(--text-xs);border:0.5px solid var(--color-border);border-radius:2px;background:var(--color-background-secondary);color:var(--color-text-secondary);flex-shrink:0}
 .st-sq.drop{color:var(--color-danger);border-color:var(--color-danger-border);background:var(--color-danger-bg)}

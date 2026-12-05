@@ -21,9 +21,11 @@ describe("Pane — the one frame of a view", () => {
     expect(closeColumn).toHaveBeenCalledOnce();
 
     rerender(view({ label: "Sample 3", onClose: closeDetail, children: <p>cell</p> }));
+    // The opened detail holds the focus, so its keys reach it with the row that opened it hidden.
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Sample 3" }));
     expect(screen.getAllByRole("button", { name: /^Close / })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Close Sample 3" }));
-    fireEvent.keyDown(screen.getByText("cell"), { key: "Escape" });
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(closeDetail).toHaveBeenCalledTimes(2);
     expect(closeColumn).toHaveBeenCalledOnce();
   });
