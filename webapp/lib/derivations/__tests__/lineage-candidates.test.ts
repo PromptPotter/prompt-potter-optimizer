@@ -13,7 +13,7 @@ import type {
   HierarchyCandidate,
   HierarchyCycle,
 } from "@/lib/api/types";
-import { fixture } from "@/lib/test-fixtures";
+import { fixture, innerCampaign, innerCycle } from "@/lib/test-fixtures";
 
 const C = "camp__aaaaaa::cyc_root";
 const FORK = "camp__aaaaaa::cyc_root_fork";
@@ -85,18 +85,22 @@ const F11 = at(INNER, 0, "F1.1");
 // A missed descendant fails SILENTLY: a channel keeps rendering a measurement an edit invalidated.
 // The one individual repeats across cycles (`F1.1` re-proposes `R1.1`'s id), so only an address keys.
 function familyTree() {
-  const inner = campaign(`${C}~inner__1`, [
-    cycle(
-      INNER,
-      [cand(INNER, "R1.1", { key: "F1.1", descends_from: R11 })],
-      "inner",
-    ),
-  ]);
-  inner.children.forEach((c) => (c.parent = inner.address));
+  const own = `${C}~inner__1`;
+  const run = cycle(
+    INNER,
+    [cand(INNER, "R1.1", { key: "F1.1", descends_from: R11 })],
+    "inner",
+  );
+  run.parent = own;
+  const inner = campaign(own, [run]);
+  const outline = innerCampaign({
+    address: own,
+    children: [innerCycle({ address: INNER, parent: own, children: run.children })],
+  });
   const top = campaign("camp__aaaaaa", [
     cycle(C, [
       cand(C, "C0"),
-      cand(C, "R1.1", { round: 1, descends_from: C0 }, { children: [inner] }),
+      cand(C, "R1.1", { round: 1, descends_from: C0 }, { children: [outline] }),
       cand(C, "R1.2", { round: 1, descends_from: C0 }),
       cand(C, "R2.1", { round: 2, descends_from: R11 }),
       cand(C, "X2.2", { round: 2, descends_from: C0, donor: F11 }),
@@ -125,19 +129,21 @@ describe("campaignCandidates", () => {
 });
 
 describe("pathCampaign", () => {
-  it("resolves a path to the campaign its cycle sits in, at any depth, and an unread path to none", () => {
+  it("resolves a path to the campaign its cycle sits in, an inner one on its own read alone, and an unread path to none", () => {
     const { top, inner } = familyTree();
     const index = indexLineage(top);
     const hop = (campaignId: string, cycleId: string) => ({ campaignId, cycleId });
+    const nested = [hop("camp__aaaaaa", "cyc_root"), hop("inner__1", "cyc_inner")];
     const rows: [string, ReturnType<typeof hop>[] | null, string | null][] = [
       ["top-level", [hop("camp__aaaaaa", "cyc_root")], top.address],
-      ["inner", [hop("camp__aaaaaa", "cyc_root"), hop("inner__1", "cyc_inner")], inner.address],
+      ["inner, on its outer's read", nested, null],
       ["absent", [hop("camp__aaaaaa", "cyc_gone")], null],
       ["no path", null, null],
     ];
     for (const [, path, owner] of rows) {
       expect(pathCampaign(index, path)?.address ?? null).toBe(owner);
     }
+    expect(pathCampaign(indexLineage(inner), nested)?.address).toBe(inner.address);
   });
 });
 

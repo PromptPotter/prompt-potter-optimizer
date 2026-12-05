@@ -28,15 +28,15 @@ export function ChannelMap({
 }) {
   const { reading, subject } = item;
   const own = channelInk(item, points);
-  const tree = useChannelTree(run);
-  const { index, rootPath } = tree;
+  const tree = useChannelTree(item, run);
+  const { index } = tree;
   const { selected, select: setSelected } = useChannelView(item, index);
   const invalidated = useInvalidated(index);
   const root = shownData(tree.read);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [whole, setWhole] = useState(false);
 
-  // The channel's own campaign, its reading's at any depth; an unread channel's is the campaign its subject names.
+  // The channel's own campaign, the root of its own read; null while that read stands without the reading's cycle.
   const campaign = useMemo(
     () => (reading ? pathCampaign(index, readingPath(reading)) : root),
     [reading, index, root],
@@ -78,7 +78,7 @@ export function ChannelMap({
     [viewedKey, selected, setSelected, points, own, whole, invalidated],
   );
 
-  if (rootPath.length === 0) {
+  if (tree.address === null) {
     return <Empty>This campaign has no branch in the registry to map.</Empty>;
   }
   // Null until the read stands, or while it stands without the channel's cycle: warming, never an empty frame.

@@ -4,7 +4,7 @@ import type {
   HierarchyCampaign,
   HierarchyCycle,
   HierarchyEntry,
-  HierarchyRow,
+  InnerCycleOutline,
   SubjectReading,
   DisplayMetric,
 } from "@/lib/api/types";
@@ -39,8 +39,8 @@ export function splitRetired<N extends LineageNode>(
 // A cycle's own candidates, round by round in slot order, then the inner cycles it holds
 // unplaced; a candidate's inner cycles.
 export function childNodes(node: LineageNode): LineageNode[] {
-  if (node.entry_kind === "cycle") return node.children.flatMap<LineageNode>((c) => c.children);
-  return node.children.flatMap((c) => c.children);
+  if (node.entry_kind === "candidate") return node.children.flatMap((c) => c.children);
+  return node.children.flatMap<LineageNode>((c) => c.children);
 }
 
 // A candidate entry as the workspace's pick (`workspace.tsx::pickCandidate`).
@@ -55,7 +55,8 @@ export function selectedNodeOf(node: HierarchyCandidate, cycleId: string): Selec
 }
 
 export interface LineageIndex {
-  byAddress: ReadonlyMap<string, HierarchyRow>;
+  // Every entry but a round, an inner run's outline included.
+  byAddress: ReadonlyMap<string, HierarchyEntry>;
   // Every cycle at any depth, a campaign's root first.
   cycles: readonly HierarchyCycle[];
 }
@@ -69,7 +70,7 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   if (!root) return EMPTY_LINEAGE;
   const known = indexed.get(root);
   if (known) return known;
-  const byAddress = new Map<string, HierarchyRow>();
+  const byAddress = new Map<string, HierarchyEntry>();
   const cycles: HierarchyCycle[] = [];
   const visit = (entry: HierarchyEntry): void => {
     if (entry.entry_kind !== "round") byAddress.set(entry.address, entry);
@@ -101,10 +102,10 @@ export function cycleAt(index: LineageIndex, path: CyclePath | null): HierarchyC
   return entry?.entry_kind === "cycle" ? entry : null;
 }
 
-function cycleOf(index: LineageIndex, node: LineageNode): HierarchyCycle | null {
-  if (node.entry_kind === "cycle") return node;
+function cycleOf(index: LineageIndex, node: LineageNode): HierarchyCycle | InnerCycleOutline | null {
+  if (node.entry_kind !== "candidate") return node;
   const entry = index.byAddress.get(cycleAddressOf(node.address));
-  return entry?.entry_kind === "cycle" ? entry : null;
+  return entry?.entry_kind === "cycle" || entry?.entry_kind === "inner_cycle" ? entry : null;
 }
 
 export function candidateAt(index: LineageIndex, address: string | null): HierarchyCandidate | null {

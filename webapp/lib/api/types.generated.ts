@@ -454,7 +454,8 @@ export interface HierarchyResponse {
   docked: string[];
 }
 
-/** A campaign at any depth: its state and line stats are its line cycle's. */
+/** A campaign listed, or read at its own address at any depth: its state and line
+ * stats are its line cycle's. */
 export interface HierarchyCampaign {
   /** Server-minted and stable: the key of every row and open set. */
   address: string;
@@ -645,7 +646,7 @@ export interface HierarchyCycle {
   /** The run's pinned line; null where nothing needs one. */
   said: Said | null;
   /** Its rounds, then any unplaced inner campaign; empty in the listing. */
-  children: (HierarchyRound | HierarchyCampaign)[];
+  children: (HierarchyRound | InnerCampaignOutline)[];
 }
 
 export interface CycleEntryFacts {
@@ -1092,7 +1093,7 @@ export interface HierarchyCandidate {
   lines: Said[];
   entry_kind: 'candidate';
   facts: CandidateFacts;
-  children: HierarchyCampaign[];
+  children: InnerCampaignOutline[];
 }
 
 /** One arm a round proposed; everything measured or decided about it is its
@@ -1308,6 +1309,49 @@ export interface GeneSource {
 export interface LineageDivergence {
   /** The candidate the lens would have elected; null where the round held. */
   alternative: string | null;
+}
+
+/** An inner campaign as its outer's read hangs it: what the outer view draws; its
+ * own address serves it whole. */
+export interface InnerCampaignOutline {
+  /** Server-minted and stable: the key of every row and open set. */
+  address: string;
+  /** The parent's address; null on a top-level campaign. */
+  parent: string | null;
+  entry_kind: 'inner_campaign';
+  /** The display name. */
+  label: string;
+  /** Its line cycle's, as `HierarchyState.status`; no admission is read. */
+  status: RunStatus;
+  span: HierarchySpan;
+  /** Its cycles, root first. */
+  children: InnerCycleOutline[];
+}
+
+/** An inner cycle as its outer's read hangs it: what the outer view draws; its
+ * own address serves it whole. */
+export interface InnerCycleOutline {
+  /** Server-minted and stable: the key of every row and open set. */
+  address: string;
+  /** The parent's address; null on a top-level campaign. */
+  parent: string | null;
+  entry_kind: 'inner_cycle';
+  /** The display name. */
+  label: string;
+  facts: InnerCycleFacts;
+  /** Its rounds, then any unplaced inner campaign. */
+  children: (HierarchyRound | InnerCampaignOutline)[];
+}
+
+export interface InnerCycleFacts {
+  /** Null before round 0 closes. */
+  standing: RunStanding | null;
+  /** Null on a root, and on a cut from another tree. */
+  spawn: CycleSpawn | null;
+  /** Rounds closed AFTER the origin. */
+  rounds_closed: number;
+  /** The subtree read's facts, the lens's among them. */
+  deep: CycleDeep;
 }
 
 /** An open check-in listed as a campaign: no Start has minted it; its `address`
@@ -5218,7 +5262,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "8b962c10f45d2d5c";
+export const SERVED_CONTRACT = "3ad7b22ac8830d44";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5417,7 +5461,7 @@ export interface ReadAnswers {
   "head-to-head-price": HeadToHeadPrice;
   "hierarchy": HierarchyResponse;
   "hierarchy-steps": HierarchySteps;
-  "hierarchy-subtree": HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate;
+  "hierarchy-subtree": HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate | InnerCampaignOutline | InnerCycleOutline;
   "library": LibraryResponse;
   "machine-status": MachineStatusResponse;
   "me": MeResponse;

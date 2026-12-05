@@ -82,11 +82,11 @@ A new field goes to one of these three, by that rule.
   - **Measured on 2026-12-04, on L4 runs:**
     - A folded dashboard read takes about 0.3 s (1.3 s at head).
     - An inner run's lineage read takes about 0.5 s, folded or at head, since it builds only its own campaign.
-    - An outer run's folded lineage read takes about 2.9 s on the offline L4 home (21 inner campaigns). Scrubbing
-      waits on it.
-    - 79% of that is a full listing entry built per inner campaign: admission, bench and verify that no outer
-      reader draws. The fix is serving less at its root, not a second field and not a cache. It is filed in
-      code-debt § 11.
+    - An outer run's lineage read hangs each inner campaign as its outline (`InnerCampaignOutline`), never its
+      listing entry: under a moment bench and verify were already null, and the cost was each inner campaign's
+      launch admission, `runs_with`, `line_config`, run limits and spend. On a fresh offline L4 home (21 inner
+      campaigns, measured 2026-12-05), the outer head read went 0.97 → 0.25 s and the folded one 0.58 → 0.26 s,
+      each calling `campaign_entry` once.
 - **The cursor gives each Plot:**
   - one playhead;
   - one keyboard map, with one focus stop per lane;
@@ -245,6 +245,8 @@ As of 2026-12-04:
   - the address as a module store whose callers read slices;
 - a campaign's lineage holds only its own candidates, on the server and in the client. An inner run is its host
   candidate's child subject, read at its own address;
+- an outer's lineage read outlines each inner campaign (`domain/hierarchy.py::InnerCampaignOutline`, with its
+  status and cycles), and every reader of an inner run, compare's included, reads it at its own address;
 - a filed round's rank, served on each arm (`ServedArm.rank`). A place the re-read parent held is a gap.
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.

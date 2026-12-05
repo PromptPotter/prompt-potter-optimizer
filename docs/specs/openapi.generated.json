@@ -8647,7 +8647,7 @@
       },
       "HierarchyCampaign": {
         "additionalProperties": false,
-        "description": "A campaign at any depth: its state and line stats are its line cycle's.",
+        "description": "A campaign listed, or read at its own address at any depth: its state and line stats are its line cycle's.",
         "properties": {
           "address": {
             "description": "Server-minted and stable: the key of every row and open set.",
@@ -8760,7 +8760,7 @@
           },
           "children": {
             "items": {
-              "$ref": "#/components/schemas/HierarchyCampaign"
+              "$ref": "#/components/schemas/InnerCampaignOutline"
             },
             "title": "Children",
             "type": "array"
@@ -8841,7 +8841,7 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "campaign": "#/components/schemas/HierarchyCampaign",
+                  "inner_campaign": "#/components/schemas/InnerCampaignOutline",
                   "round": "#/components/schemas/HierarchyRound"
                 },
                 "propertyName": "entry_kind"
@@ -8851,7 +8851,7 @@
                   "$ref": "#/components/schemas/HierarchyRound"
                 },
                 {
-                  "$ref": "#/components/schemas/HierarchyCampaign"
+                  "$ref": "#/components/schemas/InnerCampaignOutline"
                 }
               ]
             },
@@ -9199,6 +9199,177 @@
           "always"
         ],
         "type": "string"
+      },
+      "InnerCampaignOutline": {
+        "additionalProperties": false,
+        "description": "An inner campaign as its outer's read hangs it: what the outer view draws; its own address serves it whole.",
+        "properties": {
+          "address": {
+            "description": "Server-minted and stable: the key of every row and open set.",
+            "title": "Address",
+            "type": "string"
+          },
+          "children": {
+            "description": "Its cycles, root first.",
+            "items": {
+              "$ref": "#/components/schemas/InnerCycleOutline"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "entry_kind": {
+            "const": "inner_campaign",
+            "default": "inner_campaign",
+            "title": "Entry Kind",
+            "type": "string"
+          },
+          "label": {
+            "description": "The display name.",
+            "title": "Label",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parent's address; null on a top-level campaign.",
+            "title": "Parent"
+          },
+          "span": {
+            "$ref": "#/components/schemas/HierarchySpan"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus",
+            "description": "Its line cycle's, as `HierarchyState.status`; no admission is read."
+          }
+        },
+        "required": [
+          "address",
+          "parent",
+          "label",
+          "status",
+          "span",
+          "children"
+        ],
+        "title": "InnerCampaignOutline",
+        "type": "object"
+      },
+      "InnerCycleFacts": {
+        "additionalProperties": false,
+        "properties": {
+          "deep": {
+            "$ref": "#/components/schemas/CycleDeep",
+            "description": "The subtree read's facts, the lens's among them."
+          },
+          "rounds_closed": {
+            "description": "Rounds closed AFTER the origin.",
+            "title": "Rounds Closed",
+            "type": "integer"
+          },
+          "spawn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CycleSpawn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null on a root, and on a cut from another tree."
+          },
+          "standing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunStanding"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null before round 0 closes."
+          }
+        },
+        "required": [
+          "standing",
+          "spawn",
+          "rounds_closed",
+          "deep"
+        ],
+        "title": "InnerCycleFacts",
+        "type": "object"
+      },
+      "InnerCycleOutline": {
+        "additionalProperties": false,
+        "description": "An inner cycle as its outer's read hangs it: what the outer view draws; its own address serves it whole.",
+        "properties": {
+          "address": {
+            "description": "Server-minted and stable: the key of every row and open set.",
+            "title": "Address",
+            "type": "string"
+          },
+          "children": {
+            "description": "Its rounds, then any unplaced inner campaign.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "inner_campaign": "#/components/schemas/InnerCampaignOutline",
+                  "round": "#/components/schemas/HierarchyRound"
+                },
+                "propertyName": "entry_kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/HierarchyRound"
+                },
+                {
+                  "$ref": "#/components/schemas/InnerCampaignOutline"
+                }
+              ]
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "entry_kind": {
+            "const": "inner_cycle",
+            "default": "inner_cycle",
+            "title": "Entry Kind",
+            "type": "string"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/InnerCycleFacts"
+          },
+          "label": {
+            "description": "The display name.",
+            "title": "Label",
+            "type": "string"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parent's address; null on a top-level campaign.",
+            "title": "Parent"
+          }
+        },
+        "required": [
+          "address",
+          "parent",
+          "label",
+          "facts",
+          "children"
+        ],
+        "title": "InnerCycleOutline",
+        "type": "object"
       },
       "JsonValue": {},
       "JudgeSpec": {
@@ -25366,6 +25537,8 @@
                       "campaign": "#/components/schemas/HierarchyCampaign",
                       "candidate": "#/components/schemas/HierarchyCandidate",
                       "cycle": "#/components/schemas/HierarchyCycle",
+                      "inner_campaign": "#/components/schemas/InnerCampaignOutline",
+                      "inner_cycle": "#/components/schemas/InnerCycleOutline",
                       "round": "#/components/schemas/HierarchyRound"
                     },
                     "propertyName": "entry_kind"
@@ -25382,6 +25555,12 @@
                     },
                     {
                       "$ref": "#/components/schemas/HierarchyCandidate"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InnerCampaignOutline"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InnerCycleOutline"
                     }
                   ],
                   "title": "Response Hierarchy Subtree Api V1 Hierarchy  Address  Get"

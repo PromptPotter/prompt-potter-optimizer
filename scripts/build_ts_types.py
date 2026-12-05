@@ -582,8 +582,8 @@ _VALUES_PATH = REPO / "webapp" / "lib" / "served-values.generated.ts"
 # The types a webapp test's fixture stands on (`lib/test-fixtures.ts::fixture`): each one's value is
 # the first the offline world's served run answers, so none is hand-written.
 _SERVED_TYPES = (
-    *("ArmReading", "ArmedCaps", "CapReading", "CouponStatus", "CurrentRound", "DashboardCandidate"),
-    *("DeleteAct", "Estimate", "HierarchyCampaign", "HierarchyCandidate", "HierarchyCycle"),
+    *("ArmReading", "ArmedCaps", "CapReading", "CouponStatus", "CurrentRound", "CycleDeep"),
+    *("DashboardCandidate", "DeleteAct", "Estimate", "HierarchyCampaign", "HierarchyCandidate", "HierarchyCycle"),
     *("HierarchyRound", "HierarchyState", "HierarchyStep", "HierarchyTag", "LifetimeSpend"),
     *("LiveCandidate", "MeteredSpend", "NodeConfigParam", "OverlapReading", "OwnLevel"),
     *("ProducerReading", "ProviderRoute", "ReadPair", "RoundHealth", "RoundView", "RunStanding"),

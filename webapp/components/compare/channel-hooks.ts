@@ -17,7 +17,7 @@ import { useRound } from "@/lib/hooks/useRound";
 import { useLineageTree } from "@/lib/state/lineage";
 import { fmtBand, fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
 
-import { type CyclePath, decodeCyclePath, encodeCyclePath, pathOfAddress } from "@/lib/ids";
+import { campaignAddressOf, encodeCyclePath, pathOfAddress } from "@/lib/ids";
 import { editsFor, pointKeyOf, useScenarioEdits } from "./config-edit";
 
 // The channel's own plotted series; null for an unread channel, whose ink would be another's.
@@ -30,15 +30,12 @@ export function rulerNoteOf({ reading }: CompareItem, ownNote: boolean): boolean
   return ownNote && reading?.comparable === false;
 }
 
-// A channel's campaign tree: every part of the card that asks shares the one read and its index.
-export function useChannelTree(run: HierarchyCampaign | null) {
-  const rootAddress = run?.facts.root ?? null;
-  const rootPath = useMemo<CyclePath>(
-    () => (rootAddress ? (decodeCyclePath(rootAddress) ?? []) : []),
-    [rootAddress],
-  );
-  const read = useLineageTree(run?.address ?? "", rootPath.length > 0);
-  return { read, index: indexLineage(shownData(read)), rootPath };
+// A channel's own campaign tree, its reading's at any depth, else the listed campaign its subject
+// names; null where it has neither. Every part of the card that asks shares the one read and its index.
+export function useChannelTree({ reading }: CompareItem, run: HierarchyCampaign | null) {
+  const address = reading ? campaignAddressOf(readingPath(reading)) : (run?.address ?? null);
+  const read = useLineageTree(address ?? "", address !== null);
+  return { address, read, index: indexLineage(shownData(read)) };
 }
 
 export function useChannelHead(

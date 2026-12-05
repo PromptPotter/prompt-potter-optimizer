@@ -14,6 +14,7 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.subjects import SubjectReading
+from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, resolved
@@ -461,11 +462,6 @@ def _read_alike(a: _Entry, b: _Entry, scorer: Scorer) -> bool:
     return gap.state is not ReadingState.READ or not gap.headline.separated
 
 
-def _status(stores: Stores, campaign: Campaign) -> RunStatus:
-    holder = stores.campaigns.live_cycle(campaign.root_hop)
-    return RunStatus.of(stores.campaigns.run_state(holder), lifecycle=campaign.lifecycle_status)
-
-
 def _read(
     entry: HeadToHeadEntry, campaign: Campaign, config: CampaignConfig, scorer: Scorer, record: Group | None
 ) -> _Entry:
@@ -529,7 +525,7 @@ def _read(
             spend_metered=None
             if spend is None
             else MeteredSpend.of(spend, ceiling_meter(campaign.declaration.purpose)),
-            status=_status(stores, campaign),
+            status=campaign_status(stores, campaign),
             elects_on=None if election is None else election.elects_on,
             bench=bench,
             spend=spend,

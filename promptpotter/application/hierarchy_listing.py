@@ -1,6 +1,7 @@
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
@@ -219,6 +220,38 @@ def superseded_tag(successor: str, mint: CycleMint) -> HierarchyTag:
     return HierarchyTag(kind="superseded", value=successor, label=label)
 
 
+class CycleShape(NamedTuple):
+    """What a cycle's index names of it, no run read: how it was minted, the cell it measures, its name, its cut."""
+
+    mint: CycleMint
+    task: str | None
+    label: str
+    spawn: CycleSpawn | None
+
+
+def cycle_shape(stores: Stores, inside: CyclePath, campaign: Campaign, hop: CycleHop, index: CycleIndex) -> CycleShape:
+    mint: CycleMint = index.minted_as
+    # Inner by where it lives: a rebase pair in the sandbox has no `spawned_by`.
+    if mint == "root" and (index.spawned_by is not None or stores.campaigns.inner):
+        mint = "inner"
+    fork, parent_id, cut = index.fork, index.parent_cycle_id, index.cut_round
+    spawn = (
+        None
+        if fork is None or parent_id is None or cut is None
+        else CycleSpawn.of(Subject(hop.campaign_id, parent_id, inside=inside).address, cut, fork)
+    )
+    task = None if index.spawned_by is None else index.spawned_by.task or None
+    # A root is named for its dataset, an inner cycle for the outer panel cell it measures.
+    label = (
+        campaign.dataset_name
+        if mint == "root"
+        else _cycle_label(mint, hop.cycle_id)
+        if task is None
+        else task.rpartition("/")[2]
+    )
+    return CycleShape(mint, task, label, spawn)
+
+
 def cycle_entry(
     stores: Stores,
     inside: CyclePath,
@@ -242,10 +275,7 @@ def cycle_entry(
     spent = MeteredSpend.of(
         stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment).spend, ceiling_meter(campaign.declaration.purpose)
     )
-    mint: CycleMint = index.minted_as
-    # Inner by where it lives: a rebase pair in the sandbox has no `spawned_by`.
-    if mint == "root" and (index.spawned_by is not None or stores.campaigns.inner):
-        mint = "inner"
+    mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
         HierarchyTag(kind="mint", value=mint, label=_MINT_WORDS[mint]),
@@ -254,16 +284,9 @@ def cycle_entry(
         # Only a fork's take files a supersede: its successor is a fork.
         by = Subject(hop.campaign_id, successor, inside=inside).address
         tags.append(superseded_tag(by, "fork"))
-    fork, parent_id, cut = index.fork, index.parent_cycle_id, index.cut_round
-    if parent_id is not None and untaken_fork(stores, hop):
+    if (parent_id := index.parent_cycle_id) is not None and untaken_fork(stores, hop):
         parent = Subject(hop.campaign_id, parent_id, inside=inside).address
         tags.append(HierarchyTag(kind="untaken", value=parent, label="minted, never taken: its parent runs on"))
-    spawn = (
-        None
-        if fork is None or parent_id is None or cut is None
-        else CycleSpawn.of(Subject(hop.campaign_id, parent_id, inside=inside).address, cut, fork)
-    )
-    task = None if index.spawned_by is None else index.spawned_by.task or None
     facts = CycleEntryFacts(
         mint=mint,
         spawn=spawn,
@@ -279,12 +302,7 @@ def cycle_entry(
     return HierarchyCycle(
         address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
         parent=Subject(hop.campaign_id, inside=inside).address,
-        # A root is named for its dataset, an inner cycle for the outer panel cell it measures.
-        label=campaign.dataset_name
-        if mint == "root"
-        else _cycle_label(mint, hop.cycle_id)
-        if task is None
-        else task.rpartition("/")[2],
+        label=label,
         tags=tags,
         figures=_cycle_figures(
             state.status,
@@ -365,6 +383,21 @@ def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment |
     )
 
 
+def campaign_label(campaign: Campaign) -> str:
+    return campaign.label or campaign.dataset_name
+
+
+def campaign_span(campaign: Campaign, held: CycleReads) -> HierarchySpan:
+    last = max((index.updated_at for _, index, _ in held.cycles), default=campaign.created_at)
+    return HierarchySpan(opened_at=campaign.created_at, last_at=last)
+
+
+def campaign_status(stores: Stores, campaign: Campaign, *, moment: Moment | None = None) -> RunStatus:
+    """Its line cycle's, as `HierarchyState.status`, with no admission read."""
+    live = stores.campaigns.live_cycle(campaign.root_hop, moment=moment)
+    return RunStatus.of(stores.campaigns.run_state(live), lifecycle=campaign.lifecycle_status)
+
+
 def campaign_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int
 ) -> HierarchyCampaign:
@@ -406,7 +439,7 @@ def campaign_entry(
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
-        label=campaign.label or campaign.dataset_name,
+        label=campaign_label(campaign),
         tags=_campaign_tags(campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
         figures=[_state_row(state.status), _lifetime_row(lifetime)]
@@ -414,10 +447,7 @@ def campaign_entry(
         else [_lifetime_row(lifetime) if row.key == "spend" else row for row in live.figures],
         lines=[caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)] if live is None else live.lines,
         state=state,
-        span=HierarchySpan(
-            opened_at=campaign.created_at,
-            last_at=max((index.updated_at for _, index, _ in held.cycles), default=campaign.created_at),
-        ),
+        span=campaign_span(campaign, held),
         children=list(cycles.values()) if depth > 0 else [],
         facts=CampaignFacts(
             label=campaign.label or None,

@@ -400,13 +400,13 @@ class HierarchyCycle(_RunEntry):
     facts: CycleEntryFacts
     climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
-    children: list[Annotated[HierarchyRound | HierarchyCampaign, Field(discriminator="entry_kind")]] = Field(
+    children: list[Annotated[HierarchyRound | InnerCampaignOutline, Field(discriminator="entry_kind")]] = Field(
         description="Its rounds, then any unplaced inner campaign; empty in the listing."
     )
 
 
 class HierarchyCampaign(_RunEntry):
-    """A campaign at any depth: its state and line stats are its line cycle's."""
+    """A campaign listed, or read at its own address at any depth: its state and line stats are its line cycle's."""
 
     entry_kind: Literal["campaign"] = "campaign"
     facts: CampaignFacts
@@ -422,7 +422,35 @@ class HierarchyCandidate(_HierarchyEntry):
 
     entry_kind: Literal["candidate"] = "candidate"
     facts: CandidateFacts
-    children: list[HierarchyCampaign]
+    children: list[InnerCampaignOutline]
+
+
+class InnerCycleFacts(FrozenModel):
+    standing: RunStanding | None = Field(description="Null before round 0 closes.")
+    spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
+    rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
+    deep: CycleDeep = Field(description="The subtree read's facts, the lens's among them.")
+
+
+class InnerCycleOutline(_HierarchyNode):
+    """An inner cycle as its outer's read hangs it: what the outer view draws; its own address serves it whole."""
+
+    entry_kind: Literal["inner_cycle"] = "inner_cycle"
+    label: str = Field(description="The display name.")
+    facts: InnerCycleFacts
+    children: list[Annotated[HierarchyRound | InnerCampaignOutline, Field(discriminator="entry_kind")]] = Field(
+        description="Its rounds, then any unplaced inner campaign."
+    )
+
+
+class InnerCampaignOutline(_HierarchyNode):
+    """An inner campaign as its outer's read hangs it: what the outer view draws; its own address serves it whole."""
+
+    entry_kind: Literal["inner_campaign"] = "inner_campaign"
+    label: str = Field(description="The display name.")
+    status: RunStatus = Field(description="Its line cycle's, as `HierarchyState.status`; no admission is read.")
+    span: HierarchySpan
+    children: list[InnerCycleOutline] = Field(description="Its cycles, root first.")
 
 
 class HierarchyRound(_HierarchyNode):
@@ -456,7 +484,8 @@ class HierarchySteps(FrozenModel):
 
 
 HierarchyEntry = Annotated[
-    HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate, Field(discriminator="entry_kind")
+    HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate | InnerCampaignOutline | InnerCycleOutline,
+    Field(discriminator="entry_kind"),
 ]
 
 

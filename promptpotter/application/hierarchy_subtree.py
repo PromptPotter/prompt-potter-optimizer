@@ -13,11 +13,16 @@ from typing import Any, Literal, NamedTuple
 
 from promptpotter.application.hierarchy_listing import (
     CycleReads,
+    CycleShape,
     campaign_cycle_reads,
     campaign_entry,
+    campaign_label,
+    campaign_span,
+    campaign_status,
     candidate_figures,
     candidate_lines,
     caveat_row,
+    cycle_shape,
     superseded_tag,
 )
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
@@ -34,6 +39,7 @@ from promptpotter.domain.hierarchy import (
     CandidateFacts,
     CandidateStanding,
     CycleDeep,
+    CycleMint,
     GeneSource,
     HierarchyCampaign,
     HierarchyCandidate,
@@ -41,6 +47,9 @@ from promptpotter.domain.hierarchy import (
     HierarchyEntry,
     HierarchyRound,
     HierarchyTag,
+    InnerCampaignOutline,
+    InnerCycleFacts,
+    InnerCycleOutline,
     MainLineStep,
     RoundFacts,
     entries_under,
@@ -197,7 +206,7 @@ class _Candidate:
     # The read it was read in: its cycle's head, or one as of a fork's cut for an arm since re-run.
     read_in: _Read
     status: _Status = "live"
-    inner: list[HierarchyCampaign] = field(default_factory=list)
+    inner: list[InnerCampaignOutline] = field(default_factory=list)
     descends_from: _Candidate | None = None
     donor: _Candidate | None = None
     donated_loci: list[str] = field(default_factory=list)
@@ -306,7 +315,7 @@ class _ListedCycle:
     ran: dict[tuple[int, ArmKey], _Candidate] = field(default_factory=dict)
     candidates: list[_Candidate] = field(default_factory=list)
     # Inner campaigns no arm of one of its rounds asked for.
-    unplaced: list[HierarchyCampaign] = field(default_factory=list)
+    unplaced: list[InnerCampaignOutline] = field(default_factory=list)
     # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host.
     hangs_from: _Candidate | None = None
 
@@ -447,19 +456,24 @@ class _Hang(NamedTuple):
     host: _Candidate | None
     cycle: _ListedCycle
 
+    @property
+    def parent(self) -> str:
+        return (self.host or self.asker or self.cycle).address
+
     def hung(self, nested: HierarchyCampaign) -> HierarchyCampaign:
         if self.host is not None:
-            return nested.model_copy(update={"parent": self.host.address})
-        under = self.asker or self.cycle
+            return nested.model_copy(update={"parent": self.parent})
         unplaced = caveat_row("unplaced", unplaced_reason(self.spawned, asker_listed=self.asker is not None))
-        return nested.model_copy(update={"parent": under.address, "lines": [*nested.lines, unplaced]})
+        return nested.model_copy(update={"parent": self.parent, "lines": [*nested.lines, unplaced]})
 
 
 class _Build:
     def __init__(self, moment: Moment | None) -> None:
         self.moment = moment
-        # Each listed cycle's entry, by address: what its card and a retirement's tag name.
+        # Each listed cycle's entry, by address: what its card names.
         self.entries: dict[str, HierarchyCycle] = {}
+        # Each placed cycle's mint, outlined or whole: what a retirement's tag names.
+        self.mints: dict[str, CycleMint] = {}
 
     def holding(self, stores: Stores, address: str) -> HierarchyCampaign:
         """The campaign *address* sits in, built whole and hung as the whole tree hangs it: each campaign above it is
@@ -525,12 +539,10 @@ class _Build:
     ) -> HierarchyCampaign:
         entry = campaign_entry(stores, inside, campaign, held, depth=1)
         self.entries |= {listed.address: listed for listed in entry.children}
+        self.mints |= {listed.address: listed.facts.mint for listed in entry.children}
         cycles, found = self._placed(stores, inside, held, host)
         _descents(list(found.values()))
-        for cycle in cycles:
-            sandbox = inner_sandbox_store(stores, cycle.hop)
-            if sandbox is not None and depth > 0:
-                self._inner(sandbox, (*inside, cycle.hop), cycle, cycles, depth=depth - 1)
+        self._inners(stores, inside, cycles, depth=depth)
         # Inside a sandbox the dispatcher refuses each cycle kind whose payload declares an `inner_refusal`.
         refused = {k for k, m in PAYLOAD_MODELS.items() if inside and issubclass(m, CyclePayload) and m.inner_refusal}
         kinds = [k for k in filable(stores.identity) if k not in refused]
@@ -546,19 +558,68 @@ class _Build:
         facts = entry.facts.model_copy(update={"deep": deep})
         return entry.model_copy(update={"children": children, "delete": None, "facts": facts})
 
-    def _inner(
-        self, sandbox: Stores, inside: CyclePath, cycle: _ListedCycle, siblings: list[_ListedCycle], *, depth: int
-    ) -> None:
-        for listed in sandbox.campaigns.list_campaigns(None, lifecycle="all"):
-            if (hang := self._hang(sandbox, listed, cycle, siblings)) is None:
+    def _inners(self, stores: Stores, inside: CyclePath, cycles: list[_ListedCycle], *, depth: int) -> None:
+        for cycle in cycles:
+            sandbox = inner_sandbox_store(stores, cycle.hop)
+            if sandbox is None or depth == 0:
                 continue
-            nested = hang.hung(self.campaign(sandbox, inside, listed, hang.held, depth=depth, host=hang.host))
-            if hang.host is not None:
-                hang.host.inner.append(nested)
-            else:
-                (hang.asker or cycle).unplaced.append(nested)
+            for listed in sandbox.campaigns.list_campaigns(None, lifecycle="all"):
+                if (hang := self._hang(sandbox, listed, cycle, cycles)) is None:
+                    continue
+                nested = self._outline(sandbox, (*inside, cycle.hop), listed, hang, depth=depth - 1)
+                if hang.host is not None:
+                    hang.host.inner.append(nested)
+                else:
+                    (hang.asker or cycle).unplaced.append(nested)
+
+    def _outline(
+        self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int
+    ) -> InnerCampaignOutline:
+        """No campaign entry is built: each field is the index's or its lines', and the rest its own address serves."""
+        cycles, found = self._placed(stores, inside, hang.held, hang.host)
+        _descents(list(found.values()))
+        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index) for c in cycles}
+        self.mints |= {address: shape.mint for address, shape in shapes.items()}
+        self._inners(stores, inside, cycles, depth=depth)
+        return InnerCampaignOutline(
+            address=Subject(campaign.campaign_id, inside=inside).address,
+            parent=hang.parent,
+            label=campaign_label(campaign),
+            status=campaign_status(stores, campaign, moment=hang.held.moment),
+            span=campaign_span(campaign, hang.held),
+            children=[self._outline_cycle(c, cycles, shapes[c.address]) for c in cycles],
+        )
+
+    def _outline_cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle], shape: CycleShape) -> InnerCycleOutline:
+        return InnerCycleOutline(
+            address=cycle.address,
+            parent=Subject(cycle.hop.campaign_id, inside=cycle.subject.inside).address,
+            label=shape.label,
+            facts=InnerCycleFacts(
+                standing=cycle.index.standing,
+                spawn=shape.spawn,
+                rounds_closed=cycle.index.rounds_closed,
+                deep=self._deep(cycle),
+            ),
+            children=[*self._rounds(cycle, siblings), *cycle.unplaced],
+        )
+
+    def _deep(self, cycle: _ListedCycle) -> CycleDeep:
+        head, hung = cycle.head, cycle.hangs_from
+        return CycleDeep(
+            lens_criterion=None,
+            lens_shift=None,
+            lens_fork=None,
+            origin=head.crown(0) if 0 in head.owner.candidates else None,
+            from_candidate=None if cycle.index.fork is None or hung is None else hung.address,
+        )
 
     def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> HierarchyCycle:
+        entry = self.entries[cycle.address]
+        facts = entry.facts.model_copy(update={"deep": self._deep(cycle)})
+        return entry.model_copy(update={"children": [*self._rounds(cycle, siblings), *cycle.unplaced], "facts": facts})
+
+    def _rounds(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> list[HierarchyRound]:
         head = cycle.head
         crowned = [c for c in cycle.candidates if c.status == "live" and c.arm.reading.election.selected]
         stands = crowned[-1].address if crowned else None
@@ -583,17 +644,7 @@ class _Build:
                     facts=RoundFacts(round=round_, elects_on=elects_on),
                 )
             )
-        hung = cycle.hangs_from
-        entry = self.entries[cycle.address]
-        deep = CycleDeep(
-            lens_criterion=None,
-            lens_shift=None,
-            lens_fork=None,
-            origin=head.crown(0) if 0 in head.owner.candidates else None,
-            from_candidate=None if cycle.index.fork is None or hung is None else hung.address,
-        )
-        facts = entry.facts.model_copy(update={"deep": deep})
-        return entry.model_copy(update={"children": [*rounds, *cycle.unplaced], "facts": facts})
+        return rounds
 
     def _candidate(
         self, cycle: _ListedCycle, c: _Candidate, *, stands: str | None, latest: str | None, stood_on: bool
@@ -604,7 +655,7 @@ class _Build:
         tags = [HierarchyTag(kind="verdict", value=verdict, label=ARM_VERDICT_LABELS[verdict])]
         if retired:
             by = c.status.by if isinstance(c.status, _Retired) else cycle
-            tags.append(superseded_tag(by.address, self.entries[by.address].facts.mint))
+            tags.append(superseded_tag(by.address, self.mints[by.address]))
         lineage = c.arm.state.individual.lineage
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(

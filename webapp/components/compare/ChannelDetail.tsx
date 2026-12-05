@@ -28,7 +28,7 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
   const { reading, headline } = item;
   const axis = spec.axis_label;
   const { edits, setEdits } = useScenarioEdits();
-  const { index } = useChannelTree(run);
+  const { index } = useChannelTree(item, run);
   const { arms, selected, select, folds, toggleFold } = useChannelView(item, index);
   const head = useChannelHead(arms, selected);
   const picked = usePickedPoint(item, selected, index);

@@ -853,19 +853,8 @@ never a copy of history.
   prompts may rank it higher. Root: a candidate's gene sources are a fact filed once, on the ledger: a record kind.
   **Rides with:** the next record-kind step.
   **Re-test:** `git grep -c "lru_cache" -- promptpotter/application/hierarchy_subtree.py` is 0.
-- **An L4 outer's lineage read builds a full listing entry per inner campaign** (S1b, 12-04): on the offline L4
-  home, `hierarchy_listing.py::campaign_entry` is 79% of the outer's 2.8 s head read, one call per inner campaign.
-  Each call computes a launch admission (15%; `hierarchy_listing.py:128` via `_run`) that an inner run, spawned and
-  never launched from a row, can never offer, plus bench (17%) and verify (8%) that no outer reader draws. The
-  scrub's playhead waits on this read (webapp-v2 § Plot). Root: the outer hangs each inner run as only what its host
-  candidate's bars and address resolution read; the inner run's full entry is read at its own address (0.5 s since
-  S1b), as every webapp reader of an inner run but compare's already asks it (S1c). **Blocked by** compare, which
-  still reads a nested campaign whole off its top campaign's read: `components/compare/ChannelMap.tsx:40-55` hands
-  `pathCampaign` of an inner reading to `Forest` (an outline would stand "warming" forever), as `ChannelDetail.tsx:51-53`
-  and `SearchpointPanels.tsx:268-272` name it; `channel-hooks.ts::useChannelTree` keys on the listed top campaign.
-  **Re-test:** the outer's folded read calls `campaign_entry` once.
 - **A nested address's walk is spelled twice** (land/v2-a, 12-05): `hierarchy_subtree.py::_Build.holding` and the
-  descent through `_inner` each spell an inner campaign's host → asker → cycle order. Root: one walk of a nested
+  descent through `_inners` each spell an inner campaign's host → asker → cycle order. Root: one walk of a nested
   address's hops, owned by `_Hang`, read by both. **Re-test:** `holding` places an inner campaign through the call
   the descent uses; `offline_run.py::nested_reads_as_top` stays green.
 - **A lens equal to the viewed cycle's served criterion is still sent** (S1, 12-04, accepted then): a `;lens=`
@@ -965,6 +954,11 @@ the served contract is generated and the browser derives nothing; mobile first.
     "A command kind's inner refusal and retry match ride its payload") and `phases.py` (its `INNER_*_REFUSAL`).
   - **Re-test:** on a drilled-in inner run, no control for an inner-refused kind looks operable, and each says its
     kind's own refusal.
+- **Four panes draw a stale body with no failure line** (S1c, 12-05): `components/ui/states.tsx::ReadState` says a
+  kept body's failure above it (I2), but `pipeline/PipelineFlow.tsx:60`, `node-surface/NodeConfigEditor.tsx:236`,
+  `pipeline/NodeKnobsPanel.tsx:86-94` and `chat/HardSamplesPreview.tsx:19-41` read `readGap` / `shownData` by hand
+  and draw the kept body alone under a failure. Root: each renders through `ReadState`. **Re-test:**
+  `git grep -cE "readGap\(" -- webapp/components/pipeline webapp/components/node-surface webapp/components/chat` is 0.
 - **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves
   `release_notice.py::held_release`, which only the server's periodic step fills (`jobs/reaper.py::periodic_sweep`);
   `python -m promptpotter mcp` offers the `me` tool and runs no sweep, so its host reads unknown for the process's

@@ -18,6 +18,7 @@ import type {
   HierarchyCandidate,
   ListedCampaign,
   HierarchyCycle,
+  InnerCampaignOutline,
   UnstartedCampaign,
 } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
@@ -136,8 +137,8 @@ function RunSubtree({ address }: { address: string }) {
   );
 }
 
-// Closed, an inner run draws what its outer's read hangs of it; opened, it reads its own address.
-function InnerCampaignRow({ campaign }: { campaign: HierarchyCampaign }) {
+// Closed, an inner run draws its outline, with no card of its own; opened, it reads its own address.
+function InnerCampaignRow({ campaign }: { campaign: InnerCampaignOutline }) {
   const { open, toggle } = useOpenRow(campaign.address);
   const viewed = useViewed();
   const pick = usePick();
@@ -145,22 +146,23 @@ function InnerCampaignRow({ campaign }: { campaign: HierarchyCampaign }) {
   const selected = viewed != null && pick === null && campaignAddressOf(viewed.path) === campaign.address;
   return (
     <>
-      <RowHoverCard card={campaign}>
-        <div className={cx("sidebar-tree-family", selected && "selected")}>
-          <Twist open={open} onClick={toggle} />
-          <button
-            type="button"
-            className="sidebar-tree-item"
-            onClick={() => navigate({ campaign: campaign.address }, { resume: true })}
-            aria-current={selected ? "true" : undefined}
-          >
-            <span className="sidebar-tree-row">
-              <span className="sidebar-tree-name">{campaign.label}</span>
+      <div className={cx("sidebar-tree-family", selected && "selected")}>
+        <Twist open={open} onClick={toggle} />
+        <button
+          type="button"
+          className="sidebar-tree-item"
+          onClick={() => navigate({ campaign: campaign.address }, { resume: true })}
+          aria-current={selected ? "true" : undefined}
+        >
+          <span className="sidebar-tree-row">
+            <span className="sidebar-tree-name">{campaign.label}</span>
+            <span className="sidebar-tree-meta sidebar-tree-meta-marked">
+              <PhaseMark status={campaign.status} />
               <span className="sidebar-tree-sub">{fmtAgo(campaign.span.last_at)}</span>
             </span>
-          </button>
-        </div>
-      </RowHoverCard>
+          </span>
+        </button>
+      </div>
       {open && <RunSubtree address={campaign.address} />}
     </>
   );
@@ -253,7 +255,7 @@ function CycleRow({ cycle }: { cycle: HierarchyCycle }) {
 
 function CycleBody({ cycle }: { cycle: HierarchyCycle }) {
   const rows = candidatesOf(cycle);
-  const unplaced = cycle.children.filter((c): c is HierarchyCampaign => c.entry_kind === "campaign");
+  const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
   const { live, retired } = splitRetired(rows);
   return (
     <>
@@ -297,7 +299,7 @@ function CycleRowLabel({ cycle }: { cycle: HierarchyCycle }) {
     <span className="sidebar-tree-row">
       <span className="sidebar-tree-name">{cycle.label}</span>
       <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-        <PhaseMark entry={cycle} />
+        <PhaseMark status={cycle.state.status} />
         <span title={lift}>{lift}</span>
       </span>
     </span>

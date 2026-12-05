@@ -3,7 +3,7 @@ import type { Evidence, HierarchyCandidate, SubjectReading } from "@/lib/api/typ
 import { CardFrame, DataTable, Empty, ReadState, type Column } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { indexLineage, mainLineOf, readingAddress, type LineageIndex } from "@/lib/derivations";
-import { cycleAddressOf, pathRoot } from "@/lib/ids";
+import { campaignAddressOf, cycleAddressOf } from "@/lib/ids";
 import { readingPath } from "@/lib/api/reads";
 import { shownData } from "@/lib/hooks/useRead";
 import { useLineageTree } from "@/lib/state/lineage";
@@ -141,13 +141,13 @@ interface Spine {
   marked: Map<string, string[]>;
 }
 
-// By the campaign whose tree holds the subject: an L4 inner run's is its outer's, by its chain.
+// By the campaign the subject's cycle sits in, read at its own address at any depth.
 function AncestryPanels({ evidence }: { evidence: Evidence }) {
   const byCampaign = useMemo(() => {
     const out = new Map<string, SubjectReading[]>();
     for (const s of evidence.subjects) {
-      const root = pathRoot(readingPath(s)).campaignId;
-      out.set(root, [...(out.get(root) ?? []), s]);
+      const address = campaignAddressOf(readingPath(s));
+      if (address !== null) out.set(address, [...(out.get(address) ?? []), s]);
     }
     return [...out.entries()];
   }, [evidence.subjects]);
@@ -155,10 +155,10 @@ function AncestryPanels({ evidence }: { evidence: Evidence }) {
   if (byCampaign.length === 0) return null;
   return (
     <div className="cmp-spines">
-      {byCampaign.map(([campaignId, subjects]) => (
+      {byCampaign.map(([address, subjects]) => (
         <CampaignSpines
-          key={campaignId}
-          campaignId={campaignId}
+          key={address}
+          address={address}
           subjects={subjects}
           evidence={evidence}
         />
@@ -168,15 +168,15 @@ function AncestryPanels({ evidence }: { evidence: Evidence }) {
 }
 
 function CampaignSpines({
-  campaignId,
+  address,
   subjects,
   evidence,
 }: {
-  campaignId: string;
+  address: string;
   subjects: readonly SubjectReading[];
   evidence: Evidence;
 }) {
-  const read = useLineageTree(campaignId, true);
+  const read = useLineageTree(address, true);
   const root = shownData(read);
   const index = indexLineage(root);
 
@@ -184,7 +184,7 @@ function CampaignSpines({
 
   if (root === null) {
     return (
-      <ReadState read={read} subject={`${campaignId}’s lineage`}>
+      <ReadState read={read} subject={`${address}’s lineage`}>
         {() => null}
       </ReadState>
     );
@@ -264,7 +264,8 @@ function buildSpines(
   // Named by the served nodes its head sits on: the campaign's short label, the cycle's label.
   return spines.map(({ chain, marked }) => {
     const head = chain.at(-1);
-    const cycle = head ? index.byAddress.get(cycleAddressOf(head.address)) : undefined;
+    const entry = head ? index.byAddress.get(cycleAddressOf(head.address)) : undefined;
+    const cycle = entry?.entry_kind === "cycle" ? entry : null;
     const campaign = cycle?.parent ? index.byAddress.get(cycle.parent) : undefined;
     return {
       address: cycle?.address ?? "",

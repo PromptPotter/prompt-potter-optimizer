@@ -154,7 +154,15 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
-from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyRound, entries_under
+from promptpotter.domain.hierarchy import (
+    HierarchyCampaign,
+    HierarchyCycle,
+    HierarchyRound,
+    InnerCampaignOutline,
+    InnerCycleFacts,
+    InnerCycleOutline,
+    entries_under,
+)
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ReadingState
@@ -2219,10 +2227,14 @@ class ServedLeg:
 
         campaigns, cycles = [], []
         book = WrittenBook.of(_jsonl(stores.charges.path))
-        for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
-            tree = await answer_read(HierarchySubtreeParams(address=campaign.campaign_id), stores)
+        addresses = [campaign.campaign_id for campaign in stores.campaigns.list_campaigns(lifecycle="all")]
+        while addresses:
+            tree = await answer_read(HierarchySubtreeParams(address=addresses.pop()), stores)
             assert isinstance(tree, HierarchyCampaign), "a campaign's address serves its entry"
             for entry in entries_under(tree):
+                # An outer's read outlines an inner campaign: its own address serves it whole.
+                if isinstance(entry, InnerCampaignOutline):
+                    addresses.append(entry.address)
                 if isinstance(entry, HierarchyCampaign):
                     campaigns.append(entry)
                 if not isinstance(entry, HierarchyCycle):
@@ -2555,36 +2567,46 @@ def ranked_crown(leg: ServedLeg) -> Iterator[str]:
                     yield f"{cycle.entry.address}/r{line['round']} crowned by {rule}, filed {said}"
 
 
-def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
-    """A nested address serves its entry in its top campaign's read: at the head, at the middle line of the top's
-    root ledger, and under the abort lens, which reads alike at every depth."""
+def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutline | InnerCycleOutline:
+    """*entry* as an outer's read outlines it: its outline kind's fields of it, its cycles outlined, the rest whole."""
+    kind = InnerCampaignOutline if isinstance(entry, HierarchyCampaign) else InnerCycleOutline
+    fields = {name: getattr(entry, name) for name in kind.model_fields if name not in ("entry_kind", "status")}
+    if isinstance(entry, HierarchyCampaign):
+        fields["status"] = entry.state.status
+    else:
+        fields["facts"] = InnerCycleFacts(**{name: getattr(entry.facts, name) for name in InnerCycleFacts.model_fields})
+    fields["children"] = [outline_of(c) if isinstance(c, HierarchyCycle) else c for c in entry.children]
+    return kind.model_validate(fields)
 
-    async def read(address: str, at: int | None, lens: str | None) -> HierarchyCampaign | HierarchyCycle:
+
+# A lens of each kind on terms an L4 outer and its inner targets both carry; each dial's term is one every offline
+# origin measures above 0 (no call is billed, and an outer's cell has no target prompt).
+NESTED_LENSES = ("abort:all_off", "score:fitness / 2", "dials:tokens=0.5,latency=0.25")
+
+
+def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
+    """A top read's outline of an inner campaign is that campaign's own read, outlined: at the head, at the middle
+    line of the top's root ledger, and under a lens of each kind."""
+
+    async def read(address: str, at: int | None, lens: str | None) -> HierarchyCampaign:
         root = leg.stores.campaigns.campaign(Subject.parse_address(address).root_campaign_id).root_hop
         at_cycle = None if at is None else Subject(root.campaign_id, root.cycle_id).address
         params = HierarchySubtreeParams(address=address, at=at, at_cycle=at_cycle, lens=lens)
         served = await answer_read(params, leg.stores)
-        assert isinstance(served, HierarchyCampaign | HierarchyCycle), "an address serves its entry"
+        assert isinstance(served, HierarchyCampaign), "a campaign's address serves its entry"
         return served
-
-    async def nested_in(address: str, at: int | None, lens: str | None) -> dict[str, str]:
-        # Digests, so no top tree stays held while its nested reads build theirs.
-        return {
-            e.address: stable_hash(e.model_dump(mode="json"))
-            for e in entries_under(await read(address, at, lens))
-            if isinstance(e, HierarchyCampaign | HierarchyCycle) and Subject.parse_address(e.address).inside
-        }
 
     async def wrong() -> list[str]:
         found: list[str] = []
         hosts = {Subject.parse_address(c.address).root_campaign_id for c in leg.campaigns if c.parent is not None}
         for held in [c for c in leg.stores.campaigns.list_campaigns(lifecycle="all") if c.campaign_id in hosts]:
             middle = len(_jsonl(leg.stores.campaigns.layout(held.root_hop).ledger)) // 2
-            for at, lens in ((None, None), (middle, None), (None, "abort:all_off")):
-                for address, digest in (await nested_in(held.campaign_id, at, lens)).items():
-                    served = await read(address, at, lens)
-                    if stable_hash(served.model_dump(mode="json")) != digest:
-                        found.append(f"{address} at {at} under {lens} serves otherwise than its top read")
+            for at, lens in ((None, None), (middle, None), *((None, lens) for lens in NESTED_LENSES)):
+                top = await read(held.campaign_id, at, lens)
+                for outline in [e for e in entries_under(top) if isinstance(e, InnerCampaignOutline)]:
+                    own = outline_of(await read(outline.address, at, lens))
+                    if own.model_dump(mode="json") != outline.model_dump(mode="json"):
+                        found.append(f"{outline.address} at {at} under {lens} reads otherwise than its top's outline")
         return found
 
     yield from asyncio.run(wrong())

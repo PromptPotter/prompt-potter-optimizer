@@ -15,6 +15,7 @@ from promptpotter.domain.hierarchy import (
     HierarchyCycle,
     HierarchyEntry,
     HierarchyRound,
+    InnerCycleOutline,
     LensFork,
     LensShift,
     LineageDivergence,
@@ -52,7 +53,7 @@ def _mask_records(
     out: dict[CyclePath, MaskRecord] = {}
     seen: set[tuple[CyclePath, str]] = set()
     for cycle in entries_under(root):
-        if not isinstance(cycle, HierarchyCycle):
+        if not isinstance(cycle, HierarchyCycle | InnerCycleOutline):
             continue
         path = Subject.parse_address(cycle.address).path
         if (campaign := (path[:-1], path[-1].campaign_id)) in seen:
@@ -130,7 +131,7 @@ class _Overlay:
         """The lens's fields on *entry*: a cycle stamps its own candidates' before the map reaches them."""
         if isinstance(entry, HierarchyCandidate):
             return {"facts": self._stamped.pop(entry.address)}
-        if not isinstance(entry, HierarchyCycle):
+        if not isinstance(entry, HierarchyCycle | InnerCycleOutline):
             return {}
         path, deep = Subject.parse_address(entry.address).path, entry.facts.deep
         assert deep is not None, "a lens reads the subtree, which serves every cycle deep"

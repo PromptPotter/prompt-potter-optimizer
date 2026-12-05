@@ -3,10 +3,11 @@ import type {
   HierarchyCampaign,
   HierarchyCandidate,
   HierarchyCycle,
+  InnerCampaignOutline,
 } from "@/lib/api/types";
 import { armAt, candidatesAtPath, indexLineage } from "@/lib/derivations";
 import { encodeCyclePath, type CyclePath } from "@/lib/ids";
-import { fixture } from "@/lib/test-fixtures";
+import { fixture, innerCampaign, innerCycle } from "@/lib/test-fixtures";
 
 const ROOT: CyclePath = [{ campaignId: "demo__aaaaaa", cycleId: "cycle_root" }];
 const FORK: CyclePath = [
@@ -15,20 +16,14 @@ const FORK: CyclePath = [
 const R = encodeCyclePath(ROOT);
 const F = encodeCyclePath(FORK);
 
-const innerRun = (
-  outer: CyclePath,
-  cycleId: string,
-  task: string | null,
-): HierarchyCampaign => {
+const innerRun = (outer: CyclePath, cycleId: string): InnerCampaignOutline => {
   const campaignId = `inner__${cycleId}`;
   const address = `${encodeCyclePath(outer)}~${campaignId}`;
-  const inner = fixture("HierarchyCycle", {
+  const inner = innerCycle({
     address: encodeCyclePath([...outer, { campaignId, cycleId }]),
     parent: address,
   });
-  inner.facts.mint = "inner";
-  inner.facts.task = task;
-  return fixture("HierarchyCampaign", { address, children: [inner] });
+  return innerCampaign({ address, children: [inner] });
 };
 
 // Candidate *id* of *cycle*'s round *round*, holding *runs*.
@@ -37,7 +32,7 @@ function cand(
   id: string,
   round: number,
   label: string,
-  runs: HierarchyCampaign[],
+  runs: InnerCampaignOutline[],
 ): HierarchyCandidate {
   const c = fixture("HierarchyCandidate", {
     address: `${cycle}/r${round}/${id}`,
@@ -72,13 +67,13 @@ function cycleOf(
 }
 
 // Both cycles mint a C1.1: a fork's cells join on its own cycle's labels.
-function tree(task = "justlogic-d234/seed-0"): HierarchyCampaign {
+function tree(): HierarchyCampaign {
   const root = cycleOf(R, [
-    [cand(R, "root-c0", 0, "C0", [innerRun(ROOT, "inner_a", task)])],
-    [cand(R, "root-c1", 1, "C1.1", [innerRun(ROOT, "inner_b", task)])],
+    [cand(R, "root-c0", 0, "C0", [innerRun(ROOT, "inner_a")])],
+    [cand(R, "root-c1", 1, "C1.1", [innerRun(ROOT, "inner_b")])],
   ]);
   const fork = cycleOf(F, [
-    [cand(F, "fork-c1", 1, "C1.1", [innerRun(FORK, "inner_c", task)])],
+    [cand(F, "fork-c1", 1, "C1.1", [innerRun(FORK, "inner_c")])],
   ]);
   fork.facts.mint = "fork";
   return fixture("HierarchyCampaign", {

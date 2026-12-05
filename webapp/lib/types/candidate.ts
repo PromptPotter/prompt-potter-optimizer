@@ -1,7 +1,7 @@
 import type {
   ArmReading,
   HierarchyCandidate,
-  HierarchyCycle,
+  InnerCycleOutline,
   LineRate,
   VerificationMark,
 } from "@/lib/api/types";
@@ -28,9 +28,9 @@ export interface ArmBar extends BarBase {
   bench: VerificationMark | null;
 }
 
-// A run drawn as a bar: no arm, so no reading — its level is its cycle's served `facts.standing`.
+// An inner run drawn as a bar: no arm, so no reading — its level is its outline's served `facts.standing`.
 interface CycleBar extends BarBase {
-  node: HierarchyCycle;
+  node: InnerCycleOutline;
   reading: null;
 }
 
