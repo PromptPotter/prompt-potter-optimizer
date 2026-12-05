@@ -40,15 +40,17 @@ has a door in the masthead before it is opened.
 
 **Where a field lives:**
 - **The address** holds what is shareable: the subjects, `at`, the views with their arrangements, the view keys and
-  the lens.
-  - The arrangement includes the paired or freed tree and the shown metrics.
+  the lens (`;lens=`).
+  - The arrangement includes the paired or freed tree (`;tree=freed`), the shown metrics (`;metrics=`) and a hidden
+    overlap reading (`;overlap=off`).
   - The lens survives a move within its campaign.
 - **The keyed view store** holds what this device remembers about a subject: expansion (the Forest's expanded lanes
   among it), paging, scroll and whether the mask panel is open.
   - It is keyed by the address of the subject the field is about. A campaign's own fields sit under its campaign
     address.
   - The prune runs on the campaign prefix.
-- **The store's device scope** holds the preferences that belong to no subject.
+- **The store's device scope** holds the preferences that belong to no subject, under one storage key
+  (`storage-keys.ts`'s `device`).
   - The theme stays a plain storage key, because the pre-paint script reads it.
 
 A new field goes to one of these three, by that rule.
@@ -77,14 +79,14 @@ A new field goes to one of these three, by that rule.
   - **The candidate slot is the one pick.**
   - **An inner run's step is not a stop on the outer view.** Its offset belongs to another ledger, so pressing it
     opens that run, where it is a step of its own.
-  - **Measured on 2026-12-04, on a 3-round L4 run on :8001:**
+  - **Measured on 2026-12-04, on L4 runs:**
     - A folded dashboard read takes about 0.3 s (1.3 s at head).
-    - A folded lineage read takes about 2.7 s (4.3 s and 800 kB at head).
-    - So scrubbing waits on the lineage read. The fix is a tighter fold at its root, with the fold measured first:
-      not a second field, and not a cache in front of it. The descent re-matched on every read is filed in
+    - An inner run's lineage read takes about 0.5 s, folded or at head, since it builds only its own campaign.
+    - An outer run's folded lineage read takes about 2.9 s on the offline L4 home (21 inner campaigns). Scrubbing
+      waits on it.
+    - 79% of that is a full listing entry built per inner campaign: admission, bench and verify that no outer
+      reader draws. The fix is serving less at its root, not a second field and not a cache. It is filed in
       code-debt § 11.
-    - The inner candidates counted as the outer's (also in § 11) are an L4 correctness bug, not only a cost. Its
-      fix rides an L4 leg in the offline run.
 - **The cursor gives each Plot:**
   - one playhead;
   - one keyboard map, with one focus stop per lane;
@@ -158,7 +160,6 @@ A new field goes to one of these three, by that rule.
 1. **The read cache**, unchanged. Its feed semantics are what no query library has.
 2. **An address store with selectors**: subjects, `at`, views and keys.
    - `navigate` and its siblings become module functions with a stable identity.
-   - This replaces the 16-field workspace context and its latest-ref effects.
    - `viewed` stays a hook, because it joins the address with the listing and the line's reads.
 3. **One keyed view store**, `viewState(subjectAddress)`, persisted per field, with a device scope beside the
    per-subject one.
@@ -185,37 +186,27 @@ Around these four:
 ## Sequence
 
 Central pieces come first. Each served field lands in the step whose client-side mint it deletes.
-1. **State backbone**, one chain, since no two of its links touch disjoint files. The links, in order:
-   1. The lens on the address, and the mask derived.
-   2. The keyed view store, per subject. The module store gains selectors and keys here.
-   3. Its device scope: the prefs. webapp/CLAUDE.md § State reset on prop change changes with it, because a display
-      preference becomes a field of the device scope.
-   4. The address store.
-   5. The callers moved to its slices; `useWorkspace` and the `selection.tsx` facade go. Links 4 and 5 land
-      together, so no facade ships.
-2. **View model**: subjects × reading × arrangement on the address, one Pane, the family rows as data, and the
+1. **View model**: subjects × reading × arrangement on the address, one Pane, the family rows as data, and the
    roster key. Compare's store goes.
-3. **Plot**: the axis, the series registry, the arrangement and the cursor. The cost lane lands here, and chart.js
+2. **Plot**: the axis, the series registry, the arrangement and the cursor. The cost lane lands here, and chart.js
    leaves.
    - Served here: the trajectory objective's word on the served round.
    - Served here: the folded read's rows ahead of `at`, without values.
-   - Served here: each arm's billed spend on its reading (the operator's word, 2026-12-04), by kind, as the round
-     bill is.
-     - A call's record names no arm today (`domain/records/money.py::TokenUsageRecord`), though its pass knows the
-       individual.
-     - So the arm goes on the record, and the host arm on an L4 inner run's filing. That is a landing-key move with
-       one migration step, in which an older row's arm reads unknown.
-4. **Rows**: the core with Table, Tree and Matrix. Heatmap becomes Matrix; the sidebar and Files become Tree.
-   - Served here: a rank on each arm's reading and on evidence rows. The browser mints ranks today, which is a
-     score, and the column registry must not ship one.
-5. **Compare into Leader**: the roster table and the Evidence card, with the pins inked in the bars. The channel
+   - Drawn here: each arm's billed spend, by kind, as the round bill is (the operator's word, 2026-12-04).
+     - It is recorded and served ahead of this step, with the terminal door as its first reader.
+     - The arm goes on each call's record, and the host arm on an L4 inner run's filing. That is a landing-key
+       move with one migration step, in which an older row's arm reads unknown.
+3. **Rows**: the core with Table, Tree and Matrix. Heatmap becomes Matrix; the sidebar and Files become Tree.
+   - Served here: a rank on evidence rows (`lift-columns.tsx::withReadRank` mints one from the row's index today).
+     A rank is a score, and the column registry must not ship a minted one.
+4. **Compare into Leader**: the roster table and the Evidence card, with the pins inked in the bars. The channel
    stack goes.
    - Served here: the resolved hierarchy address and the unmasked subject on the evidence subject reading, which
      deletes three client-side key rebuilders.
    - Served here: the evidence verdict prose as `Said` rows.
-6. **One searchpoint Document.**
+5. **One searchpoint Document.**
 
-Plot and Rows touch disjoint files, so they run together. Compare waits on steps 2, 3 and 4.
+Plot and Rows touch disjoint files, so they run together. Compare waits on steps 1, 2 and 3.
 
 ## Must not regress
 
@@ -244,10 +235,17 @@ Plot and Rows touch disjoint files, so they run together. Compare waits on steps
 
 ## Already standing
 
-As of 2026-12-04, in the working tree:
+As of 2026-12-04:
 - `ui/Lanes`, with its playhead;
 - the steps placed on the bars by `time-ray.ts::placeSteps`;
-- the Timeline family, deleted.
+- the Timeline family, deleted;
+- the state backbone (§ State's mechanisms 2 and 3, and the derived mask):
+  - the lens and the arrangement on the address;
+  - the keyed view store and its device scope;
+  - the address as a module store whose callers read slices;
+- a campaign's lineage holds only its own candidates, on the server and in the client. An inner run is its host
+  candidate's child subject, read at its own address;
+- a filed round's rank, served on each arm (`ServedArm.rank`). A place the re-read parent held is a gap.
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
 

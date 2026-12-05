@@ -208,8 +208,6 @@ describe("exhibit acts — a reader is offered only what its served read offers 
     const forest = renderHook(
       () =>
         useCampaignForest({
-          campaignId: "camp-exhibit",
-          cycleId: "cycle_exhibit",
           path: PATH,
           displayMetric: "fitness",
         }),
@@ -241,8 +239,6 @@ describe("exhibit acts — a reader is offered only what its served read offers 
     const forest = renderHook(
       () =>
         useCampaignForest({
-          campaignId: "camp-exhibit",
-          cycleId: "cycle_exhibit",
           path: PATH,
           displayMetric: "fitness",
         }),

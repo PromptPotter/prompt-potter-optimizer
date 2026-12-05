@@ -515,6 +515,9 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     (``score:``), the same as weights (``dials:``), or with early abort off
     (``abort:all_off``); ``samples`` masks to those sample ids. With neither, the subtree is the
     raw read. Not found where no entry stands at ``address``.
+
+    A nested address answers about its own campaign: a lens compiles against it and what is under it, a fault
+    in a sibling or past an enclosing campaign's lines spares it, and an unreadable nested manifest is unreadable.
     """
 
     address: str = Field(min_length=1, description="The entry's hierarchy address")

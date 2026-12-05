@@ -7,17 +7,11 @@ import { commands } from "@/lib/api";
 import type { HierarchyCampaign } from "@/lib/api/types";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { clearReadCache } from "@/lib/read-cache";
-import { navigate, useViewed } from "@/lib/state/workspace";
+import { navigate } from "@/lib/state/workspace";
 import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace as wrapper } from "@/lib/test-utils/in-workspace";
 
-const useForest = () =>
-  useCampaignForest({
-    campaignId: useViewed()?.root.campaignId ?? null,
-    cycleId: "c0",
-    path: null,
-    displayMetric: "fitness",
-  });
+const useForest = () => useCampaignForest({ path: null, displayMetric: "fitness" });
 
 // A campaign at *address* whose one cycle `cycleId` is its root, with *stubs* deletable stubs.
 function served(address: string, cycleId: string, stubs: number, nested: HierarchyCampaign[] = []) {
@@ -41,9 +35,9 @@ describe("useCampaignForest — the lineage cleanup is the drawn campaign's it w
       formatAddress({ subject: { path: [{ campaignId: "A", cycleId: "c0" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
     );
     vi.stubGlobal("EventSource", FakeStream);
-    // A holds a campaign nested under its root cycle, with one stub of its own.
+    // A holds a campaign nested under its root cycle, served no stub: the dispatcher refuses its cleanup.
     const trees: Record<string, unknown> = {
-      "/hierarchy/A": served("A", "c0", 2, [served("A::c0~inner", "ci", 1)]),
+      "/hierarchy/A": served("A", "c0", 2, [served("A::c0~inner", "ci", 0)]),
       "/hierarchy/B": served("B", "c0", 3),
     };
     vi.stubGlobal("fetch", async (url: string) => {
@@ -91,17 +85,16 @@ describe("useCampaignForest — the lineage cleanup is the drawn campaign's it w
     expect(result.current.cleanup.open).toBe(false);
   });
 
-  it("a drilled-in inner run draws and cleans its own campaign, addressed by its whole path", async () => {
+  it("a drilled-in inner run draws its own campaign, offers no cleanup, and keeps its own lanes", async () => {
     const { result } = renderHook(useForest, { wrapper });
     act(() => navigate({ path: A_INNER }));
-    await waitFor(() => expect(result.current.cleanup.stubCount).toBe(1));
-    expect(result.current.tree?.address).toBe("A::c0~inner");
-    act(() => result.current.cleanup.request());
-    await act(async () => result.current.cleanup.confirm());
-    expect(commands["cleanup-empty-cycles"]).toHaveBeenCalledWith({
-      campaign_id: "A",
-      cycle_id: "c0",
-      descend: "inner::ci",
-    });
+    await waitFor(() => expect(result.current.tree?.address).toBe("A::c0~inner"));
+    expect(result.current.cleanup.stubCount).toBe(0);
+    act(() => result.current.onLaneActivate("A::c0~inner::ci"));
+    expect(result.current.expanded.has("A::c0~inner::ci")).toBe(true);
+
+    act(() => navigate({ path: [{ campaignId: "A", cycleId: "c0" }] }));
+    await waitFor(() => expect(result.current.tree?.address).toBe("A"));
+    expect(result.current.expanded.has("A::c0~inner::ci")).toBe(false);
   });
 });

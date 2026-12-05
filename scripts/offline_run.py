@@ -2483,7 +2483,43 @@ def ranked_crown(leg: ServedLeg) -> Iterator[str]:
                     yield f"{cycle.entry.address}/r{line['round']} crowned by {rule}, filed {said}"
 
 
+def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
+    """A nested address serves its entry in its top campaign's read: at the head, at the middle line of the top's
+    root ledger, and under the abort lens, which reads alike at every depth."""
+
+    async def read(address: str, at: int | None, lens: str | None) -> HierarchyCampaign | HierarchyCycle:
+        root = leg.stores.campaigns.campaign(Subject.parse_address(address).root_campaign_id).root_hop
+        at_cycle = None if at is None else Subject(root.campaign_id, root.cycle_id).address
+        params = HierarchySubtreeParams(address=address, at=at, at_cycle=at_cycle, lens=lens)
+        served = await answer_read(params, leg.stores)
+        assert isinstance(served, HierarchyCampaign | HierarchyCycle), "an address serves its entry"
+        return served
+
+    async def nested_in(address: str, at: int | None, lens: str | None) -> dict[str, str]:
+        # Digests, so no top tree stays held while its nested reads build theirs.
+        return {
+            e.address: stable_hash(e.model_dump(mode="json"))
+            for e in entries_under(await read(address, at, lens))
+            if isinstance(e, HierarchyCampaign | HierarchyCycle) and Subject.parse_address(e.address).inside
+        }
+
+    async def wrong() -> list[str]:
+        found: list[str] = []
+        hosts = {Subject.parse_address(c.address).root_campaign_id for c in leg.campaigns if c.parent is not None}
+        for held in [c for c in leg.stores.campaigns.list_campaigns(lifecycle="all") if c.campaign_id in hosts]:
+            middle = len(_jsonl(leg.stores.campaigns.layout(held.root_hop).ledger)) // 2
+            for at, lens in ((None, None), (middle, None), (None, "abort:all_off")):
+                for address, digest in (await nested_in(held.campaign_id, at, lens)).items():
+                    served = await read(address, at, lens)
+                    if stable_hash(served.model_dump(mode="json")) != digest:
+                        found.append(f"{address} at {at} under {lens} serves otherwise than its top read")
+        return found
+
+    yield from asyncio.run(wrong())
+
+
 INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
+    nested_reads_as_top,
     candidates_its_own,
     counted_as_drawn,
     closed_as_lined,

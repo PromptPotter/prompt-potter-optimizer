@@ -25,6 +25,7 @@ from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.fork import ForkDirection
@@ -530,12 +531,14 @@ class _Build:
             sandbox = inner_sandbox_store(stores, cycle.hop)
             if sandbox is not None and depth > 0:
                 self._inner(sandbox, (*inside, cycle.hop), cycle, cycles, depth=depth - 1)
-        kinds = filable(stores.identity)
+        # Inside a sandbox the dispatcher refuses each cycle kind whose payload declares an `inner_refusal`.
+        refused = {k for k, m in PAYLOAD_MODELS.items() if inside and issubclass(m, CyclePayload) and m.inner_refusal}
+        kinds = [k for k in filable(stores.identity) if k not in refused]
         cleans = CommandKind.CLEANUP_EMPTY_CYCLES in kinds
         children = [self._cycle(cycle, cycles) for cycle in cycles]
         deep = CampaignDeep(
             deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
-            filable=list(kinds),
+            filable=kinds,
             filable_refusal=FILABLE_REFUSAL,
             candidates=len(found),
         )

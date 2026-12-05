@@ -29,7 +29,6 @@ export function useCandidatesModel(dash: ServedDashboard) {
   const keys = useKeys();
   const lens = keys.lens;
   const campaignId = viewed?.root.campaignId ?? null;
-  const cycleId = viewed?.root.cycleId ?? null;
   const viewedPath = viewed?.path ?? null;
   const sampleSet = keys.samples;
   const comparing = useCompareSelection();
@@ -58,8 +57,6 @@ export function useCandidatesModel(dash: ServedDashboard) {
 
   const { metric, forkedFrom, revealLane, treeFreed, setTreeFreed, candidates } =
     useCampaignForest({
-    campaignId,
-    cycleId,
     path: viewedPath,
     displayMetric,
   });

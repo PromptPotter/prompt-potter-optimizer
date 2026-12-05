@@ -3,7 +3,7 @@ import { VerifyAction } from "@/components/searchpoint/VerifyAction";
 import { SearchpointDrillIn } from "@/components/searchpoint/SearchpointDrillIn";
 import { SubjectSignals } from "@/components/searchpoint/SubjectSignals";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { COPY_WITHOUT_CELLS, cycleAt, selectedNodeOf } from "@/lib/derivations";
+import { COPY_WITHOUT_CELLS, cycleAt, pathCampaign, selectedNodeOf } from "@/lib/derivations";
 import { readingPath } from "@/lib/api/reads";
 import { fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { failureOf } from "@/lib/hooks/useRead";
@@ -50,7 +50,7 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
   // The served nodes the reading sits on: its cycle, and the campaign that holds it.
   const branch = cycleAt(index, readingPath(reading));
   const pickedAt = selected ?? head.own;
-  const owner = branch?.parent ? index.byAddress.get(branch.parent) : undefined;
+  const owner = pathCampaign(index, readingPath(reading));
   return (
     <>
       {head.options.length > 1 && (
@@ -101,7 +101,7 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
         <div>
           <dt>campaign</dt>
           <dd title={reading.campaign_id}>
-            {owner?.entry_kind === "campaign" ? owner.facts.short_label : reading.campaign_id}
+            {owner ? owner.facts.short_label : reading.campaign_id}
           </dd>
         </div>
         {reading.inside.length > 0 && (

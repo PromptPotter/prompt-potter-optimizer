@@ -2034,7 +2034,7 @@ CHECKS: tuple[Check, ...] = (
         "walk-world",
         "web",
         _walk_world,
-        mb=300,  # 237
+        mb=390,  # 306
         tier="landing",
         engine=True,
         reads=(*OFFLINE_RUN_READS, *_GATE),

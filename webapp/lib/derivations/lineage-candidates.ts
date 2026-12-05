@@ -58,11 +58,9 @@ export interface LineageIndex {
   byAddress: ReadonlyMap<string, HierarchyRow>;
   // Every cycle at any depth, a campaign's root first.
   cycles: readonly HierarchyCycle[];
-  // One campaign's own (`campaignCandidates`), never a nested campaign's.
-  candidates: readonly HierarchyCandidate[];
 }
 
-export const EMPTY_LINEAGE: LineageIndex = { byAddress: new Map(), cycles: [], candidates: [] };
+export const EMPTY_LINEAGE: LineageIndex = { byAddress: new Map(), cycles: [] };
 
 // Keyed on the body it read: every reader of one tree shares one index.
 const indexed = new WeakMap<HierarchyCampaign, LineageIndex>();
@@ -79,7 +77,7 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
     entry.children.forEach(visit);
   };
   visit(root);
-  const index = { byAddress, cycles, candidates: campaignCandidates(root) };
+  const index = { byAddress, cycles };
   indexed.set(root, index);
   return index;
 }
@@ -88,6 +86,14 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
 // never a row of this lineage.
 export function campaignCandidates(campaign: HierarchyCampaign): HierarchyCandidate[] {
   return campaign.children.flatMap(candidatesOf);
+}
+
+// The campaign the cycle at *path* sits in, its own at any depth (a cycle's `parent` is its
+// campaign's address); null where the read holds no cycle there.
+export function pathCampaign(index: LineageIndex, path: CyclePath | null): HierarchyCampaign | null {
+  const owner = cycleAt(index, path)?.parent;
+  const entry = owner ? index.byAddress.get(owner) : undefined;
+  return entry?.entry_kind === "campaign" ? entry : null;
 }
 
 export function cycleAt(index: LineageIndex, path: CyclePath | null): HierarchyCycle | null {
@@ -196,9 +202,9 @@ interface NodeOverlays {
   valueByKey: ReadonlyMap<string, number | null>;
 }
 
-export function nodeOverlays(index: LineageIndex, metric: DisplayMetric): NodeOverlays {
+export function nodeOverlays(campaign: HierarchyCampaign | null, metric: DisplayMetric): NodeOverlays {
   const valueByKey = new Map<string, number | null>();
-  for (const arm of index.candidates) {
+  for (const arm of campaign ? campaignCandidates(campaign) : []) {
     valueByKey.set(arm.address, metricLevel(metric, arm.facts.reading));
   }
   return { valueByKey };

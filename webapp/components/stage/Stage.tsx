@@ -1,8 +1,9 @@
 import { Figure, FigureRow } from "@/components/shell/FigureRow";
 import { Loading, ReadState, Said } from "@/components/ui";
+import type { HierarchyCycle } from "@/lib/api/types";
 import { figureOf, type FigureKey } from "@/lib/derivations";
 import { useActivePointer } from "@/lib/hooks/useRegistry";
-import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
+import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 
 // The live round's figures, then the lift, as the masthead's row serves them.
 const SHOWN: readonly FigureKey[] = ["state", "rounds", "lift"];
@@ -36,16 +37,29 @@ export function Stage() {
 }
 
 function StageRun() {
-  const { tree } = useViewedLineage();
+  const { tree, treeRead } = useViewedLineage();
   const cycle = useViewedCycle();
-  if (cycle === null) return <Loading>Reading this run…</Loading>;
+  return (
+    <ReadState read={treeRead} subject="this run" idle={<Loading>Reading this run…</Loading>}>
+      {() =>
+        tree === null || cycle === null ? (
+          <Loading>{LINEAGE_WARMING}</Loading>
+        ) : (
+          <StageFigures name={tree.label} cycle={cycle} />
+        )
+      }
+    </ReadState>
+  );
+}
+
+function StageFigures({ name, cycle }: { name: string; cycle: HierarchyCycle }) {
   const figures = SHOWN.map((key) => figureOf(cycle, key)).filter(
     (row) => row !== null,
   );
   const climb = cycle.climb;
   return (
     <div className="stage">
-      {tree !== null && <h1 className="stage-name">{tree.label}</h1>}
+      <h1 className="stage-name">{name}</h1>
       {climb !== null && (
         <div className="stage-climb">
           <Said tone={climb.tone} label={climb.label} detail={climb.detail} />

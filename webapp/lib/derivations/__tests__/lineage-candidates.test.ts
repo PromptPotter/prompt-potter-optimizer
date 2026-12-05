@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_LINEAGE,
+  campaignCandidates,
   indexLineage,
   mainLineOf,
+  pathCampaign,
   withdrawnUnder,
 } from "../lineage-candidates";
 import type {
@@ -82,7 +84,7 @@ const F11 = at(INNER, 0, "F1.1");
 
 // A missed descendant fails SILENTLY: a channel keeps rendering a measurement an edit invalidated.
 // The one individual repeats across cycles (`F1.1` re-proposes `R1.1`'s id), so only an address keys.
-function family() {
+function familyTree() {
   const inner = campaign(`${C}~inner__1`, [
     cycle(
       INNER,
@@ -90,33 +92,52 @@ function family() {
       "inner",
     ),
   ]);
-  return indexLineage(
-    campaign("camp__aaaaaa", [
-      cycle(C, [
-        cand(C, "C0"),
-        cand(C, "R1.1", { round: 1, descends_from: C0 }, { children: [inner] }),
-        cand(C, "R1.2", { round: 1, descends_from: C0 }),
-        cand(C, "R2.1", { round: 2, descends_from: R11 }),
-        cand(C, "X2.2", { round: 2, descends_from: C0, donor: F11 }),
-      ]),
+  inner.children.forEach((c) => (c.parent = inner.address));
+  const top = campaign("camp__aaaaaa", [
+    cycle(C, [
+      cand(C, "C0"),
+      cand(C, "R1.1", { round: 1, descends_from: C0 }, { children: [inner] }),
+      cand(C, "R1.2", { round: 1, descends_from: C0 }),
+      cand(C, "R2.1", { round: 2, descends_from: R11 }),
+      cand(C, "X2.2", { round: 2, descends_from: C0, donor: F11 }),
     ]),
-  );
+  ]);
+  top.children.forEach((c) => (c.parent = top.address));
+  return { top, inner };
 }
+const family = () => indexLineage(familyTree().top);
 
 const under = (edited: string[], index = family()) =>
   [...withdrawnUnder(index, (c) => edited.includes(c.address))].sort();
 
-describe("indexLineage", () => {
+describe("campaignCandidates", () => {
   it("lists the campaign's own candidates: a host's nested campaign adds none, yet its addresses resolve", () => {
-    const index = family();
-    expect(index.candidates.map((c) => c.address)).toEqual([
+    const { top } = familyTree();
+    expect(campaignCandidates(top).map((c) => c.address)).toEqual([
       C0,
       R11,
       at(C, 1, "R1.2"),
       at(C, 2, "R2.1"),
       at(C, 2, "X2.2"),
     ]);
-    expect(index.byAddress.get(F11)?.entry_kind).toBe("candidate");
+    expect(indexLineage(top).byAddress.get(F11)?.entry_kind).toBe("candidate");
+  });
+});
+
+describe("pathCampaign", () => {
+  it("resolves a path to the campaign its cycle sits in, at any depth, and an unread path to none", () => {
+    const { top, inner } = familyTree();
+    const index = indexLineage(top);
+    const hop = (campaignId: string, cycleId: string) => ({ campaignId, cycleId });
+    const rows: [string, ReturnType<typeof hop>[] | null, string | null][] = [
+      ["top-level", [hop("camp__aaaaaa", "cyc_root")], top.address],
+      ["inner", [hop("camp__aaaaaa", "cyc_root"), hop("inner__1", "cyc_inner")], inner.address],
+      ["absent", [hop("camp__aaaaaa", "cyc_gone")], null],
+      ["no path", null, null],
+    ];
+    for (const [, path, owner] of rows) {
+      expect(pathCampaign(index, path)?.address ?? null).toBe(owner);
+    }
   });
 });
 

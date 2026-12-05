@@ -2,9 +2,9 @@ import { useMemo } from "react";
 import { subtreeRead, type SubtreeMask, type SubtreeMoment } from "@/lib/api/reads";
 import type { Said, HierarchyCampaign, HierarchyCycle } from "@/lib/api/types";
 import {
-  campaignCandidates,
   cycleAt,
   indexLineage,
+  pathCampaign,
   tagValue,
   type LineageIndex,
 } from "@/lib/derivations";
@@ -42,12 +42,16 @@ function useTree(key: TreeKey | null): CampaignTree {
   return useRead(key && address ? subtreeRead(address, key.mask, key.moment) : null);
 }
 
+// A read standing without the cycle asked of it: transient, as the feed re-asks once it moves.
+export const LINEAGE_WARMING = "This run is not in the lineage read yet; it is re-read as it lands.";
+
 interface ViewedLineage {
-  // The viewed leaf's own campaign in the read; null until its cycle resolves there.
+  // The viewed leaf's own campaign (`pathCampaign`). Null while `treeRead` holds no data (not read
+  // yet), or while it stands without the leaf's cycle (a fork whose dashboard landed first).
   tree: HierarchyCampaign | null;
   // The top-level campaign's read the leaf's campaign sits in.
   treeRead: CampaignTree;
-  // Every address of the read; the candidates of `tree` alone.
+  // Every address of the read, at any depth.
   index: LineageIndex;
   // The served line naming what re-read this tree's stats; null on the realized record.
   readUnder: Said | null;
@@ -57,15 +61,9 @@ export function useViewedLineage(): ViewedLineage {
   const viewed = useViewed();
   const leafPath = viewed?.path ?? null;
   const treeRead = useTree(useViewedTreeKey());
-  const whole = indexLineage(shownData(treeRead));
-  const cycle = cycleAt(whole, leafPath);
-  // A cycle's `parent` is its campaign's address.
-  const owner = cycle?.parent ? whole.byAddress.get(cycle.parent) : undefined;
-  const tree = owner?.entry_kind === "campaign" ? owner : null;
-  const index = useMemo<LineageIndex>(
-    () => ({ ...whole, candidates: tree ? campaignCandidates(tree) : [] }),
-    [whole, tree],
-  );
+  const index = indexLineage(shownData(treeRead));
+  const cycle = cycleAt(index, leafPath);
+  const tree = pathCampaign(index, leafPath);
   return useMemo(
     () => ({
       tree,

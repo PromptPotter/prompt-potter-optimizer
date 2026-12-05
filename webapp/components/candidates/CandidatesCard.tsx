@@ -13,7 +13,7 @@ import { lensOf, maskOf, type ScoringMask } from "@/lib/state/scoring-mask";
 import { FitnessRankSummary } from "./FitnessRankSummary";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
-import { useViewedLineage } from "@/lib/state/lineage";
+import { LINEAGE_WARMING, useViewedLineage } from "@/lib/state/lineage";
 import { DASHBOARD_PENDING, useViewedDashboard } from "@/lib/state/poll";
 import { setViewKeys } from "@/lib/state/workspace";
 import { TreePairing } from "./TreePairing";
@@ -68,7 +68,7 @@ export function CandidatesCard() {
           idle={<Loading className="lineage-empty">Reading {CANDIDATES}…</Loading>}
           className="lineage-empty"
         >
-          {() => null}
+          {() => <Loading className="lineage-empty">{LINEAGE_WARMING}</Loading>}
         </ReadState>
       ) : (
         <Loading className="lineage-empty">{DASHBOARD_PENDING}</Loading>

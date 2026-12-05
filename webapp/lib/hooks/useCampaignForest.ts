@@ -8,7 +8,7 @@ import {
   primaryMetric,
   shownMetrics,
 } from "@/lib/derivations";
-import { pathOfAddress, type CyclePath } from "@/lib/ids";
+import { encodeCyclePath, pathOfAddress, type CyclePath } from "@/lib/ids";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useViewedLineage } from "@/lib/state/lineage";
@@ -52,21 +52,18 @@ interface CampaignForest {
   deleteFailure: CommandFailure | null;
 }
 
-// The campaign's forest: its lanes are the campaign's view state, its freeing the address's.
+// The drawn campaign's forest: its lanes are that campaign's view state, its freeing the address's.
 export function useCampaignForest({
-  campaignId,
-  cycleId,
   path,
   displayMetric,
 }: {
-  campaignId: string | null;
-  cycleId: string | null;
   displayMetric: DisplayMetric;
   path: CyclePath | null;
 }): CampaignForest {
   const { tree, index } = useViewedLineage();
-  const expandedLanes = useViewState(campaignId, "expandedLanes");
-  const expandedForLane = useViewState(campaignId, "expandedForLane");
+  const drawnOn = tree?.address ?? null;
+  const expandedLanes = useViewState(drawnOn, "expandedLanes");
+  const expandedForLane = useViewState(drawnOn, "expandedForLane");
   const keys = useKeys();
   const treeFreed = keys.treeFreed;
   const metric = primaryMetric(shownMetrics(keys.metrics, displayMetric), displayMetric);
@@ -79,17 +76,17 @@ export function useCampaignForest({
     [expandedLanes, opening],
   );
   useEffect(() => {
-    if (opening) setViewState(campaignId, { expandedLanes: [...expanded], expandedForLane: opening });
-  }, [opening, expanded, campaignId]);
+    if (opening) setViewState(drawnOn, { expandedLanes: [...expanded], expandedForLane: opening });
+  }, [opening, expanded, drawnOn]);
 
   const onLaneActivate = useCallback(
     (key: string) => {
       const next = new Set(expanded);
       if (next.has(key)) next.delete(key);
       else next.add(key);
-      setViewState(campaignId, { expandedLanes: [...next] });
+      setViewState(drawnOn, { expandedLanes: [...next] });
     },
-    [expanded, campaignId],
+    [expanded, drawnOn],
   );
 
   const setTreeFreed = useCallback((freed: boolean) => setViewKeys({ treeFreed: freed }), []);
@@ -98,9 +95,9 @@ export function useCampaignForest({
   const revealLane = useCallback(
     (cycleKey: string) => {
       setViewKeys({ treeFreed: true });
-      setViewState(campaignId, { expandedLanes: [...new Set(expanded).add(cycleKey)] });
+      setViewState(drawnOn, { expandedLanes: [...new Set(expanded).add(cycleKey)] });
     },
-    [expanded, campaignId],
+    [expanded, drawnOn],
   );
 
   const forkedFrom = useMemo<ReadonlyMap<string, HierarchyCycle>>(() => {
@@ -113,7 +110,7 @@ export function useCampaignForest({
     return m;
   }, [index, path]);
 
-  const { valueByKey } = useMemo(() => nodeOverlays(index, metric), [index, metric]);
+  const { valueByKey } = useMemo(() => nodeOverlays(tree, metric), [tree, metric]);
 
   const viewedHasRounds = candidatesAtPath(index, path).length > 0;
   const spawn = cycleAt(index, path)?.facts.spawn ?? null;
@@ -121,22 +118,20 @@ export function useCampaignForest({
 
   // No read offers the stub's delete: its reader's kinds say whether it is drawn.
   const files = useFiles(path);
-  // The cleanup acts on the drawn campaign, the viewed leaf's own, a nested one included.
-  const cleanupOn = tree?.address ?? null;
-  const cmd = useCommand<"cleanup-empty-cycles">("lineage-cleanup", cleanupOn);
-  const del = useCommand<"delete-cycle">("lineage-delete", cycleId);
+  const cmd = useCommand<"cleanup-empty-cycles">("lineage-cleanup", drawnOn);
+  const del = useCommand<"delete-cycle">("lineage-delete", path && encodeCyclePath(path));
   // The dialog and its answer are the campaign's they were pressed on: another campaign reads neither.
   const [openOn, setOpenOn] = useState<string | null>(null);
   const [ackedOn, setAckedOn] = useState<string | null>(null);
   const cleanup: LineageCleanup = {
-    open: openOn !== null && openOn === cleanupOn,
+    open: openOn !== null && openOn === drawnOn,
     failure: cmd.failure,
     cleaning: cmd.pending !== null,
-    acked: ackedOn !== null && ackedOn === cleanupOn,
+    acked: ackedOn !== null && ackedOn === drawnOn,
     stubCount: tree?.facts.deep?.deletable_stubs ?? null,
     request: () => {
       cmd.clear();
-      setOpenOn(cleanupOn);
+      setOpenOn(drawnOn);
     },
     cancel: () => {
       setOpenOn(null);
@@ -168,13 +163,8 @@ export function useCampaignForest({
     forkParent,
     cleanup,
     deleteViewed:
-      campaignId && cycleId && spawn && !viewedHasRounds && files("delete-cycle")
-        ? (then) =>
-            void del.run(
-              "delete-cycle",
-              () => commands["delete-cycle"]({ campaign_id: campaignId, cycle_id: cycleId }),
-              then,
-            )
+      path && spawn && !viewedHasRounds && files("delete-cycle")
+        ? (then) => void del.run("delete-cycle", () => commands["delete-cycle"](cycleAddress(path)), then)
         : null,
     deleting: del.pending !== null,
     deleteFailure: del.failure,

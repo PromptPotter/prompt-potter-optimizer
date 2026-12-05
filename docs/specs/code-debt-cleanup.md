@@ -819,12 +819,22 @@ never a copy of history.
 - **The lineage subtree re-matches every moved locus per read**: `hierarchy_subtree.py::_descent` compares
   each candidate's moved loci with every earlier candidate's by `SequenceMatcher` (~0.7 ms a 2.6k-char
   pair), behind `_text_ratio`'s lru of 4096 that thrashes from ~90 candidates. On the offline L4 home (22
-  campaigns, 68 candidates, median text locus 142 chars) `_descents` is 0.8% of a 2.7 s head read, and each
-  campaign's listing entry (`hierarchy_listing.py::campaign_entry`, its admission, bench and verify) is 79%;
-  long real prompts may rank it higher. Root: a candidate's gene sources are a fact filed once, on the ledger: a
-  record kind. **Rides with:** the next record-kind step.
+  campaigns, 68 candidates, median text locus 142 chars) `_descents` is 0.8% of a 2.7 s head read; long real
+  prompts may rank it higher. Root: a candidate's gene sources are a fact filed once, on the ledger: a record kind.
+  **Rides with:** the next record-kind step.
   **Re-test:** `git grep -c "lru_cache" -- promptpotter/application/hierarchy_subtree.py` is 0.
-- **An inner run's steps read as the outer's rounds** (12-04, same campaign): the outer cycle's steps read
+- **An L4 outer's lineage read builds a full listing entry per inner campaign** (S1b, 12-04): on the offline L4
+  home, `hierarchy_listing.py::campaign_entry` is 79% of the outer's 2.8 s head read, one call per inner campaign.
+  Each call computes a launch admission (15%; `hierarchy_listing.py:128` via `_run`) that an inner run, spawned and
+  never launched from a row, can never offer, plus bench (17%) and verify (8%) that no outer reader draws. The
+  scrub's playhead waits on this read (webapp-v2 § Plot). Root: the outer hangs each inner run as only what its host
+  candidate's bars and address resolution read; the inner run's full entry is read at its own address (0.5 s since
+  S1b). **Re-test:** the outer's folded read calls `campaign_entry` once.
+- **A nested address's input stamp walks the whole family** (S1b, 12-04): `read_params.py::HierarchySubtreeParams`'
+  `validated` stamps every store of the top campaign's family, which is 53% of an inner run's 0.5 s read. Root: the
+  stamp covers the stores the body reads. Needs a proof that an outer-only write never serves a stale 304.
+  **Re-test:** an inner read's stamp reads its own campaign's stores, and an outer write still moves the outer's.
+- **An inner run's steps read as the outer's rounds** (12-04, an L4 run on :8001): the outer cycle's steps read
   (`GET /hierarchy/{cycle}/@`) interleaves 86 of 200 inner-cycle steps worded "Round 0/1/2", their inner
   ledger's rounds, among the outer's own; the candidates' time lane hangs them under their host by the served
   `parent` chain, but their words name no host. Root: an inner step's served activity names its host arm and
@@ -898,6 +908,17 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
+- **An act on an inner run asks the top campaign who files it** (webapp-v2 landing fix pass, 12-05).
+  - `webapp/lib/hooks/useFiles.ts::useFiles` reads `path[0]`'s campaign. So pause, skip, fork or delete-cycle on a
+    drilled-in inner run is offered, and the dispatcher refuses it (`dispatcher.py::_inner_refusal`), which breaks I3.
+  - The deep read now serves a nested campaign's `filable` without the kinds whose payload declares an
+    `inner_refusal` (`hierarchy_subtree.py`). Its one `filable_refusal`, though, still says "not yours to set" for
+    those kinds, which is wrong for them.
+  - Root: the offer and its reason are one domain rule, read by the dispatcher and the served `filable` alike. The
+    refusal is served per reason, as groups of kinds with their sentence, on the account read and the deep read.
+    `useFiles` reads the path's own campaign (`lineage-candidates.ts::pathCampaign`).
+  - **Re-test:** on a drilled-in inner run, no control for an inner-refused kind looks operable, and each says its
+    kind's own refusal.
 - **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves
   `release_notice.py::held_release`, which only the server's periodic step fills (`jobs/reaper.py::periodic_sweep`);
   `python -m promptpotter mcp` offers the `me` tool and runs no sweep, so its host reads unknown for the process's
@@ -1103,6 +1124,23 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
+- **Every worktree's heavy checks write one cache and one e2e home** (webapp-v2 landing, 12-04):
+  `processes.py::clone_cache` is the clone's one `.gate_cache`, and `webapp/e2e/world.ts`'s `COLD_HOME` is one
+  `%TEMP%\promptpotter-e2e`. The gate hands each run its own walk home (`PP_E2E_WALK_HOME`) but not its own cold
+  home. So the heavy lock is all that keeps two worktrees' offline-run, walk-world and playwright apart, and
+  `PROMPTPOTTER_HEAVY_LOCK_HELD` skips it.
+  - Observed: `reset_world.py`'s prune hit WinError 32 on a `promptpotter-e2e\jobs\producers\*.lock` that another
+    checkout's offline server held.
+  - Observed: a worktree's `--only offline-run` deleted the main tree's running `.gate_cache\offline-run\…\trace.json`,
+    and walk-world hit WinError 32 on its `run.log`.
+  - Root: a heavy check's cache and homes are keyed by its worktree, so the lock guards memory only, never
+    correctness; then the skip variable has no reason to exist.
+  - **Re-test:** two worktrees' `gate.py --only offline-run,playwright` run at once, both green.
+- **A wall-clock bound fails under desk load** (S1b, 12-04):
+  `tests/test_security.py::test_a_header_of_one_repeated_name_is_refused_at_once_while_a_second_tenant_is_answered`
+  asserts the refusal under 1.0 s and took 1.1–1.2 s on the base and the branch alike, under 28 sibling jobs.
+  Root: the fact is "refused before the parse"; bound it by what was read (rows or bytes parsed), not by seconds.
+  **Re-test:** the fact green under `-n 16` beside a running offline-run.
 - **`p_served` counts a read only at a path roster** (x20-onetext, 12-03): `complexity_ledger.py::_read_names`
   reads `_CLI` and `_TERMINAL_VIEWS`, so a served value worded by its own `domain/` model (`ReadPair.beside` in
   `domain/verification.py`) counts as unread, and moving a text onto its value raises the row. Root: a read is any

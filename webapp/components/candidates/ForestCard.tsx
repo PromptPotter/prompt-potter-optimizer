@@ -37,8 +37,6 @@ export function ForestCard() {
 function ReadForestCard({ dash }: { dash: ServedDashboard }) {
   const viewed = useViewed();
   const pick = usePick();
-  const campaignId = viewed?.root.campaignId ?? null;
-  const cycleId = viewed?.root.cycleId ?? null;
   const viewedPath = viewed?.path ?? null;
   const selection = useViewedCycle()?.facts.standing?.selection ?? null;
   const {
@@ -56,8 +54,6 @@ function ReadForestCard({ dash }: { dash: ServedDashboard }) {
     deleting,
     deleteFailure,
   } = useCampaignForest({
-    campaignId,
-    cycleId,
     path: viewedPath,
     displayMetric: dash.display_metric,
   });
@@ -105,8 +101,8 @@ function ReadForestCard({ dash }: { dash: ServedDashboard }) {
       }
     >
       <section className="family-cladogram" aria-label="Campaign lineage tree">
-        {/* Keyed on campaignId so the dragged height and scroll reset on a campaign switch. */}
-        <div key={campaignId ?? "none"} className="family-cladogram-viewport">
+        {/* Keyed on the drawn campaign, so the dragged height and scroll reset on moving to another, an inner run's included. */}
+        <div key={tree?.address ?? "none"} className="family-cladogram-viewport">
           {tree && (
             <Forest
               tree={tree}

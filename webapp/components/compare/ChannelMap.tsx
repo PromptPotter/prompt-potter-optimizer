@@ -7,11 +7,12 @@ import {
   type CladogramCtx,
 } from "@/components/candidates/Forest";
 import type { RoundNodePos } from "@/components/candidates/lineage-tree";
-import { Empty, ReadState } from "@/components/ui";
+import { Empty, Loading, ReadState } from "@/components/ui";
 import { shownData } from "@/lib/hooks/useRead";
 import { useSeededOnce } from "@/lib/hooks/useSeededOnce";
 import { useChannelView, useCompareSelection } from "@/lib/state/compare-selection";
-import { nodeOverlays, type CompareItem } from "@/lib/derivations";
+import { nodeOverlays, pathCampaign, type CompareItem } from "@/lib/derivations";
+import { LINEAGE_WARMING } from "@/lib/state/lineage";
 import { fmtUnit } from "@/lib/format";
 import { cycleAddressOf, encodeCyclePath } from "@/lib/ids";
 import { channelInk, useChannelTree, useInvalidated } from "./channel-hooks";
@@ -35,24 +36,23 @@ export function ChannelMap({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [whole, setWhole] = useState(false);
 
-  const { valueByKey } = useMemo(() => nodeOverlays(index, "fitness"), [index]);
+  // The channel's own campaign, its reading's at any depth; an unread channel's is the campaign its subject names.
+  const campaign = useMemo(
+    () => (reading ? pathCampaign(index, readingPath(reading)) : root),
+    [reading, index, root],
+  );
+  const { valueByKey } = useMemo(() => nodeOverlays(campaign, "fitness"), [campaign]);
 
   const viewedKey = useMemo(
     () => (reading ? encodeCyclePath(readingPath(reading)) : null),
     [reading],
   );
   const laneKeys = useMemo(() => {
-    const keys = [
-      ...new Set(
-        points.flatMap((p) => {
-          const cycle = cycleAddressOf(p.address);
-          return index.byAddress.get(cycle)?.entry_kind === "cycle" ? [cycle] : [];
-        }),
-      ),
-    ];
-    if (keys.length > 0) return keys;
-    return root ? [root.facts.root] : [];
-  }, [root, points, index]);
+    if (!campaign) return [];
+    const lanes = new Set(campaign.children.map((c) => c.address));
+    const keys = [...new Set(points.map((p) => cycleAddressOf(p.address)).filter((c) => lanes.has(c)))];
+    return keys.length > 0 ? keys : [campaign.facts.root];
+  }, [campaign, points]);
   // Compared as a string: `points` is rebuilt every evidence fetch, and re-seeding would drop opened lanes.
   // `expanded` only: clearing the selection here leaves the head picker lit on nothing.
   useSeededOnce(laneKeys.join("~"), () => setExpanded(new Set(laneKeys)));
@@ -81,34 +81,38 @@ export function ChannelMap({
   if (rootPath.length === 0) {
     return <Empty>This campaign has no branch in the registry to map.</Empty>;
   }
+  // Null until the read stands, or while it stands without the channel's cycle: warming, never an empty frame.
+  if (campaign === null) {
+    return (
+      <ReadState read={tree.read} subject="this campaign’s lineage">
+        {() => <Loading>{LINEAGE_WARMING}</Loading>}
+      </ReadState>
+    );
+  }
   return (
-    <ReadState read={tree.read} subject="this campaign’s lineage">
-      {(root) => (
-        <div className="cmp-channel-map">
-          {own && (
-            <p className="cmp-map-scope">
-              <span className="l4-dim">
-                {whole
-                  ? "The whole campaign — everything after this point too."
-                  : "How this point came to be — the family up to it, and no further."}
-              </span>
-              <button type="button" className="cmp-link" onClick={() => setWhole((v) => !v)}>
-                {whole ? "Cut to this point" : "Show the whole campaign"}
-              </button>
-            </p>
-          )}
-          {selected && <ArmedActions armed={selected} subject={subject} />}
-          <Forest
-            tree={root}
-            valueByKey={valueByKey}
-            metric="fitness"
-            expanded={expanded}
-            onLaneActivate={onLaneActivate}
-            ctx={ctx}
-          />
-        </div>
+    <div className="cmp-channel-map">
+      {own && (
+        <p className="cmp-map-scope">
+          <span className="l4-dim">
+            {whole
+              ? "The whole campaign — everything after this point too."
+              : "How this point came to be — the family up to it, and no further."}
+          </span>
+          <button type="button" className="cmp-link" onClick={() => setWhole((v) => !v)}>
+            {whole ? "Cut to this point" : "Show the whole campaign"}
+          </button>
+        </p>
       )}
-    </ReadState>
+      {selected && <ArmedActions armed={selected} subject={subject} />}
+      <Forest
+        tree={campaign}
+        valueByKey={valueByKey}
+        metric="fitness"
+        expanded={expanded}
+        onLaneActivate={onLaneActivate}
+        ctx={ctx}
+      />
+    </div>
   );
 }
 
