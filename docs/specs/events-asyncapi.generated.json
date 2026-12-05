@@ -1951,6 +1951,19 @@
             "description": "`OptSearchPoint.prompts`; null until the candidate is announced.",
             "title": "Prompts"
           },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "`Round.ranked`'s rank over every arm the round read, the re-read parent included, so a place the parent held is a gap among the served arms; null where nothing is ranked (unfiled or live).",
+            "title": "Rank"
+          },
           "reading": {
             "$ref": "#/components/schemas/ArmReading"
           },

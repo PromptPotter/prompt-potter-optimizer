@@ -116,7 +116,7 @@ def served_round(stores: Stores, hop: CycleHop, round_num: int, *, moment: Momen
         round=closed.round,
         election=closed.election,
         candidates=[
-            ServedArm.of(row.reading, closed.arms[row.reading.arm.key])
+            ServedArm.of(row.reading, closed.arms[row.reading.arm.key], row.rank)
             for row in closed.ranked()
             if row.reading.role.is_proposal
         ],

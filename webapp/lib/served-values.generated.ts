@@ -435,6 +435,7 @@ export const SERVED: ServedValues = {
       "on_origin_panel": null,
       "vs_reference_name": "vs parent on the round's cells"
      },
+     "rank": null,
      "prompts": {
       "llm_only": {
        "fields": {
@@ -2813,6 +2814,7 @@ export const SERVED: ServedValues = {
     "on_origin_panel": null,
     "vs_reference_name": "vs parent on the round's cells"
    },
+   "rank": null,
    "prompts": {
     "llm_only": {
      "fields": {
@@ -3313,6 +3315,7 @@ export const SERVED: ServedValues = {
       "on_origin_panel": null,
       "vs_reference_name": null
      },
+     "rank": 1,
      "prompts": {
       "llm_only": {
        "fields": {
@@ -3764,6 +3767,7 @@ export const SERVED: ServedValues = {
     "on_origin_panel": null,
     "vs_reference_name": null
    },
+   "rank": 1,
    "prompts": {
     "llm_only": {
      "fields": {
@@ -4241,6 +4245,7 @@ export const SERVED: ServedValues = {
        "on_origin_panel": null,
        "vs_reference_name": "vs parent on the round's cells"
       },
+      "rank": null,
       "prompts": {
        "llm_only": {
         "fields": {

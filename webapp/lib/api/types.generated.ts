@@ -1604,6 +1604,10 @@ export interface CurrentRound {
  * arm. */
 export interface LiveCandidate {
   reading: ArmReading;
+  /** `Round.ranked`'s rank over every arm the round read, the re-read parent
+   * included, so a place the parent held is a gap among the served arms; null
+   * where nothing is ranked (unfiled or live). */
+  rank: number | null;
   /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
   resolved_params: Record<string, unknown> | null;
@@ -2053,6 +2057,10 @@ export interface RoundArm {
  * was refused. */
 export interface ServedArm {
   reading: ArmReading;
+  /** `Round.ranked`'s rank over every arm the round read, the re-read parent
+   * included, so a place the parent held is a gap among the served arms; null
+   * where nothing is ranked (unfiled or live). */
+  rank: number | null;
   /** `OptSearchPoint.prompts`; null until the candidate is announced. */
   prompts: Record<string, NodePrompt> | null;
   resolved_params: Record<string, unknown> | null;
@@ -5180,7 +5188,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b6d303bec99915b2";
+export const SERVED_CONTRACT = "e0329e40ac2173d1";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

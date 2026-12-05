@@ -116,6 +116,11 @@ class DashboardCandidate(FrozenModel):
 class ServedArm(DashboardCandidate):
     """One arm as every round read serves it: its reading, its searchpoint and why it was refused."""
 
+    rank: int | None = Field(
+        default=None,
+        description="`Round.ranked`'s rank over every arm the round read, the re-read parent included, so a place "
+        "the parent held is a gap among the served arms; null where nothing is ranked (unfiled or live).",
+    )
     prompts: dict[str, NodePrompt] | None = Field(
         default=None, description="`OptSearchPoint.prompts`; null until the candidate is announced."
     )
@@ -124,9 +129,10 @@ class ServedArm(DashboardCandidate):
     evidence_grounding: EvidenceGrounding | None = None
 
     @classmethod
-    def of(cls, reading: ArmReading, arm: ArmState) -> ServedArm:
+    def of(cls, reading: ArmReading, arm: ArmState, rank: int | None = None) -> ServedArm:
         return cls(
             reading=reading,
+            rank=rank,
             prompts=arm.individual.prompts,
             evidence_grounding=arm.individual.lineage.evidence_grounding,
             resolved_params=None if isinstance(arm, Proposed) else arm.resolved_params,

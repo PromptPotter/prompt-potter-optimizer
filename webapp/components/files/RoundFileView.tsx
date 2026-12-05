@@ -18,20 +18,18 @@ function ArmLift({ reading }: { reading: PairedReading | null }) {
   );
 }
 
-// The served order IS the rank: `RoundView.candidates` lists the round's own arms as its scoreboard ranks them.
 function scoreboardColumns(arms: readonly ServedArm[]): Column<ServedArm>[] {
   // The column takes its readings' one served name; where they differ, each row says its own.
   const [only, ...others] = new Set(arms.flatMap(({ reading: s }) => s.vs_reference_name ?? []));
   const shared = only !== undefined && others.length === 0 ? only : null;
   return [
-    { id: "rank", label: "#", width: "3rem", cell: (r) => arms.indexOf(r) + 1 },
+    { id: "rank", label: "#", width: "3rem", cell: (r) => r.rank },
     {
       id: "candidate",
       label: "Candidate",
       width: "minmax(0, 3fr)",
       cell: ({ reading: s }) => (
         <span className="round-file-clip" title={s.changes_description}>
-          {s.role === "parent" && <span className="round-file-dim">reference · </span>}
           {s.changes_description || s.arm.label}
         </span>
       ),
