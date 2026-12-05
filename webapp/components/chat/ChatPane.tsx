@@ -19,6 +19,7 @@ import { LiveSegment } from "@/components/chat/LiveSegment";
 import { RunCard, RunSummaryItem } from "@/components/chat/RunCard";
 import { AuthCore } from "@/components/login/AuthCore";
 import { useAuth } from "@/lib/state/auth";
+import { Pane } from "@/components/ui";
 
 // The pane renders ONE subject's conversation: the viewed check-in's, or the viewed run's.
 export function ChatPane() {
@@ -81,7 +82,7 @@ export function ChatPane() {
       : [...ingestItems.head, ...stored, ...ingestItems.tail];
 
   return (
-    <div className="content chat-content" id="content-chat">
+    <Pane className="chat-pane">
       {/* A run's alone: over a check-in its steps draw the draft's pipeline. */}
       {subject === null && viewedPath && (
         <div className="wf-hero">
@@ -104,6 +105,6 @@ export function ChatPane() {
           </div>
         </div>
       </div>
-    </div>
+    </Pane>
   );
 }

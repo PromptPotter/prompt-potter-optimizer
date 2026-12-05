@@ -6,7 +6,7 @@ import { Popover } from "./Popover";
 import m from "./Menu.module.css";
 import s from "./Toolbar.module.css";
 
-export function Toolbar({ children, className }: { children: ReactNode; className?: string }) {
+export function Toolbar({ children, className }: { children: ReactNode; className?: string | undefined }) {
   return <div className={cx(s.bar, className)}>{children}</div>;
 }
 

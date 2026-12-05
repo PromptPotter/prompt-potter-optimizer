@@ -1,56 +1,17 @@
 // The dashboard's view families: each a run of `.box-grid` boxes, read top-down in the preset's order.
-import { memo, useMemo } from "react";
-import { CardFrame, Said } from "@/components/ui";
-import { HEALTH_GRADE_INFO } from "@/lib/api/types";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { CardFrame } from "@/components/ui";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";
-import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { hasTag } from "@/lib/derivations";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { pickCandidate, useKeys, useViewed } from "@/lib/state/workspace";
-import { TopStrip } from "./TopStrip";
-import { CandidatesCard } from "@/components/shell/lazy-panes";
-import { ForestCard } from "@/components/candidates/ForestCard";
+import { useViewed } from "@/lib/state/workspace";
 import { BackendRetries } from "@/components/pipeline/BackendRetries";
 import { BackendRevisionDrift } from "@/components/pipeline/BackendRevisionDrift";
 import { OptimizerCard } from "@/components/pipeline/OptimizerCard";
 import { HardSamplesHeatmap } from "@/components/dashboard/samples/HardSamplesHeatmap";
 import { OuterSignalPanel } from "@/components/dashboard/scoring/OuterSignalPanel";
-import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
 import { BenchGradeAction } from "@/components/searchpoint/BenchGradeAction";
 import { SubjectBox } from "@/components/searchpoint/SubjectBox";
-
-// How the origin reads as a start, where its round says so.
-const OriginStart = memo(function OriginStart() {
-  const { dash } = useViewedDashboard();
-  const said = dash?.rounds.find((r) => r.round === 0)?.health.origin ?? null;
-  if (said === null) return null;
-  return (
-    <div className="box-full">
-      <Said tone={said.tone} label={said.label} value={said.value} sub={said.sub} detail={said.detail} />
-    </div>
-  );
-});
-
-// A critical round is the run's pinned line (`dash.said`); a degraded one is read under the timeline.
-const DegradedRounds = memo(function DegradedRounds() {
-  const { dash } = useViewedDashboard();
-  const rounds = dash?.rounds;
-  const degraded = useMemo(() => (rounds ?? []).filter((r) => r.health.grade === "degraded"), [rounds]);
-  if (degraded.length === 0) return null;
-  return (
-    <ul className="rounds-degraded box-full" aria-label="Degraded rounds">
-      {degraded.map(({ round, health: { grade, reading } }) =>
-        reading ? (
-          <li key={round}>
-            <Said tone={HEALTH_GRADE_INFO[grade].tone} label={reading.title} detail={reading.advice} />
-          </li>
-        ) : null,
-      )}
-    </ul>
-  );
-});
 
 export function LeaderPane() {
   const viewed = useViewed();
@@ -63,25 +24,6 @@ export function LeaderPane() {
         <SubjectBox />
       </CardFrame>
       {viewedPath?.length === 1 && rootSelfOpt && <OuterSignalPanel />}
-    </>
-  );
-}
-
-export function CandidatesPane() {
-  const picked = usePickedCandidate();
-  const keys = useKeys();
-  return (
-    <>
-      <TopStrip />
-      <CandidatesCard />
-      <OriginStart />
-      <DegradedRounds />
-      {keys.treeFreed && <ForestCard />}
-      {picked && (
-        <div className="card card-full inspector-card">
-          <ScoringInspector selected={picked} onClose={() => pickCandidate(null)} />
-        </div>
-      )}
     </>
   );
 }

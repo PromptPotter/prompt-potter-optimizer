@@ -14,6 +14,7 @@ export * from "./icons";
 export * from "./IntervalRow";
 export * from "./Lanes";
 export * from "./Menu";
+export * from "./Pane";
 export * from "./Popover";
 export * from "./pressable";
 export * from "./Said";

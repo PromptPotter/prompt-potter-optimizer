@@ -13,7 +13,6 @@ import {
   MenuItem,
   MenuRadioGroup,
   MenuSep,
-  Toolbar,
   ToolbarFold,
   ToolbarSep,
   ToolbarSpacer,
@@ -58,18 +57,16 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
   ];
 
   return (
-    <Toolbar className="cand-toolbar">
-      {m.drilled && viewedPath ? (
+    <>
+      {m.drilled && viewedPath && (
         <button
           type="button"
-          className="cand-title cand-crumb"
+          className="cand-crumb"
           onClick={() => m.pickCandidate(null)}
           title="Back to this cycle's candidates"
         >
           ‹ {m.viewedLabel} · runs
         </button>
-      ) : (
-        <span className="cand-title">Candidates</span>
       )}
       {m.readUnder && (
         <Term content={m.readUnder.detail ?? m.readUnder.label}>
@@ -173,7 +170,7 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
           </>
         }
       />
-    </Toolbar>
+    </>
   );
 }
 

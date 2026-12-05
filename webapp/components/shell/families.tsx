@@ -1,14 +1,11 @@
 import type { ReactNode } from "react";
 import { FAMILY_IDS, nodeOfKey, type FamilyId, type View } from "@/lib/address";
 import type { FigureKey } from "@/lib/derivations";
-import { Empty } from "@/components/ui";
+import { Empty, Pane, type Reading } from "@/components/ui";
 import { NodeDetail } from "@/components/node-surface/NodeDetail";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { CandidatesPane, HeatmapPane, LeaderPane, OptimizerPane } from "@/components/dashboard/layout/panes";
-import { AccountView, ChatPane, ComparePane, CostStrip, FilesPane } from "./lazy-panes";
-
-// The four ways a view reads its subject (`docs/specs/webapp-v2.md` § The end state).
-export type Reading = "plot" | "rows" | "graph" | "document";
+import { HeatmapPane, LeaderPane, OptimizerPane } from "@/components/dashboard/layout/panes";
+import { AccountView, CandidatesPane, ChatPane, ComparePane, CostStrip, FilesPane } from "./lazy-panes";
 
 // The label is the view's command word (WCAG 2.5.3) and its pane's title; `glances` key the figures the
 // masthead draws as its door. A null body is chrome's; an `authed` door is authed chrome (I4).
@@ -22,7 +19,16 @@ type Family = {
 
 export const FAMILIES: Record<FamilyId, Family> = {
   chat: { label: "Chat", reading: "document", glances: ["state"], body: () => <ChatPane /> },
-  leader: { label: "Leader", reading: "document", glances: ["selection"], body: () => <LeaderPane /> },
+  leader: {
+    label: "Leader",
+    reading: "document",
+    glances: ["selection"],
+    body: () => (
+      <Pane>
+        <LeaderPane />
+      </Pane>
+    ),
+  },
   // The rounds are the candidates' axis, and their steps its third lane.
   candidates: {
     label: "Candidates",
@@ -30,19 +36,88 @@ export const FAMILIES: Record<FamilyId, Family> = {
     glances: ["candidates", "rounds"],
     body: () => <CandidatesPane />,
   },
-  spend: { label: "Spend", reading: "plot", glances: ["spend"], body: () => <CostStrip /> },
-  heatmap: { label: "Heatmap", reading: "rows", glances: [], body: () => <HeatmapPane /> },
+  spend: {
+    label: "Spend",
+    reading: "plot",
+    glances: ["spend"],
+    body: () => (
+      <Pane>
+        <CostStrip />
+      </Pane>
+    ),
+  },
+  heatmap: {
+    label: "Heatmap",
+    reading: "rows",
+    glances: [],
+    body: () => (
+      <Pane>
+        <HeatmapPane />
+      </Pane>
+    ),
+  },
   samples: {
     label: "Samples",
     reading: "rows",
     glances: [],
-    body: (key) => <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} />,
+    body: (key) => (
+      <Pane>
+        <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} />
+      </Pane>
+    ),
   },
-  optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
-  node: { label: "Node", reading: "document", glances: [], body: (key) => <NodePane nodeKey={key} /> },
-  files: { label: "Files", reading: "rows", glances: [], body: () => <FilesPane /> },
-  compare: { label: "Compare", reading: "rows", glances: [], body: () => <ComparePane /> },
-  account: { label: "Account", reading: "document", glances: [], body: (key) => <AccountView tab={key} />, authed: true },
+  optimizer: {
+    label: "Optimizer",
+    reading: "graph",
+    glances: ["optimizer"],
+    body: () => (
+      <Pane>
+        <OptimizerPane />
+      </Pane>
+    ),
+  },
+  node: {
+    label: "Node",
+    reading: "document",
+    glances: [],
+    body: (key) => (
+      <Pane>
+        <NodePane nodeKey={key} />
+      </Pane>
+    ),
+  },
+  files: {
+    label: "Files",
+    reading: "rows",
+    glances: [],
+    body: () => (
+      <Pane>
+        <FilesPane />
+      </Pane>
+    ),
+  },
+  // Compare's surface is the Leader's to absorb (webapp-v2 § Sequence step 4); its row frames it.
+  compare: {
+    label: "Compare",
+    reading: "rows",
+    glances: [],
+    body: () => (
+      <Pane>
+        <ComparePane />
+      </Pane>
+    ),
+  },
+  account: {
+    label: "Account",
+    reading: "document",
+    glances: [],
+    body: (key) => (
+      <Pane>
+        <AccountView tab={key} />
+      </Pane>
+    ),
+    authed: true,
+  },
   campaigns: { label: "Campaigns", reading: "rows", glances: [], body: null },
 };
 

@@ -1,7 +1,6 @@
 import { Chip, IconTree } from "@/components/ui";
 
-// The one button between the tree's two layouts: paired under the bars, or freed as its own card.
-// Its own module, so the eager ForestCard never pulls the lazy CandidatesCard (and chart.js) in.
+// The one button between the tree's two layouts: paired under the bars, or freed into a box below.
 // `candidates` is the served count the tree draws; null until the subtree is read.
 export function TreePairing({
   freed,

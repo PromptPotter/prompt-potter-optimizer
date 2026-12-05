@@ -2,17 +2,14 @@ import { useMemo } from "react";
 import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
 import {
   Badge,
-  CardFrame,
   Chip,
   CopyButton,
   Empty,
   FailureLine,
   IconBroom,
-  Loading,
   Toolbar,
   ToolbarSpacer,
 } from "@/components/ui";
-import { DASHBOARD_PENDING, useViewedDashboard } from "@/lib/state/poll";
 import { navigate, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { pickOf } from "@/lib/derivations";
 import { pathOfAddress } from "@/lib/ids";
@@ -22,19 +19,8 @@ import { Forest, type CladogramCtx } from "./Forest";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useViewedCycle } from "@/lib/state/lineage";
 
-export function ForestCard() {
-  const { dash } = useViewedDashboard();
-  if (!dash) {
-    return (
-      <CardFrame className="forest-card" span="full" title={<span className="cand-title">Lineage</span>}>
-        <Loading className="lineage-empty">{DASHBOARD_PENDING}</Loading>
-      </CardFrame>
-    );
-  }
-  return <ReadForestCard dash={dash} />;
-}
-
-function ReadForestCard({ dash }: { dash: ServedDashboard }) {
+// The bars' lineage lane freed into a box of its own under them, in the Candidates pane's body.
+export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const viewed = useViewed();
   const pick = usePick();
   const viewedPath = viewed?.path ?? null;
@@ -73,33 +59,27 @@ function ReadForestCard({ dash }: { dash: ServedDashboard }) {
   );
 
   return (
-    <CardFrame
-      className="forest-card"
-      span="full"
-      title={
-        <Toolbar>
-          <span className="cand-title">Lineage</span>
-          {candidates !== null && (
-            <Badge>
-              {candidates} {candidates === 1 ? "candidate" : "candidates"}
-            </Badge>
-          )}
-          <ToolbarSpacer />
-          {cleanup.stubCount !== null && cleanup.stubCount > 0 && (
-            <Chip
-              icon
-              ariaLabel={`Clean up ${cleanup.stubCount} empty-stub fork${cleanup.stubCount === 1 ? "" : "s"}`}
-              title={`Delete ${cleanup.stubCount} empty-stub fork${cleanup.stubCount === 1 ? "" : "s"} from disk`}
-              onClick={cleanup.request}
-            >
-              <IconBroom />
-            </Chip>
-          )}
-          <CopyButton data={tree} title="Copy the lineage as JSON" />
-          <TreePairing freed setFreed={setTreeFreed} candidates={candidates} />
-        </Toolbar>
-      }
-    >
+    <section className="box-full" aria-label="Campaign lineage">
+      <Toolbar>
+        {candidates !== null && (
+          <Badge>
+            {candidates} {candidates === 1 ? "candidate" : "candidates"}
+          </Badge>
+        )}
+        <ToolbarSpacer />
+        {cleanup.stubCount !== null && cleanup.stubCount > 0 && (
+          <Chip
+            icon
+            ariaLabel={`Clean up ${cleanup.stubCount} empty-stub fork${cleanup.stubCount === 1 ? "" : "s"}`}
+            title={`Delete ${cleanup.stubCount} empty-stub fork${cleanup.stubCount === 1 ? "" : "s"} from disk`}
+            onClick={cleanup.request}
+          >
+            <IconBroom />
+          </Chip>
+        )}
+        <CopyButton data={tree} title="Copy the lineage as JSON" />
+        <TreePairing freed setFreed={setTreeFreed} candidates={candidates} />
+      </Toolbar>
       <section className="family-cladogram" aria-label="Campaign lineage tree">
         {/* Keyed on the drawn campaign, so the dragged height and scroll reset on moving to another, an inner run's included. */}
         <div key={tree?.address ?? "none"} className="family-cladogram-viewport">
@@ -161,6 +141,6 @@ function ReadForestCard({ dash }: { dash: ServedDashboard }) {
           />
         )}
       </section>
-    </CardFrame>
+    </section>
   );
 }

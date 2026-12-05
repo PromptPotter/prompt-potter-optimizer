@@ -1,5 +1,3 @@
-.cand-card > .card-title{display:block;margin-bottom:10px}
-.cand-title{font-size:var(--text-md);font-weight:500;color:var(--color-text-primary);white-space:nowrap;flex:0 0 auto}
 .cand-crumb{background:none;border:0;font:inherit;cursor:pointer;padding:0;
   color:var(--color-text-secondary);white-space:normal;flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .cand-crumb:hover{color:var(--color-text-primary)}
@@ -54,12 +52,9 @@
 .fitness-chart-wrap{display:flex;flex-direction:column;width:100%;min-width:0}
 .fitness-mask{margin-top:var(--space-18)}
 @media not all and (max-width:880px){
-  .box-grid > .cand-card.mask-open{grid-column:1 / -1}
-  .cand-card.mask-open{display:grid;grid-template-columns:minmax(0,var(--box-min)) minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:var(--space-18);align-items:start}
-  .cand-card.mask-open > .card-title{grid-column:1;grid-row:1}
-  .cand-card.mask-open > .fitness-body{display:contents;min-width:0}
-  .cand-card.mask-open .fitness-chart-wrap{grid-column:1;grid-row:2;align-self:start}
-  .cand-card.mask-open .fitness-mask{grid-column:2;grid-row:1 / span 2;align-self:stretch;min-width:0;margin-top:0}
+  .fitness-body.mask-open{display:grid;grid-template-columns:minmax(0,var(--box-min)) minmax(0,1fr);column-gap:var(--space-18);align-items:start}
+  .fitness-body.mask-open > :not(.fitness-mask){grid-column:1}
+  .fitness-body.mask-open > .fitness-mask{grid-column:2;grid-row:1 / span 3;align-self:stretch;min-width:0;margin-top:0}
 }
 .rank-candidates{margin-top:var(--space-6)}
 .mask-apply{margin-top:var(--space-12);padding-top:var(--space-12);border-top:0.5px solid var(--color-border);display:flex;flex-direction:column;gap:var(--space-6);align-items:flex-start}

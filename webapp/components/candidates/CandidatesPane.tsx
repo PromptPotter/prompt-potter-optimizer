@@ -1,21 +1,25 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
+import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
 import { useCellTerms } from "@/lib/hooks/useConnector";
+import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
 import { FitnessChart } from "./FitnessChart";
 import { DendrogramStrip } from "./DendrogramStrip";
 import { CandidatesToolbar } from "./CandidatesToolbar";
+import { FreedForest } from "./FreedForest";
 import { useCandidatesModel, type CandidatesModel } from "./useCandidatesModel";
-import { CardFrame, Empty, HoverCard, Lanes, Loading, ReadState } from "@/components/ui";
+import { Empty, HoverCard, Lanes, Loading, Pane, ReadState, Said } from "@/components/ui";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
+import { TopStrip } from "@/components/dashboard/layout/TopStrip";
+import { ScoringInspector } from "@/components/dashboard/scoring/ScoringInspector";
 import { lensOf, maskOf, type ScoringMask } from "@/lib/state/scoring-mask";
 import { FitnessRankSummary } from "./FitnessRankSummary";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedLineage } from "@/lib/state/lineage";
-import { DASHBOARD_PENDING, useViewedDashboard } from "@/lib/state/poll";
-import { setViewKeys } from "@/lib/state/workspace";
+import { useViewedDashboard } from "@/lib/state/poll";
+import { pickCandidate, setViewKeys } from "@/lib/state/workspace";
 import { TreePairing } from "./TreePairing";
 import { TimeLane, useTimeLane } from "./TimeLane";
 
@@ -54,47 +58,71 @@ function FitnessLegend({ model: m }: { model: CandidatesModel }) {
   );
 }
 
-// The bars are the lineage tree's rows, so the card waits on that read as well as the dashboard.
-export function CandidatesCard() {
-  const { dash } = useViewedDashboard();
-  const { tree, treeRead } = useViewedLineage();
-  if (dash && tree !== null) return <ReadCandidatesCard dash={dash} />;
+// How the origin reads as a start, where its round says so.
+const OriginStart = memo(function OriginStart({ dash }: { dash: ServedDashboard }) {
+  const said = dash.rounds.find((r) => r.round === 0)?.health.origin ?? null;
+  if (said === null) return null;
   return (
-    <CardFrame className="cand-card" title={<span className="cand-title">Candidates</span>}>
-      {dash ? (
-        <ReadState
-          read={treeRead}
-          subject={CANDIDATES}
-          idle={<Loading className="lineage-empty">Reading {CANDIDATES}…</Loading>}
-          className="lineage-empty"
-        >
-          {() => <Loading className="lineage-empty">{LINEAGE_WARMING}</Loading>}
-        </ReadState>
-      ) : (
-        <Loading className="lineage-empty">{DASHBOARD_PENDING}</Loading>
+    <div className="box-full">
+      <Said tone={said.tone} label={said.label} value={said.value} sub={said.sub} detail={said.detail} />
+    </div>
+  );
+});
+
+// A critical round is the run's pinned line (`dash.said`); a degraded one is read under the timeline.
+const DegradedRounds = memo(function DegradedRounds({ dash }: { dash: ServedDashboard }) {
+  const { rounds } = dash;
+  const degraded = useMemo(() => rounds.filter((r) => r.health.grade === "degraded"), [rounds]);
+  if (degraded.length === 0) return null;
+  return (
+    <ul className="rounds-degraded box-full" aria-label="Degraded rounds">
+      {degraded.map(({ round, health: { grade, reading } }) =>
+        reading ? (
+          <li key={round}>
+            <Said tone={HEALTH_GRADE_INFO[grade].tone} label={reading.title} detail={reading.advice} />
+          </li>
+        ) : null,
       )}
-    </CardFrame>
+    </ul>
+  );
+});
+
+// The bars are the lineage tree's rows, so the pane waits on that read as well as the dashboard.
+export function CandidatesPane() {
+  const { dash, read } = useViewedDashboard();
+  const { tree, treeRead } = useViewedLineage();
+  if (dash && tree !== null) return <ReadCandidatesPane dash={dash} />;
+  return (
+    <Pane read={read} subject={CANDIDATES}>
+      <ReadState read={treeRead} subject={CANDIDATES} className="lineage-empty">
+        {() => <Loading className="lineage-empty">{LINEAGE_WARMING}</Loading>}
+      </ReadState>
+    </Pane>
   );
 }
 
 const CANDIDATES = "this run’s candidates";
 
-function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
+function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const m = useCandidatesModel(dash);
   const { views, maskOpen, drilled } = m;
   const lane = useTimeLane(views, m.plot);
+  const picked = usePickedCandidate();
 
   return (
-    <CardFrame
-      className={cx(
-        "cand-card",
-        maskOpen && "mask-open",
-      )}
-      // Freed, the tree leaves the card a row of its own: it takes the row's width.
-      span={m.treeFreed ? "full" : "column"}
-      title={<CandidatesToolbar model={m} />}
+    <Pane
+      toolbar={<CandidatesToolbar model={m} />}
+      detail={
+        picked && {
+          label: `Scoring · ${picked.label}`,
+          onClose: () => pickCandidate(null),
+          children: <ScoringInspector selected={picked} />,
+        }
+      }
     >
-      <div className="fitness-body">
+      <TopStrip />
+      {/* Freed, the tree leaves the bars a row of their own: they take the row's width. */}
+      <div className={cx("fitness-body", (m.treeFreed || maskOpen) && "box-full", maskOpen && "mask-open")}>
         {m.pickedSet && <SampleSetControl rounds={m.history} coverage={m.coverage} overlap={m.overlap} unit={m.unit} />}
         <div className="fitness-chart-wrap">
           {/* A canvas with no reading to draw says so, never paints blank (I1). */}
@@ -156,7 +184,10 @@ function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
           />
         )}
       </div>
-    </CardFrame>
+      <OriginStart dash={dash} />
+      <DegradedRounds dash={dash} />
+      {m.treeFreed && <FreedForest dash={dash} />}
+    </Pane>
   );
 }
 
