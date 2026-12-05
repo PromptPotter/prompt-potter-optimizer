@@ -62,7 +62,7 @@ export function Views() {
   return (
     <div className="views" ref={row}>
       {columns.map(({ family, key }) => {
-        const { label, pane } = FAMILIES[family];
+        const { label, body } = FAMILIES[family];
         return (
           <BusyPane key={family} id={`view-${family}`} data-family={family} className="view">
             {columns.length > 1 && (
@@ -75,10 +75,10 @@ export function Views() {
             )}
             <Activity mode={onScreen === null || onScreen.has(family) ? "visible" : "hidden"}>
               {family === "chat" ? (
-                pane!(key)
+                body!(key)
               ) : (
                 <div className="content">
-                  <div className="box-grid">{pane!(key)}</div>
+                  <div className="box-grid">{body!(key)}</div>
                 </div>
               )}
             </Activity>

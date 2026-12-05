@@ -7,35 +7,56 @@ import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { CandidatesPane, HeatmapPane, LeaderPane, OptimizerPane } from "@/components/dashboard/layout/panes";
 import { AccountView, ChatPane, ComparePane, CostStrip, FilesPane } from "./lazy-panes";
 
-// The label is the view's command word (WCAG 2.5.3), so its pane's visible title contains it. A null
-// pane is mounted by chrome: the campaign list is the sidebar, which a phone shows while it is the last view.
-// `glances` key the viewed cycle's figures the view reads at a glance: the masthead draws each as the view's door.
-type Family = { label: string; pane: ((key: string | null) => ReactNode) | null; glances?: readonly FigureKey[] };
+// The four ways a view reads its subject (`docs/specs/webapp-v2.md` § The end state).
+export type Reading = "plot" | "rows" | "graph" | "document";
+
+// The label is the view's command word (WCAG 2.5.3) and its pane's title; `glances` key the figures the
+// masthead draws as its door. A null body is chrome's; an `authed` door is authed chrome (I4).
+type Family = {
+  label: string;
+  reading: Reading;
+  glances: readonly FigureKey[];
+  body: ((key: string | null) => ReactNode) | null;
+  authed?: true;
+};
 
 export const FAMILIES: Record<FamilyId, Family> = {
-  chat: { label: "Chat", pane: () => <ChatPane />, glances: ["state"] },
-  leader: { label: "Leader", pane: () => <LeaderPane />, glances: ["selection"] },
+  chat: { label: "Chat", reading: "document", glances: ["state"], body: () => <ChatPane /> },
+  leader: { label: "Leader", reading: "document", glances: ["selection"], body: () => <LeaderPane /> },
   // The rounds are the candidates' axis, and their steps its third lane.
-  candidates: { label: "Candidates", pane: () => <CandidatesPane />, glances: ["candidates", "rounds"] },
-  spend: { label: "Spend", pane: () => <CostStrip />, glances: ["spend"] },
-  heatmap: { label: "Heatmap", pane: () => <HeatmapPane /> },
-  samples: { label: "Samples", pane: (key) => <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} /> },
-  optimizer: { label: "Optimizer", pane: () => <OptimizerPane />, glances: ["optimizer"] },
-  node: { label: "Node", pane: (key) => <NodePane nodeKey={key} /> },
-  files: { label: "Files", pane: () => <FilesPane /> },
-  compare: { label: "Compare", pane: () => <ComparePane /> },
-  account: { label: "Account", pane: (key) => <AccountView tab={key} /> },
-  campaigns: { label: "Campaigns", pane: null },
+  candidates: {
+    label: "Candidates",
+    reading: "plot",
+    glances: ["candidates", "rounds"],
+    body: () => <CandidatesPane />,
+  },
+  spend: { label: "Spend", reading: "plot", glances: ["spend"], body: () => <CostStrip /> },
+  heatmap: { label: "Heatmap", reading: "rows", glances: [], body: () => <HeatmapPane /> },
+  samples: {
+    label: "Samples",
+    reading: "rows",
+    glances: [],
+    body: (key) => <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} />,
+  },
+  optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
+  node: { label: "Node", reading: "document", glances: [], body: (key) => <NodePane nodeKey={key} /> },
+  files: { label: "Files", reading: "rows", glances: [], body: () => <FilesPane /> },
+  compare: { label: "Compare", reading: "rows", glances: [], body: () => <ComparePane /> },
+  account: { label: "Account", reading: "document", glances: [], body: (key) => <AccountView tab={key} />, authed: true },
+  campaigns: { label: "Campaigns", reading: "rows", glances: [], body: null },
 };
 
 export function familyOfGlance(key: FigureKey): FamilyId | null {
-  return FAMILY_IDS.find((f) => FAMILIES[f].glances?.includes(key)) ?? null;
+  return FAMILY_IDS.find((f) => FAMILIES[f].glances.includes(key)) ?? null;
 }
 
 // The open views drawn as columns, oldest first; a chrome family draws none.
 export function openColumns(views: readonly View[]): View[] {
-  return views.filter((v) => FAMILIES[v.family].pane !== null);
+  return views.filter((v) => FAMILIES[v.family].body !== null);
 }
+
+// Every family a column draws, in the address's order: each has a door before it is opened.
+export const DOORS: readonly FamilyId[] = FAMILY_IDS.filter((f) => FAMILIES[f].body !== null);
 
 function NodePane({ nodeKey }: { nodeKey: string | null }) {
   const node = nodeKey === null ? null : nodeOfKey(nodeKey);
@@ -43,8 +64,9 @@ function NodePane({ nodeKey }: { nodeKey: string | null }) {
   return <NodeDetail node={node} />;
 }
 
-// The bottom nav: a phone shows each preset's LAST family first, so the dashboard opens on its
-// leader with the candidates beside it.
+// The bottom nav, a named list of arrangements apart from the rows: a preset orders several
+// families, and a phone shows its LAST family first, so the dashboard opens on its leader with the
+// candidates beside it.
 export const PRESETS: readonly { label: string; glyph: ReactNode; families: readonly FamilyId[] }[] = [
   {
     label: "Chat",

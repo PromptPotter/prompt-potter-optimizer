@@ -50,7 +50,7 @@ export function Figure({
   );
 }
 
-// An open view no served figure names: its door, with no value under it.
+// A view no served figure names: its door, with no value under it.
 export function ViewDoor({ family }: { family: FamilyId }) {
   return (
     <div className="figure">
