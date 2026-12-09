@@ -8,7 +8,7 @@ import { AccountKeysTab } from "./AccountKeysTab";
 import { AccountActivityTab } from "./AccountActivityTab";
 import { AccountPreferencesTab } from "./AccountPreferencesTab";
 import { AccountStorageTab } from "./AccountStorageTab";
-import { ToolbarFold } from "@/components/ui";
+import { Pane, ToolbarFold, ToolbarSpacer } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { meRead } from "@/lib/api";
 import { ACCOUNT_TAB_INFO, type AccountTab } from "@/lib/api/types";
@@ -41,14 +41,10 @@ export function AccountView({ tab }: { tab: string | null }) {
   const shown = TABS.find((t) => t.key === (tab ?? TABS[0]!.key)) ?? null;
   const who = me ? (me.name ?? me.email ?? (me.provider ? me.user_id : "Local workspace")) : null;
 
-  return (
-    <section className="account-frame box-full" aria-label="Account">
+  // The tabs are the toolbar row; a narrow column shows the open one and folds the rest behind ⋯.
+  const toolbar = (
+    <>
       <nav className="account-nav" aria-label="Account tabs">
-        <div className="account-nav-head">
-          <h2>Account</h2>
-          <p title={who ?? undefined}>{who ?? " "}</p>
-        </div>
-        {/* A phone's one row: the open tab, the others behind ⋯. */}
         {shown && <span className="account-nav-item active account-nav-shown">{shown.label}</span>}
         <ToolbarFold
           label="Account tabs"
@@ -73,12 +69,15 @@ export function AccountView({ tab }: { tab: string | null }) {
           ))}
         />
       </nav>
-      <section className="account-tab">
-        <header className="account-tab-head">
-          <h3>{shown?.label}</h3>
-        </header>
-        <div className="account-tab-body">{shown && <shown.Body />}</div>
-      </section>
-    </section>
+      <ToolbarSpacer />
+      <span className="account-who" title={who ?? undefined}>
+        {who}
+      </span>
+    </>
+  );
+  return (
+    <Pane toolbar={toolbar}>
+      <div className="account-body">{shown && <shown.Body />}</div>
+    </Pane>
   );
 }

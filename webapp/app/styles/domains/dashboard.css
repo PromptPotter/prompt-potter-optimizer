@@ -23,8 +23,6 @@
 /* A refused Pause takes its own row under the alert. */
 .critical-alert-failure{flex-basis:100%}
 
-.inspector-card{max-height:var(--box-scroll-max);overflow:auto}
-.inspector-card .scoring-inspector{border-top:0;margin-top:0;padding-top:0}
 .inspector-samples{margin-top:12px;border-top:0.5px solid var(--color-border);padding-top:var(--space-8)}
 
 /* A card hosted inside another reads as a section of it: a rule above, no second frame. */

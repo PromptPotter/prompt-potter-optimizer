@@ -1,8 +1,7 @@
-/* Side by side where both fit their floor, stacked where they do not: one shape at every width. */
-.files-pane{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-14)}
-.tree-pane{flex:0 1 min(var(--box-min),100%);max-height:var(--box-scroll-max);background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow-y:auto;padding:var(--space-8) var(--space-6)}
+/* The tree is the Files pane's body; the picked file reads in its detail, placed by `ui/Pane`. */
+.tree-pane{background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow-y:auto;padding:var(--space-8) var(--space-6)}
 .viewer-pane{flex:1 1 min(var(--box-min),100%);background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);overflow:hidden;display:flex;flex-direction:column;min-width:0}
-.viewer-header{padding:var(--space-10) var(--space-16);border-bottom:0.5px solid var(--color-border);font-family:var(--font-mono);font-size:var(--text-base);color:var(--color-text-secondary);display:flex;justify-content:space-between;align-items:center}
+.viewer-meta{margin:0;padding:var(--space-6) var(--space-16);border-bottom:0.5px solid var(--color-border);font-family:var(--font-mono);font-size:var(--text-sm);color:var(--color-text-secondary)}
 .viewer-body{flex:1;max-height:var(--box-scroll-max);overflow:auto;padding:var(--space-14) var(--space-16);font-family:var(--font-mono);font-size:var(--text-base);line-height:1.5;color:var(--color-text-primary);white-space:pre-wrap}
 .viewer-body.markdown{font-family:var(--font-sans);font-size:var(--text-lg);white-space:normal}
 .viewer-body.viewer-structured{font-family:var(--font-sans);white-space:normal;padding:var(--space-12) var(--space-14)}
@@ -19,7 +18,6 @@
 .viewer-body.markdown p{margin:var(--space-6) 0}
 .viewer-body.markdown code{font-family:var(--font-mono);background:var(--color-background-secondary);padding:1px var(--space-4);border-radius:3px}
 .viewer-body.markdown pre{background:var(--color-background-secondary);padding:var(--space-8);border-radius:var(--border-radius-sm);overflow:auto}
-.viewer-body.empty{color:var(--color-text-secondary);font-family:var(--font-sans);font-style:italic}
 .tree-row{padding:3px var(--space-6) 3px 0;cursor:pointer;font-size:var(--text-base);color:var(--color-text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-mono);border-radius:var(--border-radius-sm);background:none;border:none;width:100%;text-align:left}
 .tree-row:hover{background:var(--color-background-secondary);color:var(--color-text-primary)}
 .tree-row.selected{background:var(--color-background-tint-active);color:var(--color-accent)}

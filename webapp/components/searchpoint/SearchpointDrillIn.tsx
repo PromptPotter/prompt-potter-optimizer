@@ -51,9 +51,9 @@ export function SearchpointDrillIn({
   // Said once, in the first slot left empty.
   const note =
     failure !== null ? (
-      <FailureLine failure={failure} lead="Could not read this searchpoint." className="inspector-note" />
+      <FailureLine failure={failure} lead="Could not read this searchpoint." className="detail-note" />
     ) : (
-      <p className="inspector-note">{pending}</p>
+      <p className="detail-note">{pending}</p>
     );
   return (
     <>

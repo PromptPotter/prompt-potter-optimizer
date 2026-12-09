@@ -1,5 +1,5 @@
 import { Activity, useEffect, useRef, useState, type RefObject } from "react";
-import { Button, IconClose } from "@/components/ui";
+import { PaneColumn } from "@/components/ui";
 import type { FamilyId } from "@/lib/address";
 import { BusyPane } from "@/lib/state/busy";
 import { closeView, useReveal, useViews } from "@/lib/state/workspace";
@@ -45,9 +45,8 @@ function useOnScreen(
   return onScreen;
 }
 
-// Every open view is a column and its own scroller, newest first: a phone swipes between them, a wide
-// screen shows as many as fit. Past one, each column heads with its name and its close. A column off
-// screen keeps its state and reads nothing (`<Activity>`); swiped into, it re-asks what moved meanwhile.
+// Every open view is a column its `Pane` heads, newest first; past one, each has its close. A column
+// off screen keeps its state and reads nothing (`<Activity>`); swiped into, it re-asks what moved.
 export function Views() {
   const reveal = useReveal();
   const columns = openColumns(useViews()).reverse();
@@ -62,26 +61,15 @@ export function Views() {
   return (
     <div className="views" ref={row}>
       {columns.map(({ family, key }) => {
-        const { label, pane } = FAMILIES[family];
+        const { label, reading, body } = FAMILIES[family];
+        const onClose = columns.length > 1 ? () => closeView(family) : null;
         return (
           <BusyPane key={family} id={`view-${family}`} data-family={family} className="view">
-            {columns.length > 1 && (
-              <div className="view-head">
-                <span>{label}</span>
-                <Button variant="ghost" aria-label={`Close ${label}`} onClick={() => closeView(family)}>
-                  <IconClose />
-                </Button>
-              </div>
-            )}
-            <Activity mode={onScreen === null || onScreen.has(family) ? "visible" : "hidden"}>
-              {family === "chat" ? (
-                pane!(key)
-              ) : (
-                <div className="content">
-                  <div className="box-grid">{pane!(key)}</div>
-                </div>
-              )}
-            </Activity>
+            <PaneColumn value={{ title: label, reading, onClose }}>
+              <Activity mode={onScreen === null || onScreen.has(family) ? "visible" : "hidden"}>
+                {body!(key)}
+              </Activity>
+            </PaneColumn>
           </BusyPane>
         );
       })}

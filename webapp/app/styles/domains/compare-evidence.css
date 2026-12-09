@@ -63,6 +63,12 @@
   color: var(--color-text-secondary);
 }
 
+.ov-head {
+  margin: 0 0 var(--space-6);
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
 .ov-interval-rows {
   display: flex;
   flex-direction: column;

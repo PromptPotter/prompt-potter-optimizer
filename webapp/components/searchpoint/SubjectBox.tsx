@@ -1,5 +1,4 @@
 import { useViewedCycle } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
 import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useOrigin } from "@/lib/hooks/useOrigin";
 import { useOriginEvidence } from "@/lib/hooks/useOriginEvidence";
@@ -7,8 +6,7 @@ import { useSearchpointRead } from "@/lib/hooks/useSearchpointRead";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import type { ObserveState } from "@/lib/address";
-import { readGap } from "@/lib/hooks/useRead";
-import { CopyButton, Empty, FailureLine, Loading, ReadState, SegmentedControl } from "@/components/ui";
+import { CopyButton, Empty, ReadState, SegmentedControl } from "@/components/ui";
 import { RoundFacts, RoundVerdict } from "./RoundFacts";
 import { SubjectDiff } from "./SubjectDiff";
 import { SubjectFlips } from "./SubjectFlips";
@@ -16,8 +14,10 @@ import { SubjectHeadline } from "./SubjectHeadline";
 import { SubjectSignals } from "./SubjectSignals";
 import { WinnerStanding } from "./WinnerStanding";
 
+// No searchpoint to read and a read with no config are one state: nothing measured.
+const nothing = <Empty>Nothing measured yet.</Empty>;
+
 export function SubjectBox() {
-  const { read } = useViewedDashboard();
   const setObserve = (observe: ObserveState) => setViewKeys({ observe });
   const subject = useObserveSubject();
   const { point, reading } = subject;
@@ -37,9 +37,6 @@ export function SubjectBox() {
     datasetName: null,
   });
 
-  // I1: until the viewed cycle's dashboard lands, the card says why it shows no leader.
-  const gap = readGap(read);
-  if (gap) return <ReadState read={gap} subject="the viewed run's leader">{() => null}</ReadState>;
   return (
     <div className="subject-box">
       <SubjectSignals origin={evidence.origin} shown={evidence.shown} compare={evidence.compare} />
@@ -59,20 +56,18 @@ export function SubjectBox() {
         <WinnerStanding standing={standing} />
       ) : null}
       <RoundFacts reading={reading} />
-      {cfg ? (
-        <SubjectDiff
-          cfg={cfg}
-          changes={evidence.changes}
-          read={evidence.read}
-          verdict={<RoundVerdict reading={reading} />}
-        />
-      ) : shown.read.status === "failed" ? (
-        <FailureLine failure={shown.read.failure} />
-      ) : shown.read.status === "loading" ? (
-        <Loading>Loading the searchpoint…</Loading>
-      ) : (
-        <Empty>Nothing measured yet.</Empty>
-      )}
+      <ReadState read={shown.read} subject="the searchpoint" idle={nothing} empty={() => (cfg ? null : nothing)}>
+        {() =>
+          cfg && (
+            <SubjectDiff
+              cfg={cfg}
+              changes={evidence.changes}
+              read={evidence.read}
+              verdict={<RoundVerdict reading={reading} />}
+            />
+          )
+        }
+      </ReadState>
       <SubjectFlips
         vsOrigin={evidence.vsOrigin}
         partial={

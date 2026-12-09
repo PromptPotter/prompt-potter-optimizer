@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ComponentType } from "react";
+import { Loading, Pane } from "@/components/ui";
 
 // Every surface that draws a chart, and the chat, files, compare and account panes, loads on first
 // use: chart.js stays out of the first-paint chunk.
@@ -6,10 +7,14 @@ const loadChat = () => import("@/components/chat/ChatPane");
 const loadFiles = () => import("@/components/files/FilesPane");
 const loadCompare = () => import("@/components/compare/ComparePane");
 const loadAccount = () => import("@/components/account/AccountView");
-const loadCandidates = () => import("@/components/candidates/CandidatesCard");
-const loadSpend = () => import("@/components/dashboard/scoring/CostStrip");
+const loadCandidates = () => import("@/components/candidates/CandidatesPane");
+const loadSpend = () => import("@/components/dashboard/scoring/SpendPane");
 
-const PANE_LOADING = <div className="content" aria-busy="true" />;
+const PANE_LOADING = (
+  <Pane>
+    <Loading />
+  </Pane>
+);
 
 function suspended<P extends object>(Loaded: ComponentType<P>) {
   return function Suspended(props: P) {
@@ -25,10 +30,10 @@ export const ChatPane = suspended(lazy(() => loadChat().then((m) => ({ default: 
 export const FilesPane = suspended(lazy(() => loadFiles().then((m) => ({ default: m.FilesPane }))));
 export const ComparePane = suspended(lazy(() => loadCompare().then((m) => ({ default: m.ComparePane }))));
 export const AccountView = suspended(lazy(() => loadAccount().then((m) => ({ default: m.AccountView }))));
-export const CandidatesCard = suspended(
-  lazy(() => loadCandidates().then((m) => ({ default: m.CandidatesCard }))),
+export const CandidatesPane = suspended(
+  lazy(() => loadCandidates().then((m) => ({ default: m.CandidatesPane }))),
 );
-export const CostStrip = suspended(lazy(() => loadSpend().then((m) => ({ default: m.CostStrip }))));
+export const SpendPane = suspended(lazy(() => loadSpend().then((m) => ({ default: m.SpendPane }))));
 
 // A miss is swallowed: it resurfaces at the real load, which `ui/ErrorBoundary` owns.
 export function preloadLazyPanes(): void {

@@ -31,6 +31,8 @@ export interface SubjectView {
   cells: { scope: HardSamplesScope; rankedBy: HardSampleOrder | null };
   // The cycle's look-ahead as pressed before Max speed went on: switching it off returns there.
   beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
+  // The file the Files pane shows, under the root cycle it lists.
+  filePick: { scope: string; path: string } | null;
 }
 
 // What this device shows whatever the subject: its display preferences.
@@ -42,8 +44,6 @@ export interface DeviceView {
   // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
   // (`candidateBars`), for a run of hundreds of rounds.
   everyCandidate: boolean;
-  // Each `SidePanel`'s width, by its panel id.
-  sidePanelWidths: Readonly<Record<string, number>>;
   // The candidates card's replayed-answer bars.
   showCache: boolean;
   // The sidebar's filter: a reload lists every active campaign again.
@@ -72,6 +72,7 @@ const FIELDS: Fields<SubjectView> = {
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
   cells: { initial: { scope: "campaign", rankedBy: null }, stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
+  filePick: { initial: null, stored: null },
 };
 
 export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
@@ -82,10 +83,6 @@ const DEVICE_FIELDS: Fields<DeviceView> = {
   sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
   treeShowCandidates: { initial: false, stored: flag },
   everyCandidate: { initial: true, stored: flag },
-  sidePanelWidths: {
-    initial: {},
-    stored: (x) => typeof x === "object" && x !== null && !Array.isArray(x) && Object.values(x).every(count),
-  },
   showCache: { initial: false, stored: null },
   listedFilter: { initial: UNFILTERED, stored: null },
 };

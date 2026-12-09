@@ -18,8 +18,9 @@ const account = (page: import("@playwright/test").Page) =>
 // ⋯ (`ToolbarFold`, at `--bp-sm`; drawn only then), which a pick shuts in its own event: read at
 // once, never waited.
 async function navButton(page: import("@playwright/test").Page, label: string) {
-  // The ⋯ draws with the nav, so once the pane is up its visibility is the fold's.
-  await expect(account(page)).toBeVisible();
+  // The ⋯ draws with the nav, so once the nav is up its visibility is the fold's; the pane is up
+  // before its lazy body, the nav with it.
+  await expect(account(page).getByRole("navigation", { name: "Account tabs" })).toBeVisible();
   const fold = account(page).getByRole("button", { name: "Account tabs" });
   if (await fold.isVisible()) {
     const folded = page.getByRole("group", { name: "Account tabs" });

@@ -27,8 +27,11 @@ test.describe("the view axis", () => {
     });
   }
 
+  // A view no figure names has its masthead door before it is opened.
   test("a view beside a preset presses none of them", async ({ page, rich }) => {
-    await open(page, `${rich.addr}/chat/compare`);
+    await open(page, rich.addr);
+    await page.getByRole("button", { name: "Open Compare", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).hash).toContain("/compare");
     const strip = page.getByRole("group", { name: "Campaign view" });
     await expect(strip).toBeVisible();
     await expect(strip.locator('[aria-pressed="true"]')).toHaveCount(0);

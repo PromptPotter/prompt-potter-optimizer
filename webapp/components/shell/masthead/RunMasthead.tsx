@@ -9,7 +9,7 @@ import {
   ToolbarFold,
   VendorLogo,
 } from "@/components/ui";
-import { familyOfGlance, openColumns } from "@/components/shell/families";
+import { DOORS, FAMILIES, familyOfGlance } from "@/components/shell/families";
 import { Figure, FigureRow, ViewDoor } from "@/components/shell/FigureRow";
 import type { FamilyId } from "@/lib/address";
 import { CriterionLine } from "@/components/criterion/Criterion";
@@ -24,6 +24,7 @@ import { pathLeaf, type CyclePath } from "@/lib/ids";
 import { useViewedCycle, useViewedDatasetName, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useRegistry } from "@/lib/hooks/useRegistry";
+import { useAuth } from "@/lib/state/auth";
 import { TERMS } from "@/lib/terms";
 import {
   navigate,
@@ -32,11 +33,10 @@ import {
   useChosen,
   useViewed,
   useViewedListing,
-  useViews,
 } from "@/lib/state/workspace";
 
 // "Where is this run", over every subject: its title row, and under a run its setup and the viewed
-// cycle's served figures, each the door to the view that reads it; any other open view gets a door
+// cycle's served figures, each the door to the view that reads it; every other view gets a door
 // of its own. A phone's title row leads with the way back to the list.
 export function RunMasthead() {
   const viewed = useViewed();
@@ -117,19 +117,16 @@ function useViewedCampaign(): HierarchyCampaign | null {
   return entry?.entry_kind === "campaign" ? entry : null;
 }
 
-// The open views no served figure is the door of; with one view open there is nowhere to go.
-function useUnnamedViews(named: readonly (FamilyId | null)[]): FamilyId[] {
-  const columns = openColumns(useViews());
-  if (columns.length < 2) return [];
-  return columns.map((v) => v.family).filter((family) => !named.includes(family));
+// The doors no served figure is: a family none names, valueless; authed chrome only signed in (I4).
+function useUnnamedDoors(named: readonly (FamilyId | null)[]): FamilyId[] {
+  const signedIn = useAuth().status === "authed";
+  return DOORS.filter((f) => !named.includes(f) && (signedIn || !FAMILIES[f].authed));
 }
 
 function SubjectDoors() {
-  const unnamed = useUnnamedViews([]);
-  if (unnamed.length === 0) return null;
   return (
     <FigureRow>
-      {unnamed.map((family) => (
+      {useUnnamedDoors([]).map((family) => (
         <ViewDoor key={family} family={family} />
       ))}
     </FigureRow>
@@ -146,7 +143,7 @@ function RunFacts({ path, campaign }: { path: CyclePath; campaign: HierarchyCamp
     row.key === "rounds" && dash ? [row, dash.line_count] : [row],
   );
   const figures = rows.map((row) => ({ row, opens: familyOfGlance(row.key) }));
-  const unnamed = useUnnamedViews(figures.map((f) => f.opens));
+  const unnamed = useUnnamedDoors(figures.map((f) => f.opens));
   const [whole, setWhole] = useState(false);
   // What the masthead adds to a served figure's Term, by its key.
   const details: Partial<Record<FigureKey, ReactNode>> = {

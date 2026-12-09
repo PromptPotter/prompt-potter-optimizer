@@ -7,10 +7,10 @@ import {
   NODE_KIND_INFO,
   type PipelineViewNode,
 } from "@/lib/api/types";
-import type { ObserveState, SelectedNode } from "@/lib/address";
+import { nodeOfKey, type ObserveState, type SelectedNode } from "@/lib/address";
 import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
 import { draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivations";
-import { closeView, setViewKeys, useViewed } from "@/lib/state/workspace";
+import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readGap, shownData } from "@/lib/hooks/useRead";
@@ -20,7 +20,7 @@ import { useSearchpointRead, type SearchpointRead } from "@/lib/hooks/useSearchp
 import { useRound } from "@/lib/hooks/useRound";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
 import { fmtSecs, fmtUnit, fmtValue, PLACEHOLDER } from "@/lib/format";
-import { CopyButton, Empty, FailureLine, Loading, SegmentedControl, Term } from "@/components/ui";
+import { CopyButton, Empty, FailureLine, Loading, Pane, SegmentedControl, Term, ToolbarSpacer } from "@/components/ui";
 import { NodeSurface } from "./NodeSurface";
 import type { EditSubject } from "./PromptFieldsEditor";
 import { MeasurementRun } from "./MeasurementRun";
@@ -36,8 +36,21 @@ function startPrompts(id: string, origin: OptimizerNodePrompt | null): Record<st
   return origin ? { [id]: { fields: origin.fields, shots: [] } } : {};
 }
 
-// The `node` view's pane; under a check-in it authors the draft, under a run it reads what ran.
-export function NodeDetail({ node: selected }: { node: SelectedNode }) {
+// The `node` view's pane, keyed by the node it reads.
+export function NodePane({ nodeKey }: { nodeKey: string | null }) {
+  const node = nodeKey === null ? null : nodeOfKey(nodeKey);
+  if (node === null) {
+    return (
+      <Pane>
+        <Empty>Pick a node in a pipeline graph.</Empty>
+      </Pane>
+    );
+  }
+  return <NodeDetail node={node} />;
+}
+
+// Under a check-in it authors the draft, under a run it reads what ran.
+function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const { id, scope } = selected;
   const isOptimizer = scope === "optimizer";
   const flow = useIngest();
@@ -102,40 +115,27 @@ export function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const active = dash?.active ?? null;
   const isLiveNow = active !== null && isOptimizer && active.node === id;
 
-  return (
-    <div className={cx("bnode", "box-full", isOptimizer && "bnode-wide")}>
-      <section className="setup-preview">
-        <header className="setup-preview-head">
-          <span className="setup-preview-title">
-            {servedKind && (
-              <span className={cx("bnode-kind", `kind-${servedKind}`)}>
-                {NODE_KIND_INFO[servedKind].label}
-              </span>
-            )}
-            <code className="opt-detail-id">{id}</code>
-          </span>
-          {/* A div: `CopyButton`'s choices menu opens a `Popover`, which is flow content. */}
-          <div className="setup-preview-side">
-            {/* The round axis sets the round; the dot lights while this node is the one firing. */}
-            <span className={cx("opt-detail-status", isLiveNow && "live")}>
-              ●{" "}
-              {isOptimizer && viewedRound != null
-                ? `round ${viewedRound}${viewingLive ? " · live" : ""}`
-                : scopeLabel(isOptimizer)}
-            </span>
-            <CopyButton choices={copyChoices} title="Copy this node as JSON" />
-            <button
-              type="button"
-              className="bnode-close"
-              onClick={() => closeView("node")}
-              aria-label="Close detail"
-              title="Close"
-            >
-              ×
-            </button>
-          </div>
-        </header>
+  const toolbar = (
+    <>
+      {servedKind && (
+        <span className={cx("bnode-kind", `kind-${servedKind}`)}>{NODE_KIND_INFO[servedKind].label}</span>
+      )}
+      <code className="opt-detail-id">{id}</code>
+      <ToolbarSpacer />
+      {/* The round axis sets the round; the dot lights while this node is the one firing. */}
+      <span className={cx("opt-detail-status", isLiveNow && "live")}>
+        ●{" "}
+        {isOptimizer && viewedRound != null
+          ? `round ${viewedRound}${viewingLive ? " · live" : ""}`
+          : scopeLabel(isOptimizer)}
+      </span>
+      <CopyButton choices={copyChoices} title="Copy this node as JSON" />
+    </>
+  );
 
+  return (
+    <Pane toolbar={toolbar}>
+      <section className={cx("bnode", isOptimizer && "bnode-wide")}>
         {node && <p className="bnode-role">{roleLine(node)}</p>}
 
         {isOptimizer ? (
@@ -172,7 +172,7 @@ export function NodeDetail({ node: selected }: { node: SelectedNode }) {
           />
         )}
       </section>
-    </div>
+    </Pane>
   );
 }
 
@@ -215,7 +215,7 @@ function OptimizerProgram({
         writtenIn={writtenIn}
       />
       {origin && origin.versions_declared > 1 && (
-        <p className="inspector-note">
+        <p className="detail-note">
           Showing prompt {origin.version} of {origin.versions_declared} this node declares.
         </p>
       )}
@@ -284,7 +284,7 @@ function TargetProgram({
             mode="values"
           />
           {Object.keys(cfg.prompts).length === 0 && (
-            <p className="inspector-note">
+            <p className="detail-note">
               The optimizer has not changed this node&apos;s prompt — it still runs the
               one its dataset shipped.
             </p>
@@ -294,10 +294,10 @@ function TargetProgram({
         <FailureLine
           failure={observed.read.failure}
           lead="Could not read this searchpoint."
-          className="inspector-note"
+          className="detail-note"
         />
       ) : (
-        <p className="inspector-note">
+        <p className="detail-note">
           {observed.read.status === "loading"
             ? "Loading the searchpoint…"
             : isLive

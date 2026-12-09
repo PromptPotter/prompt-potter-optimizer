@@ -1,11 +1,11 @@
 /* `min-height:0` is load-bearing: without it the tab sizes past the viewport. */
-.chat-content{padding:0;display:flex;flex-direction:column;min-height:0;overflow-y:auto}
-.chat-content > .wf-hero{flex:0 0 auto}
-.chat-content .chat-grid{flex:1 0 auto}
-.chat-content .chat-panel{background:transparent;border:0;border-radius:0;overflow:visible}
-.chat-content .chat-messages{flex:1 0 auto;overflow:visible}
+.chat-pane .content{padding:0;display:flex;flex-direction:column;min-height:0;overflow-y:auto}
+.chat-pane .content > .wf-hero{flex:0 0 auto}
+.chat-pane .chat-grid{flex:1 0 auto}
+.chat-pane .chat-panel{background:transparent;border:0;border-radius:0;overflow:visible}
+.chat-pane .chat-messages{flex:1 0 auto;overflow:visible}
 /* The remote sits on the tab bar on every view; the composer rides above it, over the pane's spacer. */
-.chat-content .chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary)}
+.chat-pane .chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary)}
 .chat-grid{display:grid;grid-template-columns:minmax(0,var(--reading-measure));gap:var(--space-24);justify-content:center;flex:1 0 240px;min-height:0;padding:0 var(--space-18)}
 .chat-panel{background:var(--color-background-primary);border:1px solid var(--color-border);border-radius:var(--border-radius-lg);display:flex;flex-direction:column;overflow:hidden;min-height:0;min-width:0}
 .chat-messages{flex:1;overflow-y:auto;padding:var(--space-18);display:flex;flex-direction:column;gap:var(--space-12)}

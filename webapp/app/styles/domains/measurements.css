@@ -1,4 +1,4 @@
-.ms-pane {
+.ms-body {
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -6,7 +6,7 @@
   padding: var(--space-12);
 }
 
-.ms-pane.is-stale {
+.ms-body.is-stale {
   opacity: 0.6;
 }
 

@@ -15,8 +15,6 @@ import type { AddressRefusal } from "@/lib/address";
 import { setViewState, useViewState } from "./view-state";
 import { reportAddressGone, useKeys, useMomentAt, useViewed, type GoneAddress } from "./workspace";
 
-export const DASHBOARD_PENDING = "Waiting for this run’s dashboard…";
-
 // Whose read failed: the viewed cycle's, chosen or followed, or with no cycle in view the reads that
 // list and point at runs; a `GoneAddress` cause is the workspace's own notice, whatever is read now.
 type FailureOf = "chosen" | "followed" | "listing" | GoneAddress["cause"];

@@ -6,24 +6,15 @@ import { useViewedDashboard } from "@/lib/state/poll";
 import { useViewed } from "@/lib/state/workspace";
 import type { SelectedCandidate } from "@/lib/types";
 import { COPY_WITHOUT_CELLS } from "@/lib/derivations";
-import { CopyButton, FailureLine, Toolbar, ToolbarSpacer } from "@/components/ui";
+import { CopyButton, FailureLine } from "@/components/ui";
 import { SearchpointDrillIn } from "@/components/searchpoint/SearchpointDrillIn";
 import { SteerForkAction } from "@/components/searchpoint/SteerForkAction";
 import { VerifyAction } from "@/components/searchpoint/VerifyAction";
 import { CompareOriginAction } from "@/components/searchpoint/CompareOriginAction";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 
-interface Props {
-  selected: SelectedCandidate | null;
-  onClose: () => void;
-}
-
-export function ScoringInspector({ selected, onClose }: Props) {
-  if (!selected) return null;
-  return <Inspector selected={selected} onClose={onClose} />;
-}
-
-function Inspector({ selected, onClose }: { selected: SelectedCandidate; onClose: () => void }) {
+// The Candidates pane's detail: the picked candidate's scoring.
+export function ScoringInspector({ selected }: { selected: SelectedCandidate }) {
   const { dash } = useViewedDashboard();
   const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
@@ -41,25 +32,8 @@ function Inspector({ selected, onClose }: { selected: SelectedCandidate; onClose
   const benchPass = dash?.line.find((a) => a.reading.arm.key === selected.arm)?.bench ?? null;
 
   return (
-    <section className="scoring-inspector" aria-label="Scoring inspector">
-      <Toolbar className="inspector-head">
-        <span className="inspector-title">Scoring · {selected.label}</span>
-        <ToolbarSpacer />
-        <CopyButton
-          choices={copy.choices}
-          title={`Copy ${selected.label}`}
-        />
-        <button
-          type="button"
-          className="inspector-close"
-          onClick={onClose}
-          aria-label="Close inspector"
-          title="Close"
-        >
-          ×
-        </button>
-      </Toolbar>
-      <FailureLine failure={copy.cellsFailure} lead={COPY_WITHOUT_CELLS} className="inspector-note" />
+    <>
+      <FailureLine failure={copy.cellsFailure} lead={COPY_WITHOUT_CELLS} className="detail-note" />
       <SearchpointDrillIn
         reading={reading}
         cfg={cfg}
@@ -74,6 +48,7 @@ function Inspector({ selected, onClose }: { selected: SelectedCandidate; onClose
         actions={
           // The VIEWED address: an L4 inner searchpoint is refused, never forked at the outer cycle.
           <>
+            <CopyButton choices={copy.choices} title={`Copy ${selected.label}`} />
             <CompareOriginAction candidate={selected} path={viewedPath} />
             <VerifyAction candidate={selected} path={viewedPath} />
             <SteerForkAction
@@ -83,6 +58,6 @@ function Inspector({ selected, onClose }: { selected: SelectedCandidate; onClose
           </>
         }
       />
-    </section>
+    </>
   );
 }

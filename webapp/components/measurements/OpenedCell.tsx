@@ -12,7 +12,7 @@ import { fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { fitnessStyle } from "@/lib/derivations";
 import { useRead } from "@/lib/hooks/useRead";
 import { cx } from "@/lib/cx";
-import { CopyButton, ReadState, SegmentedControl, SidePanel } from "@/components/ui";
+import { CopyButton, ReadState, SegmentedControl } from "@/components/ui";
 
 export function Fitness({ value, unit }: { value: number | null | undefined; unit: MeasurandUnit }) {
   if (value == null) return <span className="ms-dim">—</span>;
@@ -173,35 +173,12 @@ function CellBody({ cell, unit }: { cell: Cell; unit: MeasurandUnit }) {
   );
 }
 
-export function CellPanel({
-  unit,
-  answer,
-  onClose,
-  hasPrev,
-  hasNext,
-  onStep,
-}: {
-  unit: MeasurandUnit;
-  answer: string;
-  onClose: () => void;
-  hasPrev: boolean;
-  hasNext: boolean;
-  onStep: (shift: -1 | 1) => void;
-}) {
-  const read = useRead(cellRead(answer));
+// The Samples pane's detail: the opened cell, read by its archive answer.
+export function OpenedCell({ answer, unit }: { answer: string; unit: MeasurandUnit }) {
   return (
-    <SidePanel
-      panelId="cell"
-      title={read.status === "ready" ? `Sample ${read.data.position}` : "Sample"}
-      onClose={onClose}
-      hasPrev={hasPrev}
-      hasNext={hasNext}
-      onStep={onStep}
-    >
-      <ReadState read={read} subject="this sample">
-        {/* Keyed by the address, so a J/K step starts on the first span again. */}
-        {(data) => <CellBody key={answer} cell={data} unit={unit} />}
-      </ReadState>
-    </SidePanel>
+    <ReadState read={useRead(cellRead(answer))} subject="this sample">
+      {/* Keyed by the address, so a J/K step starts on the first span again. */}
+      {(data) => <CellBody key={answer} cell={data} unit={unit} />}
+    </ReadState>
   );
 }

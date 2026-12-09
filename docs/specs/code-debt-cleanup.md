@@ -956,6 +956,10 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
+- **Spend's chart draws no key** (webapp-v2 step 1, 12-05): `dashboard/scoring/SpendPane.tsx` asks for
+  `legend: { display: true }`, but `webapp/lib/chart.ts` never registers chart.js's Legend plugin, so the stacked
+  kinds wear inks nothing names. Root: the Plot step's one legend from the series registry. **Re-test:** the Spend
+  lane names each ink.
 - **An act on an inner run asks the top campaign who files it** (webapp-v2 landing fix pass, 12-05).
   - `webapp/lib/hooks/useFiles.ts::useFiles` reads `path[0]`'s campaign. So pause, skip, fork or delete-cycle on a
     drilled-in inner run is offered, and the dispatcher refuses it (`dispatcher.py::_inner_refusal`), which breaks I3.
@@ -997,7 +1001,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   `ForestRows.tsx` writes `live_cycle` as a path when a row is clicked. The view memory restored on a
   campaign switch checks only that the address exists, and a retired cycle passes. Re-targeting rides only
   on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-state.ts`,
-  `compare-selection.ts`, and `OptimizerCard.tsx`, which reads `successor` as a label only. Action: the
+  `compare-selection.ts`, and `OptimizerPane.tsx`, which reads `successor` as a label only. Action: the
   viewed subject is the campaign line, and its leaf is derived from the served `live_cycle` on every render;
   a concrete cycle is pinned only when a person picks an old one. `address.ts::ViewedSubject` gained a
   `{ campaign }` line subject after this was filed: run the re-test before building. Same fact elsewhere:

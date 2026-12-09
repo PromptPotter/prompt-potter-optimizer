@@ -20,13 +20,11 @@ interface CompareSelection {
   hasCampaign: (rootCampaignId: string) => boolean;
   hasSubject: (subject: string) => boolean;
   toggleCampaign: (subject: string) => void;
-  addCampaigns: (subjects: readonly string[]) => void;
   addSubject: (subject: string) => void;
   show: (subjects: readonly string[]) => void;
   /** IN PLACE, so the channel keeps its position and its colour. */
   replace: (from: string, to: string) => void;
   remove: (subject: string) => void;
-  clear: () => void;
 }
 
 type Fold = "detail" | "map" | "setup";
@@ -90,8 +88,6 @@ const actions = {
         ? prev.filter((s) => subjectRoot(s) !== root)
         : [...prev, subject];
     }),
-  addCampaigns: (next: readonly string[]) =>
-    edit((prev) => [...prev, ...next.filter((n) => !prev.some((s) => subjectRoot(s) === subjectRoot(n)))]),
   addSubject: (subject: string) => edit((prev) => (prev.includes(subject) ? prev : [...prev, subject])),
   show: (next: readonly string[]) => edit(() => next),
   replace: (from: string, to: string) =>
@@ -99,7 +95,6 @@ const actions = {
       prev.includes(to) ? prev.filter((s) => s !== from) : prev.map((s) => (s === from ? to : s)),
     ),
   remove: (subject: string) => edit((prev) => prev.filter((s) => s !== subject)),
-  clear: () => edit(() => []),
 };
 
 export function useCompareSelection(): CompareSelection {
