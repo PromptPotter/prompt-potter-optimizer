@@ -158,13 +158,14 @@ and `landing.py::landing_key`; what it found is a row below).
   clone, gone once it ends. A write's temp file caught by a dry run over a live root reads as a file no row names.
   Root: the clone is removed without a mode change, and a proof's paths are said on the root. **Re-test:** a dry run
   over a read-only file leaves its mode, and its refusal names a path that exists.
-- **A rule across a definition's files passes the landing and moves no key** (L4 pilot, 12-05): 882efc640 made an
-  origin's `answer_format` on the scored node refuse at Start under a scorer declaring a form (`PipelineNode.taking`),
-  but the "dataset origin" row's reader (`dataset_access.py::origin_layer`) reads the file alone, so the landing
-  proved every account's untranslated origin and the key never moved. The translation had to ride S2a's key move
-  (`steps.py::_origins_leave_the_form_to_the_scorer`). Root: the landing proves each account dataset as Start reads
-  it (definition, origin and scorer together), and a change to that read moves the key. **Re-test:** an origin
-  carrying a field its scored node refuses fails `land-data --dry-run`, named.
+- **The origin proof reads no served graph** (L4 pilot, 12-05): the landing reads each workspace origin beside its
+  definition and scorer's form as Start does (`landing.py::_start_why` → `datasets/prompts.py::proven_origin`), but
+  names the scored node off the definition alone: a served graph's (no walks of its own, a chain's last declaring no
+  `prompt_info`) is said `unproven`; a node the served graph alone fires (`PipelineNode.fired_on`) it assumes absent, so
+  one would be refused wrongly; and a served node's own fields (a stray, an unplaced variable) are read at Start alone.
+  Root: the landing reads the graph the dataset last resolved on (its last `resolved_run`'s `PipelineRead`).
+  **Re-test:** an origin setting a field its served scored node does not declare fails `land-data --dry-run`, named; one
+  on a node a served node's `fired_on` displaces passes.
 
 ## 03 · Runner, round, bench
 
@@ -313,6 +314,35 @@ optimizer node.
 **Unexamined:** `scoring/sample_measurement.py`, `scoring/search_point_scorer.py`,
 `scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/row_policy.py`,
 `domain/fitness_fold.py`, `scoring/walk.py`, `scoring/turns.py`, `domain/scoring.py`, `views/measurement_log.py`
+
+- **A scorer is a tuple in code that each reader re-rules** (a live campaign on a JSON-object gold, 12-08):
+  `formula/matchers.py::MATCHERS` is a dict literal, not a `Registry` as `scoring/judges/registry.py::JUDGES` and
+  `connectors/__init__.py::CONNECTORS` are, and `Matcher` declares no gold it grades, no label policy and no reading of
+  its own answer forms. Each reader therefore keeps a rule of its own:
+  - `assets/datasets/defaults.yaml` seeds `label_match` on every upload whatever its gold;
+  - `datasets/draft_build.py` offers `sorted(MATCHERS)` with no fit to the bank;
+  - `pipeline_resolve.py::Resolution.labels` enumerates any closed set, so a JSON-object gold's 26 objects, contact
+    names in them, were laid in the reply form as labels;
+  - `round_health.py::OriginReading.out_of_form` reads `fell_back` as out of form and never asks the hits, so an origin
+    whose 23 hits and 17 misses all fell back alike halted on a "format failure";
+  - the landing's origin proof and step 125c re-derive the form off `matcher_of`, which raises a bare `SyntaxError` on a
+    formula it cannot parse.
+
+  Root: a scorer is a preset as an optimizer is (decisions § 0007): a registered member a third party ships with no
+  edit here. It declares its whole contract: the gold shape it grades, the reply form it asks, whether it reads one of a
+  closed label set, which of its answer forms are its own readings, its field verdicts, and the grader it ports, with
+  each departure from it. Every reader asks the declaration:
+  - the check-in drafts the member whose gold fits the bank (an object gold → `fields_match`) and says why;
+  - labels enumerate for a label reader alone;
+  - the origin gate blames the form only where the form parts misses from hits;
+  - the landing proves a definition against it.
+
+  **Held:** the operator's word (12-08): it all goes to the backlog, one multi-arc root filed before it is cut. The
+  gate's misread and the gold-blind default are its first cuts, never patches beside it. A NeMo Gym verifier (#100)
+  and a judge induced from a dataset ([`induced-judge.md`](induced-judge.md), #101) are members under the same contract
+  (#102). **Re-test:**
+  `git grep -nE "MATCHERS\[|sorted\(MATCHERS\)" promptpotter` hits the registry alone; an upload whose gold is a JSON
+  object drafts `fields_match` with no edit; an origin whose hits and misses fall back alike passes the gate on form.
 
 - **A grade's unit is spelled twice** (x13-fold, 12-02): `fitness_fold.py::pooled_band` (`column.unit or
   sheet.fitness_unit`) and `scoring/paired.py::grade_measurands` (`scorer.fitness_unit if column.unit is None else
@@ -698,6 +728,29 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
+- **A provider's schema-parse refusal reaches us as a backend fault, not a model's miss** (L4 pilot, 12-05): 8
+  justlogic arms were cut `broken: scoring_error_abort`, owner operator, each on ONE cell, a Groq-via-OpenRouter HTTP
+  400 "Parsing failed. The model generated output that could not be parsed" / "Generated JSON does not match the
+  expected schema". `sample_measurement.py::_OUTPUT_FAILURE_CODES` already files a model's `json_parse_failed` /
+  `schema_validation_failed` as a measured MISS of its configuration, but TermNorm reports these upstream 400s as a
+  generic upstream error, so they never reach that code. It cost the pilot's best inner arm (12-05 run 4, justlogic
+  seat f060 R4, 0.270 → 0.486 paired, n=37, p=0.02, cut on one such cell). Root, in TermNorm's working tree and
+  awaiting the operator's commit there: its `_generation_failure` (`core/llm_providers.py`) maps the provider's
+  report (Groq's `json_validate_failed`, and its message relayed by OpenRouter) to `output_truncated` /
+  `json_parse_failed` / `schema_validation_failed`, one 422 envelope with TermNorm's own parse
+  (`_output_failure`); this row goes when that lands. **Re-test:** a cell whose provider refuses its generated JSON
+  grades a miss, and its arm runs on.
+- **A repair attempt files no trace of where its tokens went** (L4 pilot, 12-05): two inner `l2_context` calls
+  (minimax-m3.1-flash via Together, effort low) billed their whole 8,000-token cap for 482 and 527 chars of raw
+  content, reasoning reported 0; the `RepairAttempt` filed on the call (`openai_compat.py::_retried`) keeps the
+  content length and the parse error, never the length of the reasoning the attempt returned
+  (`_Choice.reasoning`), so returned-but-unfiled reasoning and none-returned read the same. Root: the attempt
+  files its returned reasoning's length beside `chars`. A third call (run 4 round 1) ran away on BOTH rungs
+  (16,000 output tokens billed, raised to the caller): its last attempt reads `reasoning_chars=0`, so the host
+  returned no reasoning, and each visible JSON stops one closing `}` short with `\n  ,\n` drift between fields —
+  the shape of a constrained-decoding loop emitting what the host does not return. Next: attribute one payload by
+  block and send it to a second host of the model before deciding L2's route. **Re-test:** a runaway attempt's
+  record says whether its tokens came back as reasoning.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -767,6 +820,13 @@ imports an optimizer package.
   names `mechanism` and `claim` before `sample_ids` in the layout and `schemas.py::FailureCluster`'s
   order, and each id appears once in the whole reply. Open: the paid proof. **Re-test:** the banked
   inputs (`.scratch/wave-2/bank/row111/`) re-asked under `l1_critique/1` as it now renders finish `stop`.
+- **GEPA's minibatch gate is read on a composite no readout explains** (ep08 R20, 12-02): on
+  `justlogic-d456-oss20b__7cfb2d` all three children tied their parent on hits over the 3-row minibatch and were cut
+  on a sub-point composite gap (`0.699 ≤ parent's 0.717`, both 2/3), so the run kept no offspring. A tie fails
+  Alg. 1's strict test as well. The defect: the readout's formula line
+  (`fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))`, at most `fitness`) cannot yield the 0.699 printed beside
+  2/3 hits, so the composite folds more than it shows. Root: the readout prints the composite the gate read, term
+  by term. **Re-test:** a GEPA round's printed terms recompute the composite its gate cut on.
 
 ## 10 · L4
 
@@ -1162,6 +1222,13 @@ the served contract is generated and the browser derives nothing; mobile first.
   subject's whole top campaign under the "cut" caption while a channel has no reading. Root: no reading draws the
   warming state (`LINEAGE_WARMING`), never a second source. **Re-test:** a channel whose reading has not landed draws
   "warming", not a forest.
+- **`ReadState` reads a 404's ready-null answer as loading forever** (arc/v2-pane, 12-05): Samples routes around it
+  through Pane's own read gap (`MeasurementsPane`). Root: `components/ui/states.tsx::ReadState` maps a ready-null 404
+  to its gone or empty state, and the route-around goes (S1c's fix pass owns `states.tsx`). **Re-test:** a Samples
+  read that 404s shows a word, never a spinner.
+- **With no root cycle the Files pick does nothing** (arc/v2-pane, 12-05): `files/FileTree.tsx`'s `filePick` setter
+  is silently inert. Root: the Files pane's subject is the viewed cycle, and with none it says so instead of offering
+  picks. **Re-test:** Files with no viewed cycle offers no inert pick.
 
 ## 13 · Identity, accounts, access
 
@@ -1236,8 +1303,10 @@ budgets.
 - **The offline world's label hits all came through the fallback** (x13-form, 12-02): at its base, all 9,756
   `label_match` hits on the offline legs came from `extract_last_bold`'s last-line fallback, because the world
   answered bare labels (it now answers the form, `WORLD` 3). That is evidence about the world, not models: it
-  decides nothing about keeping the fallback. **Next:** count `answer_form=fell_back` on a paid run's hits before
-  deciding. **Re-test:** a run's readout counts its hits by `answer_form`.
+  decides nothing about keeping the fallback. **Next:** count `answer_form=fell_back` on a paid TEXT-asked run's
+  hits before deciding. A slot-asked reply reads its form off `PipelineData.reply_slot`, never the fallback; the
+  L4 pilot's 60/60 justlogic `fell_back` (12-05) was that defect, not evidence. **Re-test:** a run's readout counts
+  its hits by `answer_form`.
 - **A security fact reads another worker's draft under parallel load** (x13-form, 12-02):
   `tests/test_security.py::test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process_door_does`
   saw a draft whose `pipeline` differs, in a parallel run only; alone and on rerun it passes. Suspected root:

@@ -517,6 +517,13 @@ def answers_in_json(call: NodeCall, declared: NodeOutputSchema | None) -> bool:
     return laid.get(SCHEMA_TOGGLE_PARAM) != ANSWER_AS_TEXT and (laid_schema or declared is not None)
 
 
+def reply_slot(call: NodeCall, declared: NodeOutputSchema | None) -> str | None:
+    """The one JSON slot *call* answers in alone, which its backend hands back bare; ``None`` where
+    it answers in text or on several slots."""
+    slots = list(call.laid_keys().get(ANSWER_FIELDS_KEY) or [])
+    return slots[0] if len(slots) == 1 and answers_in_json(call, declared) else None
+
+
 class ReplyForm(FrozenModel):
     """The form a node's reply must take for its scorer to read it (`matchers.py::reply_form`):
     laid on the resolved chain, spliced into `REPLY_FORM_FIELD` at render, stored on no individual."""
@@ -527,6 +534,19 @@ class ReplyForm(FrozenModel):
     spans: bool
     # The bank's closed label set, enumerated under the form; empty where it is open.
     labels: tuple[str, ...] = ()
+
+
+def refuse_scorers_field(
+    fields: Collection[str], form: ReplyForm | None, *, node: str, by: str, author: InputAuthor
+) -> None:
+    """*by* (*author*'s) setting `REPLY_FORM_FIELD` on *node*, which its scorer's *form* is laid on,
+    refused: the form supplies it there, whatever else the node declares."""
+    if form is not None and REPLY_FORM_FIELD in fields:
+        raise REFUSED_BY[author](
+            f"{by} sets [{REPLY_FORM_FIELD!r}] on node {node!r}, which its scorer's reply form is laid on: "
+            f"{REPLY_FORM_FIELD!r} is its scorer's where the scorer declares a form",
+            code="pipeline_config_invalid",
+        )
 
 
 class PipelineNode(FrozenModel):
@@ -590,13 +610,13 @@ class PipelineNode(FrozenModel):
         return [f for f in self.authored_prompt_fields if f not in self.prompt_fields_held]
 
     def taking(self, fields: Mapping[str, str], *, by: str, author: InputAuthor) -> Mapping[str, str]:
-        """*fields* as *by* (*author*'s) sets them here, refusing one it takes from no one: a field
-        it does not declare (it would render nowhere), or the one its reply form supplies."""
+        """*fields* as *by* (*author*'s) sets them here, refusing one it takes from no one: the one its
+        reply form supplies (`refuse_scorers_field`), or a field it does not declare (it would render nowhere)."""
+        refuse_scorers_field(fields, self.reply_form, node=self.name, by=by, author=author)
         if strays := sorted(set(fields) - set(self.authored_prompt_fields)):
             raise REFUSED_BY[author](
                 f"{by} sets {strays} on node {self.name!r}, which takes the prompt fields "
-                f"{list(self.authored_prompt_fields)}: {REPLY_FORM_FIELD!r} is its scorer's "
-                "where the scorer declares a form",
+                f"{list(self.authored_prompt_fields)}",
                 code="pipeline_config_invalid",
             )
         return fields
@@ -606,10 +626,11 @@ class PipelineNode(FrozenModel):
         JSON reply on several slots or to a matcher reading no span)."""
         if (form := self.reply_form) is None:
             return ""
-        if not answers_in_json(call, self.output_schema):
+        slot = reply_slot(call, self.output_schema)
+        if slot is None and not answers_in_json(call, self.output_schema):
             ask = form.text
-        elif form.spans and len(slots := list(call.laid_keys().get(ANSWER_FIELDS_KEY) or [])) == 1:
-            ask = f"Put the final answer alone in the '{slots[0]}' field."
+        elif slot is not None and form.spans:
+            ask = f"Put the final answer alone in the '{slot}' field."
         else:
             return ""
         labels = " | ".join(form.labels)
@@ -1041,6 +1062,12 @@ class PipelineSchema(FrozenModel):
                 if n.name not in on_chain and (n.name in phased or not runs.isdisjoint(n.fired_on))
             ),
         ]
+
+    @property
+    def scored_node(self) -> PipelineNode | None:
+        """The node scoring reads, the last that runs: its reply is the cell's answer."""
+        running = self.running_nodes
+        return running[-1] if running else None
 
     @property
     def running(self) -> tuple[str, ...]:

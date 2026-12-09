@@ -15,7 +15,10 @@ export const RESOLVE = { alias: { "@": WEBAPP } };
 const CARD_TITLE = "PromptPotter — automatic prompt optimizer for better AI answers";
 const CARD_DESC =
   "Give PromptPotter the prompt you used on your AI provider. It critiques and " +
-  "improves it on its own, then shows a significant, measured gain — in about five minutes.";
+  "improves it on its own, then shows a measured gain on your own examples.";
+// The site's card, read where the site serves it: a copy here would drift from it.
+const CARD_IMAGE = "https://promptpotter.com/share-card-pot.png";
+const CARD_IMAGE_ALT = "PromptPotter: fix a broken LLM pipeline in one hour. Then it just works, with proof.";
 
 // Stamps `data-theme` before the first paint: a classic script outside the bundle, so it runs
 // before any module, and a file, so the page CSP needs no inline script. Its key is the table's.
@@ -48,9 +51,14 @@ function head(brand: Brand): HtmlTagDescriptor[] {
     meta({ property: "og:url", content: new URL(brand.url).href }),
     meta({ property: "og:title", content: CARD_TITLE }),
     meta({ property: "og:description", content: CARD_DESC }),
-    meta({ name: "twitter:card", content: "summary" }),
+    meta({ property: "og:image", content: CARD_IMAGE }),
+    meta({ property: "og:image:width", content: "1200" }),
+    meta({ property: "og:image:height", content: "630" }),
+    meta({ property: "og:image:alt", content: CARD_IMAGE_ALT }),
+    meta({ name: "twitter:card", content: "summary_large_image" }),
     meta({ name: "twitter:title", content: CARD_TITLE }),
     meta({ name: "twitter:description", content: CARD_DESC }),
+    meta({ name: "twitter:image", content: CARD_IMAGE }),
     ...(["light", "dark"] as const).map((scheme) => ({
       tag: "link",
       attrs: {

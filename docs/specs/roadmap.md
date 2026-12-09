@@ -452,6 +452,11 @@ skill walking the user's assistant through it. *Closes:* such a person finishes 
   (`connectors/protocol.py`) served by `GET /connectors` as a generated type, the webapp drawing every
   connector from it alone; the chat hero is connector ⊃ pipeline ⊃ node; a mode is a node-config key with
   declared options, never a search axis.
+- **NeMo Gym environments through `connectors/harbor.py`**
+  ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)): a native resources server's dataset
+  rows and verifier become a Harbor task directory, with its license and data availability stated in the definition.
+  Closes when one environment with a public dataset runs offline, its own verifier grading each cell, then one real
+  test run.
 
 ## Agent-tool parity
 
@@ -485,6 +490,13 @@ meta-prompt optimizer on the bench, low priority; (8) a push/pull store only for
 What is live is [`../../promptpotter/application/scoring/judges/CLAUDE.md`](../../promptpotter/application/scoring/judges/CLAUDE.md)'s.
 Open: per-step difficulty under a testlet model, each step's term banked as its own `pipeline_data` key;
 a declared step as a NODE, so `campaign_config.exclude_nodes` selects steps.
+
+- **Scorer presets** ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102), the debt is
+  [`code-debt-cleanup.md`](code-debt-cleanup.md) § 04): a scorer is a registered member declaring its whole contract,
+  as an optimizer is, and every reader asks it.
+- **Induced judge** ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101),
+  [`induced-judge.md`](induced-judge.md)): a judge induced from a labelled dataset grades a generation campaign that
+  holds no truth. It closes on that spec's "Done when", after scorer presets.
 
 ## Evolving agent harnesses
 

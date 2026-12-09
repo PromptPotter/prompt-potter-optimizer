@@ -36,6 +36,7 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
     lines += landing.said
     lines += [f"unknown {path}" for path in landing.unknown]
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
+    lines += [f"unproven {one.said}" for one in landing.unproven]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
     # Its paths name the clone the steps were proven on, which went with the proof.

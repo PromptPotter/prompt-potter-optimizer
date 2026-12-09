@@ -210,7 +210,11 @@ _WS = Scope.WORKSPACE
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _RUN, FoldedLines(charge_book_fold, Money))
 _DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
-_ORIGIN = Parsed(origin_layer, dict[str, dict[str, Any]] | None)
+# An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
+# definition and scorer (`maintenance/landing.py`).
+DATASET_ORIGIN = Kind(
+    "dataset origin", _WS, f"{_DATASETS}/**/{ORIGIN_FILE}", _RUN, Parsed(origin_layer, dict[str, dict[str, Any]] | None)
+)
 _TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)
 
 ACCOUNT_KINDS: tuple[Kind, ...] = (
@@ -234,7 +238,10 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         _WS,
         ("dataset definition", f"{_DATASETS}/**/{DEFINITION_FILE}", _RUN, _DEFINITION),
         ("dataset framing", f"{_DATASETS}/**/{FRAMING_FILE}", _RUN, _FRAMING),
-        ("dataset origin", f"{_DATASETS}/**/{ORIGIN_FILE}", _RUN, _ORIGIN),
+    ),
+    DATASET_ORIGIN,
+    *rows(
+        _WS,
         ("dataset file", f"{_DATASETS}/**", _RUN, Opaque("a dataset's own file, its connector's")),
         ("task context", f"{TASK_CONTEXT_DIR}/*.yaml", _RUN, _TASK_CONTEXT),
         ("bank labels", f"{BANKS_DIR}/{LABELS_FILE}", _RUN, TypeAdapter(BankLabel)),
@@ -336,14 +343,14 @@ assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
 _REUSED = TypeAdapter(LLMResponse)
 
 
-def _archive_glob(file: ArchiveFile) -> str:
+def archive_glob(file: ArchiveFile) -> str:
     name = file.file_name("") if not file.keyed else f"*{file.suffix}"
     return "/".join(part for part in (MEASUREMENTS_DIR, file.folder, name) if part)
 
 
 ARCHIVE_KINDS: tuple[Kind, ...] = rows(
     Scope.ARCHIVE_HOME,
-    *((f"archive {f.name.lower()}", _archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
+    *((f"archive {f.name.lower()}", archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
     *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, JUDGE_REUSE_DIR)),
 )
 

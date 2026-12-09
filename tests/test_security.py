@@ -3591,10 +3591,26 @@ def _stamped(root: Root, key: str) -> None:
     (jobs / ".landed-schema").write_text(json.dumps(stamp), encoding="utf-8")
 
 
-def _as_v091_wrote_it(root: Root, book: ChargeBook, ledger: Path) -> None:
+_V090_LABELS = "Answer with the label.\nChoose exactly one of these labels: billing | refund"
+
+
+def _uploaded_as_v09x(stores: Stores, slug: str) -> Path:
+    """An account dataset as a v0.9.x upload writes it: v0.9.0's check-in ends its `answer_format` on the bank's
+    closed labels, on the one node of its chain, which its scorer's reply form is laid on."""
+    directory = stores.tenant_datasets.dataset_dir(slug)
+    pipeline = {"connector": "termnorm", "nodes": {"llm_only": {}}, "pipelines": {"default": ["llm_only"]}}
+    campaign = {"scoring": "label_match(predicted, ground_truth)"}
+    write_yaml(directory / "dataset.yaml", {"pipeline": pipeline, "campaign": campaign})
+    fields = {"persona": "P", "instruction": "Sort the row.", "answer_format": _V090_LABELS}
+    write_yaml(origin := directory / "origin.yaml", {"llm_only": fields})
+    return origin
+
+
+def _as_v091_wrote_it(stores: Stores, ledger: Path) -> Path:
     """The run's files in v0.9.1's names and shapes: its book, its ledger (a replay's price on its line, the holder
-    line its run filed, a send naming no arm, an inner send's root filing naming its round alone), and each job a
-    file of its own."""
+    line its run filed, a send naming no arm, an inner send's root filing naming its round alone), each job a
+    file of its own, and an account dataset its upload writes (`_uploaded_as_v09x`), whose origin it returns."""
+    root, book = stores.root, stores.charges
     lines = [json.loads(line) for line in ledger.read_text(encoding="utf-8").splitlines()]
     for line in lines:
         if line["record_type"] == "token_usage":
@@ -3619,6 +3635,7 @@ def _as_v091_wrote_it(root: Root, book: ChargeBook, ledger: Path) -> None:
     for path in (ledger, book.path, jobs / BOX_LOG_FILE):
         path.unlink()
     _stamped(root, _V091_KEY)
+    return _uploaded_as_v09x(stores, "v091-upload")
 
 
 async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_dropping_nothing(world: World) -> None:
@@ -3626,7 +3643,7 @@ async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_drop
     root, book = world.stores.root, world.stores.charges
     ledger = CycleLayout(world.stores.campaigns.cycle_dir(ran.hop)).ledger
     spent, jobs = book.money().spent, set(read_box(jobs_dir(root.projects_root)).jobs)
-    _as_v091_wrote_it(root, book, ledger)
+    origin = _as_v091_wrote_it(world.stores, ledger)
     # A live process (an API still serving) is named by a dry run, which proves past it on a clone, and refuses the
     # landing itself: each writes nothing.
     producer = jobs_dir(root.projects_root) / PRODUCERS_DIR / "1-deadbeef.lock"
@@ -3653,6 +3670,8 @@ async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_drop
     (replay,) = [r["money"] for r in records if r["record_type"] == "token_usage" and "replay_id" in r["money"]]
     assert replay["replay_id"] in book.money().replays, "a replay's ledger line names no meter on the book"
     assert all(r["record_type"] != "hold" for r in records), "the ledger kept its holder line"
+    taken = {"persona": "P", "instruction": "Sort the row.\n\nAnswer with the label."}
+    assert read_yaml(origin) == {"llm_only": taken}, "an origin lost a word, or kept the labels its form lays"
     stamp = last_landing(root.projects_root)
     assert stamp is not None and stamp.key == landing_key()
 
@@ -3724,34 +3743,96 @@ def test_a_step_files_a_reelections_displaced_ending_off_its_lines_close_and_dro
     assert read["x"] == {"ending": "held", "reelection": None}, "a null verdict sentence stayed on its line"
 
 
-def test_a_step_moves_an_origins_reply_form_into_its_scored_nodes_instruction_losing_no_word(tmp_path: Path) -> None:
-    said = "End on **the answer**."
+def test_a_step_moves_an_origins_reply_form_into_its_scored_nodes_instruction_dropping_only_v0_9_0s_labels_line(
+    tmp_path: Path,
+) -> None:
+    said, line = "End on **the answer**.", "Choose exactly one of these labels: a | b"
     held = {"persona": "P", "instruction": "Do X.", "answer_format": said}
+    labels = "label_match(predicted, ground_truth)"
     rows = (  # name → (scoring, declared nodes, origin) → origin after the step
         ("em", ("em_match(predicted, ground_truth)", ["solve"], {"solve": held})),
+        ("labelled", (labels, ["solve"], {"solve": {**held, "answer_format": f"{said}\n{line}"}})),
+        ("bare", (labels, ["solve"], {"solve": {"answer_format": line}})),
         ("unformed", ("rr(predicted, ground_truth)", ["solve"], {"solve": held})),
         ("chain", (None, ["fetch", "answer"], {"fetch": held, "answer": {"answer_format": said}})),
     )
     moved = {"persona": "P", "instruction": f"Do X.\n\n{said}"}
     expected = {
         "em": {"solve": moved},
+        "labelled": {"solve": moved},
+        "bare": {"solve": {}},
         "unformed": {"solve": held},
         "chain": {"fetch": held, "answer": {"instruction": said}},
     }
     datasets = tmp_path / "projects/a/datasets"
+    prompted = {"type": "llm", "prompt_info": {"fields": ["persona", "instruction", "answer_format"]}}
     for name, (scoring, nodes, origin) in rows:
         campaign = {} if scoring is None else {"campaign": {"scoring": scoring}}
-        pipeline = {"nodes": {node: {"type": "llm"} for node in nodes}}
-        write_yaml(datasets / name / "dataset.yaml", {"pipeline": pipeline, **campaign})
+        write_yaml(
+            datasets / name / "dataset.yaml", {"pipeline": {"nodes": dict.fromkeys(nodes, prompted)}, **campaign}
+        )
         write_yaml(datasets / name / "origin.yaml", origin)
-    list(translated(StepTree(tmp_path), (STEPS[-1],)))
+    # A graph its backend serves declares no node here: the node its form is laid on is no step's guess, so it stays.
+    write_yaml(datasets / "served/dataset.yaml", {"pipeline": {"connector": "termnorm"}})
+    write_yaml(datasets / "served/origin.yaml", {"answer": held})
+    list(translated(StepTree(tmp_path), steps_from("8c7e1a0b21afb091", "125c98666e150acb", STEPS)))
     read = {name: read_yaml(datasets / name / "origin.yaml") for name, _ in rows}
     assert read == expected, read
-    # A graph its backend serves declares no node here, so two origin nodes leave the scored one unnamed.
-    write_yaml(datasets / "served/dataset.yaml", {"pipeline": {"connector": "termnorm"}})
-    write_yaml(datasets / "served/origin.yaml", {"fetch": held, "answer": held})
-    with pytest.raises(StepRefusedError, match="the chain's last"):
-        list(translated(StepTree(tmp_path), (STEPS[-1],)))
+    assert read_yaml(datasets / "served/origin.yaml") == {"answer": held}, "a step moved a form off a guessed node"
+
+
+def test_an_origin_start_refuses_fails_the_landing_named_until_its_step_walks_and_one_no_proof_reads_is_named(
+    built_stores: Stores,
+) -> None:
+    root = built_stores.root
+    upload = _uploaded_as_v09x(built_stores, "upload").parent
+    # An L4 inner sandbox's workspace holds the same shapes, which the step translates as the proof reads them.
+    shutil.copytree(upload, root.home / ".inner/k/owner/datasets/inner")
+    # Its backend serves the graph, which names the node its scorer's form is laid on: the landing reads it unproven.
+    served = built_stores.tenant_datasets.dataset_dir("served")
+    write_yaml(served / "dataset.yaml", {"pipeline": {"connector": "termnorm"}})
+    write_yaml(served / "origin.yaml", {"llm_only": {"answer_format": _V090_LABELS}})
+    # The same root, then stamped with the key the step leaves: what the proof refused, the step translates.
+    for stamped in (None, "8c7e1a0b21afb091"):
+        if stamped is not None:
+            _stamped(root, stamped)
+        proof = land(root, reset=False, writes=False)
+        refused = [] if proof.refused is None else [path.parent.name for path in proof.refused.paths]
+        assert refused == ([] if stamped else ["inner", "upload"]), f"steps from {stamped}: {proof.said}"
+        assert [one.path.parent.name for one in proof.unproven] == ["served"], proof.tally
+
+
+def test_a_step_states_how_each_archive_cell_was_asked_and_refuses_one_it_cannot_place(tmp_path: Path) -> None:
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
+    calls: dict[str, tuple[dict[str, Any], str]] = {  # its configuration's last call → its answered cell's slot
+        "a": ({"model": "m"}, ""),
+        "b": ({"output_schema": schema, "answer_fields": ["answer"]}, "answer"),
+        "c": ({"output_schema": schema, "answer_fields": ["answer", "why"]}, ""),
+    }
+    asked = steps_from("125c98666e150acb", "c7125c2e868e00bd", STEPS)
+
+    def filed(home: Path, key: str, call: dict[str, Any] | None) -> Path:
+        if call is not None:
+            (config := home / f"measurements/configs/{key}.json").parent.mkdir(parents=True, exist_ok=True)
+            config.write_text(json.dumps({"node_configs": [["solve", call]]}), encoding="utf-8")
+        answered = {"sample_key": "s", "predicted": "x", "config_key": key, "pipeline_data": {"total_time": 1.0}}
+        errored = {"sample_key": "t", "config_key": key, "error_category": "SERVER", "pipeline_data": None}
+        (cells := home / f"measurements/cells/{key}.jsonl").parent.mkdir(parents=True, exist_ok=True)
+        cells.write_text("".join(f"{json.dumps(row)}\n" for row in (answered, errored)), encoding="utf-8")
+        return cells
+
+    stated = {name: (filed(tmp_path / "projects/u", name * 32, call), slot) for name, (call, slot) in calls.items()}
+    list(translated(StepTree(tmp_path), asked))
+    for name, (cells, slot) in stated.items():
+        answered, errored = StepTree(tmp_path).lines(cells)
+        assert answered["pipeline_data"] == {"total_time": 1.0, "reply_slot": slot}, name
+        assert errored["pipeline_data"] is None, f"{name}: an errored cell, never graded, states how it was asked"
+    # No config describes its cells; its one slot answers in JSON only on a schema its backend declared.
+    refused = (("gone", None, "no config file"), ("served", {"answer_fields": ["answer"]}, "backend declared"))
+    for name, call, why in refused:
+        filed(tmp_path / name / "projects/u", "d" * 32, call)
+        with pytest.raises(StepRefusedError, match=why):
+            list(translated(StepTree(tmp_path / name), asked))
 
 
 def test_a_price_carried_onto_the_book_says_how_it_was_read_and_one_both_billed_and_rated_refuses(

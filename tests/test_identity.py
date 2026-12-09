@@ -4506,7 +4506,7 @@ def test_a_reply_form_authored_where_the_scorer_declares_one_is_refused_by_one_d
     for door, act in doors.items():
         with pytest.raises(PayloadInvalidError) as refused:
             act()
-        assert refused.traceback[-1].name == "taking", f"{door} refused it by its own code"
+        assert refused.traceback[-1].name == "refuse_scorers_field", f"{door} refused it by its own code"
 
 
 def test_a_critique_cluster_says_what_it_holds_before_its_id_list_opens() -> None:

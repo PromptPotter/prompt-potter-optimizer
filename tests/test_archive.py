@@ -845,6 +845,18 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     return shared_run(tmp_path_factory, act)
 
 
+def test_a_cell_keeps_how_its_reply_was_asked_through_the_archive_into_a_resumes_regrade(line: Shared) -> None:
+    # The world's node answers in one JSON slot, as `justlogic`'s does.
+    hop, scorer = line.made
+    with line.reading() as stores:
+        rounds = closed_rounds(stores, hop, scorer, moment=None)
+    held = [cell for rd in rounds for sheet in rd.held_rows.cells.values() for cell in sheet]
+    cells = [cell for cell in held if not cell.facts.errored]
+    assert cells, "vacuous: the line closed on no answered cell"
+    assert {cell.facts.pipeline.reply_slot for cell in cells} == {"answer"}, "a filed cell lost how it was asked"
+    assert {cell.grade.answer_form for cell in cells} == {"in_form"}, "a regrade read a slot's answer out of form"
+
+
 def test_a_close_that_states_no_caught_cells_does_not_load(line: Shared) -> None:
     # A v0.9.0 close counts a catch-up cell as its arm's own: read as none caught, L2 is told so.
     hop = line.made[0]
@@ -2668,9 +2680,16 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
 def _origin_health(
     said: list[str], truths: list[str], permanent: bool = True
 ) -> tuple[DegradationHealth, OriginReading | None]:
-    """A cell that said nothing errored."""
+    """A cell that said nothing errored; each was asked in text."""
     read = scorer_of().sheet(
-        measurement(i, None, predicted=p, ground_truth=t, error_category=None if p else "SERVER").facts
+        measurement(
+            i,
+            None,
+            predicted=p,
+            ground_truth=t,
+            error_category=None if p else "SERVER",
+            pipeline_data={"reply_slot": ""},
+        ).facts
         for i, (p, t) in enumerate(zip(said, truths, strict=True))
     )
     return compute_round_health(

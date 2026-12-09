@@ -10,20 +10,18 @@ from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
-from promptpotter.application.datasets.authored import dataset_campaign_block, read_dataset_definition
+from promptpotter.application.datasets.authored import read_dataset_definition
+from promptpotter.application.datasets.prompts import held_form
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
-from promptpotter.application.scoring.formula.compiler import split_scoring_block
-from promptpotter.application.scoring.formula.matchers import matcher_of, reply_form
-from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, REPLY_FORM_FIELD
+from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, reply_slot
+from promptpotter.infrastructure.data_root import archive_glob
 from promptpotter.infrastructure.holders import producer_alive
-from promptpotter.infrastructure.store.dataset_access import (
-    ORIGIN_FILE,
-    declared_pipelines,
-    origin_layer,
-    tenant_dataset,
-)
+from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin_layer, tenant_dataset
+from promptpotter.infrastructure.store.file_kinds import Scope
 from promptpotter.infrastructure.store.io import yaml_text
-from promptpotter.shared.errors import PotterError
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.shared.errors import PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
 
 # Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner sandbox's.
@@ -1092,37 +1090,76 @@ def _arm_unknown(_ledger: Path, line: dict[str, Any]) -> bool | None:
     return True
 
 
+# The line v0.9.0's check-in appends to a closed bank's answer_format: the scorer's laid form enumerates it again.
+_V090_LABELS_LINE = "Choose exactly one of these labels: "
+
+
 def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
-    """An account's origin keeps no reply form on the node its scorer's is laid on (`pipeline_resolve.py::
-    laid_reply_form`), which refuses it at Start (`PipelineNode.taking`): its words end that node's instruction,
-    so nothing the operator wrote is lost. A scorer declaring no form, or another node's field, stays."""
-    for path in tree.files(f"{_WORKSPACES[0]}/datasets/**/{ORIGIN_FILE}"):
+    """A workspace origin's reply form on the node its scorer's is laid on (`prompts.py::held_form`) ends that node's
+    instruction, less v0.9.0's labels line; one whose node only its backend's graph names stays, read unproven."""
+    for path in tree.files(*(f"{workspace}/datasets/**/{ORIGIN_FILE}" for workspace in _WORKSPACES)):
         origin = origin_layer(tree.read(path)) or {}
         if not any(REPLY_FORM_FIELD in fields for fields in origin.values()):
             continue
         try:
-            if (definition := read_dataset_definition(tenant_dataset(path.parent.name, path.parent))) is None:
-                continue
-            scoring = split_scoring_block(dataset_campaign_block(definition).get("scoring"), judge_instrument=None)
+            definition = read_dataset_definition(tenant_dataset(path.parent.name, path.parent))
+            held = None if definition is None else held_form(definition)
         except (PotterError, ValueError) as unread:
             raise StepRefusedError(path, f"its definition does not read: {unread}") from unread
-        if reply_form(matcher_of(scoring.per_sample), None) is None:
+        if held is None or held.scored is None:
             continue
-        # A backend serving its graph declares no node here: then only a sole origin node is the chain's last.
-        declared = declared_pipelines(definition.pipeline).get(DEFAULT_PIPELINE)
-        if not declared and len(origin) != 1:
-            raise StepRefusedError(
-                path, "no node of its definition is the chain's last, which its scorer's form is laid on"
-            )
-        last = (declared or list(origin))[-1]
-        fields = origin.get(last, {})
+        fields = origin.get(held.scored, {})
         if (said := fields.pop(REPLY_FORM_FIELD, None)) is None:
             continue
-        if not isinstance(said, str) or not isinstance(held := fields.get("instruction", ""), str):
-            raise StepRefusedError(path, f"node {last!r} holds a {REPLY_FORM_FIELD} or instruction that is no text")
-        fields["instruction"] = "\n\n".join(text for text in (held.rstrip(), said.strip()) if text)
+        if not isinstance(said, str) or not isinstance(instruction := fields.get("instruction", ""), str):
+            raise StepRefusedError(
+                path, f"node {held.scored!r} holds a {REPLY_FORM_FIELD} or instruction that is no text"
+            )
+        lines = said.rstrip().splitlines()
+        if lines and lines[-1].startswith(_V090_LABELS_LINE):
+            lines.pop()
+            tree.did[f"origin(s) dropped the labels line v0.9.0 appended to their {REPLY_FORM_FIELD}"] += 1
+        if kept := "\n".join(lines).strip():
+            tree.did[f"origin(s) moved their {REPLY_FORM_FIELD} into the instruction"] += 1
+        if joined := "\n\n".join(text for text in (instruction.rstrip(), kept) if text):
+            fields["instruction"] = joined
         tree.write(path, yaml_text(origin).encode("utf-8"))
-        tree.did[f"origin(s) moved their {REPLY_FORM_FIELD} into the instruction"] += 1
+
+
+# ---- 125c9866 → c7125c2e: a cell states how its reply was asked ----------------------------------------------------
+
+
+def _cells_state_how_their_reply_was_asked(tree: StepTree) -> None:
+    """Each archive cell that answered states the slot it was asked to answer in alone, else ``""``, read off the
+    last call of the configuration it files (the chain's last, which scoring reads). An errored cell is never graded,
+    so it states none, as at its birth."""
+    homes = Scope.ARCHIVE_HOME.prefixes
+    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in homes)):
+        rows = tree.lines(cells)
+        slots: dict[str, str] = {}
+        for row in rows:
+            if is_error_result(row):
+                tree.did["errored archive cell(s) left stating none"] += 1
+                continue
+            if (key := row["config_key"]) not in slots:
+                slots[key] = _asked_slot(tree, cells, key)
+            row["pipeline_data"] = {**(row["pipeline_data"] or {}), "reply_slot": slots[key]}
+            tree.did["archive cell(s) asked in one JSON slot" if slots[key] else "archive cell(s) asked otherwise"] += 1
+        tree.write_lines(cells, rows)
+
+
+def _asked_slot(tree: StepTree, cells: Path, key: str) -> str:
+    config = cells.parent.parent / ArchiveFile.CONFIG.folder / f"{key}{ArchiveFile.CONFIG.suffix}"
+    if ArchiveFile.CONFIG.key_of(config.name) != key or not config.is_file():
+        raise StepRefusedError(cells, f"a cell files under configuration {key!r}, which no config file describes")
+    chain = tree.json(config)["node_configs"]
+    try:
+        call = NodeCall.model_validate(chain[-1][1])
+    except (IndexError, ValueError) as unread:
+        raise StepRefusedError(config, f"its last call does not read: {unread}") from unread
+    if (slot := reply_slot(call, None)) != reply_slot(call, NodeOutputSchema()):
+        raise StepRefusedError(config, "its last call answers in one slot only on a schema its backend declared")
+    return slot or ""
 
 
 # Every move of the landing key from v0.9.1's on, in order.
@@ -1165,5 +1202,11 @@ STEPS: tuple[Step, ...] = (
         "125c98666e150acb",
         "s2a arm spend: a send names its arm; an origin's form is its scorer's",
         _sends_name_their_arm,
+    ),
+    Step(
+        "125c98666e150acb",
+        "c7125c2e868e00bd",
+        "reply: a cell states how its reply was asked",
+        _cells_state_how_their_reply_was_asked,
     ),
 )

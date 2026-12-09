@@ -16,6 +16,8 @@ from pydantic import ConfigDict, Field, ValidationError
 from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
+from promptpotter.application.datasets.authored import read_dataset_definition
+from promptpotter.application.datasets.prompts import proven_origin
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
@@ -46,6 +48,7 @@ from promptpotter.infrastructure import producer_lock, projections
 from promptpotter.infrastructure.data_root import (
     CHARGES,
     CHECKIN_SHADOW,
+    DATASET_ORIGIN,
     KINDS,
     LANDED_SCHEMA_FILE,
     LANDING_PROOF_DIR,
@@ -65,6 +68,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_SWAP_DIR,
     check_shipped_framings,
     complete_definition_swap,
+    tenant_dataset,
 )
 from promptpotter.infrastructure.store.file_kinds import Fate
 from promptpotter.infrastructure.store.io import (
@@ -237,6 +241,8 @@ class Landing(NamedTuple):
     on_clone: bool = False
     # A dry run's: the live process whose token refuses the landing itself while it holds (`land`).
     held_by: Path | None = None
+    # An account dataset's origin that loads, which no proof reads as Start does (`prompts.py::proven_origin`).
+    unproven: tuple[Unloadable, ...] = ()
 
     @property
     def walked_root(self) -> bool:
@@ -319,6 +325,7 @@ class Landing(NamedTuple):
                 ),
                 *((f"kept {len(self.kept)} taken or minted since the plan",) if self.kept else ()),
                 *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
+                *((f"left {len(self.unproven)} dataset origin(s) unproven",) if self.unproven else ()),
             )
         )
 
@@ -366,9 +373,14 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     swept = plan_reset(projects_root, tenant_id=None) if reset and not survivor_refuses else None
     # A file no row names refuses whether or not the reset would drop it.
     gone = set() if swept is None else {drop.path for drop in swept.drops if drop.kind is not None}
+    unproven: list[Unloadable] = []
     for path, found in found_at.items():
         if path not in gone and found is not None and path not in why_at:
             why_at[path] = unloadable_why(path, found)
+            if found.kind is DATASET_ORIGIN and why_at[path] is None:
+                why_at[path], proven_at_start = _start_why(path)
+                if not proven_at_start:
+                    unproven.append(Unloadable(path, found, "only its backend's graph names its scored node"))
     # A job file that does not load refuses the landing as a survivor: no run is asked about then.
     jobs = () if survivor_refuses else live_jobs(JobRegistry.attach(jobs_dir(projects_root)))
     unloadable: list[Unloadable] = []
@@ -394,6 +406,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
             torn.append(Unloadable(unit, found, why))
     caches: list[Unloadable] = []
     unknown: list[Path] = []
+    unread = {one.path for one in unproven}
     proven = 0
     # By ancestry, never by pairing each file with each deleted unit: over a real root that holds every other entry.
     dropped = {one.path for one in torn}
@@ -403,11 +416,11 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
             continue
         if found is None:
             unknown.append(path)
-        elif (fault := why_at[path]) is None:
-            proven += 1
-        else:
+        elif (fault := why_at[path]) is not None:
             # Run data too: never dropped unasked, a step owes it a translation.
             (caches if found.kind.fate is Fate.CACHE else unloadable).append(Unloadable(path, found, fault))
+        elif path not in unread:
+            proven += 1
     return Landing(
         swept,
         tuple(caches),
@@ -420,6 +433,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         refunds=_refunds([p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]),
         swaps=tuple(sorted({p.parent for p in found_at if p.parent.name == DEFINITION_SWAP_DIR})),
         newer=_newer(projects_root),
+        unproven=tuple(unproven),
     )
 
 
@@ -458,6 +472,17 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
     except (PotterError, *LOAD_ERRORS) as exc:
         return " ".join(f"{type(exc).__name__}: {exc}".split())
     return None
+
+
+def _start_why(path: Path) -> tuple[str | None, bool]:
+    """An account dataset's origin as Start reads it, beside its definition and scorer: why Start
+    refuses it, and whether a proof reads it at all (`prompts.py::proven_origin`)."""
+    try:
+        definition = read_dataset_definition(tenant_dataset(path.parent.name, path.parent))
+        return None, definition is None or proven_origin(definition)
+    # A scoring formula `ast` cannot parse raises its own error.
+    except (PotterError, SyntaxError, *LOAD_ERRORS) as exc:
+        return " ".join(f"{type(exc).__name__}: {exc}".split()), True
 
 
 def _locks(data_root: Path, unit: Path) -> list[Path]:

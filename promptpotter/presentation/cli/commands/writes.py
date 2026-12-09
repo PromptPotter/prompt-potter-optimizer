@@ -144,6 +144,7 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
             "said": list(landing.said),
             "unknown": [str(path) for path in landing.unknown],
             "unloadable": [one.said for one in landing.unloadable],
+            "unproven": [one.said for one in landing.unproven],
         },
         human=render_landing(landing, written=written, last=last),
         exit_code=0 if landing.refused is None else REFUSED_PAST_STEPS if landing.walked_root else REFUSED,

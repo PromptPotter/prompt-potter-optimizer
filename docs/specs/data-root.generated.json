@@ -329,6 +329,17 @@
                 "title": "Reasoning Trace",
                 "type": "string"
               },
+              "reply_slot": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reply Slot"
+              },
               "result_ranking": {
                 "items": {},
                 "title": "Result Ranking",
@@ -765,6 +776,17 @@
               "reasoning_trace": {
                 "title": "Reasoning Trace",
                 "type": "string"
+              },
+              "reply_slot": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Reply Slot"
               },
               "result_ranking": {
                 "items": {},

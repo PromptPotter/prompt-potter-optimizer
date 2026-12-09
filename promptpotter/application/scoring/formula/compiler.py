@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.scoring.formula.matchers import MATCHERS, backend_rank, fitness_scale_of, matcher_of
 from promptpotter.connectors.protocol import Connector
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_terms import CELL_BOUND_NAMES, CELL_TERMS, CellTerm
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of
 from promptpotter.domain.scoring import (
@@ -457,3 +458,7 @@ def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument:
     if isinstance(block, str) and block:
         return ScoringSpec(block, None, auto_scorer_id(block, None, judge_instrument=judge_instrument))
     return ScoringSpec(None, None, DEFAULT_SCORER_ID)
+
+
+def scoring_matcher(cfg: CampaignConfig) -> str | None:
+    return matcher_of(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)

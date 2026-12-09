@@ -155,6 +155,9 @@ class PipelineData:
     judge_readings: Mapping[str, JudgeReading] = field(default_factory=dict)
     # Chars of the prompt TEMPLATE, before a sample is interpolated: one number per candidate.
     target_prompt_chars: int | None = None
+    # The JSON slot its scored node was asked to answer in alone (`pipeline_schema.py::reply_slot`);
+    # ``""`` where it was asked otherwise, in text or on several slots.
+    reply_slot: str | None = field(default=None, metadata=BY_HAND)
     # The bare question, where the dataset declared one distinct from `query` — what a judge reads.
     question: str | None = None
     # What the CONNECTOR reports of its cell, under the keys its declaration names.
@@ -164,11 +167,16 @@ class PipelineData:
 
     @classmethod
     def from_wire(cls, data: Mapping[str, object]) -> PipelineData:
-        return _PIPELINE.read(data)
+        slot = data.get("reply_slot")
+        return _PIPELINE.read(data, reply_slot=None if slot is None else text(slot, "PipelineData.reply_slot"))
 
     def wire(self) -> dict[str, object]:
         """A key is written only where it says something: an absent key and a default are one state."""
-        return _PIPELINE.write(self)
+        out = _PIPELINE.write(self)
+        # By hand: a sparse text key drops ``""``, which here is a reading.
+        if self.reply_slot is not None:
+            out["reply_slot"] = self.reply_slot
+        return out
 
     def terms(self) -> dict[str, object]:
         return _PIPELINE.said(self)
@@ -314,6 +322,7 @@ _SAYS_EVERYTHING = MeasuredCell(
         step_phases={},
         judge_readings={"t": JudgeReading(), "u": JudgeReading("label", "why")},
         target_prompt_chars=0,
+        reply_slot="",
         observations={"final_ranking": [1], "reward": 0.0, "opened": False},
     ),
 )
@@ -369,7 +378,8 @@ class Grade(NamedTuple):
     unscored: str | None
     # What the matcher compared to the truth; `None` where the formula reads no answer text.
     span: str | None
-    # How the matcher found `span` (`AnswerSpan.form`); `None` beside a `None` span.
+    # How the reply carried `span` (`Scorer.grade`); `None` beside a `None` span, or where the cell
+    # never recorded how its reply was asked.
     answer_form: AnswerForm | None
     # Where the truth sits in the ranking the formula reads, and its width; a `None` rank beside a width is a miss.
     ground_truth_rank: int | None
@@ -628,7 +638,7 @@ class Scorer:
             read._replace(
                 objective=objective,
                 span=None if span is None else span.text,
-                answer_form=None if span is None else span.form,
+                answer_form=None if span is None else _carried_form(facts, span),
                 field_hits=None if hits is None else tuple(hits.items()),
             ),
         )
@@ -644,6 +654,16 @@ class Scorer:
     def cell_formula(self) -> str:
         """What a cell's worth is read by: ``per_cell``, else its correctness alone."""
         return self.per_cell or CRITERION_BASE
+
+
+def _carried_form(facts: MeasuredCell, span: AnswerSpan) -> AnswerForm | None:
+    """A reply asked in one JSON slot is in form wherever its backend found the slot, whatever the
+    matcher reads off the bare value; one asked otherwise is the matcher's reading."""
+    if (slot := facts.pipeline.reply_slot) is None:
+        return None
+    if not slot:
+        return span.form
+    return "none" if facts.predicted in ("", NO_RESULT) else "in_form"
 
 
 CellGrade = Literal["fitness", "objective"]

@@ -155,7 +155,7 @@ PromptPotter belongs to the same family as [GEPA](https://arxiv.org/abs/2507.194
 |---|:--:|:--:|
 | Tunes model, temperature and pipeline thresholds together with the prompt | partly | ✓ |
 | Stops scoring a losing version early | partly | ✓ |
-| Prices every measurement, cache hits included | ✗ | ✓ |
+| Prices every measurement, cache hits included | partly | ✓ |
 | Open and inspectable: code on GitHub, a browser app, a run you pause, resume, rewind or fork | partly | ✓ |
 
 GEPA is ahead on reach: it ships inside DSPy's ecosystem. PromptPotter is also a bench: GEPA, CAPO and LEVI run inside it as optimizers under one grader, one budget meter and one stopping rule. The capability comparison is not a benchmark result ([the landscape](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/research/landscape.md#against-gepa-and-alphaevolve), [what we measure on](https://promptpotter.com/benchmarks)).
