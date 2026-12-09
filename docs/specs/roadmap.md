@@ -72,27 +72,31 @@ names the five entry points. `→` chains, `·` runs abreast.
      early-winner stop** on the same bound (§ The right winner — redundant mechanisms) · `bbeh` with a wider bench
      partition. Then a second round and § L4 closure.
 2. **The spine, by root move** (the moves `backbone-v2.md` dropped were reopened 2026-12-09):
-   - *Around window A, never abreast of it:* the gate keyed by worktree and blob · one wake behind every poll ·
-     the deletions with no precondition.
+   - *First, each alone:* the gate keyed by worktree and blob · one wake behind every poll · the deletions with no
+     precondition.
    - *The chain:* L4 as the same run (one store walk; the `.inner/` tree named `inner tree`, its dir by owner
      path) → every holder a job (the inner run a slot kind, the cycle and pass locks and the admission shell gone,
      a group hold on the book, the box log bounded) → a launch is its job's lines (`LaunchSpan` on the fold, the
      carriers gone, a fork as two records, the landing proof on box facts, notices and bulletins as box lines),
      the node document typed in both halves, the stop owning its cut → commands decided by their handlers, one
-     served offer shape, the browser map generated → `Stores` is the opened account.
+     served offer shape, the browser map generated, a run reacting to events instead of building commands → `Stores`
+     is the opened account. Each link reports `piece_edges` (`scripts/gate.py::_PIECES`) by pair and raises none: no
+     job holder reads `.campaigns` once the bag goes, and the handlers link cuts Runs' imports of the command kinds.
    - *Beside it:* the records (facts filed once, the answer→filer record, the send door, then **honest**) · scorer
      presets ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102)) · the run-data logs and
      consent onto `Log` · the environment read at the edge, the Docker door denying by default · views that decide
      nothing · TermNorm serving `/version`, then the probe that reads it.
-   - *The box landing:* run data on the box and the desk is wiped, not migrated (operator, 2026-12-09); the user
-     list, API keys and grants move in the one confirmed step; v0.9.2 is cut there.
+   - *The box landing*, after the account and identity logs, so the box's survivors move once: run data on the
+     box and the desk is wiped, not migrated (operator, 2026-12-09); the user list, API keys and grants move in the
+     one confirmed step; v0.9.2 is cut there.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · one reading type per
    bench read · the route roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
 4. **Features, each after the backbone it needs.**
    - After scorer presets: the induced judge
      ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101)) · NeMo Gym
      ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)).
-   - After window B: the SkillOpt and EvoSkill presets
+   - After window B and the keep-rule and sampler node kinds (so a preset is yaml over shared kinds, and the peers'
+     member packages retire): the SkillOpt and EvoSkill presets
      ([#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95)) · OpenEvolve
      ([#96](https://github.com/PromptPotter/prompt-potter-optimizer/issues/96)).
    - **deep** → the folder-reading proposer

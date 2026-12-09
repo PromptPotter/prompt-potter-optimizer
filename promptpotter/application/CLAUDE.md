@@ -21,6 +21,8 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
   < presentation/
 ```
 
+The seven pieces cut across the ladder (`scripts/gate.py::_PIECES`, [`decisions.md`](../../docs/decisions.md) § 0013): a new module joins its piece's row or fails `layering`, and an import against the piece order is a `piece_edges` row that only falls.
+
 A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, `config`'s types, grading, the contract, the toolkit (`optimizers/`' top-level modules, `variation/`) and its own package (`scripts/gate.py::_MEMBER_FENCE`); a setting reaches it through the face.
 
 - **`intelligence/` imports neither `bench/` nor an optimizer**; both import it at module level. A back-import moved into a function hides the cycle, it does not fix it. Nothing outside `optimizers/` imports an optimizer package (`scripts/gate.py::_IMPORTS_OPTIMIZER`).

@@ -51,14 +51,16 @@ Every change then has the same recipe: an event type, a fold clause, a command h
 | Piece | Owns |
 |---|---|
 | **Host** | The box: its log of launches, the jobs and workers, and the locks that prove a process alive. Under it, the kernel: the home and the install's frozen settings. |
+| **Records** | The content-keyed measurement archive and the logs. |
 | **Accounts** | Who asks, what they may do, and what they own, including their workspace and datasets. Identity is checked once, at the edge, and the opened account is handed inward. |
 | **Money** | One book: a hold, then a charge, then a release or refund. Balance, ceiling and quota are folds of it. One send door prices, holds and charges every model call. |
 | **Pipelines** | Anything with tunables, in one shape: a user's pipeline and every optimizer (`pipeline.yaml`). Nodes come from one library of kinds. Inside it sit the grading rank and the model-provider port. |
 | **Runs** | The loop. It walks an optimizer pipeline over a target pipeline and scores through one gateway. Self-optimization (L4) is a run whose target is an optimizer. |
-| **Records** | The content-keyed measurement archive and the logs. |
 | **Control** | The catalogue of commands, reads and refusals, and the served contract. The doors (CLI, the run skill, the embedded run, REST, the webapp, the landing and the worker entry) only put it into words. |
 
-Imports point inward along that order.
+Imports point inward along that order, toward Host. Records sits second because the archive and the logs are the
+port every piece files to. The gate states each piece's paths and counts the imports against the order, a count
+that only falls (`scripts/gate.py::_PIECES`).
 
 ## An optimizer is yaml
 

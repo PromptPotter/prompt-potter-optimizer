@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
-from gate import _EXAMPLE_PLUGIN_DIR, SURFACE_LEDGER_READS, ladder, ladder_knots
+from gate import _EXAMPLE_PLUGIN_DIR, SURFACE_LEDGER_READS, ladder, ladder_knots, piece_pairs, pieces
 from processes import REPO, branch_base, clone_cache, clone_root, exclusive, git, replace_changed, run
 
 from promptpotter.shared.import_walk import import_statements
@@ -76,6 +76,9 @@ BASELINE = {
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
     "ladder_edges": 9,
+    # Imports against the seven pieces' order (`gate.py::_PIECES`), counted since 2026-12-09; it only
+    # falls. `--edges` prints each under its pieces' pair.
+    "piece_edges": 401,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 11,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -836,10 +839,13 @@ def _type_cycles(statements: dict[str, list[list[Any]]]) -> int:
     )
 
 
-def _ladder_edges(files: _Facts, statements: dict[str, list[list[Any]]]) -> int:
-    """`gate.py::ladder`'s edges over the package's imports, kept per everything it reads: those
-    imports, the files it reads itself in the tree the gate counts (each `__init__.py`, for whether
-    it holds code, and the example plugin's, a member), and the gate's own code."""
+def _edges_against(
+    files: _Facts, statements: dict[str, list[list[Any]]], order: Callable[[dict[str, set[str]]], tuple[Any, ...]]
+) -> int:
+    """The edges *order* (`gate.py::ladder` or `gate.py::pieces`) counts against it, its last answer,
+    over the package's imports, kept per everything it reads: those imports, the files it reads itself
+    in the tree the gate counts (each `__init__.py`, for whether it holds code, and the example
+    plugin's, a member), and the gate's own code."""
     walked = {
         rel.removeprefix(_PACKAGE): sorted({t.removeprefix(_PACKAGE) for f, _ in found for t in f})
         for rel, found in statements.items()
@@ -848,14 +854,14 @@ def _ladder_edges(files: _Facts, statements: dict[str, list[list[Any]]]) -> int:
         *(files.rel(REPO / rel) for rel in statements if rel.endswith("/__init__.py")),
         *sorted(map(files.rel, (REPO / _EXAMPLE_PLUGIN_DIR).rglob("*.py"))),
     ]
-    gate = files.blob(files.rel(Path(inspect.getfile(ladder))))
+    gate = files.blob(files.rel(Path(inspect.getfile(order))))
     held = "\0".join([json.dumps(walked, sort_keys=True), *map(files.blob, reads), gate])
 
     def walk() -> int:
         files.read.update(reads)
-        return len(ladder({rel: set(targets) for rel, targets in walked.items()})[2])
+        return len(order({rel: set(targets) for rel, targets in walked.items()})[-1])
 
-    return int(files.kept(f"ladder\0{hashlib.sha256(held.encode()).hexdigest()}", walk))
+    return int(files.kept(f"{order.__name__}\0{hashlib.sha256(held.encode()).hexdigest()}", walk))
 
 
 def _unread_imports(tree: ast.Module) -> list[list[Any]]:
@@ -941,7 +947,8 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
         **priced,
         "deferred_imports": source["deferred_imports"],
         "type_cycles": _type_cycles(imports),
-        "ladder_edges": _ladder_edges(files, imports),
+        "ladder_edges": _edges_against(files, imports, ladder),
+        "piece_edges": _edges_against(files, imports, pieces),
         "p_record": records,
         "p_record_drift": records_left_out,
         "p_served": sum(prop not in read for name in contract["served"] for prop in schemas[name]),
@@ -1039,6 +1046,8 @@ if __name__ == "__main__":
     if "--edges" in sys.argv[1:]:
         for knot, edges in ladder_knots(ladder()[2]).items():
             print(f"{knot} ({len(edges)})", *(f"  {edge}" for edge in edges), sep="\n")
+        for pair, edges in piece_pairs(pieces()[1]).items():
+            print(f"{pair} ({len(edges)})", *(f"  {edge}" for edge in edges), sep="\n")
         raise SystemExit(0)
     files = _Facts(REPO, clone_cache() / _FACTS)
     counted = compute_ledger(files)
