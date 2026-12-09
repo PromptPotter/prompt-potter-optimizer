@@ -24,7 +24,7 @@ landing, so shapes settle before L4 spends.
 `RoundStatement` nests, 2 name a reader on themselves and 43 are read in several modules.
 
 - **The layering is fictional at runtime**: the package holds no function-local import and its
-  runtime file graph is acyclic, but 9 `TYPE_CHECKING` imports lie on a file-level cycle, so a
+  runtime file graph is acyclic, but 6 `TYPE_CHECKING` imports lie on a file-level cycle, so a
   type-only block hides each knot rather than cuts it. The knots left:
   - the store hub, three: `account_trail` and `dataset_access` type `stores.Stores`, while
     `spend_book` types `campaign_store.CampaignStore`. Each takes the whole hub
@@ -33,7 +33,6 @@ landing, so shapes settle before L4 spends.
     fields. `account_trail` cannot be handed `campaigns` (b5-scope stopped there): `workspace_lines` reads
     seven `CampaignStore` members, and `campaign_store.py` imports `account_trail.py::bank_before_removal`
     back. Its cut is `workspace_lines` moving to its one caller, `application/account.py`;
-  - the node document, two: `pipeline_params` and `search_point` type `pipeline_schema`;
   - `datasets/origin_readiness.py` types `pipeline_resolve.py::Resolution`, and no move names it;
   - potter's dispatch, two: `bundle.py` types `facade.py`, and `compose.py` types `bundle.py`.
 
@@ -57,12 +56,12 @@ and `landing.py::landing_key`; what it found is a row below).
   promptpotter` is 0.
 - **An install or research definition edit ticks no feed** (those tiers sit off every stamp); the cells ETag
   does move (`dataset_access.py::definition_version`). **Re-test:** a definition edit moves the dataset's feed version.
-- **A sandbox deleted alone stays cached; evidence locates its subject twice** (x15-feed, 12-03):
-  `cycle_reads.py::_Owned.sandboxes` keeps a sandbox until its owner's version moves, because `io.py::stamp`
-  stamps no owner for a write under `.inner/`; `evidence/read.py::evidence_version` runs `_at` per subject and
-  `subject_evidence` runs it again (`_Located` is not carried from the validator to the body). Root: a write under
-  `.inner/` stamps its owner; the validator hands its location to the body. **Re-test:** a spy on `_at` counts one
-  call per subject per read.
+- **A new sandbox is unseen until its owner moves; evidence locates its subject twice** (x15-feed, 12-03):
+  `cycle_reads.py::_Owned.stores_found` re-walks an owner's sandboxes only when its version moves, because
+  `io.py::stamp` stamps no owner for a write under `.inner/`; `evidence/read.py::evidence_version` runs `_at` per
+  subject and `subject_evidence` runs it again (`_Located` is not carried from the validator to the body). Root: a
+  write under `.inner/` stamps its owner; the validator hands its location to the body. **Re-test:** a new sandbox
+  under an unmoved owner is found; a spy on `_at` counts one call per subject per read.
 - **On Windows a replace is refused while a reader holds the file**: one thread looping `write_bytes`
   and four looping `read_bytes_optional` on one file for 20 s saw 86 of ~210 writes raise `PermissionError`
   past `store/io.py::_atomic_replace`'s three tries, at 6fa93bab0 (whose reads retry, 0 refused, where
@@ -247,9 +246,6 @@ read standing rounds off the ledger.
   whatever the press. **Held:** unreproduced at ml-8 (4-core cloud: 0 of 3 moved at press 16, 0 of 3
   at 64); reproduce it first. **Re-test:** three runs at press max leave `capo/resumed` and
   `gepa/resumed` UNMOVED against each other.
-- **`ScoreboardRow.rank` is read by no one** (x14-recs, 12-02): every caller of `Round.ranked` reads
-  `.reading`. Root: `ranked()` returns the readings and `ScoreboardRow` goes (its holder `scripts/offline_run.py`
-  too). **Re-test:** `git grep -c ScoreboardRow -- promptpotter scripts` is 0.
 - **A walk's window type is spelled twice** (x14-recs, 12-02): `scoring/walk.py::Armed` beside
   `store/command_log.py::LookaheadWindow`. Root: `LookaheadWindow` carries `expires`, set where the command log
   folds the press. **Re-test:** `git grep -c "class Armed" -- promptpotter` is 0.
@@ -258,11 +254,11 @@ read standing rounds off the ledger.
   reads the command log once per press.
 
 - **A dataset-level measurement log grades under its definition's unlocked criterion** (w11-runner
-  census, 11-28; wr-scorer, 11-29): `promptpotter/application/views/measurement_log.py::_leaderboard_page`
-  builds `Resolution(config, …)` off the definition's config when the scope names no cycle, so a dials
-  definition is graded by the scorer no campaign ran, and there is no `ScoringLockedRecord` to read: each
-  campaign locks its own. The root is a decision of which scorer a cycleless read serves — **Rides
-  with:** W — **Re-test:** `git grep -n "Resolution(config" -- promptpotter/application` is empty.
+  census, 11-28; wr-scorer, 11-29): `views/measurement_log.py::LogUnder.dataset` grades off the definition's live
+  config when the scope names no cycle, so a dials definition is graded by the scorer no campaign ran, and there is
+  no `ScoringLockedRecord` to read: each campaign locks its own. The root is a decision of which scorer a cycleless
+  read serves — **Rides with:** W — **Re-test:** `LogUnder.dataset` still builds its scorer off the definition's
+  `config.scoring`.
 - **A cold dashboard read races its facts' first write** (wr-scorer, 11-29): `served_dashboard.py`'s
   `ServedDashboard(**banked | …)` raised 34 `extra_forbidden` errors for `DashboardFacts` on a launch's
   dashboard read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both
@@ -282,10 +278,6 @@ read standing rounds off the ledger.
   its first cell is bounded by no one hold, and the filed `StopSpend` carries no set-aside (the bench released
   it). Root: the stop files what a resumed round's sends hold before a cell. **Re-test:** a resume raised by the
   amount a stop names runs another cell, on either axis.
-- **An unpriced arm's optimizer seconds read 0** (x17-benchrows, 12-03): `head_to_head_price.py::_arm_price`
-  sums `calls_s` into `ArmPrice.wall_clock_s` and `serial_s` with a 0 optimizer share where the treatment never
-  ran, the zero-for-unknown the arm's `usd` dropped. Root: a share no campaign measured is `None`, and so is the
-  sum. **Re-test:** an unrun treatment's `wall_clock_s` is `None` (`test_spend.py`'s bench rows pin 0 now).
 - **A crashed bench pass reads open forever** (x21-state, 12-03, a symptom): `cycle_state.py::BenchOpenFold` folds
   the bench bracket on the own ledger and never resets, while `dashboard_fold.py::DashboardFold`'s bracket resets at
   a wiring. A pass that dies inside its bracket leaves the cycle's bench open: a state the run can enter but not
@@ -418,7 +410,7 @@ bill.
   12-05).
   - An outer cell's row carries no `step_tokens` on purpose (`inner/spawn.py` ~:335): its inner sends were already
     billed.
-  - So a replay of that row files no `ReplayPart` (`bench/walk.py` ~:410). The arm then has no billed row, and
+  - So a replay of that row files no `ReplayPart` (`scoring/walk.py` ~:411). The arm then has no billed row, and
     `ArmReading.spend` serves null where the brief's contract is a replayed cell's $0.
   - Root: the outer row records what its inner run billed, without `cell_billing` billing it twice, so a replay
     files its measured $0.
@@ -452,9 +444,9 @@ bill.
   that passes its hold shows only on the inner's dashboard. Its money is counted; only the display misses it.
   Root: the fold files an overshoot under its job chain. **Re-test:** an L4 outer's dashboard serves its
   inner calls' overshoot.
-- **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
-  the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
-  leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
+- **The L4 leg's 429 hold is counted, never placed** (wr4-money, 11-29; 2f8af2a40): `scripts/offline_run.py::run_l4`
+  counts one `provider_hold` over every ledger, so the rule filing it on its sender's ledger is proven only by
+  pytest. **Re-test:** the L4 leg asserts each `ProviderHoldRecord` on its sender's ledger.
 - **A cell is held far above its bill** (v0.9.0 preview, 11-30): all 630 cells were held at 119,112 tokens,
   against bills 57–450× smaller (median 153×). 119,112 = 3 attempts × (31,000 + 512 + 8,192): the
   `spend_bound` the backend serves on the node (read 12-01 off a run's `resolved_run`), which
@@ -674,10 +666,10 @@ selection explicit.
 **Unexamined:** none (w11-connectors read `connectors/harbor.py`, `connectors/dspy_module.py`,
 `infrastructure/llm/openai_compat.py` and `infrastructure/llm/base.py` against the Target).
 
-- **A resume's defaults pin is compared whole** (EP 08, 12-02): `pipeline_resolve.py::defaults_drift` compares
-  `DefaultsPin(bench, treatment)` with `==`, so any moved leaf reads "manifest moved"; the one lead behind a resume
-  refused that way on stream. Root: the guard compares the leaves the run laid, as `moved_leaves` does for the
-  model floor. **Re-test:** a defaults pin moving a leaf the run never laid resumes.
+- **A resume's defaults drift warns by part, not leaf** (EP 08, 12-02): `pipeline_resolve.py::defaults_drift`
+  compares `DefaultsPin` whole and refuses no resume now (`mint.py::resolve_resume`; untraced: an L4 seat's
+  `treatment.digest` in the outer origin hash), so a leaf the run never laid still warns. Root: it names the laid
+  leaves, as `moved_leaves` does. **Re-test:** a pin moving an unlaid leaf resumes with no drift warning.
 - **An output contract laid in a dataset's overlay is frozen open; an authored one closed** (landing, 12-03):
   `draft_edit.py::NodeOutputEdit` runs `NodeOutputSchema.authored` (every field said, each object closed), but an
   `output_schema` a dataset's `pipeline_overlay` lays reaches `NodeCall` as written, so one contract has two frozen
@@ -728,18 +720,6 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
-- **A provider's schema-parse refusal reaches us as a backend fault, not a model's miss** (L4 pilot, 12-05): 8
-  justlogic arms were cut `broken: scoring_error_abort`, owner operator, each on ONE cell, a Groq-via-OpenRouter HTTP
-  400 "Parsing failed. The model generated output that could not be parsed" / "Generated JSON does not match the
-  expected schema". `sample_measurement.py::_OUTPUT_FAILURE_CODES` already files a model's `json_parse_failed` /
-  `schema_validation_failed` as a measured MISS of its configuration, but TermNorm reports these upstream 400s as a
-  generic upstream error, so they never reach that code. It cost the pilot's best inner arm (12-05 run 4, justlogic
-  seat f060 R4, 0.270 → 0.486 paired, n=37, p=0.02, cut on one such cell). Root, in TermNorm's working tree and
-  awaiting the operator's commit there: its `_generation_failure` (`core/llm_providers.py`) maps the provider's
-  report (Groq's `json_validate_failed`, and its message relayed by OpenRouter) to `output_truncated` /
-  `json_parse_failed` / `schema_validation_failed`, one 422 envelope with TermNorm's own parse
-  (`_output_failure`); this row goes when that lands. **Re-test:** a cell whose provider refuses its generated JSON
-  grades a miss, and its arm runs on.
 - **A repair attempt files no trace of where its tokens went** (L4 pilot, 12-05): two inner `l2_context` calls
   (minimax-m3.1-flash via Together, effort low) billed their whole 8,000-token cap for 482 and 527 chars of raw
   content, reasoning reported 0; the `RepairAttempt` filed on the call (`openai_compat.py::_retried`) keeps the
@@ -748,7 +728,10 @@ selection explicit.
   files its returned reasoning's length beside `chars`. A third call (run 4 round 1) ran away on BOTH rungs
   (16,000 output tokens billed, raised to the caller): its last attempt reads `reasoning_chars=0`, so the host
   returned no reasoning, and each visible JSON stops one closing `}` short with `\n  ,\n` drift between fields —
-  the shape of a constrained-decoding loop emitting what the host does not return. Next: attribute one payload by
+  the shape of a constrained-decoding loop emitting what the host does not return. A fourth sighting, the first
+  outer one (12-08, `a-classify-email-pseudonymized-2026-12-08__2d4d13` round 4, minimax-m3.1-flash via OpenRouter):
+  `L2ContextOutput` cut at `finish=length` after 648 chars of content, mid `fork_proposal.reason`; the one
+  `clean_reask` rung healed it, so the call took 83 s and 13,986 tokens for one reply. Next: attribute one payload by
   block and send it to a second host of the model before deciding L2's route. **Re-test:** a runaway attempt's
   record says whether its tokens came back as reasoning.
 
@@ -777,32 +760,6 @@ imports an optimizer package.
   `children.py::SKILL_BODY_MAX_LINES` ties to `harbor.py::_write_skill`'s frontmatter by a test, not a shared
   constant. Root: delivery is an individual's param; harbor exports its frontmatter length. **Re-test:** a child
   steering `skill_delivery` reads its own channel.
-- **A potter variant's evidence is one undeclared string, so a cited row id refuses it** (operator, EP 08
-  live, 12-02): `citation_not_in_panel` refused 6+ arms across GPQA, word sorting and JustLogic, up to 2
-  of 3 in one round. In every refused arm the cited text had been placed in that same call's prompt. The
-  proposer added words around it:
-  - 4 arms prefixed a row id (`#156 | δ=…`, `#032 MODEL REASONING:…`); one id was even the wrong row;
-  - 1 arm completed a word the citable panel cuts mid-word with no marker (`panels.py`, against
-    `schemas.py`'s "the marker is VISIBLE");
-  - 1 arm spliced two transcript lines.
-
-  The gate is right, because it checks exactly what was rendered: the same line resubmitted without the id
-  passed. Defect: `schemas.py::VariantEvidenceGrounding` is `citation: str`, with no description and no row
-  slot, so the rule lives only in `pipeline.yaml`'s prose, while every panel names rows by `[#id]` and the
-  wire already types row ids in `targets_rows`. Action: the grounding declares the row as a checked id plus
-  a quote, and the quote is searched within that row's item (`panels.py` items carry `quotes=`). Stripping
-  the prefix in the gate is the patch. Same fact elsewhere:
-  - `validators.py` cuts without a marker and tokenizes the whole panel as one stream, so joined lines pass
-    although the prompt forbids them;
-  - `behavior_checks.py`'s `_EVIDENCE_RE` counts `#\d+` as a citation while L1 makes it fatal;
-  - `targets_rows` is never tied to the quoted row;
-  - a refusal names the allowed panels but not the unmatched words.
-
-  Other holders of the grounding: `l1.py`, `l1_wire_schema.py`, `registry.py`'s `citable=`,
-  `domain/opt_search_point.py::EvidenceGrounding`, `scripts/offline_world.py`, `L1Variants.tsx`.
-  **Rides with:** area 09's chain. **Re-test:** grep a fresh run's readouts for `citation_not_in_panel`:
-  0 refusals whose cited text is in the rendered prompt.
-
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
   `race.py::PairedTTest.cut`'s `settled` signal is reached by no leg, so a change to it moves no
   key. **Rides with:** area 09's chain, with area 14's offline legs. **Re-test:** `offline_run.py
@@ -855,13 +812,12 @@ AUC.
   alone (`scoring/sample_measurement.py`), so `nodes_ran` is `None` (unobserved) and the whole menu stays.
   Root: core stamps each in-process node it ran. **Re-test:** a two-node in-process C0 whose second node
   never fires offers none of its fields.
-- **No L4 fixture buys an outer cell ahead, so an L4 outer ending is unread** (tw-j link 1):
-  `turns.py::run_walks`'s endings skip `land()` when `phase.cancels`, the connector's `cancel_stops_billing`,
-  which only the inner connector sets (`inner/spawn.py::CONNECTOR`). So an inner cell that
-  arrived, was filed under its claim and was cut may stay the outer campaign's own memory, with no
-  `UntakenBoughtRecord`. tw-j's e2e L4 fixture discarded 0 outer cells at press depth 4 and at 6
-  seats: the path is unreached, not refuted. **Rides with:** wave 6 (L4). **Re-test:** an L4 leg
-  pressed past one outer cell discards one, and its ledger names it untaken.
+- **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
+  7730e2dab): `turns.py::_ScoringPhase.discard` files a returned-fresh cell untaken on every exit
+  (`walk.py::file_untaken_bought`), but the inner connector cancels (`cancel_stops_billing`), and a cancelled cell
+  reads no row (`walk.py::Walk.untaken_bought`); only `tests/test_scoring.py` presses past a cell, on a patched
+  connector. **Rides with:** wave 6 (L4). **Re-test:** an L4 leg pressed past one outer cell discards one, and its
+  ledger names it untaken.
 - **An inner cell's fault and an operator refusal share one string** (x23-initwords, 12-03, a symptom):
   `inner/spawn.py::_continue_inner_campaign` raises `CellUnscoreableError` with refusal prose that may reach the
   outer optimizer. Root: the fault carries a code its reader words. **Re-test:**
@@ -1040,45 +996,26 @@ the served contract is generated and the browser derives nothing; mobile first.
   code with its status, but a raise spells its code as a literal, so an unknown code fails at runtime with a
   `ValueError`, not at type check. Root: a `ServedCode` enum keyed by the table. **Re-test:** no raise in
   `promptpotter/` passes `code=` a string literal.
-- **A raising class contradicts its code's status** (x14-refuse, 12-02): `application/account.py` and
-  `infrastructure/identity/accounts.py` raise `BadRequestError` for a 401 code, `maintenance/landing.py` a
-  `ConflictError` for a 503, `views/measurement_log.py` an `OperatorInputError` for a 409; the table serves the code's status, so the class
-  says one status and the wire another. Root: the class is picked from the code's row. **Re-test:** a test
-  fails on a raise whose class's status differs from its code's row.
-- **The CLI offers `next: start` beside `refused:`** (EP 08, 12-02): `cycles` and `dashboard` print the next act
-  under a refusal that bars it, and the hint brackets a literal (`application/views/render/phase.py::_spelled`).
-  Root: a refusal's acts are served with it, and the render reads them. **Re-test:** a refused draft's `cycles`
-  names no act its refusal bars.
-- **The page offers ▶ on a campaign that refuses resume** (EP 08, 12-02): the resume button is offered from
-  the campaign's phase, not its served resume refusal. Root: a refusal is a served row the button reads, as
-  Start reads the draft's. **Re-test:** a campaign whose resume is refused shows ▶ disabled with that refusal.
-- **A viewed campaign is pinned to a concrete cycle, so a fork strands the page** (operator, EP 08 live,
-  12-02): `gpqa-diamond-oss20b__636a93` forked three times by L2/L3, and its page kept the retired
-  `fork_118f1a79`: the chart and round list stopped at round 5 while the run was at round 10. The run controls
-  also died (`run_declined`), and the sidebar row lost its highlight. The server stitches the line correctly:
-  the live cycle's dashboard serves rounds 0..9, two forks deep. Defect:
-  `webapp/lib/state/workspace.tsx`'s address store holds the cycle id, not "this campaign's line".
-  `ForestRows.tsx` writes `live_cycle` as a path when a row is clicked. The view memory restored on a
-  campaign switch checks only that the address exists, and a retired cycle passes. Re-targeting rides only
-  on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-state.ts`,
-  `compare-selection.ts`, and `OptimizerPane.tsx`, which reads `successor` as a label only. Action: the
-  viewed subject is the campaign line, and its leaf is derived from the served `live_cycle` on every render;
-  a concrete cycle is pinned only when a person picks an old one. `address.ts::ViewedSubject` gained a
-  `{ campaign }` line subject after this was filed: run the re-test before building. Same fact elsewhere:
-  - `read_model.py::supersede_line` walks the chain `campaign_store.py` already owns: delete the second
-    walk.
-  - CLI `dashboard --campaign X` refuses `ambiguous_id` on a forked campaign (`cycle_addressing.py`), though
-    its `--help` says "default: the active one".
-
-  **Rides with:** area 12's chain. **Re-test:** open a campaign, fork it twice (an offline run), and the
-  page follows to the live cycle without a reload; `dashboard --campaign` on a forked campaign answers the
-  live cycle.
-- **The TS row union borrows the Python deep-read union's name** (wr3-subtree, 11-29): `webapp/lib/api/types.ts`'s
-  `HierarchyEntry` is the listing's row union, while `domain/hierarchy.py::HierarchyEntry` is the deep-read union
-  (TS `SubtreeEntry`). Separately, `CampaignMenu.tsx` guards a null `delete` that the listing never serves,
-  because `ListedCampaign` reuses the deep-read row type. Root: the TS names follow the generated Python names,
-  and a listed row is typed by what the listing serves. **Re-test:** each union keeps one name in Python and TS,
-  and no listing reader guards a null the listing never serves.
+- **A raising class contradicts its code's status** (x14-refuse, 12-02): `application/account.py` raises
+  `BadRequestError` for a 401 code, `maintenance/landing.py` a `ConflictError` for a 503, `views/measurement_log.py`
+  an `OperatorInputError` for a 409; the table serves the code's status, so the class says one status and the wire
+  another. Root: the class is picked from the code's row. **Re-test:** a test fails on a raise whose class's status
+  differs from its code's row.
+- **The CLI prints a last claim's `refused:` beside `next: start`** (EP 08, 12-02): `views/render/answers.py`'s
+  `cycles` and `dashboard` print `RunAdmission.refused_with` (how the cycle's last claim ended) while
+  `domain/hierarchy.py::RunAdmission.of` still offers the act it may bar. **Held:** a decision, whether a last
+  claim's refusal withholds the offer. **Re-test:** a refused draft's `cycles` names no act its refusal bars.
+- **A remembered pin is restored on its root hop alone, so a fork strands it** (operator, EP 08 live, 12-02; the
+  viewed campaign is its line now, the leaf its served `live_cycle`): a cycle row a person clicked is
+  remembered, and a campaign switch restores it where its root hop is listed (`workspace.tsx::resumed`), so a cycle
+  a fork retired since passes; a pin moves onto a fork only with the latest-launch pointer (`followPointer`). Same
+  fact in the store: `read_model.py::supersede_line` walks a line forward and `CampaignStore.line_to` walks it back
+  on a loop of its own. **Rides with:** area 12's chain. **Re-test:** pin a live cycle, fork it (an offline run),
+  switch away and back: the page reads the live cycle; one supersede walk serves both directions.
+- **A listed campaign's Delete is typed nullable** (wr3-subtree, 11-29): `CampaignMenu.tsx` guards a null `delete`
+  the listing never serves, because the listing and the deep read share `domain/hierarchy.py::HierarchyCampaign`,
+  whose `delete` is null under the subtree read. Root: a listed row is typed by what the listing serves.
+  **Re-test:** no listing reader guards a null the listing never serves.
 - **mint pays the decomposition itself, so the host door loads `bench/llm_call`** (w11-web3 census, 11-28;
   x15-kern, 12-02): the framing helpers moved below the bench, but `initialization/mint.py::_framed` still calls
   `bench/task_context.py::commit_task_framing` (mint its only caller), which imports `bench/llm_call.py`; the stdio
@@ -1179,7 +1116,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   `draft_edit.py::EditDraftPatch.prompt_texts` walks every string of `config`, not its prompt fields, so a
   version's text passes by matching any config value. Root: the check reads the prompt keys alone.
   **Re-test:** a version whose text matches only a model id is refused.
-- **A steer fork's config rows start unlocked** (x15-nodeui, 12-03): `NodeConfigEditor.tsx` (values mode) seeds
+- **A steer fork's config rows start unlocked** (x15-nodeui, 12-03): `node-config.ts::configRows` (values mode) seeds
   every row `locked: false` whatever `movable_by` says, so the fork's lock glyphs and its node lock disagree. Root:
   `configRows` seeds `locked` from the served flags. **Re-test:** a steer fork's held param renders locked.
 - **Candidates and node-surface keep words for served sets** (w11-web census, 11-27; x15-candui served the lens
@@ -1376,17 +1313,11 @@ budgets.
   between a command's own steps, where tw-r2 and tw-r3 found their bugs. Root: the world steps the
   command and picks the cell that lands between two steps, by an event, never the clock. **Rides
   with:** wave 6. **Re-test:** a leg lands a cell between a pause's two steps, on every run.
-- **Vitest's start meets load from outside the gate lock** (w7-gate, built, Windows re-test owed):
-  inside a gate it starts beside no check (`gate.py::Check`'s `started`), and `npm test` outside one
-  queues behind the clone's lock (`scripts/queue_then.py`) rather than sharing its hard-coded 90 s
-  worker start; five looping builders plus one full gate reaped none on a 4-core Linux box (127
-  runs). **Re-test:** five looping builders plus one gate on the Windows desk reap none.
-- **A vitest test's 5 s budget pays a fresh module graph** (group M's full gate, then B6's, 2026-11-28;
-  built, re-test owed): `stale-build.test.ts`'s stream test calls `vi.resetModules()` and re-imports
-  `lib/api/client` and `lib/live-stream` inside the test. It timed out at 5.10 s and 5.14 s under the
-  gate's load. `lib/diagnostics.ts` imported the whole `@/lib/api` barrel for two of `client.ts`'s
-  names, so the re-import evaluated every API module; it imports `client` now (alone: 268 → 61–73 ms).
-  **Re-test:** the file's slowest test stays under 1 s inside a full gate.
+- **Vitest's start meets load inside the gate** (w7-gate; ed555eb60 dropped its in-gate guard): `npm test`
+  outside a gate queues behind the clone's lock (`scripts/queue_then.py`), but the gate's `vitest` check declares no
+  `started` (`gate.py::Check`), so its workers meet vitest's hard-coded 90 s start under every other check's load.
+  Suspected root: the gate holds cores for it until its workers start, as for e2e. **Re-test:** five looping
+  builders plus one gate on the Windows desk reap none.
 - **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28):
   `offline_run.py::traced` saw 1 to 66 lines differ in 29 of 57 children (`capo/skipped`,
   `gepa/skipped` the most). So a key built from `unrun` can move on noise. bb-fold wrote the dashboard
@@ -1394,11 +1325,6 @@ budgets.
   `capo-pobb/resumed`), in `turns.py` and where a `FlightRecord` lands (`run_phase_control.py`,
   the flight record row above). Root: what a walk runs waits on the wall clock. **Rides with:** N8,
   before any key reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
-- **`test_identity.py` holds identity-key facts, not access guards** (s2-measure, 11-28; re-measured
-  11-29): 105 of its 146 tests raise no refusal, and the 41 that do name 45 distinct (refusal, door)
-  pairs, of which only 4 recur. So "one table per guard" over it mixes two concepts. Tabling the 4 pairs
-  and the 11 fixture-free raising tests cuts about 100 lines, not 550; no chain is sent for it.
-  **Re-test:** a table cuts at least 2% of `tests/test_identity.py` (5,187 lines).
 - **capo's skip twin moved once on the Windows desk** (w8-tests3's leg, 2026-11-27): the full gate
   on 6b3f691b3 read "a skip stands at [3] cells, its twin paused inside round 1 and resumed, skip,
   decisions and cells MOVED" with every count equal; `--only offline-run` on the same tree was green.
@@ -1442,17 +1368,14 @@ budgets.
   inner run is launched by the outer cell that measures it"), so the L4 door is an outer parked inside run init.
   The grep below read 3 before and after it. **Re-test:** `git grep -cE "state=Running\(\)|execute_round\(" --
   tests` is empty.
-- **The offline world answers a terminating L3 as no plan** (x20-layer, 12-03, a symptom):
-  `scripts/offline_world.py` keys L3 on `node.startswith("L3Plan")`, but a terminating L3's reply model is
-  `L3TerminatingOutput`, so a terminating L3 fire gets no `plan`. Root: the world dispatches on the layer's node, never
-  a wire class name the builder varies. **Re-test:** `git grep -n 'startswith("L3Plan")' -- scripts` = 0.
+- **The offline world dispatches a layer's reply on its wire class name** (x20-layer, 12-03; 456d6985c deleted
+  `L3TerminatingOutput`, the symptom): `scripts/offline_world.py::ByCallIdentity` keys each layer on
+  `node.startswith(…)`, so a reply model a builder renames loses its scripted fields. Root: the world dispatches on
+  the layer's node. **Re-test:** `git grep -c "node.startswith(" -- scripts/offline_world.py` is 0.
 - **The surface ledger reads a field only by name** (x21-evidence, 12-03): `scripts/complexity_ledger.py::_unread_fields`
   counts every field a generic printer walks as unread, so `p_unread_fields` stands at 17 for fields
   `views/render/evidence.py` prints. Root: a model a terminal view walks whole (`model_fields`) marks its fields read.
   **Re-test:** `p_unread_fields` = 0 with `evidence.py` unchanged.
-- **Imports stay as from-imports** (operator, 12-03; declined, not open): module-qualified imports measured −1,421
-  lines and were sound, and the operator declined them on readability grounds: a bare name reads faster than its
-  module path at every site. No survey proposes them again. **Re-test:** none; a reversal is the operator's.
 - **`gate.py --changed` never regenerates the served values** (x25-potter, 12-04): a prompt move passes `--changed`
   per link and goes red only in the full gate, where `webapp/lib/served-values.generated.ts` is stale. Root: the
   changed-set map omits the served-values build. **Re-test:** a prompt move under `gate.py --changed` regenerates

@@ -80,7 +80,8 @@ Six waves of chains with disjoint files. Each wave lands on the shape that makes
 | 5 | The money book files every hold, ceiling and cycle claim, spend is billed once, and admission is one pure function over the book (the hold module goes); the home and the install read once, at the edge | "Where is a launch admitted?" becomes one pure function and one test; an admission appends exactly one book record |
 | 6 | Holds as leases | A delete under a held cycle refuses, read from the box log alone |
 
-Dropped on 2026-12-02 as costing more than they make impossible: commands decided by their handlers, L4 as the
+Dropped on 2026-12-02 and reopened on 2026-12-09 (ordered in [`roadmap.md`](roadmap.md) § Sequence): commands
+decided by their handlers, L4 as the
 same run, the account and identity logs, the stores bag dissolved, the gate stating the piece order, each piece
 declaring its own files, the browser as a generated door, bulletins on the box, knobs served from their model, and
 the optimizers-as-yaml move past the shared node kinds and each optimizer's declared wire. The spine above stays the

@@ -8,7 +8,7 @@ Any new endpoint is multi-tenant by default.
 
 ### The backbone overhaul
 
-Direction and wave order: [`backbone-v2.md`](backbone-v2.md). The capability the backbone is shaped for is **retune** (N13):
+Direction: [`backbone-v2.md`](backbone-v2.md); what is left of it is ordered below. The capability the backbone is shaped for is **retune** (N13):
    - a new model's release re-tunes each connected pipeline and skill under one group hold, origins
      first;
    - the result is a dated ledger of per-target deltas and per-step changes;
@@ -47,18 +47,77 @@ dbllmbench connectors; the grounding and simpleqa judges; SealQA (a Harbor sourc
 (left to M13); archive and unarchive; the visits and the daily digest; the account trail; the Telegram
 admin bot.
 
-### After the release
+### The order
 
-1. **honest**, every bill reconciled with the provider's. 2. **deep**, the first feature.
-3. **Recombination at $0** (C9), then the mode head-to-head (PAID).
-4. **The optimizer climbs** (§ Optimizer tuning — the standing board). 5. **The preprint's evidence**:
-the bench track first; the N-arm mint verb; `bbeh` with a wider bench partition; anytime-valid
-confidence sequences as the default stopping rule, PoBB selectable
-([`../research/external-constraints.md`](../research/external-constraints.md) § Ranked, item 2); then,
-priced first, the comparability run, the budget dimension and the ablation rows. 6. **The hosted beta**:
-A1, then anon. 7. **Lane C** by dependency. 8. **Embedding** (§ Embedding (M15)), R1 first.
-9. **The early-winner stop**, last, with one crown ending the round: potter cheaper per verdict once
-its bound is derived (§ The right winner — redundant mechanisms).
+Two lanes. What voids a banked L4 outer cell is anything `domain/l4/cells.py::cell_key` reads: potter's
+fingerprint (`scripts/offline_run.py::unrun` keys un-run member code too), the treatment digest, the root cycle id,
+the offline world. So key moves are taken in two windows at the optimizer lane's own boundaries, and every spine
+landing after the first prints each seat's instrument, equal. Each spine link ends on a probe that reads zero and
+names the five entry points. `→` chains, `·` runs abreast.
+
+First, each alone: the ledger re-filed, its rows keyed by title · the gate states the seven pieces.
+
+1. **The optimizer climbs** (§ Optimizer tuning — the standing board):
+   - *Free:* the inner crown replayed over the banked lineages on each bar, and the cold-start row-order replay.
+     Beside it (PAID, cents): a C0 on a seat with reach at today's key.
+   - *Window A* (one chain, one world bump, every built-in regenerated): an offline L4 leg at the inner geometry
+     → row order as one mechanism (the pool reach, the `theta_cells` gate and `build_round_order` gone) → ALREADY
+     TRIED stating the mechanism and listing refused arms, a citation refusal naming the nearest line → an attempt
+     files its reasoning length → the `inner_campaign` pin (a sealed bench of 100, the crown a sign test).
+   - *Seats* (PAID, cents): a C0 at the L4 pin on seats with reach, reachable then delivered on 100 sealed rows,
+     the screen filed. Outer arms on every seat on one frozen ruler; *one authored round* on the elected panel
+     with a null and a known-sign arm.
+   - *Window B*, on a resolved arm: the hold-out's second tier, the unseen rows (search rows with no cell filed on
+     the line) as a derived reading, and an election on them only if it buys no cell per candidate · the one walk
+     fold · the ruler's statistics and the constant-side rule · potter's declared wire with the mechanism axis ·
+     an errored cell as a hole · μ0 and τ as a derived read · earlier candidates' transcripts on the unseen fold
+     ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)) · the shared acceptance gate's
+     knobs ([#94](https://github.com/PromptPotter/prompt-potter-optimizer/issues/94)) · knobs served from their
+     model · `field_p_best` · the `rewrite` node kind and workspace manifests · the scorer's row weight ·
+     **recombination at $0** (C9), then the mode head-to-head (PAID) · anytime-valid confidence sequences as the
+     default stopping rule, PoBB selectable
+     ([`../research/external-constraints.md`](../research/external-constraints.md) § Ranked, item 2), and **the
+     early-winner stop** on the same bound (§ The right winner — redundant mechanisms) · `bbeh` with a wider bench
+     partition. Then a second round and § L4 closure.
+2. **The spine, by root move** (the moves `backbone-v2.md` dropped were reopened 2026-12-09):
+   - *Around window A, never abreast of it:* the gate keyed by worktree and blob · one wake behind every poll ·
+     the deletions with no precondition.
+   - *The chain:* L4 as the same run (one store walk; the `.inner/` tree named `inner tree`, its dir by owner
+     path) → every holder a job (the inner run a slot kind, the cycle and pass locks and the admission shell gone,
+     a group hold on the book, the box log bounded) → a launch is its job's lines (`LaunchSpan` on the fold, the
+     carriers gone, a fork as two records, the landing proof on box facts, notices and bulletins as box lines),
+     the node document typed in both halves, the stop owning its cut → commands decided by their handlers, one
+     served offer shape, the browser map generated → `Stores` is the opened account.
+   - *Beside it:* the records (facts filed once, the answer→filer record, the send door, then **honest**) · scorer
+     presets ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102)) · the run-data logs and
+     consent onto `Log` · the environment read at the edge, the Docker door denying by default · views that decide
+     nothing · TermNorm serving `/version`, then the probe that reads it.
+   - *The box landing:* run data on the box and the desk is wiped, not migrated (operator, 2026-12-09); the user
+     list, API keys and grants move in the one confirmed step; v0.9.2 is cut there.
+3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · one reading type per
+   bench read · the route roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
+4. **Features, each after the backbone it needs.**
+   - After scorer presets: the induced judge
+     ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101)) · NeMo Gym
+     ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)).
+   - After window B: the SkillOpt and EvoSkill presets
+     ([#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95)) · OpenEvolve
+     ([#96](https://github.com/PromptPotter/prompt-potter-optimizer/issues/96)).
+   - **deep** → the folder-reading proposer
+     ([#98](https://github.com/PromptPotter/prompt-potter-optimizer/issues/98)) · code artifacts
+     ([#99](https://github.com/PromptPotter/prompt-potter-optimizer/issues/99)).
+   - Retune's `publish` and its ledger · the block picker.
+5. **The preprint's evidence**: the bench track first; the N-arm mint verb; then, priced first, the comparability
+   run, the budget dimension and the ablation rows.
+6. **The hosted beta**: A1, then anon
+   ([#41](https://github.com/PromptPotter/prompt-potter-optimizer/issues/41)).
+7. **Lane C** by dependency, with MLflow's registry
+   ([#90](https://github.com/PromptPotter/prompt-potter-optimizer/issues/90)).
+8. **Embedding** (§ Embedding (M15)), R1 first; the Future AGI gateway
+   ([#92](https://github.com/PromptPotter/prompt-potter-optimizer/issues/92)) on R4; a DSPy run in the browser app
+   ([#93](https://github.com/PromptPotter/prompt-potter-optimizer/issues/93)).
+
+### After the release
 
 #### honest — every bill reconciled with the provider's
 
@@ -539,7 +598,8 @@ routing before the library grows.
   (`gsm-hard-8b`, 2026-11-20: three default rounds and two authored arms moved nothing; 32% → 32% on
   100 held-out rows). PAL's own grader (`abs(ans − target) < 1e-3`) re-scores the 1,817 banked cells
   from 34.0% to 34.8%, so the grader is not the gap. The sandbox comes from a standard, never a new
-  product: Harbor's container already runs agent tasks, and OpenShell is the path. **Closes when**
+  product: Harbor's container already runs agent tasks, and a confined container is the path (no network, no
+  capabilities, non-root, the paying key kept on the host); OpenShell is one Harbor `environment`. **Closes when**
   `gsm-hard-8b` runs under it and its origin is read on the same 100 held-out rows.
 - **One measuring loop inside the round.** A round already runs a loop: pick rows, let the surviving
   candidates answer them, update θ, cut, elect. Every part it needs exists: the ruler (θ, δ) and each
