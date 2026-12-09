@@ -44,8 +44,8 @@ campaign:
   # The re-anchor is LINEAR and only exists because `compile_scorer` refuses an empty formula and
   # its scorer clamps [0,1]: one headline point of lift is one fitness point, so the paired
   # estimator's reported effect IS the mean held-out lift — a number you can read, not merely order
-  # by. The window is half a unit each side of zero: a 20-row bench moves in steps of 0.05, so a
-  # cell clips only past ten rows of lift or loss. A `floored` cell measured no lift and scores 0.0.
+  # by. The window is half a unit each side of zero: a 100-row bench moves in steps of 0.01, so a
+  # cell clips only past fifty rows of lift or loss. A `floored` cell measured no lift and scores 0.0.
   # Re-check here, not by intuition, once a banked corpus exists under this measurand.
   scoring:
     per_sample: 0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5))
@@ -64,8 +64,9 @@ campaign:
     elimination_n_min: 4
     # Potter's knobs — the overlay on its manifest's nodes (assets/optimizers/potter/).
     nodes:
-      # = a panel's search seats: the draw leaves out the parent's crowning seats, and the origin
-      # panel tops every arm walked to its draw's end back up to all six (`round.py::read_origin_panel`).
+      # = a panel's search seats. A round's draw leaves out the seats that crowned its parent
+      # (`members.py::AdaptiveQueue.draw`); each arm that walked its whole draw is then measured on
+      # those seats too (`measure.py::read_origin_panel`), so the election pools all six.
       adaptive_queue:
         config:
           sp_budget_round: 6
@@ -126,8 +127,8 @@ panel:
   # The cell itself is trimmed to pay for that width: 4 rounds x 3 variants instead of 5 x 4.
   #
   # Laid over each seat dataset's own `campaign:` block, as any campaign block is. Two facts follow:
-  # - A round reads the first 40 search rows less the crowning cells, then refills from row 41
-  #   (`members.py::AdaptiveQueue.draw`, `adaptive_queue_mechanism.py::covered_prefix`).
+  # - A round draws the first 40 search rows less the crowning cells, and every walk reads that
+  #   draw alone (`members.py::AdaptiveQueue.draw`, `adaptive_queue_mechanism.py::covered_prefix`).
   # - `partition_bank` ranks rows by `stable_hash([seed, key])`, so the seats draw other rows than
   #   the seed screens below read: those screens no longer describe the seats.
   #
@@ -142,8 +143,10 @@ panel:
   inner_campaign:
     scoring: em_match(predicted, ground_truth)
     sp_budget_origin: 40
-    # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots.
-    dataset_split: {bench: 20, demo: 0, tolerance: 2}
+    # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
+    # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its
+    # one tenth of the bench.
+    dataset_split: {bench: 100, demo: 0, tolerance: 10}
     bench_trigger: every_adoption
     optimization:
       # The width of the area `held_out_lift` reads, and inside every cell's key.
@@ -156,6 +159,9 @@ panel:
       adaptive_queue: {config: {sp_budget_round: 40, per_round_resubset: false}}
       # justlogic's own `k_max: 5` would open shots over the `demo: 0` above.
       l1_generate: {config: {n_variants: 3, k_max: 0}}
+      # `paired_point` crowned an inner child 14 times, 13 at Holm p >= 0.18 and the first 11 below
+      # their origin held out; the sign test at the default 0.85 admission keeps the one real winner.
+      paired_election: {config: {crown: sign_test}}
       escalation:
         config: {l1_patience: 3, l2_patience: 2, l3_patience: 1, escalation_ladder: full}
   #

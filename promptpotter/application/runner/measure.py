@@ -496,7 +496,7 @@ def _arm_opening(
     if arm.invalid:
         return None
     # Handed to the driver rather than bound here, so no re-entrant asker inherits it.
-    return WalkOpening(sp, panel.walked, arm.individual.id, skip_at, len(panel.order), walk)
+    return WalkOpening(sp, panel.order, arm.individual.id, skip_at, walk)
 
 
 def _conclude_arm(

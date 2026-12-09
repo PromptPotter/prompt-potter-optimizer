@@ -32,6 +32,9 @@ class RepairAttempt(FrozenModel):
     finish_reason: str | None = Field(description="``length`` is a ``max_tokens`` hit.")
     usage: TokenAccount | None = Field(description="Its own token account; null where the provider reported none.")
     chars: int = Field(description="The length of its visible content.")
+    reasoning_chars: int | None = Field(
+        description="The length of the reasoning it returned; null where the host returned none, so unobserved."
+    )
     broke: str = Field(description="The schema rules it broke, and the head of what it emitted.")
 
 

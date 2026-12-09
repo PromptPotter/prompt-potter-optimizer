@@ -1,0 +1,55 @@
+pipeline:
+  # The offline run's L4 leg at the family's inner geometry (`scripts/offline_run.py::potter_legs`,
+  # `--l4=pin`): the inner campaign under the pin the family lays, `per_round_resubset: false`, with
+  # a race to run (three variants over an eight-row draw). `e2e/` proves the recursion spawns; this
+  # proves what the inner rows read under the pin. Offline only: no budget here is priced.
+  description: >-
+    Self-optimization at the pinned inner geometry: an offline fixture, never a paid run.
+
+campaign:
+  optimizer_narrowing:
+    l1_generate: &pin_models
+      param_allowed_values:
+        model:
+          - openai/gpt-6-luna
+    l1_critique: *pin_models
+    l2_context: *pin_models
+    l3_plan: *pin_models
+    checkin: *pin_models
+  optimization:
+    # The outer stays `e2e/`'s size: depth is the inner's, which is what this fixture measures.
+    budget: {usd: 0.05, rounds: 2}
+    nodes:
+      adaptive_queue:
+        config:
+          sp_budget_round: 1
+      l1_generate:
+        config:
+          # Two, for `e2e/dataset.yaml`'s reason: one variant re-spawns the origin's inner campaign.
+          n_variants: 2
+      escalation:
+        config:
+          l1_patience: 1
+          l2_patience: 1
+
+panel:
+  # The family's pin (`family.yaml::panel.inner_nodes.potter.adaptive_queue`) at a size the offline
+  # world runs: three variants race an eight-row draw past `elimination_n_min`, over a bank wider
+  # than the draw, so a row read outside it would show.
+  inner_campaign:
+    sp_budget_origin: 8
+    dataset_split: {bench: 4, tolerance: 0}
+    optimization:
+      budget: {rounds: 2}
+  inner_nodes:
+    potter:
+      adaptive_queue: {config: {sp_budget_round: 8, per_round_resubset: false}}
+      l1_generate: {config: {n_variants: 3}}
+  tasks:
+    - kind: seat
+      id: justlogic-d234/seed-0
+      run_seed: 0
+    - kind: seat
+      id: justlogic-d234/seed-1
+      held_out: true
+      run_seed: 1

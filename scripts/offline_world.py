@@ -645,7 +645,11 @@ class ByCallIdentity:
         cites = FRAMING if FRAMING in prompt else TALLY
         assert cites in prompt, f"offline run: no {cites!r} panel to cite"
         start = prompt.index(cites) + len(cites) + draw("cite", generation, i) % 20
-        v["evidence_grounding"] = {"citation": " ".join(prompt[start : start + 40].split()[1:-1])}
+        cited = prompt[start : start + 40].split()[1:-1]
+        # A model re-types a word now and then: the second turn's last variant does, so its arm is refused.
+        if generation == 1 and i == 2 and cited:
+            cited[-1] = "retyped"
+        v["evidence_grounding"] = {"citation": " ".join(cited)}
         # Every prompt node the wire offers an `instruction` on: a model sees no "first" node.
         second = ("thinking_style",) if self.crossing else ()
 

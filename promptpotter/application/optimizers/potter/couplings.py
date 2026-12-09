@@ -37,8 +37,8 @@ POBB = (
         name="informative_rows_without_overlap",
         knobs=("row_choice",),
         relation=(
-            "row_choice=informative takes each block's rows by expected information, which reverses "
-            "the round order's stratified interleave (verdict-resolution.md); the election then "
+            "row_choice=informative orders the draw's rows by expected information, so an arm cut "
+            "short read the rows the race chose, never a blind prefix of the draw; the election then "
             "pairs an arm with its parent on the origin panel alone, paired_election.vote=overlap."
         ),
         consequence=(

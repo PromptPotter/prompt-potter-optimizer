@@ -328,7 +328,7 @@ class _ScoringPhase[K: Hashable]:
         decision that moves its rows."""
         walk = self.walks[i]
         turn = Turn(
-            None if walk is None else walk.order[: walk.budget],
+            None if walk is None else list(walk.order),
             self.block if self.race is not None and not self.trigger.each_read else None,
             len(self.racing()),
         )
@@ -702,7 +702,7 @@ class _ScoringPhase[K: Hashable]:
         most = sum(p.most for p in parts) + winding
         if self.catch_ups is not None:
             catching = len(self.catching_out())
-            samples = {s.id: s for walk in racing.values() for s in walk.order[: walk.budget]}
+            samples = {s.id: s for walk in racing.values() for s in walk.order}
             launched = {s.id for walk in racing.values() for s in walk.sent()}
             owed = {sid: len(self.owed_catch_ups(s)) for sid, s in samples.items()}
             out_now += catching

@@ -17,9 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     JUDGE_REASON_CAP,
     LOOP_NOVELTY,
     LOST_CELL_MIN,
-    MEMORY_FIELD_CAP,
     MEMORY_ROUND_CAP,
-    MEMORY_VALUE_CAP,
     MISS_GT_CAP,
     MISS_NOTE_CAP,
     MISS_PREDICTED_CAP,
@@ -47,13 +45,14 @@ from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
 from promptpotter.application.scoring.row_diagnostics import judge_readings
 from promptpotter.domain.arms import Concluded, Cut, Measured, arm_end
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.candidate_diff import IDEA_MATCH_MARK, candidate_idea, changed_words, loci_text, same_idea
+from promptpotter.domain.candidate_diff import IDEA_MATCH_MARK, candidate_idea, same_idea
 from promptpotter.domain.connector import unit_count, unit_plural
 from promptpotter.domain.crowning_bar import CROWNING_RULE
+from promptpotter.domain.failures import fatal_validation_failures
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
+from promptpotter.domain.opt_search_point import Locus, candidate_delta
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, overlap_line, triggered_rates
 from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, level_text
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
@@ -69,7 +68,6 @@ from promptpotter.domain.scoring import (
     is_hit,
 )
 from promptpotter.domain.scoring_spec import CRITERION_BASE
-from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.answer_text import tail, truncate
 from promptpotter.shared.composite import render_composite_fitness_block
@@ -664,23 +662,6 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
     return out
 
 
-def _candidate_mutation(
-    cand: Concluded, parent: OptSearchPoint, position_of: Mapping[str, int]
-) -> list[tuple[str, str]]:
-    delta = candidate_delta(cand.individual, parent)
-    pairs = list(loci_text(delta.params).items())
-    pairs += [
-        (locus.name, changed_words(parent.prompt(locus.node).fields.get(locus.key, ""), value))
-        for locus, value in sorted(delta.prompt.items())
-    ]
-    # In the DEMO POOL panel's ids, the only shot vocabulary L1 is shown.
-    pairs += [
-        (Locus(node, SHOTS_KEY).name, ", ".join(sample_tag(position_of[k]) for k in shots) or "none")
-        for node, shots in sorted(delta.shots.items())
-    ]
-    return pairs[:MEMORY_FIELD_CAP]
-
-
 @dataclass(frozen=True)
 class _Edit:
     """Diffed against the round BEFORE its own: its own round's ``prompts`` is the winner's."""
@@ -688,8 +669,12 @@ class _Edit:
     round: Round
     key: ArmKey
     candidate: Concluded
-    changed: list[tuple[str, str]]
     idea: frozenset[str]
+
+    @property
+    def mechanism(self) -> str:
+        """L1's `mechanism`, filed as the child's `changes_description`; an arm no L1 wrote has none."""
+        return self.candidate.changes_description or "no mechanism stated"
 
     @property
     def reading(self) -> PairedReading | None:
@@ -712,16 +697,17 @@ class _Edit:
 
 @view_fact
 def _edits(b: PotterView) -> list[_Edit]:
-    """Windowed on rounds that EDITED: C0 and a no-op variant carry a candidate that changed nothing."""
+    """Windowed on rounds that EDITED: C0 carries a candidate that changed nothing; a refused arm
+    counts whatever it changed, its refusal being what the generator is told."""
     by_round: list[list[_Edit]] = []
     for parent_round, rr in pairwise(b.lineage.rounds):
         if (head := parent_round.head) is None:
             continue
         parent = head.individual
         edits = [
-            _Edit(rr, key, cand, changed, candidate_idea(cand.individual, parent))
+            _Edit(rr, key, cand, candidate_idea(cand.individual, parent))
             for key, cand in rr.proposed.items()
-            if isinstance(cand, Cut | Measured) and (changed := _candidate_mutation(cand, parent, b.ruler.position_of))
+            if isinstance(cand, Cut | Measured) and (cand.invalid or candidate_delta(cand.individual, parent).moved)
         ]
         if edits:
             by_round.append(edits)
@@ -769,15 +755,22 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         echoes = [r for r, prev in seen if same_idea(edit.idea, prev, threshold=IDEA_MATCH_MARK)]
         seen.append((edit.round.round, edit.idea))
         whole = None if edit.reading is None else edit.reading.on_whole_set
-        if edit.verdict:
+        label = edit.candidate.label
+        if edit.candidate.invalid:
+            refusals = "; ".join(
+                vf.reason.value if vf.axis is None else f"{vf.reason.value} at {vf.axis}"
+                for vf in fatal_validation_failures(edit.candidate.validation_failures)
+            )
+            row = f"{label} refused before a cell ({refusals}) · {edit.mechanism}"
+        elif edit.verdict:
             row = _edit_row(edit, b.ruler.position_of, charged=charged)
         elif whole is not None:
             # Inside the noise says nothing of the idea, so no cell it gained or lost is shown.
-            row = f"{edit.candidate.label} inside the noise · {_mutation_text(edit)}"
+            row = f"{label} inside the noise · {edit.mechanism}"
         elif arm_end(edit.candidate) == "eliminated":
-            row = f"{edit.candidate.label} eliminated short of its set · {_mutation_text(edit)}"
+            row = f"{label} eliminated short of its set · {edit.mechanism}"
         elif isinstance(edit.candidate, Measured):
-            row = f"{edit.candidate.label} unread against its parent · {_mutation_text(edit)}"
+            row = f"{label} unread against its parent · {edit.mechanism}"
         else:
             continue
         mark = f"  ↺ same idea as r{echoes[0]} (x{len(echoes) + 1})" if echoes else ""
@@ -786,12 +779,12 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
     items = (
         [
             *trusted(
-                "ALREADY TRIED (this cycle, newest round first — every measured edit: one that "
-                "separated from its parent with its score and the parent's cells it gained and "
-                "lost, one inside the noise, eliminated or unread as that alone; one that "
-                "lost here does not improve by "
-                "being proposed again; ↺ marks an idea already tried in an earlier round, in "
-                "whatever field it was written into):"
+                "ALREADY TRIED (this cycle, newest round first — every edit by the mechanism it "
+                "tested: one that separated from its parent with its score and the parent's cells "
+                "it gained and lost, one inside the noise, eliminated or unread as that alone, one "
+                "refused before a cell with the refusal's reason; one that lost here does not "
+                "improve by being proposed again; ↺ marks an idea already tried in an earlier "
+                "round, in whatever field it was written into):"
             ),
             *(Item(UntrustedText(ln)) for ln in lines),
         ]
@@ -804,13 +797,8 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
     return items
 
 
-def _mutation_text(edit: _Edit) -> str:
-    return "; ".join(f"{field}: {truncate(value, MEMORY_VALUE_CAP)}" for field, value in edit.changed)
-
-
 def _edit_row(edit: _Edit, position_of: Mapping[str, int], *, charged: bool) -> str:
     cand = edit.candidate
-    mutation = _mutation_text(edit)
     fold = edit.round.folds.get(edit.key)
     # A verdict's reading covers the parent's whole set, so its two levels share their cells.
     reading = edit.reading
@@ -829,7 +817,7 @@ def _edit_row(edit: _Edit, position_of: Mapping[str, int], *, charged: bool) -> 
         for verb, keys in (("gained", delta.gained), ("lost", delta.lost))
         if keys
     )
-    return f"{cand.label} {scored} · {mutation}{cells}"
+    return f"{cand.label} {scored} · {edit.mechanism}{cells}"
 
 
 @signal("measurand", kind=InjectionKind.DERIVED, char_cap=None, citable=True)

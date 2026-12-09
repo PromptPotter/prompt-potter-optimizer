@@ -82,7 +82,7 @@ BASELINE = {
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no surface
     # reads by name, nor the config map by path (`_knob_names`).
-    "p_served": 130,
+    "p_served": 129,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     "p_unread_fields": 18,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.

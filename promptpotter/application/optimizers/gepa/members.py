@@ -248,7 +248,7 @@ class Pareto(optimizer_contract.RankingSelector):
     def parent_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         return panel.cells[panel.block_size :]
 
-    def parent_read(self, panel: optimizer_contract.DrawSize, _arms: int) -> int:
+    def parent_read(self, panel: optimizer_contract.DrawSize) -> int:
         return panel.cells - panel.block_size
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:

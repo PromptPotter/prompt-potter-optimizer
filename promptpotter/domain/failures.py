@@ -174,7 +174,7 @@ class OptimizerPromptParseError(RuntimeError):
         model: str | None = None,
         finish_reason: str | None = None,
         usage: TokenAccount | None = None,
-        reasoning_chars: int = 0,
+        reasoning_chars: int | None = None,
         first_finish_reason: str | None = None,
         first_content_chars: int | None = None,
         first: TokenAccount | None = None,

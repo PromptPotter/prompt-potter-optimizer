@@ -96,8 +96,6 @@ MISS_ROWS_CAP = 20
 # Rows on a δ the ruler hands several cells carry no order among themselves, so a few stand for all.
 MISS_TIED_CAP = 5
 MEMORY_ROUND_CAP = 4
-MEMORY_FIELD_CAP = 2
-MEMORY_VALUE_CAP = 90
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.
 LOST_CELL_MIN = 2
 NODE_FAILURE_RENDER_CAP = 3

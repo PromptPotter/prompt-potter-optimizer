@@ -332,7 +332,7 @@ class ManifestSelection:
     def round_panel(self, search: int, pipeline: str = DEFAULT_PIPELINE) -> DrawSize:
         """An ask above the split (an L4 size) still walks no more cells than the split holds."""
         asked = self._asked_panel(search, pipeline)
-        return DrawSize(min(asked.cells, search), asked.block_size, asked.pool)
+        return DrawSize(min(asked.cells, search), asked.block_size)
 
     def round_cells(self, search: int) -> int:
         return self.round_panel(search).cells
@@ -343,9 +343,9 @@ class ManifestSelection:
         ceilings = []
         for pipeline, walk in self.plan.round_walks.items():
             panel, arms = self.round_panel(search, pipeline), self.walk_arms(walk)
-            read = self.selector.parent_read(panel, arms) + sum(p.parent_read(panel) for p in walk)
-            # The parent's reads are a union inside the panel's cells and its pool rows.
-            ceilings.append(arms * panel.cells + min(read, panel.cells + panel.pool))
+            read = self.selector.parent_read(panel) + sum(p.parent_read(panel) for p in walk)
+            # The parent's reads are a union inside the panel's cells.
+            ceilings.append(arms * panel.cells + min(read, panel.cells))
         return max(ceilings)
 
     def node_config(self, name: str) -> NodeCall:

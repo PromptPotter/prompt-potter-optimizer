@@ -55,15 +55,7 @@ the offline world. So key moves are taken in two windows at the optimizer lane's
 landing after the first prints each seat's instrument, equal. Each spine link ends on a probe that reads zero and
 names the five entry points. `→` chains, `·` runs abreast.
 
-First, each alone: the ledger re-filed, its rows keyed by title · the gate states the seven pieces.
-
 1. **The optimizer climbs** (§ Optimizer tuning — the standing board):
-   - *Free:* the inner crown replayed over the banked lineages on each bar, and the cold-start row-order replay.
-     Beside it (PAID, cents): a C0 on a seat with reach at today's key.
-   - *Window A* (one chain, one world bump, every built-in regenerated): an offline L4 leg at the inner geometry
-     → row order as one mechanism (the pool reach, the `theta_cells` gate and `build_round_order` gone) → ALREADY
-     TRIED stating the mechanism and listing refused arms, a citation refusal naming the nearest line → an attempt
-     files its reasoning length → the `inner_campaign` pin (a sealed bench of 100, the crown a sign test).
    - *Seats* (PAID, cents): a C0 at the L4 pin on seats with reach, reachable then delivered on 100 sealed rows,
      the screen filed. Outer arms on every seat on one frozen ruler; *one authored round* on the elected panel
      with a null and a known-sign arm.

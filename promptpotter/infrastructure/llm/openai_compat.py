@@ -159,12 +159,18 @@ def _plus(a: TokenAccount | None, b: TokenAccount | None) -> TokenAccount | None
     return None if a is None or b is None else a + b
 
 
+def _reasoning_chars(reply: ChatReply) -> int | None:
+    """A host that returns no reasoning leaves its length unobserved, never zero."""
+    reasoning = reply.choices[0].reasoning
+    return None if reasoning is None else len(reasoning)
+
+
 def _failure_diagnostics(response: ChatReply, first: TokenAccount | None) -> dict[str, Any]:
     return {
         "model": response.model,
         "finish_reason": response.finish_reason,
         "usage": _plus(response.tokens, first),
-        "reasoning_chars": len(response.choices[0].reasoning or ""),
+        "reasoning_chars": _reasoning_chars(response),
     }
 
 
@@ -227,7 +233,13 @@ def gateway_body(
 
 def _retried(err: ValidationError, content: str, reply: ChatReply) -> RepairAttempt:
     broke = f"{validation_reason(err, shown=5)} || emitted: {truncate(content, 1500)}"
-    return RepairAttempt(finish_reason=reply.finish_reason, usage=reply.tokens, chars=len(content), broke=broke)
+    return RepairAttempt(
+        finish_reason=reply.finish_reason,
+        usage=reply.tokens,
+        chars=len(content),
+        reasoning_chars=_reasoning_chars(reply),
+        broke=broke,
+    )
 
 
 @dataclass(frozen=True)

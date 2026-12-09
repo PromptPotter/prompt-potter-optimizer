@@ -41,11 +41,11 @@ class RowKnobs(StrictModel):
     row_choice: Annotated[RowChoice, Knob(Estimand.SELECTION)] = Field(
         description=(
             "Which rows each surviving candidate answers next, chosen at every block's open. "
-            "``random``: the sampler's draw in its round order. ``informative``: the rows of the "
-            "sampler's pool an answer tells θ most about (Fisher information at the θ ``refit`` "
-            "seats, off the δ ruler, never off the parent's own grade on the row), so a round reads "
-            "rows outside its draw. It reverses the round order's stratified interleave, so it runs "
-            "under ``paired_election.vote: overlap`` alone; any other selector is refused."
+            "``random``: the sampler's draw in its own order. ``informative``: the rows of the "
+            "draw an answer tells θ most about (Fisher information at the θ ``refit`` seats, off "
+            "the δ ruler, never off the parent's own grade on the row), so an arm cut short read "
+            "the rows the race chose; it runs under ``paired_election.vote: overlap`` alone, and "
+            "any other selector is refused."
         )
     )
     refit: Annotated[Refit, Knob(Estimand.SELECTION)] = Field(

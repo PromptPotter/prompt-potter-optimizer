@@ -1,24 +1,8 @@
-import difflib
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
-
-
-def changed_words(parent: str, child: str) -> str:
-    old, new = parent.split(), child.split()
-    spans: list[str] = []
-    matcher = difflib.SequenceMatcher(None, old, new, autojunk=False)
-    for op, i1, i2, j1, j2 in matcher.get_opcodes():
-        if op == "equal":
-            continue
-        if i2 > i1:
-            spans.append(f'-"{" ".join(old[i1:i2])}"')
-        if j2 > j1:
-            spans.append(f'+"{" ".join(new[j1:j2])}"')
-    return " ".join(spans)
-
 
 IDEA_STOPWORDS: frozenset[str] = frozenset(
     [

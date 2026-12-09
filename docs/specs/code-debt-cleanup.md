@@ -173,6 +173,10 @@ with no population; it decides nothing an optimizer owns and imports none. Init 
 runner only its span (`Launch.span`); one `RunScope`; a stop is a `StopReason` declared at one door; resume and fork
 read standing rounds off the ledger.
 
+- **A row's draw-blind fork declines `NO_THETA`** (y1-rows, 12-09): with no ruler cells leading the draw,
+  `mask/backprop.py::select_branch_round` finds θ on no spine pick more often, and the offline rebase leg needed
+  hardness 4 (was 3). Root: θ is read on the draw alone, never warmed past it. **Re-test:** the rebase leg forks at
+  hardness 0.
 - **A bench's state and its reading are returned apart** (x20-oneworld, 12-03): `domain/bench.py::bench_status`
   answers a state and a `vs_origin` that `state is READ` does not narrow, so `bench/line.py` asserts
   `isinstance(status, UnreadBench)` and `UnreadBench` cannot take the pair. Root: one sum type per reading, its
@@ -720,20 +724,12 @@ selection explicit.
   is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
   (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
   **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
-- **A repair attempt files no trace of where its tokens went** (L4 pilot, 12-05): two inner `l2_context` calls
-  (minimax-m3.1-flash via Together, effort low) billed their whole 8,000-token cap for 482 and 527 chars of raw
-  content, reasoning reported 0; the `RepairAttempt` filed on the call (`openai_compat.py::_retried`) keeps the
-  content length and the parse error, never the length of the reasoning the attempt returned
-  (`_Choice.reasoning`), so returned-but-unfiled reasoning and none-returned read the same. Root: the attempt
-  files its returned reasoning's length beside `chars`. A third call (run 4 round 1) ran away on BOTH rungs
-  (16,000 output tokens billed, raised to the caller): its last attempt reads `reasoning_chars=0`, so the host
-  returned no reasoning, and each visible JSON stops one closing `}` short with `\n  ,\n` drift between fields —
-  the shape of a constrained-decoding loop emitting what the host does not return. A fourth sighting, the first
-  outer one (12-08, `a-classify-email-pseudonymized-2026-12-08__2d4d13` round 4, minimax-m3.1-flash via OpenRouter):
-  `L2ContextOutput` cut at `finish=length` after 648 chars of content, mid `fork_proposal.reason`; the one
-  `clean_reask` rung healed it, so the call took 83 s and 13,986 tokens for one reply. Next: attribute one payload by
-  block and send it to a second host of the model before deciding L2's route. **Re-test:** a runaway attempt's
-  record says whether its tokens came back as reasoning.
+- **L2's route is undecided after four runaways** (L4 pilot 12-05; outer, 12-08): `l2_context` on
+  minimax-m3.1-flash (via Together and via OpenRouter) billed its whole token cap for a few hundred chars, each visible
+  JSON one `}` short with `\n  ,\n` drift between fields. A repair attempt now files `reasoning_chars` (y1-rows,
+  12-09), so a runaway says whether its tokens came back as reasoning. Next: attribute one payload by block and send
+  it to a second host of the model. **Rides with:** the authored round's L2 probe. **Re-test:** one runaway payload
+  read by block on two hosts.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -743,6 +739,9 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **A refused arm is offered as a crossover donor** (y1-rows, 12-09, a symptom): an arm refused before a cell
+  (`citation_not_in_panel`) reaches a crossover panel as `θ unread`. Suspected root: the host lists invalid arms as
+  donors. **Re-test:** an offline round with a refused arm offers no crossover panel naming it.
 - **`ReviewReading.check_ids` is read by no one** (x25-review, 12-04): `potter/l1.py::review_reading` writes it,
   and the readout's `_reviewed` that read it is gone now the review rides the round's facts. Root: drop the field
   from `optimizer_contract.py::ReviewReading` and its writer in `l1.py` (x25-potter's file). **Re-test:**
@@ -1188,6 +1187,10 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
+- **Two offline-run invariants may say nothing** (y1-rows, 12-09, symptoms): `offline_run.py::crossed_legs` returns
+  False without printing a FAILED line, and `spread_reads_the_selection` may be vacuous now that no leg cuts an arm on
+  a C0-only row. Suspected roots: the failure is never printed; no leg cuts early. **Re-test:** each invariant, broken
+  by hand on one leg, prints a FAILED line naming it.
 - **Every worktree's heavy checks write one cache and one e2e home** (webapp-v2 landing, 12-04):
   `processes.py::clone_cache` is the clone's one `.gate_cache`, and `webapp/e2e/world.ts`'s `COLD_HOME` is one
   `%TEMP%\promptpotter-e2e`. The gate hands each run its own walk home (`PP_E2E_WALK_HOME`) but not its own cold

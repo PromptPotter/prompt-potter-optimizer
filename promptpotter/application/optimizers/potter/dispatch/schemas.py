@@ -78,7 +78,7 @@ CLUSTERS_MAX = 3
 
 
 class VariantEvidenceGrounding(OptimizerResponseModel):
-    """`validators.py::l1_evidence_grounding` reads the quote in the row's own entry, else in one panel line."""
+    """`validators.py::l1_evidence_grounding` reads the quote in the row's own entry or a panel header, else in one panel line."""
 
     row: WireInt | None = Field(
         default=None, description="The `[#id]` of the row whose entry holds the quote; null for a line naming no row."

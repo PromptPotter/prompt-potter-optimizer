@@ -48,7 +48,6 @@ from promptpotter.application.intelligence.adaptive_queue_mechanism import cover
 from promptpotter.application.intelligence.rasch import (
     Observation,
     RaschPosterior,
-    build_round_order,
     fit_rasch,
     fit_theta,
     graduate_ruler_model,
@@ -317,10 +316,6 @@ class _Warm(NamedTuple):
         at = replace(self.drawing, round_num=round_num)
         return [int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).cells]
 
-    def ordered(self, round_num: int) -> list[int]:
-        at = replace(self.drawing, round_num=round_num)
-        return [int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).order]
-
     def folded(self, arms: str, grade: Callable[[Any], float]) -> None:
         """A fold of every pool cell by eight arms, the round reopened on the lines it now holds."""
         self.session.store.ruler.fold(
@@ -367,16 +362,6 @@ def test_a_round_draws_fresh_cells_off_the_pool_whichever_its_parents_ruler(warm
     )
 
 
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_reentered_round_orders_on_the_lines_it_opened_on(warm: _Warm) -> None:
-    opened_on = warm.drawing.cycle.difficulty.stamp.reach
-    live = warm.ordered(3)
-    warm.folded("g", lambda s: (s.id + 0.5) / 40)
-    assert warm.ordered(3) != live, "guard: the fold moves a draw read on the current lines"
-    warm.drawing.cycle.difficulty.open_round(warm.drawing.cycle.rounds, opened_on)
-    assert warm.ordered(3) == live, "a re-entered round walked an order its opening never drew"
-
-
 def test_a_draw_led_by_one_level_still_covers_every_dataset_and_model_of_its_pool() -> None:
     pool = [
         Sample(id=i, query=f"{d}/{m}/{seed}", ground_truth=None, source_pin={"d": d, "m": m})
@@ -389,87 +374,6 @@ def test_a_draw_led_by_one_level_still_covers_every_dataset_and_model_of_its_poo
         covered = {s.source_pin[axis] for s in drawn}  # type: ignore[index]
         assert len(covered) == 2, "a draw dropped a dataset or model of its pool"
     assert drawn[0].query == "easy/small/0", "the cover reordered a draw it already covered"
-
-
-class _OrderPanel(NamedTuple):
-    ids: list[int]
-    panel: dict[int, Sample]
-    parent_grades: dict[str, float]
-    ordering: DeltaRuler
-    on_slot: dict[int, float]
-    hit_ids: set[int]
-
-
-@pytest.fixture
-def order_panel() -> _OrderPanel:
-    """24 slots, the parent hitting the first 9, a ruler carrying the first 20; slot 23 is ungraded."""
-    panel = {s.id: s for s in samples(24)}
-    ids = list(panel)
-    parent_grades = {panel[sid].key: 1.0 if sid < 9 else 0.0 for sid in range(23)}
-    ordering = _anchored({panel[sid].key: float(sid % 7) for sid in range(20)}, mu=2.85)
-    on_slot = {sid: ordering.delta[s.key] for sid, s in panel.items() if s.key in ordering.delta}
-    return _OrderPanel(ids, panel, parent_grades, ordering, on_slot, set(range(9)))
-
-
-def test_a_round_order_leads_with_win_opportunities_and_probes_a_parent_hit_every_fourth_slot(
-    order_panel: _OrderPanel,
-) -> None:
-    ids, panel, parent_grades, ordering, on_slot, hit_ids = order_panel
-    order = build_round_order(parent_grades, ordering, panel, n_min=0)
-    assert sorted(order) == ids
-    assert build_round_order(parent_grades, ordering, panel, n_min=0) == order, "the order is not reproducible"
-    for pos in (4, 8, 12, 16):
-        assert order[pos - 1] in hit_ids, f"position {pos} should be a parent-hit probe"
-    assert not hit_ids & {order[i] for i in range(16) if (i + 1) % 4}, "a hit took a miss's slot"
-    # Computed, not spelled: a hardcoded default here would pass while disagreeing with the ruler.
-    centre = ordering.mu_delta
-    assert min(ordering.delta.values()) < centre < max(ordering.delta.values())
-    misses = [sid for sid in order if sid not in hit_ids and sid != 23]
-    miss_keys = [(on_slot.get(sid, centre), sid) for sid in misses]
-    assert miss_keys == sorted(miss_keys), "misses are not led by the easiest"
-    assert order.index(23) > max(order.index(sid) for sid in misses), "an unknown cell led a miss"
-    hit_keys = [(-on_slot.get(sid, centre), sid) for sid in order if sid in hit_ids]
-    assert hit_keys == sorted(hit_keys), "hit probes are not led by the hardest"
-
-
-def test_a_round_order_walks_n_min_cells_on_the_ruler_first_and_keeps_its_probe(order_panel: _OrderPanel) -> None:
-    # PoBB can cut at n_min only once n_min θ-readable cells are walked.
-    _, panel, parent_grades, ordering, _, hit_ids = order_panel
-    order = build_round_order(parent_grades, ordering, panel, n_min=0)
-    led = build_round_order(parent_grades, ordering, panel, n_min=6)
-    assert all(panel[sid].key in ordering.delta for sid in led[:6]), (
-        "an off-ruler cell was walked before n_min θ-readable ones: no arm can be cut that early"
-    )
-    assert order.index(20) < 6 <= led.index(20), "guard: the strata alone walk off the ruler early"
-    assert led[3] in hit_ids, "the lead dropped the regression probe"
-
-
-def test_a_panel_with_no_parent_grade_opens_on_its_most_discriminating_cells(order_panel: _OrderPanel) -> None:
-    ids, panel, _, ordering, on_slot, _ = order_panel
-    centre = ordering.mu_delta
-    unknown = build_round_order({}, ordering, panel, n_min=0)
-    assert sorted(unknown) == ids
-    spread = [abs(on_slot.get(sid, centre) - centre) for sid in unknown]
-    assert spread == sorted(spread), "an all-unknown panel must open on its most discriminating cells"
-    easiest = min(on_slot, key=lambda sid: (on_slot[sid], sid))
-    assert unknown.index(easiest) >= 6, "the panel's easiest cell must not lead the round"
-
-
-def test_an_arm_cut_at_four_of_six_cells_over_three_benchmarks_has_read_all_three() -> None:
-    # δ alone would walk benchmark "a"'s easy misses first: a cut at 4 then never reads "c".
-    rows = samples(6)
-    panel = {s.id: s.model_copy(update={"measured_dataset": "abc"[s.id // 2]}) for s in rows}
-    ordering = _anchored({s.key: float(s.id) for s in rows}, mu=2.5)
-    grades = {s.key: 0.0 for s in rows}
-    order = build_round_order(grades, ordering, panel, n_min=0)
-    assert {panel[sid].measured_dataset for sid in order[:4]} == set("abc")
-    assert [sid for sid in order if panel[sid].measured_dataset == "a"] == [0, 1], (
-        "a benchmark's rows lost their δ order"
-    )
-    one = {sid: s.model_copy(update={"measured_dataset": None}) for sid, s in panel.items()}
-    assert build_round_order(grades, ordering, one, n_min=0) == [0, 1, 2, 3, 4, 5], (
-        "a one-benchmark panel's order moved"
-    )
 
 
 def test_a_theta_off_the_judging_scale_is_withheld_and_its_caveat_names_why() -> None:

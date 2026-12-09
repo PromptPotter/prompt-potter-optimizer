@@ -1,12 +1,10 @@
 pipeline:
   description: >-
-    `multistep-bench100`'s instrument on thirteen search seats: at a cell's measured SD (4.6 pts of
-    raw held-out lift) a ±5-pt contrast between two arms needs about thirteen seats an arm. Seed 7
-    stays the held-out seat, so seeds 1–7 replay `multistep-bench100`'s cells.
+    `multistep`'s instrument on thirteen search seats: at a cell's measured SD (4.6 pts of raw
+    held-out lift) a ±5-pt contrast between two arms needs about thirteen seats an arm. Seed 7
+    stays the held-out seat, so seeds 1–7 replay `multistep`'s cells.
 
 panel:
-  inner_campaign:
-    dataset_split: {bench: 100}
   # Seeds from 1: three bench-100 campaigns on this dataset ran at seed 0 (the dead-seed-0 setup).
   tasks:
     - {kind: seat, id: bbh-multistep-arithmetic-8b/seed-1, inner_dataset: bbh-multistep-arithmetic-8b, run_seed: 1}

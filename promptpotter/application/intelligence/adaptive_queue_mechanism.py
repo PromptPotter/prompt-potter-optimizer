@@ -1,11 +1,10 @@
 """Both terms of the acquisition score: ``docs/methods/verdict-resolution.md``."""
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.ruler import PROBIT_SCALE
-from promptpotter.domain.scoring import ROW_GRADES, GradedCell
 from promptpotter.shared.statistics import logistic
 
 
@@ -60,11 +59,6 @@ def pick_value(mu_c: float, var_c: float, mu_s: float, var_s: float, delta_s: fl
     return decision_information_gain(mu_c, var_c, mu_s, var_s, delta_s, se_delta_s) + delta_learning_gain(
         mu_c, var_c, delta_s, se_delta_s
     )
-
-
-def parent_grades(parent_rows: Iterable[GradedCell]) -> dict[str, float]:
-    """CORRECTNESS, not the composite: ``is_hit`` reads every sub-1.0 ``per_cell`` composite as a miss."""
-    return {cell.key: ROW_GRADES["fitness"].read(cell) for cell in parent_rows if cell.scored}
 
 
 def stratum_shares(sizes: list[int], budget: int) -> list[int]:

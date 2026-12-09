@@ -1765,6 +1765,9 @@ export interface RepairAttempt {
   usage: TokenAccount | null;
   /** The length of its visible content. */
   chars: number;
+  /** The length of the reasoning it returned; null where the host returned none, so
+   * unobserved. */
+  reasoning_chars: number | null;
   /** The schema rules it broke, and the head of what it emitted. */
   broke: string;
 }
@@ -2953,7 +2956,7 @@ export interface CampaignLayer {
    * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
    * scope with no stamped ability (dataset scope) is served whatever this
    * says. DISPLAY config: it picks the order the human READS and never what
-   * the engine scores, which is `build_round_order` and reaches no knob.
+   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
    * Client-overridable per session, like `display_metric`. */
   hard_sample_order: 'info_gain' | 'difficulty' | null;
   /** How run init partitions the bank into the search split every optimizer draw
@@ -3335,7 +3338,7 @@ export interface CampaignConfig {
    * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
    * scope with no stamped ability (dataset scope) is served whatever this
    * says. DISPLAY config: it picks the order the human READS and never what
-   * the engine scores, which is `build_round_order` and reaches no knob.
+   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
    * Client-overridable per session, like `display_metric`. */
   hard_sample_order: 'info_gain' | 'difficulty';
   /** How run init partitions the bank into the search split every optimizer draw
@@ -4000,7 +4003,7 @@ export interface ConfigEdit {
    * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
    * scope with no stamped ability (dataset scope) is served whatever this
    * says. DISPLAY config: it picks the order the human READS and never what
-   * the engine scores, which is `build_round_order` and reaches no knob.
+   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
    * Client-overridable per session, like `display_metric`. */
   hard_sample_order: 'info_gain' | 'difficulty' | null;
   /** How run init partitions the bank into the search split every optimizer draw
@@ -4578,8 +4581,8 @@ export interface L1Variant {
   shots: Record<string, number[]>;
 }
 
-/** `validators.py::l1_evidence_grounding` reads the quote in the row's own entry,
- * else in one panel line. */
+/** `validators.py::l1_evidence_grounding` reads the quote in the row's own entry
+ * or a panel header, else in one panel line. */
 export interface VariantEvidenceGrounding {
   /** The `[#id]` of the row whose entry holds the quote; null for a line naming no
    * row. */
@@ -5218,7 +5221,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "8b962c10f45d2d5c";
+export const SERVED_CONTRACT = "2a8f819c74251118";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

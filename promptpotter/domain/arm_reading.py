@@ -50,7 +50,7 @@ def scoreboard_rank_key(
     """A mask lens (``mask/divergence.py``) passes no `is_leading`: pinned to rank 1 it cannot disagree."""
     return (
         is_leading,
-        # The round order is stratified, so a walk cut short kept a biased slice, not a smaller sample.
+        # A walk cut short read the prefix its race chose, a biased slice, not a smaller sample.
         not is_partial,
         order_floor(composite_fitness),
         order_floor(fitness),

@@ -323,7 +323,7 @@ class CampaignConfig(StrictModel):
         "stamped ability, contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, "
         "hardest first, and is what a scope with no stamped ability (dataset scope) is served whatever this says. "
         "DISPLAY config: it picks the order the human READS and never what the engine scores, which is "
-        "`build_round_order` and reaches no knob. Client-overridable per session, like `display_metric`."
+        "the round's draw (`AdaptiveQueue.draw`). Client-overridable per session, like `display_metric`."
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "

@@ -260,8 +260,6 @@ class Walk:
     # Every row the walk may take, in the order it takes them: those taken, then its untaken in the
     # order its race last chose. Its replay state covers them all.
     order: list[Sample]
-    # How many of them it takes.
-    budget: int
     ctx: WalkState
     checks: Sequence[StopRule]
     # Copied once per cell: a cell's throttle give-back and envelope deadline bind to its task.
@@ -282,6 +280,11 @@ class Walk:
     outcome: WalkOutcome | None = None
     # Its cells out or back when it ended: what of them was bought, none of its turns took.
     dropped: list[asyncio.Task[Acquired]] = field(default_factory=list)
+
+    @property
+    def budget(self) -> int:
+        """How many rows it takes: every one, since a race reorders its rows and drops none (`rank`)."""
+        return len(self.order)
 
     @property
     def sheet(self) -> CellSheet:
@@ -551,7 +554,7 @@ def filed_entry(search_point: JobSearchPoint, session: Session) -> ArchiveEntry:
 
 
 class WalkOpening(NamedTuple):
-    """One walk of a pass: *rows* of *search_point*, *budget* of them taken (all, unset). An arm's
+    """One walk of a pass: *rows* of *search_point*, every one taken. An arm's
     names its *walk*, the ordinal its opener read off the fold (`StandingRounds.walk`), and how it
     draws; a catch-up files under its prior's walk, never a new one."""
 
@@ -559,7 +562,6 @@ class WalkOpening(NamedTuple):
     rows: list[Sample]
     measured: str | None
     skip_at: int | None = None
-    budget: int | None = None
     walk: int | None = None
     draw: Draw = "own"
 
@@ -567,7 +569,7 @@ class WalkOpening(NamedTuple):
 def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) -> Walk:
     """Writes nothing: an answer is filed as its cell is taken, so a walk never taken leaves no trace.
     Its rows are taken in the order its race chooses."""
-    search_point, dataset, measured, skip_at, budget, walk, draw = opening
+    search_point, dataset, measured, skip_at, walk, draw = opening
     store = session.store
     entry = filed_entry(search_point, session)
     row = PASSES[kind]
@@ -588,7 +590,6 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
     )
     return Walk(
         order=dataset,
-        budget=len(dataset) if budget is None else budget,
         ctx=ctx,
         checks=[*session.scoring.degradation_checks] if row.checks else [],
         context=scope_context(measured=measuring),

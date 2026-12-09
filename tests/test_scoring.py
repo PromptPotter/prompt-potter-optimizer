@@ -2159,11 +2159,11 @@ def trailing() -> _Trailing:
     cfg = pobb_knobs(epsilon=0.30, epsilon_floor=0.15)
     parent = ArmKey("parent")
 
-    def behind_perfect_prior(n: int, misses: int, *, parent_cells: int = 28) -> Any:
+    def behind_perfect_prior(n: int, misses: int) -> Any:
         check = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent)
         field = {
             ArmKey("winner"): sheet(measurements([1.0] * n)),
-            parent: sheet(measurements([1.0] * parent_cells)),
+            parent: sheet(measurements([1.0] * 28)),
             ArmKey("arm"): sheet(measurements([0.0] * misses + [1.0] * (n - misses))),
         }
         return check.check(field, dict.fromkeys([ArmKey("winner"), ArmKey("arm")], 28)).get(ArmKey("arm"))
@@ -2191,13 +2191,6 @@ def test_an_arm_behind_a_perfect_prior_is_cut_on_the_epsilon_that_fired(trailing
     cut = behind_perfect_prior(9, 2)
     assert cut is not None and cut.check_result["epsilon"] == pytest.approx(0.225), (
         "the decision archives the bar that FIRED, never the configured ε"
-    )
-    assert behind_perfect_prior(9, 2, parent_cells=5) is None, (
-        "cut under the coverage floor: cold, the election reads θ on the cells the parent answered"
-    )
-    shallow = behind_perfect_prior(12, 2, parent_cells=9)
-    assert shallow is not None and shallow.check_result["epsilon"] == pytest.approx(0.225), (
-        "the ε ramp counted rows walked, not the cells θ is read on"
     )
     late = behind_perfect_prior(26, 4)
     assert late is not None and late.outcome == "eliminated"
@@ -2335,7 +2328,7 @@ def _truthful_parent(labelled: list[GradedCell]) -> CellSheet:
 def test_one_label_on_an_n_min_prefix_read_against_no_parent_cuts_no_arm(trailing: _Trailing) -> None:
     _, parent, _ = trailing
     unpaired_check = PoBBCheck(pobb_knobs(), n_min=6, ruler=None, parent=parent)
-    constant = _answered([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
+    constant = measurements([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
     assert not unpaired_check.check({ArmKey("c"): sheet(constant)}, {ArmKey("c"): 28}), (
         "one label on an n_min prefix, read against no parent, cut an arm the panel never judged"
     )
@@ -2957,22 +2950,40 @@ def test_a_grounding_reads_its_quote_in_one_line_of_the_cited_rows_own_entry() -
     miss = "  [#156] δ=+0.10 | how many apples | true: 4"
     trace = "[#156] QUERY:\nhow many apples\nMODEL REASONING:\nI count three"
     other = "  [#032] δ=-0.20 | which colour | true: red"
-    rendered = {"failing_samples": f"{miss}\n{other}", "sample_transcripts": trace, "x": "concatenate"}
+    head = "FAILING SAMPLES (2 the parent still misses):"
+    rendered = {"failing_samples": f"{head}\n{miss}\n{other}", "sample_transcripts": trace, "x": "concatenate"}
     rows = {156: {"failing_samples": miss, "sample_transcripts": trace}, 32: {"failing_samples": other}}
-    for citation, row, panel, unmatched in (
+    for citation, row, panel, refused in (
         ("δ=+0.10 | how many apples", 156, "failing_samples", None),
         ("I count three", 156, "sample_transcripts", None),
-        ("which colour", 156, None, "which colour"),  # another row's words
-        ("apples MODEL REASONING", 156, None, "apples model reasoning"),  # two lines joined
+        ("the parent still misses", 156, "failing_samples", None),  # the panel's header beside the row
+        ("which colour", 156, None, ("which colour — no line holds a word of it", [])),  # another row's words
+        (
+            "apples MODEL REASONING",
+            156,
+            None,
+            ('apples model reasoning — the nearest line lacks "apples"', ["MODEL REASONING:"]),
+        ),  # two lines joined
         ("how many … I count", 156, "sample_transcripts", None),  # an elision is marked
-        ("how many apples", 999, None, "how many apples"),  # a row the prompt never placed
+        (
+            "how many apples",
+            999,
+            None,
+            ("how many apples — no line holds a word of it", []),
+        ),  # a row the prompt never placed
         ("which colour", None, "failing_samples", None),
-        ("conc", None, None, "conc"),  # whole words only
+        ("conc", None, None, ("conc — no line holds a word of it", [])),  # whole words only
+        (
+            "how many pears",
+            156,
+            None,
+            ('how many pears — the nearest line lacks "pears"', [miss.strip()]),
+        ),  # one word re-typed
     ):
         grounding, failures = l1_evidence_grounding(citation, row, citable=list(rendered), rendered=rendered, rows=rows)
         assert (None if grounding is None else grounding.field) == panel, f"{citation!r} @ {row}"
-        assert [f.value for f in failures] == ([] if unmatched is None else [unmatched]), (
-            f"{citation!r} @ {row}: a refusal names the words no line of the entry held"
+        assert [(f.value, f.allowed) for f in failures] == ([] if refused is None else [refused]), (
+            f"{citation!r} @ {row}: a refusal names its nearest line and the word that line lacks"
         )
 
 
@@ -4099,11 +4110,11 @@ async def test_a_round_the_budget_cuts_past_an_off_panel_gate_elects_and_stands_
 
 
 async def test_a_second_round_the_budget_cuts_halts_on_its_first_under_a_strict_panel_gate(world: World) -> None:
-    assert (await _cut_after(world, 70, "strict")).n_rounds_after_origin == 1
+    assert (await _cut_after(world, 76, "strict")).n_rounds_after_origin == 1
 
 
 async def test_a_second_round_the_budget_cuts_stands_once_closed_under_an_off_panel_gate(world: World) -> None:
-    assert (await _cut_after(world, 70, "off")).n_rounds_after_origin == 2
+    assert (await _cut_after(world, 76, "off")).n_rounds_after_origin == 2
 
 
 async def test_a_round_cut_before_an_arm_was_read_stands_no_round_under_an_off_panel_gate(world: World) -> None:
@@ -4161,7 +4172,7 @@ async def test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unrea
             if len(replicates) > 1:
                 # The second replicate's walk ended short of its rows on a client error.
                 walk = driven.only
-                walk.budget += 1
+                walk.order = [*walk.order, walk.order[-1]]
                 walk.outcome = WalkOutcome(ended_on=WalkEnd.CLIENT_ERROR)
             return driven
 

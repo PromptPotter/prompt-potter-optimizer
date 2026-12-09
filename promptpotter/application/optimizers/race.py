@@ -18,7 +18,6 @@ from promptpotter.application.intelligence.rasch import (
     fit_theta,
     responses_binary,
     responses_of,
-    theta_cells,
     theta_on_ruler,
 )
 from promptpotter.application.optimizer_contract import (
@@ -607,11 +606,9 @@ class PoBBCheck:
         else:
             shared = set.intersection(*(set(answered[key]) for key in racing))
             read = dict.fromkeys(cell for cell in answered[racing[0]] if cell in shared)
-        parent = [c.key for c in field.get(self.parent, NO_CELLS).scoreable]
-        # Every posterior gate and the ε ramp read the depth the election's coverage floor counts.
-        cells = list(theta_cells(read, parent, self.ruler))
-        held = set(cells)
-        depth = {key: len(held.intersection(answered[key])) for key in racing}
+        # Every posterior gate and the ε ramp read the depth on every answered cell the field is read on.
+        cells = list(read)
+        depth = {key: len(read.keys() & answered[key]) for key in racing}
         if max(depth.values()) < self.n_min:
             return {}
         p_best, draws, fit = field_p_best(field, cells)
@@ -646,7 +643,7 @@ class PoBBCheck:
                 },
                 # The arm last, as its field was fit: the draws are seeded in that order.
                 cells={
-                    **{pid: [c.key for c in rival.scoreable if c.key in held] for pid, rival in rivals.items()},
+                    **{pid: [c.key for c in rival.scoreable if c.key in read] for pid, rival in rivals.items()},
                     key: [cell for cell in cells if cell in set(answered[key])],
                 },
                 paired_breakdown=paired_breakdown,

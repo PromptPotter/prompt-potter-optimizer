@@ -1,3 +1,4 @@
+import itertools
 from collections.abc import Collection, Mapping
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal, cast
@@ -5,8 +6,7 @@ from typing import Any, ClassVar, Literal, cast
 from pydantic import BaseModel
 
 from promptpotter.application import optimizer_contract
-from promptpotter.application.intelligence.adaptive_queue_mechanism import covered_prefix, parent_grades, stratum_shares
-from promptpotter.application.intelligence.rasch import build_round_order
+from promptpotter.application.intelligence.adaptive_queue_mechanism import covered_prefix, stratum_shares
 from promptpotter.application.optimizer_contract import (
     Bounds,
     Calls,
@@ -141,44 +141,33 @@ class AdaptiveQueue(optimizer_contract.Sampler):
     name: ClassVar[str] = "adaptive_queue"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = AdaptiveQueueKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Parent, Ruler, Bounds, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Replay})
     size_knob: ClassVar[str | None] = "sp_budget_round"
 
-    def drawn(self, knobs: AdaptiveQueueKnobs, search: int, _pipeline: str) -> optimizer_contract.DrawSize:
+    def drawn(self, knobs: AdaptiveQueueKnobs, _search: int, _pipeline: str) -> optimizer_contract.DrawSize:
         # Unclamped: a budget above the search split is the finding preflight reports.
-        return optimizer_contract.DrawSize(n := knobs.sp_budget_round, 1, max(search - n, 0))
+        return optimizer_contract.DrawSize(knobs.sp_budget_round, 1)
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
-        scale = ctx.read(Ruler).delta_ruler
         knobs = ctx.knobs(AdaptiveQueueKnobs)
         lineage = ctx.read(Lineage)
         # A race read on cells that crowned its parent re-reads the parent's luck as its ability.
         crowned = crowning_cells(lineage.rounds, lineage.parent.id, {s.id: s.key for s in pool})
         pool = [s for s in pool if s.key not in crowned]
-        n_min = ctx.read(Bounds).elimination_n_min
-        # No outcome and no ability choose a cell: the election reads these rows as the pool's.
+        # No outcome and no ability choose a cell, so the walks and the election read one draw.
         # A cold ruler keeps the campaign-start prefix, whose shared cells warm it fastest.
-        ruler = scale if knobs.per_round_resubset else None
+        resubset = knobs.per_round_resubset and ctx.read(Ruler).delta_ruler is not None
         rng = ctx.read(Replay).rng()
 
         def pick(stratum: list[Sample], budget: int) -> list[Sample]:
-            if ruler is None:
-                return covered_prefix(stratum, budget)
-            shuffled = rng.sample(stratum, len(stratum))
-            # A warm θ reads ruler cells alone: `elimination_n_min` of them lead, as blindly drawn.
-            lead = [s for s in shuffled if s.key in ruler.delta][:n_min]
-            led = {s.key for s in lead}
-            return covered_prefix([*lead, *(s for s in shuffled if s.key not in led)], budget)
+            return covered_prefix(rng.sample(stratum, len(stratum)) if resubset else stratum, budget)
 
         strata = _strata(pool, knobs.strata)
         shares = stratum_shares([len(s) for s in strata], knobs.sp_budget_round)
-        cells = [cell for s, n in zip(strata, shares, strict=True) if n for cell in pick(s, n)]
-        by_id = {int(s.id): s for s in cells}
-        order = build_round_order(parent_grades(ctx.read(Parent).own_rows), scale, by_id, n_min=n_min)
-        # Every cell closes a block: PoBB decides after each one.
-        return round_samples(
-            cells, 1, order=[by_id[sid] for sid in order], pool=[s for s in pool if int(s.id) not in by_id]
-        )
+        picks = [pick(s, n) for s, n in zip(strata, shares, strict=True) if n]
+        # The strata interleave, so a prefix a cut stops at reads each as evenly as the draw can;
+        # every cell closes a block: PoBB decides after each one.
+        return round_samples([cell for at in itertools.zip_longest(*picks) for cell in at if cell is not None], 1)
 
 
 class L1Generate(LayoutNode, optimizer_contract.Proposer):

@@ -3299,6 +3299,18 @@
             "description": "``length`` is a ``max_tokens`` hit.",
             "title": "Finish Reason"
           },
+          "reasoning_chars": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The length of the reasoning it returned; null where the host returned none, so unobserved.",
+            "title": "Reasoning Chars"
+          },
           "usage": {
             "anyOf": [
               {
@@ -3315,6 +3327,7 @@
           "finish_reason",
           "usage",
           "chars",
+          "reasoning_chars",
           "broke"
         ],
         "title": "RepairAttempt",

@@ -155,6 +155,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyRound, entries_under
+from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ReadingState
@@ -236,8 +237,8 @@ EVERY_L2 = {"l1_patience": 0}
 # The two stalls `offline_world.py::FakeBackend.SKILL` scripts for potter fire L2 at this pacing.
 SCRIPTED_L2 = {"l1_patience": 2}
 # Spreads δ without saturating k: at 6 most rows clamp to always/never, every arm answers them
-# alike, and θ reads `prior_pinned`; 3 and 4 hold a level, 0 and 2 leave the ruler too flat.
-REBASE_HARDNESS = 3
+# alike, and θ reads `prior_pinned`; 4 holds a level on a draw blind to the ruler, 0 to 3 leave it too flat.
+REBASE_HARDNESS = 4
 # Each optimizer's warm straight run, the same pressed, and paused inside a walk then resumed: the
 # press and the resume move the bill, never the record (`docs/developer/offline-run.md`).
 WARM = "warm"
@@ -284,9 +285,11 @@ INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
 # Potter's straight campaign with invalid answers scripted by call, each on the rung that heals it:
 # a re-ask, a repair, a salvaged refusal, a repair salvaged, a repair failing into a re-ask.
 L4 = "l4"
-# The browser walk's L4 fixture: an outer potter campaign whose every cell runs an inner potter
-# campaign on `DATASET`, in this world.
-L4_DATASET = "promptpotter-self/e2e"
+# The L4 fixtures by `--l4` member: an outer potter campaign whose every cell runs an inner potter
+# campaign on `DATASET`, in this world. `e2e` is the browser walk's; `pin` races its inner at the
+# family's pin (`research/datasets/promptpotter-self/pin/`).
+L4_FAMILY = "promptpotter-self"
+L4_E2E, L4_PIN = "e2e", "pin"
 # The inner benchmarks its search seats measure: two, so a round draws across them.
 L4_BENCHMARKS = (DATASET, "justlogic/d234-held")
 HEALED = "healed"
@@ -1070,8 +1073,7 @@ def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> None
                     "as missed by the selection"
                 )
             only_c0 += len(c0_only)
-    if not only_c0:
-        raise SystemExit("offline run: no read past a pick held a sample only C0 measured")
+    # No floor on the count: the parent reads only its round's draw, which every uncut arm walks.
     print(f"the spread read {only_c0} samples only C0 measured as none of the selection's")
 
 
@@ -1156,12 +1158,12 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
         )
 
 
-def mixed_panel(stores: Stores) -> None:
+def mixed_panel(stores: Stores, dataset: str) -> None:
     """The fixture's panel as a source recipe would materialize it into the tenant tier, two search
     seats on each of `L4_BENCHMARKS`: a round's draw spreads over them, its walk interleaves them
-    (`rasch.py::build_round_order`) and the origin panel seats each, as no one-benchmark panel can."""
-    definition = read_dataset_definition(resolve_dataset(stores, L4_DATASET))
-    assert definition is not None and definition.panel is not None, f"{L4_DATASET} owns a panel"
+    (`members.py::AdaptiveQueue.draw`) and the origin panel seats each, as no one-benchmark panel can."""
+    definition = read_dataset_definition(resolve_dataset(stores, dataset))
+    assert definition is not None and definition.panel is not None, f"{dataset} owns a panel"
     search = [
         {"kind": "seat", "id": f"{name.replace('/', '-')}/seed-{seed}", "inner_dataset": name, "run_seed": seed}
         for name in L4_BENCHMARKS
@@ -1169,18 +1171,19 @@ def mixed_panel(stores: Stores) -> None:
     ]
     held = {"kind": "seat", "id": "justlogic-d234/seed-2", "held_out": True, "run_seed": 2}
     panel = {**definition.panel, "tasks": [*search, held]}
-    materialized = stores.tenant_datasets.materialized_panel_dir(L4_DATASET)
+    materialized = stores.tenant_datasets.materialized_panel_dir(dataset)
     write_yaml(materialized / MATERIALIZED_PANEL_FILE, panel)
 
 
-async def run_l4(workspace: Path, *, rows: int) -> None:
-    """The fixture's knobs, its spend cap lifted and its draws seeded: the inner runs execute the
+async def run_l4(workspace: Path, member: str, *, rows: int) -> None:
+    """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
     optimizer code a change touches, and the outer trace reads what they measured."""
+    dataset = f"{L4_FAMILY}/{member}"
     stores = build_stores(default_identity(), root=Root.from_env())
     samples = synthetic_rows(rows)
     stand_in_fetch(stores, samples, L4_BENCHMARKS)
-    mixed_panel(stores)
-    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, L4_DATASET))))
+    mixed_panel(stores, dataset)
+    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
     opt = raw["optimization"]
     opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
     # A round draws all four search seats, spread by benchmark: its walk interleaves them.
@@ -1189,9 +1192,9 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
     harness.router.llm.says = throttled_once(harness.router.llm.says)
     session, result = await run_campaign(
-        L4_DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+        dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
     )
-    await banked(stores, session, result, harness, workspace, name=L4, bench_trigger=config.bench_trigger)
+    await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
     askers = {asker for asker, _, _ in harness.llm.turns if asker}
     heard = Counter(
         line["record_type"]
@@ -1200,9 +1203,9 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
         if line["record_type"] in ("provider_hold", "provider_eased")
     )
     if heard["provider_hold"] != 1 or heard["provider_eased"] != 1:
-        raise SystemExit(f"offline run: {L4}'s one 429 was heard as {dict(heard)}, not one hold eased")
+        raise SystemExit(f"offline run: {workspace.name}'s one 429 was heard as {dict(heard)}, not one hold eased")
     print(
-        f"{L4} outer {result.end.reason}: {len(askers)} inner campaigns asked, "
+        f"{workspace.name} outer {result.end.reason}: {len(askers)} inner campaigns asked, "
         f"{harness.backend.cells} inner cells measured, one provider hold eased"
     )
 
@@ -1562,13 +1565,16 @@ def _proposed(ledger: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _id_map(ledger: list[dict[str, Any]]) -> dict[str, str]:
     """Each arm key by the position its first `arm` record names (`candidate_label`), off the ledger
-    a resume keeps, never the round checkouts it deletes; a parent no arm record places by the round
-    proposing off it."""
+    a resume keeps, never the round checkouts it deletes; a refused arm, keyed apart from its
+    individual (`arms.py::arm_key`), also by that individual's id, which a panel prints; a parent no
+    arm record places by the round proposing off it."""
     ids: dict[str, str] = {}
     for r in ledger:
         if r.get("record_type") == "arm" and (at := r["state"].get("position")):
             ids.setdefault(r["arm"], candidate_label(at["round"], at["idx"]))
     for r in _proposed(ledger):
+        if r["arm"] in ids:
+            ids.setdefault(OptSearchPoint.model_validate(r["state"]["individual"]).id, ids[r["arm"]])
         lineage = r["state"]["individual"].get("lineage") or {}
         for pid in lineage.get("parent_ids") or []:
             ids.setdefault(pid, f"parent@R{r.get('round')}")
@@ -2518,6 +2524,24 @@ def walked_once(leg: ServedLeg) -> Iterator[str]:
                         read.add((*at, row["sample_key"]))
 
 
+def read_within_draw(leg: ServedLeg) -> Iterator[str]:
+    """A round's arms and its parent read no row past its draw: every arm walk opens on the whole
+    draw (`sample_total`), so the rows they read together number no more than it; the origin
+    panel's and the bench's reads are the round's past its draw, by design."""
+    for cycle in leg.cycles:
+        read: defaultdict[int, set[str]] = defaultdict(set)
+        drawn: dict[int, int] = {}
+        for line in cycle.own:
+            if line["record_type"] != "sample_scored" or line["role"] not in ("panel", "parent"):
+                continue
+            read[line["round"]].add(line["result"]["sample_key"])
+            if line["role"] == "panel" and line["draw"] == "own":
+                drawn[line["round"]] = max(drawn.get(line["round"], 0), line["sample_total"])
+        for rnd, total in drawn.items():
+            if len(read[rnd]) > total:
+                yield f"{cycle.entry.address}/r{rnd} read {len(read[rnd])} rows on a draw of {total}"
+
+
 def bought_within_ceiling(leg: ServedLeg) -> Iterator[str]:
     """A round's arm walks and the parent's reads buy no more cells, unreplayed, than its wiring's
     ceiling; its origin-panel reads (`panel_cells`) are unknown before the walk, so unasserted."""
@@ -2596,6 +2620,7 @@ INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
     counted_as_drawn,
     closed_as_lined,
     walked_once,
+    read_within_draw,
     round_bills_as_filed,
     sends_name_their_arm,
     arm_bills_as_filed,
@@ -3040,16 +3065,14 @@ def crossed_legs(pause_after: int, by_l2: Path) -> bool:
 
 
 def uneven_rounds(workspace: Path) -> list[int]:
-    """The rounds of a leg's line whose proposed arms walked apart: one ended its own walk early,
-    one stopped where its own was whole, and a catch-up sent one past its own. Only there does a
-    number read off another arm's walk differ from one read off the arm's own."""
-    walked: defaultdict[int, set[int]] = defaultdict(set)
+    """The rounds of a leg's line whose proposed arms walked apart: one ended its own walk early and
+    one stopped where its own was whole, the whole draw (no catch-up sends one past it). Only there
+    does a number read off another arm's walk differ from one read off the arm's own."""
+    walked: defaultdict[int, set[bool]] = defaultdict(set)
     for (n, _), arm in filed_arms(leg_ledger(workspace))[0].items():
-        held, asked = len(arm.cells), arm.asked or 0
-        sent = not all(replay for _, replay in arm.cells.values())
-        if asked and (sent or held <= asked):
-            walked[n].add((held > asked) - (held < asked))
-    return [n for n, ways in walked.items() if ways == {-1, 0, 1}]
+        if asked := arm.asked or 0:
+            walked[n].add(len(arm.cells) < asked)
+    return [n for n, short in walked.items() if short == {True, False}]
 
 
 def less_heals(workspace: Path) -> dict[str, Any]:
@@ -3781,6 +3804,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", HEALED, ("--heal",), "scripted heals", healed_leg, ("",)),
         # The L4 fixture's outer and inner optimizer are potter's.
         Leg("potter", L4, ("--l4",), "an L4 campaign", nested),
+        Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign", nested),
         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
         Leg("potter", crossed[1], (l1_host, "--charged", f"--pause-after={pause_after}"), "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
@@ -3982,7 +4006,7 @@ def run_child_leg(args: argparse.Namespace) -> None:
         elif args.gated:
             asyncio.run(run_gated(args.child, workspace, rows=args.rows))
         elif args.l4:
-            asyncio.run(run_l4(workspace, rows=args.rows))
+            asyncio.run(run_l4(workspace, args.l4, rows=args.rows))
         else:
             knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
             print(asyncio.run(run_one(args.child, workspace, **knobs))[0])
@@ -4025,9 +4049,11 @@ def main() -> int:
     )
     ap.add_argument(
         "--l4",
-        action="store_true",
-        help="under --straight: an L4 campaign over inner runs, into potter's data root after its "
-        "straight run (the browser walk's world)",
+        nargs="?",
+        const=L4_E2E,
+        choices=(L4_E2E, L4_PIN),
+        help="under --straight: an L4 campaign over inner runs on this `promptpotter-self` member "
+        f"(bare: {L4_E2E}, the browser walk's world), into potter's data root after its straight run",
     )
     for flag, how in leg_flags():
         ap.add_argument(flag, **how, help=argparse.SUPPRESS)
@@ -4133,7 +4159,7 @@ def main() -> int:
     # After the straight run, never beside it: two processes would land one root at entry.
     if args.l4 and failed.get("potter") == 0:
         nested = functools.partial(said_leg, "an L4 campaign over inner runs")
-        nesting = Leg("potter", L4, ("--l4",), "an L4 campaign", nested)
+        nesting = Leg("potter", L4, (f"--l4={args.l4}",), "an L4 campaign", nested)
         read_legs(home, [(nesting, spawn(nesting, into=home / "potter"))], failed)
     for count, leg in stopped.items():
         ok, said = leg.result()

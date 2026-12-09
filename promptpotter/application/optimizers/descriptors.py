@@ -51,11 +51,9 @@ def behaviour_descriptor(
     return out
 
 
-def round_samples(
-    cells: Sequence[Sample], block_size: int, *, order: Sequence[Sample] | None = None, pool: Sequence[Sample] = ()
-) -> RoundSamples:
-    """A sampler's draw, walked in *cells*' own order where it names no other."""
-    return RoundSamples(list(cells), list(cells if order is None else order), block_size, pool)
+def round_samples(cells: Sequence[Sample], block_size: int) -> RoundSamples:
+    """A sampler's draw, walked in *cells*' own order."""
+    return RoundSamples(list(cells), list(cells), block_size)
 
 
 def stat_fact(key: str, label: str, text: str, value: float | None) -> OptimizerFact:

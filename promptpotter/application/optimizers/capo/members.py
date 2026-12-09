@@ -375,7 +375,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         walked = {cell.key for cell in rows.get(ArmKey(ctx.read(Lineage).parent.id), NO_CELLS)}
         return [s for s in panel.cells if s.key in walked] or panel.cells[: panel.block_size]
 
-    def parent_read(self, panel: optimizer_contract.DrawSize, _arms: int) -> int:
+    def parent_read(self, panel: optimizer_contract.DrawSize) -> int:
         # Round 1's origin is no arm and reads block one; later the incumbent races as an arm.
         return panel.block_size
 

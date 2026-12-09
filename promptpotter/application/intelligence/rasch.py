@@ -1,4 +1,3 @@
-from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, NamedTuple
@@ -9,7 +8,7 @@ from numpy.typing import NDArray
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import CalibrationModel, DeltaRuler, Ruler, anchor_id_of, ruler_entry
-from promptpotter.domain.scoring import CellSheet, GradedCell, is_hit
+from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.statistics import logistic
 
@@ -289,10 +288,11 @@ def most_informative(rows: Sequence[Sample], thetas: Collection[float], ruler: D
 
 def theta_on_ruler(fit: RaschPosterior, ruler: DeltaRuler | None) -> dict[str, float]:
     """*fit*'s θ on *ruler*'s scale: shifted by the mean gap between the two δ of every cell the fit
-    read. A fit on a warm ruler reads ruler cells alone (`theta_cells`); a cold one sets no scale."""
-    if ruler is None or not fit.delta:
+    read that the ruler carries; where it carries none (a cold ruler among them), the fit's own scale."""
+    gaps = [] if ruler is None else [ruler.delta[key] - d for key, d in fit.delta.items() if key in ruler.delta]
+    if not gaps:
         return dict(fit.theta)
-    shift = float(np.mean([ruler.delta[key] - delta for key, delta in fit.delta.items()]))
+    shift = float(np.mean(gaps))
     return {key: theta + shift for key, theta in fit.theta.items()}
 
 
@@ -359,70 +359,3 @@ def observations_from_results(sheets_by_id: Mapping[str, CellSheet]) -> list[Obs
 
 def build_observations(rounds: Sequence[Round]) -> list[Observation]:
     return [o for rr in rounds for o in observations_from_results({key: rr.rows(key) for key in rr.proposed})]
-
-
-def theta_cells[V](own: Mapping[str, V], parent: Collection[str], ruler: DeltaRuler | None) -> dict[str, V]:
-    """The cells θ is read on, which every coverage floor counts: warm, the ruler's; cold, those the parent answered."""
-    carried: Collection[str] = parent if ruler is None else ruler.delta
-    return {key: value for key, value in own.items() if key in carried}
-
-
-def build_round_order(
-    parent_grades: Mapping[str, float], ruler: DeltaRuler | None, panel: Mapping[int, Sample], *, n_min: int
-) -> list[int]:
-    """Grades and δ read by ``Sample.key``, ties break by slot; the benchmarks interleave, each in its
-    own order, so any prefix a stop rule cuts at has read every benchmark as evenly as it can."""
-    cells = {sid: s.key for sid, s in panel.items()}
-    # `None` (never answered) has its own stratum: read as a miss, an unshared panel leads with its easiest cell.
-    # An unmeasured δ stands at the ruler's CENTRE, never 0.0, which is a position on this scale.
-    miss_stratum: list[int] = []
-    hit_stratum: list[int] = []
-    unknown_stratum: list[int] = []
-    for sid, key in cells.items():
-        grade = parent_grades.get(key)
-        if grade is None:
-            unknown_stratum.append(sid)
-        else:
-            (hit_stratum if is_hit(grade) else miss_stratum).append(sid)
-
-    centre = ruler.mu_delta if ruler is not None else 0.0
-    known = ruler.delta if ruler is not None else {}
-
-    def _delta(sid: int) -> float:
-        return known.get(cells[sid], centre)
-
-    miss_stratum.sort(key=lambda sid: (_delta(sid), sid))
-    hit_stratum.sort(key=lambda sid: (-_delta(sid), sid))
-    # No evidence either way: a cell discriminates most where its δ sits nearest the centre.
-    unknown_stratum.sort(key=lambda sid: (abs(_delta(sid) - centre), sid))
-
-    # θ-readable cells fill the first `n_min` slots, so a cut can land there; a losing arm then
-    # buys fewer off-ruler cells, and the ruler learns those more slowly.
-    position_of = {key: sid for sid, key in cells.items()}
-    readable = set(theta_cells(position_of, parent_grades, ruler).values())
-    lead = min(n_min, len(readable))
-    strata = (miss_stratum, unknown_stratum, hit_stratum)
-    order: list[int] = []
-    for pos in range(1, len(cells) + 1):
-        miss, unknown, hit = (
-            next((sid for sid in stratum if pos > lead or sid in readable), None) for stratum in strata
-        )
-        if pos % 4 == 0 and hit is not None and (miss is not None or unknown is not None):
-            pick = hit
-        else:
-            pick = next(sid for sid in (miss, unknown, hit) if sid is not None)
-        order.append(pick)
-        for stratum in strata:
-            if pick in stratum:
-                stratum.remove(pick)
-    benchmark = [panel[sid].measured_dataset for sid in order]
-    size, lead_rank = Counter(benchmark), {b: i for i, b in enumerate(dict.fromkeys(benchmark))}
-    read: Counter[str | None] = Counter()
-
-    def place(sid: int) -> tuple[float, int]:
-        # Keyed in walk order: the share of its benchmark read before it; a tie to the leading one.
-        b = panel[sid].measured_dataset
-        read[b] += 1
-        return ((read[b] - 1) / size[b], lead_rank[b])
-
-    return sorted(order, key=place)

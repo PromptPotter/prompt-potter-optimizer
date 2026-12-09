@@ -1209,4 +1209,6 @@ STEPS: tuple[Step, ...] = (
         "reply: a cell states how its reply was asked",
         _cells_state_how_their_reply_was_asked,
     ),
+    # A filed repair attempt states `reasoning_chars`; run data is wiped, not translated (operator, 2026-12-09).
+    Step("c7125c2e868e00bd", "7293087f3bc58f8d", "y1 rows: a repair attempt files its reasoning; run data wiped"),
 )

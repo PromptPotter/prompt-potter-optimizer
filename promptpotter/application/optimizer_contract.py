@@ -659,20 +659,9 @@ class RoundSamples:
     """The parent's re-score reads ``cells``; the walks read ``order``, a block closing every ``block_size``."""
 
     cells: list[Sample]
+    # What every walk opens on, in the order its race may reorder (`row_policy.py::send_rows`).
     order: list[Sample]
     block_size: int
-    # The rest of the sampler's pool, its crowning cells dropped: what a race may take past `order`.
-    pool: Sequence[Sample] = ()
-
-    @property
-    def walked(self) -> list[Sample]:
-        """Every row a walk opens on; it takes ``len(order)`` of them, in the order its race chooses."""
-        return [*self.order, *self.pool]
-
-    def read_on(self, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
-        """``cells``, then each row of the pool an arm took past them: what the round reads a reference on."""
-        taken = {cell.key for sheet in rows.values() for cell in sheet}
-        return [*self.cells, *(s for s in self.pool if s.key in taken)]
 
 
 @dataclass(frozen=True)
@@ -681,8 +670,6 @@ class DrawSize:
 
     cells: int
     block_size: int
-    # The most rows of ``RoundSamples.pool`` a race may take past ``order``: ``Selector.parent_read`` reads them.
-    pool: int = 0
 
 
 @dataclass(frozen=True)
@@ -845,13 +832,13 @@ class Selector(NodeMember, Protocol):
     def elects_partial(self) -> bool:
         """Whether ``select`` CAN elect on panels a budget stop cut short; whether the round MAY is ``panel_gate``'s. Neither, and the cut round is unwound."""
 
-    def parent_cells(self, _ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
+    def parent_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         """The cells the bench re-scores the parent on: all an arm's lift against it can pair on."""
-        return panel.read_on(rows)
+        return panel.cells
 
-    def parent_read(self, panel: DrawSize, arms: int) -> int:
-        """The most cells ``parent_cells`` names that no arm's walk buys: the panel, then each pool row *arms* races take."""
-        return panel.cells + min(arms * panel.cells, panel.pool)
+    def parent_read(self, panel: DrawSize) -> int:
+        """The most cells ``parent_cells`` names that no arm's walk buys."""
+        return panel.cells
 
     def admission(self, _selected: SelectedOptimizer) -> float | None:
         """The ``P(θ_arm > θ_parent)`` ``select`` promotes at, which a race's leader lock-in stops at; ``None`` locks none in."""

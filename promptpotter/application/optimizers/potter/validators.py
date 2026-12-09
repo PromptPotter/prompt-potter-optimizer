@@ -3,6 +3,7 @@
 import re
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
+from difflib import SequenceMatcher
 from itertools import pairwise
 from typing import Any
 
@@ -16,7 +17,6 @@ from promptpotter.application.optimizers.potter.dispatch.injections.panels impor
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import STALL_EXPLORATION
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, resolve_layout_override
 from promptpotter.domain.arms import Proposal
-from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.candidate_diff import IDEA_MATCH_REJECT, candidate_idea, same_idea
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
@@ -64,8 +64,9 @@ def l1_evidence_grounding(
     rows: Mapping[int, Mapping[str, str]],
 ) -> tuple[EvidenceGrounding | None, list[ValidationFailure]]:
     """Its panel the first of *citable* where each elided part is a run of ONE line's words, read in
-    *row*'s own entry where L1 names a row: a citation re-types a line and may elide. An empty one is
-    ``STALL_EXPLORATION`` where *citable* offers it; a refusal names the words no line held."""
+    *row*'s own entry and the panel's headers (a rendered line no row's entry holds) where L1 names a
+    row: a citation re-types a line and may elide. An empty one is ``STALL_EXPLORATION`` where
+    *citable* offers it; a refusal names the nearest line and the first word it does not hold."""
     if citation is None:
         return None, []
     citation = citation.strip()
@@ -73,20 +74,51 @@ def l1_evidence_grounding(
     panels = [name for name in citable if name != STALL_EXPLORATION]
     if not parts and STALL_EXPLORATION in citable:
         return EvidenceGrounding(field=STALL_EXPLORATION, citation=citation, row=row), []
-    texts = rendered if row is None else rows.get(row, {})
-    lines = {n: [word_tokens(line) for line in texts[n].splitlines()] for n in panels if n in texts}
-    unheld = {n: [p for p in parts if not any(holds_run(ln, p) for ln in held)] for n, held in lines.items()}
-    if found := next((n for n, missed in unheld.items() if parts and not missed), None):
+
+    def panel_lines(texts: Mapping[str, str]) -> list[tuple[str, str]]:
+        return [(n, line) for n in panels if n in texts for line in texts[n].splitlines()]
+
+    lines = panel_lines(rendered if row is None else rows.get(row, {}))
+    if row is not None:
+        entries = {word_tokens(line) for entry in rows.values() for _, line in panel_lines(entry)}
+        lines += [(n, line) for n, line in panel_lines(rendered) if word_tokens(line) not in entries]
+    tokens = [(n, word_tokens(line)) for n, line in lines]
+    if parts and (
+        found := next(
+            (n for n in panels if all(any(holds_run(t, p) for m, t in tokens if m == n) for p in parts)), None
+        )
+    ):
         return EvidenceGrounding(field=found, citation=citation, row=row), []
-    missed = min(unheld.values(), key=len, default=parts)
+    missed = next((p for p in parts if not any(holds_run(t, p) for _, t in tokens)), parts[0] if parts else ())
+    shared = [_shared_words(missed, t) for _, t in tokens]
+    near = max(range(len(lines)), key=shared.__getitem__) if any(shared) else None
+    if near is None:
+        where = "no line holds a word of it"
+    elif differs := _first_unshared(missed, tokens[near][1]):
+        where = f'the nearest line lacks "{differs}"'
+    else:
+        where = "no one line of one panel holds it in this order"
     return None, [
         ValidationFailure(
             axis="evidence_grounding",
-            value=truncate(" … ".join(" ".join(p) for p in missed) or citation, 300),
-            allowed=panels if row is None else [sample_tag(r) for r in rows],
+            value=truncate(f"{' '.join(missed) or citation} — {where}", 300),
+            allowed=[] if near is None else [truncate(lines[near][1].strip(), 300)],
             reason=ValidationReason.CITATION_NOT_IN_PANEL,
         )
     ]
+
+
+def _shared_words(part: Sequence[str], line: Sequence[str]) -> int:
+    return sum(block.size for block in SequenceMatcher(None, part, line, autojunk=False).get_matching_blocks())
+
+
+def _first_unshared(part: Sequence[str], line: Sequence[str]) -> str:
+    covered = {
+        i
+        for b in SequenceMatcher(None, part, line, autojunk=False).get_matching_blocks()
+        for i in range(b.a, b.a + b.size)
+    }
+    return next((word for i, word in enumerate(part) if i not in covered), "")
 
 
 def l1_shots_in_demo_pool(
