@@ -2,7 +2,7 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from enum import StrEnum
 from typing import NamedTuple
 
-from pydantic import Field, computed_field
+from pydantic import Field
 
 from promptpotter.application.bench.line import (
     bench_line,
@@ -14,6 +14,7 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.subjects import SubjectReading
+from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, resolved
@@ -141,19 +142,10 @@ class PairGuard(FrozenModel):
     head_to_head_id: str | None = Field(
         description="The declared head-to-head read against; `None` where no campaign is an arm of one."
     )
-    controlled: bool = Field(description="Every campaign it is taken over is an arm of that head-to-head.")
+    state: GuardState = Field(
+        description="`differs` on any difference; else `controlled` where every campaign is an arm of that head-to-head."
+    )
     differs_on: list[GuardDifference]
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def state(self) -> GuardState:
-        return _guard_state(self.differs_on, controlled=self.controlled)
-
-
-def _guard_state(differs_on: list[GuardDifference], *, controlled: bool) -> GuardState:
-    if differs_on:
-        return GuardState.DIFFERS
-    return GuardState.CONTROLLED if controlled else GuardState.UNCONTROLLED
 
 
 class GuardMember(FrozenModel):
@@ -207,8 +199,13 @@ def pair_guard(members: Sequence[GuardMember], record: Group | None, *, origin_r
         differs_on.append(GuardDifference.HUMAN_INTERVENED)
     if origin_read_apart:
         differs_on.append(GuardDifference.ORIGIN_READING)
-    controlled = bool(members) and record is not None and all(_joins(m, record) for m in members)
-    sentence = GUARD_STATE_INFO[_guard_state(differs_on, controlled=controlled)].sentence
+    if differs_on:
+        state = GuardState.DIFFERS
+    elif bool(members) and record is not None and all(_joins(m, record) for m in members):
+        state = GuardState.CONTROLLED
+    else:
+        state = GuardState.UNCONTROLLED
+    sentence = GUARD_STATE_INFO[state].sentence
     if differs_on:
         sentence += f" Differs on: {', '.join(d.value for d in differs_on)}."
     if left := sorted({act.value for m in members for act in m.left_comparison}):
@@ -216,7 +213,7 @@ def pair_guard(members: Sequence[GuardMember], record: Group | None, *, origin_r
     return PairGuard(
         sentence=sentence,
         head_to_head_id=None if record is None else record.group_id,
-        controlled=controlled,
+        state=state,
         differs_on=differs_on,
     )
 
@@ -461,11 +458,6 @@ def _read_alike(a: _Entry, b: _Entry, scorer: Scorer) -> bool:
     return gap.state is not ReadingState.READ or not gap.headline.separated
 
 
-def _status(stores: Stores, campaign: Campaign) -> RunStatus:
-    holder = stores.campaigns.live_cycle(campaign.root_hop)
-    return RunStatus.of(stores.campaigns.run_state(holder), lifecycle=campaign.lifecycle_status)
-
-
 def _read(
     entry: HeadToHeadEntry, campaign: Campaign, config: CampaignConfig, scorer: Scorer, record: Group | None
 ) -> _Entry:
@@ -529,7 +521,7 @@ def _read(
             spend_metered=None
             if spend is None
             else MeteredSpend.of(spend, ceiling_meter(campaign.declaration.purpose)),
-            status=_status(stores, campaign),
+            status=campaign_status(stores, campaign),
             elects_on=None if election is None else election.elects_on,
             bench=bench,
             spend=spend,

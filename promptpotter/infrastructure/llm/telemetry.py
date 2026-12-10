@@ -20,10 +20,7 @@ from promptpotter.infrastructure.store.read_model import read_line
 
 
 def billing_ledger(what: str) -> CycleEventLog:
-    ledger = bound_ledger(what)
-    if ledger is None:
-        raise RuntimeError(f"{what}: the ledger is muted here, and a muted pass sends nothing")
-    return ledger
+    return bound_ledger(what)
 
 
 def filed_kind(kind: TokenUsageKind) -> TokenUsageKind:
@@ -110,10 +107,9 @@ def rate_priced_usd(
 def emit_replay_usage(
     *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None
 ) -> None:
-    """On the ledger its run bound, naming its price, which its run's book files (`ReplayMetered`); a muted ledger
-    files nothing, and a replay no book admits meters no ceiling and reads unpriced."""
-    if (ledger := bound_ledger("a replay")) is None:
-        return
+    """On the ledger its run bound, naming its price, which its run's book files (`ReplayMetered`); a replay
+    no book admits meters no ceiling and reads unpriced."""
+    ledger = bound_ledger("a replay")
     part = ReplayPart(replay_id=uuid.uuid4().hex, kind=price.kind)
     append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=part, served_by=served_by))
     if (book := run_scope().book) is not None:

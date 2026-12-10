@@ -30,37 +30,38 @@ PoBB is a **block race** (`race.py::PBestTest`, the toolkit race's `p_best` test
 
 1. The cells read are every answered cell of the draw, on the ruler or off it ([`verdict-resolution.md`](verdict-resolution.md) § The round order), that every standing arm scored, or, under `pobb.shape: per_round`, that any did: the union, since each arm answers rows of its own. An arm is cut only once it answered `elimination_n_min` of them itself, and its ε(n) ramps on that own depth; under `per_candidate` every racer's depth is the shared count, as before. A rival with no row on a cell is **excluded there, never zero-filled**: the fit reads each member on the cells it answered.
 2. One hierarchical Rasch fit of the whole field on those cells, θ and δ together (`rasch.py::fit_rasch`), and a Monte Carlo over its θ draws, seeded by the read (`race.py::field_p_best`): `p_best` is each arm's posterior probability of being the field's best. The shares sum to 1, so the multiplicity of a wide field is inside the statement and slot order enters nowhere. A pairwise "credibly worse than some rival" cut was slot-dependent (serial, 0.25 → 0.63 by slot) or, raced against every sibling, cut a planted better arm 11.8% of the time against serial's 7.1%; the joint fit cuts it 4.7% at ε 0.05, flat by slot.
-3. Stop when `p_best < ε(n)` — eliminated (graded by depth: `epsilon_floor`; switch `epsilon_stop`). A round the parent and k arms open is tied at 1/(k+1), so an ε at or above it cuts a tied leader, and the config check names it (`couplings.py::POBB`, `epsilon_at_a_tied_share`). **An arm that ran its panel joins the priors** (`runner/measure.py::_walk_population`), so it stays in the field of its top-up; an eliminated one never does. **ε bounds each look, not the walk:** the offline A/A leg (`capo-pobb/a-a`, every arm the same) cut 5 of 25 arms at ε 0.05 (x14-world, 12-02), each at a posterior of 2–3.5%. A per-walk bound needs an anytime-valid rule, which is not built.
+3. Stop when `p_best < ε(n)` — eliminated (graded by depth: `epsilon_floor`; switch `epsilon_stop`). A round the parent and k arms open is tied at 1/(k+1), so an ε at or above it cuts a tied leader, and the config check names it (`couplings.py::POBB`, `epsilon_at_a_tied_share`). **An arm that ran its panel joins the priors** (`runner/measure.py::_conclude_arm`), so it stays in the field a later arm races; an eliminated one never does. **ε bounds each look, not the walk:** the offline A/A leg (`capo-pobb/a-a`, every arm the same) cut 5 of 25 arms at ε 0.05 (x14-world, 12-02), each at a posterior of 2–3.5%. A per-walk bound needs an anytime-valid rule, which is not built.
 
-The **origin panel's top-up is one more stretch of the same race** (`runner/measure.py::read_origin_panel`): a cut there lands as the arm's `Cut`, which `runner/measure.py::panel_triggers` reads, so the monitor never buys it back.
-
-**The race and the election read one row set** (`domain/round.py::Round.raced`: the draw, then the origin-panel cells it lacks) **on one ruler**, the scale the round opened on; the round's cells join δ after its election, with what the origin panel's line bought after it (`domain/round.py::Round.closed_rows`), which no race read.
+**The race and the election read one row set, the round's draw, on one ruler**, the scale the round opened on; the round's cells join δ after its election (`domain/round.py::Round.rows`). The origin panel buys nothing: it reads the line's picks over C0 off the archive alone (`runner/measure.py::measure_overlap`), a monitor no decision reads.
 
 **Admission** (potter's `paired_election` `admission`) is the confidence `sign_test` and `e_process`
 read a separation at — never PoBB's ε, which says when to stop BUYING an arm, not when to promote
 one. An `admission` below `sign_posterior(1, 0)` = 0.75 is refused, so one discordant cell never
-promotes. **A pick's crowning
-cells are its discordant wins over its bar**: there its rows are the luck the selection kept, so they
-stay out of every race it judges; a cell it tied on stays in the pool. They are read off the pairing
-the round banked (`domain/round.py::Election.deciding_pair`, `election.py::crowning_cells`), on a crowned
-round alone. **Evidence is bought in one
+promotes. **A round reads the line's unseen rows** (`potter/members.py::unseen_prefix`, [`verdict-resolution.md`](verdict-resolution.md) § The between-round draw):
+a row the line was selected on holds the luck the selection kept, so no later round's draw reads it
+while the split holds one the line never read. **Evidence is bought in one
 place, the round's race, up to the round's cap**: a leader short of the bar there is not crowned, a
 false negative the bar accepts. A round ends one of three ways (`origin_panel.py::RoundEnding`, filed
 as `domain/round.py::Election.ending`; `run_standing.py::line_reference` reads it): crowned, moved onto its
-uncrowned leader, or held on its parent, the declared pick staying the last crown. Potter's
-`paired_election` `next_parent` picks between the last two:
-`not_lost` (the default) steps onto the round's leader unless the parent beat it, a neutral move on
-the fixed origin panel (`vote: overlap`, paired lifts add), so the line never falls below a held
-crown; `leading` always steps onto the leader (comma selection); `crowned` keeps the parent (plus
+uncrowned leader, or held, the line staying on its parent. **Every arm is read against the adopted**
+(`run_standing.py::declared_selection`, the last crown), never the line's parent, which only the
+proposer mutates: a step onto an uncrowned leader never lowers the bar a crown must clear. Potter's
+`paired_election` `next_parent` picks between the last two: `not_lost` (the default) steps onto the
+round's leader unless the adopted beat it; each round reads a fresh draw from one row population,
+so expected paired lifts telescope (the paired-lift ladder, `run_standing.py::lift_levels`, which
+every decider past the election ranks on) while single readings need not order: the line may stand on
+a child its own parent beats, while the pick stays the last crown;
+`leading` always steps onto the leader (comma selection); `crowned` keeps the parent (plus
 selection). `RoundWinner` replays `[ending, leading]` (`potter/election.py::RoundWinner.decide`).
 
 **Each selector owns its crown; the bench re-judges none.** capo, gepa and levi crown by their own
 official rules. Potter's crown statistic is `paired_election` `crown`
 (`domain/crowning_bar.py::CrowningBar`, potter's alone), read over every readable arm of the round at
 once, the round's crown and lead the arm it ranks first (`CrowningBar.rank`, signed: zero is level
-with the parent; `CrowningBar.lost` is `rank < 0`). Each arm's evidence is the bench's one pairing
-(`scoring/paired.py::RoundPairs.read`) of the arm over its parent on the fitness verdict alone, on the
-vote's cells (`potter/election.py::RoundWinner.pairings`): its lift is the green bar's point and its
+with the adopted; `CrowningBar.lost` is `rank < 0`). Each arm's evidence is the bench's one pairing
+(`scoring/paired.py::RoundPairs.over_reference`) of the arm over the adopted on the fitness verdict
+alone, on the round's draw: the round files it as `Election.vs_reference` and the replay re-pairs the
+banked rows the same way (`potter/election.py::RoundWinner.pairings`): its lift is the green bar's point and its
 `FlipCounts` the cells won and lost; an arm read on fewer than two shared cells is no subject.
 `paired_point` (the default) crowns that lift above zero, ranked on it: its interval is
 information, which the advance reads, so a point crown whose interval spans
@@ -72,16 +73,9 @@ paired sign test on the discordant verdicts, Holm-corrected across the round's a
 uniform-mixture e-value on the same discordance at `arms / α`, valid wherever the race stops. No
 reading crowns an arm its paired verdicts contradict.
 
-**Which rows the bar pairs on is potter's `paired_election` `vote`**, which the bench never reads:
-the election banks the cells on its replay inputs (`RoundWinner.cells`), so the crown and the replay
-read one cell set. `draw` pairs an arm with its parent on every cell raced.
-`overlap` (the default) pairs them on the origin panel's cells alone, the rows both hold, and only an arm the
-panel trigger seats there (`potter/election.py::seated`, `origin_panel.py::panel_trigger`) is electable: the panel, a monitor
-under `draw`, is the verdict, and a PoBB stop, which it never seats, leaves the election. Its cells are bought before the election
-(`runner/measure.py::read_origin_panel`), the crowning cells included, since the panel stays fixed
-at C0; θ, its lift, the statistic and `admission` are the same under both. The panel holds
-`CampaignConfig.origin_panel_cells` of each benchmark's cells (unset: as many as a round walks),
-cut from the origin's own round, which `sp_budget_origin` sizes and must cover.
+**The crown's pairing is the advance**: `origin_panel.py::round_advance` reads the crowned arm's
+`vs_reference`, separated where its interval clears, on rows no line member read (§ The θ rule's
+unseen draw), so L1's patience paces on the election's own evidence, never a second read.
 
 ## Who answers a block's calls
 
@@ -106,7 +100,7 @@ pair ties, and a tie goes to the walk handed fewer, a round robin. An arm far pa
 way (a sure cut, a sure leader) draws few calls while a contested one remains; one alone draws
 them all. Under `per_round` the parent catches up on every row a candidate takes it never answered,
 so its bill grows with the union of the rows. After the race it is re-scored on the round's whole
-draw (`optimizer_contract.py::Selector.parent_cells`), never on the taken rows alone: the next round's proposer reads the parent's own cells (its critique's misses, the failing
+draw (`optimizer_contract.py::Selector.adopted_cells`), never on the taken rows alone; the next round's proposer reads the line parent's own cells (its critique's misses, the failing
 samples it is shown), so a round whose arms were all cut, or that walked none, still hands its
 proposer fresh evidence.
 
@@ -135,7 +129,7 @@ posterior's standard units (one preposterior sd). An arm whose z_k lies inside t
 the bar on what is already out, so a further call would be spent before the decision it serves
 could use it. An arm outside the reach cannot, so the next call goes out now, by the arg-max above.
 A sure leader therefore rides to its budget at once, as it would under `batch`, while a contested
-arm waits on its calls out. The parent stands no bar, so its top-up is never settled. With
+arm waits on its calls out. The parent stands no bar, so its catch-up is never settled. With
 `epsilon_stop` off the cut never fires and every walk is sent its whole budget. The press caps what
 is out at once, never what is committed, so a cut wastes at most the press.
 
@@ -147,9 +141,8 @@ is out at once, never what is committed, so a cut wastes at most the press.
 ## Tunable knobs
 
 - potter's `pobb` `epsilon_stop` — the one stop's switch, shipped on (capo-pobb reads the same `pobb` config).
-- potter's `pobb` `epsilon` (`0.05` in its manifest: the planted-arm bar holds there and misses at 0.10), under 0.5. A stop ends measurement; it is **not** a verdict and, under `vote: draw`, never removes the candidate from the election (`is_leader_eligible`). **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`) and no `PanelTrigger` seats it on the origin panel (`runner/measure.py::panel_triggers`); only a stopped arm the election PICKS is topped up, as every line member is.
+- potter's `pobb` `epsilon` (`0.05` in its manifest: the planted-arm bar holds there and misses at 0.10), under 0.5. A stop ends measurement; it is **not** a verdict and never removes the candidate from the election (`is_leader_eligible`). **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
 - potter's `paired_election` `admission` (`0.85` in its manifest) — the election's own bar (§ The θ rule).
-- potter's `paired_election` `vote` (`overlap` in its manifest) — which rows that bar pairs on (§ The θ rule).
 - potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). Equal to `epsilon` (as shipped) = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that `PairedReading.reference_level` refuses an arm stopped short of a parent cell (`selected_by_stop`), so it ranks on θ alone. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
 - `OptimizationConfig.elimination_n_min` (default `6`) — the one min-samples floor, gating PoBB **and** ruler warmth (δ≡0 ⇒ θ = logit-fitness until this many grade-A samples bank): difficulty and ability become trustworthy at one threshold.
 
@@ -193,7 +186,7 @@ The manifest (`assets/optimizers/capo/pipeline.yaml`, every value cited there): 
 - **The length** counts characters of the scored prompt, framing included (paper: tokens, §4).
 - **The 5M-input-token budget** (§5) is `budget.tokens`, which counts output too.
 - **A reply without `<prompt>` markers** is an invalid arm costing no cell.
-- **The incumbent is re-scored** each round on `Selector.parent_cells`; from round 2 it races as a member, and round 1's (the origin) is read on the first block alone, so a round-1 lift pairs on one block.
+- **The incumbent is re-scored** each round on `Selector.adopted_cells`; from round 2 it races as a member, and round 1's (the origin) is read on the first block alone, so a round-1 lift pairs on one block.
 - **A repeated request samples afresh** (the paper's T = 1.0): each call is seeded by round, node and call off the run's `run_seed` (`Cycle.rng`), so only a resume or fork replays a reply; a clamped seed pins every call.
 
 ## LEVI mapping and deviations

@@ -26,7 +26,7 @@ from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
-from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, OverlapReading, StallEffect
+from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.paired_reading import CoverageState, Estimate, ReadPair, level_text
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -34,7 +34,7 @@ from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import health_reading, origin_said
-from promptpotter.domain.round import Round
+from promptpotter.domain.round import Election, Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
 from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.stop import CycleResult
@@ -138,7 +138,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
         )
 
     # The ONLY line two rounds can be differenced on: every other number is read on the subset this round bought.
-    if series := overlap_series(round_result.origin_panel.reading):
+    if series := overlap_series(round_result.origin_panel):
         lines.append(f"overlap ({series})")
     return lines
 
@@ -195,9 +195,9 @@ def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sa
     return "\n".join(lines)
 
 
-def render_advance_status(overlap: OverlapReading, stall: int) -> str:
-    info = ROUND_ADVANCE_INFO[overlap.advance]
-    if overlap.stall is StallEffect.RESETS:
+def render_advance_status(election: Election, stall: int) -> str:
+    info = ROUND_ADVANCE_INFO[election.advance]
+    if election.stall is StallEffect.RESETS:
         return _node_line(f"{GREEN}✓ {info.label}, auto-continuing...{RESET}")
     rounds = "round" if stall == 1 else "rounds"
     return _node_line(f"{YELLOW}⚠ {info.label} — {stall} {rounds} without an advance{RESET}")
@@ -215,7 +215,7 @@ def render_round_block(served: ServedRound) -> list[str]:
 
 
 def held_up_line(held: Estimate) -> str:
-    return f"held up: the promotion holds {held.text} over the parent it beat"
+    return f"held up: the promotion holds {held.text} over the adopted pick"
 
 
 def render_holds(rounds: Sequence[ServedRound]) -> list[str]:

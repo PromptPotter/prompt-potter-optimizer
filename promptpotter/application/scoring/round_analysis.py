@@ -5,7 +5,7 @@ from promptpotter.application.scoring.paired import origin_floor
 from promptpotter.application.scoring.row_diagnostics import extract_sample_diagnostics
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.origin_panel import OriginPanel, OverlapReading
+from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, UnreadState
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.results_health import UNKNOWN_STEP, compute_round_health
@@ -52,7 +52,7 @@ def ended_on(
         election=election,
         health=health,
         start=start,
-        origin_panel=OriginPanel(reading=OverlapReading.unpaired(panel, election.ending), raced=tuple(rows.panel)),
+        origin_panel=OverlapReading.unpaired(panel),
     )
 
 

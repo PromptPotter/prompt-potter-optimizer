@@ -1,8 +1,19 @@
 pipeline:
   description: >-
+    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): bbh-multistep-arithmetic-8b holds 250 rows (`inner/tasks.py::_overrun_split`).
     `multistep`'s instrument on thirteen search seats: at a cell's measured SD (4.6 pts of raw
     held-out lift) a ±5-pt contrast between two arms needs about thirteen seats an arm. Seed 7
     stays the held-out seat, so seeds 1–7 replay `multistep`'s cells.
+
+campaign:
+  optimization:
+    # A contrast reads every arm on every search seat: no seat is left out of a round's draw and no
+    # arm is cut before it has met all thirteen.
+    elimination_n_min: 13
+    nodes:
+      adaptive_queue:
+        config:
+          sp_budget_round: 13
 
 panel:
   # Seeds from 1: three bench-100 campaigns on this dataset ran at seed 0 (the dead-seed-0 setup).

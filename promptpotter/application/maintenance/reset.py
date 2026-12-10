@@ -19,16 +19,14 @@ from promptpotter.infrastructure.store.io import (
     unlink_robust,
 )
 from promptpotter.infrastructure.store.layout import (
-    SandboxOwner,
     campaign_root_dir_for,
     campaigns_root_dir_for,
     draft_claim_path,
     draft_dir_for,
     draft_dirs,
     drafts_root_dir_for,
-    in_inner_sandbox,
-    inner_sandboxes_dir,
-    sandbox_owner_rows,
+    in_inner_tree,
+    inner_trees,
     tenant_workspace,
 )
 from promptpotter.shared.errors import ConflictError
@@ -54,12 +52,11 @@ class ResetPlan:
     refusal: str | None
 
 
-def _owned_sandboxes(projects_root: Path, tenant_id: str) -> list[Path]:
-    """A sandbox naming no owner is no tenant's: only a reset of every tenant takes it."""
+def _inner_parts(projects_root: Path, tenant_id: str) -> list[Path]:
+    """The tenant's part of each inner tree (`.inner/<owner>/<tenant>`); a tree whose name spells no owner is no
+    tenant's: only a reset of every tenant takes it."""
     return [
-        sandbox
-        for sandbox, owner in sandbox_owner_rows(inner_sandboxes_dir(projects_root))
-        if isinstance(owner, SandboxOwner) and owner.tenant_id == tenant_id
+        part for tree, owner in inner_trees(projects_root) if owner is not None and (part := tree / tenant_id).is_dir()
     ]
 
 
@@ -133,7 +130,7 @@ def plan_reset(projects_root: Path, *, tenant_id: str | None) -> ResetPlan:
         )
     else:
         workspace = tenant_workspace(projects_root, tenant_id)
-        roots = (workspace, *_owned_sandboxes(projects_root, tenant_id))
+        roots = (workspace, *_inner_parts(projects_root, tenant_id))
         workspaces = (workspace,)
     drops: list[Drop] = []
     kept = 0
@@ -172,12 +169,13 @@ def resetting(plan: ResetPlan, registry: JobRegistry) -> Iterator[None]:
                 unlink_robust(drop.path)
     for root in plan.roots:
         prune_empty_dirs(root)
-        # A sandbox goes whole; a tenant's own directory stays.
-        if in_inner_sandbox(root):
+        # An inner tree's part goes whole, its tree once no account's part is left; a tenant's own directory stays.
+        if in_inner_tree(root):
             remove_bare_dir(root)
+            remove_bare_dir(root.parent)
 
 
 def apply_reset(plan: ResetPlan) -> None:
-    """Reads no ledger: a reset follows a reshape this build cannot read, and the account's charges hold its spend."""
+    """Reads no ledger: a reset follows a reshape this build cannot read, and the money on the book is run data it wipes."""
     with resetting(plan, JobRegistry.attach(jobs_dir(plan.projects_root))):
         return

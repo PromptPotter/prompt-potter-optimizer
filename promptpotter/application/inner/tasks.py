@@ -8,6 +8,7 @@ from typing import Annotated, Any
 from pydantic import Field, PrivateAttr, model_validator
 
 from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
+from promptpotter.application.datasets.loaders import opened_bank
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -16,7 +17,8 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.session import InnerSpawnContext
-from promptpotter.domain.bank import Sample
+from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
@@ -130,11 +132,12 @@ class InnerTasks(FrozenModel):
                     code="pipeline_config_invalid",
                 )
             laid = self._laid(CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root)
-            if (refused := _unreadable_geometry(laid)) is not None:
+            selected = select_optimizer(laid.optimization, stores.root)
+            refused = _unreadable_geometry(laid) or _overrun_split(laid, selected, opened_bank(stores, dataset))
+            if refused is not None:
                 raise OperatorInputError(
                     f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                 )
-            selected = select_optimizer(laid.optimization, stores.root)
             by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
         estimator = BehaviourKeys.held().cell_estimator
@@ -231,6 +234,27 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     if laid.bench_trigger != "every_adoption":
         return f"lays `bench_trigger: {laid.bench_trigger}`, which grades no adoption but the last"
     return None
+
+
+def _overrun_split(laid: CampaignConfig, selected: ManifestSelection, bank: Bank) -> str | None:
+    """A seat whose origin and rounds draw past its search split re-reads rows its line was selected on,
+    which a draw reading unseen rows first promises it never does. *bank* is the one the seat opens on
+    (`loaders.py::opened_bank`): a bank not cut yet is cut here, as the seat's own init would."""
+    rounds = laid.optimization.budget.rounds
+    if not selected.sampler.reads_unseen or rounds is None:
+        return None
+    # The split's size is its seed's for any seed: a seed orders the rows, never counts them.
+    try:
+        search = len(partition_bank(bank.samples, laid.dataset_split, seed=laid.run_seed).search)
+    except ValueError as uncut:
+        return f"opens on a bank its split cannot cut: {uncut}"
+    cells = selected.round_cells_asked(search)
+    if (draws := laid.sp_budget_origin + rounds * cells) <= search:
+        return None
+    return (
+        f"draws {laid.sp_budget_origin} + {rounds} x {cells} = {draws} rows past its {search}-row search split: "
+        "a round would read rows its line was selected on"
+    )
 
 
 def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:

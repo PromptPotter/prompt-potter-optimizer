@@ -45,6 +45,7 @@ from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.optimizer_manifest import checkin_template
 from promptpotter.application.read_params import PARAMS_FOR_READ, HierarchyParams, HierarchySubtreeParams, ReadParams
 from promptpotter.application.read_workers import off_loop
+from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandAckRecord, KeptRefusal
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind, filable
@@ -58,6 +59,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle
 from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError
 from promptpotter.shared.named_rows import returned
 
@@ -462,17 +464,22 @@ class HostSession:
         return await off_loop(read_command, stores, jobs, command_id)
 
     async def _task_result(self, task_id: str, asked: frozenset[str]) -> tuple[str, HostAnswer] | HostHold:
-        """Woken by its act where this process runs it, else read every `_SETTLE_POLL_S`: its act
-        or its jobs run in another process, which no signal here carries, and a run held at one
-        round's gate holds afresh at the next."""
-        while (read := await self._read(task_id)).status not in TERMINAL:
+        """Woken by each write its reading folds (its command's end, its jobs' moves, their cycles'
+        ledgers), wherever its act or its jobs run; a run held at one round's gate holds afresh at the next."""
+        stores, jobs = self.caller.stores, self.caller.jobs
+        read = await self._read(task_id)
+        while read.status not in TERMINAL:
             for held in HostTask.of(read).holds:
                 if held.key not in asked:
                     return held
-            if (acting := self._acting.get(task_id)) is not None:
-                await asyncio.wait({acting}, timeout=_SETTLE_POLL_S)
-            else:
-                await asyncio.sleep(_SETTLE_POLL_S)
+            hops = [launch.hop for launch in read.launches or () if launch.hop is not None]
+            folded = (stores.commands.path, jobs.jobs_dir / BOX_LOG_FILE, *map(stores.campaigns.ledger, hops))
+
+            def moved(standing: CommandReading = read) -> CommandReading | None:
+                fresh = read_command(stores, jobs, task_id)
+                return None if fresh == standing else fresh
+
+            read = await rung_until(moved, *folded)
         tool = host_tool(read.kind)
         owned = await off_loop(owned_command, self.caller.stores, task_id)
         match owned.end:
@@ -524,10 +531,6 @@ class HostSession:
         instruction = _TO_THE_GATE.format(draft_id=arguments["draft_id"])
         template = await off_loop(checkin_template, self.caller.stores.root)
         return template.compile_prompt(consultation_instruction=instruction)
-
-
-# How often a task's result re-reads its command: no signal here carries another process's act.
-_SETTLE_POLL_S = 2.0
 
 
 def _asking(read: CommandReading) -> str:

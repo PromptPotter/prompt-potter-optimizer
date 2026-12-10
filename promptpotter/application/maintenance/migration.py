@@ -59,9 +59,9 @@ class StepTree:
             raise StepRefusedError(path, f"not JSON: {exc}") from exc
 
     def lines(self, path: Path) -> list[dict[str, Any]]:
-        """Its JSON lines; a line that is not a JSON object refuses."""
+        """Its JSON lines, split on ``\n`` alone (a row's text may hold a U+2028); a line not a JSON object refuses."""
         rows: list[dict[str, Any]] = []
-        for at, line in enumerate(self.read(path).decode("utf-8").splitlines(), start=1):
+        for at, line in enumerate(self.read(path).decode("utf-8").split("\n"), start=1):
             if not line.strip():
                 continue
             try:

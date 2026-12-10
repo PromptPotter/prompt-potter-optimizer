@@ -370,12 +370,12 @@ class PopulationSelector(optimizer_contract.RankingSelector):
     elects_partial: ClassVar[bool] = True
     elects_on: ClassVar[DisplayMetric] = "fitness"
 
-    def parent_cells(self, ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
+    def adopted_cells(self, ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         # The incumbent's reading is the cells it walked as a member; round 1's origin reads block one.
         walked = {cell.key for cell in rows.get(ArmKey(ctx.read(Lineage).parent.id), NO_CELLS)}
         return [s for s in panel.cells if s.key in walked] or panel.cells[: panel.block_size]
 
-    def parent_read(self, panel: optimizer_contract.DrawSize) -> int:
+    def adopted_read(self, panel: optimizer_contract.DrawSize) -> int:
         # Round 1's origin is no arm and reads block one; later the incumbent races as an arm.
         return panel.block_size
 

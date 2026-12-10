@@ -36,10 +36,19 @@ describe("ReadState", () => {
     );
   });
 
-  it("keeps rendering kept data through a failure", () => {
+  it("keeps kept data stale through an offline failure, the banner's to say", () => {
     view({ status: "failed", failure, kept: ["a"] });
     expect(screen.getByText("a")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says a gone read's failure above the kept data it no longer is", () => {
+    const gone = { kind: "gone" as const, message: "No hierarchy entry at 'c'" };
+    view({ status: "failed", failure: gone, kept: ["a"] });
+    expect(screen.getByText("a")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Could not re-read the list; this is its last read. No hierarchy entry at 'c'",
+    );
   });
 
   it("renders the empty node for empty data, the children otherwise", () => {

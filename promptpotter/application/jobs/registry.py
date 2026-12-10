@@ -22,7 +22,6 @@ from promptpotter.domain.job import (
     LaunchCommand,
     LaunchMove,
     LaunchMoveError,
-    SlotHolder,
 )
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.records.box import (
@@ -54,7 +53,7 @@ _LAST_WORDS_BYTES = 2000
 
 def _counted_on(job: Job, day: str) -> bool:
     """What the daily quota counts: a campaign launch of *day*; a scoring pass is load, never one."""
-    return job.launched_on(day) and isinstance(job.holder, CampaignLaunch)
+    return job.launched_on(day) and job.person_launch
 
 
 def _died(job: Job) -> ConflictError:
@@ -153,13 +152,15 @@ class JobRegistry:
         user_id: str,
         principal_id: str,
         workspace: WorkspaceDir,
-        holder: SlotHolder,
+        holder: JobHolder,
         hop: CycleHop | None = None,
         command: LaunchCommand | None = None,
     ) -> Job:
-        """Count, capacity and write stay under the gate with no ``await`` between them."""
+        """Count, capacity and write stay under the gate with no ``await`` between them: only a job on the machine's
+        slot queues, as only it counts."""
         with self.admission_gate():
-            stage: LaunchStage = RunPhase.STARTING if self.has_room(1) else RunPhase.QUEUED
+            queues = holder.slot == "machine" and not self.has_room(1)
+            stage: LaunchStage = RunPhase.QUEUED if queues else RunPhase.STARTING
             return self.create(
                 user_id=user_id,
                 principal_id=principal_id,
@@ -398,11 +399,7 @@ class JobRegistry:
 
     def list_launches(self, *, user_id: str | None = None) -> list[Job]:
         """Campaign launches in flight, queued included: what an account's concurrency limit holds."""
-        return [
-            j
-            for j in (*self.list_running(user_id=user_id), *self.list_queued(user_id=user_id))
-            if isinstance(j.holder, CampaignLaunch)
-        ]
+        return [j for j in (*self.list_running(user_id=user_id), *self.list_queued(user_id=user_id)) if j.person_launch]
 
     def list_launched_today(self, *, user_id: str | None = None) -> list[Job]:
         today = utcnow_iso()[:10]

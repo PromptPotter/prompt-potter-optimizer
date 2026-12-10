@@ -40,7 +40,6 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import strip_to_keepsake
-from promptpotter.infrastructure.store.layout import inner_sandboxes_dir
 from promptpotter.shared.errors import ConflictError, OperatorInputError, OptimizerTimeoutError, PotterError
 
 
@@ -57,11 +56,7 @@ async def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> Applie
             if isinstance(payload, ArchiveCampaignPayload):
                 stores.campaigns.archive_campaign(campaign_id)
                 return
-            stores.campaigns.delete_campaign(
-                campaign_id,
-                keep_results=payload.keep_results,
-                inner_sandbox_root=inner_sandboxes_dir(stores.shared_root),
-            )
+            stores.campaigns.delete_campaign(campaign_id, keep_results=payload.keep_results)
             if payload.keep_results:
                 strip_to_keepsake(stores.campaigns.campaign_root_dir(campaign_id))
 

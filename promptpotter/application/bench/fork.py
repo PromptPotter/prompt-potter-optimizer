@@ -13,6 +13,7 @@ from promptpotter.application.pipeline_resolve import (
     drawn_partition,
     permitted_narrowing,
 )
+from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import ArmState, Proposed, arm_name
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
@@ -23,7 +24,7 @@ from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import FORK_DIRECTION, ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.phases import RunState
+from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing
@@ -31,6 +32,7 @@ from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
 from promptpotter.domain.spend import CYCLE_AXES, Budget, HeldBudget
+from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
@@ -185,12 +187,11 @@ def cut_run_fork(
     start: CycleStart | None = None,
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
-    landed on the child, as `LaunchRequest.stand` cuts an operator's: no set-limits between them
-    re-shares the campaign without the fork. Its share is what the line has left, since
+    landed on the child and the parent's REBASED stop filed, as `LaunchRequest.stand` cuts an
+    operator's: no set-limits between them re-shares the campaign without the fork, and no sweep or
+    launch reads the parent unheld and unended. Its share is what the line has left, since
     *session*'s metered spend is the campaign's."""
-    held = session.span.held
-    if held is None:
-        raise RuntimeError("a run forks only over what admission held for it")
+    held = session.run_grant()
     stores, parent = session.store, session.hop
     job_registry = JobRegistry.attach(stores.jobs_dir)
     with job_registry.admission_gate():
@@ -217,6 +218,8 @@ def cut_run_fork(
             tokens=None if live.tokens is None else max(0, live.tokens - spent.token_amount),
         )
         land_job(stores, job_registry, job.job_id, fork, allotment)
+        end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
+        stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
     stand_held_budget(stores, fork, held)
     return fork
 

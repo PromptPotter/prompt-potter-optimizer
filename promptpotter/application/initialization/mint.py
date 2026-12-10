@@ -2,8 +2,7 @@ import asyncio
 import functools
 from collections import Counter
 from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
-from contextlib import asynccontextmanager, contextmanager
-from copy import copy
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -29,6 +28,7 @@ from promptpotter.application.initialization.wiring import (
     laid_session,
 )
 from promptpotter.application.jobs.launcher.admission import land_admitted, paid_call
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import MintFacts
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.origin import resolve_origin_opt_search_point
@@ -87,8 +87,7 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
 from promptpotter.infrastructure.store.draft_store import DraftClaim
-from promptpotter.infrastructure.store.io import make_dirs, write_json
-from promptpotter.infrastructure.store.layout import group_path
+from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, OperatorInputError
@@ -388,9 +387,8 @@ def _numbered(plans: Sequence[CyclePlan], standing: Mapping[str, Campaign]) -> l
 def arm_config(
     session: Launch, layers: ConfigLayers, request: HeadToHeadRequest, arm: ArmRequest
 ) -> tuple[Launch, CampaignConfig]:
-    """An arm is a launch of its own: its span is never a sibling's."""
-    armed, config = laid_session(session, layers.over(request.declared_optimization(arm)))
-    return replace(armed, span=copy(armed.span)), config
+    """An arm is a launch of its own, laid under its own declared optimization."""
+    return laid_session(session, layers.over(request.declared_optimization(arm)))
 
 
 async def arm_plans(
@@ -450,7 +448,7 @@ def fresh_campaign_id(session: Launch) -> str:
 def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening: Opening | None) -> Session:
     """*adopting* is a draft whose ledger paid toward this cycle before it existed; *opening*'s job
     lands on it once its ledger exists."""
-    # Never sweep the inner sandbox here: its key carries the campaign id, so only ANOTHER's dies.
+    # Never sweep the inner tree here: its name carries the campaign id, so only ANOTHER's dies.
     hop = CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id)
     if opening is not None:
         opening.owns(hop)
@@ -491,20 +489,31 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     declare_run_wiring(session, plan.cycle.config.optimization.budget)
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.
     campaigns.create_campaign(campaign)
-    # The name labels the bank its newest campaign declares; a sandbox's datasets are the account's.
+    # The name labels the bank its newest campaign declares; an inner tree's datasets are the account's.
     if not session.store.campaigns.inner:
         session.store.tenant_datasets.relabel(session.measured_dataset, declaration.spec.dataset_hash)
     return session
 
 
-@contextmanager
-def _record_held(plans: Sequence[CyclePlan]) -> Iterator[Group | None]:
+@asynccontextmanager
+async def _record_held(plans: Sequence[CyclePlan], openings: Sequence[Opening]) -> AsyncIterator[Group | None]:
+    """A head-to-head's standing group, held for the act by its first arm's job on the account's book
+    (`CampaignStore.hold_group`) and let go at its end, or with that job."""
     first = plans[0]
     if not isinstance(first.purpose, ArmSeat):
         yield None
         return
-    with first.session.store.campaigns.group_held(_arm_of(first).head_to_head_id) as stored:
-        yield stored
+    stores, group_id = first.session.store, _arm_of(first).head_to_head_id
+
+    def held() -> str:
+        with JobRegistry.attach(stores.jobs_dir).admission_gate():
+            return stores.campaigns.hold_group(group_id, openings[0].job_id)
+
+    hold_id = await asyncio.to_thread(held)
+    try:
+        yield await asyncio.to_thread(stores.campaigns.load_group, group_id)
+    finally:
+        await asyncio.to_thread(stores.charges.release, hold_id)
 
 
 def _mint_all(
@@ -522,7 +531,7 @@ def _mint_all(
         standing = standing_arms(stores, _arm_of(first).head_to_head_id)
         record = _held_to_record(plans, stored, standing)
         if stored is None:
-            write_json(group_path(stores.base_dir, record.group_id), record.model_dump(mode="json"))
+            stores.campaigns.declare_group(record)
         plans = _numbered(plans, standing)
     for i, plan in enumerate(plans):
         yield _minted(
@@ -550,7 +559,7 @@ async def mint(
         _description_to_decompose(first.session, task_text) if adopting is None and campaign_id is None else None
     )
     drafts = first.session.store.drafts
-    with _record_held(plans) as stored:
+    async with _record_held(plans, openings) as stored:
         draft_id = None if description is None else mint_draft_id()
         try:
             if description is not None and draft_id is not None:

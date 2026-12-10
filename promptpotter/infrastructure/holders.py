@@ -1,6 +1,7 @@
 """Who holds a resource. Every holder is a job, the fold of its lines in the box log (`BoxLog`), alive while it is
 unreleased and its producer's OS lock is held; a cycle's holder is the job whose claim of it the account's book filed
-last, and its run's own hold is the cycle lock, the one hold a process outside the registry can take."""
+last, while it is in flight on that cycle (a run moved onto a fork holds the fork alone), and its producer once
+it STARTs (`CycleHolder.producing`): no hold of a cycle is taken beside its claim."""
 
 from collections.abc import Callable
 from functools import partial
@@ -8,13 +9,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.config.paths import BOX_LOG_FILE
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import Job, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.records.box import BOX_LINE, Box, BoxFault, BoxFold, BoxLine, JobAsked, told_line
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import Appended
-from promptpotter.infrastructure.store.log import Log
-from promptpotter.infrastructure.store.read_model import line_dict, line_view
+from promptpotter.infrastructure.store.read_model import Log, line_dict, line_view
 
 
 class BoxLog(Log[BoxLine]):
@@ -76,8 +77,7 @@ def in_flight(jobs_dir: Path, job: Job, box: Box) -> bool:
 
 def hold_released(jobs_dir: Path, hold: str | None) -> bool:
     """The job *hold* names is no longer in flight: what frees its claim, its pauses and its money (`ChargeBook.money`)
-    in the same read, its end filed or not. A hold no job names (the cycle lock alone) ends only at its run boundary's
-    void. A job a box log line cannot be read for is a lease like any other, named by `machine-status` and counted as
+    in the same read, its end filed or not. A job a box log line cannot be read for is a lease like any other, named by `machine-status` and counted as
     a slot, never held for good: it holds while the producer its line names holds (`Box.held_faults`)."""
     if hold is None:
         return False
@@ -89,14 +89,13 @@ def hold_released(jobs_dir: Path, hold: str | None) -> bool:
 
 
 class CycleHolder(NamedTuple):
-    # ``None``: the cycle lock is held, and no live job claimed the cycle last.
-    job: Job | None
+    job: Job
 
     @property
     def stage(self) -> LaunchStage | None:
-        """A launch's, claimed before its run started; a pass reads by its lock alone."""
+        """A launch's, claimed before its run started; a pass reads by its job's START alone."""
         job = self.job
-        if job is None or isinstance(job.holder, ScoringPass) or job.stage is RunPhase.RUNNING:
+        if self.scoring or job.stage is RunPhase.RUNNING:
             return None
         return RunPhase.QUEUED if job.queued else RunPhase.STARTING
 
@@ -105,16 +104,23 @@ class CycleHolder(NamedTuple):
         """The run's job, admitted and its spend held: what a ceiling of the cycle's binds. A
         launch still at its gate holds no money yet, so a change reads its admission as pending."""
         job = self.job
-        if job is None or not (job.admitted and job.holds_spend) or isinstance(job.holder, ScoringPass):
+        if not (job.admitted and job.holds_spend) or self.scoring:
             return None
         return job
 
+    @property
+    def scoring(self) -> bool:
+        return isinstance(self.job.holder, ScoringPass)
 
-def holder_of(jobs_dir: Path, cycle_dir: Path, claimer: str | None) -> CycleHolder | None:
-    """Who holds the cycle: *claimer*, the job whose claim of it the account's book filed last
-    (`ChargeBook.claimer`), while it is in flight; else its run, while the cycle lock is held."""
+    @property
+    def producing(self) -> bool:
+        """Its job STARTed, a run or a pass: the cycle's producer, whose clocks grade its run state."""
+        return self.job.stage is RunPhase.RUNNING
+
+
+def holder_of(jobs_dir: Path, hop: CycleHop, claimer: str | None) -> CycleHolder | None:
+    """Who holds *hop*'s cycle: *claimer*, the job whose claim of it the account's book filed last
+    (`ChargeBook.claimer`), while it is in flight on it: a fork's claim moves its job off the parent."""
     box = read_box(jobs_dir)
     job = None if claimer is None else box.jobs.get(claimer)
-    if job is not None and in_flight(jobs_dir, job, box):
-        return CycleHolder(job)
-    return CycleHolder(None) if producer_lock.cycle_held(cycle_dir) else None
+    return CycleHolder(job) if job is not None and job.hop == hop and in_flight(jobs_dir, job, box) else None

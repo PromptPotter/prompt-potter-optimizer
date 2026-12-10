@@ -36,10 +36,11 @@ class InnerCellFacts(FrozenModel):
         description="The origin's θ on the search split's level series; null where `series_reason` names why"
     )
     final_lift: float | None = Field(
-        description="The last round's level less the origin's; null where `series_reason` names why"
+        description="The last round's pick on the paired-lift ladder (`run_standing.py::lift_levels`, origin 0), "
+        "in fitness units; null where no round past the origin closed or a rung was never read"
     )
     peak_lift: float | None = Field(
-        description="The best round's level less the origin's; null where `series_reason` names why"
+        description="The best round's pick on the paired-lift ladder, in fitness units; null as `final_lift`"
     )
     mean_round_delta: float | None = Field(
         description="The mean level less the origin's, the last level held forward to the round budget: the in-sample "

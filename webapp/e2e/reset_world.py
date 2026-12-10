@@ -6,21 +6,25 @@ import sys
 import tempfile
 from pathlib import Path
 
-from promptpotter.config.paths import SHARED_CACHE_DIRS
+from promptpotter.config.paths import JOBS_DIR, SHARED_CACHE_DIRS
+from promptpotter.infrastructure.data_root import LANDED_SCHEMA_FILE
 from promptpotter.infrastructure.store.io import rmtree_robust, unlink_robust
 
 
-def prune(directory: Path, keep: frozenset[str]) -> bool:
+def prune(directory: Path, keep: frozenset[str], stamp: Path) -> bool:
     survived = False
     for entry in sorted(directory.iterdir()):
         if entry.is_dir() and not entry.is_symlink():
             if entry.name in keep:
                 survived = True
                 continue
-            if prune(entry, keep):
+            if prune(entry, keep, stamp):
                 survived = True
             else:
                 rmtree_robust(entry)
+            continue
+        if entry == stamp:
+            survived = True
             continue
         unlink_robust(entry)
     return survived
@@ -62,7 +66,9 @@ def main(argv: list[str]) -> int:
 
     keep = frozenset(SHARED_CACHE_DIRS)
     print(f"[e2e] resetting {home}, keeping {', '.join(sorted(keep))}")
-    prune(home, keep)
+    # The kept caches keep the landing key they were written at, so the next server's entry walks its steps over
+    # them; dropped, a home of old-shaped caches reads as a fresh one and its old files refuse the landing.
+    prune(home, keep, home / JOBS_DIR / LANDED_SCHEMA_FILE)
     for line in _kept_summary(home, keep) or ["[e2e] no cache survived — this run records one"]:
         print(line)
     return 0

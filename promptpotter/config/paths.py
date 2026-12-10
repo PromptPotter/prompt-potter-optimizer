@@ -42,7 +42,7 @@ def _os_app_data_dir() -> Path:
 
 
 def long_form(p: str | Path) -> str:
-    """Windows' long-path prefix bypasses `MAX_PATH=260`, which nested sandbox dirs exceed."""
+    """Windows' long-path prefix bypasses `MAX_PATH=260`, which nested inner tree dirs exceed."""
     s = str(p)
     if sys.platform == "win32" and not s.startswith("\\\\.\\"):
         return "\\\\?\\" + short_form(s)  # The prefix turns off normalizing: `..` stays literal.
@@ -87,8 +87,9 @@ def entered_home() -> Path:
 
 
 INSTALL_CACHE_DIR = ".cache"
-# From the data root: `read_model.py::LedgerIndex`'s fold snapshots.
-LEDGER_FOLDS_DIR = f"{INSTALL_CACHE_DIR}/ledger-folds"
+# From the data root: one checkpoint per ledger or line file, its folds at an offset and at each round close it keeps,
+# each value written once (`read_model.py::_Frames`).
+FOLD_CHECKPOINTS_DIR = f"{INSTALL_CACHE_DIR}/fold-checkpoints"
 
 # From the data root: names the newest terminal launch's `readout.log`.
 READOUT_POINTER = "logs/latest-readout-path.txt"

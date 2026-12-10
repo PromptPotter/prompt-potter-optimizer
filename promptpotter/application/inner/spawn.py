@@ -59,9 +59,8 @@ from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.io import write_text
-from promptpotter.infrastructure.store.layout import SandboxOwner, dataset_id_prefix, sandbox_owner_path
-from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, sandbox_store
+from promptpotter.infrastructure.store.layout import dataset_id_prefix
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import (
     CellSendRefusedError,
     CellUnscoreableError,
@@ -121,21 +120,12 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     return _InnerCell(ctx, pinned.cell, dataset, arm, campaign_id, run_scope().measured)
 
 
-def claim_sandbox(ctx: InnerSpawnContext) -> Stores:
-    """Inside a cell, never at `session.py::inner_spawn_of`, which fires for EVERY cycle."""
-    hop = ctx.inside[-1]
-    owner = SandboxOwner(tenant_id=str(ctx.stores.tenant_id), campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
-    sandbox = sandbox_store(ctx.stores, hop)
-    write_text(sandbox_owner_path(sandbox.projects_root), owner.model_dump_json())
-    return sandbox
-
-
 def _seated(
     workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
 ) -> tuple[_InnerCell, CampaignStore, Campaign | None]:
     """Through this connector's OWN adapter, so what reads a cell and the run spending it read one payload."""
     cell = _resolve_inner_cell(workload, sample, promptpotter_wire_adapter(sample, pipeline_params))
-    store = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns
+    store = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:]).campaigns
     return cell, store, store.load_campaign(cell.campaign_id)
 
 
@@ -225,7 +215,6 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         raise CellUnscoreableError(str(refused), spent={}) from refused
     dataset = ctx.definitions[cell.dataset]
     async with init_services(dataset, stores=store) as session:
-        session.span.control = RunControl(commands=store.commands, enclosing=ctx.enclosing, acting=ctx.acting)
         train_data = _seat_rows(session, cell.dataset)
         try:
             session, config = _laid_seat(session, _cells(ctx), cell.cell, cell.overrides)
@@ -240,7 +229,7 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
                 raise
             # The arm's fault, banked on its cell in the selection's own words, before anything is sent.
             raise CellUnscoreableError(str(refused), spent={}) from refused
-        # Admitted BEFORE the mint, as every slotless door is: a refusal mints no seat.
+        # Admitted BEFORE the mint, as every job is asked (`request_jobs`): a refusal mints no seat.
         opens = MintAsk(campaign_id=cell.campaign_id) if at is None else at
         seat = LaunchRequest(dataset, Budget(), opens, spawner=spawner, plans=(plan,))
         jobs = JobRegistry.attach(store.jobs_dir)
@@ -254,10 +243,12 @@ async def _run_inner_campaign(
 ) -> tuple[CycleResult, list[Round], str]:
     """Runs in a FRESH task, so every ContextVar bound below is this cell's alone; the rounds its
     LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included."""
-    store = claim_sandbox(cell.ctx)
+    store = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:])
     # Over the seat too: its init reads what this cell remembers.
     memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id, cell.host)
-    with scoped(memory=memory):
+    # Its own control and gauge over the spawner's this task copied: its pause hears every run enclosing it.
+    control = RunControl(commands=store.commands, enclosing=cell.ctx.enclosing, acting=cell.ctx.acting)
+    with scoped(memory=memory, spawner=spawner, pause=control, flight=None):
         async with _open_seat(cell, store, spawner) as held, AsyncExitStack() as unrun:
             # The seat's run ends inside: its opening's exit is its END.
             unrun.push_async_exit(held.closing)
@@ -273,11 +264,11 @@ async def _run_inner_campaign(
 
 
 def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
-    """A fork's cell reclaims its abandoned inner campaign: it lies in the parent's sandbox, which
+    """A fork's cell reclaims its abandoned inner campaign: it lies in the parent's inner tree, which
     no sweep reclaims while the parent stands."""
     if cell.ctx.enclosing[-1].cycle_id == cell.ctx.inside[-1].cycle_id:
         return
-    store = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns
+    store = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:]).campaigns
     if store.holder(hop) is None:
         store.delete_campaign(cell.campaign_id, keep_results=False)
 
@@ -285,11 +276,11 @@ def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
 async def run_inner_cycle(
     workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], _pairs: object = None
 ) -> dict[str, Any]:
-    """One cell: an inner hop in the asker's sandbox, read by one law."""
+    """One cell: an inner hop in the asker's inner tree, read by one law."""
     query = sample.query
     cell = _resolve_inner_cell(workload, sample, payload)
     minted: list[CycleHop] = []
-    fresh = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns.load_campaign(cell.campaign_id) is None
+    fresh = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:]).campaigns.load_campaign(cell.campaign_id) is None
     # Captured in the OUTER task: the inner task's context copy rebinds the round.
     spawned_by = _spawn_provenance(cell, bound_round(), query)
 
@@ -372,14 +363,14 @@ def promptpotter_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -
 def _cell_transcript(
     workload: InProcessWorkload, sent: tuple[Sample, PipelineParams] | None, pipeline: PipelineData
 ) -> str | None:
-    """The cell's inner campaign, read in THIS cycle's sandbox through its store."""
+    """The cell's inner campaign, read in THIS cycle's inner tree through its store."""
     scored, inner = outer_proxies_of(pipeline), inner_facts_of(pipeline)
     if scored is None or inner is None:
         return None
     ctx: InnerSpawnContext | None = workload.spawn
-    sandbox = None if ctx is None else inner_sandbox_store(ctx.stores, ctx.inside[-1])
-    hop = None if sandbox is None or sent is None else cell_hop(workload, *sent)
-    return inner_transcript(sandbox, hop, inner, floored=bool(scored.floored))
+    tree = None if ctx is None else inner_tree(ctx.stores, ctx.inside[-1:])
+    hop = None if tree is None or sent is None else cell_hop(workload, *sent)
+    return inner_transcript(tree, hop, inner, floored=bool(scored.floored))
 
 
 CONNECTOR = Connector(

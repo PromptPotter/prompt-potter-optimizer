@@ -6,6 +6,7 @@ import type {
   HierarchyCandidate,
   MainLineStep,
   HierarchyCycle,
+  InnerCampaignOutline,
 } from "@/lib/api/types";
 import {
   DENSE,
@@ -145,13 +146,18 @@ function inner(
     1,
     host?.facts.main_line ?? [],
   );
-  return { run, campaign: campaign(`${outer}~${campaignId}`, [run]) };
+  const own = `${outer}~${campaignId}`;
+  const outline = fixture("InnerCampaignOutline", {
+    address: own,
+    children: [fixture("InnerCycleOutline", { address, parent: own, children: run.children })],
+  });
+  return { run, campaign: campaign(own, [run]), outline };
 }
 
 function hangOffWinner(
   parent: HierarchyCycle,
   round: number,
-  child: HierarchyCampaign,
+  child: InnerCampaignOutline,
 ): HierarchyCycle {
   const children = parent.children.map((rnd) =>
     rnd.entry_kind === "round" && rnd.facts.round === round
@@ -218,9 +224,9 @@ describe("layout, freed: lanes", () => {
   it("a campaign nested under a candidate or a cycle takes no lane: the lineage is the campaign's own", () => {
     const hosted = inner(A, "inner_camp", "cycle_inner", [1]);
     const loose = inner(A, "seed0", "cycle_seed", [1, 1]);
-    const a = hangOffWinner(cycle(A, [1, 1]), 1, hosted.campaign);
+    const a = hangOffWinner(cycle(A, [1, 1]), 1, hosted.outline);
     const tree = campaign("camp", [
-      { ...a, children: [...a.children, loose.campaign] },
+      { ...a, children: [...a.children, loose.outline] },
       forkAt(a, 1, [1]),
     ]);
     const { totalLaneRows, laneByKey } = freed(tree, new Set());
@@ -284,7 +290,7 @@ describe("layout, freed: lanes", () => {
 
   it("a cut at a host keeps its line, never the runs that measured it; a fork beside it goes", () => {
     const measured = inner(A, "inner_camp", "cycle_seed", [1, 1]);
-    const a = hangOffWinner(cycle(A, [1, 1]), 1, measured.campaign);
+    const a = hangOffWinner(cycle(A, [1, 1]), 1, measured.outline);
     const tree = campaign("camp", [a, forkAt(a, 1, [1])]);
     const keep = extentKeys(tree, anchor(A, "c1_0"))!;
     expect([...keep]).toEqual([anchor(A, "c1_0").address]);
@@ -295,7 +301,7 @@ describe("layout, freed: lanes", () => {
   it("a point inside a nested campaign has no extent on its outer; its own campaign's tree cuts at it", () => {
     const host = cycle(A, [1]);
     const mine = inner(A, "seed0", "cycle_seed", [1, 1, 1], winnerAt(host, 1));
-    const tree = campaign("camp", [hangOffWinner(host, 1, mine.campaign)]);
+    const tree = campaign("camp", [hangOffWinner(host, 1, mine.outline)]);
     const point = anchor(mine.run.address, "c2_0");
     expect(extentKeys(tree, point)).toBeNull();
     const keep = extentKeys(mine.campaign, point)!;

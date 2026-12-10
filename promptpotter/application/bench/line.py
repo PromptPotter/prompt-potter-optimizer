@@ -61,6 +61,7 @@ from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Round
+from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
@@ -76,7 +77,7 @@ from promptpotter.domain.verification import (
 )
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.producer_lock import pass_held
+from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.archive_queries import bench_reads
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
@@ -85,7 +86,7 @@ from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle
-    from promptpotter.application.session import LaunchClock, Session
+    from promptpotter.application.session import Session
 
 
 class OnePass(NamedTuple):
@@ -518,8 +519,8 @@ def _adoptions(session: Session, rounds: Sequence[Round], *, origin: str, trigge
         spans = line_spans(session.store, session.scoring.scorer, session.hop)
         adopting += reversed(_stood_on(spans))
     roster: dict[str, _Adopted] = {}
-    for held in filter(None, adopting):
-        roster.setdefault(held.arm.key, held)
+    for adopted in filter(None, adopting):
+        roster.setdefault(adopted.arm.key, adopted)
     roster.pop(origin, None)
     return roster
 
@@ -644,8 +645,7 @@ def line_launches(stores: Stores, campaign: Campaign) -> list[LaunchClockRecord]
 def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
     """What the line has paid by now: every cycle's spend read whole, and the worked seconds of
     each ended launch and of this one to now."""
-    stores, clock = session.store, session.span.clock
-    assert clock is not None, "a closing round's launch is on a line"
+    stores, clock = session.store, held(run_scope().launch_clock, LaunchClock)
     campaign = session.campaign
     line = stores.campaigns.line(campaign.root_hop)
     closing = launch_clock_record(stores, line, clock, utcnow_iso(), phases)
@@ -718,11 +718,11 @@ def live_cycle_run(stores: Stores, hop: CycleHop, *, launch: LaunchWord | None =
     named = bool(hop.cycle_id)
     index = stores.campaigns.load(hop, moment=None) if named else None
     standing = None if index is None else index.standing
-    # A pass holds the cycle too: only the loop's hold is a run still selecting. Its own lock says
-    # so, as its phase cannot: a pass with a pause asked reads PAUSED.
+    # A pass holds the cycle too: only the loop's hold is a run still selecting. Its job says so, as
+    # its phase cannot: a pass with a pause asked reads PAUSED.
     run = stores.campaigns.run_state(hop) if named else None
     attached = run is not None and run.producer.attached
-    passing = attached and pass_held(stores.campaigns.cycle_dir(hop))
+    passing = attached and (held := stores.campaigns.holder(hop)) is not None and held.scoring
     if launch is None:
         facts = stores.campaigns.read(hop, CYCLE_FACTS, moment=None) if named else None
         ending, selecting = None if facts is None else facts.stop_reason, attached and not passing
@@ -731,7 +731,7 @@ def live_cycle_run(stores: Stores, hop: CycleHop, *, launch: LaunchWord | None =
     return LiveCycleRun(
         selecting=selecting,
         passing=passing,
-        # The bracket, not the lock alone: `held-out` reads this under its own pass's lock.
+        # The bracket, not the holder alone: `held-out` reads this under its own pass's job.
         pass_open=attached and LedgerIndex.of(stores.campaigns.ledger(hop)).view(BenchOpenFold),
         ending=ending,
         selection=None if standing is None else standing.selection,

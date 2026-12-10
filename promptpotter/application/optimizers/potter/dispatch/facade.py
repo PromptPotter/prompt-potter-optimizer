@@ -191,13 +191,14 @@ class _Recombination(NamedTuple):
 
 
 def _recombination(lineage: Lineage, schema: PipelineSchema, generate: L1GenerateKnobs) -> _Recombination:
-    """The population's highest-θ individuals as mains and the campaign's other highest-θ measured
-    ones, each to `pool_window`, an unread θ below every read one, and the loci a main can take
-    from another entry; none where no pair can trade."""
+    """The population's highest individuals on the paired-lift ladder (`Lineage.levels`) as mains and the
+    campaign's other highest measured ones, each to `pool_window`, an unread level below every read
+    one, and the loci a main can take from another entry; none where no pair can trade."""
     if not generate.recombine:
         return _Recombination((), ())
+    levels = lineage.levels
     ranked = sorted(
-        ((i, lineage.theta(i.id)) for i in lineage.measured),
+        ((i, levels.get(i.id)) for i in lineage.measured),
         key=lambda it: (it[1] is not None, it[1] or 0.0),
         reverse=True,
     )
@@ -314,11 +315,11 @@ class PotterView:
     @functools.cached_property
     def parent_rows(self) -> CellSheet:
         """The rows an edit of the parent must win back: its own cells, never another's (folded per read)."""
-        return self.ctx.read(Parent).own_rows
+        return self.lineage.own_rows(self.lineage.parent.id)
 
     @functools.cached_property
     def parent_ability(self) -> AbilityReading | None:
-        """θ on the parent's own rows: the side of every contrast an edit is judged against."""
+        """The parent's ability on its own rows: the side of every contrast an edit is judged against."""
         return self.ruler.frontier(self.parent_rows)
 
     def layout(self, node: str) -> L1Layout:

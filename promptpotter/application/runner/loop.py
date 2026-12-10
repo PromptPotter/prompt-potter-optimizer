@@ -4,6 +4,7 @@ backend then resuming re-enters it as a holed round is re-entered, with no re-mi
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.origin import origin_gate
+from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, kept_end, run_end
 from promptpotter.application.runner.round import execute_round, post_round, round_context, run_init
 from promptpotter.application.session import Session
@@ -19,11 +20,9 @@ from promptpotter.infrastructure.run_scope import scoped
 HARD_CAP_ARMS: int = 500
 
 
-def round_bounds(session: Session) -> int | None:
-    """The standing budget laid on the run's span, and the round a stepped launch pauses at."""
-    standing = session.store.campaigns.read_standing_budget(session.hop)
-    session.span.lay_budget(standing.budget)
-    return standing.pause_at_round
+def pause_round(session: Session) -> int | None:
+    """The round a stepped launch pauses at, read live: a set-limits moves it mid-run."""
+    return session.store.campaigns.read_standing_budget(session.hop).pause_at_round
 
 
 async def enter_round(cycle: Cycle, round_num: int) -> RunEnd | None:
@@ -58,14 +57,14 @@ async def _rounds(cycle: Cycle) -> RunEnd:
         if cycle.closed_rounds:
             await origin_gate(round_context(cycle, 0), cycle.rounds[0], None)
         while True:
-            pause_at = round_bounds(cycle.session)
-            cap = cycle.session.span.run_budget().rounds
+            pause_at = pause_round(cycle.session)
+            cap = cycle.session.run_budget().rounds
             if cap is not None and clean_rounds >= cap:
                 return RunEnd(StopReason.ROUNDS_BUDGET)
             # Off the rounds on record, so a resume counts the arms its priors raced.
             if sum(len(rr.proposed) for rr in cycle.rounds) >= HARD_CAP_ARMS:
                 return RunEnd(StopReason.HARD_CAP)
-            if cycle.session.span.control.pause_requested():
+            if run_control().pause_requested():
                 return RunEnd(StopReason.PAUSED)
 
             if pause_at is not None and clean_rounds >= pause_at:

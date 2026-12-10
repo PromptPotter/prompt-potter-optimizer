@@ -313,11 +313,12 @@
             "title": "Refused Parameter"
           },
           "role": {
-            "description": "The origin, a proposal, or a `parent` re-read as a reference on its cells.",
+            "description": "The origin, a proposal, or a reference (adopted, proposer) read on its cells.",
             "enum": [
               "origin",
               "panel",
-              "parent"
+              "adopted",
+              "proposer"
             ],
             "title": "Role",
             "type": "string"
@@ -2277,7 +2278,8 @@
         "enum": [
           "origin",
           "panel",
-          "parent",
+          "adopted",
+          "proposer",
           "overlap",
           "verify",
           "bench",
@@ -2776,11 +2778,8 @@
       },
       "OverlapReading": {
         "additionalProperties": false,
-        "description": "The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells.",
+        "description": "The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, off\nwhat the archive holds (it buys none). A monitor: a round's advance is its election's (`Election.advance`).",
         "properties": {
-          "advance": {
-            "$ref": "#/components/schemas/RoundAdvance"
-          },
           "earlier": {
             "description": "Each earlier pick over C0 on the panel, oldest first.",
             "items": {
@@ -2800,12 +2799,8 @@
             "title": "Positions",
             "type": "array"
           },
-          "stall": {
-            "$ref": "#/components/schemas/StallEffect",
-            "description": "What `advance` does to the stall clock, under `not_separated_stall`."
-          },
           "triggered": {
-            "description": "Arms off the line a trigger fired for; no `advance`.",
+            "description": "Arms off the line a trigger fired for.",
             "items": {
               "$ref": "#/components/schemas/TriggeredReading"
             },
@@ -2829,9 +2824,7 @@
           "lead",
           "earlier",
           "triggered",
-          "vs_previous_pick",
-          "advance",
-          "stall"
+          "vs_previous_pick"
         ],
         "title": "OverlapReading",
         "type": "object"
@@ -2984,7 +2977,7 @@
         "type": "object"
       },
       "PanelTrigger": {
-        "description": "Why an arm off the line is read on the origin panel; under ``vote: overlap`` it seats the electable.",
+        "description": "Why an arm off the line is read on the origin panel, a monitor no election reads.",
         "enum": [
           "n_min"
         ],
@@ -4392,6 +4385,17 @@
         "additionalProperties": false,
         "description": "A closed round as a dashboard serves it: its arms, its election and its health.",
         "properties": {
+          "advance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoundAdvance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its election's advance of the line; null where it holds none."
+          },
           "candidates": {
             "items": {
               "$ref": "#/components/schemas/DashboardCandidate"
@@ -4436,6 +4440,17 @@
               }
             ],
             "description": "This round's promotion read on every row it met; null if none."
+          },
+          "hold_withheld": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ThetaCaveat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The caveat that withholds a promotion's `hold_up` (its level's or the adopted's, worded by `THETA_CAVEAT_INFO`); null where the hold is read or the round promoted none."
           },
           "leading": {
             "anyOf": [
@@ -4535,12 +4550,14 @@
           "round",
           "leading",
           "ending",
+          "advance",
           "health",
           "panel_reading",
           "panel_precision_verdict",
           "selection_movement",
           "measured",
           "hold_up",
+          "hold_withheld",
           "remainder"
         ],
         "title": "ServedRound",
@@ -4624,16 +4641,6 @@
         ],
         "title": "SpendCount",
         "type": "object"
-      },
-      "StallEffect": {
-        "enum": [
-          "starts",
-          "resets",
-          "counts",
-          "skips"
-        ],
-        "title": "StallEffect",
-        "type": "string"
       },
       "StampedEnvelope": {
         "additionalProperties": false,
@@ -4853,6 +4860,19 @@
         ],
         "title": "TestFamily",
         "type": "object"
+      },
+      "ThetaCaveat": {
+        "description": "A state in which θ is NOT ability, read off the cells a θ was read on.",
+        "enum": [
+          "prior_dominated",
+          "cold_ruler",
+          "flat_ruler",
+          "collapsed_band",
+          "prior_pinned",
+          "unmeasured_delta"
+        ],
+        "title": "ThetaCaveat",
+        "type": "string"
       },
       "TokenAccount": {
         "additionalProperties": false,

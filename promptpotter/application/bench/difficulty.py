@@ -168,10 +168,10 @@ class DifficultyView:
 
     def fold(self, rr: Round) -> None:
         """After the round's election, which read the scale as the round opened: every cell the
-        round bought (`Round.closed_rows`) reaches the next round's draw and θ."""
+        round bought (`Round.rows`) reaches the next round's draw and θ."""
         session = self.session
         assert session.campaign_id, "an election runs inside a campaign"
-        sheets = [(arm.config_key, rr.closed_rows(key)) for key, arm in rr.arms.items() if isinstance(arm, Concluded)]
+        sheets = [(arm.config_key, rr.rows(key)) for key, arm in rr.arms.items() if isinstance(arm, Concluded)]
         session.store.ruler.fold(
             session_ruler_scope(session),
             ruler_rows(session.store, sheets, session.drawn.admitted_keys),

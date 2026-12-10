@@ -13,18 +13,19 @@ from typing import Any, Protocol
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.datasets.prompts import held_form
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
+from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, reply_slot
 from promptpotter.infrastructure.data_root import archive_glob
 from promptpotter.infrastructure.holders import producer_alive
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin_layer, tenant_dataset
 from promptpotter.infrastructure.store.file_kinds import Scope
-from promptpotter.infrastructure.store.io import yaml_text
+from promptpotter.infrastructure.store.io import probe_lock, rmtree_robust, yaml_text
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.shared.errors import PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
 
-# Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner sandbox's.
+# Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner tree's.
 _WORKSPACES = ("projects/*", ".inner/*/*")
 _RUNTIME = ".runtime"
 # A pop's default where the key, never its value, says whether a line moved: a null one goes too.
@@ -578,7 +579,7 @@ class _WalkCeilings:
         return int(held)
 
     def ceiling(self, old: int) -> int:
-        """The arms' walks and the parent's whole-panel read (`Selector.parent_read`), as the old bound summed
+        """The arms' walks and the parent's whole-panel read (`Selector.adopted_read`), as the old bound summed
         them, plus each pool row past the panel an arm's race may take (`_walk_ceiling`)."""
         if self._stamp is None:
             return old
@@ -904,7 +905,7 @@ def _jobs_are_box_lines(tree: StepTree) -> None:
 
 
 def _account_of(tree: StepTree, ledger: Path) -> Path:
-    """The account whose book a ledger's money is on: its workspace's, an inner sandbox's tenant's."""
+    """The account whose book a ledger's money is on: its workspace's, an inner tree's tenant's."""
     parts = ledger.relative_to(tree.home).parts
     return tree.home / "projects" / (parts[1] if parts[0] == "projects" else parts[2])
 
@@ -984,12 +985,25 @@ def _tombstones_meter_no_replays(tree: StepTree) -> None:
             tree.did["workspace ledger(s) whose tombstones meter no replays"] += 1
 
 
+def _grants_on_the_book(tree: StepTree) -> None:
+    """Each account's coupon (`grant.json`) filed on its book as the `granted` line every coupon read takes."""
+    for grant in tree.files("projects/*/grant.json"):
+        book = grant.parent / "money_book.jsonl"
+        lines = tree.lines(book) if tree.files(book.relative_to(tree.home).as_posix()) else []
+        coupon = tree.json(grant)
+        since = coupon["granted_at"]
+        granted = {"record_type": "granted", "face": coupon["face"], "since": since, "timestamp": since}
+        tree.write_lines(book, [*lines, granted])
+        tree.did["coupon grant(s) filed on the book"] += 1
+
+
 def _every_limit_on_the_book(tree: StepTree) -> None:
-    """`charge_book.jsonl` becomes `money_book.jsonl` with each replay's meter on it, a ledger
+    """`charge_book.jsonl` becomes `money_book.jsonl` with each replay's meter and its coupon on it, a ledger
     `cycle_ledger.jsonl` becomes `cycle_events.jsonl`, and a tombstone meters no replay."""
     for book in tree.files("projects/*/charge_book.jsonl"):
         metered = _replay_meters(tree, book, tree.lines(book))
         _renamed_book(tree, book, "money_book.jsonl", metered, ledger=("cycle_ledger.jsonl", "cycle_events.jsonl"))
+    _grants_on_the_book(tree)
     _renamed_ledgers(tree, "cycle_ledger.jsonl", "cycle_events.jsonl")
     _tombstones_meter_no_replays(tree)
 
@@ -1126,6 +1140,22 @@ def _origins_leave_the_form_to_the_scorer(tree: StepTree) -> None:
         tree.write(path, yaml_text(origin).encode("utf-8"))
 
 
+# ---- 9bc56f87 → 29d8a752: the adopted's re-read is named for what it holds -----------------------------------------
+
+
+def _adopted_reads_named(tree: StepTree) -> None:
+    """An archive answer filed as the round's ``parent`` read was the adopted's re-read (wb1-election's bar):
+    the role names it. Run data is wiped at this landing, so the archive is all that holds the old word."""
+    for cells in tree.files(*(f"{home}/{archive_glob(ArchiveFile.CELLS)}" for home in Scope.ARCHIVE_HOME.prefixes)):
+        rows = tree.lines(cells)
+        renamed = [row for row in rows if row.get("role") == "parent"]
+        for row in renamed:
+            row["role"] = "adopted"
+        if renamed:
+            tree.did["archive answer(s) filed as the adopted's re-read"] += len(renamed)
+            tree.write_lines(cells, rows)
+
+
 # ---- 125c9866 → c7125c2e: a cell states how its reply was asked ----------------------------------------------------
 
 
@@ -1160,6 +1190,111 @@ def _asked_slot(tree: StepTree, cells: Path, key: str) -> str:
     if (slot := reply_slot(call, None)) != reply_slot(call, NodeOutputSchema()):
         raise StepRefusedError(config, "its last call answers in one slot only on a schema its backend declared")
     return slot or ""
+
+
+def _inner_trees_wiped(tree: StepTree) -> None:
+    """Every inner tree the key it leaves wrote was named by a hash beside its owner.json: the run data it holds is
+    wiped, never renamed, so each goes whole, named."""
+    for path in tree.files(".inner/**"):
+        tree.remove(path)
+    for inner in sorted((tree.home / ".inner").glob("*")):
+        rmtree_robust(inner)
+        tree.did[f"inner tree {inner.name} wiped"] += 1
+
+
+# ---- s2 holders: a job's slot is its holder's value; a cycle's hold is its job's claim ----------------------------------
+
+_SLOT_OF = {"inner_run": "spawner", "embedded_run": "host", "campaign_launch": "machine"}
+_SLOTLESS = frozenset({"scoring_pass", "paid_call"})
+
+
+def _s2_holders(tree: StepTree) -> None:
+    """Each box log asked line's holder states its slot, by its own kind: an inner run's its spawner's, an embedded
+    run's its host's, a campaign launch's the machine's; a pass and a paid call stand. Any other kind refuses. Each
+    cycle's producer and pass lock file goes, counted."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        lines = tree.lines(box)
+        for line in lines:
+            if line.get("event") != "asked" or (kind := line["holder"]["kind"]) in _SLOTLESS:
+                continue
+            if (slot := _SLOT_OF.get(kind)) is None:
+                raise StepRefusedError(box, f"job {line['job_id']}'s holder is a {kind!r}, which names no slot")
+            line["holder"] |= {"kind": "campaign_launch", "slot": slot}
+            tree.did[f"box log {kind} holder(s) re-kinded onto the {slot}'s slot"] += 1
+        tree.write_lines(box, lines)
+    # A cycle's hold is its job's claim: its producer and pass lock files go, never one a live process holds.
+    for lock in _ledgers(tree, "producer.lock") + _ledgers(tree, "pass.lock"):
+        with probe_lock(lock) as held:
+            if held:
+                raise StepRefusedError(lock, "a live process holds it: pause or stop its run first")
+        tree.remove(lock)
+        tree.did[f"cycle {lock.name}(s) removed: a hold is its job's claim"] += 1
+
+
+# ---- 92fefb1c → 476996b6: a close files no origin-panel cells ---------------------------------------------------------
+
+
+def _closes_file_no_panel(tree: StepTree) -> None:
+    """A close's `panel_cells` goes: the origin panel has read no cell since wb1-election, so each one filed is
+    empty. A close holding one refuses, named: its rows are no arm's."""
+
+    def panel_dropped(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        if line.pop("panel_cells"):
+            raise StepRefusedError(ledger, f"round {line['round']}'s close files origin-panel cells")
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", panel_dropped)
+
+
+# ---- 476996b6 → 2e00b613: a round's advance and stall are its election's ----------------------------------------
+
+
+def _stall_is_the_elections(tree: StepTree) -> None:
+    """A close's panel reading drops its `advance` (the election's ending on its crown derives it), hands its
+    `stall` to the election and is the close's `origin_panel` itself. A close with no election refuses, named: its
+    stall has no home."""
+
+    def stall_moved(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        line["origin_panel"] = reading = line["origin_panel"]["reading"]
+        del reading["advance"]
+        if line["election"] is None:
+            raise StepRefusedError(ledger, f"round {line['round']}'s close stalls on no election")
+        line["election"]["stall"] = reading.pop("stall")
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", stall_moved)
+
+
+# ---- s3 read models: one fold checkpoint per file ------------------------------------------------------------------
+
+
+def _fold_checkpoints_are_one_per_file(tree: StepTree) -> None:
+    """The ledger snapshots (one per ledger signature) and the line checkpoints the key it leaves cached go, every file
+    under their dirs (a crashed write's temporary too), each listed, removed and counted: a cache, refolded at the first
+    read."""
+    for path in tree.files(".cache/ledger-folds/**/*", ".cache/line-folds/**/*"):
+        tree.remove(path)
+        tree.did["retired fold cache file(s) removed"] += 1
+    # Only the emptied directories are left to go.
+    for retired in (tree.home / ".cache" / "ledger-folds", tree.home / ".cache" / "line-folds"):
+        if retired.is_dir():
+            rmtree_robust(retired)
+
+
+# ---- 121f955d → 353f1422: an archive's locks are one keyed file --------------------------------------------------------
+
+
+def _archive_locks_are_one_file(tree: StepTree) -> None:
+    """Every lock file under an archive the key it leaves wrote (a `.name.lock` beside each archive file, the walks'
+    `claims.lock`) goes, listed, removed and counted as one set: the archive's keys lock in one file, made at its
+    first hold."""
+    for lock in tree.files(*(f"{home}/{MEASUREMENTS_DIR}/**/*.lock" for home in Scope.ARCHIVE_HOME.prefixes)):
+        tree.remove(lock)
+        tree.did["archive lock file(s) removed: the archive's keys lock in one file"] += 1
 
 
 # Every move of the landing key from v0.9.1's on, in order.
@@ -1211,4 +1346,41 @@ STEPS: tuple[Step, ...] = (
     ),
     # A filed repair attempt states `reasoning_chars`; run data is wiped, not translated (operator, 2026-12-09).
     Step("c7125c2e868e00bd", "7293087f3bc58f8d", "y1 rows: a repair attempt files its reasoning; run data wiped"),
+    # An origin's start reading files its hits beside its misses; run data is wiped, not translated (operator, 2026-12-09).
+    Step("7293087f3bc58f8d", "59a58937eb1432d1", "scorer presets: an origin reading counts hits; run data wiped"),
+    # An inner tree's directory is its owner's path and owner.json goes; run data is wiped (brief s1-store-walk).
+    Step(
+        "59a58937eb1432d1",
+        "16828393b8a91c38",
+        "s1 inner: a tree named by its owner path; run data wiped",
+        _inner_trees_wiped,
+    ),
+    # Run data is wiped (operator, 2026-12-09); the box log is a SURVIVOR (brief s2-holders).
+    Step(
+        "16828393b8a91c38", "9bc56f87920216fe", "s2 holders: a slot is the holder's; a hold is the claim", _s2_holders
+    ),
+    # The vote, OriginPanel.raced and RoundWinner's reference go; run data is wiped (brief wb1-election).
+    Step(
+        "9bc56f87920216fe",
+        "29d8a75284c6a81e",
+        "wb1 election: every arm reads the adopted; run data wiped",
+        _adopted_reads_named,
+    ),
+    Step("29d8a75284c6a81e", "f952d0c35a22e87a", "fx-night-b ladder: an election files the arms it read; data wiped"),
+    Step("f952d0c35a22e87a", "92fefb1c9bd8c615", "fx-night-b role: a proposer's parent read added; no file's shape"),
+    Step("92fefb1c9bd8c615", "476996b607d1cfaf", "fx-night-c: a close files no panel cells", _closes_file_no_panel),
+    Step("476996b607d1cfaf", "2e00b613b590f205", "fx-night-d: the stall is the election's", _stall_is_the_elections),
+    Step(
+        "2e00b613b590f205",
+        "121f955d139af983",
+        "s3 read models: one fold checkpoint per subject; old caches go",
+        _fold_checkpoints_are_one_per_file,
+    ),
+    Step(
+        "121f955d139af983",
+        "353f1422993a65fc",
+        "s3c locks: an archive locks in one keyed file",
+        _archive_locks_are_one_file,
+    ),
+    Step("353f1422993a65fc", "b8dc6f35352bd8bf", "money: a ledger's fold banks its priced rounds; no file's shape"),
 )

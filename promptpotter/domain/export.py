@@ -196,7 +196,7 @@ def build_prompt_export(
             formula=formula,
             own=own,
             vs_reference=selected,
-            vs_origin=winner.origin_panel.reading.lead,
+            vs_origin=winner.origin_panel.lead,
             ability=level,
         ),
         bench=bench,

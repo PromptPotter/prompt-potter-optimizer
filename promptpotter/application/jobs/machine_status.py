@@ -6,7 +6,7 @@ from promptpotter.application.jobs.capacity import SlotBound
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import EmbeddedRun, InnerRun, Job, PaidCall, SlotHolder, SlotStage
+from promptpotter.domain.job import Job, JobHolder, Slot, SlotStage
 from promptpotter.domain.phases import QUEUE_STARTS_ITSELF, RunPhase
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import StrictModel
@@ -16,28 +16,32 @@ from promptpotter.shared.identity import IdentityContext, acting_principal
 _WHAT_DOC = "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target."
 
 
-class MachineSlot(StrictModel):
-    """One held slot, whoever holds it: a campaign run or a paid verb's scoring pass."""
+class MachineJob(StrictModel):
+    """One job in flight, whoever holds it, on the slot it runs on: a campaign run, a scoring pass, a paid call."""
 
     job_id: str
     what: str = Field(description=_WHAT_DOC)
-    holder: SlotHolder = Field(description="WHAT holds the slot: a `campaign_launch` or a `scoring_pass`.")
+    holder: JobHolder = Field(description="WHAT runs: a `campaign_launch`, a `scoring_pass` or a `paid_call`.")
+    slot: Slot | None = Field(
+        description="Whose slot it runs on: the `machine`'s, its `spawner`'s (an L4 inner run), its `host`'s (an "
+        "embedded run); null for a paid call. Only `machine` counts in `occupied`."
+    )
     cycle: CycleHop | None = Field(description="The cycle the job holds; null for a fresh mint or a cycle-less pass.")
-    user: str = Field(description="user_id of the account whose job holds the slot")
+    user: str = Field(description="user_id of the account whose job it is")
     mine: bool = Field(description="The CALLER's account holds it (a delegate's job is its owner's).")
     stage: SlotStage = Field(description="Where the holder is: still starting, or running.")
     started_at: str | None = Field(description="ISO time the holder started running; null while it is still starting")
 
     @classmethod
-    def of(cls, job: Job, *, account: str) -> MachineSlot:
+    def of(cls, job: Job, *, account: str) -> MachineJob:
         holder, stage = job.holder, job.stage
-        assert not isinstance(holder, EmbeddedRun | InnerRun | PaidCall), "holds no slot"
-        assert stage is not RunPhase.QUEUED, "a queued job holds no slot"
+        assert stage is not RunPhase.QUEUED, "a queued job is in flight on no slot"
         return cls(
             stage=stage,
             job_id=job.job_id,
             what=job.what,
             holder=holder,
+            slot=holder.slot,
             cycle=job.hop,
             user=job.user_id,
             mine=job.user_id == account,
@@ -92,7 +96,7 @@ def _said(kind: MachineNoticeKind, **fields: object) -> Said:
 
 
 def machine_notice(
-    *, landing: str | None, busy: bool, oldest: MachineSlot | None, queue: list[MachineQueueEntry]
+    *, landing: str | None, busy: bool, oldest: MachineJob | None, queue: list[MachineQueueEntry]
 ) -> Said | None:
     """What the machine's occupancy means for the CALLER: a landing refusing every launch, their own
     launch waiting, or a full machine a launch would wait on."""
@@ -116,8 +120,10 @@ class MachineStatusResponse(StrictModel):
     capacity: int = Field(description="Campaigns the machine admits now: `ceiling`, lowered while the throttle stalls.")
     ceiling: int = Field(description="The operator's `MACHINE_RUN_CAPACITY`, set in the server environment.")
     bound: SlotBound | None = Field(description="`throttle` while `capacity` is below `ceiling`; else null.")
-    occupied: int = Field(description="Slots held machine-wide, whoever holds them; `running` may list fewer.")
-    running: list[MachineSlot] = Field(description="Its own held slots, oldest first; all to the host or scope `all`.")
+    occupied: int = Field(description="Machine slots held machine-wide, whoever holds them; `running` may list fewer.")
+    running: list[MachineJob] = Field(
+        description="Its own jobs in flight, oldest first; all to the host or scope `all`."
+    )
     queued: int = Field(description="Launches waiting for a slot, machine-wide; `queue` lists the caller's own.")
     busy: bool = Field(description="True iff `occupied` reaches `capacity`: a launch then queues.")
     queue: list[MachineQueueEntry] = Field(default_factory=list, description="Caller's waiting launches, oldest first.")
@@ -144,9 +150,10 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     """Occupancy is not relative to who asks; which slots are NAMED is. Blocking: threadpool it."""
     principal_id = acting_principal(identity).id
     account = str(identity.user_id)
-    held = [MachineSlot.of(job, account=account) for job in jobs.list_running()]
+    in_flight = [MachineJob.of(job, account=account) for job in jobs.list_holding_spend()]
     sees_all = settings.MACHINE_STATUS_SCOPE == "all" or identity.host
-    running = [slot for slot in held if sees_all or slot.mine]
+    running = [one for one in in_flight if sees_all or one.mine]
+    oldest = next((one for one in in_flight if one.slot == "machine"), None)
     occupied = jobs.occupied()
     capacity = jobs.capacity(occupied)
     # ONE ordering, the drain's own: numbering the caller's slice would read 1, 2, 3 to everyone.
@@ -171,7 +178,7 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
         unswept=jobs.unswept() if sees_all else [],
         # Named only where the caller may see the machine's oldest slot.
         notice=machine_notice(
-            landing=jobs.landing(), busy=busy, oldest=held[0] if held and held[0] in running else None, queue=queue
+            landing=jobs.landing(), busy=busy, oldest=oldest if oldest in running else None, queue=queue
         ),
         refused=[
             MachineRefusal(job_id=job.job_id, what=job.what, released_at=job.released_at, reason=refused.message)

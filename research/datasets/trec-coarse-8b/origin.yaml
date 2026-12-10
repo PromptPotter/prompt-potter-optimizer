@@ -1,0 +1,7 @@
+llm_only:
+  persona: ''
+  task_intent: 'Classify the question by the type of answer it asks for.'
+  problem_description: ''
+  instruction: 'Answer with one code: ABBR (an abbreviation), DESC (a description or abstract concept), ENTY (an
+    entity), HUM (a human being), LOC (a location) or NUM (a numeric value).'
+  thinking_style: ''

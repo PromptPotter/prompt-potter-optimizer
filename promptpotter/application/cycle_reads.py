@@ -43,7 +43,7 @@ from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import FamilyCycle, iter_family_cycles
 from promptpotter.infrastructure.store.read_model import Moment, round_audits
-from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, resolve_cycle_path
+from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 
 _TAIL_POLL_INTERVAL_S = 0.5
@@ -52,7 +52,7 @@ _FEED_TICK_S = 2.0
 
 @dataclass(frozen=True)
 class ViewedCycle:
-    """``stores`` is the LEAF's own — a sandbox's at depth — so every read below is the plain one."""
+    """``stores`` is the LEAF's own — an inner tree's at depth — so every read below is the plain one."""
 
     stores: Stores
     # The whole address from the caller's own tree, which `stores` — the leaf's — cannot give back.
@@ -269,12 +269,12 @@ class _Owned:
     """One owner's count of moves, and each subject of it the last read found, per reader (the kinds it files, which its
     reads' offers stand on), at its stats and `n`: one no read finds any more leaves. A reader's first read counts past
     every move, so a grant moves its versions. Its subjects are stat'ed and counted under its own lock, so one write
-    moves a subject once for each reader; each store's sandboxes are kept at the version they were found at, so an
+    moves a subject once for each reader; each store's inner trees are kept at the version they were found at, so an
     unmoved store is never walked. A follower's count holds the exhibit it reads beside its own stores."""
 
     moves: int = 0
     held: dict[tuple[_Reader, str], tuple[tuple[object, ...], int]] = field(default_factory=dict)
-    sandboxes: dict[str, tuple[tuple[object, ...], list[Stores]]] = field(default_factory=dict)
+    trees: dict[str, tuple[tuple[object, ...], list[Stores]]] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def stores_found(self, stores: Stores, named: str) -> dict[str, tuple[object, ...]]:
@@ -283,14 +283,11 @@ class _Owned:
         subject = f"{_STORE}{encode_cycle_path(stores.campaigns.inside)}"
         try:
             stats = store_version(stores)
-            if (kept := self.sandboxes.get(subject)) is None or kept[0] != stats:
+            if (kept := self.trees.get(subject)) is None or kept[0] != stats:
                 hops = stores.campaigns.cycle_hops()
-                kept = self.sandboxes[subject] = (
-                    stats,
-                    [inner for hop in hops if (inner := inner_sandbox_store(stores, hop))],
-                )
-        except FileNotFoundError:
-            self.sandboxes.pop(subject, None)
+                kept = self.trees[subject] = (stats, [inner_tree(stores, (hop,)) for hop in hops])
+        except FileNotFoundError, NotFoundError:
+            self.trees.pop(subject, None)
             return {}
         found = {subject: stats} if subject.startswith(named) else {}
         for inner in kept[1]:

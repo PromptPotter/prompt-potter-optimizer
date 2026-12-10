@@ -72,7 +72,11 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
         return contract.RoundSamples(cells=cells, order=[], block_size=max(len(cells), 1))
 
     def parent_read(self, _panel: contract.DrawSize) -> int:
-        """Proposer and selector both: round 0 has no parent to read."""
+        """Round 0 has no parent to read."""
+        return 0
+
+    def adopted_read(self, _panel: contract.DrawSize) -> int:
+        """Nor an adopted to read against."""
         return 0
 
     def opening(self, _ctx: NodeContext, bench: contract.RoundOpening) -> contract.RoundOpening:
@@ -82,7 +86,7 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
         return contract.Proposals([])
 
     def select(self, _ctx: NodeContext, measured: contract.MeasuredRound) -> contract.Selection:
-        return contract.Selection(measured.parent.key, RoundEnding.ADOPTED, 0, ranked=())
+        return contract.Selection(measured.adopted.key, RoundEnding.ADOPTED, [], ranked=())
 
 
 def checkin_plan(cycle: Cycle) -> RoundPlan:

@@ -246,7 +246,8 @@
             "enum": [
               "origin",
               "panel",
-              "parent",
+              "adopted",
+              "proposer",
               "overlap",
               "verify",
               "bench",
@@ -632,14 +633,6 @@
         "title": "FiledAnswerRecord",
         "type": "object"
       }
-    },
-    "archive claims": {
-      "fate": "CACHE",
-      "patterns": [
-        "projects/*/measurements/claims.lock",
-        ".archives/*/measurements/claims.lock"
-      ],
-      "shape": null
     },
     "archive cold": {
       "fate": "CACHE",
@@ -1097,6 +1090,14 @@
         "type": "array"
       }
     },
+    "archive locks": {
+      "fate": "CACHE",
+      "patterns": [
+        "projects/*/measurements/keys.lock",
+        ".archives/*/measurements/keys.lock"
+      ],
+      "shape": null
+    },
     "archive sample_fold": {
       "fate": "CACHE",
       "patterns": [
@@ -1478,7 +1479,7 @@
           },
           "CampaignLaunch": {
             "additionalProperties": false,
-            "description": "A campaign run: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
+            "description": "A campaign run on its *slot*: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
             "properties": {
               "campaign_id": {
                 "anyOf": [
@@ -1513,10 +1514,20 @@
                 "default": "campaign_launch",
                 "title": "Kind",
                 "type": "string"
+              },
+              "slot": {
+                "enum": [
+                  "machine",
+                  "spawner",
+                  "host"
+                ],
+                "title": "Slot",
+                "type": "string"
               }
             },
             "required": [
-              "dataset_name"
+              "dataset_name",
+              "slot"
             ],
             "title": "CampaignLaunch",
             "type": "object"
@@ -1602,27 +1613,6 @@
             "title": "Door",
             "type": "string"
           },
-          "EmbeddedRun": {
-            "additionalProperties": false,
-            "description": "A host program's run: a share and a reservation, never a slot, since the host schedules itself.",
-            "properties": {
-              "dataset_name": {
-                "title": "Dataset Name",
-                "type": "string"
-              },
-              "kind": {
-                "const": "embedded_run",
-                "default": "embedded_run",
-                "title": "Kind",
-                "type": "string"
-              }
-            },
-            "required": [
-              "dataset_name"
-            ],
-            "title": "EmbeddedRun",
-            "type": "object"
-          },
           "HeldBudget": {
             "additionalProperties": false,
             "description": "A launch past admission; ``standing`` is the axes an operator named, as asked: the account\nbounds a run through its job's reservation, never through a ceiling it writes.",
@@ -1660,27 +1650,6 @@
               "share"
             ],
             "title": "HeldBudget",
-            "type": "object"
-          },
-          "InnerRun": {
-            "additionalProperties": false,
-            "description": "An L4 inner campaign: a share of what its enclosing run's book has left, and nothing more.",
-            "properties": {
-              "dataset_name": {
-                "title": "Dataset Name",
-                "type": "string"
-              },
-              "kind": {
-                "const": "inner_run",
-                "default": "inner_run",
-                "title": "Kind",
-                "type": "string"
-              }
-            },
-            "required": [
-              "dataset_name"
-            ],
-            "title": "InnerRun",
             "type": "object"
           },
           "JobAdmitted": {
@@ -1783,8 +1752,6 @@
                 "discriminator": {
                   "mapping": {
                     "campaign_launch": "#/$defs/CampaignLaunch",
-                    "embedded_run": "#/$defs/EmbeddedRun",
-                    "inner_run": "#/$defs/InnerRun",
                     "paid_call": "#/$defs/PaidCall",
                     "scoring_pass": "#/$defs/ScoringPass"
                   },
@@ -1796,12 +1763,6 @@
                   },
                   {
                     "$ref": "#/$defs/ScoringPass"
-                  },
-                  {
-                    "$ref": "#/$defs/EmbeddedRun"
-                  },
-                  {
-                    "$ref": "#/$defs/InnerRun"
                   },
                   {
                     "$ref": "#/$defs/PaidCall"
@@ -2063,7 +2024,8 @@
             "enum": [
               "origin",
               "panel",
-              "parent",
+              "adopted",
+              "proposer",
               "overlap",
               "verify",
               "bench",
@@ -2628,6 +2590,13 @@
       "fate": "SURVIVOR",
       "patterns": [
         ".env"
+      ],
+      "shape": null
+    },
+    "fold checkpoint": {
+      "fate": "CACHE",
+      "patterns": [
+        ".cache/fold-checkpoints/**/*.pickle"
       ],
       "shape": null
     },
@@ -3316,13 +3285,6 @@
         "title": "LLMResponse",
         "type": "object"
       }
-    },
-    "ledger fold snapshot": {
-      "fate": "CACHE",
-      "patterns": [
-        ".cache/ledger-folds/*.pickle"
-      ],
-      "shape": null
     },
     "model capabilities": {
       "fate": "CACHE",

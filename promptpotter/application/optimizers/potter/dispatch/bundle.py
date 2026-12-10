@@ -212,11 +212,12 @@ class _Injection:
 
 @dataclass(frozen=True)
 class PoolParent:
-    """One recombination pool entry: a measured individual, its θ on the round's one scale (``None``
-    where that scale reads none of it), and whether it is in the population a main is drawn from."""
+    """One recombination pool entry: a measured individual, its level on the line's paired-lift ladder
+    (`run_standing.py::lift_levels`; ``None`` where no rung to it was read), and whether it is in the
+    population a main is drawn from."""
 
     individual: OptSearchPoint
-    theta: float | None
+    level: float | None
     main: bool
 
     @property

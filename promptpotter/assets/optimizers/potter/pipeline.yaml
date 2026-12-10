@@ -116,12 +116,11 @@ nodes:
       dispatch: rolling
       read_order: launch
   # The next parent: the arm `crown` ranks first of those it crowns (`election.py::crowned`), else
-  # the round's leader where its parent did not beat it.
+  # the round's leader where the adopted did not beat it.
   paired_election:
     type: selector
     config:
       admission: 0.85
-      vote: overlap
       crown: paired_point
       next_parent: not_lost
   l1_critique:

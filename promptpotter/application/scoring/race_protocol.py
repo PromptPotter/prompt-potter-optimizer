@@ -103,11 +103,6 @@ class RoundRace(Decider[ArmKey], Protocol):
         """Each prior a later arm is paired with, in prior order: the bench catches it up on a cell it lacks."""
         ...
 
-    @property
-    def top_up(self) -> Decider[ArmKey] | None:
-        """The race walked on over the origin panel's top-up; ``None`` where it ends with the draw."""
-        ...
-
     def judge(self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]) -> Elimination | None: ...
 
     def admit(self, _key: ArmKey, _results: Sequence[GradedCell]) -> None:

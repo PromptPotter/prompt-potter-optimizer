@@ -17,7 +17,7 @@ class NoEffect(FrozenModel):
 
 class StandingEffect(FrozenModel):
     """A loop command accepted for the hold it was admitted against: the job holding its cycle,
-    ``None`` where the cycle lock alone holds it."""
+    ``None`` where no job holds it."""
 
     kind: Literal["standing"] = "standing"
     hold: str | None

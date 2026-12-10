@@ -124,7 +124,7 @@ from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import paying_key
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.lineage_queries import iter_family_cycles
-from promptpotter.infrastructure.store.stores import Stores, descend_store
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.named_rows import require_own_docstring
 
@@ -460,7 +460,7 @@ class HierarchyParams(
         return read_stores(caller.stores, inside[0].campaign_id if inside else self.campaign)
 
     def validated(self, caller: Caller) -> Validated:
-        version = entries_version([descend_store(self.stores(caller), self.inside)])
+        version = entries_version([inner_tree(self.stores(caller), self.inside)])
         return Validated((version, self), lambda: self.answer(caller))
 
     def answer(self, caller: Caller) -> HierarchyResponse:
@@ -507,8 +507,8 @@ class HierarchyStepsParams(ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hi
 
 
 class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route="/hierarchy/{address:path}"):
-    """The entry at ``address`` with every level under it: cycles, rounds, candidates, inner
-    campaigns.
+    """The entry at ``address`` with every level under it: cycles, rounds, candidates, and each
+    inner campaign's outline; an inner campaign is read whole at its own address.
 
     ``at`` is a line of the ledger of ``at_cycle``: a cycle minted later is not in the subtree,
     and run-state stays live. ``lens`` re-grades rows under another ``per_cell`` composite
@@ -564,7 +564,7 @@ class CycleDashboardParams(
 ):
     """Live telemetry for the viewed cycle: the fold of its own ledger chain.
 
-    The ids address the root cycle; ``descend`` walks ``.inner/`` sandboxes one
+    The ids address the root cycle; ``descend`` walks ``.inner/`` trees one
     ``campaign::cycle`` hop at a time. A cycle with no declared wiring answers ``warming_up``, an
     absent one is not found; over HTTP it honours ``If-None-Match`` with a 304. ``at`` is an
     offset in the LEAF cycle's own ledger, the moment a hierarchy step's ``facts.offset``
@@ -863,7 +863,7 @@ class DatasetCellsParams(ReadParams, read=ReadKind.DATASET_CELLS, route="/datase
     descend: str | None = Field(
         default=None,
         max_length=512,
-        description=f"{DESCEND_TAIL} Present, every scope is read from the inner sandbox; needs "
+        description=f"{DESCEND_TAIL} Present, every scope is read from the inner tree; needs "
         "campaign_id + cycle_id (the root hop) to walk from.",
     )
     order: HardSampleOrder | None = Field(

@@ -91,12 +91,12 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
             </div>
           </li>
           {/* The host's alone: null on any other account's report, which cannot see them. */}
-          {(data.unreadable_sandboxes ?? []).map((s) => (
+          {(data.unowned_inner_trees ?? []).map((s) => (
             <li key={s.key} className="wstorage-item wstorage-aux">
               <div className="wstorage-item-head">
                 <span className="wstorage-name">
-                  Unreadable sandbox <code>{s.key}</code>
-                  <span className="account-note"> — kept, no account&rsquo;s: {s.why}</span>
+                  Unowned inner tree <code>{s.key}</code>
+                  <span className="account-note"> — kept, no account&rsquo;s: its name spells no owner</span>
                 </span>
                 <span className="wstorage-bytes">{fmtBytes(s.bytes)}</span>
               </div>

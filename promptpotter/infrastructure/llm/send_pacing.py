@@ -24,8 +24,6 @@ logger = logging.getLogger(__name__)
 
 # The first send and each resend after a 5xx or a broken connection; a 429 spends none.
 SEND_ATTEMPTS: int = 5
-# Read by the cross-process waits alone (a machine slot, the press), which no write here wakes.
-HELD_POLL_S: float = 0.25
 
 
 class SendBudget:
@@ -332,7 +330,7 @@ class Backpressure:
             return
         # Filed once, on the sending run's ledger: an outer reads its inner runs' through its fold.
         ledger = bound_ledger(f"{self.sender}'s provider hold")
-        if ledger is None or self._heard.get(ledger) == self._strikes:
+        if self._heard.get(ledger) == self._strikes:
             return
         self._heard[ledger] = self._strikes
         ledger.append(
@@ -358,7 +356,7 @@ async def held_on(wake: Wake, label: str) -> None:
 
 
 async def _held(waiting: Coroutine[Any, Any, None], label: str) -> None:
-    if (abort := run_scope().abort_check) is not None and abort():
+    if (pause := run_scope().pause) is not None and pause.pause_requested():
         waiting.close()
         raise asyncio.CancelledError(f"{label} wait aborted")
     started = loop_now()

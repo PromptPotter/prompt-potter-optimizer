@@ -46,7 +46,7 @@ async def heartbeat(
 ) -> AsyncIterator[None]:
     """Beats while the block runs, from *start_monotonic* (else the entry), awaited out at its exit so no
     beat lands against a closed call. A beat's I/O fault is logged, never raised, so it never replaces the
-    call's reply or raise; an unbound or muted scope still ticks, so no ledger disarms ``on_suspend``."""
+    call's reply or raise; an unbound scope still ticks, so no ledger disarms ``on_suspend``."""
     started = time.monotonic() if start_monotonic is None else start_monotonic
     ledger = run_scope().ledger
 

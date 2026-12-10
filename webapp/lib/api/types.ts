@@ -15,6 +15,8 @@ import type {
   HierarchyCycle,
   HierarchyResponse,
   HierarchyRound,
+  InnerCampaignOutline,
+  InnerCycleOutline,
   ReadPair,
   ServedDashboard,
   UnreadPair,
@@ -24,14 +26,21 @@ import type {
 // (`entry_kind: "unstarted"`). Narrow on `entry_kind` once.
 export type ListedCampaign = HierarchyResponse["entries"][number];
 
-// What the forest and a bar draw: a run, or one candidate of one. Narrow on `entry_kind` once.
-export type LineageNode = HierarchyCycle | HierarchyCandidate;
+// What the forest and a bar draw: a run, an inner run as its outer's read outlines it, or one
+// candidate of one. Narrow on `entry_kind` once.
+export type LineageNode = HierarchyCycle | InnerCycleOutline | HierarchyCandidate;
 
 // served: `domain/hierarchy.py::HierarchyEntry` — what `GET /hierarchy/{address}` answers.
-export type HierarchyEntry = HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate;
+export type HierarchyEntry =
+  | HierarchyCampaign
+  | HierarchyCycle
+  | HierarchyRound
+  | HierarchyCandidate
+  | InnerCampaignOutline
+  | InnerCycleOutline;
 // Any entry a row or a card renders (`domain/hierarchy.py::_HierarchyEntry`): a round is a node of
-// the tree, never a row.
-export type HierarchyRow = Exclude<HierarchyEntry, HierarchyRound>;
+// the tree, never a row, and an outline's row is its own address's entry.
+export type HierarchyRow = Exclude<HierarchyEntry, HierarchyRound | InnerCampaignOutline | InnerCycleOutline>;
 // served: `domain/hierarchy.py::_RunEntry` — a level with a run of its own, all the listing serves
 // under a campaign (`ListedCampaign`'s cycles).
 export type RunEntry = HierarchyCampaign | HierarchyCycle;

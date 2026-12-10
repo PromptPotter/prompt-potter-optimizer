@@ -47,7 +47,7 @@ def _schema_description_block(node: PipelineNode, keys: list[str], current: dict
 
 def _schema_toggle_block(matcher: str | None) -> list[str]:
     """The only channel a precondition on an axis WITH a menu reaches L1."""
-    note = "" if matcher is None else MATCHERS[matcher].note
+    note = "" if matcher is None else MATCHERS.get(matcher).note
     lines = [
         f"    {SCHEMA_TOGGLE_PARAM}={ANSWER_AS_TEXT} REMOVES the output schema from the call: "
         f"{SCHEMA_DESCRIPTION_PREFIX}* then reach nothing, and answer_format alone places the answer."
@@ -159,8 +159,9 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
 
 def _pool_items(b: PotterView, joins: str) -> list[Item]:
     header = (
-        "RECOMBINATION POOL — the campaign's measured individuals, highest θ first, an unread "
-        f"θ last. `recombinations` writes up to {b.recombine} children {joins}: each continues a "
+        "RECOMBINATION POOL — the campaign's measured individuals, highest level first (the "
+        "paired fitness lifts summed from the origin down its reads), an unread level last. "
+        f"`recombinations` writes up to {b.recombine} children {joins}: each continues a "
         "`main`, an entry marked main (the current line), and takes from a `donor`, any other "
         "entry of any round, only the few loci `from_donor` names; every other locus is the "
         "main's, so a child invents nothing. Pick a donor measured strong where the main is "
@@ -171,8 +172,8 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
         loci = entry.individual.loci()
         main = " main" if entry.main else ""
         own = " (the parent)" if entry.individual.id == b.lineage.parent.id else ""
-        theta = "unread" if entry.theta is None else f"{entry.theta:+.2f}"
-        lines = [f"{entry.id} θ {theta}{main}{own}"]
+        level = "unread" if entry.level is None else f"{entry.level:+.3f}"
+        lines = [f"{entry.id} level {level}{main}{own}"]
         lines.extend(
             f"  [{locus.name}] "
             + (" ".join(str(loci[locus]).split())[:RECOMBINATION_VALUE_STEM] if locus in loci else "(unset)")

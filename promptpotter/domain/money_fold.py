@@ -90,10 +90,11 @@ NOTHING_FILED = Filed(NOTHING_PAID, dict.fromkeys(get_args(CeilingMeter), NOTHIN
 
 class UsageLine(NamedTuple):
     """A sent call's part or a replay as its ledger files it (*usage*, banked in its round); its
-    price is the account's book's (`BookedPrice`)."""
+    price is the account's book's (`BookedPrice`), fixed once the book files it; *nth* of its ledger's."""
 
     part: SentPart | ReplayPart
     usage: TokenUsageRecord
+    nth: int
 
 
 class NodeCalls(NamedTuple):
@@ -145,8 +146,11 @@ class Money(NamedTuple):
     coupon_refunded: UserSpend
     # Every landing's refund: the account's bill is less it (`account_spend.py::account_bill`).
     refunded: UserSpend
-    # On a ledger: its sent parts and replays, which the book prices (`priced_by_round`).
-    usage: tuple[UsageLine, ...]
+    # On a ledger: its sent parts and replays by round, banked at their price on the book (`MoneyFold.bank`); those
+    # since, which the book prices at the read (`priced_by_round`); and how many it has filed.
+    banked: dict[int, SpendRollup]
+    unbanked: tuple[UsageLine, ...]
+    usage_lines: int
     calls: int
     worked_s: float
     # By (open job hold, node): what a call of the node holds at with `overshoot` on.
@@ -262,7 +266,9 @@ class MoneyFold:
 
     records: ClassVar[RecordClasses] = get_args(MoneyRecord)
 
-    def __init__(self) -> None:
+    def __init__(self, *, root_filed: bool = False) -> None:
+        # The lines a nested run's root files (`TokenUsageRecord.filed_by_root`), priced at its kind.
+        self._root_filed = root_filed
         self._spent = NOTHING_PAID
         self._enclosed: MoneyFold | None = None
         self._open: dict[str, Hold] = {}
@@ -283,7 +289,10 @@ class MoneyFold:
         self._filed: dict[str, Filed] = {}
         self._parts: dict[tuple[str, int], BookedPrice] = {}
         self._replays: dict[str, BookedPrice] = {}
-        self._usage: list[UsageLine] = []
+        # Rounds' rollups each replaced, never mutated, once a view holds them; and the lines past them.
+        self._banked: dict[int, SpendRollup] = {}
+        self._unbanked: list[UsageLine] = []
+        self._usage_lines = 0
         self._overshot: dict[str, Overshoot] = {}
         self._granted: Granted | None = None
         # Each host bill and refund on the book, by time: a grant sums its window off them once.
@@ -473,13 +482,14 @@ class MoneyFold:
         return filings
 
     def _call(self, usage: TokenUsageRecord) -> None:
-        self._usage.append(UsageLine(usage.money, usage))
+        self._unbanked.append(UsageLine(usage.money, usage, self._usage_lines))
+        self._usage_lines += 1
         if usage.sent is not None:
             self._calls += 1
             self._worked_s += usage.duration_s
         if usage.root_filing is not None:
             if self._enclosed is None:
-                self._enclosed = MoneyFold()
+                self._enclosed = MoneyFold(root_filed=True)
             self._enclosed.feed(usage.filed_by_root())
 
     def value(self) -> Money:
@@ -499,7 +509,9 @@ class MoneyFold:
                 self._coupon_billed,
                 self._coupon_refunded,
                 _summed(spend for _, spend in self._refunded),
-                tuple(self._usage),
+                dict(self._banked),
+                tuple(self._unbanked),
+                self._usage_lines,
                 self._calls,
                 self._worked_s,
                 dict(self._by_node),
@@ -507,6 +519,31 @@ class MoneyFold:
                 None if self._enclosed is None else self._enclosed.value(),
             )
         return self._view
+
+    def bank(self, book: Money, through: int, *, enclosed: bool) -> bool:
+        """This ledger's usage lines below *through* (`Money.usage_lines` as a read saw them) that the account's *book*,
+        read after them, prices, banked by round at that price (`priced_by_round`): a price once filed never moves, and a
+        line it prices nothing for yet stays unread until it does. *enclosed*, those its root files (`filed`). Whether
+        any was."""
+        if enclosed:
+            if self._enclosed is None or not self._enclosed.bank(book, through, enclosed=False):
+                return False
+            self._view = None
+            return True
+        lines: list[UsageLine] = []
+        kept: list[UsageLine] = []
+        for line in self._unbanked:
+            (lines if line.nth < through and book.booked(line.part) is not None else kept).append(line)
+        if not lines:
+            return False
+        self._unbanked = kept
+        rounds = _banked_lines(lines, book, enclosed=self._root_filed)
+        self._view = None
+        for n, rollup in rounds.items():
+            if (held := self._banked.get(n)) is not None:
+                rollup.absorb(held)
+            self._banked[n] = rollup
+        return True
 
 
 def _root_kind(filings: list[tuple[str | None, TokenUsageKind | None]]) -> TokenUsageKind | None:
@@ -529,11 +566,19 @@ def filed(own: Money, span: NamedSpan) -> Money:
 
 
 def priced_by_round(own: Money, book: Money, *, enclosed: bool) -> dict[int, SpendRollup]:
-    """*own*'s rounds (one ledger's, as `filed` files it): each sent part and replay at its price on the account's
-    *book* (`Money.booked`), filed at that price's kind or, *enclosed*, its root's. A part the book prices nothing for
-    is unread there, at the kind its line names."""
+    """*own*'s rounds (one ledger's, as `filed` files it): those it banked, and each sent part and replay since at its
+    price on the account's *book*."""
+    rounds = _banked_lines(own.unbanked, book, enclosed=enclosed)
+    for n, rollup in own.banked.items():
+        spend_slot(rounds, n, SpendRollup).absorb(rollup)
+    return rounds
+
+
+def _banked_lines(lines: Iterable[UsageLine], book: Money, *, enclosed: bool) -> dict[int, SpendRollup]:
+    """*lines* by round, each at its price on *book* (`Money.booked`), filed at that price's kind or, *enclosed*, its
+    root's. A part the book prices nothing for is unread there, at the kind its line names."""
     rounds: dict[int, SpendRollup] = {}
-    for line in own.usage:
+    for line in lines:
         part = line.part
         booked = book.booked(part)
         if booked is None:

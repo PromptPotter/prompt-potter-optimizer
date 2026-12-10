@@ -1,8 +1,10 @@
 import asyncio
 import contextlib
 import glob
+import hashlib
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -13,37 +15,59 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from functools import partial
+from multiprocessing.connection import Client, Listener
 from pathlib import Path, PurePosixPath
 from typing import IO, Any, ClassVar, NamedTuple
 
 import yaml
 
-from promptpotter.config.paths import JOBS_DIR, PROJECTS_DIR, long_form, short_form
+from promptpotter.config.paths import (
+    FOLD_CHECKPOINTS_DIR,
+    JOBS_DIR,
+    MEASUREMENTS_DIR,
+    PROJECTS_DIR,
+    long_form,
+    short_form,
+)
 from promptpotter.config.settings import LOCK_TIMEOUT
 from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import ConflictError, NotFoundError
+from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
 if sys.platform == "win32":
     import ctypes
     import msvcrt
 
-    def _try_lock(fd: int) -> bool:
-        try:
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        except PermissionError:
-            return False
-        return True
+    class _Overlapped(ctypes.Structure):
+        _fields_ = (
+            *(("internal", ctypes.c_void_p), ("internal_high", ctypes.c_void_p)),
+            *(("offset", ctypes.c_uint32), ("offset_high", ctypes.c_uint32)),
+            ("event", ctypes.c_void_p),
+        )
 
-    def _unlock(fd: int) -> None:
-        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    _LOCK_VIOLATION = 33
 
-    def _try_lock_at(fd: int, at: int) -> bool:
-        os.lseek(fd, at, os.SEEK_SET)
-        return _try_lock(fd)
+    def _lock_at(fd: int, at: int, *, block: bool = False) -> bool:
+        """`LockFileEx`, whose wait blocks in the kernel until the holder lets go: the C runtime's
+        blocking `_locking` retries once a second instead."""
+        place = _Overlapped(offset=at & 0xFFFFFFFF, offset_high=at >> 32)
+        exclusive, at_once = 0x2, 0x1
+        if _kernel32.LockFileEx(msvcrt.get_osfhandle(fd), exclusive if block else exclusive | at_once, 0, 1, 0, place):
+            return True
+        if block or ctypes.get_last_error() != _LOCK_VIOLATION:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return False
 
     def _unlock_at(fd: int, at: int) -> None:
-        os.lseek(fd, at, os.SEEK_SET)
-        _unlock(fd)
+        place = _Overlapped(offset=at & 0xFFFFFFFF, offset_high=at >> 32)
+        if not _kernel32.UnlockFileEx(msvcrt.get_osfhandle(fd), 0, 1, 0, place):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def _lock(fd: int, *, block: bool = False) -> bool:
+        return _lock_at(fd, 0, block=block)
+
+    def _unlock(fd: int) -> None:
+        _unlock_at(fd, 0)
 
     def _excluded(fd: int) -> bool:
         # The holder's byte-0 lock refuses a read of it, and a read takes no lock.
@@ -65,6 +89,14 @@ if sys.platform == "win32":
     _kernel32.CreateFileW.argtypes = (
         *(ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p),
         *(ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p),
+    )
+    _kernel32.LockFileEx.argtypes = (
+        *(ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32),
+        *(ctypes.c_uint32, ctypes.c_uint32, ctypes.POINTER(_Overlapped)),
+    )
+    _kernel32.UnlockFileEx.argtypes = (
+        *(ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32),
+        *(ctypes.c_uint32, ctypes.POINTER(_Overlapped)),
     )
 
     def _open_stamp(name: str) -> int:
@@ -94,9 +126,9 @@ if sys.platform == "win32":
 else:
     import fcntl
 
-    def _try_lock(fd: int) -> bool:
+    def _lock(fd: int, *, block: bool = False) -> bool:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX if block else fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return False
         return True
@@ -105,9 +137,9 @@ else:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
     # A byte's lock is a POSIX record lock, the process's: `KeyedLocks` keeps one handle a process.
-    def _try_lock_at(fd: int, at: int) -> bool:
+    def _lock_at(fd: int, at: int, *, block: bool = False) -> bool:
         try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, at)
+            fcntl.lockf(fd, fcntl.LOCK_EX if block else fcntl.LOCK_EX | fcntl.LOCK_NB, 1, at)
         except BlockingIOError, PermissionError:
             return False
         return True
@@ -195,8 +227,9 @@ def _from_root(path: Path | str) -> tuple[str, str] | None:
     return _placed(at) or _placed(_spelled(os.path.realpath(at)))
 
 
-def home_of(path: Path) -> Path | None:
-    return None if (placed := _from_root(path)) is None else Path(long_form(placed[0]))
+def homed(path: Path) -> tuple[Path, str] | None:
+    """The home *path* sits in, and *path* under it (`_from_root`)."""
+    return None if (placed := _from_root(path)) is None else (Path(long_form(placed[0])), placed[1])
 
 
 def stamp(path: Path | str) -> None:
@@ -242,12 +275,15 @@ def _stamped(name: str) -> int:
 
 def move_tree(src: Path, dst: Path) -> None:
     """THE move of a directory a subject root may sit in: this process's stamps under it close first, since Windows
-    moves no directory a handle is open below (another process's refuses it, a `PermissionError`)."""
+    moves no directory a handle is open below (another process's refuses it, a `PermissionError`). Its fold
+    checkpoints are filed at the path it left (`checkpoints_of`), so they go."""
     under = _spelled(src) + os.sep
     with _STAMPS_LOCK:
         for name in [held for held in _STAMPS if _spelled(held).startswith(under)]:
             os.close(_STAMPS.pop(name))
         os.rename(long_form(src), long_form(dst))
+    if (kept := checkpoints_of(src)) is not None:
+        rmtree_robust(kept)
 
 
 # The stamp truncates at this length, its epoch one byte longer before and after (odd between), so
@@ -268,7 +304,7 @@ def _compact_stamp(root: str) -> None:
     stamp_path = long_form(os.path.join(root, STAMP_FILE))
     with _gone_with_root(), _appended(os.path.join(root, STAMP_EPOCH_FILE)) as epoch:
         epoch.seek(0)  # Every taker locks byte 0; an append-mode open sits at the end.
-        if not _try_lock(epoch.fileno()):
+        if not _lock(epoch.fileno()):
             return
         try:
             if os.stat(stamp_path).st_size >= _STAMP_COMPACTS_AT:
@@ -313,6 +349,10 @@ def unlink_robust(path: Path) -> None:
             stamp(path)
 
     _retried(unlink, mend=str(path))
+    # Its fold checkpoints go with it (`checkpoints_of`), after it: a checkpoint written since sees it gone.
+    if (kept := checkpoints_of(path.parent)) is not None:
+        for checkpoint in kept.glob(f"{glob.escape(path.name)}.*.pickle"):
+            unlink_robust(checkpoint)
 
 
 def open_text_robust(path: Path) -> IO[str]:
@@ -337,8 +377,17 @@ def rmtree_robust(path: Path) -> None:
                 pass
         raise exc
 
-    _retried(lambda: shutil.rmtree(long_form(path), onexc=_onexc), on=OSError)
+    # A subject's fold checkpoints go with it.
+    for tree in (path, *filter(None, [checkpoints_of(path)])):
+        _retried(partial(shutil.rmtree, long_form(tree), onexc=_onexc), on=OSError)
     stamp(path)
+
+
+def checkpoints_of(path: Path) -> Path | None:
+    """Where the fold checkpoints of *path* and of every file under it are filed (`read_model.py::_CheckpointedTail`):
+    its path under its home's `FOLD_CHECKPOINTS_DIR`, which a delete (`rmtree_robust`) or a move (`move_tree`) of it
+    takes, so none outlives its subject. ``None`` off a home."""
+    return None if (placed := homed(path)) is None else placed[0] / FOLD_CHECKPOINTS_DIR / placed[1]
 
 
 def link_tree(source: Path, clone: Path) -> None:
@@ -499,15 +548,19 @@ def make_dirs(directory: Path) -> None:
 def _created[T](path: Path, create: Callable[[], T]) -> T:
     """*create*, its missing parents made one `mkdir` per level, long-path, never an existence check
     first, and never its ANCHOR (a campaign, cycle or draft dir, what a delete removes): an absent one
-    answers `NotFoundError` naming it, never a re-made unit. One climb, one retry: a level that
-    stands but is no directory raises the create's own error."""
+    answers `NotFoundError` naming it, never a re-made unit; a fold checkpoint's dirs are made only while
+    the subject they mirror stands (`checkpoints_of`). One climb, one retry: a level that stands but is no
+    directory raises the create's own error."""
     try:
         return create()
     except FileNotFoundError as missing:
         # Matched whole from the data root, normalized first: a `..` reaches no anchor unseen.
         home, rel = _from_root(path) or ("", "")
         under = PurePosixPath(rel).parent
-        if unit := next((u for s, u in _ANCHORS if under.full_match(s)), None):
+        if under.is_relative_to(FOLD_CHECKPOINTS_DIR):
+            if not os.path.isdir(long_form(subject := Path(home) / under.relative_to(FOLD_CHECKPOINTS_DIR))):
+                raise NotFoundError(f"{subject} is gone") from None
+        elif unit := next((u for s, u in _ANCHORS if under.full_match(s)), None):
             if os.path.isdir(long_form(Path(home) / under)):
                 raise  # The unit stands: what vanished is the create's own (a swept temporary).
             raise NotFoundError(f"{unit} {under.name!r} is gone") from None
@@ -533,7 +586,7 @@ def write_bytes(path: Path, data: bytes) -> None:
     temp = partial(tempfile.mkstemp, dir=long_form(path.parent), prefix=".", suffix=".tmp")
     durable = _durable(path)
     fd, tmp = _created(path, temp)
-    _try_lock(fd)
+    _lock(fd)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -547,6 +600,17 @@ def write_bytes(path: Path, data: bytes) -> None:
         raise
     if durable:
         _sync_dir(path)
+    stamp(path)
+
+
+@contextlib.contextmanager
+def held_bytes(path: Path) -> Iterator[IO[bytes]]:
+    """*path* open to read and to cut back and extend in place under its write lock, never replaced whole: a file its
+    writers grow by frames (a fold checkpoint's, `read_model.py::_Frames`). Made absent; its subject gone refuses it
+    (`_created`)."""
+    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
+    with write_lock(path), os.fdopen(_created(path, lambda: os.open(long_form(path), flags, 0o600)), "r+b") as fh:
+        yield fh
     stamp(path)
 
 
@@ -703,9 +767,6 @@ def read_yaml_optional(path: Path) -> Any | None:
         return None
 
 
-_LOCK_POLL_S = 0.005
-
-
 class HeldLock:
     """An OS lock on a file: the kernel drops it with its holder, and it shuts out every other handle,
     this process's included. Released from any thread; never reentrant."""
@@ -747,35 +808,201 @@ def refuse_on_event_loop(what: str) -> None:
 
 
 def take_lock(path: Path, *, wait_s: float) -> HeldLock | None:
-    """Polls for up to *wait_s*, so ``0`` is one try; ``None`` is another holder's. A wait refuses
-    on the event loop: its waiter stalls every request the loop serves."""
+    """Handed over by the kernel as its holder lets go, for up to *wait_s*, so ``0`` is one try;
+    ``None`` is another holder's. A wait refuses on the event loop: its waiter stalls every request
+    the loop serves."""
     if wait_s > 0:
         refuse_on_event_loop(f"waiting on {path.name}")
-    return _poll_lock(path, wait_s)
+    return _taken(path, wait_s)
 
 
-def _polled[T](attempt: Callable[[], T | None], wait_s: float) -> T | None:
-    """THE poll: *attempt* until it answers or *wait_s* passes, so ``0`` is one try."""
-    deadline = time.monotonic() + wait_s
-    while (got := attempt()) is None and time.monotonic() < deadline:
-        time.sleep(_LOCK_POLL_S)
-    return got
-
-
-def _poll_lock(path: Path, wait_s: float) -> HeldLock | None:
+def _take(path: Path, *, block: bool) -> HeldLock | None:
     name = long_form(path)
-
-    def attempt() -> HeldLock | None:
+    while True:
         fd = _created(path, lambda: os.open(name, os.O_RDWR | os.O_CREAT))
-        if _try_lock(fd):
-            # A retired file's waiter holds an unlinked inode: the name is reopened instead.
-            if os.fstat(fd).st_nlink:
-                return HeldLock(name, fd)
-            _unlock(fd)
+        if not _lock(fd, block=block):
+            os.close(fd)
+            return None
+        # A retired file's waiter holds an unlinked inode: the name is reopened instead.
+        if os.fstat(fd).st_nlink:
+            return HeldLock(name, fd)
+        _unlock(fd)
         os.close(fd)
-        return None
 
-    return _polled(attempt, wait_s)
+
+def _taken(path: Path, wait_s: float) -> HeldLock | None:
+    if (lock := _take(path, block=False)) is not None or wait_s <= 0:
+        return lock
+    if math.isinf(wait_s):
+        return _held_once_free(path)
+    return _waited(path.name, partial(_held_once_free, path), HeldLock.release, wait_s)
+
+
+def _held_once_free(path: Path) -> HeldLock:
+    lock = _take(path, block=True)
+    assert lock is not None, "a blocking take returns its lock"
+    return lock
+
+
+def _waited[T](what: str, take: Callable[[], T], drop: Callable[[T], object], wait_s: float) -> T | None:
+    """*take*'s kernel wait, given up past *wait_s*: ``None``, and *drop* releases what it is handed later."""
+    handed, given = list[T | OSError](), threading.Event()
+
+    def hand(outcome: T | OSError) -> None:
+        handed.append(outcome)
+        given.set()
+
+    give_up = _handing(what, take, drop, hand)
+    if not given.wait(wait_s) and give_up():
+        return None
+    if isinstance(outcome := handed[0], OSError):
+        raise outcome
+    return outcome
+
+
+def _handing[T](
+    what: str, take: Callable[[], T], drop: Callable[[T], object], handed: Callable[[T | OSError], object]
+) -> Callable[[], bool]:
+    """A blocking take on a daemon thread of its own, so an exit never waits on it. Its give-up
+    answers whether it stopped the take before it was handed, which drops what it takes later."""
+    gate, given_up, done = threading.Lock(), threading.Event(), threading.Event()
+
+    def taking() -> None:
+        try:
+            outcome: T | OSError = take()
+        except OSError as exc:
+            outcome = exc
+        with gate:
+            if not given_up.is_set():
+                done.set()
+                handed(outcome)
+                return
+        if not isinstance(outcome, OSError):
+            drop(outcome)
+
+    def give_up() -> bool:
+        with gate:
+            if not done.is_set():
+                given_up.set()
+            return given_up.is_set()
+
+    threading.Thread(target=taking, name=f"lock {what}", daemon=True).start()
+    return give_up
+
+
+async def await_lock(*paths: Path) -> HeldLock:
+    """The first of *paths* the kernel hands this process, waited on off the loop; a wait given up
+    (cancelled, or another path handed first) releases what it is handed later."""
+    for path in paths:
+        if (lock := _take(path, block=False)) is not None:
+            return lock
+    loop = asyncio.get_running_loop()
+    first: asyncio.Future[HeldLock] = loop.create_future()
+
+    def handed(outcome: HeldLock | OSError) -> None:
+        try:
+            loop.call_soon_threadsafe(_first, first, outcome)
+        except RuntimeError:
+            if isinstance(outcome, HeldLock):
+                outcome.release()
+
+    give_ups = [_handing(path.name, partial(_held_once_free, path), HeldLock.release, handed) for path in paths]
+    try:
+        return await first
+    finally:
+        for give_up in give_ups:
+            give_up()
+
+
+def _first(first: asyncio.Future[HeldLock], outcome: HeldLock | OSError) -> None:
+    if first.done():
+        if isinstance(outcome, HeldLock):
+            outcome.release()
+    elif isinstance(outcome, OSError):
+        first.set_exception(outcome)
+    else:
+        first.set_result(outcome)
+
+
+# A doorbell: a wait on another process's write listens on an address filed under its subject, and
+# the writer rings each address after its write. A ring is a hint, never the news: the waiter reads
+# its subject once it listens, so a write before it listened is seen, and a lost ring loses no write.
+
+
+def _bells(subject: Path) -> Path:
+    """The machine's, beside no data root: a waiter's address is no file the root stores. Resolved at each ask, never
+    kept: one asked before its subject, or a link to it, landed would be another address than its writer rings."""
+    named = os.path.normcase(os.path.realpath(subject)).encode("utf-8")
+    return Path(tempfile.gettempdir()) / "promptpotter-bells" / hashlib.sha256(named).hexdigest()[:32]
+
+
+def ring(subject: Path) -> None:
+    """One byte to each waiter filed under *subject*; a dead waiter's address is unfiled."""
+    try:
+        bells = os.listdir(long_form(filed := _bells(subject)))
+    except FileNotFoundError:
+        return
+    for bell in bells:
+        path = filed / bell
+        try:
+            with Client(path.read_text(encoding="utf-8")) as rung:
+                rung.send_bytes(b"\0")
+        except FileNotFoundError, ConnectionRefusedError:
+            _unfile(path)
+        except OSError:
+            continue
+
+
+def _file_bell(subject: Path, address: str, filed: list[Path]) -> None:
+    """Filed before its waiter's first read: a ring that meets it half-written signals a write that
+    read sees."""
+    os.makedirs(long_form(_bells(subject)), exist_ok=True)
+    bell = _bells(subject) / f"{os.urandom(8).hex()}.bell"
+    with open(long_form(bell), "x", encoding="utf-8") as at:
+        filed.append(bell)
+        at.write(address)
+
+
+def _unfile(bell: Path) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(long_form(bell))
+
+
+async def rung_until[T](take: Callable[[], T | None], *subjects: Path) -> T:
+    """What *take* first answers, read as the waiter listens and again at each ring of a write to
+    one of *subjects*: no clock, so a loaded desk reads as an idle one."""
+    assert subjects, "a wait no write rings never ends"
+    loop, rung = asyncio.get_running_loop(), asyncio.Event()
+    listener, filed = Listener(backlog=16), list[Path]()
+
+    def hear() -> None:
+        while True:
+            try:
+                listener.accept().close()
+            except OSError:
+                return
+            if not filed:
+                return
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(rung.set)
+
+    hearing = threading.Thread(target=hear, name="doorbell", daemon=True)
+    try:
+        for subject in subjects:
+            _file_bell(subject, str(listener.address), filed)
+        hearing.start()
+        while (got := take()) is None:
+            await rung.wait()
+            rung.clear()
+        return got
+    finally:
+        bells, filed[:] = list(filed), []
+        for bell in bells:
+            _unfile(bell)
+        if hearing.is_alive():
+            Client(listener.address).close()
+            hearing.join()
+        listener.close()
 
 
 # Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
@@ -789,6 +1016,12 @@ class KeyHold:
     def __init__(self, book: KeyedLocks, slot: int) -> None:
         self._book: KeyedLocks | None = book
         self._slot = slot
+
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, *_: object) -> None:
+        self.release()
 
     def release(self) -> None:
         if self._book is not None:
@@ -813,39 +1046,93 @@ class KeyedLocks:
     def __init__(self, path: Path, width: int) -> None:
         self._path, self._width = path, width
         self._lock = threading.Lock()
+        self._freed = threading.Condition(self._lock)
         self._fd: int | None = None
         self._slots: dict[bytes, int] = {}
         self._read_off: tuple[int, int] | None = None
+        # This process's keys, each held or being waited on in the kernel by one thread.
         self._held: set[int] = set()
 
-    def take(self, key: str) -> KeyHold | None:
-        """One try; ``None`` is another holder's, this process's included."""
+    def take(self, key: str, *, wait_s: float = 0) -> KeyHold | None:
+        """Handed over as its holder lets go, this process's first, then the kernel's, for up to *wait_s*, so ``0`` is
+        one try; ``None`` is another holder's, this process's included. A wedged holder refuses its waiter at the
+        deadline; a wait given up frees the key it is handed later."""
         if len(name := key.encode("ascii")) != self._width or b"\n" in name:
             raise ValueError(f"{key!r} is no {self._width}-character key")
+        deadline = time.monotonic() + wait_s
         with self._lock:
-            # A file remade at the path (its archive deleted) names none of the slots read.
-            fd, at = self._fd, long_form(self._path)
-            if fd is not None and not self._held and not _names_its_file(at, os.fstat(fd)):
-                os.close(fd)
-                self._fd, self._read_off = None, None
-            if self._fd is None:
-                flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
-                self._fd = _created(self._path, lambda: os.open(at, flags, 0o600))
-                st = os.fstat(self._fd)
-                if (st.st_dev, st.st_ino) != self._read_off:
-                    self._slots, self._read_off = {}, (st.st_dev, st.st_ino)
-            slot = self._slot(self._fd, name)
-            if slot not in self._held and _try_lock_at(self._fd, _KEYED_AT + slot):
-                self._held.add(slot)
+            while (slot := self._slot(self._opened(), name)) in self._held:
+                if (left := deadline - time.monotonic()) <= 0 or not self._freed.wait(
+                    None if math.isinf(left) else left
+                ):
+                    self._close_idle()
+                    return None
+            self._held.add(slot)
+            fd = self._opened()
+        # Outside the book's lock: another process's holder is waited on, this process's other keys are not.
+        at, left = _KEYED_AT + slot, deadline - time.monotonic()
+
+        def held_once_free() -> KeyHold:
+            try:
+                _lock_at(fd, at, block=True)
+            except BaseException:
+                self._let_go(slot)
+                raise
+            return KeyHold(self, slot)
+
+        try:
+            if _lock_at(fd, at):
                 return KeyHold(self, slot)
-            self._close_idle()
-            return None
+            if math.isinf(left):
+                return held_once_free()
+        except BaseException:
+            self._let_go(slot)
+            raise
+        if left > 0 and (hold := _waited(self._path.name, held_once_free, KeyHold.release, left)) is not None:
+            return hold
+        # A wait given up keeps its slot this process's until its kernel take is handed and dropped.
+        if left <= 0:
+            self._let_go(slot)
+        return None
+
+    def _opened(self) -> int:
+        """Under the lock: the book's one handle. A file remade at the path (its archive deleted) names none of the
+        slots read."""
+        fd, at = self._fd, long_form(self._path)
+        if fd is not None and not self._held and not _names_its_file(at, os.fstat(fd)):
+            os.close(fd)
+            self._fd, self._read_off = None, None
+        if self._fd is None:
+            flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
+            self._fd = _created(self._path, lambda: os.open(at, flags, 0o600))
+            st = os.fstat(self._fd)
+            if (st.st_dev, st.st_ino) != self._read_off:
+                self._slots, self._read_off = {}, (st.st_dev, st.st_ino)
+        return self._fd
 
     def free(self, slot: int) -> None:
         with self._lock:
             assert self._fd is not None, "a key held on no handle"
             _unlock_at(self._fd, _KEYED_AT + slot)
+        self._let_go(slot)
+
+    def watched(self, key: str) -> Path:
+        """The bell *key*'s holder rings by letting go, or by dying: a daemon thread waits for it, this process's
+        holder or the kernel's, then frees it and rings, so a waiter listening there wakes for that key alone."""
+        bell = self._path.with_name(f"{self._path.name}.{key}")
+
+        def watch() -> None:
+            if (hold := self.take(key, wait_s=math.inf)) is not None:
+                hold.release()
+            ring(bell)
+
+        threading.Thread(target=watch, name=f"watch {key}", daemon=True).start()
+        return bell
+
+    def _let_go(self, slot: int) -> None:
+        with self._lock:
             self._held.discard(slot)
+            self._freed.notify_all()
             self._close_idle()
 
     def _close_idle(self) -> None:
@@ -854,11 +1141,11 @@ class KeyedLocks:
             os.close(fd)
 
     def _slot(self, fd: int, name: bytes) -> int:
-        """Under the byte before the locks: a key read off the lines (each named once), else
-        appended at the last whole one, so a crashed append's torn tail is written over."""
+        """Under the byte before the locks, waited on in the kernel with no deadline: its holder holds
+        it for one read and one line, and dies with it. A key read off the lines (each named once),
+        else appended at the last whole one, so a crashed append's torn tail is written over."""
         line = self._width + 1
-        if not _polled(lambda: _try_lock_at(fd, _KEYED_AT - 1) or None, LOCK_TIMEOUT):
-            raise TimeoutError(f"{self._path} stayed locked past {LOCK_TIMEOUT} s")
+        _lock_at(fd, _KEYED_AT - 1, block=True)
         try:
             os.lseek(fd, len(self._slots) * line, os.SEEK_SET)
             tail = b""
@@ -902,14 +1189,42 @@ def write_lock_name(name: str) -> str:
     return f".{name}.lock"
 
 
+# An archive's every key, one byte each: its walks' claims and its files' write locks, so no lock file piles up per
+# archive file (thousands on a desk) and none is ever retired under a second writer.
+ARCHIVE_LOCKS_FILE = "keys.lock"
+_ARCHIVE_FILE = re.compile(rf"((?:{PROJECTS_DIR}|{re.escape(ARCHIVE_HOMES_DIR)})/[^/]+/{MEASUREMENTS_DIR})/(.+)")
+
+
+def archive_locks(measurements: Path) -> KeyedLocks:
+    return KeyedLocks.at(measurements / ARCHIVE_LOCKS_FILE, ADDRESS_HEX)
+
+
+def keyed_hold(rel: str) -> bool:
+    """Whether the file at *rel* from the data root (a path or a glob) writes under its archive's `keys.lock`, never a
+    lock file of its own."""
+    return _ARCHIVE_FILE.fullmatch(rel) is not None
+
+
+def _archive_hold(path: Path) -> KeyHold | None:
+    """An archive file's write lock, its key its path under the archive (`archive_locks`); ``None`` off an archive."""
+    if (placed := homed(path)) is None or (filed := _ARCHIVE_FILE.fullmatch(placed[1])) is None:
+        return None
+    key = stable_hash(filed[2], length=ADDRESS_HEX)
+    if (hold := archive_locks(placed[0] / filed[1]).take(key, wait_s=LOCK_TIMEOUT)) is None:
+        raise TimeoutError(f"{path}'s write lock, key {key} of {ARCHIVE_LOCKS_FILE}, stayed held past {LOCK_TIMEOUT} s")
+    return hold
+
+
 @contextlib.contextmanager
 def write_lock(path: Path) -> Iterator[None]:
     """The file's one write lock. Windows runs `O_APPEND` as seek-then-write, so two unlocked appends overwrite one
     record; a read-and-rewrite holds it too, so two edits never both read the file the other is about to replace. Held
     for that one write, so its wait is that write's, never a gate's: the loop may take it."""
-    lock_path = path.with_name(write_lock_name(path.name))
-    if (lock := _poll_lock(lock_path, LOCK_TIMEOUT)) is None:
-        raise TimeoutError(f"{lock_path} stayed locked past {LOCK_TIMEOUT} s")
+    lock: KeyHold | HeldLock | None
+    if (lock := _archive_hold(path)) is None:
+        lock_path = path.with_name(write_lock_name(path.name))
+        if (lock := _taken(lock_path, LOCK_TIMEOUT)) is None:
+            raise TimeoutError(f"{lock_path} stayed locked past {LOCK_TIMEOUT} s")
     with lock:
         yield
 

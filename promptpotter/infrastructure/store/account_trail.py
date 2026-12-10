@@ -14,7 +14,7 @@ from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.io import DRAFTS_DIR
-from promptpotter.infrastructure.store.layout import SandboxOwner, inner_sandboxes_dir, sandbox_owner_rows
+from promptpotter.infrastructure.store.layout import inner_trees
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import epoch_seconds
@@ -78,7 +78,7 @@ LedgerIndex.readers(_Trail)
 
 
 def _where(subject: Subject) -> str:
-    """A cycle as the trail names it: under the campaign whose inner sandbox holds it."""
+    """A cycle as the trail names it: under the campaign whose inner tree holds it."""
     where = f"{subject.campaign_id}/{subject.cycle_id}"
     return f"{subject.inside[-1].campaign_id}>{where}" if subject.inside else where
 
@@ -95,7 +95,7 @@ def _cycle_stops(hop: CycleHop, ledger: Path) -> list[BankedStop]:
 
 
 def _command_line(spelled: str, at: str, kind: str, actor: str) -> TrailLine:
-    """A cycle's command is addressed as its cycle, in the sandbox chain above it; a draft's as
+    """A cycle's command is addressed as its cycle, in the inner-tree chain above it; a draft's as
     one; a campaign's and the workspace's as nothing."""
     if (draft_id := draft_of(spelled)) is not None:
         return TrailLine(at, kind, f"{DRAFTS_DIR}/{draft_id}", actor, "")
@@ -107,7 +107,7 @@ def _command_line(spelled: str, at: str, kind: str, actor: str) -> TrailLine:
 
 def workspace_lines(stores: Stores) -> Iterator[TrailLine]:
     """Unordered: the account's consent trail and command log, the workspace's own ledgers, then the
-    cycles of every inner sandbox it owns."""
+    cycles of every inner tree it owns."""
     campaigns = stores.campaigns
     yield from (
         TrailLine(line.at, line.event, line.subject, line.user_id, "", line.device)
@@ -119,16 +119,16 @@ def workspace_lines(stores: Stores) -> Iterator[TrailLine]:
     for campaign_id in campaigns.list_campaign_ids():
         for hop in campaigns.campaign_cycle_hops(campaign_id):
             yield from (_stop_line((), stop) for stop in _cycle_stops(hop, campaigns.ledger(hop)))
-    for sandbox, owner in sandbox_owner_rows(inner_sandboxes_dir(campaigns.workspace.parent)):
-        if isinstance(owner, SandboxOwner) and owner.tenant_id == campaigns.workspace.name:
-            inner_store = campaigns.in_sandbox(sandbox, owner)
+    for _, owner in inner_trees(campaigns.workspace.parent):
+        if owner is not None:
+            inner_store = campaigns.in_inner_tree(owner)
             for hop in inner_store.cycle_hops():
                 stops = _cycle_stops(hop, inner_store.ledger(hop))
                 yield from (_stop_line(inner_store.inside, stop) for stop in stops)
 
 
 def bank_before_removal(*, workspace: WorkspaceDir, ledgers: dict[CycleHop, Path], subject: Subject) -> None:
-    """A campaign destroyer's one bank (archiving keeps the rows), filed at *subject*'s address, whose sandbox chain
+    """A campaign destroyer's one bank (archiving keeps the rows), filed at *subject*'s address, whose inner-tree chain
     holds the *ledgers*; a tombstone already standing is a crashed delete's, kept for the retry. It is the delete's commit
     (`WorkspaceBank.deleted`). What its sends and replays metered is the account's book's, which no delete reaches."""
     if subject in workspace_bank(workspace).subjects:

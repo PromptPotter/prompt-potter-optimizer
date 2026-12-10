@@ -21,12 +21,12 @@ from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.scoring import PIPELINE_ROW, UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
-    FileMark,
+    ARCHIVE_LOCKS_FILE,
     KeyedLocks,
     KeyHold,
     PairWrite,
-    append_jsonl,
     appending,
+    archive_locks,
     file_stat,
     iter_files,
     read_lines,
@@ -34,7 +34,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_pair,
     write_json,
 )
-from promptpotter.infrastructure.store.read_model import RowTail, Signature, file_sig, read_file
+from promptpotter.infrastructure.store.read_model import Log, RowTail, Signature, file_sig, read_file
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -61,8 +61,9 @@ class ArchiveFile(Enum):
     CONFIG = ("configs", ".json", True)
     CELLS = ("cells", ".jsonl", True)
     COLD = ("cold", ".jsonl.gz", True)
-    # Every walk's claims, one per cell: held until its holder filed the cell's answer, or gave it up.
-    CLAIMS = ("", "claims.lock", False)
+    # Every walk's claims, one per cell, held until its holder filed the cell's answer or gave it up, and every archive
+    # file's write lock (`io.py::write_lock`): one byte per key.
+    LOCKS = ("", ARCHIVE_LOCKS_FILE, False)
     SAMPLE_FOLD = ("sample_folds", ".jsonl", True)
 
     def __init__(self, folder: str, suffix: str, keyed: bool) -> None:
@@ -222,17 +223,21 @@ def cold_size(moved: Iterable[MovedFields]) -> int:
 
 
 class _CellFile:
-    def __init__(self) -> None:
-        self._tail = RowTail(answer_of)
+    def __init__(self, path: Path) -> None:
+        # Its tail takes this process's appends unread: on Windows, opening a just-appended file waits out a scan.
+        self.log: Log[FiledAnswer] = Log(
+            path, lambda answer: json.dumps(answer.wire(), ensure_ascii=False).encode("utf-8")
+        )
+        self._tail = RowTail(path, answer_of)
         self.rows: list[FiledAnswer] = []
         self.by_id: dict[str, FiledAnswer] = {}
 
     @property
     def size(self) -> int:
-        return 0 if self._tail.sig is None else self._tail.sig[1]
+        return self._tail.size
 
-    def refresh(self, path: Path) -> None:
-        if (read := self._tail.past(path)) is None:
+    def refresh(self) -> None:
+        if (read := self._tail.past()) is None:
             return
         if read.whole:
             # NEW containers: a reader still iterating the ones it was handed must not see them emptied.
@@ -240,22 +245,6 @@ class _CellFile:
         fresh = {answer.answer: answer for answer in read.rows}
         self.rows.extend(fresh.values())
         self.by_id.update(fresh)
-
-    def append(self, path: Path, answers: list[FiledAnswer]) -> None:
-        """Takes *answers* into the tail unread: on Windows, opening a just-appended file waits out a scan."""
-        self.refresh(path)
-        held = self._tail.mark.end
-        whole = self._tail.sig is None or self._tail.sig[1] == held
-        landed = append_jsonl(path, *(answer.wire() for answer in answers))
-        if not (whole and landed.at.start == held):
-            return
-        # Through JSON, as a reader folds them: a tuple is a list on disk.
-        fresh = [answer_of(line) for line in landed.lines]
-        self.rows.extend(fresh)
-        self.by_id.update((answer.answer, answer) for answer in fresh)
-        # The next refresh asks the mark's identity rule whether the file is still the one appended to.
-        self._tail.mark = FileMark(landed.at.stop, self._tail.mark.inode, landed.lines[-1] + b"\n")
-        self._tail.sig = None
 
 
 class MeasurementArchive:
@@ -276,7 +265,7 @@ class MeasurementArchive:
         self._base_dir = base_dir
         self._lock = threading.RLock()
         self._rows: dict[str, ArchiveEntry] = {}
-        self._index = RowTail(index_row)
+        self._index = RowTail(self._index_path(), index_row)
         self._files: OrderedDict[str, _CellFile] = OrderedDict()
 
     @property
@@ -316,7 +305,7 @@ class MeasurementArchive:
     def _live_rows(self) -> dict[str, ArchiveEntry]:
         """Every read stats the file: an in-process L4 inner cycle appends to the same dir."""
         with self._lock:
-            if (read := self._index.past(self._index_path())) is not None:
+            if (read := self._index.past()) is not None:
                 # A NEW dict per change: a reader still iterating the shared one must not see it grow.
                 self._rows = dict(read.rows) if read.whole else {**self._rows, **dict(read.rows)}
             return self._rows
@@ -326,10 +315,10 @@ class MeasurementArchive:
             held = self._files.get(file_key)
             fresh = held is None
             if held is None:
-                held = self._files[file_key] = _CellFile()
+                held = self._files[file_key] = _CellFile(self.cell_path(file_key))
             else:
                 self._files.move_to_end(file_key)
-            held.refresh(self.cell_path(file_key))
+            held.refresh()
             if fresh:
                 weight = sum(f.size for f in self._files.values())
                 while weight > _FILES_MAX_BYTES and len(self._files) > 1:
@@ -376,7 +365,7 @@ class MeasurementArchive:
             # First: no answer is ever on disk under a configuration nothing describes.
             self._register(entry.model_copy(update={"name": role.value, "created_at": created_at}))
             for file_key, filed in by_file.items():
-                self._file(file_key).append(self.cell_path(file_key), filed)
+                self._file(file_key).log.append(*filed)
         return refs
 
     def _register(self, entry: ArchiveEntry) -> None:
@@ -494,7 +483,7 @@ class MeasurementArchive:
         if not apply:
             return self._built_index()[1]
         counts = replace_lines(self._index_path(), self._built_index)
-        self._rows, self._index = {}, RowTail(index_row)
+        self._rows, self._index = {}, RowTail(self._index_path(), index_row)
         return counts
 
     def _built_index(self) -> tuple[list[str], dict[str, int]]:
@@ -544,16 +533,15 @@ class ReplayFeed:
     def __init__(self, archive: MeasurementArchive, node_configs: NodeChain) -> None:
         self._archive = archive
         self._node_configs = node_configs
-        self._file_keys = chain_keys(node_configs)
-        self._tails = {file_key: RowTail(answer_of) for file_key in self._file_keys}
+        self._tails = [RowTail(archive.cell_path(key), answer_of) for key in chain_keys(node_configs)]
         self._served: dict[str, tuple[bool, str, str]] = {}
 
     def advance(self) -> dict[str, FiledAnswer]:
         """Each cell's answer where it changed: a live row before a deprecated one, then A before
         B, then the oldest, so a later diagnostic rescore never displaces what a run measured."""
         banked: list[FiledAnswer] = []
-        for file_key, tail in self._tails.items():
-            if (read := tail.past(self._archive.cell_path(file_key))) is not None:
+        for tail in self._tails:
+            if (read := tail.past()) is not None:
                 banked.extend(read.rows)
         fresh: dict[str, FiledAnswer] = {}
         for answer in banked:
@@ -569,9 +557,16 @@ class ReplayFeed:
 
     def claim(self, sample_key: str) -> KeyHold | None:
         """An OS lock the kernel drops with its holder, so none can time a live holder out; its
-        holder files the cell's answer before it releases the lock, which a waiter then replays."""
-        claims = KeyedLocks.at(self._archive.path(ArchiveFile.CLAIMS), ADDRESS_HEX)
-        return claims.take(self.cell_key(sample_key))
+        holder files the cell's answer before it releases the lock, which a waiter then replays,
+        woken by `claim_rung`."""
+        return self._claims().take(self.cell_key(sample_key))
+
+    def claim_rung(self, sample_key: str) -> Path:
+        """The bell its claim's release or its holder's death rings (`KeyedLocks.watched`), and no other write."""
+        return self._claims().watched(self.cell_key(sample_key))
+
+    def _claims(self) -> KeyedLocks:
+        return archive_locks(self._archive.path(ArchiveFile.LOCKS).parent)
 
     def cell_key(self, sample_key: str) -> str:
         return stable_hash([laid_chain(self._node_configs), sample_key], length=ADDRESS_HEX)

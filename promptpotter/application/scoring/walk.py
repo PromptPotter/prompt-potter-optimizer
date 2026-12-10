@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.loaders import archive_entry
-from promptpotter.application.run_phase_control import Flight
+from promptpotter.application.run_phase_control import Flight, run_control
 from promptpotter.application.run_stop import is_budget_stop
 from promptpotter.application.scoring.race_protocol import Trigger, WalkView
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
@@ -18,7 +18,6 @@ from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.paired_reading import ArmKey, MeasuredPass
@@ -40,7 +39,8 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.llm.telemetry import bound_round, claim_campaign_price, current_round
 from promptpotter.infrastructure.run_scope import scope_context
-from promptpotter.infrastructure.store.io import KeyHold
+from promptpotter.infrastructure.store.command_log import LookaheadWindow
+from promptpotter.infrastructure.store.io import KeyHold, rung_until
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.shared.clock import utcnow_iso
@@ -188,18 +188,21 @@ def _quiet(call: asyncio.Future[Any]) -> None:
         call.exception()
 
 
-_CLAIM_POLL_S = 0.5
-
-
 async def _claim_cell(sample: Sample, feed: ReplayFeed, ctx: WalkState) -> tuple[MeasuredCell | None, KeyHold | None]:
+    """Woken by its claim's release or its holder's death (`ReplayFeed.claim_rung`), or by a command on its
+    control's log."""
     if (taken := _taken(sample, feed, ctx)) is not None:
         return taken
-    waiting = "another run is measuring this cell"
+    control, waiting = run_control(), "another run is measuring this cell"
+
+    def answered() -> tuple[tuple[MeasuredCell | None, KeyHold | None] | None] | None:
+        if control.pause_requested():
+            return (None,)
+        return None if (taken := _taken(sample, feed, ctx)) is None else (taken,)
+
     async with heartbeat(CellBeat(sample.id), round_num=current_round(), detail_fn=lambda: waiting):
-        while not ctx.session.span.control.pause_requested():
-            await asyncio.sleep(_CLAIM_POLL_S)
-            if (taken := _taken(sample, feed, ctx)) is not None:
-                return taken
+        if (taken := (await rung_until(answered, feed.claim_rung(sample.key), *control.rung_by))[0]) is not None:
+            return taken
         raise asyncio.CancelledError("claim wait aborted by a pause")
 
 
@@ -241,16 +244,7 @@ async def _acquire(sample: Sample, ctx: WalkState, claiming: set[int]) -> Acquir
     return Acquired(sample=sample, result=graded, fresh=True)
 
 
-class Armed(NamedTuple):
-    """The window a walk runs at, its press against the backend's ceiling (cells out per candidate,
-    candidates sending at once), and whether that press ends as this round finishes scoring."""
-
-    cells: int
-    abreast: LookaheadAbreast
-    expires: bool
-
-
-LaunchEvent = tuple["Sample", Armed]
+LaunchEvent = tuple["Sample", LookaheadWindow]
 
 
 @dataclass
@@ -354,7 +348,7 @@ class Walk:
         head, out = len(self.results), {*self.running, *self.finished}
         return [*self.order[:head], *(s for s in self.order[head:] if s.id in out)]
 
-    def launch(self, idx: int, armed: Armed) -> tuple[Sample, asyncio.Task[Acquired]]:
+    def launch(self, idx: int, armed: LookaheadWindow) -> tuple[Sample, asyncio.Task[Acquired]]:
         sample = self.order[idx]
         # `armed` is the window the round RUNS at, never the in-flight count, empty at each candidate's start.
         event: LaunchEvent = (sample, armed)

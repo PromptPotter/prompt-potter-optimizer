@@ -1,0 +1,16 @@
+schema_version = "1.4"
+
+[metadata]
+
+[verifier]
+timeout_sec = 600.0
+# SEPARATE: the row (its gold included) and the server's own scorer live in `tests/`, the verifier's
+# image, and never in the agent's container, where the scorer could generate and grade its own tasks.
+environment_mode = "separate"
+
+[agent]
+timeout_sec = 900.0
+
+[environment]
+# The verifier's image syncs the server's locked environment: the first build of a server is long.
+build_timeout_sec = 1800.0

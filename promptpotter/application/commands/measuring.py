@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 from promptpotter.application.bench import held_out as held_out_pass
 from promptpotter.application.bench.export import ExportProjection
@@ -14,8 +15,8 @@ from promptpotter.application.commands.dispatcher import Applier, DispatchedToCy
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
 from promptpotter.application.pipeline_resolve import resolved
+from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, run_end
-from promptpotter.application.session import LaunchClock
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore
 from promptpotter.domain.campaign import CampaignCycle
@@ -24,6 +25,7 @@ from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidate
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
+from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
@@ -95,7 +97,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         async with open_diagnostic(stores, at, acting=acting) as opened:
             session = opened.session
             origin_sp = opened.points.measured(rounds[0].origin)
-            clock = LaunchClock.now()
+            clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
             readout = ReadoutProjection(session, sink=None)
             banked: BenchPasses | None = None
             # The round an `at_end` launch grades under: its last.
@@ -118,7 +120,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                         )
                     except (KeyboardInterrupt, asyncio.CancelledError) as stop:
                         # The pass banked itself stopped, so the line's reading over it is the answer.
-                        if not session.span.control.paused(stop):
+                        if not run_control().paused(stop):
                             raise
                         banked = line_passes(stores, session.campaign)
                     score = declare_line_bench(session, launch=None)

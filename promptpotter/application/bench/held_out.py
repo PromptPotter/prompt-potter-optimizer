@@ -230,7 +230,7 @@ async def verify_candidate(
             scoped(round=round_num),
             one_pass(session, MeasurementRole.VERIFY, arm, jsp, picked, strategy=strategy) as one,
         ):
-            driven = await diagnostic_pass(one.drive(), session)
+            driven = await diagnostic_pass(one.drive())
             cells = driven.only.sheet.addresses()
             if driven.halt is not None:
                 # A pause stops on no outcome, so the rows it took are a fresh pick of their own.

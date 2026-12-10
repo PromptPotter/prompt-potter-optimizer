@@ -72,7 +72,7 @@ test.afterAll(async ({ request }) => {
 
 test.describe("a campaign, end to end", () => {
   test("it is pointed at a throwaway world, not the operator's", async ({ request }) => {
-    // A `reuseExistingServer` attach would otherwise mint and spend in whatever workspace answered.
+    // An adopted server (`PP_E2E_COLD_BASE_URL`) would otherwise mint and spend in whatever workspace answered.
     await assertThrowawayWorld(request);
   });
 

@@ -11,8 +11,6 @@ from pathlib import Path
 from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.infrastructure.store.io import HeldLock, probe_lock, take_lock
-from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.shared.errors import ConflictError
 
 # How long a taker rides out a hold of an instant: a POSIX probe's shared lock, a stop declared.
 _PROBE_GRACE_S = 1.0
@@ -52,40 +50,6 @@ def held(path: Path) -> bool:
             return True
     with probe_lock(path) as producer:
         return producer
-
-
-def hold_cycle(cycle_dir: Path) -> None:
-    if not take(CycleLayout(cycle_dir).producer_lock):
-        raise ConflictError(
-            f"cycle {cycle_dir.name} has a run in flight. Pause it or let it end, then ask again.", code="producer_live"
-        )
-
-
-def release_cycle(cycle_dir: Path) -> None:
-    release(CycleLayout(cycle_dir).producer_lock)
-
-
-def cycle_held(cycle_dir: Path) -> bool:
-    return held(CycleLayout(cycle_dir).producer_lock)
-
-
-def hold_pass(cycle_dir: Path) -> None:
-    """A scoring pass is a producer too: it holds the cycle against a launch, a delete and a rewind."""
-    hold_cycle(cycle_dir)
-    if not take(CycleLayout(cycle_dir).pass_lock):
-        release_cycle(cycle_dir)
-        raise ConflictError(
-            f"cycle {cycle_dir.name} has a scoring pass in flight. Pause it or let it end.", code="producer_live"
-        )
-
-
-def release_pass(cycle_dir: Path) -> None:
-    release(CycleLayout(cycle_dir).pass_lock)
-    release_cycle(cycle_dir)
-
-
-def pass_held(cycle_dir: Path) -> bool:
-    return held(CycleLayout(cycle_dir).pass_lock)
 
 
 def producer_path(jobs_dir: Path, producer_id: str) -> Path:

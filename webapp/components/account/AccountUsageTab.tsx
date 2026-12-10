@@ -15,7 +15,7 @@ import {
   SLOT_BOUND_WORDS,
   type CouponStatus,
   type MachineQueueEntry,
-  type MachineSlot,
+  type MachineJob,
   type MachineStatusResponse,
   type QuotaStatus,
 } from "@/lib/api/types";
@@ -193,7 +193,7 @@ function RunsSection({
             columns={SLOT_COLUMNS}
             rows={machine.running}
             getRowId={slotId}
-            ariaLabel="What holds each running slot on this machine"
+            ariaLabel="Each job in flight on this machine, and whose slot it runs on"
           />
         ) : null}
         {machine !== null && machine.queue.length > 0 ? <QueueTable queue={machine.queue} /> : null}
@@ -217,8 +217,9 @@ function RunsSection({
   );
 }
 
-const SLOT_COLUMNS: readonly Column<MachineSlot>[] = [
+const SLOT_COLUMNS: readonly Column<MachineJob>[] = [
   { id: "what", label: "Running", width: "minmax(0,1fr)", cell: (s) => s.what },
+  { id: "slot", label: "Slot", width: "6rem", cell: (s) => s.slot ?? "none" },
   { id: "user", label: "Account", width: "minmax(0,12rem)", cell: (s) => s.user },
   {
     id: "since",
@@ -229,7 +230,7 @@ const SLOT_COLUMNS: readonly Column<MachineSlot>[] = [
   },
 ];
 
-function slotId(s: MachineSlot): string {
+function slotId(s: MachineJob): string {
   return s.job_id;
 }
 

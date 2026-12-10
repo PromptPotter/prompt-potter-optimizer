@@ -39,13 +39,13 @@ from promptpotter.connectors.protocol import Connector, cell_envelope_of, contai
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
-from promptpotter.domain.dataset_source import Source
+from promptpotter.domain.dataset_source import BANK_SEED, Source, held_cut, row_value, stratified
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.backend import CellSends
-from promptpotter.infrastructure.dataset_hub import from_hub
+from promptpotter.infrastructure.dataset_hub import source_rows
 from promptpotter.infrastructure.docker_host import (
     HOST_ROUTE,
     PACKAGE_CACHE_PROXY,
@@ -67,7 +67,7 @@ from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.telemetry import rate_priced_usd
 from promptpotter.infrastructure.llm.wallet import keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
-from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes
+from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yaml_text
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     BackendAnswerError,
@@ -446,7 +446,7 @@ def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: Ha
 
 
 # In this order: the pin is hashed into `Sample.key`.
-_PINNED_TASK_KEYS = ("id", "git_url", "git_commit_id", "path", "name", "ref", "question", "answer")
+_PINNED_TASK_KEYS = ("id", "git_url", "git_commit_id", "path", "digest", "name", "ref", "question", "answer")
 
 
 def _task_pin(task: Mapping[str, Any]) -> dict[str, Any]:
@@ -459,6 +459,7 @@ def _task_pin(task: Mapping[str, Any]) -> dict[str, Any]:
             "to the panel that names it."
         )
     # `question` and `answer` are pinned though they live in our file: a corrected gold must not replay old verdicts.
+    # A built task's `digest` is its laid files' (`_laid_task`): a template edit is another task.
     return {key: task.get(key) for key in _PINNED_TASK_KEYS}
 
 
@@ -540,6 +541,8 @@ async def _reuse_task_image(
             if code != 0:
                 raise CellInfrastructureError(f"building {ready} failed: {out[-300:]}", spent={})
         image = ready
+    # The agent's own copy: the task's config is the one a separate verifier copies its image from.
+    environment.task_env_config = environment.task_env_config.model_copy()
     environment.task_env_config.docker_image = image
     environment._env_vars.prebuilt_image_name = image
 
@@ -778,6 +781,9 @@ def _infrastructure_failure(result: TrialResult) -> tuple[str, ErrorCategory] | 
     for kind, detail in _trial_failures(result):
         if (fault := _harness_fault(kind, detail)) is not None:
             return fault
+    # A verifier that wrote a reward ran: its log is the grade's, the agent's text in reach of it.
+    if result.verifier_result is not None and result.verifier_result.rewards:
+        return None
     for log in _trial_root(result).rglob("test-stdout.txt"):
         if log.parent.name == "verifier" and (line := _first_line(log, _FETCH_FAILURE)):
             return (f"the verifier could not download what it installs: {line}", ErrorCategory.CONNECTION)
@@ -1320,6 +1326,22 @@ def _doc(i: int, d: dict[str, Any]) -> tuple[str, str]:
     return (f"[{i}] {title}" if title else f"[{i}]"), str(d.get("text") or "").strip()
 
 
+def _field_text(value: object) -> str:
+    """A row's value as a task file reads it: a Responses message list as its messages' text (each
+    a non-user one headed by its role), a string stripped, anything else its JSON."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, list) and value and all(isinstance(m, dict) and "role" in m for m in value):
+        said = []
+        for message in value:
+            content = message.get("content")
+            parts = content if isinstance(content, list) else [{"text": content}]
+            text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
+            said.append(text if message["role"] == "user" else f"[{message['role']}]\n{text}")
+        return "\n\n".join(said)
+    return json.dumps(value, ensure_ascii=False)
+
+
 def _template(layers: list[str]) -> dict[str, str]:
     files: dict[str, str] = {}
     for layer in layers:
@@ -1336,73 +1358,82 @@ def _write(path: Path, text: str) -> None:
     write_bytes(path, text.encode("utf-8"))
 
 
-def _write_task(task_dir: Path, template: dict[str, str], question: str, docs: list[dict[str, Any]]) -> None:
+def _laid_task(template: dict[str, str], fields: dict[str, str], docs: list[dict[str, Any]]) -> dict[str, str]:
+    """A task's files, by path, the template formatted over the row's fields."""
     pages = [_doc(i, d) for i, d in enumerate(docs, start=1)]
-    fields = {
-        "question": question,
-        "documents": "\n\n".join(f"{head}\n{text}" if text else head for head, text in pages),
-    }
+    fields = {**fields, "documents": "\n\n".join(f"{head}\n{text}" if text else head for head, text in pages)}
+    laid: dict[str, str] = {}
     for rel, text in template.items():
         if _PER_DOCUMENT not in rel:
-            _write(task_dir / rel, text.format_map(fields))
+            laid[rel] = text.format_map(fields)
             continue
         for i, (head, body) in enumerate(pages, start=1):
             page = {**fields, "n": f"{i:02d}", "document": f"{head}\n\n{body}" if body else head}
-            _write(task_dir / rel.format_map(page), text.format_map(page))
+            laid[rel.format_map(page)] = text.format_map(page)
+    return laid
 
 
 def _panel_yaml(src: Source, tasks: list[dict[str, str]], dropped: list[int]) -> str:
     """Paths are relative to this file, since a task's pin enters its sample key (`_task_pin`).
     *dropped* is filed in its header: a source row no task was built from is said, never lost."""
-    provenance = f"{src.repo} config={src['config']} split={src['split']} revision={src.rev}"
-    # json.dumps every scalar: a question or gold may hold a colon, quote or newline.
-    lines = [
+    read = f"path={src['path']}" if "path" in src.params else f"config={src.get('config')} split={src['split']}"
+    header = [
         "# BUILT from the definition's `source:` — rebuilt whole, never hand-edited.",
-        f"# {provenance}",
+        f"# {src.kind.value} {src.repo} {read} revision={src.rev}",
         *([f"# rows holding no documents, built into no task: {dropped}"] if dropped else []),
         "",
-        "reward_key: reward",
-        "",
-        "agent:",
-        f"  name: {json.dumps(str(src['agent']))}",
-        f"  environment: {json.dumps(str(src['environment']))}",
-        # NO `kwargs:`: `pipeline.nodes.agent.config` is laid over it, always.
-        "",
-        "tasks:",
     ]
-    for t in tasks:
-        lines += [f"  - id: {json.dumps(t['id'])}"]
-        lines += [f"    {key}: {json.dumps(t[key])}" for key in ("path", "question", "answer")]
-    return "\n".join(lines) + "\n"
+    keys = ("id", "path", "digest", "question", "answer")
+    panel = {
+        "reward_key": "reward",
+        # NO `kwargs:`: `pipeline.nodes.agent.config` is laid over it, always.
+        "agent": {"name": str(src["agent"]), "environment": str(src["environment"])},
+        "tasks": [{key: t[key] for key in keys if key in t} for t in tasks],
+    }
+    # The one YAML writer: a question may hold any character, an emoji's astral code points included.
+    return "\n".join(header) + "\n" + yaml_text(panel)
 
 
 def _harbor_tasks(src: Source, out_dir: Path) -> int:
-    """A hub split as a panel of task directories, one per row holding documents (a hub row may
-    carry what no definition in this package may: SealQA's per-row `canary` GUID), each laid from
-    the `template` layers and formatted over the row's `question`, `answer` and `documents` (a list
-    of ``{title, text}``) columns, run by the `agent` in the `environment` the source names."""
+    """A source's rows as a panel of task directories, each laid from the `template` layers and
+    formatted over `{row}` (the row's JSON), the `values` the source names, and each template field
+    `fields` maps to a dotted row path (`_field_text`), run by the `agent` in the `environment` the
+    source names; a `stratum` cuts the rows first (`stratified`), the held tail where `cut: held`. Of the fields, `question` is the
+    panel's; `answer`, where mapped, its gold (none: a verifier grades); `documents`, where mapped, a
+    list of ``{title, text}`` laid per document, a row holding none built into no task (a hub row may
+    carry what no definition here may: SealQA's per-row `canary` GUID)."""
     template = _template(list(src["template"]))
-    column = {key: str(src[key]) for key in ("question", "answer", "documents")}
+    paths: dict[str, str] = dict(src["fields"])
     tasks_root = out_dir / "tasks"
     # Rebuilt whole rather than merged into: a stale directory is a task Harbor still runs.
     rmtree_robust(tasks_root)
     tasks: list[dict[str, str]] = []
     dropped: list[int] = []
-    for i, row in enumerate(from_hub(src, split=src["split"])):
-        if not (haystack := list(row.get(column["documents"]) or [])):
+    rows = source_rows(src)
+    if "stratum" in src.params:
+        rows = stratified(rows, src, held=held_cut(src), seed=BANK_SEED)
+    for i, row in enumerate(rows):
+        docs = cast(list[dict[str, Any]], row_value(row, paths["documents"]) or []) if "documents" in paths else []
+        if "documents" in paths and not docs:
             dropped.append(i)
             continue
+        fields = {
+            **{key: str(value) for key, value in (src.get("values") or {}).items()},
+            **{key: _field_text(row_value(row, path)) for key, path in paths.items() if key != "documents"},
+            "row": json.dumps(row, ensure_ascii=False),
+        }
         task_dir = tasks_root / f"{src['task_prefix']}-{i:03d}"
-        question = str(row[column["question"]]).strip()
-        _write_task(task_dir, template, question, haystack)
-        tasks.append(
-            {
-                "id": task_dir.name,
-                "path": task_dir.relative_to(out_dir).as_posix(),
-                "question": question,
-                "answer": str(row[column["answer"]]).strip(),
-            }
-        )
+        laid = _laid_task(template, fields, docs)
+        for rel, text in laid.items():
+            _write(task_dir / rel, text)
+        task = {
+            "id": task_dir.name,
+            "path": task_dir.relative_to(out_dir).as_posix(),
+            # What `_task_pin` pins: a template edit is another task.
+            "digest": stable_hash(laid),
+            "question": fields["question"],
+        }
+        tasks.append(task | ({"answer": fields["answer"]} if "answer" in paths else {}))
     _write(out_dir / MATERIALIZED_PANEL_FILE, _panel_yaml(src, tasks, dropped))
     return len(tasks)
 

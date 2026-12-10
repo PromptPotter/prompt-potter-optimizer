@@ -1,5 +1,6 @@
 pipeline:
   description: >-
+    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): `justlogic/d234` holds 600 rows, a 500-row search split, and `legalbench-fods` 367 (`inner/tasks.py::_overrun_split`).
     Self-optimization, wide panel: twelve search seats, four per benchmark, its crown graded on
     `run`'s three held-out seats.
 

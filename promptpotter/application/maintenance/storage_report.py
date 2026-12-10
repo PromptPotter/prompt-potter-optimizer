@@ -14,12 +14,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import campaign_row
 from promptpotter.infrastructure.store.file_kinds import LEAF_INFO, Leaf
 from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
-from promptpotter.infrastructure.store.layout import (
-    ArchiveHomeOwner,
-    UnreadableSandboxOwner,
-    inner_sandboxes_dir,
-    sandbox_owner_rows,
-)
+from promptpotter.infrastructure.store.layout import ArchiveHomeOwner, inner_trees
 from promptpotter.infrastructure.store.stores import Stores
 
 _SAMPLE_ROWS = list[dict[str, Any]]
@@ -96,12 +91,11 @@ class WorkspaceStorageEntry(StrictModel):
     on_disk: LeafBytes
 
 
-class UnreadableSandbox(StrictModel):
-    """An inner sandbox whose owner file does not parse: kept, and no account's."""
+class UnownedInnerTree(StrictModel):
+    """An inner tree whose name spells no owner path (`layout.py::inner_tree_owner`): kept, and no account's."""
 
-    key: str = Field(description="The sandbox's directory name")
+    key: str = Field(description="The inner tree's directory name")
     bytes: int
-    why: str = Field(description="Why its owner file does not parse")
 
 
 class WorkspaceStorageResponse(StrictModel):
@@ -125,8 +119,8 @@ class WorkspaceStorageResponse(StrictModel):
         description="Everything else under the tenant: sessions, workspace ledger, dataset/backend stores"
     )
     campaigns: list[WorkspaceStorageEntry] = Field(description="Fattest-first per-campaign totals (active + archived)")
-    unreadable_sandboxes: list[UnreadableSandbox] | None = Field(
-        description="Inner sandboxes whose owner file does not parse, counted in no account's "
+    unowned_inner_trees: list[UnownedInnerTree] | None = Field(
+        description="Inner trees whose name spells no owner, counted in no account's "
         "total: the host's report lists them; null on any other account's, which cannot see them"
     )
 
@@ -156,11 +150,11 @@ def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
         archive_home_bytes=home_bytes,
         other_bytes=other,
         campaigns=entries,
-        unreadable_sandboxes=(
+        unowned_inner_trees=(
             [
-                UnreadableSandbox(key=sandbox.name, bytes=_dir_size(sandbox), why=row.why)
-                for sandbox, row in sandbox_owner_rows(inner_sandboxes_dir(stores.shared_root))
-                if isinstance(row, UnreadableSandboxOwner)
+                UnownedInnerTree(key=tree.name, bytes=_dir_size(tree))
+                for tree, owner in inner_trees(stores.shared_root)
+                if owner is None
             ]
             if stores.identity.host
             else None

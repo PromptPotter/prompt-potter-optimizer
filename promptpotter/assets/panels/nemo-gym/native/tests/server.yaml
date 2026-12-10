@@ -1,0 +1,6 @@
+# The one server `gym eval reverify` starts: no agent, no model.
+{server}:
+  resources_servers:
+    {server}:
+      entrypoint: app.py
+      domain: {domain}

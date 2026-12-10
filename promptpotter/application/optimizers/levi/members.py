@@ -350,9 +350,9 @@ class MapElites(optimizer_contract.RankingSelector):
         calibration = ctx.slice(DescriptorCalibration).calibration
         if calibration is None:
             # The origin is the fifth calibration prompt (App. A).
-            parent = measured.parent
+            parent = measured.adopted
             offered.insert(0, (parent.key, parent.individual, parent.rows))
-            order = [cell.key for cell in measured.parent.rows]
+            order = [cell.key for cell in measured.adopted.rows]
             calibration = _calibrate(ctx, offered, order)
         stats = calibration.stats
         elites = {e.cell: e for e in ctx.slice(EliteArchive).elites}

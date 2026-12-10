@@ -6,7 +6,8 @@ class MeasurementRole(enum.StrEnum):
 
     ORIGIN = "origin"
     PANEL = "panel"
-    PARENT = "parent"
+    ADOPTED = "adopted"
+    PROPOSER = "proposer"  # A proposer's read of the individual it mutates (GEPA's minibatch parent).
     # The origin panel beside a draw: the round's election pools it, no cross-round read does.
     OVERLAP = "overlap"
     VERIFY = "verify"
@@ -15,8 +16,8 @@ class MeasurementRole(enum.StrEnum):
 
     @property
     def is_proposal(self) -> bool:
-        """An arm its round proposed: never the parent it re-read beside them."""
-        return self != MeasurementRole.PARENT
+        """An arm its round proposed: never a reference it read beside them, the adopted or a proposer's parent."""
+        return self not in (MeasurementRole.ADOPTED, MeasurementRole.PROPOSER)
 
 
 class RoleScope(enum.StrEnum):

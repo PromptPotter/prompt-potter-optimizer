@@ -136,5 +136,5 @@ class CellBeatRecord(CycleRecord):
     position: int
     elapsed_s: float
     detail: str | None = None
-    # The cycle the cell runs (`Connector.cell_hop`), in THIS cycle's sandbox.
+    # The cycle the cell runs (`Connector.cell_hop`), in THIS cycle's inner tree.
     inner: CycleHop | None = None

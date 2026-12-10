@@ -1,0 +1,54 @@
+card:
+  title: TREC question classification, coarse
+  summary: Name the type of answer an English question asks for, one of TREC's six coarse classes, answered by
+    Llama 3.1 8B.
+source:
+  hub: SetFit/TREC-QC
+  rev: 0a34640b3cac3affef6f0abdfb81e3d0ecffcf92
+  recipe: columns
+  shuffled: true
+  split: train
+  query: text
+  truth: label_coarse_original
+  stratum: label_coarse_original
+  strata: [ABBR, DESC, ENTY, HUM, LOC, NUM]
+  per_stratum: 200
+pipeline:
+  version: v0.1
+  backend_name: TermNorm
+  connector: termnorm
+  available_models:
+  - inception/mercury-2.5
+  - meta-llama/llama-3.1-8b-instruct:nitro
+  - openai/gpt-oss-20b:nitro
+  - xiaomi/mimo-v2.6-flash
+  description: 'TREC question classification (Li & Roth 2002), coarse classes: the answer type a question asks for.
+    Routes through TermNorm /matches with the llm_only pipeline.'
+  nodes:
+    llm_only:
+      type: llm
+      runtime: backend
+      node_role: ranker
+      config:
+        model: meta-llama/llama-3.1-8b-instruct:nitro
+        max_tokens: 1536
+        reasoning_effort: none
+      optimizer:
+        param_keys:
+        - persona
+        - task_intent
+        - problem_description
+        - instruction
+        - thinking_style
+        - answer_format
+        observation_name: llm_only
+        observation_mappings:
+        - pipeline_key: final_ranking
+          output_field: generated_text
+          is_llm: true
+campaign:
+  scoring: em_match(predicted, ground_truth)
+  dataset_split:
+    bench: 100
+  optimization:
+    elimination_n_min: 4

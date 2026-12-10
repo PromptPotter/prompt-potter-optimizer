@@ -560,7 +560,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.writes:cmd_reset",
         terminal_only="it drops run data under the operator's own hand, which no tenant door may",
         help="Drop the selected tenant's run data and every file no row of `infrastructure/data_root.py` names; keep "
-        "survivors (who an account is, what it holds and was charged) and the caches, so the next `new` hits cache. "
+        "survivors (who an account is, its keys, the install's config) and the caches; what it was granted and charged "
+        "is run data (decisions § 0011), so the next `new` hits cache. "
         "Refused, exit 3, while a run in reach is live or a draft is held. The escape hatch after a reshape of run "
         "data.",
         args=(
@@ -568,8 +569,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "--all-tenants",
                 dest="all_tenants",
                 action="store_true",
-                help="Reset the whole data root: every tenant, every sandbox and the install's "
-                "own run data (default: only the tenant named by --tenant and its sandboxes).",
+                help="Reset the whole data root: every tenant, every inner tree and the install's "
+                "own run data (default: only the tenant named by --tenant and its inner trees).",
             ),
             Arg(
                 "--yes", action="store_true", help="Skip the y/N confirmation prompt. Required for non-interactive use."

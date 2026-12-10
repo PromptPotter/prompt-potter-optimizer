@@ -135,7 +135,9 @@ def _read_layer(layer: LayerCounters, rounds: Sequence[Round]) -> LayerCounters:
     entered = layer.entered_round
     if entered is None:
         stall, entered = layer.stall_count, now
-    elif any(rr.round > entered and rr.origin_panel.reading.stall is StallEffect.RESETS for rr in rounds):
+    elif any(
+        rr.round > entered and rr.election is not None and rr.election.stall is StallEffect.RESETS for rr in rounds
+    ):
         stall, entered = 0, now
     else:
         stall = layer.stall_count + 1

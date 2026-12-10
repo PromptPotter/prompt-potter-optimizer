@@ -1,0 +1,6 @@
+llm_only:
+  persona: ''
+  task_intent: 'Sort the words alphabetically.'
+  problem_description: ''
+  instruction: 'Sort the given words in alphabetical order.'
+  thinking_style: ''

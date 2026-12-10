@@ -12,7 +12,7 @@ The on-disk shape of [`../architecture.md`](../architecture.md) § Five entities
 | Dataset | tenant upload `projects/{tenant}/datasets/{slug}/` first, then shipped template `promptpotter/assets/datasets/{name}/` | its content; the slug is a label |
 | Campaign | `campaigns/{campaign_id}/campaign.json` | a root's `{dataset}__{6 hex}`, fresh per `new` (`campaign_store.py::CampaignStore.claim_campaign_id`); an L4 inner campaign's `{dataset}__{12 hex}`, its content (`inner/spawn.py::inner_campaign_id`); a nested name's `/` is written `.` |
 | Cycle | `campaigns/{campaign_id}/cycles/{cycle_id}/` | `cycle_{content_hash[:12]}` (+ `_fork_`); a path resolves as `(campaign_id, cycle_id)` |
-| Group | `groups/{group_id}.json` | a head-to-head's id, its arms' `Arm.head_to_head_id` |
+| Group | `groups/{group_id}.json` | a head-to-head's id, its arms' `Arm.head_to_head_id`; declared under its act's hold, a line on the account's book (`CampaignStore.hold_group`) |
 
 ### The hierarchy address
 
@@ -24,7 +24,7 @@ cycle   := campaign "::" cycle_id                   bbeh__7c2e9a::cycle_7f3a
 round    := cycle "/r" round_n                      bbeh__7c2e9a::cycle_7f3a/r2
 candidate:= round "/" arm_key                        bbeh__7c2e9a::cycle_7f3a/r2/<ArmKey>
 step     := cycle "/@" offset                       bbeh__7c2e9a::cycle_7f3a/@418
-inside   := cycle ("~" cycle)*                     the L4 sandbox chain, the `?descend=` wire byte-exact
+inside   := cycle ("~" cycle)*                     the L4 inner-tree chain, the `?descend=` wire byte-exact
 ```
 
 A step's offset is the line index in its cycle's own ledger. A fork is stored as a sibling cycle, served as a child cycle.
@@ -60,8 +60,6 @@ projects/{tenant_id}/
       rounds/round_NNNN.json
       .runtime/
         cycle_events.jsonl            # append-only spine
-        producer.lock                 # what "attached" means
-        pass.lock                     # held while a paid pass, not a loop, holds the cycle
         job.log                       # a detached launch's stderr
 ```
 
@@ -95,7 +93,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
 
 ### Phase and liveness
 
-`run_phase` is derived from the ledger and the producer lock, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **Attached is the producer lock and nothing else**; `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` cycle whose lock nobody holds.
+`run_phase` is derived from the ledger and the cycle's holder, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` cycle no job holds, asked under the admission gate.
 
 ### No control file; the budget rides the ledger
 

@@ -80,7 +80,6 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.composite import render_composite_fitness_block
 from promptpotter.shared.errors import NotFoundError
-from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.terminal_text import strip_terminal
 
 # A host's readout-line sink. ``None`` is silent; the readout is on disk either way.
@@ -149,13 +148,10 @@ class ReadoutProjection(Projection):
         self._order_shown: list[int] = []
 
     @classmethod
-    def on_cycle(cls, session: Session) -> ReadoutProjection:
-        """The launch's one readout, opened on *session*'s cycle: a fork's continues its parent's."""
-        readout = session.span.readout
-        header = [] if isinstance(readout, cls) else launch_header(session)
-        if not isinstance(readout, cls):
-            readout = cls(session, sink=session.span.readout_sink)
-            session.span.readout = readout
+    def on_cycle(cls, session: Session, sink: Callable[[str], None] | None, parent: Projection | None) -> Projection:
+        """The line's one readout, opened on *session*'s cycle: a fork's continues its *parent*'s."""
+        header = [] if isinstance(parent, cls) else launch_header(session)
+        readout = parent if isinstance(parent, cls) else cls(session, sink=sink)
         readout.open_readout(session)
         for line in header:
             readout._write(line)
@@ -379,7 +375,7 @@ class ReadoutProjection(Projection):
             self._say()
             return
         # A reference re-read is no arm the round proposed: its numbers print on the verdict line.
-        if state.role is MeasurementRole.PARENT:
+        if not state.role.is_proposal:
             return
         match state:
             case Measuring():
@@ -536,5 +532,6 @@ class ReadoutProjection(Projection):
         [audit] = round_audits(self._campaigns.cycle_dir(self._bound.hop), [rn])
         for line in render_round_repairs(audit):
             self._write(line)
-        self._write(render_advance_status(round_result.origin_panel.reading, standing.rounds_without_advance))
+        if election is not None:
+            self._write(render_advance_status(election, standing.rounds_without_advance))
         self._write(_node_bottom())

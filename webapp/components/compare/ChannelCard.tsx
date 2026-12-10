@@ -25,7 +25,7 @@ export interface ChannelProps {
 export function ChannelCard(props: ChannelProps) {
   const { item, ownNote, points, spec, run } = props;
   const { reading, headline } = item;
-  const { index } = useChannelTree(run);
+  const { index } = useChannelTree(item, run);
   const view = useChannelView(item, index);
   const invalidated = useInvalidated(index);
   const withdrawn = !!view.arms.own && invalidated.has(view.arms.own.address);
@@ -144,7 +144,6 @@ function ChannelNotes({
         />
       )}
       {rulerNote && <Said tone="warn" label={reading.comparable_note} />}
-      {reading.scale_refusal && <Said tone="warn" label={reading.scale_refusal} />}
       {reading.human_intervened && (
         <Said
           tone="warn"

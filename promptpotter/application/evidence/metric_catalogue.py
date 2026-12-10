@@ -1,14 +1,11 @@
-import functools
 from collections.abc import Iterable, Mapping
 
 from pydantic import Field, computed_field
 
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression
 from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of
-from promptpotter.domain.l4.proxies import THETA_TERMS, inner_facts_of
 from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
 from promptpotter.domain.read_inputs import MEASURAND
-from promptpotter.domain.ruler import CalibrationModel
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.errors import BadRequestError
@@ -62,40 +59,10 @@ def available_channels(channels_by_campaign: Mapping[str, dict[str, dict[str, fl
     return frozenset.intersection(*per_campaign) if per_campaign else frozenset()
 
 
-def cell_scales(rows: Iterable[GradedCell]) -> dict[str, CalibrationModel | None]:
-    """Keyed as `cell_channels`: each L4 cell's own θ scale; a row carrying no inner facts is absent."""
-    return {
-        row.facts.query: facts.calibration_model
-        for row in rows
-        if (facts := inner_facts_of(row.facts.pipeline)) is not None
-    }
-
-
-@functools.cache
-def _reads_theta(expression: str) -> bool:
-    """A custom `expr:` is typed `score`, so its names are what tell."""
-    return bool(compile_expression(expression, source="metric").names & THETA_TERMS)
-
-
-def scale_refusal(metric: MetricSpec, scales: Iterable[CalibrationModel | None]) -> str:
-    """``""`` where the cells may pool; else why not: a θ-unit metric over more than one scale (a
-    cold ruler, `None`, is a scale of its own)."""
-    spanned = set(scales)
-    if len(spanned) < 2 or not (metric.unit == "theta" or _reads_theta(metric.expression)):
-        return ""
-    named = ", ".join(sorted(model or "cold ruler" for model in spanned))
-    return (
-        f"{metric.axis_label} is read on each cell's own θ scale, and these cells span "
-        f"{named}: a mean over them averages numbers on different rulers, so none is served."
-    )
-
-
-def merge_cells(
-    values: dict[str, float], metric: MetricSpec, scales: Mapping[str, CalibrationModel | None]
-) -> Estimate | None:
-    """No bracket below two cells; ``None`` on none, or where `scale_refusal` refuses them."""
+def merge_cells(values: dict[str, float], metric: MetricSpec) -> Estimate | None:
+    """No bracket below two cells; ``None`` on none."""
     ordered = [values[c] for c in sorted(values)]
-    if not ordered or scale_refusal(metric, (scales[c] for c in values if c in scales)):
+    if not ordered:
         return None
     # Unbounded: a merged metric may be a lift.
     value, lo, hi, _, se = paired_mean_t(ordered, [0.0] * len(ordered))
@@ -124,11 +91,9 @@ def _row(
 
 
 _DESCRIPTIONS = {
-    "final_lift": "Where the seed's inner campaign ENDED, against its own origin — not the mean over its round budget that "
-    "the loop scores, so a run which peaked early and gave it back reads differently here.",
-    "peak_lift": "The best level the seed's inner campaign ever reached, against its own origin.",
-    "origin": "The floor each seed started from. Carried because a lift alone cannot say whether a cell began hard or "
-    "easy.",
+    "final_lift": "Where the seed's inner campaign ENDED on its paired-lift ladder: each pick's paired fitness lift over "
+    "the prompt it was read against, summed from its own origin. Not the held-out lift the loop scores.",
+    "peak_lift": "The highest the seed's inner campaign ever stood on its paired-lift ladder, over its own origin.",
     "rounds": "How many L1 rounds each seed's inner campaign got through before it stopped.",
     "round_budget": "How many L1 rounds each seed's inner campaign was GIVEN. Read beside Rounds run: two of two is a "
     "cell that finished, two of twelve is one that stopped early.",
@@ -147,9 +112,8 @@ _DESCRIPTIONS = {
 _ENTRIES: tuple[MetricSpec, ...] = tuple(
     _row(*fields, description=_DESCRIPTIONS[fields[0]])
     for fields in (
-        ("final_lift", "Final lift", "theta", "lift", True),
-        ("peak_lift", "Peak lift", "theta", "lift", True),
-        ("origin", "Origin level", "theta", "level", True),
+        ("final_lift", "Final lift", "score", "lift", True),
+        ("peak_lift", "Peak lift", "score", "lift", True),
         ("rounds", "Rounds run", "rounds", "level", False),
         ("round_budget", "Rounds available", "rounds", "level", None),
         ("unworked", "Time not working", "seconds", "level", False),
@@ -159,7 +123,6 @@ _ENTRIES: tuple[MetricSpec, ...] = tuple(
         ("rank", "Ground-truth rank", "rank", "level", False, "ground_truth_rank"),
     )
 )
-assert {m.expression for m in _ENTRIES if m.unit == "theta"} == THETA_TERMS, "one spelling of a θ-unit term"
 
 
 def catalogue_for(available: frozenset[str]) -> tuple[MetricSpec, ...]:

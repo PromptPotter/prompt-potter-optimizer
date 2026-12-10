@@ -4,7 +4,7 @@ from promptpotter.domain.arms import ArmStateKind
 from promptpotter.domain.cycle_paths import SUBJECT_ARITY, CycleHop, SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES
-from promptpotter.domain.ruler import AbilityReading, CalibrationModel
+from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.identity import Principal
@@ -149,10 +149,6 @@ class SubjectReading(StrictModel):
     bench_values: dict[str, float] = Field(
         default_factory=dict, description="Values on its HELD-OUT bench cells, keyed like `values`; never pooled."
     )
-    scales: dict[str, CalibrationModel | None] = Field(
-        description="Keyed like `values`, each L4 cell's θ scale (null a cold ruler); no θ scale = absent."
-    )
-    scale_refusal: str = Field(description='Why `estimate` pooled none of `values` (θ over 2+ scales); `""` if pooled.')
     estimate: Estimate | None
     n_cells: int | None
     unscorable_cells: list[str]

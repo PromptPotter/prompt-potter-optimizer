@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal, NamedTuple
 
 from pydantic import Field
@@ -7,7 +7,7 @@ from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.origin_panel import Reelection, RoundAdvance, StallEffect
+from promptpotter.domain.origin_panel import Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     UNIT_FORMATS,
@@ -33,12 +33,12 @@ def closed_after_origin(rounds: Sequence[int]) -> int:
 def rounds_without_advance(rounds: Sequence[Round]) -> int:
     depth = 0
     for rr in reversed(rounds):
-        match rr.origin_panel.reading.stall:
+        match None if rr.election is None else rr.election.stall:
             case StallEffect.STARTS | StallEffect.RESETS:
                 break
             case StallEffect.COUNTS:
                 depth += 1
-            case StallEffect.SKIPS:
+            case StallEffect.SKIPS | None:
                 pass
     return depth
 
@@ -48,9 +48,9 @@ def stalls_left(rounds: Sequence[Round], lives: tuple[int, int]) -> int:
     start, cap = lives
     bank = max(0, min(cap, start))
     for rr in rounds:
-        if rr.election is None or rr.election.electable == 0:
+        if rr.election is None or not rr.election.electable:
             continue
-        match rr.origin_panel.reading.stall:
+        match rr.election.stall:
             case StallEffect.RESETS:
                 bank = min(cap, bank + 1)
             case StallEffect.COUNTS:
@@ -135,7 +135,7 @@ def round_clocks(rounds: Sequence[Round]) -> RoundClocks:
         return next((r.round for r in rounds if holds(r)), None)
 
     return RoundClocks(
-        rounds_to_separable=first(lambda r: r.origin_panel.reading.advance is RoundAdvance.ADVANCED),
+        rounds_to_separable=first(lambda r: r.election is not None and r.election.advance is RoundAdvance.ADVANCED),
         rounds_to_improved=first(lambda r: r.improved),
     )
 
@@ -155,6 +155,33 @@ def line_reference(rounds: Sequence[Round], *, origin: ArmKey) -> RoundArm:
 
 def declared_selection[R: Round](rounds: Sequence[R]) -> R:
     return next(rr for rr in reversed(rounds) if rr.election is not None and rr.election.selected is not None)
+
+
+class LiftLevels(NamedTuple):
+    """Every individual a line's elections read, at a level in fitness units: ``levels`` by individual id
+    (its latest reading), ``picks`` each electing round's ended-on arm's level as that round left it.
+    An individual absent, or a ``None`` pick, sits on a rung that was never read: stated, never zero."""
+
+    levels: dict[str, float]
+    picks: dict[int, float | None]
+
+
+def lift_levels(rounds: Iterable[Round], *, on: Mapping[str, float] | None = None) -> LiftLevels:
+    """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, on *on*
+    (a fork's parent's ladder), where an adopted origin absent is the line's 0. Lifts on fresh draws from one row
+    population telescope, so a level estimates a lift over the origin; only single readings' order is noisy."""
+    levels = {} if on is None else dict(on)
+    picks: dict[int, float | None] = {}
+    for rr in rounds:
+        if (election := rr.election) is None:
+            continue
+        if election.ending is RoundEnding.ADOPTED:
+            levels.setdefault(election.ended_on, 0.0)
+        for key, pair in election.rungs.items():
+            if (bar := levels.get(pair.a.address.individual_id)) is not None:
+                levels[key] = bar + pair.headline.estimate.value
+        picks[rr.round] = levels.get(election.ended_on)
+    return LiftLevels(levels, picks)
 
 
 class LineOutlay(FrozenModel):
@@ -311,13 +338,13 @@ class RunStanding(FrozenModel):
         before = [individual for individual in picked if individual != chosen]
         vs_origin, panel = next(
             (
-                (reading, rr.origin_panel.reading)
+                (reading, rr.origin_panel)
                 for rr in reversed(rounds)
                 if rr.round >= declared.round
-                for reading in (rr.origin_panel.reading.lead, *rr.origin_panel.reading.earlier)
+                for reading in (rr.origin_panel.lead, *rr.origin_panel.earlier)
                 if reading.state is ReadingState.READ and reading.b.address.individual_id == chosen
             ),
-            ((read := declared.origin_panel.reading).lead, read),
+            (declared.origin_panel.lead, declared.origin_panel),
         )
         # Both legs read one sheet: where the previous pick is C0, its leg IS the origin leg.
         displaced = (before[-1], chosen) if before else None
@@ -346,7 +373,9 @@ class RunStanding(FrozenModel):
             vs_previous_pick=vs_previous_pick,
             rounds_closed=closed_after_origin([rr.round for rr in rounds]),
             improved=sum(1 for rr in after_origin if rr.improved),
-            advanced=sum(1 for rr in after_origin if rr.origin_panel.reading.advance is RoundAdvance.ADVANCED),
+            advanced=sum(
+                1 for rr in after_origin if rr.election is not None and rr.election.advance is RoundAdvance.ADVANCED
+            ),
             candidates_tested=sum(rr.candidates_scored for rr in after_origin),
             search_usd=outlay.search_usd,
             worked_s=outlay.worked_s,

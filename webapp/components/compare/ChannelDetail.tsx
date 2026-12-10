@@ -28,7 +28,7 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
   const { reading, headline } = item;
   const axis = spec.axis_label;
   const { edits, setEdits } = useScenarioEdits();
-  const { index } = useChannelTree(run);
+  const { index } = useChannelTree(item, run);
   const { arms, selected, select, folds, toggleFold } = useChannelView(item, index);
   const head = useChannelHead(arms, selected);
   const picked = usePickedPoint(item, selected, index);
@@ -140,7 +140,6 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
       {rulerNote && headline && (
         <Said tone="warn" label={reading.comparable_note} />
       )}
-      {reading.scale_refusal && <Said tone="warn" label={reading.scale_refusal} />}
 
       <div className="cmp-channel-line">
         <Term

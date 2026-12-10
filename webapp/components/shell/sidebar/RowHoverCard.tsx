@@ -59,7 +59,7 @@ function Facts({ facts }: { facts: [string, string][] }) {
 
 function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
   const campaign = entry.entry_kind === "campaign" ? entry : null;
-  // Storage and config are routed by a top-level campaign id; an inner run's sandbox has neither.
+  // Storage and config are routed by a top-level campaign id; an inner run's inner tree has neither.
   const campaignId = campaign && campaign.parent === null ? campaign.address : null;
   const read = useRead(campaignId != null ? campaignStorageRead(campaignId) : null);
   const data = readyData(read);

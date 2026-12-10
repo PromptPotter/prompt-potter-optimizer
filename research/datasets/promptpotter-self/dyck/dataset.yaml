@@ -1,5 +1,6 @@
 pipeline:
   description: >-
+    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): no tier holds a `bbh-dyck` definition (`inner/tasks.py::resolve_cells`), and a BBH task holds 250 rows.
     Positive control: the family geometry on bbh-dyck, where one stack procedure lifts the solver
     from about 0.2 to 0.7 and potter finds it in round 1, so the outer must read an optimizer prompt
     that cannot find it below one that can. A check of the outer instrument, never the instrument.

@@ -9,7 +9,7 @@ from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.ruler import LevelSeries
-from promptpotter.domain.run_standing import RoundClocks
+from promptpotter.domain.run_standing import LiftLevels, RoundClocks
 from promptpotter.domain.spend_rollup import SpendRollup
 
 if TYPE_CHECKING:
@@ -59,4 +59,6 @@ class CycleResult:
     bench: BenchScore
     # The individual each round ended on, never the proposals; `None` on a cycle that never started.
     level_series: LevelSeries | None
+    # The line's paired-lift ladder (`campaign_store.py::CampaignStore.ladder`); `None` on a cycle that never started.
+    lift_levels: LiftLevels | None
     spend: SpendRollup

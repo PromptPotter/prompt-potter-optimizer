@@ -38,6 +38,7 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
 from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.draft_store import DraftClaim
+from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -52,8 +53,6 @@ from promptpotter.shared.identity import acting_principal, require_capability
 from promptpotter.shared.named_rows import imported, returned
 
 _HANDLER_PACKAGE = "promptpotter.application.commands"
-# A retry polls: the first call's end may land from another process, which no signal carries.
-_ACTING_POLL_S = 0.25
 # The longest key a door accepts; each declares it on its own wire (a header, a tool's schema).
 MAX_IDEMPOTENCY_KEY_CHARS = 256
 
@@ -141,8 +140,7 @@ class Applier[R]:
     def for_loop(dispatched: DispatchedToCycle[Any], refusal: str) -> Applier[object]:
         """Stamped with the hold read beside *refusal*: a run takes only a pause of its own."""
         held = dispatched.dispatcher.stores.campaigns.holder(dispatched.at.hop)
-        job = None if held is None else held.job
-        standing = StandingEffect(hold=None if job is None else job.job_id)
+        standing = StandingEffect(hold=None if held is None else held.job.job_id)
 
         async def _guard() -> None:
             if refusal:
@@ -409,15 +407,15 @@ class CommandDispatcher:
         self, subject: str, kind: CommandKind, act_digest: str, idempotency_key: str
     ) -> tuple[CommandRecord, CommandAckRecord] | None:
         """The act a retry under *idempotency_key* answers, once a first call still acting on it
-        ended: a key acts once."""
-        while True:
-            book = await asyncio.to_thread(self.stores.commands.book)
-            found = book.keyed(subject, kind, act_digest, idempotency_key)
-            if found is None:
-                return None
-            if (end := found[1]) is not None:
-                return found[0], end
-            await asyncio.sleep(_ACTING_POLL_S)
+        ended, woken by the end's append on the log: a key acts once."""
+        commands = self.stores.commands
+
+        def ended() -> tuple[tuple[CommandRecord, CommandAckRecord] | None] | None:
+            if (found := commands.book().keyed(subject, kind, act_digest, idempotency_key)) is None:
+                return (None,)
+            return None if (end := found[1]) is None else ((found[0], end),)
+
+        return (await rung_until(ended, commands.path))[0]
 
     async def _replayed(
         self, payload: CommandPayload, accepted: CommandAcceptedBody, end: CommandAckRecord

@@ -10,7 +10,7 @@ import httpx
 from pydantic import BaseModel
 
 from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, dataset_experiment
-from promptpotter.application.datasets.loaders import build_panel, fetch_bank, held_bank, samples_from_dicts
+from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -115,8 +115,7 @@ async def session_bank(
                 f"Connector {connector.name!r} could not read {dataset.name!r}'s panel: {type(exc).__name__}: {exc}"
             ) from exc
         return Bank.of(samples_from_dicts(rows)), ()
-    if (bank := held_bank(stores, dataset)) is None:
-        bank = fetch_bank(stores, dataset)
+    bank = opened_bank(stores, dataset)
     if not bank.samples:
         raise OperatorInputError(
             f"dataset {dataset.name!r} holds no rows: declare a `source:` to cut them from", code="dataset_not_found"
@@ -129,7 +128,7 @@ async def session_bank(
 async def init_services(
     dataset: RunnableDefinition, *, stores: Stores, program: object | None = None, served: ServedPipeline | None = None
 ) -> AsyncIterator[Launch]:
-    """*stores* relocates the tree (an L4 inner run's sandbox); *served* is a check-in Start's one backend read."""
+    """*stores* relocates the tree (an L4 inner run's inner tree); *served* is a check-in Start's one backend read."""
     async with _session(stores, dataset, dataset.owner, program=program, served=served) as launch:
         yield launch
 

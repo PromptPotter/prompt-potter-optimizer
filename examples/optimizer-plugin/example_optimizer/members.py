@@ -108,9 +108,9 @@ class Keep(optimizer_contract.RankingSelector):
         fitness = {key: value for key in measured.electable if (value := folds[key].composite_fitness) is not None}
         ranked = sorted(fitness, key=lambda key: -fitness[key])
         ctx.read(Replay).decide(ExampleKept(ranked=ranked), ranked)
-        bar = folds[measured.parent.key].composite_fitness
+        bar = folds[measured.adopted.key].composite_fitness
         return optimizer_contract.Ranking(
-            standing=fitness if bar is None else {measured.parent.key: bar, **fitness},
+            standing=fitness if bar is None else {measured.adopted.key: bar, **fitness},
             arms=fitness,
             ranked=list(ctx.read(Lineage).population),
         )

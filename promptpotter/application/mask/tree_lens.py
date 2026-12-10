@@ -15,6 +15,7 @@ from promptpotter.domain.hierarchy import (
     HierarchyCycle,
     HierarchyEntry,
     HierarchyRound,
+    InnerCycleOutline,
     LensFork,
     LensShift,
     LineageDivergence,
@@ -48,11 +49,11 @@ def _abort_suppress(variant: str) -> frozenset[str]:
 def _mask_records(
     stores: Stores, root: HierarchyCampaign, samples: frozenset[int] | None, lens: Lens | None
 ) -> dict[CyclePath, MaskRecord]:
-    """One per campaign, keyed by a cycle's PATH: one inner campaign id sits in several sibling sandboxes."""
+    """One per campaign, keyed by a cycle's PATH: one inner campaign id sits in several sibling inner trees."""
     out: dict[CyclePath, MaskRecord] = {}
     seen: set[tuple[CyclePath, str]] = set()
     for cycle in entries_under(root):
-        if not isinstance(cycle, HierarchyCycle):
+        if not isinstance(cycle, HierarchyCycle | InnerCycleOutline):
             continue
         path = Subject.parse_address(cycle.address).path
         if (campaign := (path[:-1], path[-1].campaign_id)) in seen:
@@ -106,18 +107,18 @@ class _Overlay:
         self.criteria = {path: record.criterion for path, record in records.items()}
         dimmed: set[tuple[CyclePath, int]] = set()
         for path, record in records.items():
-            sandbox, campaign_id = path[:-1], path[-1].campaign_id
+            owner, campaign_id = path[:-1], path[-1].campaign_id
             result = find_divergences(record, verdict)
             for d in result.divergences:
-                cycle = (*sandbox, CycleHop(campaign_id=campaign_id, cycle_id=d.cycle_id))
+                cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=d.cycle_id))
                 alt = d.alternative_candidate_id
                 at = Subject.of(cycle)._replace(round=d.round, candidate_id=alt or "")
                 self.diverged[(cycle, d.round)] = LineageDivergence(alternative=alt and at.address)
             dimmed.update(
-                ((*sandbox, CycleHop(campaign_id=campaign_id, cycle_id=cid)), rnd) for cid, rnd in result.divergent
+                ((*owner, CycleHop(campaign_id=campaign_id, cycle_id=cid)), rnd) for cid, rnd in result.divergent
             )
             for cyc in record.cycles:
-                cycle = (*sandbox, CycleHop(campaign_id=campaign_id, cycle_id=cyc.cycle_id))
+                cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=cyc.cycle_id))
                 self.criteria.setdefault(cycle, record.criterion)
                 for rnd_rec in cyc.rounds:
                     for cand in rnd_rec.candidates:
@@ -130,7 +131,7 @@ class _Overlay:
         """The lens's fields on *entry*: a cycle stamps its own candidates' before the map reaches them."""
         if isinstance(entry, HierarchyCandidate):
             return {"facts": self._stamped.pop(entry.address)}
-        if not isinstance(entry, HierarchyCycle):
+        if not isinstance(entry, HierarchyCycle | InnerCycleOutline):
             return {}
         path, deep = Subject.parse_address(entry.address).path, entry.facts.deep
         assert deep is not None, "a lens reads the subtree, which serves every cycle deep"

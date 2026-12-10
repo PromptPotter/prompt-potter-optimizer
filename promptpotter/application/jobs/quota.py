@@ -11,15 +11,7 @@ from promptpotter.application.jobs.capacity import SlotBound
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import (
-    CampaignLaunch,
-    EmbeddedRun,
-    InnerRun,
-    JobHolder,
-    PaidCall,
-    ScoringPass,
-    launch_campaign,
-)
+from promptpotter.domain.job import CampaignLaunch, JobHolder, PaidCall, ScoringPass, launch_campaign
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
@@ -62,17 +54,17 @@ def _new_campaign(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> bo
 def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Meter | None:
     user = stores.identity.user_id
     match holder:
-        case CampaignLaunch():
+        case CampaignLaunch(slot="machine"):
             if not _new_campaign(stores, holder, hop):
                 return None
             return _Meter(f"launch:{user}", "Too many campaign launches; slow down and retry shortly.")
+        # Its spawner or its host meters it.
+        case CampaignLaunch():
+            return None
         case ScoringPass(pass_kind=verb) | PaidCall(bucket=verb):
             if stores.identity.host:
                 return None
             return _Meter(f"{verb}:{user}", f"Too many {verb} requests; slow down and retry shortly.")
-        # Neither asks the slot door: an embedded run is a declared exemption (`opening.py::slotless_opening`).
-        case EmbeddedRun() | InnerRun():
-            return None
         case _:
             assert_never(holder)
 

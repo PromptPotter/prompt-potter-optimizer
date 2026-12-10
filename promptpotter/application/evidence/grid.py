@@ -1,7 +1,7 @@
 from collections.abc import Mapping
 from typing import Literal
 
-from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells, scale_refusal
+from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.domain.paired_reading import Estimate, MeasurandUnit
 from promptpotter.domain.strict_model import StrictModel
@@ -74,14 +74,14 @@ def levels_by_subject(rows: list[SubjectReading], configs: Mapping[str, dict[str
 
 
 def _pool_note(rows: list[SubjectReading], spec: MetricSpec) -> str:
-    """``""`` where the selection pools: one bank (or a unit any bank shares) AND one θ scale."""
+    """``""`` where the selection pools: one bank, or a unit any bank shares."""
     if spec.unit not in _POOLABLE_UNITS and len({r.cycle.dataset_hash for r in rows}) > 1:
         return (
             f"{spec.axis_label} is measured per dataset, and this selection spans more than one — the levels and their "
             "membership are read as usual, but pooling them would average answers to different questions. Fix the "
             "dataset factor, or read a metric in seconds, dollars or tokens, which mean the same thing on any bank."
         )
-    return scale_refusal(spec, (scale for r in rows for scale in r.scales.values()))
+    return ""
 
 
 def _pool(
@@ -90,7 +90,7 @@ def _pool(
     """Pools cells, never subject means, keyed `subject|cell` so one cell id on two datasets stays two readings;
     the count is the cells read, refused or not; `None` where none was."""
     cells = {f"{s}|{cell}": v for s in members for cell, v in (by_key[s].values if s in by_key else {}).items()}
-    return merge_cells({} if note else cells, spec, {}), len(cells) or None
+    return merge_cells({} if note else cells, spec), len(cells) or None
 
 
 def factors(rows: list[SubjectReading], levels: Mapping[str, dict[str, str]], spec: MetricSpec) -> list[FactorReading]:

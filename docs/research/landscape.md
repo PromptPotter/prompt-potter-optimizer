@@ -83,9 +83,10 @@ PromptPotter **is** AlphaZero-shaped MCTS over the lineage tree: **selection** �
 (`application/mask/backprop.py::select_branch_round`), the layer never seeing ancestors' fitness;
 **expansion** — a round, L1 proposing a population from the selected node; **simulation** — a
 deterministic forward pass, PoBB pruning siblings on shared samples; **backpropagation** — each
-round's θ rolls up to every ancestor as visit count + value (`accumulate_node_stats`), read on ONE fit;
-a caveated round is a visit with no value. **Value is θ, never accuracy, and a fork's inherited prefix
-is not a fresh visit** — both naive forms fail silently. A rollout is a full round of LLM calls, so
+round's level rolls up to every ancestor as visit count + value (`accumulate_node_stats`); a round
+whose ladder was never read is a visit with no value. **Value is the line's paired-lift ladder (each
+pick's fitness lift over the adopted it was read against, summed from the origin at 0), never an
+unpaired accuracy, and a fork's inherited prefix is not a fresh visit** — both naive forms fail silently. A rollout is a full round of LLM calls, so
 exploration is closer to PUCT than UCT.
 
 ## A menu is not a bench

@@ -10,6 +10,7 @@ from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import coupon_terms
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
+from promptpotter.infrastructure.store.layout import cycle_ledgers
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.user_store import Torn, User, read_accounts
@@ -91,5 +92,5 @@ def _account_row(user: User, campaigns: CampaignStore) -> AccountUsage:
             0 if face.tokens is None else max(0, host.used_tokens - face.tokens),
         ),
         campaigns=len(campaigns.iter_campaign_dirs()),
-        cycles=len(campaigns.iter_cycle_ledgers()),
+        cycles=sum(len(cycle_ledgers(at)) for at in campaigns.iter_campaign_dirs()),
     )

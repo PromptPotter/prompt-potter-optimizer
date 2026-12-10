@@ -55,7 +55,7 @@ from promptpotter.domain.command_payloads import (
     sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.job import InnerRun, Job, LaunchCommand
+from promptpotter.domain.job import Job, LaunchCommand
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
 from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
@@ -249,7 +249,7 @@ def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandC
         if job.queued:
             acts.append(CommandCall(CancelQueuedRunPayload(job_id=job.job_id), key, door=door))
             continue
-        if isinstance(job.holder, InnerRun):
+        if job.holder.slot == "spawner":
             raise ConflictError(f"{job.what}: {INNER_PAUSE_REFUSAL}", code="task_uncancellable")
         if job.hop is None:
             raise ConflictError(f"{job.what} names no cycle to pause yet; cancel again", code="task_uncancellable")

@@ -28,6 +28,17 @@ class SpendHandle(Protocol):  # `spend_book.py::SpendBook`
     def file_replay(self, ledger: Path, replayed: ReplayPart, price: CallPrice) -> None: ...
 
 
+class PauseHandle(Protocol):  # `run_phase_control.py::RunControl`
+    def pause_requested(self) -> bool: ...
+
+    @property
+    def rung_by(self) -> tuple[Path, ...]: ...
+
+
+class FlightHandle(Protocol):  # `run_phase_control.py::FlightGauge`
+    def touch(self) -> None: ...
+
+
 class SendBudgetHandle(Protocol):  # `send_pacing.py::SendBudget`
     attempts: int
 
@@ -35,6 +46,15 @@ class SendBudgetHandle(Protocol):  # `send_pacing.py::SendBudget`
 class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
     @property
     def walks(self) -> object: ...
+
+
+@dataclass(frozen=True)
+class LaunchClock:
+    """A launch's one instant, taken where its scope opens: ISO for the launch's record, monotonic for
+    the wall-clock axis its book meters."""
+
+    started_at: str
+    monotonic: float
 
 
 @dataclass(frozen=True)

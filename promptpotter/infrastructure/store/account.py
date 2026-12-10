@@ -7,7 +7,7 @@ from promptpotter.shared.identity import IdentityContext
 
 @dataclass(frozen=True)
 class Account:
-    """Who asks, the home Host opened for them, the sandbox they stand in, and the one campaign
+    """Who asks, the home Host opened for them, the inner tree they stand in, and the one campaign
     it reads where it follows another tenant's (``None``: the tenant's own); holds no store."""
 
     asker: IdentityContext

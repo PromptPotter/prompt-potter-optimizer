@@ -6,13 +6,13 @@ blind to every outcome:
 
 | | Question | Function | When |
 |---|---|---|---|
-| **Round draw** | Which samples does the round score? | `AdaptiveQueue.draw`: a seeded uniform draw, stratum-covered | **Between** rounds — ranks on no outcome and no ability; only the parent's crowning cells leave the pool (§ The between-round draw) |
+| **Round draw** | Which samples does the round score? | `AdaptiveQueue.draw`: a seeded uniform draw, stratum-covered | **Between** rounds — ranks on no outcome and no ability; the line's unseen rows first (§ The between-round draw) |
 | **Acquisition score** | Which sample is hardest to call? | `pick_value = decision_information_gain + delta_learning_gain` | the persisted hard-samples ranking alone |
 | **Round order** | In what order do we score the round's samples? | `row_policy.py::send_rows` | **Within** a round — over the draw alone, never a row past it |
 
 **Under `pobb.row_choice: random` there is no online per-sample re-fit** — every walk reads the draw
 in its own order (§ The round order); potter's default, `informative`, reorders it by information,
-under `overlap` alone, and capo-pobb pins `random`, since capo's selector votes on the draw.
+and capo-pobb pins `random`, since capo's selector reads the draw in block order.
 Which *candidate* wins is [`candidate-elimination.md`](candidate-elimination.md)'s; both read θ, so
 they never disagree about what "better" means.
 
@@ -83,8 +83,8 @@ answer, a scorer-gaming shape) are caught before they count, and the layer that 
 never the one that proposed it.
 
 **A promotion that does not hold is served, never inferred** (`dashboard_rows.py::ServedRound`): a
-promoting round's `hold_up` is its pick over the parent it beat on the `LevelSeries` scale, its later
-rows as parent included; a flat ruler withholds it.
+promoting round's `hold_up` is its pick over the adopted pick its round read it against
+(`Election.adopted`) on the `LevelSeries` scale, each on its later rows too; a flat ruler withholds it.
 
 **The paired lift is the verdict; a round's own fitness is not** — raw fitness moves without ability:
 
@@ -94,7 +94,7 @@ rows as parent included; a flat ruler withholds it.
 
 So **a winner with lower fitness than a rival or the previous round is normally correct** — the
 election ranks on what potter's crown reads (`crowning_bar.py::CrowningBar.rank`): the paired
-verdict lift over the parent on the vote's cells. When an operator calls the election wrong off the
+verdict lift over the adopted on the round's draw. When an operator calls the election wrong off the
 fitness column, say which column it used.
 
 **No harness rule ranks rounds by their own readings.** The run has one ceiling stop: the declared
@@ -141,23 +141,32 @@ carry a pinned arm. In severity order:
 
 **"Is the round-N winner better than C0?" has its own answer, and it is not θ.** The overlap reading
 reads C0 and each declared pick on the fixed ORIGIN PANEL — per dataset, the cells the origin
-answered, every member topped up onto them once. Fixed, because a set re-chosen from what the line
-shared contracted as it grew. It is a rate, needing no ruler — readable when θ's scale has collapsed.
-The panel's rows also feed the race and the election beside each draw (`domain/round.py::Round.raced`), so it is a REUSED set and
-
-the overlap reading is optimistic for every pick: **the unbiased headline is the bench.** Every
-surface renders this one reading.
+answered, each pick read where the line's own walks filed it (`runner/measure.py::measure_overlap`;
+never an archive row no walk took, so a press's look-ahead or another campaign's cells never move it):
+no round buys a panel row, so the reading is a monitor no decision reads. It is a rate, needing no ruler —
+readable when θ's scale has collapsed. The line read the panel's rows while it was selected, so the
+reading is optimistic for every pick: **the unbiased headline is the bench.** Every surface renders
+this one reading.
 
 ## What an arm's lift is read against
 
 Every arm's `vs_reference` reading (blocked lift, interval, matched floor) is read against ONE
-individual, under every optimizer: the round's selected best-so-far, re-scored on the whole panel
-and paired on cells both measured (a truncated arm keeps lift and interval, loses the matched
-floor). Potter's parent IS this individual; a repair re-measures the arms, never the bar.
+individual, under every optimizer: the adopted (`run_standing.py::declared_selection`, the last
+pick), re-scored on the round's draw and paired on cells both measured
+(`scoring/paired.py::RoundPairs.over_reference`; a truncated arm keeps lift and interval, loses the
+matched floor). The line's parent, which the proposer mutates, may stand apart from it: a step onto
+an uncrowned leader moves the line, never the bar. A repair re-measures the arms, never the bar.
 
-It moves no selector's read (potter crowns on the paired lift against best-so-far; CAPO on its own
-objective). The round advance does not read it either: that is the pick's lead over C0 on the
-origin panel, and it drives potter's stall ladder.
+Potter crowns on this reading; CAPO on its own objective. The round advance reads the crown's
+(§ What this is for — separability), and it drives potter's stall ladder.
+
+**Every decider past the election ranks individuals on the paired-lift ladder**
+(`run_standing.py::lift_levels`), never θ: the origin at 0, each arm at its adopted's level plus its
+`vs_reference` lift; a fork climbs on its parent's, its adopted origin at 0 where that ladder holds
+none. A rung is a pairing the round's election read (`domain/round.py::Election.rungs`): an arm it refused,
+or one under its coverage floor, keeps its reading and stands on no rung. Draws are fresh rows from
+one population, so expected lifts telescope and a level estimates a lift over the origin; single
+readings need not order. A rung never read is unknown, never zero. θ stays a reported column.
 
 **The crowning bar** is [`candidate-elimination.md`](candidate-elimination.md) § The θ rule's.
 
@@ -192,12 +201,12 @@ high-separation subset beats a large one**, and **a later edition of a dated ben
 contamination-resistant held-out set** (one year's AIME → the next; not a substitute for a canonical
 split).
 
-**Separability is read against C0, not the parent.** A round closes `advanced` only where its pick
-leads C0 on the origin panel, the pick-over-C0 lift's interval clearing zero (`lift.side == "above"`,
-for every optimizer), and tops every earlier pick there; a crown inside the noise closes
-`not_separated`. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
-and moves the line on to its leader closes `moved_uncrowned`. The close stamps
-`OverlapReading.stall` (`domain/origin_panel.py::RoundAdvance.stall`), which L1 patience,
+**Separability is read against the adopted, on rows the line never read.** A round closes
+`advanced` only where its crown's pairing over the adopted (`Election.vs_reference`) clears zero
+(`lift.side == "above"`, for every optimizer: `domain/origin_panel.py::round_advance`); a crown inside
+the noise closes `not_separated`. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
+and moves the line on to its leader closes `moved_uncrowned`. The election stamps
+`Election.stall` (`domain/origin_panel.py::RoundAdvance.stall`) beside its `advance`, which L1 patience,
 `rounds_without_advance` and the life bank read: `held` and `moved_uncrowned` stall; `not_separated`
 follows `OptimizationConfig.not_separated_stall` (`counts` the default, `resets`, `skips`), for every
 optimizer. Adoption is `improved`, the round crowned an arm (`Round.improved`). A pick whose
@@ -242,10 +251,14 @@ closed-form **Knowledge Gradient** acquisition under Laplace.
 **No acquisition term chooses a round's cells.** The election's rows must be the rows the held-out
 bench would read: a draw ranked on θ or on the origin's headroom buys the parent's misses, and the
 lift is a lift on that slice (measured: a θ-elected winner trailed its parent on the bench while the
-iid panel's best arm went unchosen). The draw takes the search split less the parent's crowning cells
-and, once the ruler is warm, shuffles each stratum on the round's seed (a resume redraws the same
-cells); `adaptive_queue_mechanism.py::covered_prefix` fronts one cell per `source_pin` level some
-but not all cells share, and the strata interleave, so a prefix a cut stops at reads each benchmark
+iid panel's best arm went unchosen). **The draw is the line's unseen rows**
+(`potter/members.py::unseen_prefix`): search rows no line member (an individual a round ended on,
+the origin first) holds a cell on, then those read longest ago (`potter/members.py::line_reads`), so no
+crown reads a row the line was selected on while the split holds one it never read; a round's
+`seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
+stratum is shuffled on the round's seed before that order (a resume redraws the same cells);
+`adaptive_queue_mechanism.py::covered_prefix` fronts one cell per `source_pin` level some but not
+all cells of a tier share, and the strata interleave, so a prefix a cut stops at reads each benchmark
 as evenly as the draw allows. Every walk and the election read this draw and no row past it.
 
 **Warm-gated.** `per_round_resubset` (default `True`): while δ is cold the subset stays the
@@ -257,21 +270,19 @@ that prefix all campaign, so accuracies compare directly.
 ## The round order — the draw's own, or the race's
 
 Every walk opens on the round's draw (`RoundSamples.order`, which is `cells`) and takes no row past
-it, so the race, the parent's re-score and the vote read one set of rows.
+it, so the race, the adopted's re-score and the election read one set of rows.
 
 **`pobb.row_choice: random`** walks the draw in its own order: blind, strata interleaved.
 
-**`pobb.row_choice: informative` (potter's default) is refused unless `paired_election.vote:
-overlap`** (`couplings.py::POBB`, `informative_rows_without_overlap`). At every block's open the race
+**`pobb.row_choice: informative`** (potter's default): at every block's open the race
 takes each walk's next rows of the draw by Fisher information (`rasch.py::most_informative`), δ read
-off the ruler and θ by `pobb.refit`: `per_round` the parent's on the ruler seated at the round's
+off the ruler and θ by `pobb.refit`: `per_round` the adopted's on the ruler seated at the round's
 start, `per_decision` (the default) the survivors' in PoBB's last field fit, linked onto that ruler
 on the cells it carries (`rasch.py::theta_on_ruler`). A cold ruler tells every row alike, so the draw's
-order stands. An arm cut short read the rows its race chose, no blind prefix, so the draw cannot crown
-an arm read on it: the origin panel, blind to the race, does. Every survivor answers the same next
-row under `pobb.shape: per_candidate`, rows of its own under `per_round` (the default); a top-up walk
-keeps its own panel gaps' order. A row the parent never answered is caught up as on the draw, so
-PoBB's field always holds the parent on the rows the arms raced.
+order stands. An arm cut short read the rows its race chose, no blind prefix; the election pairs it
+with the adopted on the rows both answered. Every survivor answers the same next
+row under `pobb.shape: per_candidate`, rows of its own under `per_round` (the default). A row the adopted never answered is caught up as on the draw, so
+PoBB's field always holds the adopted on the rows the arms raced.
 
 **PoBB reads every answered cell** (`race.py::PoBBCheck.check`), on the ruler and off it: an
 off-ruler cell enters the field fit, and only the shift onto the ruler's scale reads the cells the

@@ -217,7 +217,12 @@ Checked 2026-10-31 through a summarizing fetch; re-read a source before quoting 
       provided script.
     - Train and Validation mark which data exists, not whether a verifier does.
     - Its Harbor-based environments enter as they are. A native resources server enters as a Harbor task directory
-      built from its rows and verifier ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)).
+      built from its rows and verifier ([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)):
+      a `harbor_tasks` source over the template layer `assets/panels/nemo-gym/native/`, which reads the
+      environment's `manifest.yaml` (`resources_server`, `licensing`, `reward.range`), the row, and grades through
+      `gym eval reverify` in a separate verifier container, never a served `/verify` (a second grading door).
+      Upstream's `gym dataset publish --harbor` converts task folders only and refuses a verifier that reads
+      `response`. First: `research/datasets/nemo-gym-reasoning-gym/`.
 - **Tracing — choose one primary**: OpenTelemetry GenAI (`gen_ai.*` still *Development*; pin a commit)
   vs OpenInference (`openinference.span.kind` on every span). Langfuse and MLflow sit downstream of both.
 - **Prompt registries**: MLflow `{{variable}}` placeholders, immutable integer versions, aliases;

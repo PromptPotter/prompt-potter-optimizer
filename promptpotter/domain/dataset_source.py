@@ -1,3 +1,5 @@
+import random
+from collections import defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -73,3 +75,50 @@ class Source:
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.params.get(key, default)
+
+
+# The one seed every cut and bank shuffle takes; changing it re-cuts each bank, so its hash.
+BANK_SEED: int = 42
+
+
+def row_value(row: Mapping[str, object], path: str) -> object:
+    """The value at a dotted *path* into *row*: ``metadata.source_dataset``; a row without it refuses."""
+    value: object = row
+    for key in path.split("."):
+        if not isinstance(value, Mapping) or key not in value:
+            raise OperatorInputError(
+                f"a source row holds no `{path}` (no `{key}` there): {str(row)[:200]}",
+                code="source_incomplete",
+                details={"lacks": path},
+            )
+        value = value[key]
+    return value
+
+
+def held_cut(src: Source) -> bool:
+    """Whether a panel is its draw's held tail, as its `cut:` declares (`held` | `train`, the default)."""
+    cut = str(src.get("cut", "train"))
+    if cut not in ("train", "held"):
+        raise _source_lacks("cut", f"it names `cut: {cut}`, neither `train` nor `held`")
+    return cut == "held"
+
+
+def stratified[Row: Mapping[str, object]](rows: list[Row], src: Source, *, held: bool, seed: int) -> list[Row]:
+    """`per_stratum` rows of each value at the dotted `stratum` path (each of `strata` where it names
+    them), each stratum drawn apart under *seed*; the held cut is the next `held_per_stratum` of the
+    same draw, so the two never share a row."""
+    path, take, strata = str(src["stratum"]), int(src["per_stratum"]), src.get("strata")
+    by_stratum: dict[Any, list[Row]] = defaultdict(list)
+    for row in rows:
+        key = row_value(row, path)
+        if strata is None or key in strata:
+            by_stratum[key].append(row)
+    # The tail's size is the held cut's alone: the training cut declares none.
+    end = take + int(src["held_per_stratum"]) if held else take
+    picked: list[Row] = []
+    for key in sorted(by_stratum):
+        group = by_stratum[key]
+        indices = list(range(len(group)))
+        random.Random(seed).shuffle(indices)
+        picked.extend(group[i] for i in (indices[take:end] if held else indices[:take]))
+    return picked

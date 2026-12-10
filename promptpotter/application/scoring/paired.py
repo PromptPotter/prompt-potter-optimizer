@@ -221,6 +221,17 @@ class RoundPairs(FrozenModel):
             beside=tuple(lifts[1:]),
         )
 
+    def over_reference(self, reference: MemberRows, arm: MemberRows) -> PairedReading:
+        """*arm* (`b`) over the round's *reference* read (`a`) on the reference's cells: the ONE
+        pairing a round files (`Election.vs_reference`) and potter's crown replays."""
+        return self.read(
+            reference,
+            arm,
+            cell_set=CellSetName.REFERENCE_CELLS,
+            cells=[cell.key for cell in reference.sheet],
+            measurands=self.measurands,
+        )
+
 
 def grade_measurands(scorer: Scorer) -> list[Measurand]:
     """Fitness first: a pair's headline is its first measurand."""

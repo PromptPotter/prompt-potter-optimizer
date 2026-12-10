@@ -1,0 +1,45 @@
+card:
+  title: Multistep Arithmetic, regenerated
+  summary: Nested integer arithmetic from BIG-bench's own generator at BBH's two-level setting, 1,200 rows none of
+    which is one of BBH's 250, answered by Llama 3.1 8B.
+# The rows are `../family.yaml`'s `source:`, written by `../generate_rows.py`.
+pipeline:
+  version: v0.1
+  backend_name: TermNorm
+  connector: termnorm
+  available_models:
+  - inception/mercury-2.5
+  - meta-llama/llama-3.1-8b-instruct:nitro
+  - openai/gpt-oss-20b:nitro
+  - xiaomi/mimo-v2.6-flash
+  description: 'BIG-bench multistep_arithmetic regenerated at BBH multistep_arithmetic_two''s setting (Srivastava
+    et al. 2022; Suzgun et al. 2022): nested integer arithmetic. Routes through TermNorm /matches with the llm_only
+    pipeline.'
+  nodes:
+    llm_only:
+      type: llm
+      runtime: backend
+      node_role: ranker
+      config:
+        model: meta-llama/llama-3.1-8b-instruct:nitro
+        max_tokens: 1536
+        reasoning_effort: none
+      optimizer:
+        param_keys:
+        - persona
+        - task_intent
+        - problem_description
+        - instruction
+        - thinking_style
+        - answer_format
+        observation_name: llm_only
+        observation_mappings:
+        - pipeline_key: final_ranking
+          output_field: generated_text
+          is_llm: true
+campaign:
+  scoring: gsm8k_match(predicted, ground_truth)
+  dataset_split:
+    bench: 100
+  optimization:
+    elimination_n_min: 4

@@ -44,8 +44,7 @@ class RowKnobs(StrictModel):
             "``random``: the sampler's draw in its own order. ``informative``: the rows of the "
             "draw an answer tells θ most about (Fisher information at the θ ``refit`` seats, off "
             "the δ ruler, never off the parent's own grade on the row), so an arm cut short read "
-            "the rows the race chose; it runs under ``paired_election.vote: overlap`` alone, and "
-            "any other selector is refused."
+            "the rows the race chose."
         )
     )
     refit: Annotated[Refit, Knob(Estimand.SELECTION)] = Field(
@@ -106,12 +105,12 @@ class FieldRead[K: Hashable]:
 
 @dataclass(frozen=True)
 class RowGround[K: Hashable]:
-    """What the policy reads beside the view: the round's ruler and θ, the depth the cut first
+    """What the policy reads beside the view: the round's ruler and θ (``None`` unread: it informs no row), the depth the cut first
     reads (``None`` where the cut is off, so nothing settles), the sampler's block, and the rows
-    each prior's walk stands on before its own (a top-up's)."""
+    each prior's walk stands on before its own (a caught-up prior's)."""
 
     ruler: DeltaRuler | None
-    theta: float
+    theta: float | None
     n_min: int | None
     block_size: int
     priors: Mapping[K, int]
@@ -123,12 +122,12 @@ def send_rows[K: Hashable](
     """Each survivor's sends and its rows' order. ``per_candidate``: every draw walk a block's
     rows, ``informative`` the most informative at one set of θ, so the survivors answer the same
     next rows. ``per_round``: each its own rows at its own θ, and the block's calls to the walks
-    whose answers tell the cut most (`_hand_out`). A prior's walk is topped up on its own gaps, a
+    whose answers tell the cut most (`_hand_out`). A prior's walk is caught up on its own gaps, a
     block's rows in their order. Under ``rolling`` each walk is sent the calls its decision
     warrants, its calls out keeping their seats."""
     live = survivors(view, stops)
 
-    def theta(key: K) -> float:
+    def theta(key: K) -> float | None:
         if knobs.refit == "per_decision" and read is not None and key in read.theta:
             return read.theta[key]
         return ground.theta
@@ -141,9 +140,9 @@ def send_rows[K: Hashable](
             [read.theta[key] for key in drawn if key in read.theta]
             if knobs.refit == "per_decision" and read is not None
             else []
-        ) or [ground.theta]
+        ) or ([] if ground.theta is None else [ground.theta])
         for key in drawn:
-            at = [theta(key)] if knobs.shape == "per_round" else shared
+            at = ([] if (own := theta(key)) is None else [own]) if knobs.shape == "per_round" else shared
             out = live[key].out
             rows[key] = [*rows[key][:out], *most_informative(rows[key][out:], at, ground.ruler)]
 
@@ -172,7 +171,7 @@ class _Walking(NamedTuple):
     """A live walk as a decision hands it calls: the θ its rows are read at, the rows its budget
     still takes in the order it takes them, the first ``owed`` of them out, and its depth."""
 
-    theta: float
+    theta: float | None
     rows: Sequence[Sample]
     owed: int
     depth: int
@@ -197,7 +196,7 @@ def _hand_out[K: Hashable](
 
     def info(key: K, at: int) -> float:
         walk = walks[key]
-        return expected_information(walk.theta, (walk.rows[at].key,), ruler)
+        return 0.0 if walk.theta is None else expected_information(walk.theta, (walk.rows[at].key,), ruler)
 
     handed = {key: walk.owed for key, walk in walks.items()}
     informed = {key: sum(info(key, at) for at in range(walk.owed)) for key, walk in walks.items()}

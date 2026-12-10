@@ -85,18 +85,22 @@ const F11 = at(INNER, 0, "F1.1");
 // A missed descendant fails SILENTLY: a channel keeps rendering a measurement an edit invalidated.
 // The one individual repeats across cycles (`F1.1` re-proposes `R1.1`'s id), so only an address keys.
 function familyTree() {
-  const inner = campaign(`${C}~inner__1`, [
-    cycle(
-      INNER,
-      [cand(INNER, "R1.1", { key: "F1.1", descends_from: R11 })],
-      "inner",
-    ),
-  ]);
-  inner.children.forEach((c) => (c.parent = inner.address));
+  const own = `${C}~inner__1`;
+  const run = cycle(
+    INNER,
+    [cand(INNER, "R1.1", { key: "F1.1", descends_from: R11 })],
+    "inner",
+  );
+  run.parent = own;
+  const inner = campaign(own, [run]);
+  const outline = fixture("InnerCampaignOutline", {
+    address: own,
+    children: [fixture("InnerCycleOutline", { address: INNER, parent: own, children: run.children })],
+  });
   const top = campaign("camp__aaaaaa", [
     cycle(C, [
       cand(C, "C0"),
-      cand(C, "R1.1", { round: 1, descends_from: C0 }, { children: [inner] }),
+      cand(C, "R1.1", { round: 1, descends_from: C0 }, { children: [outline] }),
       cand(C, "R1.2", { round: 1, descends_from: C0 }),
       cand(C, "R2.1", { round: 2, descends_from: R11 }),
       cand(C, "X2.2", { round: 2, descends_from: C0, donor: F11 }),
@@ -125,19 +129,21 @@ describe("campaignCandidates", () => {
 });
 
 describe("pathCampaign", () => {
-  it("resolves a path to the campaign its cycle sits in, at any depth, and an unread path to none", () => {
+  it("resolves a path to the campaign its cycle sits in, an inner one on its own read alone, and an unread path to none", () => {
     const { top, inner } = familyTree();
     const index = indexLineage(top);
     const hop = (campaignId: string, cycleId: string) => ({ campaignId, cycleId });
+    const nested = [hop("camp__aaaaaa", "cyc_root"), hop("inner__1", "cyc_inner")];
     const rows: [string, ReturnType<typeof hop>[] | null, string | null][] = [
       ["top-level", [hop("camp__aaaaaa", "cyc_root")], top.address],
-      ["inner", [hop("camp__aaaaaa", "cyc_root"), hop("inner__1", "cyc_inner")], inner.address],
+      ["inner, on its outer's read", nested, null],
       ["absent", [hop("camp__aaaaaa", "cyc_gone")], null],
       ["no path", null, null],
     ];
     for (const [, path, owner] of rows) {
       expect(pathCampaign(index, path)?.address ?? null).toBe(owner);
     }
+    expect(pathCampaign(indexLineage(inner), nested)?.address).toBe(inner.address);
   });
 });
 
@@ -196,7 +202,10 @@ describe("mainLineOf", () => {
   );
   const live = cand(FORK, "R1.1", { round: 1, label: "live" });
   const head = cand(C, "R3.1", { round: 3 });
+  // A step its host's campaign holds, not this read.
+  const hosted = "camp__hhhhhh::cycle_h::r0~arm_h";
   head.facts.main_line = [
+    { round: 0, candidates: [hosted] },
     { round: 0, candidates: [origin.address] },
     { round: 1, candidates: [live.address] },
     { round: 2, candidates: [] },
@@ -210,10 +219,10 @@ describe("mainLineOf", () => {
     ]),
   );
   const line = mainLineOf(index, head).map((s) =>
-    s.kind === "held" ? `held@${s.round}` : s.node.label,
+    s.kind === "held" ? `held@${s.round}` : s.kind === "at_host" ? `host@${s.round}` : s.node.label,
   );
 
-  it("reads the served crowns from the origin and names every held round", () => {
-    expect(line).toEqual(["C0", "live", "held@2", "R3.1", "held@4"]);
+  it("reads the served crowns from the origin, names every held round and a step at its host", () => {
+    expect(line).toEqual(["host@0", "C0", "live", "held@2", "R3.1", "held@4"]);
   });
 });

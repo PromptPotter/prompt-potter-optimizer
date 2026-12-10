@@ -7,7 +7,7 @@ from pydantic import Field
 
 from promptpotter.application.optimizer_contract import LengthKnobs, Omittable
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.crowning_bar import CrowningStatistic, NextParent, Vote
+from promptpotter.domain.crowning_bar import CrowningStatistic, NextParent
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.pool import Access
 from promptpotter.domain.scoring import MAX_PASS_ROWS
@@ -159,25 +159,18 @@ class ElectionKnobs(StrictModel):
         ge=sign_posterior(1, 0),
         lt=1.0,
         description=(
-            "The confidence a separation over the parent is read at: the confidence of "
+            "The confidence a separation over the adopted pick is read at: the confidence of "
             "``sign_test`` and ``e_process``; under every crown, escalation's layer reading and "
             "L1's detectable move. The point crown reads none. Never below what one discordant "
             "cell supports (0.75), so no reading of it separates on one cell. Higher → fewer "
             "separations."
         ),
     )
-    vote: Annotated[Vote, Knob(Estimand.GATE)] = Field(
-        description=(
-            "Which rows the crowning bar pairs an arm with its parent on, for the election and "
-            "the promotion alike. ``draw``: every cell the round raced. ``overlap``: the origin "
-            "panel's cells alone, and only an arm the panel trigger seats there is electable. "
-            "The statistic is the same under both."
-        )
-    )
     crown: Annotated[CrowningStatistic, Knob(Estimand.SELECTION)] = Field(
         description=(
-            "What an arm is crowned on over its parent, on the vote's cells "
-            "(`crowning_bar.py::CrowningBar`); every reading needs more cells won than lost. "
+            "What an arm is crowned on over the adopted pick, re-read on the round's draw of rows "
+            "the line never read (`crowning_bar.py::CrowningBar`); every reading needs more cells "
+            "won than lost. "
             "``paired_point``: its mean paired verdict lift, the green bar's point, above zero; "
             "its interval is information, which the advance reads. "
             "``sign_test``: an exact sign test on the discordant cells, Holm-corrected across "
@@ -188,10 +181,11 @@ class ElectionKnobs(StrictModel):
     next_parent: Annotated[NextParent, Knob(Estimand.SELECTION)] = Field(
         description=(
             "What a round that crowns no arm ends on, so what the next round mutates from; the "
-            "declared pick is always the last crown. ``not_lost``: its leader where the parent "
-            "did not beat it on what the crown ranks (a neutral move), so on one fixed panel the "
-            "line never falls below a crown. ``leading``: its leader whatever it read (comma "
-            "selection). ``crowned``: the parent it held (plus selection)."
+            "declared pick is always the last crown. ``not_lost``: its leader where the adopted "
+            "pick did not beat it on what the crown ranks (a neutral move; the line's own parent "
+            "is unread on the draw, so the line may step onto a child its parent beats). "
+            "``leading``: its leader whatever it read (comma selection). ``crowned``: the line's "
+            "parent it held (plus selection)."
         )
     )
 

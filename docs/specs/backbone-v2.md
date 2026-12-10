@@ -60,7 +60,7 @@ Every change then has the same recipe: an event type, a fold clause, a command h
 
 Imports point inward along that order, toward Host. Records sits second because the archive and the logs are the
 port every piece files to. The gate states each piece's paths and counts the imports against the order, a count
-that only falls (`scripts/gate.py::_PIECES`).
+that only falls (`scripts/gatehouse/layering.py::_PIECES`).
 
 ## An optimizer is yaml
 
@@ -79,8 +79,8 @@ Six waves of chains with disjoint files. Each wave lands on the shape that makes
 | 2 | One table of refusals; the session stops holding run state; one opener for accounts | "Where is a refusal's status set?" was a status per raise site; now it is one table row |
 | 3 | The box log; one fold engine for account commands; resume as the first iteration; one send door; each optimizer declares on its wire what its prompt promises | "What is job X doing?" was eight files and locks; now it is one log, in order |
 | 4 | One worker entry and one run entry, the launch carriers gone; forks as two records | "What does a detached run need?" was six sites in four files; now it is a job id |
-| 5 | The money book files every hold, ceiling and cycle claim, spend is billed once, and admission is one pure function over the book (the hold module goes); the home and the install read once, at the edge | "Where is a launch admitted?" becomes one pure function and one test; an admission appends exactly one book record |
-| 6 | Holds as leases | A delete under a held cycle refuses, read from the box log alone |
+| 5 | The money book files every hold, ceiling and cycle claim, spend is billed once, and admission is one pure function over the book (the hold module goes), asked at one door for a job of any kind (`admission.py::request_jobs`); the home and the install read once, at the edge | "Where is a launch admitted?" becomes one pure function and one test; an admission appends exactly one book record |
+| 6 | Holds as leases: every holder a job whose slot is its value, and a cycle's hold its job's claim (the cycle and pass locks gone) | A delete under a held cycle refuses, read off the claim and the box log with no lock file: a test (`tests/edges/test_admission_holds.py::test_a_delete_under_a_held_cycle_refuses_read_off_its_claim_and_the_box_log`) |
 
 Dropped on 2026-12-02 and reopened on 2026-12-09 (ordered in [`roadmap.md`](roadmap.md) § Sequence): commands
 decided by their handlers, L4 as the

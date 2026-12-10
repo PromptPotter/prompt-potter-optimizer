@@ -15,11 +15,19 @@ A focus dataset for L1 optimizer prompt evolution:
 6. **No mode-collapse on one gold class** — a modal answer over 40% of gold inflates the origin; stratify by `prop` / `category` / `subtask` first.
 7. **HF-loadable.** 8. **Contamination-resistant** — 2024+ or synthetic. 9. **Anchored by measurement** — a 25-sample recon on `gpt-oss-20b @ low` is the verdict.
 
+**Any task is a candidate, chosen by these criteria** (operator, 2026-12-09). NeMo Gym's environment table is the widest
+catalogue ([`../research/external-constraints.md`](../research/external-constraints.md) § TOOL and interop — pick one, never invent a third): a single-turn
+environment with a public dataset whose verifier a registered matcher already grades enters as an ordinary
+definition, its rows HF-loaded, any departure stated in the README; every other one enters through `connectors/harbor.py`
+([#100](https://github.com/PromptPotter/prompt-potter-optimizer/issues/100)): a native resources server as a
+`harbor_tasks` panel laid from `assets/panels/nemo-gym/native/` and graded by its own server, no per-environment code
+(`research/datasets/nemo-gym-reasoning-gym/`).
+
 Toy and demo datasets are picked on deliberation length: prefer one-pass tasks; read `reasoning_tokens` against `output_tokens` in `dashboard.json::spend.by_kind.backend` on the first round. The pin holds because these datasets leave `model` out of `optimizer.param_keys`; `provider` cannot be opened (`PARAM_FORBIDDEN_KEYS`). **A verdict is an ENVIRONMENT's** — the dataset under the solver named. The L4 pool screens a second solver, `meta-llama/llama-3.1-8b-instruct:nitro`, seated only through a list campaign whose arm names that solver.
 
 ### Rejected without trial
 
-Not to be re-investigated: **GPQA Diamond / Main** (top of band, N=198); **MMLU-Pro**, **AGIEval-EN**, **StrategyQA** (above band); **HLE**, **ZebraLogic**, **ARC-AGI-2**, **FrontierMath** (floors); **SimpleBench** (private test set), **LiveBench** (monthly refreshes); **DROP** (F1 tokenization bug); **ReClor** (bimodal), **ANLI R3** (strictly worse than FOLIO); **LogiQA 2.0** (translation artifacts), **HumanEval / CRUX** (single axis), **IFEval** (superseded by IFBench); **τ-bench** (tool calls outside the connector boundary); **AA-LCR** (a per-sample judge — re-read criterion 5 first); **GDPval-AA** (pairwise Elo breaks PoBB).
+Not to be re-investigated: **GPQA Diamond / Main** (top of band, N=198); **MMLU-Pro**, **AGIEval-EN**, **StrategyQA** (above band); **HLE**, **ZebraLogic**, **ARC-AGI-2**, **FrontierMath** (floors); **SimpleBench** (private test set), **LiveBench** (monthly refreshes); **DROP** (F1 tokenization bug); **ReClor** (bimodal), **ANLI R3** (strictly worse than FOLIO); **LogiQA 2.0** (translation artifacts), **HumanEval / CRUX** (single axis), **IFEval** (superseded by IFBench); **τ-bench** (tool calls outside the connector boundary); **AA-LCR** (a per-sample judge — re-read criterion 5 first); **GDPval-AA** (pairwise Elo breaks PoBB); **GSM-Plus** (its card prohibits use as a training set, and each seed problem recurs across its perturbation types, so a bench row has siblings in the search pool).
 
 **JustLogic:** depth cuts do not compare — [`../../research/datasets/CLAUDE.md`](../../research/datasets/CLAUDE.md) § L4 — `promptpotter-self`; its hedge to `Uncertain` yields to attacking the chain, not the conclusion.
 

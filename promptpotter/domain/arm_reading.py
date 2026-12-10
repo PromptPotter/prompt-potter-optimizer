@@ -218,7 +218,7 @@ class ArmReading(FrozenModel):
     """One arm of one round, read: every part lands when its fact exists, so an arm in flight sets fewer."""
 
     arm: ArmName = Field(description="THE key, and where the arm was walked.")
-    role: ArmRole = Field(description="The origin, a proposal, or a `parent` re-read as a reference on its cells.")
+    role: ArmRole = Field(description="The origin, a proposal, or a reference (adopted, proposer) read on its cells.")
     sp_hash: str = Field(description="What it sends; not a key, a re-proposal shares it. Empty before measured.")
     changes_description: str
     state: ArmStateKind = Field(description="Where the arm's walk stands: proposed, being measured, or ended.")

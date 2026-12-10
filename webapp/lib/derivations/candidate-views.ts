@@ -1,6 +1,6 @@
 import {
   type HierarchyCandidate,
-  type HierarchyCycle,
+  type InnerCycleOutline,
   type LineArm,
   type LineageNode,
   DISPLAY_METRIC_INFO,
@@ -12,8 +12,8 @@ import { metricLevel } from "./headline-stats";
 import { readPaired } from "./paired-reading";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
 
-// A run's served standing rate against its origin; `null` renders BLANK, never 0.
-function cycleLevel(node: HierarchyCycle): number | null {
+// An inner run's served standing rate against its origin; `null` renders BLANK, never 0.
+function cycleLevel(node: InnerCycleOutline): number | null {
   const served = node.facts.standing;
   const standing = served ? readPaired(served.vs_origin) : null;
   return standing?.read ? standing.lift.rate_b : null;
@@ -33,7 +33,7 @@ export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {
   return viewedNode?.entry_kind === "candidate" && childNodes(viewedNode).length > 0;
 }
 
-type Row = { node: HierarchyCycle; arm: null } | { node: HierarchyCandidate; arm: LineArm };
+type Row = { node: InnerCycleOutline; arm: null } | { node: HierarchyCandidate; arm: LineArm };
 
 interface CandidateBarsInput {
   index: LineageIndex;
@@ -54,7 +54,7 @@ export function candidateBars({
   // A cycle's bars are its served line, each arm keyed into the tree by address, then the inner
   // runs it holds unplaced; a candidate's are its inner cycles.
   const cycles = (viewedNode ? childNodes(viewedNode) : []).flatMap<Row>((node) =>
-    node.entry_kind === "cycle" ? [{ node, arm: null }] : [],
+    node.entry_kind === "inner_cycle" ? [{ node, arm: null }] : [],
   );
   const rows: Row[] =
     viewedNode?.entry_kind === "cycle"

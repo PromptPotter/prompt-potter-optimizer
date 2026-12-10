@@ -14,7 +14,7 @@ class BankedStop(FrozenModel):
     """A cycle's abnormal run stop, banked before the cycle went, worded where it is read; its
     commands are the account log's."""
 
-    # The cycle, below its tombstone's sandbox chain.
+    # The cycle, below its tombstone's inner-tree chain.
     hop: CycleHop
     state: Annotated[Paused | Ended, Field(discriminator="run_phase")]
     at: str
@@ -26,7 +26,7 @@ class TombstoneRecord(CycleRecord):
     by ledger, which no delete reaches."""
 
     record_type: Literal["tombstone"] = "tombstone"
-    # Its subject's address: a cycle, or a whole campaign (no cycle), in its sandbox chain.
+    # Its subject's address: a cycle, or a whole campaign (no cycle), in its inner-tree chain.
     campaign_id: str
     cycle_id: str = ""
     inside: CyclePath = ()

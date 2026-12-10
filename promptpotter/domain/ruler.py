@@ -363,8 +363,14 @@ class LevelSeries(FrozenModel):
         read = self.levels[rnd]
         return None if read is None or withheld(read.caveat) else read
 
-    def hold(self, rnd: int) -> Estimate | None:
-        """Round *rnd*'s arm over the parent it was read against (the round before's), each on
-        every row it met in the cycle: the lift that held beside the one it was crowned on."""
-        now, then = self.level(rnd), self.level(rnd - 1)
+    def hold(self, rnd: int, adopted: int) -> Estimate | None:
+        """Round *rnd*'s arm over the adopted pick it was read against (`Election.adopted`, round *adopted*'s),
+        each on every row it met in the cycle: the lift that held beside the one it was crowned on."""
+        now, then = self.level(rnd), self.level(adopted)
         return None if now is None or then is None else now.lift_over(then)
+
+    def withholding(self, rnd: int, adopted: int) -> ThetaCaveat | None:
+        """The caveat that withholds round *rnd*'s `hold`: its own level's, else the adopted's; ``None``
+        where neither withholds."""
+        reads = (self.levels.get(rnd), self.levels.get(adopted))
+        return next((read.caveat for read in reads if read is not None and withheld(read.caveat)), None)

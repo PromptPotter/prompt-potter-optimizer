@@ -10,7 +10,7 @@ import {
 } from "@/lib/derivations";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
-import type { CyclePath } from "@/lib/ids";
+import { campaignAddressOf, type CyclePath } from "@/lib/ids";
 import { useAt, useKeys, useViewed } from "@/lib/state/workspace";
 
 type CampaignTree = ReadResult<HierarchyCampaign>;
@@ -22,14 +22,14 @@ interface TreeKey {
 }
 
 // The viewed tree's key off the address alone, which no dashboard landing moves. Keyed on the
-// campaign, not the cycle: a same-campaign cycle switch keeps one read.
+// leaf's own campaign, not the cycle: a same-campaign cycle switch keeps one read.
 function useViewedTreeKey(): TreeKey {
   const viewed = useViewed();
   const at = useAt();
   const keys = useKeys();
   const samples = keys.samples && keys.samples.length > 0 ? keys.samples : null;
   return {
-    address: viewed?.root.campaignId ?? null,
+    address: viewed && campaignAddressOf(viewed.path),
     mask: keys.lens || samples ? { lens: keys.lens, samples } : null,
     // The offset is the viewed LEAF's, which the campaign-keyed subtree is not addressed by.
     moment: at !== null && viewed !== null ? { at, cycle: viewed.path } : null,
@@ -46,10 +46,10 @@ function useTree(key: TreeKey | null): CampaignTree {
 export const LINEAGE_WARMING = "This run is not in the lineage read yet; it is re-read as it lands.";
 
 interface ViewedLineage {
-  // The viewed leaf's own campaign (`pathCampaign`). Null while `treeRead` holds no data (not read
-  // yet), or while it stands without the leaf's cycle (a fork whose dashboard landed first).
+  // The viewed leaf's own campaign (`pathCampaign`), the read's root. Null while `treeRead` holds no
+  // data (not read yet), or while it stands without the leaf's cycle (a fork whose dashboard landed first).
   tree: HierarchyCampaign | null;
-  // The top-level campaign's read the leaf's campaign sits in.
+  // The read of the leaf's own campaign, at any depth.
   treeRead: CampaignTree;
   // Every address of the read, at any depth.
   index: LineageIndex;
@@ -85,8 +85,8 @@ export function useViewedCycle(): HierarchyCycle | null {
 // The cycle at *path* off its own campaign's tree: an act filed on it reads the read its path came
 // from, never the viewed cycle's (a compare channel's may be another campaign's, the exhibit's).
 export function useCycleAt(path: CyclePath | null): HierarchyCycle | null {
-  const campaignId = path?.[0]?.campaignId ?? null;
-  const tree = shownData(useLineageTree(campaignId ?? "", campaignId !== null));
+  const campaign = path && campaignAddressOf(path);
+  const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));
   return useMemo(() => cycleAt(indexLineage(tree), path), [tree, path]);
 }
 
@@ -95,14 +95,9 @@ export function useViewedDatasetName(): string | null {
   return tagValue(useViewedCycle(), "dataset");
 }
 
-// A campaign's tree by its address: the viewed campaign's under the viewed lens and moment.
+// A campaign's tree by its address at any depth: the viewed leaf's campaign's under the viewed lens and moment.
 export function useLineageTree(address: string, enabled: boolean): CampaignTree {
-  const viewed = useViewed();
   const viewedKey = useViewedTreeKey();
-  const key = !enabled
-    ? null
-    : viewed?.root.campaignId === address
-      ? viewedKey
-      : { address, mask: null, moment: null };
+  const key = !enabled ? null : viewedKey.address === address ? viewedKey : { address, mask: null, moment: null };
   return useTree(key);
 }

@@ -4,16 +4,19 @@ from pydantic import Field, model_validator
 
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.exhibit import exhibit_stores
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import MINT_FRESH, NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
+from promptpotter.domain.job import CampaignLaunch
+from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import active_pointer_exists, read_active_pointer
-from promptpotter.infrastructure.store.stores import Stores, descend_store
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 
 
@@ -21,7 +24,7 @@ def latest_launch(stores: Stores, *, inside: CyclePath = ()) -> CycleHop | None:
     """The cycle the latest run held (a mint's, a fork's or a resume's: the pointer moves where
     `initialization/open_cycle.py::enter_cycle` holds it), and so what a verb naming no cycle acts on. ``None`` where
     nothing ran or the workspace was cleared — a steady state; a pointer outliving its cycle dir names nothing."""
-    stores = descend_store(stores, inside)
+    stores = inner_tree(stores, inside)
     hop = read_active_pointer(stores.base_dir)
     if hop is None or not stores.campaigns.cycle_dir(hop).is_dir():
         return None
@@ -39,7 +42,16 @@ def launched(stores: Stores) -> CycleHop:
 
 def _own_followed(stores: Stores) -> CycleHop | None:
     launched = latest_launch(stores)
-    running = stores.campaigns.run_held_cycles()
+    # Each cycle a run's job produces on in this workspace (no pass's): one box read, since a follower polls it.
+    workspace = str(stores.campaigns.workspace)
+    running = [
+        job.hop
+        for job in JobRegistry.attach(stores.jobs_dir).list_holding_spend()
+        if job.hop is not None
+        and job.workspace == workspace
+        and job.stage is RunPhase.RUNNING
+        and isinstance(job.holder, CampaignLaunch)
+    ]
     if not running or launched in running:
         return launched
     # Of runs the pointer names none of, the newest campaign's.
@@ -139,7 +151,7 @@ def _campaign_matches(stores: Stores, needle: str) -> list[str]:
 
 
 def _leaf(stores: Stores, subject: Subject) -> tuple[Stores, Subject]:
-    leaf_stores = descend_store(stores, subject.inside)
+    leaf_stores = inner_tree(stores, subject.inside)
     matches = _campaign_matches(leaf_stores, subject.campaign_id)
     return leaf_stores, subject._replace(campaign_id=next(iter(matches), subject.campaign_id))
 

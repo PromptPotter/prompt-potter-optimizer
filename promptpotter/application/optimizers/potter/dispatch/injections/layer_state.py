@@ -286,8 +286,8 @@ def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:
             f"r{rr.round}: none elected; moved on to {label[row.moved_to]} uncrowned, {_how_won(rr, row.moved_to)}"
         ]
     else:
-        ref = None if rr.election is None else rr.election.parent
-        held = f" (the parent read {_read(rr, ref.arm)})" if ref and ref.arm in rr.arms else ""
+        ref = None if rr.election is None else rr.election.adopted
+        held = f" (the adopted read {_read(rr, ref.arm)})" if ref and ref.arm in rr.arms else ""
         parts = [f"r{rr.round}: none elected{held}"]
     if (stood := row.stood_on) is not None:
         reads = [
@@ -295,11 +295,11 @@ def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:
             for s in later
             if s.round > rr.round
             and s.election is not None
-            and s.election.parent is not None
-            and s.election.parent.arm == stood
+            and s.election.adopted is not None
+            and s.election.adopted.arm == stood
         ]
         if reads:
-            parts.append("as parent: " + ", ".join(reads))
+            parts.append("as the adopted: " + ", ".join(reads))
     if row.unelected:
         parts.append("unelected: " + ", ".join(f"{label[k]} {_read(rr, k)}" for k in row.unelected))
     return "  " + " · ".join(parts)

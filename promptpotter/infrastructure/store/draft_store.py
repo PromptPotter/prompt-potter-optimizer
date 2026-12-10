@@ -6,6 +6,7 @@ from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.infrastructure.store.io import (
     HeldLock,
     make_dirs,
+    move_tree,
     rmtree_robust,
     stamp,
     take_lock,
@@ -84,7 +85,7 @@ class DraftStore:
         unlink_robust(source / DRAFT_FILE)
         if source.is_dir():
             make_dirs(cycle_dir.parent)
-            source.rename(cycle_dir)
+            move_tree(source, cycle_dir)
             stamp(cycle_dir)
 
     def discard(self, claim: DraftClaim) -> None:

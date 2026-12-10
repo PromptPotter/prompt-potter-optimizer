@@ -21,15 +21,14 @@ from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import OptimizerState, RoundOutput, StateSlice
-from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.paired_reading import ArmKey, ReadingState
+from promptpotter.domain.origin_panel import RoundEnding, StallEffect
+from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
 from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
-from promptpotter.domain.ruler import RulerStamp, withheld
-from promptpotter.domain.run_standing import declared_selection, measured_arm
+from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.verification import BenchPasses
@@ -102,9 +101,8 @@ class Cycle:
     bench_passes: BenchPasses | None = None
     # Bumped by every write to `_rounds`: the memos below key on it, never on a round's address.
     _rounds_version: int = 0
-    # `measured_pool`'s fold at a version, and its θ by scale.
+    # `measured_pool`'s fold at a version.
     _pool: tuple[int, dict[str, tuple[OptSearchPoint, CellSheet]]] | None = None
-    _pool_theta: dict[tuple[RulerStamp, str], float | None] = field(default_factory=dict)
     # `sealed_rounds`' copies at a version.
     _sealed: tuple[int, tuple[Round, ...]] | None = None
     # Every round's walks, re-folded only for a round the last restatement replaced.
@@ -118,7 +116,14 @@ class Cycle:
         key, rows = ArmKey(arm.individual.id), NO_CELLS
         scorer, schema = session.scoring.scorer, session.bound_resolution.chain
         seated = ended_on(
-            Election(leading=key, ending=RoundEnding.ADOPTED, parent=None, electable=0, elects_on=selected.elects_on),
+            Election(
+                leading=key,
+                ending=RoundEnding.ADOPTED,
+                adopted=None,
+                electable=[],
+                elects_on=selected.elects_on,
+                stall=StallEffect.STARTS,
+            ),
             round=0,
             arms={key: arm},
             folds=arm_folds({key: arm}, {key: rows}, scorer, schema),
@@ -181,10 +186,15 @@ class Cycle:
         return declared_selection(self.rounds)
 
     @property
-    def selected_sp(self) -> JobSearchPoint:
+    def adopted(self) -> Concluded:
+        """The declared pick (`declared_selection`'s head): the bar every round's arms are read against."""
         picked = self.selection.head
         assert picked is not None, "a closed round names the individual it ended on"
-        return self.points.measured(picked)
+        return picked
+
+    @property
+    def adopted_point(self) -> JobSearchPoint:
+        return self.points.measured(self.adopted)
 
     @property
     def points(self) -> PointContext:
@@ -208,17 +218,7 @@ class Cycle:
                     _, rows = held.get(individual.id, (individual, NO_CELLS))
                     held[individual.id] = (individual, rows.merged(rr.rows(key)))
         self._pool = (self._rounds_version, held)
-        self._pool_theta.clear()
         return held
-
-    def pooled_theta(self, individual_id: str) -> float | None:
-        """θ on the round's one judging fit over every cell the pool holds of it; ``None`` where it is unread or not ability."""
-        held = self.measured_pool().get(individual_id)
-        memo = (self.difficulty.stamp, individual_id)
-        if memo not in self._pool_theta:
-            read = None if held is None else self.difficulty.judging.frontier(held[1])
-            self._pool_theta[memo] = None if read is None or withheld(read.caveat) else read.theta
-        return self._pool_theta[memo]
 
     def replay_priors(self, priors: list[Round]) -> None:
         """The line's closes laid over the seat; none re-seats it, as a fork cut at round 0 does."""
@@ -285,11 +285,16 @@ class Cycle:
         return next((rr, rr.election) for rr in reversed(self.rounds) if rr.election is not None)
 
     @property
+    def line_reference(self) -> RoundArm:
+        """The line's parent (`run_standing.py::line_reference`): what the proposer mutates."""
+        return line_reference(self.rounds, origin=ArmKey(self.origin.id))
+
+    @property
     def parent(self) -> OptSearchPoint:
-        """The individual the last election ended on (`Election.ended_on`): its crown, an arm its
-        selector moved the line to uncrowned, else the parent itself."""
-        head = self.elected[0].head
-        assert head is not None, "an election ends on an arm it concluded"
+        """The line's parent as an individual: its crown, an arm its selector moved the line to uncrowned, else C0."""
+        at = self.line_reference
+        head = next(rr for rr in self.rounds if rr.round == at.round).arms[at.arm]
+        assert isinstance(head, Concluded), "a line stands on an arm it concluded"
         return head.individual
 
     @property

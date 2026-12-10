@@ -5,7 +5,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any, assert_never
+from typing import Any
 
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config
 from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, effective_config
@@ -22,8 +22,7 @@ from promptpotter.application.initialization.mint import (
 )
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
 from promptpotter.application.jobs.launcher.admission import (
-    admit_arms,
-    admitted_ask,
+    admit_job,
     campaign_sends,
     draft_sends,
     land_admitted,
@@ -33,7 +32,7 @@ from promptpotter.application.jobs.launcher.admission import (
     sends_on,
 )
 from promptpotter.application.jobs.launcher.held import spawn_job
-from promptpotter.application.jobs.launcher.opening import Opening, slotless_opening
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import (
@@ -51,7 +50,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_payloads import ForkCyclePayload, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job, LaunchCommand
+from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand
 from promptpotter.domain.money_admit import LaunchAsk, Send
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_handles import Spawner
@@ -155,17 +154,17 @@ class LaunchRequest:
         return self.cycle.label
 
     @property
-    def holder(self) -> CampaignLaunch | EmbeddedRun | InnerRun:
-        """Slotted unless a host or an enclosing run schedules it."""
+    def holder(self) -> CampaignLaunch:
+        """On the machine's slot unless an enclosing run or a host schedules it."""
         name = self.dataset_name
         if self.spawner is not None:
-            return InnerRun(name)
+            return CampaignLaunch(name, slot="spawner")
         match self.cycle:
             case ForkAsk(parent=parent):
-                return CampaignLaunch(name, campaign_id=parent.campaign.campaign_id)
+                return CampaignLaunch(name, slot="machine", campaign_id=parent.campaign.campaign_id)
             case MintAsk(claim=DraftClaim() as claim):
-                return CampaignLaunch(name, draft_id=claim.draft_id)
-        return CampaignLaunch(name) if self.hosted is None else EmbeddedRun(name)
+                return CampaignLaunch(name, slot="machine", draft_id=claim.draft_id)
+        return CampaignLaunch(name, slot="machine" if self.hosted is None else "host")
 
     @property
     def connector(self) -> Connector:
@@ -256,9 +255,6 @@ class LaunchRequest:
     async def open(self) -> AsyncIterator[list[Session]]:
         """Its cycles, one per opening: a campaign's bound and drift-checked, a mint's past its plans'
         refusals; nothing before the slot is HELD touches a lone check-in's draft."""
-        if self.spawner is not None:
-            # On the span every fork of the run shares, which its book arms nested in.
-            self.plans[0].session.span.spawner = self.spawner
         openings, cycle = self.openings, self.cycle
         stores = openings[0].stores
         assert not isinstance(cycle, ForkAsk), "a fork opens the child its `stand` cut"
@@ -376,7 +372,9 @@ async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequ
     ask = request.ask(stores)
 
     def admitted() -> LaunchRequest:
-        with admitted_ask(ask, opening):
+        # Under the one gate its stand is a step of: a sibling admitted after it reads its claim.
+        with opening.job_registry.admission_gate():
+            admit_job(ask, opening)
             return request.stand(opening)
 
     # Offloaded: the wallet read scans every cycle ledger and must not block the event loop.
@@ -417,39 +415,31 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
     hop = None if request.at is None else request.at.hop
     holder, inline = request.holder, request.inline
     if request.arms is not None:
-        assert not isinstance(holder, InnerRun), "an inner seat asks no head-to-head"
+        assert holder.slot != "spawner", "an inner seat asks no head-to-head"
         sweep(stores.root)
         configs = [(effective_config(p.spec), p.session.backend_client.connector) for p in request.plans]
-        asks = [(c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
-        openings = admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder, command=request.command)
+        asks = [LaunchAsk(None, None, c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
+        # Every arm's opening holding what its budget and sends were granted, or none.
+        openings = request_jobs(
+            stores=stores, job_registry=job_registry, holder=holder, count=len(asks), command=request.command, asks=asks
+        )
         return replace(request, openings=tuple(openings))
-    match holder:
-        case CampaignLaunch() if inline is not None and inline.claimed is not None:
-            opening = Opening(stores, job_registry, inline.claimed)
-            with ExitStack() as refused:
-                refused.push(opening)
-                # The slot door's claim held off an archive or a delete, never a moved definition.
-                if (campaign := request.campaign) is not None:
-                    refuse_campaign(stores, campaign)
-                refused.pop_all()
-        case CampaignLaunch():
-            sweep(stores.root)
-            (job,) = request_jobs(
-                stores=stores, job_registry=job_registry, holder=holder, hop=hop, command=request.command
-            )
-            if job.queued and inline is not None and inline.no_wait:
-                refuse_as_busy(job_registry, job)
-            opening = Opening(stores, job_registry, job)
-            if job.queued:
-                # Its own process, started when a slot frees, holds it and releases it; its ask is
-                # filed by the command it acts for (`launching.py::_admitted`).
-                opening.hand_off()
-        case EmbeddedRun():
+    if inline is not None and inline.claimed is not None:
+        opening = Opening(stores, job_registry, inline.claimed)
+        with ExitStack() as refused:
+            refused.push(opening)
+            # The slot door's claim held off an archive or a delete, never a moved definition.
             if (campaign := request.campaign) is not None:
                 refuse_campaign(stores, campaign)
-            opening = slotless_opening(stores, job_registry, holder, hop)
-        case InnerRun():
-            opening = slotless_opening(stores, job_registry, holder, hop)
-        case _:
-            assert_never(holder)
+            refused.pop_all()
+        return replace(request, openings=(opening,))
+    if holder.slot == "machine":
+        sweep(stores.root)
+    (opening,) = request_jobs(stores=stores, job_registry=job_registry, holder=holder, hop=hop, command=request.command)
+    if opening.job.queued and inline is not None and inline.no_wait:
+        refuse_as_busy(job_registry, opening.job)
+    if opening.job.queued:
+        # Its own process, started when a slot frees, holds it and releases it; its ask is
+        # filed by the command it acts for (`launching.py::_admitted`).
+        opening.hand_off()
     return replace(request, openings=(opening,))

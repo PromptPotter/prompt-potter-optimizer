@@ -87,7 +87,7 @@ const STORES = "store:";
 const MACHINE = "machine";
 const STORES_AND_ACCOUNT = [STORES, ACCOUNT];
 
-// The store holding the path's leaf cycle: an inner run's moves are its sandbox's.
+// The store holding the path's leaf cycle: an inner run's moves are its inner tree's.
 function storeOf(path: CyclePath): string {
   return `${STORES}${encodeCyclePath(path.slice(0, -1))}`;
 }

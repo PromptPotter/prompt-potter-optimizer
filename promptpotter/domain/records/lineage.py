@@ -83,7 +83,7 @@ class SpawnedBy(StrictModel):
     cycle_id: str | None = Field(
         default=None,
         description="The outer cycle whose pass spawned it — the asker, which a fork moves off "
-        "the cycle owning the sandbox. Null outside a measured pass.",
+        "the cycle owning the inner tree. Null outside a measured pass.",
     )
     task: str = Field(
         description="The panel cell this run measured — the outer query, e.g. `justlogic/d234/seed-0`, spelled off what the cell IS (`inner/tasks.py::InnerTasks.query_of`), never its seat's id. The individual does NOT identify a run: every task runs for every individual, so one individual's spawns are as many as the panel has cells and are told apart only by this."

@@ -12,19 +12,20 @@ import {
   tagLabel,
   tagValue,
 } from "@/lib/derivations";
-import { encodeCyclePath, pathOfAddress } from "@/lib/ids";
+import { campaignAddressOf, encodeCyclePath, pathOfAddress } from "@/lib/ids";
 import type {
   HierarchyCampaign,
   HierarchyCandidate,
   ListedCampaign,
   HierarchyCycle,
+  InnerCampaignOutline,
   UnstartedCampaign,
 } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
 import { useDevice, useOpenRow } from "@/lib/state/view-state";
 import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
-import { PLACEHOLDER } from "@/lib/format";
-import { HoverCard, ReadState } from "@/components/ui";
+import { fmtAgo, PLACEHOLDER } from "@/lib/format";
+import { HoverCard, ReadState, Said } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 import { CompareToggle } from "./CompareToggle";
@@ -126,7 +127,7 @@ function RunRow({ campaign }: { campaign: HierarchyCampaign }) {
   );
 }
 
-// Mounted only while its row is open: an open campaign fetches its subtree.
+// Mounted only while its row is open: an open campaign, top-level or inner, fetches its own subtree.
 function RunSubtree({ address }: { address: string }) {
   const tree = useLineageTree(address, true);
   return (
@@ -136,12 +137,42 @@ function RunSubtree({ address }: { address: string }) {
   );
 }
 
-// An inner run's subtree came with its outer's read.
-function InnerCampaignRow({ campaign }: { campaign: HierarchyCampaign }) {
+// Closed, an inner run draws its outline, with no card of its own; opened, it reads its own address.
+function InnerCampaignRow({ campaign }: { campaign: InnerCampaignOutline }) {
+  const { open, toggle } = useOpenRow(campaign.address);
+  const viewed = useViewed();
+  const pick = usePick();
+  // The row is its line: any of its cycles viewed, no candidate picked.
+  const selected = viewed != null && pick === null && campaignAddressOf(viewed.path) === campaign.address;
   return (
-    <CampaignRow campaign={campaign}>
-      <CampaignBody body={campaign} />
-    </CampaignRow>
+    <>
+      <div className={cx("sidebar-tree-family", selected && "selected")}>
+        <Twist open={open} onClick={toggle} />
+        <button
+          type="button"
+          className="sidebar-tree-item"
+          onClick={() => navigate({ campaign: campaign.address }, { resume: true })}
+          aria-current={selected ? "true" : undefined}
+        >
+          <span className="sidebar-tree-row">
+            <span className="sidebar-tree-name">{campaign.label}</span>
+            <span className="sidebar-tree-meta sidebar-tree-meta-marked">
+              <PhaseMark status={campaign.status} />
+              <span className="sidebar-tree-sub">{fmtAgo(campaign.span.last_at)}</span>
+            </span>
+          </span>
+        </button>
+        {campaign.caveat && (
+          <Said
+            tone={campaign.caveat.tone}
+            label={campaign.caveat.label}
+            detail={campaign.caveat.detail}
+            className="sidebar-tree-sub"
+          />
+        )}
+      </div>
+      {open && <RunSubtree address={campaign.address} />}
+    </>
   );
 }
 
@@ -232,7 +263,7 @@ function CycleRow({ cycle }: { cycle: HierarchyCycle }) {
 
 function CycleBody({ cycle }: { cycle: HierarchyCycle }) {
   const rows = candidatesOf(cycle);
-  const unplaced = cycle.children.filter((c): c is HierarchyCampaign => c.entry_kind === "campaign");
+  const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
   const { live, retired } = splitRetired(rows);
   return (
     <>
@@ -276,7 +307,7 @@ function CycleRowLabel({ cycle }: { cycle: HierarchyCycle }) {
     <span className="sidebar-tree-row">
       <span className="sidebar-tree-name">{cycle.label}</span>
       <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-        <PhaseMark entry={cycle} />
+        <PhaseMark status={cycle.state.status} />
         <span title={lift}>{lift}</span>
       </span>
     </span>

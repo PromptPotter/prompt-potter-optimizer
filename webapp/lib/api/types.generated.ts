@@ -214,10 +214,10 @@ export interface MachineStatusResponse {
   ceiling: number;
   /** `throttle` while `capacity` is below `ceiling`; else null. */
   bound: 'throttle' | 'machine' | null;
-  /** Slots held machine-wide, whoever holds them; `running` may list fewer. */
+  /** Machine slots held machine-wide, whoever holds them; `running` may list fewer. */
   occupied: number;
-  /** Its own held slots, oldest first; all to the host or scope `all`. */
-  running: MachineSlot[];
+  /** Its own jobs in flight, oldest first; all to the host or scope `all`. */
+  running: MachineJob[];
   /** Launches waiting for a slot, machine-wide; `queue` lists the caller's own. */
   queued: number;
   /** True iff `occupied` reaches `capacity`: a launch then queues. */
@@ -234,17 +234,22 @@ export interface MachineStatusResponse {
   notice: Said | null;
 }
 
-/** One held slot, whoever holds it: a campaign run or a paid verb's scoring pass. */
-export interface MachineSlot {
+/** One job in flight, whoever holds it, on the slot it runs on: a campaign run, a
+ * scoring pass, a paid call. */
+export interface MachineJob {
   job_id: string;
   /** The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or
    * a pass's verb and target. */
   what: string;
-  /** WHAT holds the slot: a `campaign_launch` or a `scoring_pass`. */
-  holder: CampaignLaunch | ScoringPass;
+  /** WHAT runs: a `campaign_launch`, a `scoring_pass` or a `paid_call`. */
+  holder: CampaignLaunch | ScoringPass | PaidCall;
+  /** Whose slot it runs on: the `machine`'s, its `spawner`'s (an L4 inner run), its
+   * `host`'s (an embedded run); null for a paid call. Only `machine` counts
+   * in `occupied`. */
+  slot: 'machine' | 'spawner' | 'host' | null;
   /** The cycle the job holds; null for a fresh mint or a cycle-less pass. */
   cycle: CycleHop | null;
-  /** user_id of the account whose job holds the slot */
+  /** user_id of the account whose job it is */
   user: string;
   /** The CALLER's account holds it (a delegate's job is its owner's). */
   mine: boolean;
@@ -254,10 +259,11 @@ export interface MachineSlot {
   started_at: string | null;
 }
 
-/** A campaign run: its hop is ``None`` until a fresh mint or a fork's cut lands
- * it. */
+/** A campaign run on its *slot*: its hop is ``None`` until a fresh mint or a
+ * fork's cut lands it. */
 export interface CampaignLaunch {
   dataset_name: string;
+  slot: 'machine' | 'spawner' | 'host';
   draft_id: string | null;
   campaign_id: string | null;
   kind: 'campaign_launch';
@@ -266,8 +272,14 @@ export interface CampaignLaunch {
 /** A paid pass scoring outside any run: its hop is the cycle it scores, or none
  * at all. */
 export interface ScoringPass {
-  pass_kind: 'origin' | 'panel' | 'parent' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
+  pass_kind: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
   kind: 'scoring_pass';
+}
+
+/** One LLM call outside any run (a check-in, a chat turn): a hold, never a slot. */
+export interface PaidCall {
+  bucket: 'checkin' | 'turn';
+  kind: 'paid_call';
 }
 
 /** Always a launch: a scoring pass finding no slot is refused, never queued. */
@@ -454,7 +466,8 @@ export interface HierarchyResponse {
   docked: string[];
 }
 
-/** A campaign at any depth: its state and line stats are its line cycle's. */
+/** A campaign listed, or read at its own address at any depth: its state and line
+ * stats are its line cycle's. */
 export interface HierarchyCampaign {
   /** Server-minted and stable: the key of every row and open set. */
   address: string;
@@ -645,7 +658,7 @@ export interface HierarchyCycle {
   /** The run's pinned line; null where nothing needs one. */
   said: Said | null;
   /** Its rounds, then any unplaced inner campaign; empty in the listing. */
-  children: (HierarchyRound | HierarchyCampaign)[];
+  children: (HierarchyRound | InnerCampaignOutline)[];
 }
 
 export interface CycleEntryFacts {
@@ -779,7 +792,7 @@ export interface MemberAddress {
   /** The arm the individual was measured as; null for a pass that is no arm. */
   arm: ArmName | null;
   /** Which pass, where the same individual is read by more than one. */
-  pass_role: 'origin' | 'panel' | 'parent' | 'overlap' | 'verify' | 'bench' | 'noise_floor' | null;
+  pass_role: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'verify' | 'bench' | 'noise_floor' | null;
 }
 
 /** The cells a pair is read on, as an identity two readings can be compared by. */
@@ -1092,7 +1105,7 @@ export interface HierarchyCandidate {
   lines: Said[];
   entry_kind: 'candidate';
   facts: CandidateFacts;
-  children: HierarchyCampaign[];
+  children: InnerCampaignOutline[];
 }
 
 /** One arm a round proposed; everything measured or decided about it is its
@@ -1151,8 +1164,8 @@ export interface Variation {
 export interface ArmReading {
   /** THE key, and where the arm was walked. */
   arm: ArmName;
-  /** The origin, a proposal, or a `parent` re-read as a reference on its cells. */
-  role: 'origin' | 'panel' | 'parent';
+  /** The origin, a proposal, or a reference (adopted, proposer) read on its cells. */
+  role: 'origin' | 'panel' | 'adopted' | 'proposer';
   /** What it sends; not a key, a re-proposal shares it. Empty before measured. */
   sp_hash: string;
   changes_description: string;
@@ -1310,6 +1323,51 @@ export interface LineageDivergence {
   alternative: string | null;
 }
 
+/** An inner campaign as its outer's read hangs it: what the outer view draws; its
+ * own address serves it whole. */
+export interface InnerCampaignOutline {
+  /** Server-minted and stable: the key of every row and open set. */
+  address: string;
+  /** The parent's address; null on a top-level campaign. */
+  parent: string | null;
+  entry_kind: 'inner_campaign';
+  /** The display name. */
+  label: string;
+  /** Its line cycle's, as `HierarchyState.status`; no admission is read. */
+  status: RunStatus;
+  span: HierarchySpan;
+  /** Why no host candidate holds it; None where one does. */
+  caveat: Said | null;
+  /** Its cycles, root first. */
+  children: InnerCycleOutline[];
+}
+
+/** An inner cycle as its outer's read hangs it: what the outer view draws; its
+ * own address serves it whole. */
+export interface InnerCycleOutline {
+  /** Server-minted and stable: the key of every row and open set. */
+  address: string;
+  /** The parent's address; null on a top-level campaign. */
+  parent: string | null;
+  entry_kind: 'inner_cycle';
+  /** The display name. */
+  label: string;
+  facts: InnerCycleFacts;
+  /** Its rounds, then any unplaced inner campaign. */
+  children: (HierarchyRound | InnerCampaignOutline)[];
+}
+
+export interface InnerCycleFacts {
+  /** Null before round 0 closes. */
+  standing: RunStanding | null;
+  /** Null on a root, and on a cut from another tree. */
+  spawn: CycleSpawn | null;
+  /** Rounds closed AFTER the origin. */
+  rounds_closed: number;
+  /** The subtree read's facts, the lens's among them. */
+  deep: CycleDeep;
+}
+
 /** An open check-in listed as a campaign: no Start has minted it; its `address`
  * is the draft id. */
 export interface UnstartedCampaign {
@@ -1459,6 +1517,8 @@ export interface ServedRound {
   leading: ArmName | null;
   /** How the round ended on `leading`; null where it holds no election. */
   ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected' | null;
+  /** Its election's advance of the line; null where it holds none. */
+  advance: 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'held' | 'unread' | null;
   /** The reading the round was decided on, worded; null where none is banked. */
   decided_on: string | null;
   candidates: DashboardCandidate[];
@@ -1475,6 +1535,10 @@ export interface ServedRound {
   measured: number[];
   /** This round's promotion read on every row it met; null if none. */
   hold_up: Estimate | null;
+  /** The caveat that withholds a promotion's `hold_up` (its level's or the
+   * adopted's, worded by `THETA_CAVEAT_INFO`); null where the hold is read or
+   * the round promoted none. */
+  hold_withheld: 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
   /** What it billed beyond its arms' own; null where its ledger filed no call in
    * it, and off the dashboard. */
   remainder: RoundRemainder | null;
@@ -1506,20 +1570,18 @@ export interface HealthReading {
 }
 
 /** The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set
- * of cells. */
+ * of cells, off what the archive holds (it buys none). A monitor: a round's
+ * advance is its election's (`Election.advance`). */
 export interface OverlapReading {
   positions: number[];
   /** The standing pick (`b`) over C0 (`a`) on the origin panel. */
   lead: ReadPair | UnreadPair;
   /** Each earlier pick over C0 on the panel, oldest first. */
   earlier: (ReadPair | UnreadPair)[];
-  /** Arms off the line a trigger fired for; no `advance`. */
+  /** Arms off the line a trigger fired for. */
   triggered: TriggeredReading[];
   /** The pick (`b`) over the one before it (`a`). */
   vs_previous_pick: ReadPair | UnreadPair | null;
-  advance: 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'held' | 'unread';
-  /** What `advance` does to the stall clock, under `not_separated_stall`. */
-  stall: 'starts' | 'resets' | 'counts' | 'skips';
 }
 
 /** Fired once, re-read every round the panel reads: a later cut or lost election
@@ -2003,7 +2065,7 @@ export interface LineArm {
 
 /** The latest verify or bench pass on one arm, as its records left it. */
 export interface VerificationMark {
-  kind: 'origin' | 'panel' | 'parent' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
+  kind: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
   /** The arm the pass measures; `arm.key` joins it to its row. */
   arm: ArmName;
   state: 'running' | 'done' | 'failed';
@@ -2069,14 +2131,16 @@ export interface Election {
   leading: string | null;
   /** How the round ended on `leading`, its selector or a reelection. */
   ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected';
-  /** The candidate the line stood on entering the round, on its cells. */
-  parent: RoundArm | null;
-  electable: number;
+  /** The adopted the round read its arms against, on its cells. */
+  adopted: RoundArm | null;
+  electable: string[];
   vs_reference: Record<string, ReadPair | UnreadPair>;
   elects_on: 'fitness' | 'composite';
   /** The reading the round was decided on; null where none. */
   deciding_pair: ReadPair | UnreadPair | null;
   reelection: Reelection | null;
+  /** What `advance` did to the stall clock, under `not_separated_stall`. */
+  stall: 'starts' | 'resets' | 'counts' | 'skips';
 }
 
 /** One arm of one round, by its record's address: a later round can propose the
@@ -2277,11 +2341,6 @@ export interface SubjectReading {
   values: Record<string, number>;
   /** Values on its HELD-OUT bench cells, keyed like `values`; never pooled. */
   bench_values: Record<string, number>;
-  /** Keyed like `values`, each L4 cell's θ scale (null a cold ruler); no θ scale =
-   * absent. */
-  scales: Record<string, '1PL' | '2PL' | null>;
-  /** Why `estimate` pooled none of `values` (θ over 2+ scales); `""` if pooled. */
-  scale_refusal: string;
   estimate: Estimate | null;
   n_cells: number | null;
   unscorable_cells: string[];
@@ -2519,10 +2578,10 @@ export interface PairGuard {
   /** The declared head-to-head read against; `None` where no campaign is an arm of
    * one. */
   head_to_head_id: string | null;
-  /** Every campaign it is taken over is an arm of that head-to-head. */
-  controlled: boolean;
-  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'scorer_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading')[];
+  /** `differs` on any difference; else `controlled` where every campaign is an arm
+   * of that head-to-head. */
   state: 'controlled' | 'uncontrolled' | 'differs';
+  differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'scorer_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading')[];
 }
 
 /** A cycle's spend: a bucket per spend kind, and the totals every consumer reads
@@ -2886,10 +2945,9 @@ export interface CampaignLayer {
    * slice) — not an error. */
   sp_budget_origin: number | null;
   /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, and the rows ``vote: overlap`` elects
-   * on. It is cut from the cells the origin's own round measured, so it may
-   * not exceed ``sp_budget_origin``. Unset holds as many as a round after the
-   * first walks. */
+   * every pick is read against C0 on. It is cut from the cells the origin's
+   * own round measured, so it may not exceed ``sp_budget_origin``. Unset
+   * holds as many as a round after the first walks. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -3064,12 +3122,11 @@ export interface OptimizationLayer {
    * the dashboard is the tell). */
   budget: Budget | null;
   /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
-   * life per round whose stall `resets` (`OverlapReading.stall`), -1 per
-   * round it `counts`, banked up to ``cap``, and the run stops
-   * ``lives_exhausted`` at 0. A round no arm of which reached the election
-   * banks nothing. ``None`` → ``budget.rounds`` governs. It still caps from
-   * above, so a lives run wanting the full bank sets ``budget: {rounds:
-   * unbounded}``. */
+   * life per round whose stall `resets` (`Election.stall`), -1 per round it
+   * `counts`, banked up to ``cap``, and the run stops ``lives_exhausted`` at
+   * 0. A round no arm of which reached the election banks nothing. ``None`` →
+   * ``budget.rounds`` governs. It still caps from above, so a lives run
+   * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: _LivesConfigFields | null;
   /** Stop ``target_hit`` once the declared pick's level over the origin, on the
    * origin's panel, reaches this at its paired interval's lower bound.
@@ -3268,10 +3325,9 @@ export interface CampaignConfig {
    * slice) — not an error. */
   sp_budget_origin: number;
   /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, and the rows ``vote: overlap`` elects
-   * on. It is cut from the cells the origin's own round measured, so it may
-   * not exceed ``sp_budget_origin``. Unset holds as many as a round after the
-   * first walks. */
+   * every pick is read against C0 on. It is cut from the cells the origin's
+   * own round measured, so it may not exceed ``sp_budget_origin``. Unset
+   * holds as many as a round after the first walks. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -3414,12 +3470,11 @@ export interface OptimizationConfig {
    * the dashboard is the tell). */
   budget: Budget;
   /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
-   * life per round whose stall `resets` (`OverlapReading.stall`), -1 per
-   * round it `counts`, banked up to ``cap``, and the run stops
-   * ``lives_exhausted`` at 0. A round no arm of which reached the election
-   * banks nothing. ``None`` → ``budget.rounds`` governs. It still caps from
-   * above, so a lives run wanting the full bank sets ``budget: {rounds:
-   * unbounded}``. */
+   * life per round whose stall `resets` (`Election.stall`), -1 per round it
+   * `counts`, banked up to ``cap``, and the run stops ``lives_exhausted`` at
+   * 0. A round no arm of which reached the election banks nothing. ``None`` →
+   * ``budget.rounds`` governs. It still caps from above, so a lives run
+   * wanting the full bank sets ``budget: {rounds: unbounded}``. */
   lives: LivesConfig | null;
   /** Stop ``target_hit`` once the declared pick's level over the origin, on the
    * origin's panel, reaches this at its paired interval's lower bound.
@@ -3933,10 +3988,9 @@ export interface ConfigEdit {
    * slice) — not an error. */
   sp_budget_origin: number | null;
   /** How many of each benchmark's cells the origin panel holds — the fixed set
-   * every pick is read against C0 on, and the rows ``vote: overlap`` elects
-   * on. It is cut from the cells the origin's own round measured, so it may
-   * not exceed ``sp_budget_origin``. Unset holds as many as a round after the
-   * first walks. */
+   * every pick is read against C0 on. It is cut from the cells the origin's
+   * own round measured, so it may not exceed ``sp_budget_origin``. Unset
+   * holds as many as a round after the first walks. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4141,10 +4195,10 @@ export interface WorkspaceStorageResponse {
   other_bytes: number;
   /** Fattest-first per-campaign totals (active + archived) */
   campaigns: WorkspaceStorageEntry[];
-  /** Inner sandboxes whose owner file does not parse, counted in no account's
-   * total: the host's report lists them; null on any other account's, which
-   * cannot see them */
-  unreadable_sandboxes: UnreadableSandbox[] | null;
+  /** Inner trees whose name spells no owner, counted in no account's total: the
+   * host's report lists them; null on any other account's, which cannot see
+   * them */
+  unowned_inner_trees: UnownedInnerTree[] | null;
 }
 
 export interface WorkspaceStorageEntry {
@@ -4154,13 +4208,12 @@ export interface WorkspaceStorageEntry {
   on_disk: LeafBytes;
 }
 
-/** An inner sandbox whose owner file does not parse: kept, and no account's. */
-export interface UnreadableSandbox {
-  /** The sandbox's directory name */
+/** An inner tree whose name spells no owner path (`layout.py::inner_tree_owner`):
+ * kept, and no account's. */
+export interface UnownedInnerTree {
+  /** The inner tree's directory name */
   key: string;
   bytes: number;
-  /** Why its owner file does not parse */
-  why: string;
 }
 
 /** The labels a scoped pass may name: each the account's, with an answer in its
@@ -5221,7 +5274,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7771d0e932f3a088";
+export const SERVED_CONTRACT = "263ffd422d91c11d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5278,8 +5331,8 @@ export interface ReadQueries {
     cycle_id?: string | null;
     /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
      * the hierarchy address's `inside` byte-exact. Present, every scope is read
-     * from the inner sandbox; needs campaign_id + cycle_id (the root hop) to
-     * walk from. */
+     * from the inner tree; needs campaign_id + cycle_id (the root hop) to walk
+     * from. */
     descend?: string | null;
     /** Override the ranking key for this read; unset, the dataset's
      * `CampaignConfig.hard_sample_order`. The resolved value comes back on
@@ -5306,17 +5359,17 @@ export interface ReadQueries {
      * winner) or `candidate:<campaign_id>/<cycle_id>/r<round>/<candidate_id>`
      * (one searchpoint, at its round). May span campaigns and datasets, which
      * the comparability verdict then reports on.  An L4 inner run is addressed
-     * like any other, plus the sandbox chain it lives in:
+     * like any other, plus the inner-tree chain it lives in:
      * `;in=<campaign>::<cycle>`, root-first and `~`-joined, the same codec as
-     * `?descend=` because it is the same question. A sandbox is structurally an
-     * ordinary projects tree, so every kind above resolves inside one
-     * unchanged.  A MASK rides the address, `;`-separated, so the record and
-     * the counterfactual can be two channels of one read: `;samples=3,7,11`
-     * restricts every value to those samples, and `;lens=score:<formula>`
-     * (cycles only) re-decides the branch's elections under another criterion
-     * and reads it at the winner that would have stood. The response carries
-     * what that changed in `subjects[].scenario`, worded once as
-     * `scenario.said`, its caveat the said's detail. */
+     * `?descend=` because it is the same question. An inner tree is
+     * structurally an ordinary projects tree, so every kind above resolves
+     * inside one unchanged.  A MASK rides the address, `;`-separated, so the
+     * record and the counterfactual can be two channels of one read:
+     * `;samples=3,7,11` restricts every value to those samples, and
+     * `;lens=score:<formula>` (cycles only) re-decides the branch's elections
+     * under another criterion and reads it at the winner that would have stood.
+     * The response carries what that changed in `subjects[].scenario`, worded
+     * once as `scenario.said`, its caveat the said's detail. */
     subject?: string[];
     /** Expand to one `campaign:` subject per campaign measuring the bank this dataset
      * name labels now, in addition to any named by `subject`. Matched on the
@@ -5420,7 +5473,7 @@ export interface ReadAnswers {
   "head-to-head-price": HeadToHeadPrice;
   "hierarchy": HierarchyResponse;
   "hierarchy-steps": HierarchySteps;
-  "hierarchy-subtree": HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate;
+  "hierarchy-subtree": HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate | InnerCampaignOutline | InnerCycleOutline;
   "library": LibraryResponse;
   "machine-status": MachineStatusResponse;
   "me": MeResponse;

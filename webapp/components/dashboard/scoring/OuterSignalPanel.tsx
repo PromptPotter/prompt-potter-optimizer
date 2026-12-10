@@ -6,6 +6,7 @@ import {
   type ServedRound,
   PRECISION_VERDICT_ADVICE,
   ROUND_ADVANCE_INFO,
+  THETA_CAVEAT_INFO,
 } from "@/lib/api/types";
 import {
   Badge,
@@ -27,15 +28,16 @@ type Lift = {
   advance: RoundAdvance;
 };
 
-// served: `panel_reading.lead` is the pick over C0 on the origin panel, the one reading `advance` judges.
+// served: `panel_reading.lead` is the pick over C0 on the origin panel; `advance` is the round's election's.
 function liftsOf(rounds: ServedRound[]): Lift[] {
   const out: Lift[] = [];
   for (const r of rounds) {
     if (r.round === 0) continue;
-    const { lead, advance } = r.panel_reading;
+    const { advance } = r;
+    const { lead } = r.panel_reading;
     const lift = liftOf(lead);
     const label = lead.b?.address.arm?.label;
-    if (!lift || !label) continue;
+    if (!lift || !label || advance === null) continue;
     out.push({
       round: r.round,
       estimate: lift.estimate,
@@ -94,7 +96,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
   );
   const precision = precise?.panel_precision ?? null;
   const advice = precise?.panel_precision_verdict;
-  const held = rounds.filter((r) => r.hold_up).at(-1) ?? null;
+  const held = rounds.filter((r) => r.hold_up !== null || r.hold_withheld !== null).at(-1) ?? null;
 
   // Before a round completes there is no signal to show, and the time-ray already says a round runs.
   if (!rounds.some((r) => r.round > 0)) return null;
@@ -133,8 +135,13 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
       )}
       {held?.hold_up ? (
         <p className="note-lede">
-          Round {held.round}&rsquo;s promotion holds {fmtEstimate(held.hold_up)} over the parent it
-          beat.
+          Round {held.round}&rsquo;s promotion holds {fmtEstimate(held.hold_up)} over the adopted
+          pick.
+        </p>
+      ) : held?.hold_withheld ? (
+        <p className="note-lede">
+          Round {held.round}&rsquo;s promotion reads no hold over the adopted pick:{" "}
+          {THETA_CAVEAT_INFO[held.hold_withheld].label}.
         </p>
       ) : null}
     </section>

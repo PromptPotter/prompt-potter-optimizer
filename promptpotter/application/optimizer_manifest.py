@@ -116,14 +116,14 @@ def _role(holds: Holds, *kinds: NodeKind) -> dict[str, Any]:
 
 
 class ReferenceRead(NamedTuple):
-    """The round's read of the individual its line stands on: pass role, bracket, and for good?"""
+    """The round's read of the adopted (`run_standing.py::declared_selection`): pass role, bracket, and for good?"""
 
     role: ArmRole
     bracket: CampaignPhase
     permanent: bool = False
 
 
-PARENT_READ = ReferenceRead(MeasurementRole.PARENT, CampaignPhase.MEASURE)
+ADOPTED_READ = ReferenceRead(MeasurementRole.ADOPTED, CampaignPhase.MEASURE)
 
 
 @dataclass(frozen=True)
@@ -149,7 +149,7 @@ class RoundPlan:
     adapters: tuple[Adapter, ...] = field(metadata=_role("any number of", NodeKind.LLM))
     controller: Controller | None = field(metadata=_role("at most one", NodeKind.CONTROLLER))
     # The round's acts, the optimizer's here; check-in's plan holds its own (`origin.py::checkin_plan`).
-    reference: ReferenceRead = PARENT_READ
+    reference: ReferenceRead = ADOPTED_READ
     crown: Literal["panel_gate", "origin_gate"] = "panel_gate"
     verify: Literal["saturation", "noise_floor"] = "saturation"
 
@@ -338,12 +338,11 @@ class ManifestSelection:
         return self.round_panel(search).cells
 
     def round_walk_cells_ceiling(self, search: int) -> int:
-        """The most cells one round's arm walks and the parent's reads buy on the panel; the origin-panel
-        reads that follow are priced by what ran, never bounded here."""
+        """The most cells one round's arm walks and the parent's and the adopted's reads buy on the panel."""
         ceilings = []
         for pipeline, walk in self.plan.round_walks.items():
             panel, arms = self.round_panel(search, pipeline), self.walk_arms(walk)
-            read = self.selector.parent_read(panel) + sum(p.parent_read(panel) for p in walk)
+            read = self.selector.adopted_read(panel) + sum(p.parent_read(panel) for p in walk)
             # The parent's reads are a union inside the panel's cells.
             ceilings.append(arms * panel.cells + min(read, panel.cells))
         return max(ceilings)

@@ -1,0 +1,89 @@
+pipeline:
+  description: >-
+    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): bbh-word-sorting-8b holds 250 rows (`inner/tasks.py::_overrun_split`).
+    `sort/`'s seats widened to sixteen. The null arm re-runs C0 at a per-seat SD of 0.104
+    (`…__c89071`), and a seat's lift is the form fix every generator finds against this origin,
+    so these seats leave an optimizer prompt no headroom (benchmarks.md). Seeds 1-6 are
+    `sort/`'s; seed-7 stays held out.
+
+campaign:
+  optimization:
+    # A contrast reads every arm on every search seat: no seat is left out of a round's draw and no
+    # arm is cut before it has met all sixteen.
+    elimination_n_min: 16
+    nodes:
+      adaptive_queue:
+        config:
+          sp_budget_round: 16
+
+panel:
+  tasks:
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-1
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 1
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-2
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 2
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-3
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 3
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-4
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 4
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-5
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 5
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-6
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 6
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-7
+      held_out: true
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 7
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-8
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 8
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-9
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 9
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-10
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 10
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-11
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 11
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-12
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 12
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-13
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 13
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-14
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 14
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-15
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 15
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-16
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 16
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-17
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 17

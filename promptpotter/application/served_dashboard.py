@@ -399,7 +399,7 @@ def _lookahead(
 ) -> SampleLookahead:
     ceiling = state.max_cells_in_flight
     held = HeldLookahead(UNARMED) if standing is None else standing.lookahead
-    depth, asked_abreast = effective_lookahead(held.press, ceiling)
+    depth, asked_abreast, _ = effective_lookahead(held.press, ceiling)
     pressed: LookaheadCells = "max" if ceiling > 1 and held.press.cells == "max" else depth
     abreast: LookaheadAbreast = asked_abreast if ceiling > 1 else 1
     # The most calls both axes together hold out, the ceiling bounding them.

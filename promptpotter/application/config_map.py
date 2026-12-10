@@ -116,7 +116,7 @@ COUPLING_SEVERITY_TONE: Worded[CouplingSeverity, Tone] = Worded(
 
 
 # Bound to the run: ``predicate`` reads a config and the budget it runs under, a run's own
-# (`LaunchSpan.run_budget`), else the one it declares.
+# (`Session.run_budget`), else the one it declares.
 COUPLINGS: tuple[Coupling, ...] = (
     Coupling(
         name="fatal_fastpath_needs_degradation",

@@ -192,18 +192,14 @@ def _evolution(b: PotterView) -> list[Item]:
     if not rounds:
         return []
     labels = " · ".join(
-        f"r{rr.round} {ROUND_ADVANCE_INFO[rr.origin_panel.reading.advance].label}" for rr in rounds[-5:]
+        f"r{rr.round} {ROUND_ADVANCE_INFO[rr.election.advance].label}" for rr in rounds[-5:] if rr.election is not None
     )
     lines = [
         f"EVOLUTION — L1 stall: {b.l1_stall_depth} rounds since the best-so-far line "
         f"last advanced on the origin panel.\n  {labels}"
     ]
     line, overlap = next(
-        (
-            (line, rr.origin_panel.reading)
-            for rr in reversed(b.lineage.rounds)
-            if (line := overlap_line(rr.origin_panel.reading))
-        ),
+        ((line, rr.origin_panel) for rr in reversed(b.lineage.rounds) if (line := overlap_line(rr.origin_panel))),
         ([], None),
     )
     if overlap is None:

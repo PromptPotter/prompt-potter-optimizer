@@ -37,9 +37,8 @@ class RoundClosedRecord(Round, CycleRecord):
     # Neither is filed: its rows are addresses, and the fold holding it stamps where it landed.
     at_offset: int | None = Field(default=None, exclude=True)
     sheets: None = Field(default=None, exclude=True)
-    # Its arms' rows as archive addresses, in walk order, then its origin-panel rows by individual.
+    # Its arms' rows as archive addresses, in walk order.
     cells: dict[ArmKey, list[WalkedCell]]
-    panel_cells: dict[str, list[WalkedCell]]
     # Each walked cell's position in the bank the cycle drew: a cell carries its key alone.
     positions: dict[str, int]
     outlay: LineOutlay
@@ -49,13 +48,12 @@ class RoundClosedRecord(Round, CycleRecord):
         """*rr*'s close, stamped with the line's *outlay* as it closes; a restatement keeps its
         round's own, never the launch restating it."""
         rows = rr.held_rows
-        cells, panel = rows.addresses(), rows.panel_addresses()
-        walked = {key for walk in (*cells.values(), *panel.values()) for key, _, _ in walk}
+        cells = rows.addresses()
+        walked = {key for walk in cells.values() for key, _, _ in walk}
         return cls(
             **{name: getattr(rr, name) for name in _STATED},
             optimizer_state=rr.closed_state,
             cells=cells,
-            panel_cells=panel,
             positions={key: position_of[key] for key in walked},
             outlay=outlay,
         )
@@ -75,7 +73,7 @@ class RoundClosedRecord(Round, CycleRecord):
         )
 
     def walks(self) -> list[IndividualWalk[WalkedCell]]:
-        return round_walks(self.cells, self.panel_cells)
+        return round_walks(self.cells)
 
     def restated(self, optimizer_state: OptimizerState) -> RoundClosedRecord:
         """This round as a fork's branch states it on the child's ledger: holding what the line

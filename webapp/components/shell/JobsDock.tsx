@@ -3,7 +3,7 @@ import { navigate, openView, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { decodeCyclePath, encodeCyclePath } from "@/lib/ids";
 import { fmtAgo } from "@/lib/format";
-import { RUN_PHASE_INFO, type HierarchyCycle, type MachineSlot } from "@/lib/api/types";
+import { RUN_PHASE_INFO, type HierarchyCycle, type MachineJob } from "@/lib/api/types";
 import { figureOf } from "@/lib/derivations";
 import { readyData } from "@/lib/hooks/useRead";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
@@ -13,7 +13,7 @@ import { PotterMark } from "@/components/brand/PotterMark";
 const POTTER_GLYPH = <PotterMark size={16} />;
 
 // A pass scoring no cycle has no status: its phase is its slot's stage.
-function passLabel(s: MachineSlot): string {
+function passLabel(s: MachineJob): string {
   return `${s.what} · ${s.stage === "running" ? `started ${fmtAgo(s.started_at)}` : s.stage}`;
 }
 

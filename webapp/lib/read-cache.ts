@@ -57,7 +57,7 @@ export interface ReadDescriptor<T, B = T> {
   keep?: string;
   // A body that is not the answer yet (a warming dashboard): the read stays `loading` on it.
   accept?: (body: B) => body is B & T;
-  // After `GONE_CONFIRM_LIMIT` straight 404s: the retry stops and this runs, once per id.
+  // After `GONE_CONFIRM_LIMIT` straight 404s: the retry stops and this runs once per id, a reader's that declares it.
   onGone?: () => void;
 }
 
@@ -218,7 +218,9 @@ function fail(slot: Slot, e: unknown): void {
     slot.misses += 1;
     if (slot.misses === GONE_CONFIRM_LIMIT) {
       slot.stopped = true;
-      read.onGone?.();
+      // Once per id, by a reader that owns the verdict, whichever descriptor is newest.
+      const readers = slot.subs.size > 0 ? [...slot.subs].map((sub) => sub.read()) : [read];
+      readers.find((reader) => reader.onGone)?.onGone?.();
     }
   } else {
     slot.misses = 0;

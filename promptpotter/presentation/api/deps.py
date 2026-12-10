@@ -82,7 +82,7 @@ def _drawn(request: Request, identity: IdentityDep) -> None:
 
 
 def _caller(request: Request, identity: IdentityContext, jobs: JobRegistry) -> Caller:
-    """The account opened at the served root, handed inward; an inner sandbox is reached by DESCENT
+    """The account opened at the served root, handed inward; an inner tree is reached by DESCENT
     (``?descend=``), never by a store at another root. It reads only: an account opens at sign-in
     or at its first act (`account_of`), never at a read."""
     carrier = getattr(request.state, "carrier", None) if identity.carried_by else None

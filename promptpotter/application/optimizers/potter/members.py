@@ -1,5 +1,5 @@
 import itertools
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
 from typing import Any, ClassVar, Literal, cast
 
@@ -59,7 +59,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     proposed_fork,
     proposed_terminate,
 )
-from promptpotter.application.optimizers.potter.election import crowning_cells, elect_on_pairings
+from promptpotter.application.optimizers.potter.election import elect_on_pairings
 from promptpotter.application.optimizers.potter.escalation import (
     EscalationReading,
     EscalationRule,
@@ -135,6 +135,33 @@ def _strata(pool: list[Sample], by: CellStrata) -> list[list[Sample]]:
     return list(out.values())
 
 
+def line_reads(rounds: Sequence[Round]) -> dict[str, int]:
+    """Each search row a line member holds a cell on, by the last round that read it: a member is
+    an individual a round ended on, the origin first."""
+    line = {rr.election.ended_on for rr in rounds if rr.election is not None}
+    return {cell.key: rr.round for rr in rounds for key in line for cell in rr.rows(key)}
+
+
+def seen_rows(line: Sequence[Round]) -> int:
+    """The rows of *line*'s last round's draw a line member held before it opened."""
+    *before, rr = line
+    read = line_reads(before)
+    return len({cell.key for sheet in rr.held_rows.cells.values() for cell in sheet if cell.key in read})
+
+
+def unseen_prefix(ordered: Sequence[Sample], read: Mapping[str, int], budget: int) -> list[Sample]:
+    """*budget* rows of *ordered*, the never-read first, then by the round that last read them,
+    each tier covered (`covered_prefix`) in its own order."""
+
+    def last_read(s: Sample) -> int:
+        return read.get(s.key, -1)
+
+    picked: list[Sample] = []
+    for _, tier in itertools.groupby(sorted(ordered, key=last_read), last_read):
+        picked += covered_prefix(list(tier), budget - len(picked))
+    return picked
+
+
 class AdaptiveQueue(optimizer_contract.Sampler):
     """ONE order every arm walks: shared prefixes keep paired stats comparable."""
 
@@ -143,6 +170,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
     knobs: ClassVar[type[StrictModel]] = AdaptiveQueueKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Replay})
     size_knob: ClassVar[str | None] = "sp_budget_round"
+    reads_unseen: ClassVar[bool] = True
 
     def drawn(self, knobs: AdaptiveQueueKnobs, _search: int, _pipeline: str) -> optimizer_contract.DrawSize:
         # Unclamped: a budget above the search split is the finding preflight reports.
@@ -150,17 +178,16 @@ class AdaptiveQueue(optimizer_contract.Sampler):
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
         knobs = ctx.knobs(AdaptiveQueueKnobs)
-        lineage = ctx.read(Lineage)
-        # A race read on cells that crowned its parent re-reads the parent's luck as its ability.
-        crowned = crowning_cells(lineage.rounds, lineage.parent.id, {s.id: s.key for s in pool})
-        pool = [s for s in pool if s.key not in crowned]
+        # The line's unseen rows first, then the longest unread: no crown reads a row the line was
+        # selected on while the split holds one it never read.
+        read = line_reads(ctx.read(Lineage).rounds)
         # No outcome and no ability choose a cell, so the walks and the election read one draw.
-        # A cold ruler keeps the campaign-start prefix, whose shared cells warm it fastest.
+        # A cold ruler keeps the bank's order, whose shared cells warm it fastest.
         resubset = knobs.per_round_resubset and ctx.read(Ruler).delta_ruler is not None
         rng = ctx.read(Replay).rng()
 
         def pick(stratum: list[Sample], budget: int) -> list[Sample]:
-            return covered_prefix(rng.sample(stratum, len(stratum)) if resubset else stratum, budget)
+            return unseen_prefix(rng.sample(stratum, len(stratum)) if resubset else stratum, read, budget)
 
         strata = _strata(pool, knobs.strata)
         shares = stratum_shares([len(s) for s in strata], knobs.sp_budget_round)
@@ -168,6 +195,10 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         # The strata interleave, so a prefix a cut stops at reads each as evenly as the draw can;
         # every cell closes a block: PoBB decides after each one.
         return round_samples([cell for at in itertools.zip_longest(*picks) for cell in at if cell is not None], 1)
+
+    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+        seen = seen_rows(closing.line)
+        return [stat_fact("seen_rows", "draw rows the line had read", str(seen), float(seen))]
 
 
 class L1Generate(LayoutNode, optimizer_contract.Proposer):
@@ -305,7 +336,7 @@ class PairedElection(optimizer_contract.Selector):
     name: ClassVar[str] = "paired_election"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Bounds, Lineage, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
     elects_partial: ClassVar[bool] = True
     # Every crown reads the paired fitness verdicts.
     elects_on: ClassVar[DisplayMetric] = "fitness"
@@ -313,9 +344,9 @@ class PairedElection(optimizer_contract.Selector):
     def admission(self, selected: SelectedOptimizer) -> float:
         return selected.knobs_of(self.name, ElectionKnobs).admission
 
-    def covered(self, _selected: SelectedOptimizer, cells: CellSheet, parent: Collection[str]) -> int:
-        """The cells the parent answered too: all its pairing can read (`election.py::covered`)."""
-        return sum(1 for cell in cells if cell.scored and cell.key in parent)
+    def covered(self, _selected: SelectedOptimizer, cells: CellSheet, adopted: Collection[str]) -> int:
+        """The cells the adopted answered too: all its pairing can read (`election.py::covered`)."""
+        return sum(1 for cell in cells if cell.scored and cell.key in adopted)
 
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection:
         return elect_on_pairings(ctx, measured)
@@ -596,7 +627,8 @@ class Escalation(optimizer_contract.Controller):
 
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)
-        ladder = bank_round(ctx.slice(Ladder), round_result.origin_panel.reading.stall)
+        assert round_result.election is not None, "a round banks its election's stall"
+        ladder = bank_round(ctx.slice(Ladder), round_result.election.stall)
         event = decide_escalation(
             l1_stall_count=ladder.l1_stall_count,
             l1_patience=knobs.l1_patience,

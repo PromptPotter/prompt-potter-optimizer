@@ -12,7 +12,14 @@ from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
-from promptpotter.domain.origin_panel import LineRate, OverlapReading, RoundEnding, line_by_individual, overlap_line
+from promptpotter.domain.origin_panel import (
+    LineRate,
+    OverlapReading,
+    RoundAdvance,
+    RoundEnding,
+    line_by_individual,
+    overlap_line,
+)
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.rounds import RoundClosedRecord
@@ -20,7 +27,7 @@ from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
-from promptpotter.domain.ruler import LevelSeries
+from promptpotter.domain.ruler import LevelSeries, ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
 from promptpotter.domain.scoring import Grade, GradedCell, MeasuredCell, SampleStatus, is_hit
 from promptpotter.domain.spend import (
@@ -370,6 +377,7 @@ class ServedRound(FrozenModel):
     round: int
     leading: ArmName | None = Field(description="The one arm this round is read off, as its selector named it.")
     ending: RoundEnding | None = Field(description="How the round ended on `leading`; null where it holds no election.")
+    advance: RoundAdvance | None = Field(description="Its election's advance of the line; null where it holds none.")
     decided_on: str | None = Field(
         default=None, description="The reading the round was decided on, worded; null where none is banked."
     )
@@ -387,6 +395,10 @@ class ServedRound(FrozenModel):
     selection_movement: list[SampleMovement] = Field(description="How each `selection` sample moved since measured.")
     measured: list[int] = Field(description="The samples `selection` holds, each once, in id order.")
     hold_up: Estimate | None = Field(description="This round's promotion read on every row it met; null if none.")
+    hold_withheld: ThetaCaveat | None = Field(
+        description="The caveat that withholds a promotion's `hold_up` (its level's or the adopted's, worded by "
+        "`THETA_CAVEAT_INFO`); null where the hold is read or the round promoted none."
+    )
     remainder: RoundRemainder | None = Field(
         description="What it billed beyond its arms' own; null where its ledger filed no call in it, and off the "
         "dashboard."
@@ -481,7 +493,7 @@ def served_rounds(
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else outer.get((0, head.ended_on), ())
-    panels = (r.origin_panel.reading for r in reversed(ordered))
+    panels = (r.origin_panel for r in reversed(ordered))
     line = line_by_individual(next((p for p in panels if overlap_line(p)), None))
     served: list[ServedRound] = []
     previous: Sequence[int] = ()
@@ -495,6 +507,7 @@ def served_rounds(
         election, benched = close.election, bench.get(close.round)
         ending = None if election is None else election.ending
         leading = None if election is None else election.leading
+        held = None if election is None or not election.ending.moves_line else election.adopted
         precision = (
             None
             if leading is None or ending is RoundEnding.ADOPTED
@@ -506,6 +519,7 @@ def served_rounds(
                 round=close.round,
                 leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
                 ending=ending,
+                advance=None if election is None else election.advance,
                 decided_on=None
                 if election is None or election.deciding_pair is None
                 else election.deciding_pair.decided_text,
@@ -519,13 +533,14 @@ def served_rounds(
                 ],
                 selection=selection,
                 health=RoundHealth.of(close),
-                panel_reading=close.origin_panel.reading,
+                panel_reading=close.origin_panel,
                 panel_precision=precision,
                 optimizer_facts=close.optimizer_facts,
                 panel_precision_verdict=None if precision is None else precision_verdict(precision),
                 selection_movement=movement,
                 measured=sorted(set(selection)),
-                hold_up=None if series is None or ending is None or not ending.moves_line else series.hold(close.round),
+                hold_up=None if series is None or held is None else series.hold(close.round, held.round),
+                hold_withheld=None if series is None or held is None else series.withholding(close.round, held.round),
                 remainder=None,
             )
         )

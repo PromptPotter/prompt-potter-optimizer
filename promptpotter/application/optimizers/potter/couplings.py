@@ -1,6 +1,6 @@
 from collections.abc import Callable
 
-from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, EscalationKnobs
+from promptpotter.application.optimizers.potter.knobs import EscalationKnobs
 from promptpotter.domain.phase_acts import Coupling
 
 POBB = (
@@ -32,24 +32,6 @@ POBB = (
         ),
         severity="collision",
         predicate=lambda _c, k, _d, s: k.epsilon * (s.arms_per_round + 1) >= 1,
-    ),
-    Coupling(
-        name="informative_rows_without_overlap",
-        knobs=("row_choice",),
-        relation=(
-            "row_choice=informative orders the draw's rows by expected information, so an arm cut "
-            "short read the rows the race chose, never a blind prefix of the draw; the election then "
-            "pairs an arm with its parent on the origin panel alone, paired_election.vote=overlap."
-        ),
-        consequence=(
-            "The selector votes on the rows the race chose, which are no longer a blind draw, so "
-            "the bar would read the race's choice as the arm's ability. Refused before the mint."
-        ),
-        severity="refused",
-        predicate=lambda _c, k, _d, s: (
-            k.row_choice == "informative"
-            and not (isinstance(election := s.knobs(s.selector.name), ElectionKnobs) and election.vote == "overlap")
-        ),
     ),
     Coupling(
         name="refit_without_informative_rows",

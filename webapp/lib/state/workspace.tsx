@@ -2,7 +2,6 @@ import { useEffect, useMemo } from "react";
 import {
   decodeCyclePath,
   encodeCyclePath,
-  ownerOfAddress,
   pathLeaf,
   pathOfAddress,
   pathRoot,
@@ -33,7 +32,6 @@ import {
 import { activeRead, hierarchyRead, subtreeRead } from "@/lib/api/reads";
 import { CYCLE_PATH_HOP_SEP, type CycleHop, type HierarchyCampaign, type ListedCampaign, type RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
-import { indexLineage } from "@/lib/derivations";
 import { registryOf, useCampaign, useRegistry } from "@/lib/hooks/useRegistry";
 import { shownData } from "@/lib/hooks/useRead";
 import { readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
@@ -88,15 +86,16 @@ type Chosen = Extract<NonNullable<ViewedSubject>, { path: CyclePath }>;
 
 const chosenOf = (subject: ViewedSubject): Chosen | null => (subject !== null && "path" in subject ? subject : null);
 const lineOf = (subject: ViewedSubject): string | null => (subject !== null && "campaign" in subject ? subject.campaign : null);
-// A nested campaign is no listing's: its top-level campaign's deep read serves it.
-const lineOwnerOf = (line: string | null): string | null =>
-  line !== null && line.includes(CYCLE_PATH_HOP_SEP) ? ownerOfAddress(line) : null;
-const lineTreeRead = (owner: string | null) => (owner ? subtreeRead(owner, null, null) : null);
+// A nested campaign's line, which no listing holds: its own address's deep read serves it.
+const nestedLineOf = (line: string | null): string | null =>
+  line !== null && line.includes(CYCLE_PATH_HOP_SEP) ? line : null;
+// Its own address confirming it gone leaves the line, as a landed listing without it leaves a top one.
+const lineTreeRead = (nested: string | null) =>
+  nested ? { ...subtreeRead(nested, null, null), onGone: () => reportLineGone(nested) } : null;
 
 // A campaign's line stands on the leaf it is served now; null while no read holds it.
 function lineLeafOf(line: string, join: Join): string | null {
-  const owner = lineOwnerOf(line);
-  const entry = (owner ? indexLineage(shownData(join.lineTree)).byAddress : join.byAddress).get(line);
+  const entry = nestedLineOf(line) ? shownData(join.lineTree) : join.byAddress.get(line);
   return entry?.entry_kind === "campaign" ? entry.facts.live_cycle : null;
 }
 
@@ -128,7 +127,7 @@ function joinOf(screen: Address, active: CycleHop | null): Join {
     byAddress: registryOf(shownData(listing)).byAddress,
     listingLanded: listing.status === "ready",
     active,
-    lineTree: peek(lineTreeRead(lineOwnerOf(lineOf(screen.subject)))),
+    lineTree: peek(lineTreeRead(nestedLineOf(lineOf(screen.subject)))),
   };
 }
 
@@ -170,7 +169,7 @@ function followPointer(screen: Address, active: CycleHop | null): Address {
 function goneLine(screen: Address, join: Join): string | null {
   const line = lineOf(screen.subject);
   if (line === null || lineLeafOf(line, join) !== null) return null;
-  return (lineOwnerOf(line) ? join.lineTree.status : join.listingLanded ? "ready" : "loading") === "ready" ? line : null;
+  return (nestedLineOf(line) ? join.lineTree.status : join.listingLanded ? "ready" : "loading") === "ready" ? line : null;
 }
 
 // `replaceState`, not `push`: Back leaves the app. A read hash is written back canonical; the
@@ -319,11 +318,18 @@ export function reportAddressGone(address: string): void {
   sayGone({ address, cause: "gone" });
 }
 
+function reportLineGone(line: string): void {
+  const { screen } = store.get();
+  if (lineOf(screen.subject) !== line) return;
+  commit({ screen: { ...screen, subject: null, keys: NO_KEYS } });
+  sayGone({ address: line, cause: "gone" });
+}
+
 // The one mount: it reads the hash, follows the bar, and reconciles the screen the moment the
 // followed run or a line's read moves, in the same tick the readers learn of it.
 export function WorkspaceListener(): null {
   const { status } = useAuth();
-  const owner = store.useStore((s) => lineOwnerOf(lineOf(s.screen.subject)));
+  const nested = store.useStore((s) => nestedLineOf(lineOf(s.screen.subject)));
   useEffect(() => {
     store.set(UNOPENED);
     written = pointer = remembered = null;
@@ -339,11 +345,11 @@ export function WorkspaceListener(): null {
   }, []);
   useEffect(() => {
     signedIn = status === "authed";
-    const reads = signedIn ? [activeRead(), hierarchyRead(), lineTreeRead(owner)] : [];
+    const reads = signedIn ? [activeRead(), hierarchyRead(), lineTreeRead(nested)] : [];
     const offs = reads.flatMap((r) => (r ? [subscribe(() => r as ReadDescriptor<unknown>, () => commit({}))] : []));
     commit({});
     return () => offs.forEach((off) => off());
-  }, [status, owner]);
+  }, [status, nested]);
   return null;
 }
 

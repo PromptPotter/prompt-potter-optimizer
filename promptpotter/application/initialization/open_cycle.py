@@ -2,8 +2,8 @@
 the launch's book on its own cycle (`onto_fork`)."""
 
 import asyncio
-from copy import copy
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import stand_held_budget
@@ -15,10 +15,10 @@ from promptpotter.application.jobs.launcher.opening import open_spend_book, supe
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
-from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl, close_dead_bench
+from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench, run_control
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.scoring.turns import NEXT_CELL
-from promptpotter.application.session import LaunchClock, Session, cycle_projections, retarget_inner_spawn
+from promptpotter.application.session import Session, cycle_projections, retarget_inner_spawn
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
@@ -28,29 +28,22 @@ from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
+from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record
 from promptpotter.infrastructure.llm.pricing import refresh_rates
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book, filed
 from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
-from promptpotter.infrastructure.run_scope import held, rescope
-from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.run_scope import held, rescope, run_scope
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
 from promptpotter.infrastructure.store.session_pointer import save_active_pointer
 
 
-def start_launch(session: Session) -> None:
-    session.span.clock = LaunchClock.now()
-    session.span.control = RunControl(
-        commands=session.store.commands, enclosing=session.span.control.enclosing, acting=session.span.control.acting
-    )
-
-
-async def open_launch(session: Session, *, budget: HeldBudget) -> tuple[Concluded, TaskDecomposition]:
-    """Round 0's head before its walk, and its framing; the held ceiling rides the span (`LaunchSpan.run_budget`)."""
+async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
+    """Round 0's head before its walk, and its framing; it wires its job's grant (`Session.run_budget`)."""
     # Read first, for its refusal: its proof and judges refuse before any spend, and every stop the
     # launch can meet from here closes with it (`entry.py::close_cycle`).
     session.scoring  # noqa: B018
@@ -59,10 +52,10 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> tuple[Conclude
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))
     await asyncio.to_thread(refresh_rates)
     # Admission already layered seed and standing: the run reads this, its config what it declared.
-    session.span.held = budget
+    granted = session.run_grant()
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
-    declare_run_wiring(session, session.span.run_budget())
-    stand_held_budget(session.store, session.hop, budget)
+    declare_run_wiring(session, granted.admitted)
+    stand_held_budget(session.store, session.hop, granted)
 
     # After the declaration, and before the origin pass, which spends.
     arm_run_controls(session)
@@ -79,46 +72,56 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> tuple[Conclude
 
 def arm_run_controls(session: Session) -> None:
     """Always armed, caps or none, before origin scoring spends; a fork arms its own cycle dir."""
-    if session.span.held is None or session.span.hold is None:
-        raise RuntimeError("a run's book is armed only over what admission held for it")
-    session.span.flight = FlightGauge()
+    granted, scope = session.run_grant(), run_scope()
     book = open_spend_book(
-        session.span.held,
+        granted.model_copy(update={"admitted": session.run_budget()}),
         stores=session.store,
         hop=session.hop,
         meters=ceiling_meter(session.purpose),
-        opened=session.span.launch_clock().monotonic,
+        opened=held(scope.launch_clock, LaunchClock).monotonic,
         live=True,
     )
     book.ledger = billing_ledger("the run's book")
     # A nested run (an L4 inner cell) arms in its spawner's book, which admits it too.
-    if (spawner := session.span.spawner) is not None:
+    if (spawner := scope.spawner) is not None:
         book.enclosing = held(spawner.book, SpendBook)
         book.root_round, book.root_pass = spawner.root_round, spawner.root_pass
-    rescope(book=book)
+    # Its cycle's, held by its job, under the runs enclosing it and the commands it acts for.
+    cycle, hold = session.store.campaigns.subject(session.hop), granted.job_id
+    control = replace(run_control(), commands=session.store.commands, cycle=cycle, hold=hold)
+    # On the loop alone (off it, a rescope dies with its thread's copy); the rate-limit wait polls the pause.
+    rescope(book=book, pause=control, flight=FlightGauge())
+
+
+@dataclass(frozen=True)
+class EnteredCycle:
+    """The cycle a run entered (`enter_cycle`): its ledger's projections, the line's readout a fork's continues."""
+
+    projecting: Projecting
+    readout: Projection
+
+    def release(self) -> None:
+        """On every exit, the run's and the fork handoff's: its projections close undrained."""
+        self.projecting.close(drain=False)
+
+
+def enter_cycle(
+    session: Session, *, sink: Callable[[str], None] | None = None, parent: Projection | None = None
+) -> EnteredCycle:
+    """THE run boundary on *session*'s cycle (a fork's parent let go at the cut's LAND), its readout
+    saying to *sink* or continuing *parent*'s."""
     store = session.store
-    session.span.control = replace(
-        session.span.control,
-        commands=store.commands,
-        cycle=store.campaigns.subject(session.hop),
-        hold=session.span.hold.control.hold,
-    )
-    # The rate-limit countdown polls it too — the one blocking seam that otherwise ignores a pause.
-    rescope(abort_check=session.span.control.pause_requested)
-
-
-def enter_cycle(session: Session) -> None:
-    """THE run boundary on *session*'s cycle; a fork's parent stays held until `onto_fork` releases it."""
-    store, span = session.store, session.span
-    # Before the ledger opens: from here a second launch of the cycle is refused, not interleaved.
-    hold = ProducerHold(store, session.hop, scoring_pass=False)
+    # Its job's claim holds the cycle: a second launch was refused at its ask (`refuse_taken_cycle`).
+    hold = RunBoundary(store, session.hop)
     projecting = LedgerIndex.of(store.campaigns.ledger(session.hop)).projecting()
     try:
         if store.campaigns.read(session.hop, RUN_LIMITS) is None:
             raise RuntimeError(f"enter_cycle: the ledger of {session.hop} declares no run wiring")
         # Each joins at the line the index stands at; the dashboard is first written at a close.
         projecting.add(DashboardCheckout(CycleDir(store.campaigns.cycle_dir(session.hop))))
-        for made in cycle_projections():
+        line_readout, made_each = cycle_projections()
+        projecting.add(readout := line_readout(session, sink, parent))
+        for made in made_each:
             projecting.add(made(session))
         prior = store.campaigns.last(session.hop, RunPhaseRecord)
         # Any declaration after a `terminal` one retires that ending (`cycle_state.py::CycleFacts`).
@@ -130,50 +133,47 @@ def enter_cycle(session: Session) -> None:
         # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
         save_active_pointer(store.base_dir, session.hop)
     except BaseException:
-        try:
-            projecting.close(drain=False)
-        finally:
-            hold.release()
+        projecting.close(drain=False)
         raise
-    span.hold, span.projecting = hold, projecting
     close_dead_bench(store, session.hop)
+    return EnteredCycle(projecting, readout)
 
 
-def drain_cycle(session: Session) -> None:
+def drain_cycle(session: Session, entered: EnteredCycle) -> None:
     """Drains only: the release is the run's `finally` and the fork handoff's."""
-    assert session.span.projecting is not None, "a run drains the cycle it entered"
-    session.span.projecting.close()
+    entered.projecting.close()
     book = bound_book()
-    ledger = session.store.campaigns.ledger(session.hop)
-    if book is not None and book.ledger is not None and book.ledger.path == ledger:
+    if book is not None and book.ledger is not None and book.ledger.path == session.store.campaigns.ledger(session.hop):
         rescope(book=book.enclosing)
 
 
-def _rebased(session: Session) -> None:
-    # The fork's take: everything it stands on, its share included (`bench/fork.py::cut_run_fork`),
-    # landed before it supersedes its parent.
+def _rebased(session: Session, parent: EnteredCycle) -> EnteredCycle:
+    # The fork's take, its share included (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
     supersede_parent(session.store, session.hop)
-    enter_cycle(session)
+    return enter_cycle(session, parent=parent.readout)
 
 
-async def onto_fork(session: Session, fork: CycleHop) -> Session:
-    """THE in-process move onto a fork, a rebase's and a divergence's."""
-    # The parent's hold, which the launch's span leaves for the fork's once the fork stands.
-    parent = copy(session.span)
+async def onto_fork(session: Session, parent: EnteredCycle, fork: CycleHop) -> tuple[Session, EnteredCycle]:
+    """THE in-process move onto a fork, a rebase's and a divergence's: *parent* let go once it stands."""
+    budget = session.run_budget()
     # The fork resolves what its own chain lays, its start's overrides included.
     at = CampaignCycle(session.campaign, fork.cycle_id)
     session = bind_resolution(session.bound(at), cycle_config(session.store, at))
-    await asyncio.to_thread(_rebased, session)
-    # A rebase's own caps ride the admitted run, which is wired as its projections open.
-    if (start := session.bound_resolution.cycle.own_start) is not None:
-        session.span.lay_budget(start.config_overrides.budget)
-    declare_run_wiring(session, session.span.run_budget())
-    # The line's every emit lands on the cycle it moved onto, under the launch's one scope.
-    rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))
-    arm_run_controls(session)
-    # Held through the fork's mint, which moves the campaign's holds off it.
+    entered = await asyncio.to_thread(_rebased, session, parent)
+    try:
+        # A rebase's own caps over the parent's run, wired as its projections open.
+        if (start := session.bound_resolution.cycle.own_start) is not None:
+            budget = budget.over(start.config_overrides.budget)
+        declare_run_wiring(session, budget)
+        # The line's every emit lands on the cycle it moved onto, under the launch's one scope.
+        rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))
+        arm_run_controls(session)
+    except BaseException:  # the line still holds *parent*; the fork it never took goes here
+        entered.release()
+        raise
+    # Its job moved off it at the cut, which filed its stop (`bench/fork.py::cut_run_fork`).
     parent.release()
-    return session
+    return session, entered
 
 
 def _init_cycle(session: Session) -> None:

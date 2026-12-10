@@ -18,7 +18,6 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.identity import Principal
-from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 
@@ -63,8 +62,8 @@ class Reelection(FrozenModel):
     displaced: RoundEnding
 
 
-# Marked: `OverlapReading.stall` is the ONE pacing rule L1 patience, `rounds_without_advance` and
-# the life bank read; the words (`ROUND_ADVANCE_INFO`) reach a closure only where a prompt prints one.
+# Marked: `Election.stall` is the ONE pacing rule L1 patience, `rounds_without_advance` and the
+# life bank read; the words (`ROUND_ADVANCE_INFO`) reach a closure only where a prompt prints one.
 class RoundAdvance(StrEnum):
     """Whether a closed round ADVANCED the best-so-far line."""
 
@@ -131,26 +130,27 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
 assert ROUND_ADVANCE_INFO.keys() == set(RoundAdvance)
 
 
-def round_advance(ending: RoundEnding, lead: PairedReading) -> RoundAdvance:
-    """Only *lead* (pick over C0, origin panel) advances the line, separated where its interval clears."""
+def round_advance(ending: RoundEnding, crown: PairedReading) -> RoundAdvance:
+    """Only *crown* (the crowned arm over the adopted, on the round's draw: `round.py::crown_of`)
+    advances the line, separated where its interval clears: a row no line member read."""
     if ending is RoundEnding.ADOPTED:
         return RoundAdvance.ORIGIN
     if ending is not RoundEnding.CROWNED:
         return RoundAdvance.MOVED_UNCROWNED if ending.moves_line else RoundAdvance.HELD
-    match lead.state.kind:
+    match crown.state.kind:
         case ReadingStateKind.UNPAIRED:
             return RoundAdvance.ADVANCED_UNPAIRED
         case ReadingStateKind.WAITING | ReadingStateKind.ABSENT | ReadingStateKind.REFUSED:
             return RoundAdvance.UNREAD
         case ReadingStateKind.READ:
-            assert lead.state is ReadingState.READ
-            # ONE interval read: the pick over C0, never a point compare beside it.
-            separated = lead.headline.side == "above"
+            assert crown.state is ReadingState.READ
+            # ONE interval read: the crown over the adopted, never a point compare beside it.
+            separated = crown.headline.side == "above"
             return RoundAdvance.ADVANCED if separated else RoundAdvance.NOT_SEPARATED
 
 
 class PanelTrigger(StrEnum):
-    """Why an arm off the line is read on the origin panel; under ``vote: overlap`` it seats the electable."""
+    """Why an arm off the line is read on the origin panel, a monitor no election reads."""
 
     N_MIN = "n_min"
 
@@ -160,7 +160,7 @@ def panel_trigger(arm: ArmState, rows: CellSheet, n_min: int) -> PanelTrigger | 
     if (
         not isinstance(arm, Measured)
         or walked_short(arm)
-        or arm.role is MeasurementRole.PARENT
+        or not arm.role.is_proposal
         or len(measured_cells(rows)) < n_min
     ):
         return None
@@ -175,70 +175,20 @@ class TriggeredReading(FrozenModel):
 
 
 class OverlapReading(FrozenModel):
-    """The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells."""
+    """The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, off
+    what the archive holds (it buys none). A monitor: a round's advance is its election's (`Election.advance`)."""
 
-    # Elections pool these cells and pick on them; the unbiased headline is the bench.
     # :func:`origin_panel`, by sample slot, ascending; empty where no pass was sent.
     positions: tuple[int, ...]
     lead: PairedReading = Field(description="The standing pick (`b`) over C0 (`a`) on the origin panel.")
     earlier: tuple[PairedReading, ...] = Field(description="Each earlier pick over C0 on the panel, oldest first.")
-    triggered: tuple[TriggeredReading, ...] = Field(description="Arms off the line a trigger fired for; no `advance`.")
+    triggered: tuple[TriggeredReading, ...] = Field(description="Arms off the line a trigger fired for.")
     # Null where that pick is C0, which `lead` reads, or where the line went unread.
     vs_previous_pick: PairedReading | None = Field(description="The pick (`b`) over the one before it (`a`).")
-    advance: RoundAdvance
-    stall: StallEffect = Field(description="What `advance` does to the stall clock, under `not_separated_stall`.")
 
     @classmethod
-    def of(
-        cls,
-        ending: RoundEnding,
-        *,
-        positions: Sequence[int],
-        lead: PairedReading,
-        earlier: Sequence[PairedReading],
-        triggered: Sequence[TriggeredReading],
-        vs_previous_pick: PairedReading | None,
-        not_separated: NotSeparatedStall | None,
-    ) -> OverlapReading:
-        advance = round_advance(ending, lead)
-        return cls(
-            positions=tuple(positions),
-            lead=lead,
-            earlier=tuple(earlier),
-            triggered=tuple(triggered),
-            vs_previous_pick=vs_previous_pick,
-            advance=advance,
-            stall=advance.stall(not_separated),
-        )
-
-    @classmethod
-    def unpaired(cls, state: UnreadState, ending: RoundEnding) -> OverlapReading:
-        """No lead is read, so no round closes ``NOT_SEPARATED`` and no switch is read."""
-        return cls.of(
-            ending,
-            positions=(),
-            lead=UnreadPair(state=state),
-            earlier=(),
-            triggered=(),
-            vs_previous_pick=None,
-            not_separated=None,
-        )
-
-
-class OriginPanel(FrozenModel):
-    """The round's ONE origin-panel record: the line's reading there, and whose panel rows the election pooled."""
-
-    reading: OverlapReading
-    # By measured individual: `Round.raced` reads their panel rows beside the draw.
-    raced: tuple[str, ...] = ()
-
-    @classmethod
-    def unread(cls, state: UnreadState, ending: RoundEnding) -> OriginPanel:
-        return cls(reading=OverlapReading.unpaired(state, ending))
-
-    def with_reading(self, reading: OverlapReading) -> OriginPanel:
-        """The same pooled rows under the line's later *reading* of the panel."""
-        return OriginPanel(reading=reading, raced=self.raced)
+    def unpaired(cls, state: UnreadState) -> OverlapReading:
+        return cls(positions=(), lead=UnreadPair(state=state), earlier=(), triggered=(), vs_previous_pick=None)
 
 
 class LineRate(FrozenModel):

@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 
 from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
@@ -10,7 +11,7 @@ from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.telemetry import bound_round
-from promptpotter.infrastructure.producer_lock import hold_cycle, hold_pass, release_cycle, release_pass
+from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import CommandLog, Controls, PauseAsk
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
@@ -89,6 +90,11 @@ class RunControl:
     def __post_init__(self) -> None:
         if self.commands is None and (self.cycle is not None or self.enclosing or self.acting):
             raise ValueError("a control over a cycle reads that cycle's commands off the log")
+
+    @property
+    def rung_by(self) -> tuple[Path, ...]:
+        """The log every command it reads is filed on, whose append rings a wait on it."""
+        return () if self.commands is None else (self.commands.path,)
 
     def _log(self) -> CommandLog:
         assert self.commands is not None, "an armed control holds the log (`__post_init__`)"
@@ -171,24 +177,26 @@ class RunControl:
             self._log().ack(asked.command_id, "applied")
 
 
-class ProducerHold:
-    """One producer's hold of a cycle, a run's or a scoring pass's, which holds the pass lock too.
-    Its release voids what the producer never took: only a producer stopping on a pause takes it."""
+def run_control() -> RunControl:
+    """THE run's control, its scope's ``pause``; an unarmed one where none is bound."""
+    pause = run_scope().pause
+    return RunControl() if pause is None else held(pause, RunControl)
 
-    def __init__(self, stores: Stores, hop: CycleHop, *, scoring_pass: bool, acting: tuple[str, ...] = ()) -> None:
-        self._stores, self._hop, self._pass = stores, hop, scoring_pass
-        self._dir = stores.campaigns.cycle_dir(hop)
-        (hold_pass if scoring_pass else hold_cycle)(self._dir)
+
+class RunBoundary:
+    """A producer's stretch on a cycle, a run's or a scoring pass's, which its job's claim holds
+    (`holders.py::holder_of`): the control its pause reaches it by, keyed by that job. Its end voids what
+    the producer never took while that job still holds the cycle: a run's stop, a pass's close."""
+
+    def __init__(self, stores: Stores, hop: CycleHop, *, acting: tuple[str, ...] = ()) -> None:
+        self._stores, self._hop = stores, hop
         held = stores.campaigns.holder(hop)
         self.control = RunControl(
             commands=stores.commands,
             cycle=stores.campaigns.subject(hop),
             acting=acting,
-            hold=None if held is None or held.job is None else held.job.job_id,
+            hold=None if held is None else held.job.job_id,
         )
 
     def release(self) -> None:
-        try:
-            self._stores.campaigns.void_inbox(self._hop)
-        finally:
-            (release_pass if self._pass else release_cycle)(self._dir)
+        self._stores.campaigns.void_inbox(self._hop)

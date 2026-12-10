@@ -30,8 +30,7 @@ from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.infrastructure.store.io import unlink_robust, write_json, write_lock
-from promptpotter.infrastructure.store.log import Log
-from promptpotter.infrastructure.store.read_model import money_on, read_file
+from promptpotter.infrastructure.store.read_model import Log, money_on, read_file
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
@@ -205,6 +204,11 @@ class ChargeBook:
         if lines:
             self._log.append(*lines)
 
+    def file_claim(self, job_id: str, ledger: Path, share: Budget) -> None:
+        """*job_id*'s claim of the cycle *ledger* is, at *share*: unshared (a zero *share*) until its admission shares
+        it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
+        self._log.append(Hold.claim(job_id, self.held_on(ledger), share))
+
     def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
         bills = [
@@ -230,7 +234,12 @@ class ChargeBook:
     def claimer(self, ledger: Path) -> str | None:
         """The job whose claim of the cycle *ledger* is this book filed last (`Money.claimers`): the
         cycle's holder while that job is in flight (`holders.py::holder_of`)."""
-        return money_on(self.path).claimers.get(self.held_on(ledger))
+        return self.claimer_of(self.held_on(ledger))
+
+    def claimer_of(self, held_on: str) -> str | None:
+        """The job whose claim of *held_on* (a cycle's ledger, a group's file, relative to the account) this book filed
+        last."""
+        return money_on(self.path).claimers.get(held_on)
 
     def held_on(self, ledger: Path) -> str:
         return Path(os.path.relpath(short_form(ledger), short_form(self.account_dir))).as_posix()

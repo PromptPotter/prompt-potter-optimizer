@@ -26,7 +26,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.spend import StepUsage, TokenAccount, bill_or_rate_usd
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.statistics import bounded_mean_interval
+from promptpotter.shared.statistics import bounded_mean_interval, declared_two_valued
 
 
 def _number(value: float | None) -> float | None:
@@ -265,20 +265,29 @@ def pooled_band(sheets: Iterable[CellSheet], grade: CellGrade) -> Estimate | Non
     """THE level: each sheet's standing scored cells, pooled; one sheet is one individual's. Its
     unit is its grade's, read under the sheets' scorer."""
     held = tuple(sheets)
+    if not (values := _graded(held, grade)):
+        return None
+    lo, hi = bounded_mean_interval(values, binary=grade in held[0].two_valued) or (None, None)
+    level, unit = sum(values) / len(values), ROW_GRADES[grade].unit or held[0].fitness_unit
+    return Estimate(value=level, ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=unit, form="level")
+
+
+def _graded(held: tuple[CellSheet, ...], grade: CellGrade) -> Sequence[float]:
+    """The standing scored cells' *grade*, pooled; a grade the scorer declares two-valued that holds another value
+    refuses (`declared_two_valued`), whether its band is solved or only its mean read."""
     if len({(s.scorer_id, s.two_valued) for s in held}) > 1:
         raise ValueError("a level pools only sheets graded under one scorer")
-    column = ROW_GRADES[grade]
-    values = [v for s in held for v in s.column(column).values()]
-    if not values:
-        return None
-    level = sum(values) / len(values)
-    lo, hi = bounded_mean_interval(values, binary=grade in held[0].two_valued) or (None, None)
-    unit = column.unit or held[0].fitness_unit
-    return Estimate(value=level, ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=unit, form="level")
+    values = [v for s in held for v in s.column(ROW_GRADES[grade]).values()]
+    return declared_two_valued(values) if held and grade in held[0].two_valued else values
 
 
 def level_band(sheet: CellSheet, grade: CellGrade) -> Estimate | None:
     return pooled_band((sheet,), grade)
+
+
+def level_of(sheet: CellSheet, grade: CellGrade) -> float | None:
+    """`level_band`'s value alone: a reader of the level never pays its band's solve."""
+    return sum(values) / len(values) if (values := _graded((sheet,), grade)) else None
 
 
 def _channel_means(scoreable: Sequence[GradedCell], names: Sequence[str]) -> dict[str, float]:
@@ -294,16 +303,15 @@ def _channel_means(scoreable: Sequence[GradedCell], names: Sequence[str]) -> dic
 
 
 def fold_cells(sheet: CellSheet) -> CellFold:
-    return _folded(sheet, level_band(sheet, "fitness"))
+    return _folded(sheet, level_of(sheet, "fitness"))
 
 
-def _folded(sheet: CellSheet, fitness: Estimate | None) -> CellFold:
-    composite = level_band(sheet, "objective")
+def _folded(sheet: CellSheet, fitness: float | None) -> CellFold:
     return CellFold(
         total=len(sheet.scoreable),
-        fitness=None if fitness is None else fitness.value,
+        fitness=fitness,
         fitness_unit=sheet.fitness_unit,
-        composite_fitness=None if composite is None else composite.value,
+        composite_fitness=level_of(sheet, "objective"),
         deprecated=sum(1 for cell in sheet if is_deprecated(cell.facts)),
         degraded=sum(1 for cell in sheet if is_degraded(cell.facts)),
         recall_at=recall_at(sheet),
@@ -316,7 +324,7 @@ def compute_composite_fitness(
 ) -> ScoreSummary:
     """The MEAN of each cell's worth, folded and never re-scored: the same per-cell value θ is fit on."""
     band = level_band(sheet, "fitness")
-    fold = _folded(sheet, band)
+    fold = _folded(sheet, None if band is None else band.value)
     evaluator_values = materialize_round_values(pipeline_schema, sheet.cells)
     # A reading of the round, never a formula input: f(mean) is not mean(f). `fitness` is the fold's.
     terms = scorer.terms - {"fitness"}

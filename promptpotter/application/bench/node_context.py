@@ -63,7 +63,7 @@ from promptpotter.domain.opt_search_point import (
 )
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
-from promptpotter.domain.origin_panel import Reelection, RoundEnding
+from promptpotter.domain.origin_panel import Reelection, RoundEnding, round_advance
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -102,7 +102,7 @@ def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
     """Each sample's latest cell of *parent* ITSELF, panel top-ups included, never another's."""
     rows = NO_CELLS
     for rr in line:
-        rows = rows.merged(rr.closed_rows(parent))
+        rows = rows.merged(rr.rows(parent))
     return rows
 
 
@@ -144,10 +144,10 @@ async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
     for read in reads:
         arm = cycle.measured(read.individual_id)
         cells = [pool[key] for key in read.cells]
-        await measure_as_parent(round_, arm.individual, cycle.points.measured(arm), cells, role=read.role)
+        await measure_reference(round_, arm.individual, cycle.points.measured(arm), cells, role=read.role)
 
 
-async def measure_as_parent(
+async def measure_reference(
     round_: RoundContext, individual: OptSearchPoint, sp: JobSearchPoint, cells: list[Sample], *, role: ArmRole
 ) -> ReadArm:
     """A reference read is an arm of the round whoever asked; a re-read continues that arm's walk."""
@@ -160,7 +160,7 @@ async def measure_as_parent(
     kept = NO_CELLS
     # A proposed arm keeps its own state: a read of it adds only its cells' records, on its walk,
     # and a cell that walk scored already is read off its row, never filed again.
-    if walking is None or isinstance(held, Proposed | None) or held.role == MeasurementRole.PARENT:
+    if walking is None or isinstance(held, Proposed | None) or not held.role.is_proposal:
         announce, ordinal = True, standing.walk(rnd, key)
     else:
         announce, ordinal = False, held.walk
@@ -219,6 +219,10 @@ class BenchLineage(_BenchRead, Lineage):
         return self._cycle.parent
 
     @property
+    def adopted(self) -> OptSearchPoint:
+        return self._cycle.adopted.individual
+
+    @property
     def origin(self) -> OptSearchPoint:
         return self._cycle.origin
 
@@ -233,8 +237,13 @@ class BenchLineage(_BenchRead, Lineage):
     def measured(self) -> tuple[OptSearchPoint, ...]:
         return tuple(individual for individual, _ in self._cycle.measured_pool().values())
 
-    def theta(self, individual_id: str) -> float | None:
-        return self._cycle.pooled_theta(individual_id)
+    def own_rows(self, individual_id: str) -> CellSheet:
+        return own_rows(self._cycle.rounds, ArmKey(individual_id))
+
+    @property
+    def levels(self) -> Mapping[str, float]:
+        session = self._cycle.session
+        return session.store.campaigns.ladder(session.hop).levels
 
     @property
     def rounds(self) -> Sequence[Round]:
@@ -270,6 +279,7 @@ class BenchLineage(_BenchRead, Lineage):
                 "ending": RoundEnding.REELECTED,
                 "deciding_pair": reading,
                 "reelection": reelection,
+                "stall": round_advance(RoundEnding.REELECTED, reading).stall(None),
             }
         )
         stated = ended_on(
@@ -287,7 +297,7 @@ class BenchLineage(_BenchRead, Lineage):
             update={
                 "election": stated.election,
                 "health": stated.health,
-                "origin_panel": held.origin_panel.with_reading(stated.origin_panel.reading),
+                "origin_panel": stated.origin_panel,
                 "optimizer_state": held.closed_state.model_copy(update={"population": [held.arms[at.arm].individual]}),
             }
         )
@@ -296,7 +306,7 @@ class BenchLineage(_BenchRead, Lineage):
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
         return select_branch_round(
-            load_lineage_spine(self._cycle.difficulty),
+            load_lineage_spine(self._cycle.session.store, self._cycle.session.campaign_id),
             cycle_id=self._cycle.session.cycle_id,
             # The last close: a layer fires in the opening of the round after it.
             current_round=self._cycle.rounds[-1].round,
@@ -311,17 +321,14 @@ class BenchParent(_BenchRead, Parent):
         return self._cycle.parent_point
 
     @property
-    def own_rows(self) -> CellSheet:
-        return own_rows(self._cycle.rounds, ArmKey(self._cycle.parent.id))
-
-    @property
     def fitness(self) -> FitnessFact | None:
-        return fold_fitness(self._cycle.elected[0].fold)
+        at = self._cycle.line_reference
+        return fold_fitness(next(rr for rr in self._cycle.rounds if rr.round == at.round).folds.get(at.arm))
 
     async def measure(self, individual_id: str, cells: list[Sample]) -> CellSheet:
         arm = self._cycle.measured(individual_id)
-        read = await measure_as_parent(
-            self._round, arm.individual, self._cycle.points.measured(arm), cells, role=MeasurementRole.PARENT
+        read = await measure_reference(
+            self._round, arm.individual, self._cycle.points.measured(arm), cells, role=MeasurementRole.PROPOSER
         )
         return read.rows
 
@@ -354,7 +361,7 @@ class BenchBounds(_BenchRead, Bounds):
 
     @property
     def budget_rounds(self) -> int | None:
-        return self._cycle.session.span.run_budget().rounds
+        return self._cycle.session.run_budget().rounds
 
     def spend_cap_usd(self) -> float | None:
         return require_spend_book("the run's spend cap").allotment.usd

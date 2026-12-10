@@ -65,14 +65,6 @@ class Estimand(StrEnum):
     DISPLAY = "display"
 
 
-def knob_label(path: str) -> str:
-    short = path.removeprefix("optimization.")
-    if short.startswith("nodes."):
-        node, _, knob = short.removeprefix("nodes.").partition(".config.")
-        return f"{node}.{knob}"
-    return short
-
-
 @dataclass(frozen=True, init=False)
 class Knob:
     """``Annotated`` metadata declaring a knob; a field carrying one is a LEAF whatever its shape."""
@@ -166,7 +158,7 @@ class OptimizationConfig(OptimizerChoice):
         None,
         description=(
             "Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1 life per round whose stall "
-            "`resets` (`OverlapReading.stall`), -1 per round it `counts`, banked up to ``cap``, and the run stops "
+            "`resets` (`Election.stall`), -1 per round it `counts`, banked up to ``cap``, and the run stops "
             "``lives_exhausted`` at 0. A round no arm of which reached the election banks nothing. ``None`` → "
             "``budget.rounds`` governs. It still caps from above, so a lives run wanting the full bank sets ``budget: "
             "{rounds: unbounded}``."
@@ -258,7 +250,7 @@ class CampaignConfig(StrictModel):
         ge=1,
         le=MAX_PASS_ROWS,
         description="How many of each benchmark's cells the origin panel holds — the fixed set every pick is read "
-        "against C0 on, and the rows ``vote: overlap`` elects on. It is cut from the cells the origin's own round "
+        "against C0 on. It is cut from the cells the origin's own round "
         "measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(

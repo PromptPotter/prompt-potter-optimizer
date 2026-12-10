@@ -1,0 +1,10 @@
+# Upstream's five example rows, run by the oracle: an instrument screen, no round bought.
+source:
+  github: NVIDIA-NeMo/Gym
+  rev: 8b431d9a17dfeeadbebcf93839df1c0865b05fb4
+  path: environments/reasoning_gym/data/example.jsonl
+  task_prefix: rg-example
+  agent: oracle
+campaign:
+  optimization:
+    budget: {rounds: 0}

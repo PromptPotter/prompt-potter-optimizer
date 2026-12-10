@@ -12,8 +12,8 @@ from promptpotter.shared.statistics import discordance_e_value, holm_adjusted, s
 #: confidence the round's evidence must reach. Every one reads the paired fitness verdicts alone.
 CrowningStatistic = Literal["paired_point", "sign_test", "e_process"]
 
-#: What a round no arm is crowned in ends on, so what the next round mutates from: its parent
-#: (``crowned``, plus selection), its leader where the leader did not lose to the parent
+#: What a round no arm is crowned in ends on, so what the next round mutates from: the line's
+#: parent (``crowned``, plus selection), its leader where the adopted did not beat it
 #: (``not_lost``, a neutral move), or its leader whatever it read (``leading``, comma selection).
 #: The declared pick is always a crown.
 NextParent = Literal["crowned", "not_lost", "leading"]
@@ -21,20 +21,17 @@ NextParent = Literal["crowned", "not_lost", "leading"]
 
 #: How each reading crowns, as the election's prompt line states it.
 CROWNING_RULE: dict[CrowningStatistic, str] = {
-    "paired_point": "by the arm whose verdicts on the cells it shares with the parent gain the "
-    "most over the parent's, any net gain crowning",
+    "paired_point": "by the arm whose verdicts on the cells it shares with the adopted pick gain the "
+    "most over the pick's, any net gain crowning",
     "sign_test": "by an arm winning more shared cells than it loses past an exact sign test on "
     "them, Holm-corrected across the round's arms",
     "e_process": "by an arm winning more shared cells than it loses past an anytime-valid e-process on them",
 }
 assert CROWNING_RULE.keys() == set(get_args(CrowningStatistic))
 
-#: Which rows a subject pairs with its parent on: the round's draw, or the origin panel's alone.
-Vote = Literal["draw", "overlap"]
-
 
 class BarSubject(NamedTuple):
-    """One arm's evidence against its bar: its fitness pairing over the parent on the vote's cells
+    """One arm's evidence against its bar: its fitness pairing over the adopted on the round's draw
     (the green bar's point and the cells it won and lost)."""
 
     paired: MeasuredLift
@@ -57,12 +54,13 @@ class CrowningBar(FrozenModel):
 
     def rank(self, subject: BarSubject) -> float:
         """What the round's arms are ordered on, its crown among those clearing and its lead among
-        all, zero where the arm stands level with its parent: the green bar's point."""
+        all, zero where the arm stands level with the adopted: the green bar's point."""
         return subject.paired.estimate.value
 
     def lost(self, subject: BarSubject) -> bool:
-        """The parent beat *subject* on what the bar ranks: it stands below level, or was not read. On one fixed panel
-        paired lifts add, so a line stepping only on arms that did not lose never falls below a crown it held."""
+        """The adopted beat *subject* on what the bar ranks: it stands below level. Each round reads a fresh
+        draw from one row population, so expected lifts telescope (`run_standing.py::lift_levels`) but
+        single readings may not order: the line may step onto a child its own parent beats."""
         return self.rank(subject) < 0.0
 
     def clears[K](self, subjects: Mapping[K, BarSubject]) -> dict[K, bool]:

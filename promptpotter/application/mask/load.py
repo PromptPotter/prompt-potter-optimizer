@@ -1,5 +1,4 @@
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
 
 from promptpotter.application.mask.record import (
     MaskCandidate,
@@ -36,9 +35,6 @@ from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, Scorer
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.infrastructure.store.stores import Stores
 
-if TYPE_CHECKING:
-    from promptpotter.application.bench.difficulty import DifficultyView
-
 
 def lens_overrides(formula: str | None) -> ConfigOverrides:
     return ConfigOverrides(scoring={"per_cell": formula}) if formula else ConfigOverrides()
@@ -70,35 +66,33 @@ def _branch_round(index: CycleIndex) -> int | None:
     return None if index.fork is None else index.cut_round or index.fork.from_candidate.round
 
 
-def load_lineage_spine(difficulty: DifficultyView) -> list[SpineCycle]:
-    """Every cycle of the run's campaign read on ONE scale, so θ sum up a lineage that forks."""
-    session = difficulty.session
-    stores, scorer = session.store, session.scoring.scorer
-    edges: list[tuple[str, CycleIndex, frozenset[int]]] = []
-    lines: list[list[Round]] = []
-    for hop, index in stores.campaigns.campaign_cycles(session.campaign_id):
-        if not (rounds := closed_rounds(stores, hop, scorer, moment=None)):
+def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
+    """Every cycle of the campaign valued off its closes: a fork climbs on its parent's levels."""
+    listed = stores.campaigns.campaign_cycles(campaign_id)
+    parents = {hop.cycle_id: index.parent_cycle_id for hop, index in listed}
+
+    def depth(cid: str) -> int:
+        return 0 if (parent := parents[cid]) is None else 1 + depth(parent)
+
+    cycles: list[SpineCycle] = []
+    for hop, index in sorted(listed, key=lambda edge: depth(edge[0].cycle_id)):
+        parent = index.parent_cycle_id
+        line = stores.campaigns.standing_rounds(hop, moment=None).rounds
+        climbed = stores.campaigns.ladder(hop)
+        if not climbed.picks:
             continue
         # The cycle's OWN closes: a fork's lifted rounds are its parent's simulations.
         own = frozenset(stores.campaigns.read(hop, OWN_ROUNDS).rounds)
-        edges.append((hop.cycle_id, index, own))
-        lines.append(rounds)
-    cycles: list[SpineCycle] = []
-    for (cid, index, own), rounds, series in zip(edges, lines, difficulty.level_series(lines), strict=True):
         cycles.append(
             SpineCycle(
-                cycle_id=cid,
-                parent_cycle_id=index.parent_cycle_id,
+                cycle_id=hop.cycle_id,
+                parent_cycle_id=parent,
                 cut_round=index.cut_round,
-                theta_by_round={
-                    rnd: None if (level := series.level(rnd)) is None else level.theta
-                    for rnd in series.rounds
-                    if rnd in own
-                },
+                level_by_round={rnd: level for rnd, level in climbed.picks.items() if rnd in own},
                 pick_by_round={
-                    rr.round: rr.head.individual.id
-                    for rr in rounds
-                    if rr.round in own and rr.election is not None and rr.head is not None
+                    n: rr.head.individual.id
+                    for n, rr in line.items()
+                    if n in own and rr.election is not None and rr.head is not None
                 },
             )
         )
@@ -208,8 +202,8 @@ def load_mask_record(
             round_file = files[cid][rn]
             crowned = crowns.get(rn, "")
             election = round_file.election
-            parent = None if election is None else election.parent
-            bar = NO_CELLS if parent is None else round_file.rows(parent.arm)
+            adopted = None if election is None else election.adopted
+            bar = NO_CELLS if adopted is None else round_file.rows(adopted.arm)
             candidates = [
                 _mask_candidate(key, arm, sheet, scorer, bar, crowned)
                 for key, arm, sheet in _arm_rows(round_file, keys)

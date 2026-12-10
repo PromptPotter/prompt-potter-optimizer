@@ -13,7 +13,13 @@ from pydantic import TypeAdapter
 from promptpotter.config.paths import PROJECTS_DIR
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
-from promptpotter.infrastructure.store.io import ARCHIVE_HOMES_DIR, WORKSPACE_SHAPES, globbed, write_lock_name
+from promptpotter.infrastructure.store.io import (
+    ARCHIVE_HOMES_DIR,
+    WORKSPACE_SHAPES,
+    globbed,
+    keyed_hold,
+    write_lock_name,
+)
 from promptpotter.shared.worded import Worded
 
 
@@ -100,11 +106,13 @@ class Kind(NamedTuple):
 
     @property
     def lock_patterns(self) -> tuple[str, ...]:
-        """`io.py`'s write lock beside each file the row names; a subtree's rows name their own."""
+        """`io.py`'s write lock beside each file the row names; a subtree's rows name their own, and an archive file
+        locks in its archive's `keys.lock` (`io.py::keyed_hold`)."""
         return tuple(
             f"{head}/{write_lock_name(tail)}" if head else write_lock_name(tail)
-            for head, _, tail in (p.rpartition("/") for p in self.patterns)
-            if tail != "**"
+            for p in self.patterns
+            for head, _, tail in [p.rpartition("/")]
+            if tail != "**" and not keyed_hold(p)
         )
 
     @property

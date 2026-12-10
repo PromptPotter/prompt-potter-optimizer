@@ -13,7 +13,7 @@ NodeKey = tuple[str, int]
 
 @dataclass(frozen=True)
 class NodeStats:
-    """``visits``: the subtree rooted here, across every fork; ``valued``: its nodes whose θ differences."""
+    """``visits``: the subtree rooted here, across every fork; ``valued``: its nodes holding a level."""
 
     cycle_id: str
     round: int
@@ -28,7 +28,7 @@ class NodeStats:
 
 def _canonical_rounds(cycle: SpineCycle) -> list[int]:
     cut = cycle.cut_round
-    rounds = sorted(cycle.theta_by_round)
+    rounds = sorted(cycle.level_by_round)
     if cycle.parent_cycle_id is None or cut is None:
         return rounds
     return [r for r in rounds if r >= cut]
@@ -53,7 +53,7 @@ def accumulate_node_stats(spine: list[SpineCycle]) -> dict[NodeKey, NodeStats]:
         first = rounds[0]
         for rnd in rounds:
             key = (cycle.cycle_id, rnd)
-            own[key] = cycle.theta_by_round[rnd]
+            own[key] = cycle.level_by_round[rnd]
             parents[key] = _parent_of(cycle, rnd, first)
 
     stats = {k: NodeStats(k[0], k[1], 1, int(v is not None), 0.0 if v is None else v) for k, v in own.items()}
@@ -108,12 +108,13 @@ def select_branch_round(
     stale = {origin_id, picks[node]}
     valued = [a for a in (node, *_ancestors(stats, spine, node)) if a in qs and a in picks]
     if not valued:
-        return ForkDecline.NO_THETA
+        return ForkDecline.NO_LEVEL
     candidates = [a for a in valued if changing or picks[a] not in stale]
     if not candidates:
         return ForkDecline.NOTHING_NEW
 
-    # θ is in logits and UCB1 assumes [0, 1]; a one-θ forest collapses to pure exploration.
+    # A level sums fitness lifts, so it is bounded by no unit, and UCB1 assumes [0, 1]: the forest's
+    # span maps onto it, affine in any unit; a one-level forest collapses to pure exploration.
     lo, hi = min(qs.values()), max(qs.values())
     span = hi - lo
 

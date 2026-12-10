@@ -63,7 +63,7 @@ from promptpotter.infrastructure.llm.pricing import remembered_priced
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, campaign_defaults
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import Stores, descend_store
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
@@ -489,8 +489,8 @@ def pipeline_subject(at: str, campaign_id: str) -> Subject:
 
 def resolve_pipeline_at(stores: Stores, campaign_id: str, at: str) -> CampaignPipelineResponse:
     spec = pipeline_subject(at, campaign_id)
-    # An inner searchpoint lives in the sandbox `;in=` names; the tenant tree answers for the OUTER.
-    leaf = descend_store(stores, spec.inside)
+    # An inner searchpoint lives in the inner tree `;in=` names; the tenant tree answers for the OUTER.
+    leaf = inner_tree(stores, spec.inside)
     return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(campaign_id), at=spec)
 
 

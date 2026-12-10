@@ -53,10 +53,10 @@ class MatingKnobs(StrictModel):
     )
     tournament: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
-        description="Entries drawn per parent, the one with the highest θ taken: every θ is read "
-        "on the round's one scale over all the cells it was measured on, and an entry with no "
-        "θ, or one under a caveat, ranks below every read one. 1 draws each parent uniformly at "
-        "random, never by score.",
+        description="Entries drawn per parent, the one highest on the line's paired-lift ladder "
+        "taken: an individual sits at the adopted it was read against plus its paired fitness "
+        "lift, and one no rung reaches ranks below every read one. 1 draws each parent uniformly "
+        "at random, never by score.",
     )
 
 
@@ -89,9 +89,11 @@ class Mating(optimizer_contract.Proposer):
         mains = list(lineage.population)
         donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured)
 
+        levels = lineage.levels
+
         def rank(individual: OptSearchPoint) -> tuple[bool, float]:
-            theta = lineage.theta(individual.id)
-            return (False, 0.0) if theta is None else (True, theta)
+            level = levels.get(individual.id)
+            return (False, 0.0) if level is None else (True, level)
 
         by = rank if knobs.tournament > 1 else None
         rng = ctx.read(Replay).rng()

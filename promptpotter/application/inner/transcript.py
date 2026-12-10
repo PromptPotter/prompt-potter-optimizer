@@ -103,13 +103,13 @@ def _head(hop: CycleHop, stop: StopReason, facts: InnerCellFacts, *, floored: bo
     return head
 
 
-def inner_transcript(sandbox: Stores | None, hop: CycleHop | None, facts: InnerCellFacts, *, floored: bool) -> str:
-    """Every round the inner run closed, read where it ran (*hop* in *sandbox*, this cycle's):
+def inner_transcript(tree: Stores | None, hop: CycleHop | None, facts: InnerCellFacts, *, floored: bool) -> str:
+    """Every round the inner run closed, read where it ran (*hop* in *tree*, this cycle's inner tree):
     what it was told, what each arm tried and how it measured."""
-    unread = "inner run: UNREADABLE — no campaign of this cycle's sandbox ran it; only this cell's numbers remain."
-    if sandbox is None or hop is None:
+    unread = "inner run: UNREADABLE — no campaign of this cycle's inner tree ran it; only this cell's numbers remain."
+    if tree is None or hop is None:
         return unread
-    campaigns = sandbox.campaigns
+    campaigns = tree.campaigns
     campaign = campaigns.load_campaign(hop.campaign_id)
     if campaign is None or campaign.lifecycle_status == "deleted":
         return unread

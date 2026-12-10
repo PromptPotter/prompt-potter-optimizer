@@ -43,10 +43,8 @@ from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
     cell_channels,
-    cell_scales,
     merge_cells,
     resolve_metric,
-    scale_refusal,
 )
 from promptpotter.application.evidence.subjects import (
     CellMean,
@@ -87,7 +85,7 @@ from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
 from promptpotter.infrastructure.store.read_model import derived, line_walks
-from promptpotter.infrastructure.store.stores import Stores, descend_store
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
 from promptpotter.shared.statistics import sample_sd
@@ -207,7 +205,7 @@ def select_evidence(
     specs = list(subjects)
     if dataset:
         name, inside = parse_pool(dataset)
-        leaf = descend_store(stores, inside)
+        leaf = inner_tree(stores, inside)
         named = {s.key for s in specs}
         specs += [
             spec for cid in campaigns_on_dataset(leaf, name) if (spec := Subject(cid, inside=inside)).key not in named
@@ -436,7 +434,7 @@ def _campaign_channels(rows: list[SubjectReading]) -> list[SubjectReading]:
 
 
 class _Located(NamedTuple):
-    """The address resolved ONCE by `_at` — sandbox, campaign manifest, campaign dir, cycle dir."""
+    """The address resolved ONCE by `_at` — inner tree, campaign manifest, campaign dir, cycle dir."""
 
     stores: Stores
     campaign: Campaign
@@ -447,7 +445,7 @@ class _Located(NamedTuple):
 def _at(stores: Stores, spec: Subject) -> _Located | None:
     """An address that names nothing answers `None`; a manifest that will not read refuses."""
     try:
-        leaf = descend_store(stores, spec.inside)
+        leaf = inner_tree(stores, spec.inside)
         campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
         if campaign_dir is None:
             return None
@@ -472,7 +470,7 @@ def evidence_version(stores: Stores, subjects: Sequence[Subject], dataset: str) 
     pool = parse_pool(dataset)[1] if dataset else None
     return (
         *(stores.stamps() if (at := _at(stores, s)) is None else _files_read(at) for s in subjects),
-        () if pool is None else descend_store(stores, pool).stamps(),
+        () if pool is None else inner_tree(stores, pool).stamps(),
     )
 
 
@@ -626,7 +624,7 @@ def _winner_chain_point(
         candidate_id=point.candidate_id,
         round=point.round,
         label=point.label,
-        estimate=merge_cells(values, metric, cell_scales(point.sheet)),
+        estimate=merge_cells(values, metric),
         n_cells=len(values) or None,
     )
 
@@ -714,7 +712,6 @@ def _reading_row(
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
     report = head.point.concluded
-    scales = {c: m for c, m in cell_scales(head.point.sheet).items() if c in values}
     return SubjectReading(
         key=spec.key,
         kind=spec.kind,
@@ -752,9 +749,7 @@ def _reading_row(
         cell_means=_cell_means(channels),
         values=values,
         bench_values=bench_values,
-        scales=scales,
-        scale_refusal=scale_refusal(metric, scales.values()),
-        estimate=merge_cells(values, metric, scales),
+        estimate=merge_cells(values, metric),
         n_cells=len(values) or None,
         unscorable_cells=unscorable,
     )

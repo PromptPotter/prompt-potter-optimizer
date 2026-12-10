@@ -32,7 +32,7 @@ COMMAND_ACK_STATUSES: tuple[CommandAckStatus, ...] = get_args(CommandAckStatus)
 CommandStatus = Literal["filed", CommandAckStatus]
 
 # The subject a command is filed on, as the log spells it: the workspace, a draft, or a campaign or
-# cycle in `Subject`'s own encoding (`Subject.key`, its sandbox chain kept).
+# cycle in `Subject`'s own encoding (`Subject.key`, its inner-tree chain kept).
 WORKSPACE_SUBJECT = ""
 _DRAFT = "draft:"
 

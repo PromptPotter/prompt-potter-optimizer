@@ -1,25 +1,29 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Literal
 
 from pydantic import TypeAdapter
 
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.cycle_paths import CycleHop, PathComponent, WorkspaceDir, validate_path_component
+from promptpotter.domain.cycle_paths import (
+    HOP_SEP,
+    ID_COMPONENT_RE,
+    CycleHop,
+    CyclePath,
+    WorkspaceDir,
+    validate_path_component,
+)
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.export import PromptExport, parse_prompt_export
-from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.file_kinds import HELD, LEDGER, LayoutFile, Leaf, Parsed, layout_files
+from promptpotter.infrastructure.store.file_kinds import LEDGER, LayoutFile, Leaf, Parsed, layout_files
 from promptpotter.infrastructure.store.io import (
     ARCHIVE_HOMES_DIR,
     CAMPAIGNS_DIR,
     CYCLES_DIR,
     DRAFTS_DIR,
     INNER_SANDBOXES_DIR,
-    read_bytes_optional,
 )
-from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import IdentityContext
 
 
@@ -111,93 +115,57 @@ def cycle_dir_for(tenant_root: WorkspaceDir, hop: CycleHop) -> Path:
     return campaign_cycles_dir(campaign_root) / validate_path_component(hop.cycle_id)
 
 
-def inner_sandboxes_dir(workspace_projects_root: Path) -> Path:
-    """Takes the REAL workspace root: a sandboxed store's own ``projects_root`` IS ``.inner/<key>``."""
-    return workspace_projects_root.parent / INNER_SANDBOXES_DIR
+def inner_trees_dir(projects_root: Path) -> Path:
+    """The flat registry of every inner tree, beside the account trees: takes the HOME's projects root (an inner
+    tree's own ``projects_root`` is one of its entries)."""
+    return projects_root.parent / INNER_SANDBOXES_DIR
 
 
-def in_inner_sandbox(path: Path) -> bool:
+def in_inner_tree(path: PurePath) -> bool:
     return INNER_SANDBOXES_DIR in path.parts
 
 
-def inner_sandbox_key(tenant_id: str, hop: CycleHop) -> str:
-    """The FULL owner triple: ``cycle_id`` is content-addressed on the origin, so campaigns share it."""
-    for part in (tenant_id, hop.campaign_id, hop.cycle_id):
-        validate_path_component(part)
-    # This hash IS the directory name: any change to the blob orphans every sandbox on disk.
-    return "inner_" + stable_hash([tenant_id, hop.campaign_id, hop.cycle_id])
+# An inner tree is named by the path of the cycle that owns it, ids paired on the cycle-path grammar's one
+# Windows-legal separator: `.inner/<campaign>~<cycle>[~<campaign>~<cycle>…]/<tenant>/`. One segment, so it is a
+# workspace (`io.py::WORKSPACE_SHAPES`); no id holds the separator, so the name reads back as its owner and no file
+# names it. The full path, since an inner campaign's ids are content-addressed and repeat under two owners.
+def inner_tree_dir(projects_root: Path, owner: CyclePath) -> Path:
+    ids = (validate_path_component(i) for hop in owner for i in (hop.campaign_id, hop.cycle_id))
+    return inner_trees_dir(projects_root) / HOP_SEP.join(ids)
 
 
-def inner_sandbox_dir(workspace_projects_root: Path, tenant_id: str, hop: CycleHop) -> Path:
-    return inner_sandboxes_dir(workspace_projects_root) / inner_sandbox_key(tenant_id, hop)
+def inner_tree_owner(tree_dir: Path) -> CyclePath | None:
+    """The owner path *tree_dir*'s name spells; ``None`` for a name that spells none, a tree every caller KEEPS."""
+    ids = tree_dir.name.split(HOP_SEP)
+    if len(ids) % 2 or not all(ID_COMPONENT_RE.fullmatch(i) for i in ids):
+        return None
+    return tuple(CycleHop(campaign_id=c, cycle_id=y) for c, y in zip(ids[::2], ids[1::2], strict=True))
+
+
+def inner_trees(projects_root: Path) -> Iterator[tuple[Path, CyclePath | None]]:
+    """THE walk of the registry: each inner tree's directory, sorted, and the owner path it names."""
+    registry = inner_trees_dir(projects_root)
+    for tree in sorted(registry.iterdir()) if registry.is_dir() else ():
+        if tree.is_dir():
+            yield tree, inner_tree_owner(tree)
 
 
 def inner_cycle_ledgers(ledger: Path) -> list[Path]:
-    """Each ledger of the L4 inner cycles the cycle holding *ledger* spawned, read off its sandbox
-    (`inner_sandbox_key`); none for a ledger of no campaign cycle, or of one inside a sandbox (L4 is one level deep)."""
+    """Each ledger of the L4 inner cycles the cycle holding *ledger* spawned, read off its inner tree; none for a
+    ledger of no campaign cycle, or of one inside an inner tree (L4 is one level deep)."""
     cycle_dir = CycleLayout.of_ledger(ledger).cycle_dir
     parents = cycle_dir.parents
     if len(parents) < 4 or (parents[0].name, parents[2].name) != (CYCLES_DIR, CAMPAIGNS_DIR):
         return []
     workspace = parents[3]
-    if in_inner_sandbox(workspace):
+    if in_inner_tree(workspace):
         return []
     hop = CycleHop(campaign_id=parents[1].name, cycle_id=cycle_dir.name)
-    inner = WorkspaceDir(inner_sandbox_dir(workspace.parent, workspace.name, hop) / workspace.name)
+    inner = WorkspaceDir(inner_tree_dir(workspace.parent, (hop,)) / workspace.name)
     campaigns = campaigns_root_dir_for(inner)
     if not campaigns.is_dir():
         return []
     return [path for root in sorted(campaigns.iterdir()) for path in cycle_ledgers(root)]
-
-
-def sandbox_owner_path(sandbox_dir: Path) -> Path:
-    return sandbox_dir / "owner.json"
-
-
-class SandboxOwner(FrozenModel):
-    tenant_id: PathComponent
-    campaign_id: PathComponent
-    cycle_id: PathComponent
-
-    @property
-    def hop(self) -> CycleHop:
-        return CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
-
-
-@dataclass(frozen=True)
-class UnreadableSandboxOwner:
-    """An owner file that does not parse: it names no account, so every caller KEEPS the sandbox
-    and only the host's storage report lists it (`storage_report.py::workspace_storage`)."""
-
-    sandbox: Path
-    why: str
-
-
-# ``None`` = no owner file: nothing names the owner of this hash-named dir, and a caller KEEPS it.
-type SandboxOwnerRow = SandboxOwner | UnreadableSandboxOwner | None
-
-
-def sandbox_owner_row(sandbox_dir: Path) -> SandboxOwnerRow:
-    raw = read_bytes_optional(sandbox_owner_path(sandbox_dir))
-    if raw is None:
-        return None
-    try:
-        return SandboxOwner.model_validate_json(raw)
-    except ValueError as exc:
-        return UnreadableSandboxOwner(sandbox_dir, str(exc))
-
-
-def sandbox_owner_rows(sandboxes_dir: Path) -> Iterator[tuple[Path, SandboxOwnerRow]]:
-    """THE walk of the inner sandboxes under *sandboxes_dir*: each directory, sorted, and its row."""
-    for sandbox in sorted(sandboxes_dir.iterdir()) if sandboxes_dir.is_dir() else ():
-        if sandbox.is_dir():
-            yield sandbox, sandbox_owner_row(sandbox)
-
-
-def read_sandbox_owner(sandbox_dir: Path) -> SandboxOwner | None:
-    """The reaper's: ``None`` where no readable owner is named, a sandbox it KEEPS."""
-    row = sandbox_owner_row(sandbox_dir)
-    return row if isinstance(row, SandboxOwner) else None
 
 
 ROUND_GLOB = "round_*.json"
@@ -226,10 +194,6 @@ class CycleLayout:
     readout = LayoutFile("readout.log", Leaf.REPORTS, keepsake=True)
     rounds = LayoutFile("rounds", Leaf.STATE, under=ROUND_GLOB)
     ledger = LayoutFile(".runtime/cycle_events.jsonl", Leaf.HISTORY, LEDGER)
-    # Never unlinked: every launch reuses the path.
-    producer_lock = LayoutFile(".runtime/producer.lock", Leaf.TRACE, HELD)
-    # Held beside the producer lock while a paid pass, not a loop, holds the cycle.
-    pass_lock = LayoutFile(".runtime/pass.lock", Leaf.TRACE, HELD)
     # A detached launch's stderr; every launch of the cycle appends to it.
     job_log = LayoutFile(".runtime/job.log", Leaf.TRACE)
 

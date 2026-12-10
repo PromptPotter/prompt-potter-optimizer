@@ -1,8 +1,7 @@
 import logging
 import os
 import secrets
-from collections.abc import Iterable, Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Iterable, Sequence
 from itertools import groupby
 from pathlib import Path, PurePosixPath
 from typing import Any, Unpack
@@ -41,48 +40,47 @@ from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
+from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.value_tree import ValueLeaf
-from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.holders import CycleHolder, holder_of
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
-from promptpotter.infrastructure.store.command_log import CommandLog, Controls
+from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.io import (
     claim_dir,
     make_dirs,
+    remove_bare_dir,
     rmtree_robust,
-    take_lock,
     write_json,
     write_lock,
-    write_lock_name,
     write_text,
 )
 from promptpotter.infrastructure.store.layout import (
     CampaignLayout,
     CycleLayout,
-    SandboxOwner,
     campaign_cycle_dirs,
     campaign_root_dir_for,
     campaigns_root_dir_for,
     cycle_dir_for,
-    cycle_ledgers,
     dataset_id_prefix,
     dataset_of_campaign_id,
     group_path,
-    sandbox_owner_rows,
+    inner_tree_dir,
+    inner_trees,
 )
 from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
     Moment,
     Projection,
+    derived,
     money_on,
     read_file,
     read_line,
+    read_spans,
     successor_of,
     supersede_line,
 )
@@ -121,14 +119,14 @@ class CampaignStore:
         self._base_dir = base_dir
         # The machine's: a cycle's holder is one of its jobs.
         self._jobs_dir = jobs_dir
-        # The account's, shared by every sandbox under it: what was asked, of every subject.
+        # The account's, shared by every inner tree under it: what was asked, of every subject.
         self._commands = commands
         # The account's, shared alike: each campaign's ceiling and each claim of a cycle.
         self._charges = charges
-        # The L4 sandbox chain this store sits in, outermost first: ``()`` is the account's own.
+        # The L4 inner-tree chain this store sits in, outermost first: ``()`` is the account's own.
         self.inside = inside
-        # The one campaign a follower's account reads (`account.py::Account.reaches`); a
-        # sandbox's inner ids are content-addressed, so it narrows the account's own level alone.
+        # The one campaign a follower's account reads (`account.py::Account.reaches`); an
+        # inner tree's inner ids are content-addressed, so it narrows the account's own level alone.
         self._reaches = None if inside else reaches
 
     def _reached(self, campaign_id: str) -> bool:
@@ -140,28 +138,27 @@ class CampaignStore:
 
     @property
     def inner(self) -> bool:
-        """An L4 inner run's sandbox: every cycle under it answers every run verb for itself."""
+        """An L4 inner run's inner tree: every cycle under it answers every run verb for itself."""
         return bool(self.inside)
 
-    def in_sandbox(self, sandbox: Path, owner: SandboxOwner) -> CampaignStore:
-        """This account's store inside *owner*'s inner *sandbox*, a sibling of the tenant tree."""
+    def in_inner_tree(self, owner: CyclePath) -> CampaignStore:
+        """The account's store in the inner tree *owner* (a cycle's full path) owns, beside the account's tree: a
+        reclaim's, read off the registry (`layout.py::inner_trees`), whose owner may be gone, so the walk
+        (`stores.py::inner_tree`) would refuse it."""
         return CampaignStore(
-            WorkspaceDir(sandbox / self._base_dir.name),
+            WorkspaceDir(inner_tree_dir(self._base_dir.parent, owner) / self._base_dir.name),
             self._jobs_dir,
             self._commands,
             self._charges,
-            (*self.inside, owner.hop),
+            owner,
         )
 
     def subject(self, hop: CycleHop) -> Subject:
         return Subject.of((*self.inside, hop))
 
-    def inbox(self, hop: CycleHop) -> Controls:
-        return self._commands.book().controls(self.subject(hop))
-
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
-        cycle_dir, inbox = self.cycle_dir(hop), self.inbox(hop)
-        state = derive_run_state(cycle_dir, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
+        cycle_dir, inbox = self.cycle_dir(hop), self._commands.book().controls(self.subject(hop))
+        state = derive_run_state(cycle_dir, hop, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
         return state._replace(inner=self.inner, runs_on=successor_of(self.cycle_dir(hop)))
 
     def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
@@ -177,46 +174,22 @@ class CampaignStore:
         self.void_inbox(hop)
 
     def declare_ended(self, hop: CycleHop, reason: StopReason) -> bool:
-        """Ends a minted cycle no producer holds on *reason*, where it has not ended; a vanished
-        producer's only where its run is still owed, read under the lock (a pause since stands)."""
-        layout = self.layout(hop)
-        lock = layout.producer_lock
-
-        def ends(*, own_hold: bool) -> bool:
-            facts = self.read(hop, CYCLE_FACTS, moment=None)
-            if facts.minted is None or facts.ended is not None:
-                return False
-            if reason is not StopReason.PRODUCER_VANISHED:
-                return True
-            run = derive_run_state(layout.cycle_dir, Controls(), self._jobs_dir, self.claimer(hop), own_hold=own_hold)
-            return run.producer.state is ProducerState.SILENT
-
-        # A held cycle's producer declares its own stop; asked first, so no caller waits out a live
-        # hold, and the whole scan is read before the lock, so a resume never waits it out.
-        if producer_lock.held(lock) or not ends(own_hold=False) or not producer_lock.take(lock):
+        """Ends a minted cycle on *reason*, where it has not ended; a vanished producer's only where its run is still
+        owed (a pause since stands). Its caller asks first that no producer holds it (`holders.py::holder_of`)."""
+        facts = self.read(hop, CYCLE_FACTS, moment=None)
+        if facts.minted is None or facts.ended is not None:
             return False
-        try:
-            # Asked again off the index the first read built: only the lines since are parsed.
-            if not ends(own_hold=True):
-                return False
-            self.declare_stop(hop, RunPhaseRecord.stop(reason))
-            return True
-        finally:
-            producer_lock.release(lock)
-
-    def mark_producer_vanished(self, hop: CycleHop) -> bool:
-        """A cycle whose producer went with its run owed (`ProducerState.SILENT`) ends
-        PRODUCER_VANISHED, at its run boundary."""
-        return self.run_state(hop).producer.state is ProducerState.SILENT and self.declare_ended(
-            hop, StopReason.PRODUCER_VANISHED
-        )
+        if reason is StopReason.PRODUCER_VANISHED and self.run_state(hop).producer.state is not ProducerState.SILENT:
+            return False
+        self.declare_stop(hop, RunPhaseRecord.stop(reason))
+        return True
 
     def campaign_root_dir(self, campaign_id: str) -> Path:
         return campaign_root_dir_for(self._base_dir, campaign_id)
 
     def claim_campaign_id(self, dataset_name: str) -> str:
         """A mint's first write: drawn again until it takes a campaign dir exclusively and names no
-        deleted campaign nor one the account's charges name, which outlive every landing's wipe."""
+        deleted campaign nor one the account's charges name, so no bill reads as a new campaign's."""
         prefix = dataset_id_prefix(dataset_name) if dataset_name else "campaign"
         bank = workspace_bank(self._base_dir)
         charged = {PurePosixPath(ledger) for ledger in money_on(self._charges.path).ledgers}
@@ -245,8 +218,10 @@ class CampaignStore:
 
     def read[V, L](self, hop: CycleHop, line: Line[V, L], *, moment: Moment | None = None) -> L:
         """THE keyed read of a line at *hop*: the ledgers answering are the line's own scope's."""
-        at = self.campaign_root_dir(hop.campaign_id) if line.over.of_campaign else self.cycle_dir(hop)
-        return read_line(at, line, moment=moment)
+        return read_line(self._line_at(hop, line), line, moment=moment)
+
+    def _line_at(self, hop: CycleHop, line: Line[Any, Any]) -> Path:
+        return self.campaign_root_dir(hop.campaign_id) if line.over.of_campaign else self.cycle_dir(hop)
 
     def append(self, hop: CycleHop, *records: CycleRecord) -> int | None:
         """*hop*'s, a run's own declarations included, through `ledger.py::append_record`: each
@@ -312,12 +287,20 @@ class CampaignStore:
 
     def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
-        after the ledger: a send's bill is booked before its line lands."""
-        spans = self.read(hop, line, moment=moment)
-        return spans_spend(spans, money_on(self._charges.path))
-
-    def iter_cycle_ledgers(self) -> list[Path]:
-        return [ledger for at in self.iter_campaign_dirs() for ledger in cycle_ledgers(at)]
+        after the ledger: a send's bill is booked before its line lands, so its price is fixed, and each ledger's fold
+        banks the lines read here (`LedgerIndex.bank`)."""
+        read = read_spans(self._line_at(hop, line), line, moment=moment)
+        spans = line.start()
+        for span, own in read:
+            spans = line.then(spans, own, span.named)
+        book = money_on(self._charges.path)
+        for (span, _), spent in zip(read, spans, strict=True):
+            LedgerIndex.of(span.path).bank(span.until, book, spent.money.usage_lines, enclosed=span.enclosed)
+        # A fold's view is replaced exactly when a line feeds it or it banks (a landed bill is a new book), so the same
+        # views price alike; the entry keeps them, so no id names another.
+        views = (book, *(span.money for span in spans))
+        sig = (moment, *map(id, views))
+        return derived((self._charges.path, hop, line), sig=sig, compute=lambda: (views, spans_spend(spans, book)))[1]
 
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""
@@ -333,22 +316,27 @@ class CampaignStore:
     def load_group(self, group_id: str) -> Group | None:
         return self._read_declared(group_path(self._base_dir, group_id), Group)
 
-    @contextmanager
-    def group_held(self, group_id: str) -> Iterator[Group | None]:
-        """The standing group, held against every other act on *group_id* for the block: what one
-        act pays toward, declares and mints under it, no other plans past. Never waited on, since
-        the block pays: a second act is refused before its first paid call."""
-        path = group_path(self._base_dir, group_id)
-        lock = take_lock(path.with_name(write_lock_name(path.name)), wait_s=0)
-        if lock is None:
+    def hold_group(self, group_id: str, job_id: str) -> str:
+        """*job_id*'s hold of *group_id* on the account's book, under the admission gate its caller holds: what one act
+        pays toward, declares and mints under it, no other plans past. Never waited on, since the act pays: a second
+        act is refused while another job's claim of it holds on the account's money (`ChargeBook.money`), before its
+        first paid call. The hold's id."""
+        group = self._charges.held_on(group_path(self._base_dir, group_id))
+        holder = self._charges.claimer_of(group)
+        if holder is not None and holder != job_id and claim_id(holder, group) in self._charges.money().open:
             raise ConflictError(
                 f"another act is minting arms of head-to-head {group_id}; nothing was minted, so retry once it ends",
                 code="head_to_head_busy",
+                details={"job_id": holder},
             )
-        try:
-            yield self.load_group(group_id)
-        finally:
-            lock.release()
+        held = Hold.group(job_id, group)
+        self._charges.file(held)
+        return held.hold_id
+
+    def declare_group(self, group: Group) -> None:
+        """The head-to-head's group as its act declares it, under its hold (`hold_group`)."""
+        path = group_path(self._base_dir, group.group_id)
+        write_json(path, group.model_dump(mode="json"))
 
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
@@ -385,15 +373,6 @@ class CampaignStore:
             out.append(campaign)
         return out
 
-    def run_held_cycles(self) -> list[CycleHop]:
-        """Each cycle a run's process holds (its producer lock, no pass's): lock probes alone, no
-        ledger read, since a follower polls it."""
-        return [
-            hop
-            for hop in self.cycle_hops()
-            if cycle_held(cycle_dir := self.cycle_dir(hop)) and not pass_held(cycle_dir)
-        ]
-
     def _release_pointer(self, campaign_id: str) -> None:
         """No cycle of *campaign_id* is taken: its command asked under `opening.py::destroying`."""
         active = read_active_pointer(self._base_dir)
@@ -418,8 +397,8 @@ class CampaignStore:
     def _bank(self, store: CampaignStore, hops: list[CycleHop], *, subject: Subject) -> None:
         bank_before_removal(workspace=self._base_dir, ledgers={hop: store.ledger(hop) for hop in hops}, subject=subject)
 
-    def delete_campaign(self, campaign_id: str, *, keep_results: bool, inner_sandbox_root: Path | None = None) -> bool:
-        """Its spend banked, its pointer and sandboxes gone, then its tree; a keepsake's tree stays
+    def delete_campaign(self, campaign_id: str, *, keep_results: bool) -> bool:
+        """Its spend banked, its pointer and inner trees gone, then its tree; a keepsake's tree stays
         for its owner to strip (`data_root.py::strip_to_keepsake`)."""
         campaign_dir = self.campaign_root_dir(campaign_id)
         if not campaign_dir.is_dir():
@@ -429,31 +408,39 @@ class CampaignStore:
         keepsake = keep_results and self.load_campaign(campaign_id) is not None
         self._release_pointer(campaign_id)
         self._bank(self, self.campaign_cycle_hops(campaign_id), subject=Subject(campaign_id))
-        # Before the tree goes, keyed by owner: a retry of a delete torn anywhere finds them all.
-        if inner_sandbox_root is not None:
-            for sandbox, owner in sandbox_owner_rows(inner_sandbox_root):
-                if isinstance(owner, SandboxOwner) and (owner.tenant_id, owner.campaign_id) == (
-                    self._base_dir.name,
-                    campaign_id,
-                ):
-                    self.delete_inner_sandbox(sandbox, owner=owner)
+        # Before the tree goes, each inner tree under it, read off the registry by the owner its name spells: a retry of
+        # a delete torn anywhere finds them all. An inner tree's own campaigns are reclaimed with their owner's.
+        if not self.inside:
+            for _, owner in inner_trees(self._base_dir.parent):
+                if owner is not None and owner[0].campaign_id == campaign_id:
+                    self.delete_inner_tree(owner)
         if not keepsake:
             rmtree_robust(campaign_dir)
         return True
 
-    def delete_inner_sandbox(self, sandbox: Path, *, owner: SandboxOwner) -> None:
-        """Each inner campaign banked inside *owner*, the cycle whose sandbox it is: inner ids are content-addressed and
-        repeat across sandboxes. What it metered of the outer ceiling is on the account's book, filed on the outer's
-        ledger (`Hold.spawned`)."""
-        if not sandbox.exists():
+    def delete_inner_tree(self, owner: CyclePath) -> None:
+        """Each inner campaign of this account's part of *owner*'s inner tree banked (inner ids are content-addressed
+        and repeat across trees), then that part, then the tree once no account's part is left. What it metered of the
+        outer ceiling is on the account's book, filed on the outer's ledger (`Hold.spawned`)."""
+        inner = self.in_inner_tree(owner)
+        if not inner.workspace.exists():
             return
-        inner = self.in_sandbox(sandbox, owner)
         for campaign_id, hops in groupby(inner.cycle_hops(), key=lambda hop: hop.campaign_id):
-            self._bank(inner, list(hops), subject=Subject(campaign_id, inside=(owner.hop,)))
-        rmtree_robust(sandbox)
+            self._bank(inner, list(hops), subject=Subject(campaign_id, inside=owner))
+        rmtree_robust(inner.workspace)
+        remove_bare_dir(inner.workspace.parent)
 
     def load(self, hop: CycleHop, *, moment: Moment | None) -> CycleIndex | None:
         return self.read(hop, CYCLE_INDEX, moment=moment)
+
+    def ladder(self, hop: CycleHop) -> LiftLevels:
+        """The line's paired-lift ladder, its one reader: its chain's closes (`run_standing.py::lift_levels`), a
+        fork's on its parent's ladder, so a fork's adopted origin stands where its parent read it."""
+        index = self.load(hop, moment=None)
+        parent_id = None if index is None else index.parent_cycle_id
+        on = None if parent_id is None else self.ladder(CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_id))
+        closes = self.standing_rounds(hop, moment=None).rounds
+        return lift_levels((closes[n] for n in sorted(closes)), on=None if on is None else on.levels)
 
     def mint_cycle(self, hop: CycleHop, minted: CycleMintedRecord | None = None) -> None:
         """THE mint, idempotent by content: a re-mint of what stands is a no-op, another refuses.
@@ -523,7 +510,7 @@ class CampaignStore:
         return self.line(hop, moment=moment)[-1]
 
     def holder(self, hop: CycleHop) -> CycleHolder | None:
-        return holder_of(self._jobs_dir, self.cycle_dir(hop), self.claimer(hop))
+        return holder_of(self._jobs_dir, hop, self.claimer(hop))
 
     def campaign_cycles(self, campaign_id: str | None = None) -> list[tuple[CycleHop, CycleIndex]]:
         """Each cycle (of *campaign_id*, where named) whose ledger folds to an index."""
@@ -614,26 +601,15 @@ class CampaignStore:
         flight (`holders.py::holder_of`)."""
         return self._charges.claimer(self.ledger(hop))
 
-    def cycle_claim(self, hop: CycleHop, job_id: str, share: Budget) -> Hold:
-        """*job_id*'s claim of *hop*'s cycle at *share*, the line the account's book files it as."""
-        return Hold.claim(job_id, self._charges.held_on(self.ledger(hop)), share)
-
     def claim(self, hop: CycleHop, job_id: str) -> Hold | None:
         """*job_id*'s claim of *hop*'s cycle at its latest bound on the account's book, held or
         not: what its run's line claimed of its campaign's ceiling."""
         claimed = claim_id(job_id, self._charges.held_on(self.ledger(hop)))
         return money_on(self._charges.path).holds.get(claimed)
 
-    def ceiling_of(self, campaign_id: str) -> str:
-        """The hold a campaign whose directory still stands (a mint's before its manifest) files its
-        ceiling as (`Hold.ceiling`), under the admission gate every destroyer takes."""
-        if not (root := self.campaign_root_dir(campaign_id)).is_dir():
-            raise NotFoundError(f"campaign not found: {campaign_id}")
-        return self._charges.held_on(root)
-
     def read_ceiling(self, campaign_id: str) -> Hold | None:
         """The campaign's ceiling, which every cycle of it reads, off the account's book: keyed by
-        its directory, since an L4 sandbox's campaign ids repeat on its owner's book."""
+        its directory, since an L4 inner tree's campaign ids repeat on its owner's book."""
         root = self._charges.held_on(self.campaign_root_dir(campaign_id))
         return money_on(self._charges.path).holds.get(root)
 

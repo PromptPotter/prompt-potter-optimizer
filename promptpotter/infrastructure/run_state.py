@@ -1,10 +1,11 @@
 """A cycle's run state, read off what is declared (its ledger's last `RunPhaseRecord`, its
-launch's claim, the pause asked of it) and its two locks' liveness."""
+launch's claim, the pause asked of it) and its holder: the job its claim names, producing on it once it STARTs."""
 
 import time
 from pathlib import Path
 
 from promptpotter.domain.cycle_line import CYCLE, last
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_LIVENESS
 from promptpotter.domain.phases import (
     LaunchStage,
@@ -18,7 +19,6 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, RunPhaseRecord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.holders import holder_of, read_box
-from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -43,21 +43,21 @@ def read_run_state(
     last: RunPhaseRecord | None,
     claimed: LaunchStage | None,
     asked: PauseAsk | None,
-    cycle_held: bool,
-    pass_held: bool,
+    producing: bool,
+    scoring: bool,
     graded: ProducerReading | None,
 ) -> RunState:
     """THE precedence ladder, over what is declared (the ledger's last `RunPhaseRecord`, the launch's claim, the pause
-    asked) and the two locks' liveness alone. *graded* is a held producer's clock grade (`_graded`): the clocks only
-    grade attachment, so a quiet producer reads WEDGED, still attached; ``None`` where no producer holds the cycle."""
+    asked) and whether its holder is *producing* on it, a *scoring* pass or a run. *graded* is a producer's clock grade
+    (`_graded`): the clocks only grade attachment, so a quiet producer reads WEDGED, still attached; ``None`` where no
+    producer holds the cycle."""
     declared = None if last is None else last.state.run_phase
     terminal = declared is RunPhase.TERMINAL
-    scoring = cycle_held and pass_held
     # A pause is asked of a producer: with none holding the cycle, a RUNNING one is owed (SILENT).
-    asked = asked if cycle_held and (scoring or not terminal) else None
-    if not cycle_held and claimed is not None:
+    asked = asked if producing and (scoring or not terminal) else None
+    if not producing and claimed is not None:
         return RunState(claimed, ProducerReading.of(ProducerState.CLAIMED))
-    if not cycle_held or graded is None:
+    if not producing or graded is None:
         owed = declared is RunPhase.RUNNING
         producer = ProducerReading.of(ProducerState.SILENT if owed else ProducerState.ABSENT)
     elif declared is RunPhase.GATE:
@@ -104,43 +104,32 @@ def _graded(cycle_dir: Path) -> ProducerReading:
     return ProducerReading.of(state, silent_for_s=silent, open_for_s=open_for)
 
 
-def _claimed(cycle_dir: Path, jobs_dir: Path, claimer: str | None, own_job: str | None = None) -> LaunchStage | None:
-    holder = holder_of(jobs_dir, cycle_dir, claimer)
-    if holder is None or (holder.job is not None and holder.job.job_id == own_job):
-        return None
-    return holder.stage
-
-
 def derive_run_state(
-    cycle_dir: Path,
-    inbox: Controls,
-    jobs_dir: Path,
-    claimer: str | None,
-    *,
-    own_hold: bool = False,
-    own_job: str | None = None,
+    cycle_dir: Path, hop: CycleHop, inbox: Controls, jobs_dir: Path, claimer: str | None, *, own_job: str | None = None
 ) -> RunState:
-    """*claimer*: the job whose claim of the cycle the account's book filed last. *own_hold*: the reader holds the
-    producer lock itself, so the hold is no producer's and a run declared RUNNING with no live claim reads SILENT.
+    """*claimer*: the job whose claim of the cycle the account's book filed last, its holder while in flight.
     *own_job*: the reader's, whose claim is no other launch's."""
-    held = not own_hold and cycle_held(cycle_dir)
+    holder = holder_of(jobs_dir, hop, claimer)
+    producing = holder is not None and holder.producing
     # The pause asked of the hold now on the cycle, as its loop takes it (`for_hold`): one asked of
-    # a run whose lock is released and whose job has not ended yet stands for that run alone.
-    holder = holder_of(jobs_dir, cycle_dir, claimer) if held else None
-    hold = None if holder is None or holder.job is None else holder.job.job_id
+    # a run whose job has moved on or ended stands for that run alone.
+    hold = holder.job.job_id if producing and holder is not None else None
+    claimed = None if producing or holder is None or holder.job.job_id == own_job else holder.stage
     # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
-    filed = None if held or claimer is None else read_box(jobs_dir).refusals.get(claimer)
+    filed = None if producing or claimer is None else read_box(jobs_dir).refusals.get(claimer)
     return read_run_state(
         last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),
-        claimed=None if held else _claimed(cycle_dir, jobs_dir, claimer, own_job),
+        claimed=claimed,
         asked=inbox.for_hold(hold).pause,
-        cycle_held=held,
-        pass_held=held and pass_held(cycle_dir),
-        graded=_graded(cycle_dir) if held else None,
+        producing=producing,
+        scoring=producing and holder is not None and holder.scoring,
+        graded=_graded(cycle_dir) if producing else None,
     )._replace(refused_with=filed)
 
 
-def producer_stamps(cycle_dir: Path, jobs_dir: Path, claimer: str | None) -> tuple[object, ...]:
-    """What moves `derive_run_state` that no write stamps: both locks' liveness (a producer's death unlinks nothing),
-    the beat's edge (a pass that dies writes nothing) and its claim, which ends with its job's producer."""
-    return (cycle_held(cycle_dir), pass_held(cycle_dir), _beating(cycle_dir), _claimed(cycle_dir, jobs_dir, claimer))
+def producer_stamps(cycle_dir: Path, hop: CycleHop, jobs_dir: Path, claimer: str | None) -> tuple[object, ...]:
+    """What moves `derive_run_state` that no write stamps: its holder's liveness (a producer's death unlinks nothing),
+    which ends with its job's producer, and the beat's edge (a pass that dies writes nothing)."""
+    holder = holder_of(jobs_dir, hop, claimer)
+    held = None if holder is None else (holder.job.job_id, holder.stage, holder.producing)
+    return held, _beating(cycle_dir)

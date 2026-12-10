@@ -19,7 +19,7 @@ from promptpotter.infrastructure.store.layout import (
     campaign_root_dir_for,
     campaigns_root_dir_for,
     drafts_root_dir_for,
-    inner_sandbox_dir,
+    inner_tree_dir,
     tenant_workspace,
 )
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
@@ -36,7 +36,7 @@ from promptpotter.shared.identity import IdentityContext, TenantId
 class Stores:
     base_dir: WorkspaceDir
     account: Account
-    # The home this store was built at; ``projects_root`` is its own, or a sandbox's under it.
+    # The home this store was built at; ``projects_root`` is its own, or an inner tree's under it.
     root: Root
     projects_root: Path
     install_datasets_root: Path
@@ -55,7 +55,7 @@ class Stores:
     grant: GrantStore
     api_keys: TenantApiKeyStore
     charges: ChargeBook
-    # The account's, shared by every sandbox under it: what was asked, of every subject.
+    # The account's, shared by every inner tree under it: what was asked, of every subject.
     commands: CommandLog
 
     @property
@@ -68,7 +68,7 @@ class Stores:
 
     @property
     def account_dir(self) -> WorkspaceDir:
-        """The account's own tree, a sandbox's owner's: its ruler, datasets, charges and filings."""
+        """The account's own tree, an inner tree's owner's: its ruler, datasets, charges and filings."""
         return tenant_workspace(self.shared_root, self.tenant_id)
 
     @property
@@ -102,7 +102,7 @@ class Stores:
     @property
     def block_packs(self) -> PackShelf:
         """A shelf per read, parsed once: a write landing after it never meets a stale parse. Rooted at the account
-        beside the caches: a sandbox isolates campaign STATE, and a block pack an L4 cell reads is not state."""
+        beside the caches: an inner tree isolates campaign STATE, and a block pack an L4 cell reads is not state."""
         return PackShelf(
             install=self.root.block_packs,
             account=tenant_workspace(self.shared_root, self.tenant_id) / paths.BLOCK_PACKS_DIR,
@@ -123,7 +123,7 @@ def build_stores(
     inside: CyclePath = (),
     reaches: str | None = None,
 ) -> Stores:
-    """At *root*'s projects, or a sandbox's *projects_root* under it; a workspace io places no
+    """At *root*'s projects, or an inner tree's *projects_root* under it; a workspace io places no
     write in is refused (`io.py::refuse_off_workspace`). A fresh build asks the checkout's research
     root (``checkout``); a carried one, ``None`` too, is kept."""
     projects_root = root.projects_root if projects_root is None else projects_root
@@ -132,7 +132,7 @@ def build_stores(
     home = archive_home(identity, settings.SHARED_ARCHIVE, shared_root=shared)
     owner_dir = tenant_workspace(shared, identity.tenant_id)
     commands = CommandLog(owner_dir, root.jobs_dir)
-    # The account's, never a sandbox's: an L4 inner run spends from the wallet of its owner.
+    # The account's, never an inner tree's: an L4 inner run spends from the wallet of its owner.
     charges = ChargeBook(owner_dir)
     return Stores(
         base_dir=tenant_dir,
@@ -145,46 +145,22 @@ def build_stores(
         ),
         identity=identity,
         archive_home=home,
-        # Rooted at the account beside the caches: a sandbox isolates campaign STATE, and a
+        # Rooted at the account beside the caches: an inner tree isolates campaign STATE, and a
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(owner_dir),
         ruler=RulerStore(owner_dir),
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
-        drafts=DraftStore(tenant_dir),
+        # An inner run writes no draft and no user: both are the account's.
+        drafts=DraftStore(owner_dir),
         archive=MeasurementArchive.at(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
         judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
-        users=UserStore(tenant_dir),
+        users=UserStore(owner_dir),
         grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),
         charges=charges,
         commands=commands,
     )
-
-
-def sandbox_store(stores: Stores, outer: CycleHop) -> Stores:
-    """THE build of *outer*'s L4 sandbox under *stores*: anchored on ``shared_root``, invariant
-    across depth. Only campaign STATE is sandboxed; the caches stay on the real tenant tree."""
-    return build_stores(
-        stores.identity,
-        root=stores.root,
-        projects_root=inner_sandbox_dir(stores.shared_root, str(stores.tenant_id), outer),
-        install_datasets_root=stores.install_datasets_root,
-        research_datasets_root=stores.research_datasets_root,
-        inside=(*stores.campaigns.inside, outer),
-        reaches=stores.account.reaches,
-    )
-
-
-def inner_sandbox_store(stores: Stores, outer: CycleHop) -> Stores | None:
-    """A reader's: the key is flat, so the outer hop must be a cycle of *stores*, else a chain
-    splices in any sandbox; ``None`` where none was written."""
-    if not stores.campaigns.cycle_dir(outer).is_dir():
-        return None
-    sandbox_root = inner_sandbox_dir(stores.shared_root, str(stores.tenant_id), outer)
-    if not (sandbox_root / stores.tenant_id).is_dir():
-        return None
-    return sandbox_store(stores, outer)
 
 
 def _checked(hop: CycleHop) -> CycleHop:
@@ -196,17 +172,29 @@ def _checked(hop: CycleHop) -> CycleHop:
     return hop
 
 
-def descend_store(stores: Stores, hops: CyclePath) -> Stores:
-    cur = stores
+def inner_tree(stores: Stores, hops: CyclePath) -> Stores:
+    """THE walk from an owner down *hops* to the inner tree the last one owns (`layout.py::inner_tree_dir`, named by
+    its owner's path), each hop a cycle of the tree above it, so no address reaches a tree its account does not
+    hold (a follower's reaches one campaign). A `Stores`, since every reader
+    reads the tree through the bag. Built whether or not a run wrote it: an unwritten tree reads empty. Only
+    campaign STATE moves; the caches, drafts and users stay on the account's tree."""
     for hop in hops:
-        if (nxt := inner_sandbox_store(cur, _checked(hop))) is None:
-            raise NotFoundError(f"No inner sandbox for cycle '{hop.cycle_id}'")
-        cur = nxt
-    return cur
+        if not stores.campaigns.cycle_dir(_checked(hop)).is_dir():
+            raise NotFoundError(f"No cycle '{hop.cycle_id}' of campaign '{hop.campaign_id}' holds an inner tree")
+        stores = build_stores(
+            stores.identity,
+            root=stores.root,
+            projects_root=inner_tree_dir(stores.shared_root, (*stores.campaigns.inside, hop)),
+            install_datasets_root=stores.install_datasets_root,
+            research_datasets_root=stores.research_datasets_root,
+            inside=(*stores.campaigns.inside, hop),
+            reaches=stores.account.reaches,
+        )
+    return stores
 
 
 def resolve_cycle_path(stores: Stores, path: CyclePath) -> tuple[Stores, CycleHop]:
     if not path:
         raise BadRequestError("empty cycle path")
     leaf = _checked(path[-1])
-    return descend_store(stores, path[:-1]), leaf
+    return inner_tree(stores, path[:-1]), leaf

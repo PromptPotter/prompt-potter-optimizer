@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
+import { subtreeRead } from "@/lib/api/reads";
 import { RECONNECT_POLL_MS } from "@/lib/cadence";
 import {
   READ_CACHE_MAX_KEYS,
@@ -202,6 +203,18 @@ describe("read cache — subscribers", () => {
     await reached({ "store:t": { process: "p", n: 10 } });
     await settle();
     expect(asks).toBe(3);
+  });
+
+  it("re-asks an inner campaign's own deep read when its inner tree writes", async () => {
+    let asks = 0;
+    const { id, subject = [] } = subtreeRead("outer::c0~inner", null, null);
+    const read = at(id, async () => ({ kind: "ok" as const, data: ++asks, validator: null }), { subject });
+    watch(read);
+    await settle();
+    // An inner store's frame names its hops as the feed spells them (`cycle_reads.py::_Owned.stores_found`).
+    await reached({ "store:outer::c0": { process: "p", n: 1 } });
+    await settle();
+    expect(asks).toBe(2);
   });
 
   it("re-asks in a fresh flight that never deletes another caller's", async () => {

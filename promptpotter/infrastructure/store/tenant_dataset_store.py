@@ -34,7 +34,7 @@ BANKS_DIR = "banks"
 # Every file uploaded, under its own content: an upload definition's `source:` reads it from here.
 UPLOADS_DIR = "uploads"
 LABELS_FILE = "labels.jsonl"
-# Which bank each fetched `source:` recipe cut: a content fact, so an inner sandbox shares it.
+# Which bank each fetched `source:` recipe cut: a content fact, so an inner tree shares it.
 CUTS_FILE = "cuts.jsonl"
 # Each dataset's decomposed framing, which shadows its definition's committed one.
 TASK_CONTEXT_DIR = "task-context"

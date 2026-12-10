@@ -56,22 +56,17 @@ INNER_CELL_TERMS: tuple[CellTerm, ...] = (
     _term("held_out_lift", "high", "The inner campaign's mean lift over its origin on its held-out rows."),
     _term("held_out_origin", "high", "The inner origin's headline on the held-out rows."),
     _term("held_out_final_lift", "high", "The held-out lift the inner campaign ended on."),
-    _term("origin", "high", "The inner campaign's origin level."),
-    _term("final_lift", "high", "The lift the inner campaign ended on."),
-    _term("peak_lift", "high", "The best lift the inner campaign reached."),
+    _term("final_lift", "high", "The paired fitness lift over its origin the inner campaign ended on."),
+    _term("peak_lift", "high", "The best paired fitness lift over its origin the inner campaign reached."),
     _term("rounds", "low", "Rounds the inner campaign ran.", dial="anchored"),
     _term("round_budget", "high", "Rounds the inner campaign was allowed."),
 )
-
-# The terms read on their cell's own θ scale (`InnerCellFacts.calibration_model`): two scales never pool.
-THETA_TERMS: frozenset[str] = frozenset({"origin", "final_lift", "peak_lift"})
 
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.
 # `cost` and `tokens` answer the core channels of those names: no node usage prices an inner run.
 _FACT_OF_KEY: dict[str, str] = {
     "held_out_origin": "bench_origin_level",
     "held_out_final_lift": "bench_final_lift",
-    "origin": "origin_level",
     "final_lift": "final_lift",
     "peak_lift": "peak_lift",
     "rounds": "rounds_ran",
@@ -159,6 +154,17 @@ def parent_levels(result: CycleResult) -> tuple[float, list[float]] | None:
     return levels[0], levels[1:]
 
 
+def _ladder_lifts(result: CycleResult) -> tuple[float, float] | None:
+    """The line's final and peak picks on its paired-lift ladder (origin 0), in fitness units; ``None``
+    where it closed no round past its origin or a rung of it was never read."""
+    picks = {} if result.lift_levels is None else result.lift_levels.picks
+    climbed = [picks[n] for n in sorted(picks) if n > 0]
+    if not climbed or None in climbed:
+        return None
+    read = [level for level in climbed if level is not None]
+    return read[-1], max(read)
+
+
 def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     held = parent_levels(result)
     origin = None if held is None else held[0]
@@ -167,10 +173,11 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     series, curve = result.level_series, result.final.curve
     bench_origin = None if curve is None else curve.origin
     bench_last = curve.levels[-1] if curve is not None and curve.levels else None
+    lifts = _ladder_lifts(result)
     return InnerCellFacts(
         origin_level=origin,
-        final_lift=None if origin is None else levels[-1] - origin,
-        peak_lift=None if origin is None else max(levels) - origin,
+        final_lift=None if lifts is None else lifts[0],
+        peak_lift=None if lifts is None else lifts[1],
         mean_round_delta=None if origin is None else sum(padded) / len(padded) - origin,
         series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,

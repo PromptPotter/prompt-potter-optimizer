@@ -211,7 +211,7 @@ def _artifact_scope_store(
 
 @dataclass(frozen=True)
 class CellsScope:
-    """One log's scope, resolved: ``art_store`` is the leaf's, a sandbox's at depth."""
+    """One log's scope, resolved: ``art_store`` is the leaf's, an inner tree's at depth."""
 
     stores: Stores
     art_store: Stores

@@ -99,9 +99,7 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: 
             raise NotFoundError(gone, next_acts=(before if close.round else MINT_FRESH,))
         return taken
 
-    sheets = RoundRows(
-        cells={k: rows(v) for k, v in close.cells.items()}, panel={k: rows(v) for k, v in close.panel_cells.items()}
-    )
+    sheets = RoundRows(cells={k: rows(v) for k, v in close.cells.items()})
     return close.read_back(sheets)
 
 

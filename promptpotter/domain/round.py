@@ -15,21 +15,29 @@ from promptpotter.domain.arm_reading import (
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.origin_panel import OriginPanel, OverlapReading, Reelection, RoundEnding, line_by_individual
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
+from promptpotter.domain.origin_panel import (
+    OverlapReading,
+    Reelection,
+    RoundAdvance,
+    RoundEnding,
+    StallEffect,
+    line_by_individual,
+    round_advance,
+)
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk, by_individual, individual_cells
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
+from promptpotter.shared.measurement_context import RoleScope
 
 
 def round_document_digest(rr: Round) -> str:
     """The WHOLE round, never a chosen subset: under-firing goes stale in silence."""
     rows = rr.held_rows
     outcome = rr.model_dump(mode="json", exclude={"at_offset", "sheets"})
-    return stable_hash([outcome, rows.addresses(), rows.panel_addresses()])
+    return stable_hash([outcome, rows.addresses()])
 
 
 class OptimizerFact(FrozenModel):
@@ -43,18 +51,16 @@ class OptimizerFact(FrozenModel):
     kind: Literal["stat", "note"]
 
 
-def round_walks[C: tuple[Any, ...]](
-    arms: Mapping[ArmKey, Sequence[C]], panel: Mapping[str, Sequence[C]]
-) -> list[IndividualWalk[C]]:
+def round_walks[C: tuple[Any, ...]](arms: Mapping[ArmKey, Sequence[C]]) -> list[IndividualWalk[C]]:
     """The WALK's role, never the answer's `role` stamp: that names who FILED it, and a replay reads
     it. An arm's cells are its individual's: a refused arm walked none, so its slot key holds none."""
-    return [
-        *(IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells) for key, cells in arms.items()),
-        *(IndividualWalk(key, _PANEL_ROLES, cells) for key, cells in panel.items()),
-    ]
+    return [IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells) for key, cells in arms.items()]
 
 
-_PANEL_ROLES = frozenset({MeasurementRole.OVERLAP})
+def crown_of(leading: ArmKey | None, vs_reference: Mapping[ArmKey, PairedReading]) -> PairedReading:
+    """The leading arm over the adopted, on the round's draw: unasked where the election names none."""
+    pair = None if leading is None else vs_reference.get(leading)
+    return UnreadPair(state=ReadingState.NOT_ASKED) if pair is None else pair
 
 
 class Election(FrozenModel):
@@ -62,9 +68,9 @@ class Election(FrozenModel):
 
     leading: ArmKey | None = Field(description="The one arm this round is read off, as its selector named it, or null.")
     ending: RoundEnding = Field(description="How the round ended on `leading`, its selector or a reelection.")
-    parent: RoundArm | None = Field(description="The candidate the line stood on entering the round, on its cells.")
-    # Arms that entered the election. Zero says the proposer made no testable variant, not a stall.
-    electable: int
+    adopted: RoundArm | None = Field(description="The adopted the round read its arms against, on its cells.")
+    # The arms the election read. None says the proposer made no testable variant, not a stall.
+    electable: list[ArmKey]
     # Each arm (`b`) over the individual it was judged against (`a`): the round carries its pairings.
     vs_reference: dict[ArmKey, PairedReading] = Field(default_factory=dict)
     # `Selector.elects_on`: the column of `RoundView.candidates` the round was WON on.
@@ -74,17 +80,26 @@ class Election(FrozenModel):
     )
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
+    stall: StallEffect = Field(description="What `advance` did to the stall clock, under `not_separated_stall`.")
 
     @model_validator(mode="after")
     def _ends_on_an_arm(self) -> Self:
         held = self.ending is RoundEnding.HELD
         if not held and self.leading is None:
             raise ValueError(f"a round {self.ending.value} on its leader, and it names none")
-        if held and self.parent is None:
-            raise ValueError("a held round ends on its parent, and it names none")
+        if held and self.adopted is None:
+            raise ValueError("a held round ends on the adopted, and it names none")
         if (self.ending is RoundEnding.REELECTED) != (self.reelection is not None):
             raise ValueError("a re-election is its round's ending, and only it states one")
+        advance = self.advance
+        if advance is not RoundAdvance.NOT_SEPARATED and self.stall is not advance.stall(None):
+            raise ValueError(f"a round that closed {advance.value} {advance.stall(None).value} the stall")
         return self
+
+    @property
+    def advance(self) -> RoundAdvance:
+        """Whether the round advanced the line: its ending, on its crown (`crown_of`)."""
+        return round_advance(self.ending, crown_of(self.leading, self.vs_reference))
 
     @property
     def selected(self) -> ArmKey | None:
@@ -93,18 +108,23 @@ class Election(FrozenModel):
         return self.leading if self.ending in picks else None
 
     @property
+    def rungs(self) -> dict[ArmKey, ReadPair]:
+        """The ladder's rungs: each arm the election read, by its pairing on two cells or more; no other."""
+        return {key: pair for key in self.electable if isinstance(pair := self.vs_reference.get(key), ReadPair)}
+
+    @property
     def selector_ending(self) -> RoundEnding:
         """How the round's selector ended it, whatever a layer restated after."""
         return self.ending if self.reelection is None else self.reelection.displaced
 
     @property
     def ended_on(self) -> ArmKey:
-        """WHOSE numbers the round's headline carries, and the reference the next round is read against."""
+        """WHOSE numbers the round's headline carries: a held round's are the adopted's, re-read on its draw."""
         if self.ending is not RoundEnding.HELD:
             assert self.leading is not None
             return self.leading
-        assert self.parent is not None
-        return self.parent.arm
+        assert self.adopted is not None
+        return self.adopted.arm
 
 
 class RoundRows(FrozenModel):
@@ -114,15 +134,10 @@ class RoundRows(FrozenModel):
 
     # By arm: a reference re-read on the round's cells is an arm, so a held round's head is here.
     cells: dict[ArmKey, CellSheet] = Field(default_factory=dict)
-    # Every origin-panel row, by the MEASURED individual, outside the arms (`OriginPanel.raced`).
-    panel: dict[str, CellSheet] = Field(default_factory=dict)
 
     def addresses(self) -> dict[ArmKey, list[WalkedCell]]:
         """Its arms' rows as archive addresses, in walk order."""
         return {k: v.addresses() for k, v in self.cells.items()}
-
-    def panel_addresses(self) -> dict[str, list[WalkedCell]]:
-        return {k: v.addresses() for k, v in self.panel.items()}
 
 
 class Round(FrozenModel):
@@ -140,7 +155,7 @@ class Round(FrozenModel):
     caught: dict[ArmKey, list[str]]
     election: Election | None
     # Not `improved`, the selector's point estimate. Its reading is `pending` until the line's pass lands.
-    origin_panel: OriginPanel
+    origin_panel: OverlapReading
     # Graded against the rounds before it, so it is stamped, never re-derived from this one.
     health: DegradationHealth
     # How the origin reads as a start, on its permanent read alone (`results_health.py::compute_round_health`).
@@ -196,9 +211,9 @@ class Round(FrozenModel):
     @property
     def proposed(self) -> dict[ArmKey, ArmState]:
         """The arms the round PROPOSED, in slot order: never a reference it re-read, nor one it read
-        as its own parent (round 0's origin, so round 0 proposed none)."""
-        parent = None if self.election is None else self.election.parent
-        reference = None if parent is None or parent.round != self.round else parent.arm
+        as the adopted (round 0's origin, so round 0 proposed none)."""
+        adopted = None if self.election is None else self.election.adopted
+        reference = None if adopted is None or adopted.round != self.round else adopted.arm
         return {key: arm for key, arm in self.arms.items() if arm.role.is_proposal and key != reference}
 
     @property
@@ -231,13 +246,13 @@ class Round(FrozenModel):
                 held=e is not None,
                 selected=None if e is None else e.selected,
                 leading=None if e is None else e.leading,
-                electable=None if e is None else e.electable,
+                electable=None if e is None else len(e.electable),
             ),
             vs_reference=None if e is None else e.vs_reference.get(key),
         )
 
     def arm_readings(self) -> list[ArmReading]:
-        line = line_by_individual(self.origin_panel.reading)
+        line = line_by_individual(self.origin_panel)
         return [
             self.read_arm(
                 self.round,
@@ -275,23 +290,6 @@ class Round(FrozenModel):
     def rows(self, key: ArmKey) -> CellSheet:
         return self.held_rows.cells.get(key, NO_CELLS)
 
-    def raced(self, key: ArmKey) -> CellSheet:
-        """The ONE row set the race and the election read: the draw, then the origin-panel cells
-        it lacks that the election pooled."""
-        pooled = key in self.origin_panel.raced
-        panel = self.held_rows.panel.get(key, NO_CELLS) if pooled else NO_CELLS
-        return self.rows(key).merged(panel)
-
-    def read_on_panel(self, reading: OverlapReading, bought: Mapping[str, CellSheet]) -> Self:
-        """This round holding the line's origin-panel *reading* and the cells it *bought*."""
-        rows = self.held_rows
-        sheets = RoundRows(cells=rows.cells, panel={**rows.panel, **bought})
-        return self.model_copy(update={"origin_panel": self.origin_panel.with_reading(reading), "sheets": sheets})
-
-    def closed_rows(self, key: ArmKey) -> CellSheet:
-        """Every row the round closed holding of *key*: its draw, then its origin-panel cells."""
-        return self.rows(key).merged(self.held_rows.panel.get(key, NO_CELLS))
-
     def reference_rows(self, key: ArmKey) -> CellSheet:
         """The rows of the arm *key* was judged against, re-read on this round's cells."""
         pair = self.vs_reference(key)
@@ -316,15 +314,7 @@ class InRunCells:
         self._rounds: dict[int, tuple[Round, dict[str, list[IndividualWalk[_SampleCell]]]]] = {
             rr.round: kept[rr.round]
             if rr.round in kept and kept[rr.round][0] is rr
-            else (
-                rr,
-                by_individual(
-                    round_walks(
-                        {k: _by_sample(v) for k, v in rr.held_rows.cells.items()},
-                        {k: _by_sample(v) for k, v in rr.held_rows.panel.items()},
-                    )
-                ),
-            )
+            else (rr, by_individual(round_walks({k: _by_sample(v) for k, v in rr.held_rows.cells.items()})))
             for rr in rounds
         }
 

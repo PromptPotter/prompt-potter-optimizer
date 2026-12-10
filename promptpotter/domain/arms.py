@@ -73,7 +73,7 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
 #: Where an arm's walk stands: each ``ArmState`` member's discriminator.
 ArmStateKind = Literal["proposed", "measuring", "cut", "measured"]
 #: What an arm IS in its round: the origin, a proposal, or a reference re-read on the round's cells.
-ArmRole = Literal[MeasurementRole.ORIGIN, MeasurementRole.PANEL, MeasurementRole.PARENT]
+ArmRole = Literal[MeasurementRole.ORIGIN, MeasurementRole.PANEL, MeasurementRole.ADOPTED, MeasurementRole.PROPOSER]
 
 
 class ArmPosition(FrozenModel):

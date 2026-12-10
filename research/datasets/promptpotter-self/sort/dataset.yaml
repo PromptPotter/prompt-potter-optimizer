@@ -1,0 +1,40 @@
+pipeline:
+  description: >-
+    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): bbh-word-sorting-8b holds 250 rows (`inner/tasks.py::_overrun_split`).
+    Seats with reach: the family geometry on `bbh-word-sorting-8b` (llama-3.1-8b), the one banked
+    seat where potter delivered held out (+28 on 100 rows at a 20-row race, origin 0.44). Round 0
+    reads whether the pinned inner search reaches it and then delivers it on the sealed bench.
+
+panel:
+  # Seeds from 1: the banked bench-100 campaigns on this dataset ran at seed 0, whose bench would
+  # hold seed-0's search rows out of every ruler (the dyck dead-seed-0 setup).
+  tasks:
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-1
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 1
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-2
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 2
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-3
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 3
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-4
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 4
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-5
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 5
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-6
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 6
+    - kind: seat
+      id: bbh-word-sorting-8b/seed-7
+      held_out: true
+      inner_dataset: bbh-word-sorting-8b
+      run_seed: 7

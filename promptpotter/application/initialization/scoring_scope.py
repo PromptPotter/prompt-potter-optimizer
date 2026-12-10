@@ -9,7 +9,7 @@ from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
-from promptpotter.application.run_phase_control import RunControl
+from promptpotter.application.run_phase_control import RunControl, run_control
 from promptpotter.application.session import Session, inner_spawn_of
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
@@ -17,7 +17,7 @@ from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
-from promptpotter.infrastructure.ledger import CycleEventLog, MutedLog
+from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.run_scope import RunScope, held, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, MemoryScope, OpenAt
@@ -87,18 +87,18 @@ async def open_diagnostic(
     cycle = cycle_config(stores, at)
     async with bind_cycle_session(stores, at, campaign_dataset(stores, at.campaign)) as bound:
         session = bind_resolution(bound, cycle)
-        # Its cycle's pause stops the pass; the loop's skip and look-ahead are the loop's to spend.
-        session.span.control = RunControl(
+        # Its cycle's pause stops the pass and its sends' waits; skip and look-ahead are the loop's to spend.
+        control = RunControl(
             commands=stores.commands,
             enclosing=(stores.campaigns.subject(at.hop),),
             acting=() if acting is None else (acting,),
         )
         # Its scope spawns as `run_optimization`'s: a pp-self point's connector dispatches no inner run without it.
-        with arm_diagnostic_scoring(session):
+        with scoped(pause=control), arm_diagnostic_scoring(session):
             yield OpenedDiagnostic(session, campaign_framing(stores, cycle.config, session.dataset))
 
 
-async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]], session: Session) -> DrivenPass[ArmKey]:
+async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]]) -> DrivenPass[ArmKey]:
     """Nothing above a diagnostic verb catches the round loop's ``StopLoop``; a pause it asked
     comes back with the cells its one walk took."""
     try:
@@ -108,7 +108,7 @@ async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]], session: Sessi
     if (halt := driven.halt) is not None:
         if isinstance(halt, StopLoop):
             raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
-        if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (session.span.control.paused(halt)):
+        if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (run_control().paused(halt)):
             raise halt
         return driven
     if (stopped := driven.only.stopped) is not None:
@@ -120,15 +120,13 @@ async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]], session: Sessi
 def verb_ledger(stores: Stores, hop: CycleHop) -> Iterator[CycleEventLog]:
     """Opened only where no scope is bound: a second handle on one file is a second appender."""
     path = stores.campaigns.ledger(hop)
-    if isinstance(bound := run_scope().ledger, MutedLog):
-        raise RuntimeError(f"a verb on {path} runs under a muted scope")
-    if bound is not None:
+    if (bound := run_scope().ledger) is not None:
         if bound.path != path:
             raise RuntimeError(f"a verb on {path} runs under {bound.path}'s scope")
         yield held(bound, CycleEventLog)
         return
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop)))
-    # So what an L4 cell spends beneath the verb lands here, not only on the sandbox's ledger.
+    # So what an L4 cell spends beneath the verb lands here, not only on the inner tree's ledger.
     if (book := bound_book()) is not None and book.ledger is None:
         book.ledger = ledger
     with scoped(ledger=ledger):

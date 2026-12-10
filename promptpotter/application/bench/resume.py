@@ -66,7 +66,7 @@ def _regraded(rd: Round, scorer: Scorer) -> Round:
         return {key: scorer.sheet(cell.facts for cell in sheet) for key, sheet in sheets.items()}
 
     rows = rd.held_rows
-    regraded = RoundRows(cells=under(rows.cells), panel=under(rows.panel))
+    regraded = RoundRows(cells=under(rows.cells))
     return rd.model_copy(update={"sheets": regraded})
 
 

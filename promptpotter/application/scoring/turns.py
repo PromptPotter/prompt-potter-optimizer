@@ -7,13 +7,12 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, NamedTuple
 
-from promptpotter.application.run_phase_control import Flight
+from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import BATCH, Decider, Decision, RoundRace, View
 from promptpotter.application.scoring.sample_measurement import cell_bound
 from promptpotter.application.scoring.walk import (
     Acquired,
-    Armed,
     Walk,
     WalkOpening,
     WalkOutcome,
@@ -34,10 +33,11 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.send_pacing import HELD_POLL_S
 from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed
 from promptpotter.infrastructure.llm.telemetry import bound_round
-from promptpotter.infrastructure.store.command_log import effective_lookahead
+from promptpotter.infrastructure.run_scope import held, run_scope
+from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
+from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -59,14 +59,12 @@ def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
 NEXT_CELL = "the next cell"
 
 
-def _armed(session: Session, kind: MeasurementRole) -> Armed:
-    """Sample look-ahead is LIVE though it defaults off: any dataset, the moment the operator arms
-    it. A press expires with its round unless it stands every round or its pass runs at Max speed."""
+def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
+    """Sample look-ahead is LIVE though it defaults off: any dataset, the moment the operator arms it."""
     ceiling = session.backend_client.connector.max_cells_in_flight
     fixed = PASSES[kind].max_speed
-    asked = MAX_SPEED if fixed else session.span.control.sample_lookahead()
-    cells, abreast = effective_lookahead(asked, ceiling)
-    return Armed(cells, abreast, expires=asked.armed and not (fixed or asked.auto))
+    asked = MAX_SPEED if fixed else run_control().sample_lookahead()
+    return effective_lookahead(asked, ceiling, fixed=fixed)
 
 
 @dataclass(frozen=True)
@@ -235,7 +233,7 @@ class _ScoringPhase[K: Hashable]:
 
     def __post_init__(self) -> None:
         self.trigger = BATCH if self.race is None else self.race.trigger
-        self.gauge = self.session.span.flight
+        self.gauge = None if (flight := run_scope().flight) is None else held(flight, FlightGauge)
         self.client = self.session.backend_client
         self.cancels = self.client.connector.cancel_stops_billing
         self.payer = self.client.cells_paid_by(*(w.ctx.search_point.pipeline_params for w in self.walks if w))
@@ -443,15 +441,14 @@ class _ScoringPhase[K: Hashable]:
         return True
 
     def turn_state(self, walk: Walk) -> _TurnState:
-        session = self.session
         head = walk.head()
         settle = walk.settling
         started = [] if settle is None else self.catching_on(settle)
         unstarted = 0 if settle is None else len(self.owed_catch_ups(settle))
         cut = (head is not None and head.cancelled()) or any(c.cancelled() for c in started)
         # A cancelled call is the pause's own doing: the throttle wait polls the same flag.
-        skip = session.span.control.skip_requested()
-        pause = cut or session.span.control.pause_requested()
+        skip = run_control().skip_requested()
+        pause = cut or run_control().pause_requested()
         book = None if self.unbounded or walk.rereads_ahead(len(walk.results)) else self.book
         out = bool(self.outstanding())
         return _TurnState(
@@ -469,7 +466,7 @@ class _ScoringPhase[K: Hashable]:
 
     def honour_stop(self, walk: Walk, now: _TurnState) -> bool:
         if now.skip:
-            if self.session.span.control.spend_skip():
+            if run_control().spend_skip():
                 # Stamped where a searchpoint is actually cut, never at the press.
                 self.session.act(ArmAct.SKIP)
             return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
@@ -511,10 +508,10 @@ class _ScoringPhase[K: Hashable]:
         """Calls out on this machine that every other run's phase holds."""
         return self.client.cells_out() - self.out()
 
-    def room(self, walk: Walk, armed: Armed, ceiling: int) -> int:
+    def room(self, walk: Walk, armed: LookaheadWindow, ceiling: int) -> int:
         return min(armed.cells - self.held(walk), self.client.room(self) - (self.ceiling - ceiling))
 
-    def abreast(self, armed: Armed) -> list[Walk]:
+    def abreast(self, armed: LookaheadWindow) -> list[Walk]:
         """The live walks that send ahead, counted from the turn's in walk order."""
         n = len(self.walks)
         turning = [
@@ -522,7 +519,7 @@ class _ScoringPhase[K: Hashable]:
         ]
         return turning if armed.abreast == "all" else turning[: armed.abreast]
 
-    def launch(self, walk: Walk, armed: Armed) -> None:
+    def launch(self, walk: Walk, armed: LookaheadWindow) -> None:
         if self.catch_ups is not None:
             room = min(self.room(walk, armed, self.ceiling), self.affordable())
             owing = [walk.settling] if walk.settling is not None else []
@@ -533,7 +530,7 @@ class _ScoringPhase[K: Hashable]:
             # A walk behind the turn leaves it one slot, so its next cell never waits on another's.
             self.fill(ahead, armed, self.ceiling if ahead is walk else self.ceiling - 1)
 
-    def fill(self, walk: Walk, armed: Armed, ceiling: int) -> None:
+    def fill(self, walk: Walk, armed: LookaheadWindow, ceiling: int) -> None:
         """Up to the press, on the rows its race's last decision ordered: its decided calls, then
         past them as far as the trigger lets the press."""
         i = next(i for i, w in enumerate(self.walks) if w is walk)
@@ -553,19 +550,12 @@ class _ScoringPhase[K: Hashable]:
     def came(self, call: tuple[int, int], _: object) -> None:
         self.returned.append(call)
 
-    @staticmethod
-    async def until(moved: Callable[[], bool]) -> None:
-        """Polled: a press is a command another process records on the account's log, which no
-        write here carries as a signal."""
-        while not moved():  # noqa: ASYNC110 — a cross-process command-log wait
-            await asyncio.sleep(HELD_POLL_S)
-
     async def freed(self) -> None:
         """Until another phase on this machine lands calls or leaves it, and room opens."""
         while self.client.room(self) <= 0:
             await self.client.freed.wait()
 
-    async def wait(self, walk: Walk, armed: Armed) -> None:
+    async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
         calls = self.outstanding()
         full = self.client.room(self) <= 0
         if not calls and not full:
@@ -575,10 +565,13 @@ class _ScoringPhase[K: Hashable]:
             at = f"{len(walk.results)}/{walk.budget}"
             raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
         watched = set[asyncio.Future[Any]](calls)
-        polls: list[asyncio.Future[None]] = []
-        if (armed.cells, armed.abreast) != effective_lookahead(MAX_SPEED, self.ceiling):
+        polls: list[asyncio.Future[object]] = []
+        rung_by = run_control().rung_by
+        if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:
+            # A press is a command on its control's log, whose append rings this wait.
             pressed = partial(_armed, self.session, walk.ctx.kind)
-            polls.append(asyncio.ensure_future(self.until(lambda: pressed() != armed)))
+            moved = rung_until(lambda: pressed() != armed or None, *rung_by)
+            polls.append(asyncio.ensure_future(moved))
         if full and self.others():
             polls.append(asyncio.ensure_future(self.freed()))
         watched.update(polls)

@@ -11,10 +11,9 @@ from promptpotter.domain.origin_panel import line_by_individual, overlap_line
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.round import Election, Round
 from promptpotter.infrastructure.store.read_model import Moment
-from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, resolve_cycle_path
-from promptpotter.shared.measurement_context import MeasurementRole
+from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 
-# A cost bound, never a caller's dial: sandboxes nest re-entrantly, so an unbounded walk is unbounded on disk.
+# A cost bound, never a caller's dial: inner trees nest re-entrantly, so an unbounded walk is unbounded on disk.
 MAX_CYCLE_DEPTH = 3
 
 
@@ -63,16 +62,15 @@ def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[Family
         reads.seen.add(key)
         out.append(FamilyCycle(store=stores, path=(*path[:-1], hop), manifest=index, inner=False))
 
-    sandbox = inner_sandbox_store(stores, leaf)
-    if sandbox is not None:
-        for hop, index in reads.cycles(sandbox):
-            # A cycle whose campaign does not load has no entry, so it is no cycle of the tree.
-            if index.parent_cycle_id or reads.campaign(sandbox, hop.campaign_id) is None:
-                continue
-            if (key := (sandbox.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
-                continue
-            reads.seen.add(key)
-            out.append(FamilyCycle(store=sandbox, path=(*path, hop), manifest=index, inner=True))
+    tree = inner_tree(stores, (leaf,))
+    for hop, index in reads.cycles(tree):
+        # A cycle whose campaign does not load has no entry, so it is no cycle of the tree.
+        if index.parent_cycle_id or reads.campaign(tree, hop.campaign_id) is None:
+            continue
+        if (key := (tree.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
+            continue
+        reads.seen.add(key)
+        out.append(FamilyCycle(store=tree, path=(*path, hop), manifest=index, inner=True))
     return out
 
 
@@ -123,9 +121,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
     """One cycle's own record: its arms in round and position order, read, and each round's election."""
     standing = stores.campaigns.read(hop, RECORD_ROUNDS, moment=moment)
     closes = [standing.rounds[r] for r in sorted(standing.rounds, reverse=True)]
-    line = line_by_individual(
-        next((c.origin_panel.reading for c in closes if overlap_line(c.origin_panel.reading)), None)
-    )
+    line = line_by_individual(next((c.origin_panel for c in closes if overlap_line(c.origin_panel)), None))
     # A replay reads no verify: the verdict a fresh read banks is the head's, never the moment's.
     verify = (
         {}
@@ -146,7 +142,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
         standing.arms.items(),
         key=lambda kv: (kv[0][0], 0 if kv[1].state.position is None else kv[1].state.position.idx),
     ):
-        if held.state.role == MeasurementRole.PARENT:
+        if not held.state.role.is_proposal:
             if (position := held.state.position) is not None:
                 rereads[rnd, key] = RoundArm(round=position.round, arm=key)
             continue

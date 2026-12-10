@@ -54,7 +54,7 @@ campaign:
   # outer search never draws; the origin and each outer adoption are graded on them once.
   bench_trigger: every_adoption
   optimization:
-    # What C0 and a round cost is unmeasured under the panel's geometry (40 rows a round, three
+    # What C0 and a round cost is unmeasured under the panel's geometry (30 rows a round, three
     # benchmarks, up to the whole round budget an inner run). The next C0 reads it off the
     # cycle ledgers; re-price `budget.usd` from there, never from arithmetic over the knobs.
     #
@@ -64,9 +64,8 @@ campaign:
     elimination_n_min: 4
     # Potter's knobs — the overlay on its manifest's nodes (assets/optimizers/potter/).
     nodes:
-      # = a panel's search seats. A round's draw leaves out the seats that crowned its parent
-      # (`members.py::AdaptiveQueue.draw`); each arm that walked its whole draw is then measured on
-      # those seats too (`measure.py::read_origin_panel`), so the election pools all six.
+      # = a panel's search seats, so every round reads all six against the adopted: the origin read
+      # them all, and the draw orders them longest-unread first (`members.py::unseen_prefix`).
       adaptive_queue:
         config:
           sp_budget_round: 6
@@ -127,8 +126,12 @@ panel:
   # The cell itself is trimmed to pay for that width: 4 rounds x 3 variants instead of 5 x 4.
   #
   # Laid over each seat dataset's own `campaign:` block, as any campaign block is. Two facts follow:
-  # - A round draws the first 40 search rows less the crowning cells, and every walk reads that
-  #   draw alone (`members.py::AdaptiveQueue.draw`, `adaptive_queue_mechanism.py::covered_prefix`).
+  # - A round draws 120 search rows the line never read first, and every walk reads that draw
+  #   alone (`members.py::unseen_prefix`, `adaptive_queue_mechanism.py::covered_prefix`). The
+  #   origin's 120 and four rounds' 120 are 600 rows, read disjoint past the 100 bench rows, so a
+  #   seat's bank holds 700 rows or more (about 4x the rows a cell reads, operator 2026-12-09):
+  #   resolve refuses a seat whose draws overrun its split (`tasks.py::_overrun_split`, on the bank
+  #   the seat opens on), since a round past it reads rows its line was selected on.
   # - `partition_bank` ranks rows by `stable_hash([seed, key])`, so the seats draw other rows than
   #   the seed screens below read: those screens no longer describe the seats.
   #
@@ -142,7 +145,7 @@ panel:
   # no inner cell.
   inner_campaign:
     scoring: em_match(predicted, ground_truth)
-    sp_budget_origin: 40
+    sp_budget_origin: 120
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. A 20-row bench
     # moved 5 points a row, under the spread of every inner crown it graded; tolerance holds its
     # one tenth of the bench.
@@ -156,7 +159,7 @@ panel:
   # optimizer opens on its own manifest's, and its own controller is cleared all the same.
   inner_nodes:
     potter:
-      adaptive_queue: {config: {sp_budget_round: 40, per_round_resubset: false}}
+      adaptive_queue: {config: {sp_budget_round: 120, per_round_resubset: false}}
       # justlogic's own `k_max: 5` would open shots over the `demo: 0` above.
       l1_generate: {config: {n_variants: 3, k_max: 0}}
       # `paired_point` crowned an inner child 14 times, 13 at Holm p >= 0.18 and the first 11 below
@@ -170,8 +173,7 @@ panel:
   # scale; an outer cell is filed under the outer run's ruler scope
   # (`bench/difficulty.py::session_ruler_scope`) and tagged with the dataset its inner campaign
   # measured (`Sample.measured_dataset`).
-  # `hotpotqa-distractor` and `legalbench-fods` are the account's own definitions (tenant tier,
-  # `termnorm`-backed); a sandbox resolves them at the account, beside the caches.
+  # `hotpotqa-distractor` and `legalbench-fods` are research-tier definitions, `termnorm`-backed.
   #
   # RETIRED on `justlogic/d234`, each on the strongest evidence available for it:
   #   seed-1 — REWARDS COLLAPSE. Constant-answer floor 0.550 (exact) against origin reads of 0.525

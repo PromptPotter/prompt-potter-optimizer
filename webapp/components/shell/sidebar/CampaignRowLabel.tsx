@@ -1,25 +1,13 @@
 import { VendorLogo } from "@/components/ui";
-import {
-  type ListedCampaign,
-  type RunEntry,
-  type HierarchyCampaign,
-} from "@/lib/api/types";
+import { type ListedCampaign, type HierarchyCampaign, type RunStatus } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { fmtAgo } from "@/lib/format";
 import { figureOf, tagLabel } from "@/lib/derivations";
 
-export function PhaseMark({
-  entry,
-}: {
-  entry: RunEntry;
-}) {
-  const status = entry.state.status;
+// A run's served status, an inner run's outline's included.
+export function PhaseMark({ status }: { status: RunStatus }) {
   return (
-    <span
-      className={`sidebar-tree-mark tone-${status.tone}`}
-      role="img"
-      aria-label={figureOf(entry, "state")?.value ?? undefined}
-    >
+    <span className={`sidebar-tree-mark tone-${status.tone}`} role="img" aria-label={status.label}>
       {status.glyph}
     </span>
   );
@@ -45,7 +33,7 @@ export function CampaignRowLabel({ campaign }: { campaign: ListedCampaign | Hier
         <span className="sidebar-tree-name-head">{campaign.label}</span>
       </span>
       <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-        {started && <PhaseMark entry={started} />}
+        {started && <PhaseMark status={started.state.status} />}
         <span className="sidebar-tree-spend">{figureOf(campaign, "spend_lifetime")?.value}</span>
       </span>
       {sub && (

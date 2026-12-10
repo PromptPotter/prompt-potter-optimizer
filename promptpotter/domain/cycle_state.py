@@ -499,7 +499,7 @@ class CycleState:
         )
         self.told = LineSaid(said, restated)
         if isinstance(record, RoundClosedRecord) and not restated:
-            walked = (*record.cells.values(), *record.panel_cells.values())
+            walked = record.cells.values()
             bought = sum(not replayed for walk in walked for _, _, replayed in walk)
             self.bought[record.round] = self.bought.get(record.round, 0) + bought
         if said is not None and said.lifetime == "status":

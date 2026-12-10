@@ -195,7 +195,7 @@ describe("the feed re-asks exactly the reads whose subject moved, and no read as
     });
   });
 
-  it("re-asks an inner run's dashboard on its own sandbox's move alone", async () => {
+  it("re-asks an inner run's dashboard on its own inner tree's move alone", async () => {
     await mount();
     feed().frame("store:c1::root", 2);
     await settle();

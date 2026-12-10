@@ -62,8 +62,8 @@ class SpineCycle(FrozenModel):
     cycle_id: str
     parent_cycle_id: str | None = None
     cut_round: int | None = None
-    # Subset-invariant, so it alone averages up a lineage whose rounds scored different subsets.
-    # Every round the cycle closed is a node; ``None`` where its level does not difference.
-    theta_by_round: dict[int, float | None]
+    # Each node's pick in fitness over the origin: its paired lifts over each adopted, summed up the line.
+    # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read.
+    level_by_round: dict[int, float | None]
     # The individual each node's line stands on once it closed: a held round's is its parent.
     pick_by_round: dict[int, str]

@@ -73,8 +73,10 @@ class CallPrice(FrozenModel):
 
 
 # What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling),
-# or a cycle (a job's claim of it).
-HeldOn = Literal["account", "campaign", "cycle"]
+# a cycle (a job's claim of it) or a head-to-head's group (the job minting its arms).
+HeldOn = Literal["account", "campaign", "cycle", "group"]
+# A hold naming the job it is that job's claim of: it holds while that job's money does.
+_CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "group"})
 
 
 class Hold(FrozenModel):
@@ -113,10 +115,10 @@ class Hold(FrozenModel):
 
     @model_validator(mode="after")
     def _of_what_it_is_on(self) -> Self:
-        if (self.job is not None) != (self.on == "cycle"):
+        if (self.job is not None) != (self.on in _CLAIMED):
             raise ValueError(f"a hold on a {self.on} names job {self.job!r}")
-        if self.on == "cycle" and self.ledger is None:
-            raise ValueError(f"job {self.job}'s claim names no cycle")
+        if self.on in _CLAIMED and self.ledger is None:
+            raise ValueError(f"job {self.job}'s claim names no {self.on}")
         if self.asked.named and self.on != "campaign":
             raise ValueError(f"a hold on a {self.on} asks {self.asked}")
         if self.spawned and None in (self.parent, self.ledger, self.resource):
@@ -158,6 +160,12 @@ class Hold(FrozenModel):
     def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
         """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
         return cls._drawing_none(claim_id(job_id, ledger), "cycle", bound, ledger, job_id, Budget())
+
+    @classmethod
+    def group(cls, job_id: str, group: str) -> Hold:
+        """*job_id*'s hold of the head-to-head whose group file is *group*, relative to the account: the act minting
+        its arms, which no other act passes while it holds."""
+        return cls._drawing_none(claim_id(job_id, group), "group", Budget(), group, job_id, Budget())
 
     @classmethod
     def _drawing_none(

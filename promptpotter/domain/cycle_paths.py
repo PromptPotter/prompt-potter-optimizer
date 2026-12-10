@@ -1,4 +1,4 @@
-"""A cycle's address is a ``CyclePath``, never an id: ids repeat across sibling ``.inner`` sandboxes."""
+"""A cycle's address is a ``CyclePath``, never an id: ids repeat across sibling inner trees (``.inner``)."""
 
 import os
 import re
@@ -59,7 +59,7 @@ def encode_cycle_path(path: CyclePath) -> str:
 
 
 def decode_cycle_path(encoded: str | None) -> CyclePath:
-    """Absent decodes to ``()`` (no hops below the root); component VALIDATION is ``descend_store``'s."""
+    """Absent decodes to ``()`` (no hops below the root); component VALIDATION is ``inner_tree``'s."""
     if not encoded:
         return ()
     hops: list[CycleHop] = []
@@ -121,7 +121,7 @@ _SUBJECT_SEGMENTS = _POOL_SEGMENTS | {"lens", "samples"}
 def _segments(
     spec: str, segments: list[str], *, allowed: frozenset[str]
 ) -> tuple[CyclePath, Lens | None, frozenset[int] | None]:
-    """The ``;name=value`` segments after an address: its sandbox chain, then its mask."""
+    """The ``;name=value`` segments after an address: its inner-tree chain, then its mask."""
     inside: CyclePath = ()
     lens: Lens | None = None
     samples: frozenset[int] | None = None
@@ -141,7 +141,7 @@ def _segments(
 
 
 def parse_pool(spec: str) -> tuple[str, CyclePath]:
-    """``<name>[;in=<c::y~…>]``: a dataset or campaign name, in the sandbox chain it is read in."""
+    """``<name>[;in=<c::y~…>]``: a dataset or campaign name, in the inner-tree chain it is read in."""
     name, *segments = spec.split(";")
     if not name:
         raise BadRequestError(f"Address {spec!r} names nothing before its segments.")
@@ -150,7 +150,7 @@ def parse_pool(spec: str) -> tuple[str, CyclePath]:
 
 class Subject(NamedTuple):
     """One address of the record: a campaign, or a cycle and what in it (a round, a candidate,
-    a line of its ledger, ``at``), in the L4 sandbox chain it is read in (``inside``), under the
+    a line of its ledger, ``at``), in the L4 inner-tree chain it is read in (``inside``), under the
     mask it is read through (``lens``, ``samples``).
 
     Every wire spelling of an address is one of its encodings, each read back here: the evidence

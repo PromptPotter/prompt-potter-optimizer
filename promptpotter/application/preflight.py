@@ -65,7 +65,7 @@ def _check_task_context_present(config: CampaignConfig, framing: TaskDecompositi
 def check_cap_funds_round(
     res: Resolution, cap: float | None, search: int, cell_usd: float | None, measured_cell_usd: float | None
 ) -> CapUnderRound | None:
-    """Whether *cap*, a run's own (`LaunchSpan.run_budget`) else *res*'s, funds not even the
+    """Whether *cap*, a run's own (`Session.run_budget`) else *res*'s, funds not even the
     round's arm walks, at what a cell BILLED where the archive says; ``cell_usd`` alone warns."""
     price = cell_usd if measured_cell_usd is None else measured_cell_usd
     if cap is None or price is None:
@@ -129,7 +129,7 @@ def run_preflight_checks(
     unread: Mapping[str, Exception],
 ) -> tuple[PreflightNote, ...]:
     """*unread* is each campaign the survey of earlier runs could not read, by its fault."""
-    res, budget = session.bound_resolution, session.span.run_budget()
+    res, budget = session.bound_resolution, session.run_budget()
     selected, config = res.optimizer, res.cycle.config
     target_models = tuple(v.model for v in session.pipeline_params.nodes.values() if v.model)
     novel = instrument is not None and bool(banked_instruments) and instrument not in banked_instruments

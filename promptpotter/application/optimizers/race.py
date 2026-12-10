@@ -27,7 +27,6 @@ from promptpotter.application.optimizer_contract import (
     Draw,
     Lineage,
     NodeContext,
-    Parent,
     Progress,
     PromptArity,
     RaceSnapshot,
@@ -116,8 +115,6 @@ class Test:
     consults: ClassVar[frozenset[type]] = frozenset()
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = MappingProxyType({})
     stop_disqualifies: ClassVar[bool] = True
-    # Whether it walks on over the origin panel's top-up (`runner/measure.py::measure_population`).
-    tops_up: ClassVar[bool] = False
     rows: RowKnobs = _SAMPLER_ORDER
     ruler: DeltaRuler | None = None
 
@@ -147,10 +144,6 @@ class Test:
 
     def catch_up(self, _key: ArmKey, _cells: Sequence[GradedCell]) -> None:
         return None
-
-    @property
-    def top_up(self) -> Test | None:
-        return self if self.tops_up else None
 
     @property
     def trigger(self) -> Trigger:
@@ -486,8 +479,7 @@ class PoBBKnobs(RowKnobs):
         "round's best drops below this threshold. Smaller → fewer stops. It bounds each look, "
         "not the walk: over a walk's many looks an arm level with the best is cut more often "
         "than this. A stop ends "
-        "measurement; under ``paired_election.vote: overlap`` it ends the arm's election too, "
-        "since the panel that vote pairs on is read only for an arm walked to its draw's end. "
+        "measurement, never the arm's election: it is read on the draw it walked. "
         "What is crowned is ``paired_election.crown``'s.",
     )
     epsilon_floor: Annotated[float, Knob(Estimand.STOPPING)] = Field(
@@ -596,7 +588,7 @@ class PoBBCheck:
         """An arm is cut when its posterior P(best of parent and every arm standing) falls below
         ε(n), n its own depth on the cells the field is read on: under `per_round` the union of the
         rows the racers answered, else those every racer shares. *standing* holds each arm's
-        budget: its rows, a top-up's the prior's it extends."""
+        budget: its rows, a caught-up prior's the rows it extends."""
         racing = [key for key in standing if key != self.parent]
         if not racing:
             return {}
@@ -682,8 +674,7 @@ class EliminationCut(Replayed, kind="elimination_cut"):
         """No cut where a cell the live check read is no longer among its side's rescored rows."""
         field: dict[ArmKey, CellSheet] = {}
         for side, cells in self.cells.items():
-            # A cut in the top-up read the origin-panel rows too.
-            raced = ctx.round_data.raced(side)
+            raced = ctx.round_data.rows(side)
             rows = raced.by_key()
             if any(cell not in rows for cell in cells):
                 return False
@@ -701,21 +692,19 @@ def _reason(ctx: EliminationContext, labels: Mapping[ArmKey, str]) -> str:
 
 
 class PBestTest(Test):
-    """Cut on the family-wise p_best (`PoBBCheck.check`) at each checkpoint the arms share; its
-    top-up onto the origin panel is one more stretch of it."""
+    """Cut on the family-wise p_best (`PoBBCheck.check`) at each checkpoint the arms share."""
 
     knobs: ClassVar[type[StrictModel]] = PoBBKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Parent, Ruler, Bounds, Progress, Replay, Target})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Progress, Replay, Target})
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = ABORT_LENS_SUPPRESS
-    # A PoBB stop ends the buying of an arm: a `draw` vote reads it on its draw, `overlap` never
-    # seats it (`election.py::seated`).
+    # A PoBB stop ends the buying of an arm: its election reads it on its draw.
     stop_disqualifies: ClassVar[bool] = False
-    tops_up: ClassVar[bool] = True
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
         # The one prior no arm of this round labels; a cell it never answered is caught up, never borrowed.
-        parent = ArmKey(ctx.read(Lineage).parent.id)
+        lineage = ctx.read(Lineage)
+        parent = ArmKey(lineage.adopted.id)
         self._replay = ctx.read(Replay)
         self.rows = knobs = ctx.knobs(PoBBKnobs)
         self.ruler = ruler = ctx.read(Ruler).delta_ruler
@@ -727,16 +716,16 @@ class PBestTest(Test):
             on_snapshot=ctx.read(Progress).race_standing,
         )
         self._graded = ctx.read(Target).graded
-        own_rows = ctx.read(Parent).own_rows
-        # The round's θ: the parent's on the ruler seated at its start; its centre where it reads none.
+        own_rows = lineage.own_rows(parent)
+        # The round's θ: the adopted's on the ruler seated at its start; unread (None) where it reads none.
         seated = (
             None
             if ruler is None
             else fit_theta(responses_of(own_rows), ruler.entries(), binary=responses_binary(own_rows))
         )
-        self._round_theta = 0.0 if seated is None else seated[0]
-        if own_rows:
-            self._check.register_completed(own_rows, key=parent)
+        self._round_theta = None if seated is None else seated[0]
+        # The field borrows none of the adopted's rows: it is caught up on each cell an arm walks, the
+        # rows the round banks as its reading, so a replay re-reads the field the live check read.
 
     @classmethod
     def limits(cls, node: str, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
@@ -771,11 +760,11 @@ class PBestTest(Test):
         )
 
     def _depth(self, key: ArmKey) -> int:
-        """The rows a walk stands on before its own: a top-up's, the prior's it extends."""
+        """The rows a walk stands on before its own: a caught-up prior's, the rows it extends."""
         return len(self._check.priors.get(key, NO_CELLS).cells)
 
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
-        """An admitted arm walking again is topped up: its rows so far lead the stretch."""
+        """An admitted arm walking again is caught up: its rows so far lead the stretch."""
         standing = {
             key: self._check.priors.get(key, NO_CELLS).merged(self._graded(walk.taken))
             for key, walk in view.walks.items()

@@ -3,10 +3,10 @@ import { barLevel, barsAreCycles, candidateBars } from "../candidate-views";
 import { EMPTY_LINEAGE, indexLineage } from "../lineage-candidates";
 import type {
   ArmReading,
-  CycleEntryFacts,
+  InnerCycleFacts,
+  InnerCycleOutline,
   LineArm,
   HierarchyCandidate,
-  HierarchyCycle,
   VerificationMark,
 } from "@/lib/api/types";
 import { encodeCyclePath } from "@/lib/ids";
@@ -108,7 +108,7 @@ const viewed = (kids: HierarchyCandidate[], line: LineArm[] = lineOf(kids)) => {
   );
   return { ...EMPTY, index, viewedNode, line };
 };
-const runsUnder = (runs: HierarchyCycle[]) =>
+const runsUnder = (runs: InnerCycleOutline[]) =>
   arm(
     "a",
     "C1.1",
@@ -116,7 +116,7 @@ const runsUnder = (runs: HierarchyCycle[]) =>
     {},
     {
       children: [
-        fixture("HierarchyCampaign", {
+        fixture("InnerCampaignOutline", {
           address: `${C}~inner__1`,
           children: runs,
         }),
@@ -124,17 +124,16 @@ const runsUnder = (runs: HierarchyCycle[]) =>
     },
   );
 // `label` as the server words a cycle measuring a task: the task's own name.
-const run = (id: string, facts: Partial<CycleEntryFacts>, label?: string) => {
-  const c = fixture("HierarchyCycle", {
+const run = (id: string, facts: Partial<InnerCycleFacts>, label?: string) => {
+  const c = fixture("InnerCycleOutline", {
     address: encodeCyclePath([
       ...OUTER,
       { campaignId: "inner__1", cycleId: id },
     ]),
     parent: `${C}~inner__1`,
-    tags: [fixture("HierarchyTag", { kind: "mint", value: "inner", label: "inner" })],
     ...(label === undefined ? {} : { label }),
   });
-  c.facts = { ...c.facts, mint: "inner", ...facts };
+  c.facts = { ...c.facts, ...facts };
   return c;
 };
 
@@ -168,7 +167,7 @@ describe("a bar is its line row, keyed into the tree by address", () => {
 describe("cycle bars carry no verdict", () => {
   const runs = runsUnder([
     run("r1", { standing: standsAt(0.6) }, "justlogic"),
-    run("r2", { task: "justlogic/seed-2", standing: standsAt(0.3) }, "seed-2"),
+    run("r2", { standing: standsAt(0.3) }, "seed-2"),
     run("r3", {
       standing: fixture("RunStanding", {
         vs_origin: SERVED.OverlapReading.lead,
@@ -192,7 +191,7 @@ describe("cycle bars carry no verdict", () => {
     const bars = candidateBars({ ...EMPTY, viewedNode: runs });
     expect(bars[0]).toMatchObject({
       reading: null,
-      node: { entry_kind: "cycle" },
+      node: { entry_kind: "inner_cycle" },
     });
     expect(bars[0] && "overlap" in bars[0]).toBe(false);
   });

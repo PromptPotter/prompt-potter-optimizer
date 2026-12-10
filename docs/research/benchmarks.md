@@ -69,7 +69,7 @@ did is the campaign tree's `readout.log` and `evidence`; earlier rows are
 | BBEH mini | 28% bar · 0% 8B (floor 7%) · 44% `@ medium` · ~25% `@ high` | ✅ headline at the bar; ❌ 8B loops to the cap; 🟡 `medium` 1.8–220 s per sample; ❌ `high` exhausts the visible-token budget |
 | `justlogic/d234` | 0.500–0.625 (floor 0.350); re-read off a noise floor (`origin_replicates: 3`) before quoting | ✅ focus instrument |
 | `justlogic-d234-held` | 0.48–0.51 on 930–1,000 held-out rows | ✅ the instrument potter separates on (below) |
-| `sealqa/longseal-12` | literature 26.3–33.0%, ceiling 39.4–44.7% (the bar cannot screen a judge-graded episode) | ✅ wired; one harbor episode per cell |
+| `sealqa/longseal-12` | literature 26.3–33.0%, ceiling 39.4–44.7% (the bar cannot screen a judge-graded episode) | 🟡 templates only (`assets/panels/longseal/`): no definition reads them in the tree or its history; one harbor episode per cell |
 | PlanBench `task_1` · NaturalPlan · MuSiQue · BoardgameQA `Main-depth3` | 36% · 36% macro · 60% (38% 3hop) · 64% | 🟡 PDDL validator needed · `meeting_planning`-only (43%) is the clean cut · 3hop held · class-collapse-recovery target |
 | `bbh-geometric_shapes` · `bbh-logical_deduction_seven` · `bbh-tracking_shuffled_seven` · `bbh-dyck_languages` · `bbh-temporal_sequences` | 70–100% bar · 0–30% 8B, under their floors | ❌ |
 | `ag_news` · `subj` · `aqua_rat` · `sst5` · `scone` · `counterfactual-arith` · `math-l5` · `boardgameqa-d3` · `lichess-puzzles` | above the bar, or on the floor on the 8B; `sst5` 37% (floor 33%); `lichess-puzzles` 10% (floor 3%) below band | ❌ |
@@ -141,7 +141,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   `legalbench-fods__985e9c` (label-definition arm) **40% vs 30%** on search (θ +1.376 ± 0.458,
   selected) but **49% vs 49%** on 100 held-out rows (`held-out`): 10 rows won exactly where aimed
   (Decree/Conclusion 5, Facts/Procedural History 3), 10 lost elsewhere. The draw was blind
-  (`election.py::crowning_cells` is empty under an origin parent); the search split read harder
+  (no crown had moved the line off its origin); the search split read harder
   (origin 39% on 164 rows, 30% on the arm's 100) than the bench (49%). The edit won ~20% of the
   parent's misses on both splits and lost 10% of its hits on search, 20% on the bench: pooled over
   200 paired rows 23 wins / 13 losses, ≈ +5 ± 3 pts. Each probe is one arm (a lower bound on
@@ -246,6 +246,48 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   still mis-orders (`herpes him correspond seashore`): not a seat on this arm and solver, $0.007.
   None of the evening's seats offers the ≥ +10 held-out points a 20-row inner bench can read; only
   bbh-dyck does.
+  At the Window A pin (inner bench 100 sealed rows, crown `sign_test`), `promptpotter-self/sort`
+  (`bbh-word-sorting-8b`, seeds 1–6): C0 delivers on every seat, `held_out_lift` .17 to .37 (mean
+  .26, $0.12). One authored outer round (`promptpotter-self.sort__f39615`, round 1, `l1_generate`
+  arms, frozen analysis): a null arm (one line break) re-runs C0's method at a per-seat SD of
+  **0.056** against C0. The known-sign arm edited `instruction` alone ("rephrase only") and read
+  −0.016 [−0.063, +0.030]: its generator ignored the edit, so it never cut lift. Three wide arms,
+  distinct-mechanism, method-over-form and the brief's own instruction, read +0.016, −0.008 and
+  −0.014, every interval over 0 ($0.58, 30 cells, 44 min). On sixteen seats
+  (`promptpotter-self/sort-wide`, `…__c89071`, $0.12), the copy-editor *persona* does not bind
+  either. Its inner generator still wrote output contracts ("Reply with exactly one line… no
+  preamble"), so the round stopped by its rule. The null arm read N − C0 **+0.004 ± 0.026**
+  [−0.052, +0.059] at a per-seat SD of **0.104**. Seat lift is bimodal: about +0.25 where the inner
+  crown keeps the contract fix every generator finds against an origin that fails on form, and
+  exactly 0 where it keeps nothing (`nothing_kept`, one seat per arm). These seats therefore leave
+  an optimizer prompt no headroom; a known-sign arm needs seats whose origin is already in form.
+  `promptpotter-self/multistep-wide` at the same pin (`…__85f8c6`, C0 alone, $0.30, $0.021 a cell)
+  delivers on 4 of 13 seats (+7.0, +5.5, +4.0, +0.5); the other nine read exactly 0, their crowns
+  keeping nothing. Pre-pin, with `paired_point`, it delivered about +5 a seat. On both families a
+  seat's lift is therefore the strict crown's keep-or-refuse call: an optimizer-prompt edit can
+  move only the rate of crowns. The arms were not bought. On the nine zero seats the inner line
+  stepped its parent one to three times, its search-row rate up +0.10 to +0.275 over C0 (in-sample,
+  so partly the winner's curse; no moved parent is graded held-out). Each crown tests one round's
+  leader against that round's parent on 40 rows, never against the adopted prompt, so small steps
+  never add up to an adoption: the election is Window B's, which now goes first.
+  **At the 600-row seats** (WB1c, 2026-12-10; draws of 120, bench 100 sealed), C0 on `promptpotter-self/trec`
+  (`trec-coarse-8b`, 12 search seats) delivers about 3× the held-out lift of `promptpotter-self/multistep-gen`, which sat
+  flat on 7 of 12 seats, so trec is the L4 instrument. Two authored rounds on it, with the analysis frozen first
+  (`promptpotter-self.trec__783c6e`, cycle_856697b458b4; held-out lift per search seat, paired, exact sign-flip over
+  12; $1.86 billed for both rounds, $2.14 incurred):
+  - **The instrument resolves a known sign:** the crippled copy-editor arm K3 reads −7.8 pts against the null N
+    (3/12 > 0, p 0.016), and −5.3 against the round-2 null (p 0.048).
+  - **The replicate noise:** a null against the origin or another null reads −2.5 to +2.5, at a per-seat SD of 7.6
+    to 8.6 pts. An effect smaller than about 6 pts is invisible at 12 seats.
+  - **Neither wide arm lifts.** B (an edit that changes what the solver writes must keep the answer where the parent
+    does) reads −2.3 against N (p 0.50). A2 (the citation is never the edit's own anchor) reads −2.3 against its
+    same-round null N2 (p 0.28). A's first form, in `answer_format`, was refused before a cell: the outer cannot
+    edit that field.
+  - **A2's mechanism moved only partly:** `citation_not_in_panel` lines in the arms' inner rounds read A2 13, N2 22,
+    N 19, B 53 and K3 75. They fell but did not reach 0, so the grounding refusals are not one instruction away from
+    gone. B raising them was not predicted.
+  - The election adopted N, the null, on a composite Δ of +0.016. A round's best read is therefore no evidence on its
+    own at this noise.
 
 ## Protocol
 

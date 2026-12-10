@@ -103,11 +103,6 @@ def cut_invalid(arm: Measuring) -> Cut:
     return Cut(**_concluded_fields(arm), reason=None)
 
 
-def cut_past_draw(arm: Measured, elimination: Elimination) -> Cut:
-    """Its race stopped it on the origin panel's top-up, past its draw's end."""
-    return Cut(**{name: getattr(arm, name) for name in _CARRIED}, reason=Eliminated(elimination=elimination))
-
-
 def conclude(arm: Measuring, walk: Walk | None, *, round_num: int, elimination: Elimination | None = None) -> Concluded:
     """Every walk's end, a broken one's read here: an origin or a parent read breaks as an arm does.
     *walk* is ``None`` for an origin that measures no cell."""

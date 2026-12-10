@@ -1,9 +1,9 @@
-"""Every launch, arm, slotless run and paid pass is one `Opening`: its exit rides the stack that spans its next stretch
+"""Every launch, arm, pass and paid call is one `Opening`: its exit rides the stack that spans its next stretch
 (`push`, `push_async_exit`), and `pop_all` hands it on, so no start site spells a release."""
 
 import asyncio
 from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from contextlib import contextmanager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Self
@@ -13,7 +13,7 @@ from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.fork import ForkDirection
-from promptpotter.domain.job import EmbeddedRun, InnerRun, Job, LaunchMove, PaidCall, ScoringPass
+from promptpotter.domain.job import Job, LaunchMove
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.phases import RunPhase, StopReason
 from promptpotter.domain.records.lineage import CycleSupersededRecord
@@ -22,7 +22,6 @@ from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CycleBusyError
-from promptpotter.shared.identity import acting_principal
 
 
 @dataclass(eq=False, slots=True)
@@ -123,34 +122,12 @@ def release_run(stores: Stores, hold_id: str) -> None:
         stores.charges.release(hold_id)
 
 
-def slotless_opening(
-    stores: Stores, job_registry: JobRegistry, holder: EmbeddedRun | InnerRun | PaidCall, hop: CycleHop | None
-) -> Opening:
-    """THE door with no slot, the declared exemption (an embedded host's run, an inner seat, a paid call): its job ASKED
-    and entered, claiming *hop*'s cycle where it names one. Its admission is `admission.py::admit_money`'s."""
-    job = job_registry.create(
-        user_id=str(stores.identity.user_id),
-        principal_id=acting_principal(stores.identity).id,
-        workspace=stores.campaigns.workspace,
-        hop=hop,
-        holder=holder,
-    )
-    opening = Opening(stores, job_registry, job)
-    if hop is not None:
-        with ExitStack() as refused:
-            refused.push(opening)
-            # Its claim, unshared until its admission shares it, takes the cycle (`holders.py::holder_of`).
-            stores.charges.file(stores.campaigns.cycle_claim(hop, opening.job_id, Budget()))
-            refused.pop_all()
-    return opening
-
-
 def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget) -> None:
     """THE LAND of a running launch onto its fork: its job's hop and its claim of the cycle at its
     *share*, which makes it the cycle's holder, under the gate its caller holds, so no sibling reads
     the job on its campaign unshared."""
     job_registry.move(job_id, LaunchMove.LAND, hop=hop)
-    stores.charges.file(stores.campaigns.cycle_claim(hop, job_id, share))
+    stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), share)
 
 
 def open_spend_book(
@@ -212,18 +189,14 @@ def refuse_taken_cycle(stores: Stores, hop: CycleHop) -> None:
     if (held := stores.campaigns.holder(hop)) is None:
         return
     holder = held.job
-    status = (
-        RunPhase.SCORING.value
-        if holder is not None and isinstance(holder.holder, ScoringPass)
-        else stores.campaigns.run_state(hop).run_phase.value
-    )
+    status = RunPhase.SCORING if held.scoring else stores.campaigns.run_state(hop).run_phase
     raise CycleBusyError(
-        job_id=None if holder is None else holder.job_id,
-        status=status,
-        holder_user=None if holder is None else holder.user_id,
+        job_id=holder.job_id,
+        status=status.value,
+        holder_user=holder.user_id,
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
-        started_at=None if holder is None else holder.started_at,
+        started_at=holder.started_at,
     )
 
 
@@ -232,7 +205,9 @@ def supersede_parent(stores: Stores, fork: CycleHop) -> None:
     nothing ended it; an offshoot's parent keeps running, so its mint is the whole fork."""
     if (parent := _left_behind(stores, fork)) is not None:
         stores.campaigns.append(parent, CycleSupersededRecord(successor_cycle_id=fork.cycle_id))
-        stores.campaigns.declare_ended(parent, StopReason.REBASED)
+        # A producer still on the parent declares its own stop.
+        if stores.campaigns.holder(parent) is None:
+            stores.campaigns.declare_ended(parent, StopReason.REBASED)
 
 
 def untaken_fork(stores: Stores, hop: CycleHop) -> bool:

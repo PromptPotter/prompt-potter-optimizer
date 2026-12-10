@@ -2,6 +2,7 @@ source:
   hub: hotpotqa/hotpot_qa
   rev: 1908d6afbbead072334abe2965f91bd2709910ab
   recipe: columns
+  shuffled: true
   config: distractor
   split: validation
   cap: 750

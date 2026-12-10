@@ -52,6 +52,14 @@ export function MainLine({ steps }: { steps: readonly LineStep[] }) {
             </li>
           );
         }
+        if (s.kind === "at_host") {
+          return (
+            <li key={s.address} className="cmp-line-step is-held">
+              <span className="cmp-line-round">R{s.round}</span>
+              <span className="cmp-line-change">continues at its host</span>
+            </li>
+          );
+        }
         const { reading } = s.node.facts;
         return (
           <li

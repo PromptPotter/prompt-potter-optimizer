@@ -4,7 +4,7 @@ import type {
   HierarchyCampaign,
   HierarchyCycle,
   HierarchyEntry,
-  HierarchyRow,
+  InnerCycleOutline,
   SubjectReading,
   DisplayMetric,
 } from "@/lib/api/types";
@@ -36,11 +36,11 @@ export function splitRetired<N extends LineageNode>(
   return { live, retired: [...byBranch].map(([branch, candidates]) => ({ branch, candidates })) };
 }
 
-// A cycle's own candidates, round by round in slot order, then the inner cycles it holds
-// unplaced; a candidate's inner cycles.
+// A cycle's own candidates, round by round in slot order, then the outlined cycles of the inner
+// campaigns it holds unplaced; a candidate's, the outlined cycles of the inner campaigns it hosts.
 export function childNodes(node: LineageNode): LineageNode[] {
-  if (node.entry_kind === "cycle") return node.children.flatMap<LineageNode>((c) => c.children);
-  return node.children.flatMap((c) => c.children);
+  if (node.entry_kind === "candidate") return node.children.flatMap((c) => c.children);
+  return node.children.flatMap<LineageNode>((c) => c.children);
 }
 
 // A candidate entry as the workspace's pick (`workspace.tsx::pickCandidate`).
@@ -55,7 +55,8 @@ export function selectedNodeOf(node: HierarchyCandidate, cycleId: string): Selec
 }
 
 export interface LineageIndex {
-  byAddress: ReadonlyMap<string, HierarchyRow>;
+  // Every entry but a round, an inner run's outline included.
+  byAddress: ReadonlyMap<string, HierarchyEntry>;
   // Every cycle at any depth, a campaign's root first.
   cycles: readonly HierarchyCycle[];
 }
@@ -69,7 +70,7 @@ export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   if (!root) return EMPTY_LINEAGE;
   const known = indexed.get(root);
   if (known) return known;
-  const byAddress = new Map<string, HierarchyRow>();
+  const byAddress = new Map<string, HierarchyEntry>();
   const cycles: HierarchyCycle[] = [];
   const visit = (entry: HierarchyEntry): void => {
     if (entry.entry_kind !== "round") byAddress.set(entry.address, entry);
@@ -101,10 +102,10 @@ export function cycleAt(index: LineageIndex, path: CyclePath | null): HierarchyC
   return entry?.entry_kind === "cycle" ? entry : null;
 }
 
-function cycleOf(index: LineageIndex, node: LineageNode): HierarchyCycle | null {
-  if (node.entry_kind === "cycle") return node;
+function cycleOf(index: LineageIndex, node: LineageNode): HierarchyCycle | InnerCycleOutline | null {
+  if (node.entry_kind !== "candidate") return node;
   const entry = index.byAddress.get(cycleAddressOf(node.address));
-  return entry?.entry_kind === "cycle" ? entry : null;
+  return entry?.entry_kind === "cycle" || entry?.entry_kind === "inner_cycle" ? entry : null;
 }
 
 export function candidateAt(index: LineageIndex, address: string | null): HierarchyCandidate | null {
@@ -176,14 +177,18 @@ export function withdrawnUnder(
   return new Set([...index.byAddress.keys()].filter(walk));
 }
 
-export type LineStep = { kind: "step"; node: HierarchyCandidate } | { kind: "held"; round: number };
+export type LineStep =
+  | { kind: "step"; node: HierarchyCandidate }
+  | { kind: "held"; round: number }
+  | { kind: "at_host"; round: number; address: string };
 
+// A step this read does not hold (a line that began in its host's campaign) continues at its host.
 export function mainLineOf(index: LineageIndex, head: HierarchyCandidate): LineStep[] {
   return head.facts.main_line.flatMap<LineStep>((step) => {
     if (step.candidates.length === 0) return [{ kind: "held", round: step.round }];
-    return step.candidates.flatMap<LineStep>((address) => {
+    return step.candidates.map<LineStep>((address) => {
       const node = candidateAt(index, address);
-      return node ? [{ kind: "step", node }] : [];
+      return node ? { kind: "step", node } : { kind: "at_host", round: step.round, address };
     });
   });
 }

@@ -245,10 +245,10 @@ class Pareto(optimizer_contract.RankingSelector):
             stat_fact("pareto_front", "Pareto front", f"{leading} of {len(scores)} scored", leading),
         ]
 
-    def parent_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
+    def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         return panel.cells[panel.block_size :]
 
-    def parent_read(self, panel: optimizer_contract.DrawSize) -> int:
+    def adopted_read(self, panel: optimizer_contract.DrawSize) -> int:
         return panel.cells - panel.block_size
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
@@ -258,7 +258,7 @@ class Pareto(optimizer_contract.RankingSelector):
         kept = [ind for ind in lineage.population if ind.id in candidates]
         offered = [(measured.arms[key].individual, measured.rows[key]) for key in measured.electable]
         if not candidates:
-            offered.insert(0, (measured.parent.individual, measured.parent.rows))
+            offered.insert(0, (measured.adopted.individual, measured.adopted.rows))
         admitted: list[str] = []
         for ind, sheet in offered:
             graded = cell_objectives(sheet)
@@ -266,7 +266,7 @@ class Pareto(optimizer_contract.RankingSelector):
             if ungraded := [key for key in pareto_set if key not in graded]:
                 replay.decide(CandidateRefused(arm=ind.id, ungraded=ungraded), False)
                 continue
-            if ind.id != measured.parent.individual.id:
+            if ind.id != measured.adopted.individual.id:
                 admitted.append(ind.id)
             if ind.id not in candidates:
                 kept.append(ind)

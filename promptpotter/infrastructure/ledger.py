@@ -1,4 +1,3 @@
-import os
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -40,8 +39,7 @@ class CycleEventLog:
         as the live marker, the priced key, the score."""
         index = LedgerIndex.of(self.path)
         # The offset is the record's LINE, as the index counts it, another writer's lines included.
-        landed = self._log.append(*records).each()
-        return [index.land(raw, at, record) for (raw, at), record in zip(landed, records, strict=True)][-1]
+        return index.land(self._log.append(*records), records)
 
     @property
     def next_offset(self) -> int:
@@ -50,38 +48,26 @@ class CycleEventLog:
         return LedgerIndex.of(self.path).line_count()
 
 
-class MutedLog:
-    """A probe render's ledger: every cycle's records land nowhere (`append_record` answers ``None``)."""
-
-    path = Path(os.devnull)
-
-
-def bound_ledger(what: str) -> CycleEventLog | None:
-    """The run scope's ledger; ``None`` where a probe render mutes it."""
+def bound_ledger(what: str) -> CycleEventLog:
+    """The run scope's ledger."""
     if (ledger := run_scope().ledger) is None:
         raise RuntimeError(
             f"{what}: no cycle ledger is bound, so this record would reach no file. Bind one "
             "where the entry opens its run scope (`run_optimization`, `verb_ledger`)."
         )
-    return None if isinstance(ledger, MutedLog) else held(ledger, CycleEventLog)
+    return held(ledger, CycleEventLog)
 
 
-def append_record(
-    *records: CycleRecord, on: CycleDir | None = None, projecting: Iterable[Projection] = ()
-) -> int | None:
+def append_record(*records: CycleRecord, on: CycleDir | None = None, projecting: Iterable[Projection] = ()) -> int:
     """THE append door: onto the run scope's ledger, or *on*'s, a named cycle's, through the scope's
     own handle where it is bound there (a second is a second appender), with *projecting* held for
-    the append. ``None``: the scope is muted, every cycle's. A failed append raises to the call site."""
+    the append. A failed append raises to the call site."""
     if on is None:
         ledger = bound_ledger(type(records[0]).__name__)
-    elif isinstance(bound := run_scope().ledger, MutedLog):
-        ledger = None
     else:
         ledger = CycleEventLog.open(on)
-        if isinstance(bound, CycleEventLog) and bound.path == ledger.path:
+        if isinstance(bound := run_scope().ledger, CycleEventLog) and bound.path == ledger.path:
             ledger = bound
-    if ledger is None:
-        return None
     with LedgerIndex.of(ledger.path).projecting() as held:
         for projection in projecting:
             held.add(projection)

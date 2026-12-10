@@ -195,7 +195,13 @@ class CycleRead(Protocol):
 
 class Lineage(CycleRead, Protocol):
     @property
-    def parent(self) -> OptSearchPoint: ...
+    def parent(self) -> OptSearchPoint:
+        """The line's parent (`run_standing.py::line_reference`): what a proposer mutates."""
+
+    @property
+    def adopted(self) -> OptSearchPoint:
+        """The declared pick (`run_standing.py::declared_selection`): what a round's arms are read against."""
+
     @property
     def origin(self) -> OptSearchPoint: ...
     @property
@@ -207,8 +213,13 @@ class Lineage(CycleRead, Protocol):
     def measured(self) -> tuple[OptSearchPoint, ...]:
         """The campaign's measured individuals as a pool."""
 
-    def theta(self, individual_id: str) -> float | None:
-        """θ on ONE scale over every cell the pool holds of it, so any two compare."""
+    def own_rows(self, individual_id: str) -> CellSheet:
+        """Each sample's latest cell of the individual ITSELF across the line's rounds, never another's."""
+
+    @property
+    def levels(self) -> Mapping[str, float]:
+        """Each measured individual's level on the line's paired-lift ladder (`run_standing.py::lift_levels`),
+        in fitness units, origin 0; one absent sits on a rung never read."""
 
     @property
     def rounds(self) -> Sequence[Round]:
@@ -227,8 +238,6 @@ class Lineage(CycleRead, Protocol):
 class Parent(CycleRead, Protocol):
     @property
     def point(self) -> JobSearchPoint: ...
-    @property
-    def own_rows(self) -> CellSheet: ...
     @property
     def fitness(self) -> FitnessFact | None:
         """What the parent SCORED the round it last ended on, in its scorer's unit, never a θ
@@ -719,7 +728,8 @@ class MeasuredRound:
     # The panel, in slot order.
     arms: dict[ArmKey, Concluded]
     rows: dict[ArmKey, CellSheet]
-    parent: ReadArm
+    # The declared pick, re-read on the round's draw: every arm's `vs_reference` pairs against it.
+    adopted: ReadArm
     # Every arm as the round files it, its walk's rows whole: the panel in slot order, then each reference.
     filed: dict[ArmKey, ReadArm]
     # Each filed arm's fold of those rows (`domain/fitness_fold.py::arm_folds`); none for an arm refused before a cell.
@@ -729,10 +739,7 @@ class MeasuredRound:
     electable: list[ArmKey]
     coverage_floor: int
     cut: StopLoop | None
-    # The origin panel's sample key by slot; `on_panel` holds each member's rows there beside its draw.
-    origin_panel: dict[int, str]
-    on_panel: dict[str, CellSheet]
-    # Each arm and the parent as the race read them (`Round.raced`): what θ is fit on.
+    # Each arm and the adopted as the race read them: what θ is fit on.
     raced: dict[ArmKey, CellSheet]
     # What a selector reads a pair of `raced` under in decision scope.
     pairs: RoundPairs
@@ -746,8 +753,8 @@ class Selection:
     leading: ArmKey | None
     # `adopted` is check-in's alone (`origin.py::CheckInSeat`), which no arm ran against.
     ending: Decided | Literal[RoundEnding.ADOPTED]
-    # The arms that entered the election, which a selector narrowing `MeasuredRound.electable` counts.
-    electable: int
+    # The arms the election read (`Election.electable`): `MeasuredRound.electable`, or a selector's narrowing of it.
+    electable: list[ArmKey]
     # What the selector keeps, best first: the next population, cut by a survival node where the
     # walk names one (`Survivor`), else whole.
     ranked: Sequence[OptSearchPoint]
@@ -756,6 +763,12 @@ class Selection:
 
 
 class Sampler(NodeMember, Protocol):
+    @property
+    def reads_unseen(self) -> bool:
+        """Whether its draw reads rows the line never read first (`potter/members.py::unseen_prefix`), a promise a
+        line keeps only while its origin and every round's draw fit the search split (`inner/tasks.py::_overrun_split`)."""
+        return False
+
     @property
     def size_knob(self) -> str | None:
         """What a caller sizing the panel from outside (an L4 per-round count) writes; ``None`` where no one knob does."""
@@ -832,21 +845,21 @@ class Selector(NodeMember, Protocol):
     def elects_partial(self) -> bool:
         """Whether ``select`` CAN elect on panels a budget stop cut short; whether the round MAY is ``panel_gate``'s. Neither, and the cut round is unwound."""
 
-    def parent_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
-        """The cells the bench re-scores the parent on: all an arm's lift against it can pair on."""
+    def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
+        """The cells the bench re-scores the adopted on: all an arm's lift against it can pair on."""
         return panel.cells
 
-    def parent_read(self, panel: DrawSize) -> int:
-        """The most cells ``parent_cells`` names that no arm's walk buys."""
+    def adopted_read(self, panel: DrawSize) -> int:
+        """The most cells ``adopted_cells`` names that no arm's walk buys."""
         return panel.cells
 
     def admission(self, _selected: SelectedOptimizer) -> float | None:
         """The ``P(θ_arm > θ_parent)`` ``select`` promotes at, which a race's leader lock-in stops at; ``None`` locks none in."""
         return None
 
-    def covered(self, _selected: SelectedOptimizer, cells: CellSheet, _parent: Collection[str]) -> int:
+    def covered(self, _selected: SelectedOptimizer, cells: CellSheet, _adopted: Collection[str]) -> int:
         """The cells of an arm the round's coverage floor counts, so whether ``select`` can read it at all (a cut round
-        none clears is unwound): every scored one, *parent* holding the cells the parent answered."""
+        none clears is unwound): every scored one, *adopted* holding the cells the adopted answered."""
         return len({cell.key for cell in cells if cell.scored})
 
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection: ...
@@ -874,7 +887,7 @@ class RankingSelector(Selector, Protocol):
         """The top of the standing is crowned where it is this round's arm, the first walked on a
         tie. A tie never advances: the incumbent at the top holds, as does a round none stands in.
         A held round leads with its best arm but the incumbent, the first walked on a tie."""
-        ranking, incumbent = self.rank(ctx, measured), measured.parent.key
+        ranking, incumbent = self.rank(ctx, measured), measured.adopted.key
         top = max(ranking.standing.values(), default=None)
         leaders = {cid for cid, score in ranking.standing.items() if score == top}
         crown = None if incumbent in leaders else next((key for key in ranking.arms if key in leaders), None)
@@ -884,7 +897,7 @@ class RankingSelector(Selector, Protocol):
         return Selection(
             leading=crown or max(challengers, key=challengers.__getitem__, default=None),
             ending=RoundEnding.HELD if crown is None else RoundEnding.CROWNED,
-            electable=len(measured.electable),
+            electable=measured.electable,
             ranked=ranking.ranked,
             # Decided by its ranking: the race's pairing is not what decided it.
             deciding_pair=UnreadPair(state=ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name),

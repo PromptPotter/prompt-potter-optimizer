@@ -30,7 +30,6 @@ from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import KEEPALIVE_OPTIONS
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
-    HELD_POLL_S,
     Backpressure,
     SendBudget,
     Wake,
@@ -51,7 +50,7 @@ from promptpotter.infrastructure.llm.spend_book import (
 )
 from promptpotter.infrastructure.llm.wallet import account_stores, cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.io import HeldLock, take_lock
+from promptpotter.infrastructure.store.io import HeldLock, await_lock, rung_until
 from promptpotter.shared.errors import (
     BackendAnswerError,
     CellThrottledError,
@@ -150,31 +149,29 @@ class MachineSlots:
         self._root = jobs_dir / MACHINE_DIR / name
         self._capacity = capacity
 
-    def _lock(self, name: str) -> HeldLock | None:
-        return take_lock(self._root / f"{name}.lock", wait_s=0)
-
-    def _take(self) -> HeldLock | None:
-        for i in range(self._capacity):
-            if (slot := self._lock(str(i))) is not None:
-                return slot
-        return None
-
-    async def _wait(self, take: Callable[[], HeldLock | None]) -> HeldLock:
-        abort = run_scope().abort_check
-        while (held := take()) is None:
-            if abort is not None and abort():
-                raise asyncio.CancelledError("machine-slot wait aborted")
-            started = loop_now()
-            await asyncio.sleep(HELD_POLL_S)
-            report_throttle_stall(loop_now() - started)
-        return held
+    async def _wait(self, *names: str) -> HeldLock:
+        """The first of *names* the kernel hands over as its holder lets go or dies, or a pause."""
+        started, pause = loop_now(), run_scope().pause
+        handed = asyncio.ensure_future(await_lock(*(self._root / f"{name}.lock" for name in names)))
+        waits: set[asyncio.Future[Any]] = {handed}
+        if pause is not None and pause.rung_by:
+            waits.add(asyncio.ensure_future(rung_until(lambda: pause.pause_requested() or None, *pause.rung_by)))
+        try:
+            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for waiting in waits:
+                waiting.cancel()
+        report_throttle_stall(loop_now() - started)
+        if handed.done() and not handed.cancelled():
+            return handed.result()
+        raise asyncio.CancelledError("machine-slot wait aborted")
 
     @asynccontextmanager
     async def hold(self) -> AsyncIterator[None]:
         # One turn at a time: without it a run armed to the pool's depth holds every slot all round.
-        turn = await self._wait(lambda: self._lock("turn"))
+        turn = await self._wait("turn")
         try:
-            slot = await self._wait(self._take)
+            slot = await self._wait(*map(str, range(self._capacity)))
         finally:
             turn.release()
         try:
@@ -272,9 +269,9 @@ class BackendClient[C: CellConnector]:
         await self.http.aclose()
 
     async def _reachable_within(self, down_since: float) -> bool:
-        abort = run_scope().abort_check
+        pause = run_scope().pause
         while loop_now() - down_since < _OUTAGE_WAIT_S:
-            if abort is not None and abort():
+            if pause is not None and pause.pause_requested():
                 raise asyncio.CancelledError("backend outage wait aborted")
             started = loop_now()
             await asyncio.sleep(_OUTAGE_POLL_S)

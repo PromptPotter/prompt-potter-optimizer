@@ -22,17 +22,23 @@ def launch_campaign(holder: JobHolder, hop: CycleHop | None) -> str | None:
     return holder.campaign_id if isinstance(holder, CampaignLaunch) else None
 
 
+# Whose slot a job runs on: the machine's (a person's launch, a scoring pass), its spawner's (an L4 inner run, which
+# never queues), or its host's (an embedded run, which schedules itself); a paid call runs on none.
+Slot = Literal["machine", "spawner", "host"]
+_RUN_ON: Mapping[Slot, str] = {"spawner": "an inner run", "host": "an embedded run"}
+
 SlotStage = Literal[RunPhase.STARTING, RunPhase.RUNNING]
 SLOT_STAGES: frozenset[RunPhase] = frozenset(get_args(SlotStage))
 
 
 @dataclass(frozen=True)
 class CampaignLaunch:
-    """A campaign run: its hop is ``None`` until a fresh mint or a fork's cut lands it."""
+    """A campaign run on its *slot*: its hop is ``None`` until a fresh mint or a fork's cut lands it."""
 
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
     dataset_name: str
+    slot: Slot
     # The check-in a Start mints from; null for every other launch. Its draft is served at its stage.
     draft_id: str | None = None
     # The campaign a fork spends on before its cut names its cycle; null for every other launch.
@@ -49,26 +55,7 @@ class ScoringPass:
     # Each kind is its own rate bucket.
     pass_kind: MeasurementRole
     kind: Literal["scoring_pass"] = "scoring_pass"
-
-
-@dataclass(frozen=True)
-class EmbeddedRun:
-    """A host program's run: a share and a reservation, never a slot, since the host schedules itself."""
-
-    __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
-
-    dataset_name: str
-    kind: Literal["embedded_run"] = "embedded_run"
-
-
-@dataclass(frozen=True)
-class InnerRun:
-    """An L4 inner campaign: a share of what its enclosing run's book has left, and nothing more."""
-
-    __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
-
-    dataset_name: str
-    kind: Literal["inner_run"] = "inner_run"
+    slot: ClassVar[Slot] = "machine"
 
 
 # Each paid call outside a run is its own rate bucket.
@@ -83,6 +70,7 @@ class PaidCall:
 
     bucket: CallBucket
     kind: Literal["paid_call"] = "paid_call"
+    slot: ClassVar[None] = None
 
 
 # Where a launch stands, read off its job's lines (`Job.state`): ADMITTED holds its money on no
@@ -121,8 +109,7 @@ class LaunchCommand:
     door: Door
 
 
-SlotHolder = Annotated[CampaignLaunch | ScoringPass, Field(discriminator="kind")]
-JobHolder = Annotated[CampaignLaunch | ScoringPass | EmbeddedRun | InnerRun | PaidCall, Field(discriminator="kind")]
+JobHolder = Annotated[CampaignLaunch | ScoringPass | PaidCall, Field(discriminator="kind")]
 
 
 @dataclass(frozen=False)
@@ -137,7 +124,7 @@ class Job:
     user_id: str
     # WHO launched it, never the account: a delegate shares its owner's `user_id`.
     principal_id: str
-    # The store its hop names a cycle in: an L4 sandbox repeats content-addressed campaign ids.
+    # The store its hop names a cycle in: an L4 inner tree repeats content-addressed campaign ids.
     workspace: str
     # The cycle it holds: ``None`` until its LAND files its share and its claim there.
     hop: CycleHop | None
@@ -163,14 +150,12 @@ class Job:
         """What holds the slot, in words: every surface naming a job says it this way."""
         where = None if self.hop is None else f"{self.hop.campaign_id}/{self.hop.cycle_id}"
         match self.holder:
-            case CampaignLaunch(dataset_name=dataset):
+            case CampaignLaunch(dataset_name=dataset, slot="machine"):
                 return where or f"a new campaign on {dataset}"
+            case CampaignLaunch(dataset_name=dataset, slot=slot):
+                return f"{_RUN_ON[slot]} on {where or dataset}"
             case ScoringPass(pass_kind=pass_kind):
                 return f"{pass_kind} on {where or 'the workspace'}"
-            case EmbeddedRun(dataset_name=dataset):
-                return f"an embedded run on {where or dataset}"
-            case InnerRun(dataset_name=dataset):
-                return f"an inner run on {where or dataset}"
             case PaidCall(bucket=bucket):
                 return f"a {bucket} call"
             case _:
@@ -216,4 +201,10 @@ class Job:
 
     @property
     def holds_slot(self) -> bool:
-        return self.holds_spend and not isinstance(self.holder, EmbeddedRun | InnerRun | PaidCall)
+        """A machine slot: what the machine's capacity and an account's concurrency count."""
+        return self.holds_spend and self.holder.slot == "machine"
+
+    @property
+    def person_launch(self) -> bool:
+        """A campaign launch on the machine's slot: what the concurrent and daily ceilings count."""
+        return isinstance(self.holder, CampaignLaunch) and self.holder.slot == "machine"

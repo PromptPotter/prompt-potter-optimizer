@@ -35,8 +35,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.infrastructure.holders import hold_released, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
-from promptpotter.infrastructure.store.log import Log
-from promptpotter.infrastructure.store.read_model import line_view
+from promptpotter.infrastructure.store.read_model import Log, line_view
 from promptpotter.shared.errors import ConflictError, FileKind, PotterError
 from promptpotter.shared.identity import Principal
 
@@ -86,16 +85,20 @@ class HeldLookahead(NamedTuple):
 
 
 class LookaheadWindow(NamedTuple):
-    """A press against the backend's ceiling: cells out per candidate, candidates sending at once."""
+    """A press against the backend's ceiling (cells out per candidate, candidates sending at once),
+    and whether it ends as its round finishes scoring."""
 
     cells: int
     abreast: LookaheadAbreast
+    expires: bool
 
 
-def effective_lookahead(press: LookaheadPress, ceiling: int) -> LookaheadWindow:
-    """The one clamp: the command records the request UNCLAMPED, the ceiling being the backend's."""
+def effective_lookahead(press: LookaheadPress, ceiling: int, *, fixed: bool = False) -> LookaheadWindow:
+    """The one clamp: the command records the request UNCLAMPED, the ceiling being the backend's. A
+    press expires with its round unless it stands every round or its pass is *fixed* at Max speed."""
     cells = press.cells
-    return LookaheadWindow(max(1, ceiling if cells == "max" else min(cells, ceiling)), press.abreast)
+    clamped = max(1, ceiling if cells == "max" else min(cells, ceiling))
+    return LookaheadWindow(clamped, press.abreast, expires=press.armed and not (fixed or press.auto))
 
 
 _Event = CommandRecord | CommandAckRecord

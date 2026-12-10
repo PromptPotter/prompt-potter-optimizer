@@ -3,8 +3,6 @@ import json
 import os
 import random
 import sys
-import urllib.request
-from collections import defaultdict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -17,11 +15,11 @@ from promptpotter.application.datasets.tabular_ingest import materialize_samples
 from promptpotter.connectors.protocol import PanelRecipe
 from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.dataset_source import Source, SourceKind
+from promptpotter.domain.dataset_source import BANK_SEED, Source, SourceKind, stratified
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
 from promptpotter.domain.pipeline_schema import PipelineSchema, config_key
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.infrastructure.dataset_hub import from_hub
+from promptpotter.infrastructure.dataset_hub import source_file, source_rows
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import write_bytes
 from promptpotter.infrastructure.store.stores import Stores
@@ -52,10 +50,6 @@ def sample_dataset(dataset: list[Sample], sample_size: int) -> list[Sample]:
     return dataset[:sample_size]
 
 
-# The one seed every bank's shuffle and draw takes; changing it re-cuts each bank, so its hash.
-_BANK_SEED: int = 42
-
-
 def _query_and_truth(row: Row) -> Drawn:
     truth = row["ground_truth"]
     # An object gold is graded field by field (`fields_match`): its one spelling keys the sample.
@@ -83,7 +77,7 @@ class BankLoader:
     def load(self) -> list[Sample]:
         rows = self.rows()
         if self.shuffled:
-            random.Random(_BANK_SEED).shuffle(rows)
+            random.Random(BANK_SEED).shuffle(rows)
         # A sample is its content, so a source repeating a row would bank one sample twice.
         drawn: dict[str, str] = {}
         for query, truth in map(self.draw, rows):
@@ -113,44 +107,18 @@ def _cell(value: object) -> str:
     return _plain_number(value) if isinstance(value, float) else str(value)
 
 
-def _stratified(rows: list[Row], src: Source, *, held: bool) -> list[Row]:
-    """`per_stratum` rows of each `strata` value of column `stratum`, each stratum drawn apart; the
-    held cut is the next `held_per_stratum` of the same draw, so the two never share a row."""
-    column, strata, take = src["stratum"], set(src["strata"]), int(src["per_stratum"])
-    by_stratum: dict[Any, list[Row]] = defaultdict(list)
-    for row in rows:
-        if row[column] in strata:
-            by_stratum[row[column]].append(row)
-    # The tail's size is the held cut's alone: the training cut declares none.
-    end = take + int(src["held_per_stratum"]) if held else take
-    picked: list[Row] = []
-    for key in sorted(by_stratum):
-        group = by_stratum[key]
-        indices = list(range(len(group)))
-        random.Random(_BANK_SEED).shuffle(indices)
-        picked.extend(group[i] for i in (indices[take:end] if held else indices[:take]))
-    return picked
-
-
 def _columns(src: Source) -> BankLoader:
     """Two columns of a hub split: `query` and `truth` name them, `truth_prefix` leads the answer, and `where` names a
     boolean column a row must hold. A `query` holding `{column}` is a template over the row, and `data_files` picks
     files of a repo whose files share no schema. A class-label truth reads as its name. `paragraphs: {column, title,
     text}` replaces a struct column of parallel lists with its `"{title}: {text}"` paragraphs before the template is
-    formatted. `stratum` cuts the split per stratum (`_stratified`), and `held_per_stratum` appends that held cut as the
+    formatted. `stratum` cuts the split per stratum (`dataset_source.py::stratified`), and `held_per_stratum` appends that held cut as the
     bench tail."""
     query, truth, prefix = src["query"], src["truth"], src.get("truth_prefix", "")
     where, paragraphs = src.get("where"), src.get("paragraphs")
 
     def rows() -> list[Row]:
-        files = {"data_files": src["data_files"]} if "data_files" in src.params else {}
-        ds = from_hub(src, split=src["split"], **files)
-        named = getattr(ds.features[truth], "int2str", None)
-        return [
-            {**row, truth: row[truth] if named is None else named(row[truth])}
-            for row in ds
-            if where is None or row[where]
-        ]
+        return [row for row in source_rows(src, names=(truth,)) if where is None or row[where]]
 
     def query_of(row: Row) -> str:
         if paragraphs is not None:
@@ -168,11 +136,11 @@ def _columns(src: Source) -> BankLoader:
     if "stratum" not in src.params:
         return _bank(src, rows, draw)
     tail = (
-        BankLoader(src.kind, lambda: _stratified(rows(), src, held=True), bool(src["shuffled"]), draw)
+        BankLoader(src.kind, lambda: stratified(rows(), src, held=True, seed=BANK_SEED), bool(src["shuffled"]), draw)
         if "held_per_stratum" in src.params
         else None
     )
-    cut = _bank(src, lambda: _stratified(rows(), src, held=False), draw)
+    cut = _bank(src, lambda: stratified(rows(), src, held=False, seed=BANK_SEED), draw)
     return replace(cut, bench_tail=tail)
 
 
@@ -203,16 +171,10 @@ def cut_identity(src: Source) -> str:
     )
 
 
-def _github_raw(src: Source, path: str) -> str:
-    url = f"https://raw.githubusercontent.com/{src.repo}/{src.rev}/{path}"
-    with urllib.request.urlopen(url, timeout=60) as response:
-        return str(response.read().decode("utf-8"))
-
-
 def _repo_file(src: Source, out_dir: Path) -> int:
     """One file of a GitHub repo, verbatim, as the panel: JSON is YAML, and a byte-for-byte copy is
     what "their panel" means. `tasks` names the key listing its tasks."""
-    text = _github_raw(src, src["path"])
+    text = source_file(src, src["path"])
     write_bytes(out_dir / MATERIALIZED_PANEL_FILE, text.encode("utf-8"))
     return len(json.loads(text)[src["tasks"]])
 
@@ -223,13 +185,15 @@ tier; a connector declares its own beside these (`Connector.panel_recipes`)."""
 
 
 def _reached(value: object, seen: set[object]) -> set[ModuleType]:
-    """The modules of this package, beside this one, whose code *value* runs: through every
-    function, lambda, closure and class of this module it names."""
+    """The modules beside this one whose code *value* runs: through every function, lambda, closure
+    and class of this module it names, a class of this package or a function of promptpotter's (the
+    row reader and the cut a recipe calls are its code, wherever they live)."""
     if not isinstance(value, FunctionType | type) or value in seen:
         return set()
     seen.add(value)
     if value.__module__ != __name__:
-        named = value.__module__.startswith(f"{_PACKAGE}.")
+        scope = _PACKAGE if isinstance(value, type) else _PACKAGE.partition(".")[0]
+        named = value.__module__.startswith(f"{scope}.")
         return {sys.modules[value.__module__]} if named else set()
     if isinstance(value, type):
         return set().union(*(_reached(v, seen) for v in vars(value).values()))
@@ -334,6 +298,12 @@ def held_bank(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     if src.kind.local:
         return _cut(_loader(stores, src))
     return stores.tenant_datasets.cut(cut_identity(src))
+
+
+def opened_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
+    """The bank a run on *dataset* opens on: the one held, else the one its recipe cuts now."""
+    held = held_bank(stores, dataset)
+    return fetch_bank(stores, dataset) if held is None else held
 
 
 def archive_entry(

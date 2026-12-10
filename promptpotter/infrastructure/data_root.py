@@ -13,10 +13,10 @@ from promptpotter.config.paths import (
     ADMISSION_LOCK,
     BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
+    FOLD_CHECKPOINTS_DIR,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
     JUDGE_REUSE_DIR,
-    LEDGER_FOLDS_DIR,
     MACHINE_DIR,
     MEASUREMENTS_DIR,
     OPTIMIZER_REUSE_DIR,
@@ -81,7 +81,6 @@ from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     CYCLES_DIR,
     DRAFTS_DIR,
-    INNER_SANDBOXES_DIR,
     STAMP_EPOCH_FILE,
     STAMP_FILE,
     WORKSPACE_STATE_DIR,
@@ -98,9 +97,8 @@ from promptpotter.infrastructure.store.layout import (
     GROUPS_DIR,
     CampaignLayout,
     CycleLayout,
-    SandboxOwner,
     campaign_cycles_dir,
-    sandbox_owner_path,
+    in_inner_tree,
 )
 from promptpotter.infrastructure.store.measurement_archive import (
     COLD_ROW,
@@ -148,7 +146,6 @@ _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
 _BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
 _INSTALL, _SURVIVOR, _CACHE, _MACHINE, _RUN = Scope.INSTALL, Fate.SURVIVOR, Fate.CACHE, Fate.MACHINE, Fate.RUN
 _LANDED_STAMP = Opaque("the landing's own stamp: one this build cannot read lands the root again")
-_SANDBOX_OWNER = sandbox_owner_path(Path()).name
 
 # An install's shadows of a shipped manifest: their shape here, and their reader's proof in the
 # landing (`maintenance/landing.py`), which reads them as the API's boot does.
@@ -186,7 +183,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("route ceilings", f"{ROUTE_ANSWERS_DIR}/*.json", _CACHE, ROUTE_ANSWER),
         # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
         ("dataset fetch cache", f"{INSTALL_CACHE_DIR}/huggingface/**", _CACHE, _TREE),
-        ("ledger fold snapshot", f"{LEDGER_FOLDS_DIR}/*.pickle", _CACHE, _PICKLED),
+        ("fold checkpoint", f"{FOLD_CHECKPOINTS_DIR}/**/*.pickle", _CACHE, _PICKLED),
         # Every launch's history, the landing and each step's last pass (`records/box.py`): the daily quota counts
         # today's launches off it, so a reset keeps it, and a line no fold takes refuses the landing.
         ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _SURVIVOR, BOX_LINE),
@@ -198,7 +195,6 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
         ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, HELD),
         ("account opening lock", f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", _MACHINE, HELD),
-        ("sandbox owner", f"{INNER_SANDBOXES_DIR}/*/{_SANDBOX_OWNER}", _RUN, TypeAdapter(SandboxOwner)),
         ("readout pointer", READOUT_POINTER, _RUN, FOR_A_PERSON),
     ),
 )
@@ -325,10 +321,9 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
 # crashed write under a survivor's tree is never read as the survivor.
 ATOMIC_WRITE = Kind("atomic write", _INSTALL, "**/.*.tmp", Fate.RUN, Opaque("a write a crash cut short"))
 
-# What a wipe guards a file by: a live writer holds an OS lock on it (a producer, a write in flight).
-LIVE_LOCKS = frozenset(kind for kind in (*_CAMPAIGN_KINDS, *_DRAFT_KINDS) if kind.name.endswith(" producer lock")) | {
-    ATOMIC_WRITE
-}
+# What a wipe guards a file by: a live writer holds an OS lock on it (a write in flight); a run's hold
+# is its job's claim (`reset.py::holder_in_reach`), never a file under its cycle.
+LIVE_LOCKS = frozenset({ATOMIC_WRITE})
 
 _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.INDEX: Parsed(index_row, tuple[str, ArchiveEntry]),
@@ -336,7 +331,7 @@ _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     # A row a wire record writes is declared by its wire keys, never its dataclass's fields.
     ArchiveFile.CELLS: Parsed(answer_of, FILED_ROW),
     ArchiveFile.COLD: Parsed(decode_cold, list[COLD_ROW]),  # type: ignore[valid-type]
-    ArchiveFile.CLAIMS: HELD,
+    ArchiveFile.LOCKS: HELD,
     ArchiveFile.SAMPLE_FOLD: TypeAdapter(SampleFoldRow),
 }
 assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
@@ -371,8 +366,8 @@ KINDS: tuple[Kind, ...] = (
 
 
 def run_owner(rel: PurePath) -> PurePath | None:
-    """The campaign or draft directory a file under a workspace lies in, an inner sandbox's too."""
-    owner = 3 if rel.parts[0] == INNER_SANDBOXES_DIR else 2
+    """The campaign or draft directory a file under a workspace lies in, an inner tree's too."""
+    owner = 3 if in_inner_tree(rel) else 2
     if len(rel.parts) <= owner + 2 or rel.parts[owner] not in (CAMPAIGNS_DIR, DRAFTS_DIR):
         return None
     return PurePath(*rel.parts[: owner + 2])

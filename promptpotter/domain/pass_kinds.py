@@ -65,7 +65,8 @@ PASSES: dict[MeasurementRole, Pass] = {
     for row in (
         _pass(MeasurementRole.ORIGIN, _DECISION, arm=True),
         _pass(MeasurementRole.PANEL, _DECISION, arm=True, checks=True),
-        _pass(MeasurementRole.PARENT, _DECISION, arm=True),
+        _pass(MeasurementRole.ADOPTED, _DECISION, arm=True),
+        _pass(MeasurementRole.PROPOSER, _DECISION, arm=True),
         _pass(MeasurementRole.OVERLAP, _REPORT),
         _pass(
             MeasurementRole.VERIFY,

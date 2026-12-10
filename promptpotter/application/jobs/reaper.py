@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import functools
 from collections.abc import Callable
 
@@ -7,12 +8,13 @@ from promptpotter.application.release_notice import refresh_release
 from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
+from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.llm.pricing import refresh_rates, refresh_route_answers
 from promptpotter.infrastructure.store.io import refuse_on_event_loop
-from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_sandboxes_dir, read_sandbox_owner
+from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_sandbox_store
+from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said
 from promptpotter.shared.identity import default_identity
 
@@ -29,42 +31,47 @@ _PRICES = (
 )
 
 
-def reclaim_orphan_sandboxes(root: Root) -> list[str]:
-    """Each sandbox whose owner cycle is gone; one it cannot delete is a fault it returns."""
-    inner_dir = inner_sandboxes_dir(root.projects_root)
+def reclaim_orphan_inner_trees(root: Root) -> list[str]:
+    """Each account's part of an inner tree whose owner cycle is gone, the owner read off the tree's name; one it
+    cannot delete is a fault it returns. A name that spells no owner is not provably an orphan, so KEPT."""
     undeleted: list[str] = []
-    for sandbox in inner_dir.iterdir() if inner_dir.is_dir() else ():
-        if not sandbox.is_dir():
-            continue
-        # Never matched by directory name: that is the content-addressed cycle_id, shared by any tenant on the same origin.
-        owner = read_sandbox_owner(sandbox)
+    for tree, owner in inner_trees(root.projects_root):
         if owner is None:
-            # Not provably an orphan, so KEPT.
             continue
-        owner_store = build_stores(default_identity(owner.tenant_id), root=root).campaigns
-        if owner_store.load(owner.hop, moment=None) is not None:
-            continue
-        try:
-            owner_store.delete_inner_sandbox(sandbox, owner=owner)
-        except OSError as refusal:
-            undeleted.append(fault_said(refusal)[0])
+        for workspace in sorted(tree.iterdir()):
+            if not workspace.is_dir():
+                continue
+            account = build_stores(default_identity(workspace.name), root=root).campaigns
+            holder = account.in_inner_tree(owner[:-1]) if len(owner) > 1 else account
+            if holder.load(owner[-1], moment=None) is not None:
+                continue
+            try:
+                account.delete_inner_tree(owner)
+            except OSError as refusal:
+                undeleted.append(fault_said(refusal)[0])
     return undeleted
 
 
 def _reap(stores: Stores) -> list[str]:
-    """Each cycle of *stores*, then each sandbox one of its cycles owns: none nests by path. A
+    """Each cycle of *stores*, then each inner tree one of its cycles owns: none nests by path. A
     cycle it cannot read is a fault it returns, and the rest are reaped all the same."""
     unread: list[str] = []
+    gate = JobRegistry.attach(stores.jobs_dir).admission_gate
     for campaign_id in stores.campaigns.list_campaign_ids():
         for hop in stores.campaigns.campaign_cycle_hops(campaign_id):
             try:
-                stores.campaigns.mark_producer_vanished(hop)
+                # A cycle whose producer went with its run owed (`ProducerState.SILENT`) ends at its run boundary,
+                # asked under the gate a launch claims its cycle under, so none is claimed between.
+                with gate():
+                    if stores.campaigns.holder(hop) is None:
+                        stores.campaigns.declare_ended(hop, StopReason.PRODUCER_VANISHED)
             except FileUnreadableError as refusal:
                 unread.append(fault_said(refusal)[0])
             except NotFoundError:
                 continue
-            if (inner := inner_sandbox_store(stores, hop)) is not None:
-                unread += _reap(inner)
+            # A cycle deleted since owns no tree: it went with it.
+            with contextlib.suppress(NotFoundError):
+                unread += _reap(inner_tree(stores, (hop,)))
     return unread
 
 
@@ -99,7 +106,7 @@ def sweep(root: Root) -> None:
     on it. Its runs' ends first (`JobRegistry.reap_orphans`), then its containers and its lock."""
 
     def orphans() -> list[str]:
-        undeleted = reclaim_orphan_sandboxes(root)
+        undeleted = reclaim_orphan_inner_trees(root)
         JobRegistry.attach(root.jobs_dir).reap_orphans()
         # Off every loop: each door offloads the sweep.
         asyncio.run(

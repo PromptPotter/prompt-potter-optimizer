@@ -10,7 +10,7 @@ of the same depths that cut never drew (40 per depth, ids 600 onward), each mark
 150 rows is the ceiling for any pass (operator, 2026-10-23).
 Both halves are the `columns` recipe's per-stratum cut of the `source:` this definition and its
 `family.yaml` lay together, the held half its `bench_tail`
-(`promptpotter/application/datasets/loaders.py::_stratified`).
+(`promptpotter/domain/dataset_source.py::stratified`).
 
 `dataset_split` is `justlogic/d234`'s, value for value. A bench-only row is held out by
 declaration and never ranked (`promptpotter/domain/bench.py::partition_bank`), so:

@@ -1,5 +1,6 @@
 pipeline:
   description: >-
+    REFUSED by resolve at the family's geometry (five 120-row draws past a 100-row bench, 700 rows a seat): bbh-multistep-arithmetic-8b holds 250 rows (`inner/tasks.py::_overrun_split`).
     Mid-band candidate: the family geometry on `bbh-multistep-arithmetic-8b` (tenant tier,
     llama-3.1-8b), where a procedure arm reaches about +10 held-out and potter delivers 0 on a
     20-row race and +13 on a 100-row one (benchmarks § What the roster decided). Round 0 reads

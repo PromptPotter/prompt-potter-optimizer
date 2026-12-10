@@ -2,6 +2,7 @@ source:
   hub: nguha/legalbench
   rev: daec8237410aa23e3faf4bc41ad8b3a7e1696826
   recipe: columns
+  shuffled: true
   config: function_of_decision_section
   split: test
   query: Paragraph
