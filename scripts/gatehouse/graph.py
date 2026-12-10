@@ -34,7 +34,7 @@ from gatehouse.advisories import advisories, npm_audit, pip_audit
 from gatehouse.declared_extras import extras
 from gatehouse.doc_claims import doc_claims
 from gatehouse.e2e import PLAYWRIGHT_PEAK_MB, PLAYWRIGHT_WIDTH, playwright
-from gatehouse.engine_probes import handler_tables, help_imports, refusal_words, schema_builds
+from gatehouse.engine_probes import EngineHost, Hosted, handler_tables, help_imports, refusal_words, schema_builds
 from gatehouse.faults import faults
 from gatehouse.instruction_files import instruction_files
 from gatehouse.kit import EXAMPLE_PLUGIN_DIR, PlatformJob, code
@@ -107,7 +107,8 @@ class Check:
     name: str
     # CI's `check` job runs `py` and `web`, publish.yml `release`; `parity` is what `--against` asks.
     kind: Literal["py", "web", "release", "parity"]
-    run: Callable[[Selection], Outcome]
+    # What answers it: a callable the gate runs, or a probe `ENGINE_HOST` answers.
+    run: Callable[[Selection], Outcome] | Hosted
     # What its job may commit: the schedule reserves what it does not hold yet (`schedule`), and a peak past it is red on Windows,
     # the one platform a job meters a peak on.
     # One number for both: a green run may reach it, so a reservation below it admits checks whose green peaks
@@ -220,6 +221,23 @@ def _producers(check: Check, among: Sequence[Check]) -> tuple[Check, ...]:
 CORES = os.cpu_count() or 1
 
 
+@dataclass(frozen=True)
+class Host:
+    """One process answering every check whose `run` is a `Hosted` probe (`engine_probes.py::EngineHost`):
+    the schedule starts it once, one group, one slot and one cap for all, and files each member's verdict
+    as its answer arrives. A member's peak is unknown; the host's is judged against *mb* (`Check.read_on`)."""
+
+    name: str
+    mb: int
+    read_on: tuple[Platform, ...]
+    slots: float = 1
+
+
+# Linux: its peak × 1.25, 246 MB answering all six (cloud, 4 cores, its max resident set off `wait4`,
+# 12-10). Windows: 228 MB on the desk (16 cores, a changed gate of all 31 checks, 12-10).
+ENGINE_HOST = Host("engine-host", mb=round(1.25 * (228 if sys.platform == "win32" else 246)), read_on=_BOTH)
+
+
 # Each `mb` is the job peak measured on a cold cache (after `#`, with the platform it was read on,
 # `read_on`) plus about a quarter; a check at 0 spawns no process. Windows reads its job's commit
 # charge, Linux the tree's resident set: where both were read and differ, the cap is one line per platform.
@@ -243,7 +261,16 @@ CHECKS: tuple[Check, ...] = (
         narrow=PY_FILES,
     ),
     Check("deptry", "py", deptry, mb=50, reads=_PYTHON),  # 37 Windows
-    Check("mypy", "py", mypy, mb=715, reads=_PYTHON),  # 570 Windows
+    Check(
+        "mypy",
+        "py",
+        mypy,
+        # One measured line per platform, cold: 570 MB Windows, 663 Linux (cloud, 4 cores, the tree's
+        # resident set sampled off /proc, 12-10).
+        mb=round(1.25 * (570 if sys.platform == "win32" else 663)),
+        read_on=_BOTH,
+        reads=_PYTHON,
+    ),
     Check(
         "extras",
         "py",
@@ -263,8 +290,9 @@ CHECKS: tuple[Check, ...] = (
     ),
     Check("faults", "py", faults, mb=0, tier="commit", reads=("promptpotter/", *code("scripts/gatehouse/faults.py"))),
     Check("help-imports", "py", help_imports, mb=55, reads=_ENGINE_PROBES),  # 43 Windows
-    Check("handler-tables", "py", handler_tables, mb=115, reads=_ENGINE_PROBES),  # 92 Windows
-    Check("refusal-words", "py", refusal_words, mb=70, reads=_ENGINE_PROBES),  # 52 Windows
+    # A hosted check spawns no process of its own: `ENGINE_HOST`'s cap is its.
+    Check("handler-tables", "py", handler_tables, mb=0, reads=_ENGINE_PROBES),
+    Check("refusal-words", "py", refusal_words, mb=0, reads=_ENGINE_PROBES),
     Check("instruction-files", "py", instruction_files, mb=45, tier="commit", reads=_TREE),  # 33 Windows
     Check("doc-claims", "py", doc_claims, mb=170, reads=_TREE),  # 135 Windows
     Check(
@@ -290,7 +318,7 @@ CHECKS: tuple[Check, ...] = (
         "ts-types",
         "py",
         ts_types,
-        mb=190,  # 153 Windows
+        mb=0,
         tier="commit",
         reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_ts_types.py"), _GENERATED_TYPES, _ESTIMATE_WORDS),
         writes=(_GENERATED_TYPES, _ESTIMATE_WORDS, _SERVED_CONTRACT),
@@ -315,7 +343,7 @@ CHECKS: tuple[Check, ...] = (
         "optimizer-schemas",
         "py",
         optimizer_schemas,
-        mb=110,  # 88 Windows
+        mb=0,
         tier="commit",
         # Its imports stay below presentation, so `ts-types`' served contract is no input of its.
         reads=(*_BELOW_PRESENTATION, *_REGENERATORS, *code("scripts/build_optimizer_schemas.py")),
@@ -325,11 +353,11 @@ CHECKS: tuple[Check, ...] = (
         "specs",
         "py",
         specs,
-        mb=230,  # 181 Windows
+        mb=0,
         reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_specs.py"), "docs/specs/"),
         writes=("docs/specs/",),
     ),
-    Check("schema-builds", "py", schema_builds, mb=230, reads=_ENGINE_PROBES),  # 182 Windows
+    Check("schema-builds", "py", schema_builds, mb=0, reads=_ENGINE_PROBES),
     # Reads no leg, so it starts at once.
     Check(
         "pytest",
@@ -498,6 +526,11 @@ NAMED = {c.name: c for c in CHECKS}
 _graph_order()
 # The products the landing checks read, pinned beneath the derived edges.
 assert {"vite-build", OFFLINE_RUN} <= {b.name for b in _builders(NAMED["playwright"], CHECKS)}
+# The host answers its members in the graph's order, in one process: none waits on a check outside it,
+# and `schema-builds`, which rebuilds every model, answers after every member reading one.
+_HOSTED = [c for c in _graph_order() if isinstance(c.run, Hosted)]
+assert all(set(_producers(c, CHECKS)) <= set(_HOSTED) for c in _HOSTED)
+assert _HOSTED[-1] is NAMED["schema-builds"]
 
 
 @dataclass(frozen=True)
@@ -510,32 +543,46 @@ class Result:
     kept: bool = False  # green on these inputs already, so not run
     # When it started, in seconds from the schedule's start: a schedule is read off the log.
     began: float = 0.0
-    # Every process it started, at once; `None` where no job object meters (off Windows).
+    # Every process it started, at once; `None` where no job object meters (off Windows), and for a
+    # hosted check, which starts none: its host's peak is the host's (`schedule`).
     peak_mb: int | None = None
     # The CPU-s of every process it started: ÷ `secs` re-measures `Check.slots`.
     cpu_secs: float | None = None
 
 
-def _execute(
-    check: Check,
-    sel: Selection,
-    store: LastGreen | None,
-    groups: dict[Check, MeteredGroup],
+def _metered[T](
+    unit: Check | Host,
+    body: Callable[[], T],
+    groups: dict[Check | Host, MeteredGroup],
     moved: threading.Condition,
     reading: threading.Lock,
-) -> Result:
+) -> tuple[T, int | None, float | None]:
+    """*body*'s answer, every process it started metered as *unit*'s one group: their peak and CPU-s."""
     metered.group = group = open_group()
     with moved:
-        groups[check] = group
+        groups[unit] = group
     try:
-        result = _verdict(check, sel, store)
+        answer = body()
     finally:
         metered.group = None
         with moved:
-            del groups[check]
+            del groups[unit]
         # Never under a table read: the scheduler reads its handle under `reading`, off `moved`.
         with reading:
             peak, cpu = close_group(group)
+    return answer, peak, cpu
+
+
+def _execute(
+    check: Check,
+    run: Callable[[Selection], Outcome],
+    sel: Selection,
+    store: LastGreen | None,
+    groups: dict[Check | Host, MeteredGroup],
+    moved: threading.Condition,
+    reading: threading.Lock,
+) -> Result:
+    result, peak, cpu = _metered(check, lambda: _verdict(check, run, sel, store), groups, moved, reading)
     if result.kept:
         return result
     if over_cap(check, peak):
@@ -548,7 +595,12 @@ def _execute(
     return dataclasses.replace(result, peak_mb=peak, cpu_secs=cpu)
 
 
-def _verdict(check: Check, sel: Selection, store: LastGreen | None) -> Result:
+def _asking(engine: EngineHost, asked: Hosted) -> Callable[[Selection], Outcome]:
+    return lambda _: engine.ask(asked)
+
+
+def _verdict(check: Check, run: Callable[[Selection], Outcome], sel: Selection, store: LastGreen | None) -> Result:
+    """*check*'s verdict as *run* answers it, or its kept green."""
     began = time.monotonic()
     try:
         key = None if store is None else check.key(store)
@@ -557,7 +609,7 @@ def _verdict(check: Check, sel: Selection, store: LastGreen | None) -> Result:
         if sel.changed is not None and check.narrow is not None:
             mine = [path for path in sel.changed if reads(path, check.inputs() or ())]
             sel = dataclasses.replace(sel, narrowed=check.narrow(mine))
-        rc, out = check.run(sel)
+        rc, out = run(sel)
         narrowed = sel.narrowed is not None
         if narrowed or (store is not None and check.key(store) != key):
             key = None  # narrowed, or edited while it ran: the verdict is for no tree anyone can name
@@ -569,8 +621,12 @@ def _verdict(check: Check, sel: Selection, store: LastGreen | None) -> Result:
     return Result(check, rc, out, time.monotonic() - began, key)
 
 
-def schedule(checks: Sequence[Check], sel: Selection, store: LastGreen | None, walls: Walls) -> list[Result]:
-    """Each check once its producers are done, while a core is free and memory holds it; first the
+def schedule(
+    checks: Sequence[Check], sel: Selection, store: LastGreen | None, walls: Walls
+) -> tuple[list[Result], list[tuple[Host, int | None]]]:
+    """Each check's verdict, and the peak of each host that answered one: a hosted check runs inside
+    `ENGINE_HOST`, which is scheduled as one check is, once, its members' producers met but its own.
+    Each check once its producers are done, while a core is free and memory holds it; first the
     one with the longest path still behind it (its last wall and its longest waiter's path, *walls*),
     then the one most others wait on, then the widest. A core is free while the running checks keep fewer
     busy than the box has (their `slots`), so a check as wide as the box still starts beside a
@@ -582,14 +638,23 @@ def schedule(checks: Sequence[Check], sel: Selection, store: LastGreen | None, w
     One that does not fit is asked again on a beat as memory frees, not only as a check ends; one
     too big for the box runs when nothing else does."""
     done: dict[Check, Result] = {}
-    running: dict[Check, float] = {}  # each running check, at its start offset
-    groups: dict[Check, MeteredGroup] = {}
+    running: dict[Check | Host, float] = {}  # each running unit, at its start offset
+    started: set[Check | Host] = set()
+    groups: dict[Check | Host, MeteredGroup] = {}
+    hosts: list[tuple[Host, int | None]] = []
     waiting = Counter(p for c in checks for p in _producers(c, checks))
     path_left: dict[Check, float] = {}
     for check in reversed(_graph_order()):  # every waiter's path before its producer's
         if check in checks:
             behind = [path_left[w] for w in checks if check in _producers(w, checks)]
             path_left[check] = walls.of(check.name) + max(behind, default=0.0)
+    hosted = [c for c in _HOSTED if c in checks]
+    units: list[Check | Host] = [c for c in checks if c not in hosted] + [ENGINE_HOST] * bool(hosted)
+
+    def members(unit: Check | Host) -> list[Check]:
+        return hosted if isinstance(unit, Host) else [unit]
+
+    needs = {u: {p for c in members(u) for p in _producers(c, checks)} - set(members(u)) for u in units}
     moved, reading = threading.Condition(), threading.Lock()
     began = time.monotonic()
 
@@ -604,58 +669,103 @@ def schedule(checks: Sequence[Check], sel: Selection, store: LastGreen | None, w
             moved.acquire()
         return sum(max(0, check.mb - (held.get(check) or 0)) for check in running)
 
+    def filed(check: Check, result: Result) -> None:
+        """Under `moved`: its verdict line as it ends, so a long gate is watched; failures print at the end."""
+        if not result.kept:
+            said = _said(
+                check.name, check.kind, result.rc, result.began, result.secs, result.peak_mb, check.mb, result.cpu_secs
+            )
+            print(said, flush=True)
+        done[check] = result
+        moved.notify()
+
     def execute(check: Check) -> None:
+        assert not isinstance(check.run, Hosted), check.name  # its host answers it
         asked = dataclasses.replace(sel, products=sel.products or _read_products(check, checks))
-        result = dataclasses.replace(_execute(check, asked, store, groups, moved, reading), began=running[check])
+        result = _execute(check, check.run, asked, store, groups, moved, reading)
         with moved:
-            # Its verdict line as it ends, so a long gate is watched; failures print at the end.
-            if not result.kept:
-                peak = f"{result.peak_mb or '-'} of {check.mb} MB"
-                verdict = "FAIL" if result.rc else "ok"
-                secs, cpu = result.secs, result.cpu_secs
-                cores = "-" if cpu is None or not secs else f"{cpu / secs:.2f}"
-                at = f"@{result.began:.1f}s"
-                print(
-                    f"{check.name:<24}{check.kind:<8}{verdict:>5}{at:>9}{secs:>8.1f}s{peak:>16}{cores:>6} cpu/wall",
-                    flush=True,
-                )
-            del running[check]
-            done[check] = result
+            filed(check, dataclasses.replace(result, began=running.pop(check)))
+
+    def answer(host: Host) -> None:
+        answered: list[Check] = []
+
+        def ask_each() -> None:
+            with EngineHost() as engine:
+                for check in hosted:
+                    at, asked = time.monotonic() - began, check.run
+                    assert isinstance(asked, Hosted)
+                    result = _verdict(check, _asking(engine, asked), sel, store)
+                    if check.writes and result.rc:
+                        engine.end()  # it rewrote a tracked file: no later member reads a module from before
+                    with moved:
+                        filed(check, dataclasses.replace(result, began=at, cpu_secs=engine.cpu.get(asked)))
+                    if not result.kept:
+                        answered.append(check)
+
+        _, peak, cpu = _metered(host, ask_each, groups, moved, reading)
+        with moved:
+            if over_cap(host, peak):
+                for check in answered:
+                    over = f"its host {host.name} peaked at {peak} MB, over its {host.mb} MB cap.\n{done[check].out}"
+                    done[check] = dataclasses.replace(done[check], rc=done[check].rc or 1, out=over)
+            at = running.pop(host)
+            if answered:
+                secs = time.monotonic() - began - at
+                print(_said(host.name, "host", over_cap(host, peak), at, secs, peak, host.mb, cpu), flush=True)
+                hosts.append((host, peak))
             moved.notify()
 
+    # Until every unit has ended: a host outlives its last member's verdict until its process is reaped.
     with moved:
-        while len(done) < len(checks):
-            # Read first: a check ending while the table is read is in `done` before `ready` is asked.
+        while len(started) < len(units) or running:
+            # Read first: a unit ending while the table is read is out of `running` before `ready` is asked.
             short, free, reserved = False, free_mb(), reserved_mb()
-            ready = [
-                c for c in checks if c not in done and c not in running and done.keys() >= set(_producers(c, checks))
-            ]
-            for check in sorted(ready, key=lambda c: (-path_left[c], -waiting[c], -c.slots, -c.mb)):
-                over = bool(running) and reserved + check.mb > free
+            ready = [u for u in units if u not in started and done.keys() >= needs[u]]
+            for unit in sorted(
+                ready,
+                key=lambda u: (
+                    -max(path_left[c] for c in members(u)),
+                    -sum(waiting[c] for c in members(u)),
+                    -u.slots,
+                    -u.mb,
+                ),
+            ):
+                over = bool(running) and reserved + unit.mb > free
                 short = short or over
-                if over or sum(c.slots for c in running) >= CORES:
+                if over or sum(u.slots for u in running) >= CORES:
                     continue
-                reserved += check.mb
-                running[check] = time.monotonic() - began
+                reserved += unit.mb
+                started.add(unit)
+                running[unit] = time.monotonic() - began
                 # Daemons, so Ctrl+C ends the gate rather than waiting out each check.
-                threading.Thread(target=execute, args=(check,), daemon=True).start()
-            if len(done) < len(checks):
+                target, args = (answer, (unit,)) if isinstance(unit, Host) else (execute, (unit,))
+                threading.Thread(target=target, args=args, daemon=True).start()
+            if len(started) < len(units) or running:
                 moved.wait(_MEMORY_BEAT_S if short else None)
-    return [done[check] for check in checks]
+    return [done[check] for check in checks], hosts
 
 
-def over_cap(check: Check, peak: int | None) -> bool:
+def _said(
+    name: str, kind: str, failed: int | bool, at: float, secs: float, peak: int | None, mb: int, cpu: float | None
+) -> str:
+    """A verdict line: when it started, its wall, its peak against its cap, its cores busy."""
+    cores = "-" if cpu is None or not secs else f"{cpu / secs:.2f}"
+    held = f"{peak or '-'} of {mb} MB"
+    return f"{name:<24}{kind:<8}{'FAIL' if failed else 'ok':>5}{f'@{at:.1f}s':>9}{secs:>8.1f}s{held:>16}{cores:>6} cpu/wall"
+
+
+def over_cap(capped: Check | Host, peak: int | None) -> bool:
     """Red past its cap only on a platform the cap was read on (`Check.read_on`)."""
-    return peak is not None and peak > check.mb and sys.platform in check.read_on
+    return peak is not None and peak > capped.mb and sys.platform in capped.read_on
 
 
-def owed_readings(results: Sequence[Result]) -> list[str]:
-    """Each metered peak whose check's cap was read on another platform: the reading still owed, never a verdict."""
+def owed_readings(peaks: Sequence[tuple[Check | Host, int | None]]) -> list[str]:
+    """Each metered peak whose cap was read on another platform: the reading still owed, never a verdict."""
     return [
-        f"{r.check.name}: peaked at {r.peak_mb} MB on {sys.platform}; its {r.check.mb} MB cap is a "
-        f"{'/'.join(r.check.read_on)} reading, so this platform's is owed"
-        for r in results
-        if r.peak_mb is not None and sys.platform not in r.check.read_on
+        f"{capped.name}: peaked at {peak} MB on {sys.platform}; its {capped.mb} MB cap is a "
+        f"{'/'.join(capped.read_on)} reading, so this platform's is owed"
+        for capped, peak in peaks
+        if peak is not None and sys.platform not in capped.read_on
     ]
 
 

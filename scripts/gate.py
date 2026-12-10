@@ -29,7 +29,7 @@ from gatehouse.kit import PLATFORM_JOBS
 from gatehouse.offline_legs import WALK_WORLDS, walk_world_of
 from gatehouse.selection import Selection
 from last_green import LEG_STORE, OFFLINE_RUN, WALLS, LastGreen
-from processes import Walls, clone_cache, end_children_with_this_process, free_mb, queue_behind_siblings
+from processes import Walls, clone_cache, end_children_with_this_process, free_mb, prune_caches, queue_behind_siblings
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -138,6 +138,7 @@ def main() -> int:
     unqueued = all(c.tier == "commit" for c in checks)
     if not unqueued:
         queue_behind_siblings(f"gate[{label}]")
+        prune_caches()
     free_at_start = free_mb()
 
     # `--staged` checks less than any key names, so it neither reads nor records a green, and CI
@@ -152,7 +153,7 @@ def main() -> int:
         # Off the data root, as the box's credential is (`identity/sealing.py::key_path`).
         os.environ["BOX_KEY_FILE"] = f"{home}.box.key"
         os.environ["RELEASE_CHECK"] = "false"
-        results = schedule(checks, sel, store, walls := Walls.read(clone_cache() / LEG_STORE / WALLS))
+        results, hosts = schedule(checks, sel, store, walls := Walls.read(clone_cache() / LEG_STORE / WALLS))
     Path(f"{home}.box.key").unlink(missing_ok=True)
     total = time.monotonic() - started
     if sel.changed is None:  # under `--changed` or `--staged` a narrowed wall measures no whole check
@@ -165,7 +166,7 @@ def main() -> int:
 
     for r in failed:
         print(f"\n--- {r.check.name} ---\n{r.out}")
-    for owed in owed_readings(results):
+    for owed in owed_readings([*((r.check, r.peak_mb) for r in results), *hosts]):
         print(f"cap reading owed: {owed}")
     busy = sum(r.secs for r in results)
     timed = f"{total:.1f}s ({busy:.1f}s of checks, at {free_at_start} MB free on {CORES} cores)"

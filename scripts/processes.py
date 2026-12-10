@@ -5,6 +5,7 @@ import ctypes
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -287,6 +288,18 @@ def end_children_with_this_process() -> None:
 
 
 def run(argv: Sequence[str], cwd: Path, *, input: str | None = None, **extra_env: str) -> Outcome:
+    with spawned(argv, cwd, fed=input is not None, **extra_env) as proc:
+        out, err = proc.communicate(input)
+    if proc.returncode:
+        return proc.returncode, (out + err).strip()
+    return 0, out.strip()
+
+
+@contextlib.contextmanager
+def spawned(argv: Sequence[str], cwd: Path, *, fed: bool = False, **extra_env: str) -> Iterator[subprocess.Popen[str]]:
+    """A child in this thread's metered group, its output piped and its input too where *fed*: in the
+    group's job on Windows, among its roots off it, where its reaping counts its CPU-s (`_Child`).
+    The one door every gate child opens by; the caller reads it while it runs."""
     env = {**os.environ, "PYTHONIOENCODING": "utf-8", **extra_env}
     group = metered.group
     handle = None if group is None else group.handle
@@ -297,7 +310,7 @@ def run(argv: Sequence[str], cwd: Path, *, input: str | None = None, **extra_env
         list(argv),
         cwd=cwd,
         env=env,
-        stdin=None if input is None else subprocess.PIPE,
+        stdin=subprocess.PIPE if fed else None,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         encoding="utf-8",
@@ -313,13 +326,10 @@ def run(argv: Sequence[str], cwd: Path, *, input: str | None = None, **extra_env
         elif group is not None:
             group.roots.add(proc.pid)
         try:
-            out, err = proc.communicate(input)
+            yield proc
         finally:
             if group is not None:
                 group.roots.discard(proc.pid)
-    if proc.returncode:
-        return proc.returncode, (out + err).strip()
-    return 0, out.strip()
 
 
 def git(*args: str, input: str | None = None) -> Outcome:
@@ -451,22 +461,53 @@ def clone_root() -> Path:
 
 #: The gate's cache directory's name, in the clone's main tree and in each worktree.
 GATE_CACHE = ".gate_cache"
+#: mypy's cache, one directory per platform (`gatehouse/python_tools.py::mypy`).
+MYPY_CACHE = "mypy"
+#: Every entry a writer names in the clone's cache: the leg store (`last_green.py::LEG_STORE`), the kept
+#: greens and their lock (`last_green.py::LastGreen`), the heavy lock (`queue_behind_siblings`) and the
+#: surface ledger's counts (`complexity_ledger.py::_FACTS`). `prune_caches` removes every other.
+CLONE_CACHE_HOMES = ("legs", "greens.json", "greens.json.lock", "gate.lock", "surface-ledger")
+#: Every entry a writer names in this worktree's cache.
+TREE_CACHE_HOMES = (MYPY_CACHE,)
 
 
 def clone_cache() -> Path:
     """The clone's `.gate_cache`, every worktree's and every pushed tip's: only what is keyed by
-    content (a blob's facts, a tree's green, a sha's count) and the heavy lock."""
+    content (a blob's facts, a tree's green, a sha's count) and the heavy lock (`CLONE_CACHE_HOMES`)."""
     cache = clone_root() / GATE_CACHE
     cache.mkdir(exist_ok=True)
     return cache
 
 
 def tree_cache() -> Path:
-    """This worktree's own `.gate_cache`: every home a heavy check writes, so no sibling worktree's
-    check deletes or holds a file of this one's."""
+    """This worktree's own `.gate_cache`: every home a check of this tree writes (`TREE_CACHE_HOMES`), so
+    no sibling worktree's check deletes or holds a file of this one's."""
     cache = REPO / GATE_CACHE
     cache.mkdir(exist_ok=True)
     return cache
+
+
+def prune_caches() -> None:
+    """Every entry of the clone's cache and this tree's that no writer names removed, so a home whose
+    writer was deleted stays on no clone; a named entry's staged write (`replace_changed`) stands. Only
+    the gate holding the heavy lock calls it, so no sibling heavy job writes meanwhile. An entry the
+    platform refuses (Windows, while another handle holds it) is named and left."""
+    named: dict[Path, set[str]] = {}
+    named.setdefault(clone_cache().resolve(), set()).update(CLONE_CACHE_HOMES)
+    named.setdefault(tree_cache().resolve(), set()).update(TREE_CACHE_HOMES)
+    for cache, homes in named.items():
+        for entry in sorted(cache.iterdir()):
+            if entry.name in homes or any(entry.name.startswith(f".{home}.") for home in homes):
+                continue
+            try:
+                if entry.is_dir() and not entry.is_symlink():
+                    shutil.rmtree(entry)
+                else:
+                    entry.unlink()
+            except OSError as exc:
+                print(f"gate: left {entry}, which no writer names: {exc}", flush=True)
+            else:
+                print(f"gate: removed {entry}, which no writer names", flush=True)
 
 
 def long_path(p: Path) -> str:

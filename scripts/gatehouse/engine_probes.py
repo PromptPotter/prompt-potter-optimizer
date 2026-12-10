@@ -1,8 +1,110 @@
-"""The engine probes (`help-imports`, `handler-tables`, `schema-builds`, `refusal-words`): a child process asked, its answer judged."""
+"""The engine probes, each a child's answer judged: `help-imports` in a fresh interpreter, whose pristine
+import state is its fact; `handler-tables`, `schema-builds`, `refusal-words` and the engine's
+regenerators (`regenerators.py`) in the engine host, which imports the engine once for all of them."""
 
-from processes import Outcome
+import contextlib
+import json
+import subprocess
+import sys
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from processes import REPO, Outcome, spawned
 
 from gatehouse.kit import probe
+
+
+@dataclass(frozen=True)
+class Hosted:
+    """A probe the engine host answers (`EngineHost`): a script's path or code, and the judge of what it
+    printed, as `kit.py::probe` judges a child's."""
+
+    source: str
+    judge: Callable[[str], Outcome]
+
+
+# One interpreter answering each probe it is sent, a JSON line each way. A probe's stdout, stderr, wall
+# and CPU-s are its own; a script runs as `python <script>` runs it, its `SystemExit` its exit code.
+_HOST = """
+import contextlib, io, json, runpy, sys, time, traceback
+sys.path.insert(0, "scripts")
+answers = sys.stdout
+for line in sys.stdin:
+    source = json.loads(line)
+    out, err = io.StringIO(), io.StringIO()
+    wall, cpu, rc = time.monotonic(), time.process_time(), 0
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            if source.endswith(".py"):
+                sys.argv = [source]
+                runpy.run_path(source, run_name="__main__")
+            else:
+                exec(compile(source, "<probe>", "exec"), {"__name__": "__main__"})
+        except SystemExit as exc:
+            if exc.code is None or isinstance(exc.code, int):
+                rc = exc.code or 0
+            else:
+                print(exc.code, file=sys.stderr)
+                rc = 1
+        except BaseException:
+            traceback.print_exc()
+            rc = 1
+    said = {"rc": rc, "out": out.getvalue(), "err": err.getvalue()}
+    said |= {"wall": time.monotonic() - wall, "cpu": time.process_time() - cpu}
+    answers.write(json.dumps(said) + "\\n")
+    answers.flush()
+"""
+
+
+class EngineHost:
+    """The engine host as one schedule asks it: started on the first probe asked, in the asking thread's
+    metered group (`processes.py::spawned`), and ended with the schedule's use of it. A host that died
+    answers its probe red and the next probe starts a fresh one, as one does after `end`."""
+
+    def __init__(self) -> None:
+        self._child: subprocess.Popen[str] | None = None
+        self._opened = contextlib.ExitStack()
+        # Each answered probe's CPU-s, read in the host: its own, never a share of the host's.
+        self.cpu: dict[Hosted, float] = {}
+
+    def __enter__(self) -> EngineHost:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.end()
+
+    def ask(self, asked: Hosted) -> Outcome:
+        if self._child is None:
+            self._child = self._opened.enter_context(
+                spawned([sys.executable, "-X", "utf8", "-c", _HOST], REPO, fed=True)
+            )
+        child = self._child
+        assert child.stdin is not None and child.stdout is not None and child.stderr is not None
+        try:
+            child.stdin.write(json.dumps(asked.source) + "\n")
+            child.stdin.flush()
+            line = child.stdout.readline()
+        except BrokenPipeError:
+            line = ""
+        if not line:
+            said = child.stderr.read().strip()
+            self.end()
+            return 1, f"the engine host ended before answering (exit {child.returncode}):\n{said}"
+        said = json.loads(line)
+        self.cpu[asked] = said["cpu"]
+        if said["rc"]:
+            return said["rc"], (said["out"] + said["err"]).strip()
+        return asked.judge(said["out"].strip())
+
+    def end(self) -> None:
+        """The host ends at the end of its input: no later probe reads a module it imported."""
+        if self._child is not None and self._child.stdin is not None:
+            with contextlib.suppress(BrokenPipeError):
+                self._child.stdin.close()
+            self._child.wait()
+        self._child = None
+        self._opened.close()
+
 
 # Verbs name their handlers as strings (`main.py::COMMANDS`) so the parser loads no use case.
 _LOADED = "loaded: "
@@ -175,6 +277,6 @@ def _worded_refusals(out: str) -> Outcome:
 
 
 help_imports = probe(_HELP_PROBE, _loaded_use_cases)
-handler_tables = probe(_HANDLER_PROBE, _dangling_handlers)
-schema_builds = probe(_SCHEMA_PROBE, _unbuilt_schemas)
-refusal_words = probe(_REFUSAL_PROBE, _worded_refusals)
+handler_tables = Hosted(_HANDLER_PROBE, _dangling_handlers)
+schema_builds = Hosted(_SCHEMA_PROBE, _unbuilt_schemas)
+refusal_words = Hosted(_REFUSAL_PROBE, _worded_refusals)

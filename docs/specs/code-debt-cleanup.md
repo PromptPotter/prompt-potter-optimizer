@@ -1260,25 +1260,23 @@ budgets.
   - The desk reads 0.52 cpu/wall where Linux reads 0.98, so half the desk's wall is waiting.
   - Root: unmeasured on Windows.
   - **Re-test:** per-fact wall − cpu on the desk, at both trees.
-- **Most caps are Windows commit charge, reserved on Linux as resident set** (g5, 12-10): 23 checks, and
+- **Most caps are Windows commit charge, reserved on Linux as resident set** (g5, 12-10): 17 checks, and
   offline-run's line (`processes.py::_OFFLINE_RUN_CHILD_MB`), were read only on Windows; `journeys` and
   `served-values` only on Linux, so the desk reserves them and names the reading owed
   (`scripts/gatehouse/graph.py::owed_readings`). Root: one measured line per platform where they differ, as
   playwright's now is. **Re-test:** each check's peak beside its cap on both platforms.
 - **Playwright's `slots` is a 4-core Linux reading used on every platform** (g5, 12-10): `graph.py`'s
   `1.1 + 0.26 × (width − 1)`. **Re-test:** the check's cpu/wall at its width, on the desk.
-- **An ad-hoc `mypy` run poisons the gate's `.mypy_cache`** (fx-night-d, 12-10): the gate's next mypy reads
-  `gatehouse has no attribute doors` until the cache is cleared. Root: the gate's mypy owns its cache directory.
-  **Re-test:** a bare `mypy scripts` run, then `gate.py --only mypy`, is green.
+- **An ad-hoc `mypy` run poisoned the gate's `.mypy_cache`** (fx-night-d, 12-10): the gate's next mypy read
+  `gatehouse has no attribute doors` until the cache was cleared. The gate's mypy now owns its cache
+  (`scripts/gatehouse/python_tools.py::mypy`); the poison never reproduced on Linux (gate-probes, 12-10: bare
+  `mypy scripts`, `mypy scripts/gatehouse/kit.py` and `mypy gate.py` from `scripts/`, then `gate.py --only mypy`,
+  green at the base). **Re-test:** on the desk, a bare `mypy scripts` run, then `gate.py --only mypy`, is green.
 - **A cold gate on 4 cores is CPU-bound behind the leg pool** (g6-loop-cost, 12-10).
   - `offline-run` holds 3.42 slots, leaving one lane, so walk+playwright or pytest wait.
   - The cold gate went 414 → 448 s on the cloud box at G6.
   - Root: the legs share one pool budget with the gate, or the walk rides `offline-run`'s pool.
   - **Re-test:** a cold `gate.py` on 4 cores is under the BASE wall.
-- **Seven engine probes each start their own interpreter** (g6-loop-cost, 12-10): `help-imports`,
-  `handler-tables`, `refusal-words`, `specs`, `schema-builds`, `ts-types` and `optimizer-schemas`. One host
-  process with per-probe verdicts and meters was not built, because `help-imports` needs a pristine import state.
-  **Re-test:** one process answers six, and each verdict is still its own.
 - **The walk entry reruns potter's L4 leg, which the full entry also runs** (g6-loop-cost, 12-10): the walk nests
   L4 in the straight root, and the full entry in its own. Root: one leg read by both (it touches `tests/journeys`
   facts). **Re-test:** one L4 leg per cold build.
@@ -1310,9 +1308,12 @@ budgets.
   the file's path under its home, but `io.py::holds_mark` names the file by its inode, so a copy's first read refolds
   each ledger whole and rewrites its checkpoint. Root: an identity a copy keeps and a re-mint does not. **Re-test:** a
   copied home's first read writes no fold checkpoint.
-- **The gate's cache keeps every home the leg store replaced** (g2-leg-store, 12-09): `.gate_cache/{offline-run,
-  served-values,walk-world}` homes from before the store are never pruned, so each clone keeps them. Root: the gate
-  prunes what its store does not name. **Re-test:** after one gate, the clone cache holds only `legs/` and verdicts.
+- **The gate's cache spells each home twice** (g2-leg-store, 12-09; gate-probes, 12-10): the heavy gate removes
+  every entry no writer names (`scripts/processes.py::prune_caches`), but `last_green.py`, `complexity_ledger.py`
+  and `processes.py::queue_behind_siblings` spell their entries beside the table. Root: each writer asks the table
+  for its path. **Re-test:** after one heavy gate, the clone cache holds only
+  `scripts/processes.py::CLONE_CACHE_HOMES` and the tree's only `scripts/processes.py::TREE_CACHE_HOMES`, each
+  spelled once in `scripts/`.
 - **An offline-run invariant may say nothing** (y1-rows, 12-09, symptoms): `offline_run.py::spread_reads_the_selection`
   may be vacuous now that no leg cuts an arm on a C0-only row. Suspected root: no leg cuts early. **Re-test:** the
   invariant, broken by hand on one leg, fails it naming the rule.

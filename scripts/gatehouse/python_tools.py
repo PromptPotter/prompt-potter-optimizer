@@ -1,9 +1,8 @@
 """The Python tools' checks: ruff, deptry, mypy, pytest."""
 
-import sys
 from collections.abc import Callable, Sequence
 
-from processes import REPO, Outcome, metered, run
+from processes import MYPY_CACHE, REPO, Outcome, metered, run, tree_cache
 
 from gatehouse.kit import code, own_files, py
 from gatehouse.selection import Selection
@@ -76,12 +75,13 @@ _PLATFORMS = ("linux", "win32")
 
 
 def mypy(_sel: Selection) -> Outcome:
-    # Its files and search path are `pyproject.toml`'s, so a bare `mypy` checks what this does.
-    # mypy checks only the `sys.platform` branch it is told; a shared cache would evict per pass.
-    # The warm `.mypy_cache/` is TRUSTED: delete it only on a suspected false green against CI.
+    # Its files and search path are `pyproject.toml`'s, so a bare `mypy` checks what this does, into
+    # mypy's default cache, which is no verdict's: the gate's cache is this tree's, one per platform,
+    # as mypy checks only the `sys.platform` branch it is told and a shared cache would evict per pass.
+    # The warm cache is TRUSTED: delete it only on a suspected false green against CI.
     for platform in _PLATFORMS:
-        foreign = () if platform == sys.platform else ("--cache-dir", f".mypy_cache/{platform}")
-        rc, out = run(py("mypy", "--platform", platform, *foreign), REPO)
+        cache = tree_cache() / MYPY_CACHE / platform
+        rc, out = run(py("mypy", "--platform", platform, "--cache-dir", str(cache)), REPO)
         if rc:
             return rc, f"as {platform}:\n{out}"
     return 0, ""

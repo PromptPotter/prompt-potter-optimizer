@@ -154,7 +154,7 @@ def test_a_red_run_and_a_store_hit_file_no_wall(tmp_path: Path) -> None:
 def test_a_cap_is_a_verdict_only_on_the_platform_it_was_read_on() -> None:
     for check in (NAMED["journeys"], NAMED["pytest"]):
         assert over_cap(check, check.mb + 1) == (sys.platform in check.read_on), check.name
-        owed = owed_readings([Result(check, 0, "", 1.0, None, peak_mb=check.mb + 1)])
+        owed = owed_readings([(check, check.mb + 1)])
         assert bool(owed) == (sys.platform not in check.read_on), owed
 
 
