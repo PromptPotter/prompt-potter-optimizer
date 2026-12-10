@@ -37,6 +37,7 @@ from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
+from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_manifest import (
     AUTHORED_MANIFEST,
@@ -452,6 +453,27 @@ class ManifestSelection:
         return tuple(map(NODE_MEMBERS.get, self.member_nodes))
 
     @property
+    def couplings(self) -> tuple[Coupling, ...]:
+        """Each member's couplings bound to this selection, in roster order, then each shot count's
+        (`CountKnob.coupling`): knob names made paths, the predicate read on ``(config, budget)``;
+        a name the knob model lacks is refused."""
+        bound: list[Coupling] = []
+        for member in self.members:
+            node, knobs, declared = member.name, self.knobs(member.name), self.declared_knobs(member.name)
+            for c in member.couplings:
+                if ghosts := sorted(set(c.knobs) - set(type(knobs).model_fields)):
+                    raise RuntimeError(f"{node}: coupling {c.name!r} names unknown knobs {ghosts}.")
+                bound.append(
+                    Coupling(
+                        **c.model_dump(exclude={"knobs"}),
+                        knobs=tuple(".".join(node_config_path(node, k)) for k in c.knobs),
+                        predicate=lambda config, _budget, c=c, k=knobs, d=declared: c.violated(config, k, d, self),
+                    )
+                )
+        bound += [d.coupling(self, m) for m in self.members if isinstance(d := m.draws.get(DemoPool), CountKnob)]
+        return tuple(bound)
+
+    @property
     def proposing(self) -> tuple[Proposer, ...]:
         """The proposers making each round's arms, in walk order: one that opens or adds arms and adds none here is off."""
         return tuple(p for p in self.plan.proposers if p.proposes == "edits" or p.arms(self) > 0)
@@ -662,11 +684,9 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
     """A ``refused`` coupling is a pairing no run takes, never one it falls back from: asked of
     every selection, so a resume's or a steer's overlay meets it as the mint's does."""
     refused = [
-        f"{', '.join('.'.join(node_config_path(member.name, k)) for k in c.knobs)}: {c.consequence}"
-        for member in selected.members
-        for c in member.couplings
-        if c.severity == "refused"
-        and c.violated(None, selected.knobs(member.name), selected.declared_knobs(member.name), selected)
+        f"{', '.join(c.knobs)}: {c.consequence}"
+        for c in selected.couplings
+        if c.severity == "refused" and c.violated(None, None)
     ]
     if refused:
         raise OperatorInputError("; ".join(refused), code="coupling_refused")

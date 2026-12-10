@@ -642,10 +642,8 @@ sole route for a backend tunable.
   `preflight.py::unpriced_routes` and `_unlisted_refusal` each gather the task routes plus the optimizer's llm nodes,
   both now inside `route_refusal` (x16-conn), so one gather feeds both;
   `optimizer_manifest.py::_select` is `lru_cache`d on file stamps that now carry the catalogue and the snapshot,
-  because the effort floor reads them; `config_map.py::_draw_couplings` still names its coupling
-  `shots_without_demo_pool`, a deleted reason. Root: `Resolution` holds the run's route roster; the floor reads the
-  catalogue the check-in already loaded. **Re-test:** `git grep -c "shots_without_demo_pool" -- promptpotter` is 0
-  and `_stamps` names no catalogue file.
+  because the effort floor reads them. Root: `Resolution` holds the run's route roster; the floor reads the
+  catalogue the check-in already loaded. **Re-test:** `_stamps` names no catalogue file.
 - **An llm node is filtered from the schema twice more** (x21-manifest, 12-03): `inner/tasks.py` and
   `optimizer_contract.py::RoundWalk.proposer` each filter `NodeKind.LLM` beside `optimizer_manifest.py`'s `_llm`.
   Root: `PipelineSchema` owns an `llm_nodes` read. **Re-test:**
@@ -659,9 +657,6 @@ sole route for a backend tunable.
   Root: one key→facts map with one attribute→composition table, its readers' set views derived. Gate: potter's
   prompt bytes unmoved. **Re-test:** `git grep -cE "param_(keys_held|values_narrowed|types|descriptions|allowed_values): " -- promptpotter/domain/pipeline_schema.py`
   6 → 1 (`NodeSearchNarrowing.param_allowed_values`, the campaign's own declaration).
-- **The surface ledger walks the config map through its private defs** (x23-knobtable, 12-03, a symptom):
-  `scripts/complexity_ledger.py` imports `config_map._walk` and `_unwrap_optional`. Root: `config_map` serves a
-  public knob walk. **Re-test:** `git grep -cE "import .*\b_(walk|unwrap_optional)" -- scripts/complexity_ledger.py` 2 → 0.
 - **An upper-bound rule is an identity def** (x23-knobtable, 12-03, a symptom):
   `pipeline_schema.py::token_bound_of_bytes` returns its argument. **Re-test:**
   `git grep -n "def token_bound_of_bytes" -A2 -- promptpotter/domain/pipeline_schema.py`: gone, or it bounds.

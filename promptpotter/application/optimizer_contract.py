@@ -143,6 +143,19 @@ class CountKnob:
     def access(self, selected: SelectedOptimizer, member: NodeMember) -> Access:
         return "closed" if self.count(selected, member) > 0 else "off"
 
+    def coupling(self, selected: SelectedOptimizer, member: NodeMember) -> Coupling:
+        """Inert where the campaign holds out no demo pool; on the knob's owner's path, never the drawer's."""
+        owner, shots = selected.knob_owner(member, self.knobs), self.count(selected, member)
+        return Coupling(
+            name=f"{owner}.{self.knob}_without_demo_pool",
+            knobs=(".".join(node_config_path(owner, self.knob)), "dataset_split"),
+            relation="An individual's shots are drawn from the demo pool `dataset_split.demo` holds out.",
+            consequence=f"The campaign holds out no demo pool, so {member.name} writes no shot "
+            f"and {owner}'s {self.knob} is inert.",
+            severity="inert",
+            predicate=lambda config, _budget: shots > 0 and config.dataset_split.demo == 0,
+        )
+
 
 @dataclass(frozen=True)
 class ShotCap:
@@ -178,6 +191,7 @@ class SelectedOptimizer(Protocol):
 
     def knobs(self, name: str) -> StrictModel: ...
     def knobs_of[T: StrictModel](self, name: str, kind: type[T]) -> T: ...
+    def knob_owner(self, member: NodeMember, kind: type[StrictModel]) -> str: ...
     def reached_knobs[T: StrictModel](self, member: NodeMember, kind: type[T]) -> T:
         """*member*'s own where they are a *kind*, else the ONE consulted member's."""
 

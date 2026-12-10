@@ -85,6 +85,18 @@ def test_an_epsilon_a_tied_field_reaches_is_named_before_it_cuts_the_leader() ->
         )
 
 
+def test_a_shot_count_is_inert_where_the_split_holds_out_no_demo_pool() -> None:
+    """`CountKnob.coupling`: a capo draw's shots read nothing once `dataset_split.demo` is 0."""
+    for demo, inert in ((0, True), (10, False)):
+        split = {"bench": 20, "demo": demo, "tolerance": 0}
+        config = defaulted_config({"dataset_split": split, "optimization": {"optimizer": "capo"}})
+        selected = select_optimizer(config.optimization, fact_root())
+        named = check_couplings(selected, config, config.optimization.budget)
+        starved = [c for c in named if "dataset_split" in c.knobs]
+        assert bool(starved) is inert, f"demo {demo}: a shot count read as live with no pool, or inert with one"
+        assert all(c.knobs[0].endswith(".k_max") for c in starved), "the coupling named another knob than the count"
+
+
 def test_capo_inits_reply_out_of_form_seeds_nothing_and_never_crashes() -> None:
     # A rewrite books a None as its one refused child: an array of blanks, read as in
     # form, left the round without one arm or a word; a reply nested past the parser's stack

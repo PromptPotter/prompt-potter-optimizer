@@ -551,17 +551,10 @@ def _served(contract: dict[str, Any]) -> list[str]:
 def _knob_names() -> set[str]:
     """What the config map reads by PATH, never by name: each knob path's names, and every field of
     a model a knob holds whole."""
-    from promptpotter.application.config_map import KNOBS, _unwrap_optional
-    from promptpotter.domain.campaign_config import CampaignConfig
+    from promptpotter.application.config_map import KNOBS
 
-    names: set[str] = set()
-    held: list[object] = []
-    for path in KNOBS:
-        names.update(path)
-        holder: Any = CampaignConfig
-        for name in path[:-1]:
-            holder = _unwrap_optional(holder.model_fields[name].annotation)
-        held.append(holder.model_fields[path[-1]].annotation)
+    names = {name for path in KNOBS for name in path}
+    held = [decl.annotation for decl in KNOBS.values()]
     return names | {name for model in _models_within(held) for name in model.model_fields}
 
 
@@ -927,10 +920,10 @@ def _is_reexport_shim(root: Path, init_file: Path, unread: list[list[Any]]) -> b
 
 def member_knob_count() -> int:
     """Every registered member's knob leaves — what the config-leaf row adds to ``KNOBS``."""
-    from promptpotter.application.config_map import _walk
+    from promptpotter.application.config_map import knob_decls
     from promptpotter.application.optimizer_contract import NODE_MEMBERS
 
-    return sum(len(_walk(m.knobs)) for m in NODE_MEMBERS.table.values())
+    return sum(len(knob_decls(m.knobs)) for m in NODE_MEMBERS.table.values())
 
 
 def compute_ledger(files: Facts) -> dict[str, int]:

@@ -1,18 +1,16 @@
-import functools
 import types
 import typing
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob
+from promptpotter.application.optimizer_contract import NODE_MEMBERS
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
 from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
 from promptpotter.domain.pipeline_params import node_config_path
-from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
@@ -27,6 +25,8 @@ if TYPE_CHECKING:
 class KnobDecl:
     path: tuple[str, ...]
     knob: Knob
+    # The field's annotation: what the knob holds.
+    annotation: object
     # Its JSON Schema property and the `$defs` it refers into: what its row reads (`knob_row`).
     prop: Mapping[str, Any]
     defs: Mapping[str, Any]
@@ -45,18 +45,20 @@ def _unwrap_optional(annotation: object) -> object:
     return annotation
 
 
-def _walk(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[KnobDecl]:
+def knob_decls(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[KnobDecl]:
+    """Every knob *model_cls* declares, its nested models walked, each on its path under *prefix*."""
     out: list[KnobDecl] = []
     schema = model_cls.model_json_schema()
     for name, field in model_cls.model_fields.items():
         path = (*prefix, name)
         knob = next((m for m in field.metadata if isinstance(m, Knob)), None)
         if knob is not None:
-            out.append(KnobDecl(path, knob, schema["properties"][field.alias or name], schema.get("$defs") or {}))
+            prop = schema["properties"][field.alias or name]
+            out.append(KnobDecl(path, knob, field.annotation, prop, schema.get("$defs") or {}))
             continue
         inner = _unwrap_optional(field.annotation)
         if isinstance(inner, type) and issubclass(inner, BaseModel):
-            out.extend(_walk(inner, path))
+            out.extend(knob_decls(inner, path))
             continue
         raise RuntimeError(
             f"config leaf {'.'.join(path)!r} carries no Knob(...) — an undeclared knob is invisible to the config map "
@@ -66,13 +68,13 @@ def _walk(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[Knob
     return out
 
 
-KNOBS: dict[tuple[str, ...], KnobDecl] = {d.path: d for d in _walk(CampaignConfig)}
+KNOBS: dict[tuple[str, ...], KnobDecl] = {d.path: d for d in knob_decls(CampaignConfig)}
 
 
 def node_decls(selected: ManifestSelection) -> dict[tuple[str, ...], KnobDecl]:
     out: dict[tuple[str, ...], KnobDecl] = {}
     for node in selected.member_nodes:
-        for decl in _walk(NODE_MEMBERS.get(node).knobs, node_config_path(node)):
+        for decl in knob_decls(NODE_MEMBERS.get(node).knobs, node_config_path(node)):
             out[decl.path] = decl
     return out
 
@@ -147,54 +149,8 @@ COUPLINGS: tuple[Coupling, ...] = (
 )
 
 
-def _member_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
-    for member in selected.members:
-        node = member.name
-        knobs, declared = selected.knobs(node), selected.declared_knobs(node)
-        for mc in member.couplings:
-            if ghosts := sorted(set(mc.knobs) - set(type(knobs).model_fields)):
-                raise RuntimeError(f"{node}: coupling {mc.name!r} names unknown knobs {ghosts}.")
-            yield Coupling(
-                **mc.model_dump(exclude={"knobs"}),
-                knobs=tuple(".".join(node_config_path(node, k)) for k in mc.knobs),
-                predicate=functools.partial(_member_predicate, mc, knobs, declared, selected),
-            )
-
-
-def _member_predicate(
-    coupling: Coupling,
-    knobs: object,
-    declared: object,
-    selected: ManifestSelection,
-    config: CampaignConfig,
-    _budget: Budget,
-) -> bool:
-    return coupling.violated(config, knobs, declared, selected)
-
-
-def _draw_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
-    """Every member drawing shots by a count of its own: inert where no demo pool is held out."""
-    for member in selected.members:
-        draw = member.draws.get(DemoPool)
-        if not isinstance(draw, CountKnob):
-            continue
-        yield Coupling(
-            name=f"{member.name}.shots_without_demo_pool",
-            knobs=(".".join(node_config_path(member.name, draw.knob)), "dataset_split"),
-            relation="An individual's shots are drawn from the demo pool `dataset_split.demo` holds out.",
-            consequence=f"The campaign holds out no demo pool, so {member.name} writes no shot "
-            f"and its {draw.knob} is inert.",
-            severity="inert",
-            predicate=functools.partial(_starves_shots, draw.count(selected, member)),
-        )
-
-
-def _starves_shots(shots: int, config: CampaignConfig, _budget: Budget) -> bool:
-    return shots > 0 and config.dataset_split.demo == 0
-
-
 def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
-    return [*COUPLINGS, *_member_couplings(selected), *_draw_couplings(selected)]
+    return [*COUPLINGS, *selected.couplings]
 
 
 def check_couplings(selected: ManifestSelection, config: CampaignConfig, budget: Budget) -> list[Coupling]:
