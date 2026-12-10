@@ -10,40 +10,36 @@ import {
 } from "@/lib/api/types";
 import {
   Badge,
-  Empty,
   IntervalRow,
   intervalDomain,
   Term,
   type IntervalDomain,
 } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { liftOf } from "@/lib/derivations";
+import { readPaired } from "@/lib/derivations";
 import { fmtEstimate, fmtLogits, sideTone } from "@/lib/format";
 
-type Lift = {
+type Crown = {
   round: number;
-  estimate: MeasuredLift["estimate"];
-  side: MeasuredLift["side"];
-  label: string;
+  label: string | null;
   advance: RoundAdvance;
+  // Null where the crown went unread: `unread` says why, in its state's words.
+  lift: MeasuredLift | null;
+  unread: string | null;
 };
 
-// served: `panel_reading.lead` is the pick over C0 on the origin panel; `advance` is the round's election's.
-function liftsOf(rounds: ServedRound[]): Lift[] {
-  const out: Lift[] = [];
+// served (I8): `crown` is the round's leader over the ADOPTED on its own draw, which `advance` reads.
+function crownsOf(rounds: ServedRound[]): Crown[] {
+  const out: Crown[] = [];
   for (const r of rounds) {
-    if (r.round === 0) continue;
-    const { advance } = r;
-    const { lead } = r.panel_reading;
-    const lift = liftOf(lead);
-    const label = lead.b?.address.arm?.label;
-    if (!lift || !label || advance === null) continue;
+    if (r.round === 0 || r.crown === null || r.advance === null) continue;
+    const pair = readPaired(r.crown);
     out.push({
       round: r.round,
-      estimate: lift.estimate,
-      side: lift.side,
-      label,
-      advance,
+      label: r.leading?.label ?? null,
+      advance: r.advance,
+      lift: pair.read ? pair.lift : null,
+      unread: pair.read ? null : pair.label,
     });
   }
   return out;
@@ -59,18 +55,19 @@ function AdvanceBadge({ advance }: { advance: RoundAdvance }) {
   );
 }
 
-function LiftRow({ d, domain, latest }: { d: Lift; domain: IntervalDomain; latest: boolean }) {
-  const value = fmtEstimate(d.estimate);
+function CrownRow({ d, domain, latest }: { d: Crown; domain: IntervalDomain; latest: boolean }) {
+  const { lift } = d;
+  const value = lift ? fmtEstimate(lift.estimate) : d.unread;
   return (
     <IntervalRow
-      className={cx(sideTone(d.side), latest && "ov-latest")}
+      className={cx(lift && sideTone(lift.side), latest && "ov-latest")}
       label={`r${d.round}`}
-      title={`${d.label} — round ${d.round}`}
+      title={`${d.label ?? "no leader"} — round ${d.round}`}
       value={value}
       domain={domain}
-      point={d.estimate.value}
-      lo={d.estimate.ci_lo}
-      hi={d.estimate.ci_hi}
+      point={lift?.estimate.value ?? null}
+      lo={lift?.estimate.ci_lo ?? null}
+      hi={lift?.estimate.ci_hi ?? null}
       reference={0}
       ariaLabel={`Round ${d.round}: ${value}, ${ROUND_ADVANCE_INFO[d.advance].label}`}
     />
@@ -81,15 +78,21 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
   const headId = useId();
   const { dash } = useViewedDashboard();
   const rounds = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
-  const lifts = useMemo(() => liftsOf(rounds), [rounds]);
+  const crowns = useMemo(() => crownsOf(rounds), [rounds]);
 
   // ONE axis across rounds, zero on it: per-round auto-scaling hides the tightening.
   const domain = useMemo(
-    () => intervalDomain([0, ...lifts.flatMap((d) => [d.estimate.ci_lo ?? d.estimate.value, d.estimate.ci_hi ?? d.estimate.value])]),
-    [lifts],
+    () =>
+      intervalDomain([
+        0,
+        ...crowns.flatMap(({ lift }) =>
+          lift ? [lift.estimate.ci_lo ?? lift.estimate.value, lift.estimate.ci_hi ?? lift.estimate.value] : [],
+        ),
+      ]),
+    [crowns],
   );
 
-  const latest = lifts.length ? lifts[lifts.length - 1] : null;
+  const latest = crowns.at(-1) ?? null;
   const precise = useMemo(
     () => rounds.filter((r) => r.round > 0 && r.panel_precision).at(-1) ?? null,
     [rounds],
@@ -106,22 +109,23 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
       <h3 id={headId} className="ov-head">
         Outer signal
       </h3>
-      {!latest || domain === null ? (
-        <Empty>
-          No round&apos;s pick was read against the origin on the origin panel, so no interval can be
-          drawn.
-        </Empty>
-      ) : (
+      {latest && domain && (
         <>
           <p className="note-lede">
-            <AdvanceBadge advance={latest.advance} /> Round {latest.round}&rsquo;s pick{" "}
-            {latest.label} lifts <strong>{fmtEstimate(latest.estimate)}</strong>
- over the origin, on the origin
-            panel.
+            <AdvanceBadge advance={latest.advance} /> Round {latest.round}&rsquo;s leader{" "}
+            {latest.label ?? "(none)"}{" "}
+            {latest.lift ? (
+              <>
+                lifts <strong>{fmtEstimate(latest.lift.estimate)}</strong> over the adopted, on its round&rsquo;s
+                draw.
+              </>
+            ) : (
+              <>was not read over the adopted on its round&rsquo;s draw: {latest.unread}.</>
+            )}
           </p>
           <div className="ov-interval-rows">
-            {lifts.map((d) => (
-              <LiftRow key={d.round} d={d} domain={domain} latest={d === latest} />
+            {crowns.map((d) => (
+              <CrownRow key={d.round} d={d} domain={domain} latest={d === latest} />
             ))}
           </div>
           {precision ? (

@@ -40,7 +40,6 @@ from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
-from promptpotter.domain.origin_panel import round_advance
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClosed, ProposeOpened, TextFact
 from promptpotter.domain.phases import CampaignPhase, StopReason
@@ -49,7 +48,7 @@ from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.round import Election, Round, RoundRows, crown_of, round_document_digest
+from promptpotter.domain.round import Election, Round, RoundRows, round_document_digest
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -202,7 +201,7 @@ def _round_result(
         if (held := standing.get((ctx.round_num, key))) is not None and held.caught
     }
     return ended_on(
-        Election(
+        Election.closed(
             leading=selection.leading,
             ending=selection.ending,
             # A round ending on the adopted headlines it RE-SCORED on this draw, never a union.
@@ -211,9 +210,7 @@ def _round_result(
             vs_reference=measured.vs_reference,
             elects_on=elects_on,
             deciding_pair=selection.deciding_pair,
-            stall=round_advance(selection.ending, crown_of(selection.leading, measured.vs_reference)).stall(
-                cycle.config.optimization.not_separated_stall
-            ),
+            not_separated=cycle.config.optimization.not_separated_stall,
         ),
         priors=cycle.rounds,
         panel=ReadingState.PENDING,
@@ -504,8 +501,7 @@ async def post_round(cycle: Cycle, walked: RoundWalked) -> None:
     await _POST_CLOSE[walked.ctx.plan.verify](cycle, walked.result)
     reserve_selection_pass(cycle)
 
-    closes, optimization = cycle.closes, cycle.config.optimization
-    standing = closes.standing
-    assert standing is not None, "a boundary stop reads the close it follows"
-    if (stop := standing_tripped(standing, closes.lives(optimization.lives), optimization)) is not None:
+    optimization = cycle.config.optimization
+    lives = cycle.closes.lives(optimization.lives)
+    if (stop := standing_tripped(cycle.rounds, lives, optimization)) is not None:
         raise StopLoop(stop)

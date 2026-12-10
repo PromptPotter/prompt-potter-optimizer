@@ -1,9 +1,9 @@
 """A crown reads the adopted on rows no line member held, on a run the world walked
-(`application/optimizers/potter/members.py::line_reads`)."""
+(`application/optimizers/potter/dispatch/facade.py::line_reads`)."""
 
 from world import World
 
-from promptpotter.application.optimizers.potter.members import line_reads
+from promptpotter.application.optimizers.potter.dispatch.facade import line_reads
 from promptpotter.application.scoring import closed_rounds
 from promptpotter.domain.origin_panel import RoundEnding
 

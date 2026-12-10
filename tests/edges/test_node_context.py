@@ -22,6 +22,7 @@ from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYO
 from promptpotter.application.optimizers.potter.records import Ladder
 from promptpotter.application.runner.round import round_context
 from promptpotter.application.scoring.walk import filed_entry
+from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.opt_search_point import Locus, NodePrompt, OptSearchPoint, Variation
 from promptpotter.domain.paired_reading import ArmKey
@@ -124,6 +125,30 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
     assert filled.rendered["sample_transcripts"].count(trace) == len(grades), (
         "the critique was not handed every run its knobs declare, whole, past its budget"
     )
+
+
+@on_jumping_clock
+async def test_earlier_runs_show_an_earlier_candidates_miss_only_on_a_row_the_line_read(
+    built_stores: Stores, offline: Router
+) -> None:
+    # The parent hits rows 0-3, the line's only reads; round 1's candidate c0 missed rows 0-5.
+    bank = samples(8, "TRUE")
+    offline.backend.answers = lambda _prompt, _query: False
+    hits = sheet(measurement(sid, 1.0, objective=1.0, sample_key=bank[sid].key) for sid in range(4))
+    missed = sheet(measurement(sid, 0.0, objective=0.0, sample_key=bank[sid].key) for sid in range(6))
+    earlier = arm_state("c0", position=ArmPosition(round=1, idx=0, total=1))
+    knobs = {"transcripts": "unbounded", "transcript_chars": "unbounded", "earlier_runs": True}
+    potter = {"optimizer": "potter", "origin_gate": "off", "nodes": {"l1_critique": {"config": knobs}}}
+    async with opened_round(built_stores, offline, bank, round_num=2, optimization=potter) as seated:
+        origin = round_result(0, arms=[arm_state("parent")], selected=PARENT, cells={PARENT: hits})
+        cells = {PARENT: hits, ArmKey(earlier.individual.id): missed}
+        line = [origin, round_result(1, arms=[arm_state("parent"), earlier], selected=PARENT, cells=cells)]
+        set_cycle(seated.cycle, line=line)
+        view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_critique")), Ladder())
+        assert view.lineage.parent.id == PARENT and not [r for r in view.parent_rows if not r.hit], "vacuous"
+        shown = sorted(i.row for i in view.rendered("sample_transcripts")[0] if i.whole and i.row is not None)
+        read = sorted(view.ruler.position_of[bank[sid].key] for sid in range(4))
+    assert shown == read, f"earlier runs shown on rows {shown}, not the line's read rows {read}"
 
 
 @on_jumping_clock

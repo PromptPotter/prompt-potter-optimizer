@@ -7,7 +7,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import BENCH_READINGS, RECORD_ROUNDS, VERIFY_LEDGER
-from promptpotter.domain.origin_panel import line_by_individual, overlap_line
+from promptpotter.domain.origin_panel import line_by_individual, newest_line
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.round import Election, Round
 from promptpotter.infrastructure.store.read_model import Moment
@@ -121,7 +121,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
     """One cycle's own record: its arms in round and position order, read, and each round's election."""
     standing = stores.campaigns.read(hop, RECORD_ROUNDS, moment=moment)
     closes = [standing.rounds[r] for r in sorted(standing.rounds, reverse=True)]
-    line = line_by_individual(next((c.origin_panel for c in closes if overlap_line(c.origin_panel)), None))
+    line = line_by_individual(newest_line(c.origin_panel for c in closes))
     # A replay reads no verify: the verdict a fresh read banks is the head's, never the moment's.
     verify = (
         {}

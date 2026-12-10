@@ -195,6 +195,21 @@ with no population; it decides nothing an optimizer owns and imports none. Init 
 writes it after: a run's handles ride its one `RunScope`, the cycle it entered its `EnteredCycle`; a stop is a `StopReason` declared at one door; resume and fork
 read standing rounds off the ledger.
 
+- **`RunStanding.climb` prices the panel's lead** (window-b, 12-10): `run_standing.py:328`. Under unseen draws the
+  panel mostly reads nothing, so Climb mostly prices nothing. Suspected root: the panel is a monitor that was never
+  retired from pricing. **Re-test:** Climb reads only what the round's election read.
+- **`RunStanding.vs_previous_pick` is served and nobody reads it** (window-b, 12-10): `run_standing.py:213, 295`. It
+  feeds only Climb, and it caused Window B's `p_served` raise (34 → 35). **Re-test:** the field goes, or a view
+  reads it; `p_served` back to 34.
+- **Two fork-round rules** (window-b, 12-10): `mask/load.py:64::_branch_round` returns `from_candidate.round`, while
+  `CycleIndex.stood_below` returns `round + 1`. Its `cut_round or …` also drops a cut at round 0. Suspected root: a
+  second derivation beside `stood_below`. **Re-test:** one def answers a fork's round; a cut at round 0 forks at 0.
+- **Two `levels`** (window-b, 12-10): `ruler.py:350::LevelSeries.levels` (θ by round) sits beside
+  `run_standing.py:165::LiftLevels.levels` (fitness by individual). One word names two quantities. **Re-test:**
+  each name says its quantity.
+- **`origin_panel_cells` sizes a monitor yet keys every measured address** (window-b, 12-10):
+  `campaign_config.py:248`. A knob for a monitor moves the address of every measured cell. **Re-test:** changing
+  `origin_panel_cells` moves no cell address outside the panel.
 - **A run's budget is read live, where it was laid per round boundary** (launch-lines, 12-10): `Session.run_budget`
   reads the job's standing budget each time it is asked. Before, the runner laid it once at each round boundary, so
   a budget raised mid-round now binds inside that round. No leg moved. Decide whether a round reads one budget, and

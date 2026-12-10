@@ -3,7 +3,7 @@
 
 from itertools import product
 
-from factories import arm_key, arm_state, defaulted_config, round_result, score_summary
+from factories import arm_key, arm_state, defaulted_config, measurements, round_result, sheet
 
 from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.record import SpineCycle
@@ -20,12 +20,20 @@ from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.optimizers.potter.records import Ladder, LayerCounters
 from promptpotter.application.run_stop import standing_tripped
 from promptpotter.domain.arms import ArmPosition
+from promptpotter.domain.campaign_config import OptimizationConfig
 from promptpotter.domain.fork import ForkDecline
-from promptpotter.domain.origin_panel import OverlapReading, RoundAdvance, RoundEnding, StallEffect, round_advance
+from promptpotter.domain.origin_panel import (
+    ROUND_ADVANCE_INFO,
+    OverlapReading,
+    RoundAdvance,
+    RoundEnding,
+    StallEffect,
+    round_advance,
+)
 from promptpotter.domain.paired_reading import ReadingState, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.round import Round
-from promptpotter.domain.run_standing import LineOutlay, LivesReading, RunStanding, stalls_left
+from promptpotter.domain.run_standing import LineOutlay, LivesReading, stalls_left
 from rules.scoring_values import _C0_PANEL, _CLEAN_PANEL, _line_read
 
 
@@ -223,6 +231,15 @@ def test_no_pair_to_read_stands_alone_and_a_pair_owed_refused_or_unlanded_is_no_
         assert round_advance(RoundEnding.HELD, pair) is RoundAdvance.HELD, state
         assert round_advance(RoundEnding.MOVED, pair) is RoundAdvance.MOVED_UNCROWNED, state
         assert round_advance(RoundEnding.ADOPTED, pair) is RoundAdvance.ORIGIN, state
+        # A re-election is picked after the round on rows the line read: it advances nothing, its pairing aside.
+        assert round_advance(RoundEnding.REELECTED, pair) is RoundAdvance.REELECTED, state
+    assert RoundAdvance.REELECTED.stall("resets") is StallEffect.COUNTS
+
+
+def test_no_advance_word_names_the_origin_panel_which_decides_none() -> None:
+    switch = OptimizationConfig.model_fields["not_separated_stall"].description or ""
+    for said in [info.sentence for info in ROUND_ADVANCE_INFO.values()] + [switch]:
+        assert "origin panel" not in said.lower() and "origin-panel" not in said.lower(), said
 
 
 _LIVED = defaulted_config({"optimization": {"lives": {"start": 2, "cap": 4}}}).optimization
@@ -245,9 +262,8 @@ def test_the_bench_stops_a_line_on_spent_lives() -> None:
                 for n, (improved, electable) in enumerate(closes, 1)
             ),
         ]
-        standing = RunStanding.after(line, outlay=_UNPAID)
         left = stalls_left(line, lives.bank)
-        return left, standing_tripped(standing, LivesReading(left=left, cap=lives.cap), _LIVED)
+        return left, standing_tripped(line, LivesReading(left=left, cap=lives.cap), _LIVED)
 
     held, promoted, uncompared = (False, 2), (True, 2), (False, 0)
     for closes, expected, why in (
@@ -259,25 +275,30 @@ def test_the_bench_stops_a_line_on_spent_lives() -> None:
         assert stop_after(*closes) == expected, why
 
 
-def test_the_campaign_ends_only_where_the_objective_is_spent_and_the_round_resolved() -> None:
-    # One ceiling stop: the pick's own level on the origin panel at its one-sided anytime-valid
-    # lower bound, `halt_at_fitness` its target; no pair, no stop.
-    def outcome(reading: OverlapReading, target: float) -> StopReason | None:
-        closing = round_result(1, improved=True, origin_panel=reading)
-        folds = {key: score_summary(composite_fitness=1.0) for key in closing.folds}
-        line = [round_result(0, improved=False), closing.model_copy(update={"folds": folds})]
-        standing = RunStanding.after(line, outlay=_UNPAID)
-        ceiling = _LIVED.model_copy(update={"halt_at_fitness": target})
-        return standing_tripped(standing, None, ceiling)
+def test_the_ceiling_stop_reads_the_adopted_picks_own_re_reads_never_the_origin_panel() -> None:
+    # The adopted pick's cells on the rounds that re-read it past its crowning, pooled at their one-sided
+    # anytime-valid lower bound, `halt_at_fitness` its target; no re-read, no stop. The panel decides nothing.
+    crowned = round_result(1, improved=True)
+    assert crowned.election is not None
+    pick = crowned.election.selected
+    assert pick is not None
+    unread_panel = OverlapReading.unpaired(ReadingState.PASS_STOPPED)
 
-    swept = _line_read(True, ("C1.1", [1.0] * 9), c0=[0.0] * 9).panel
-    for reading, target, stop, why in (
-        (OverlapReading.unpaired(ReadingState.NOT_HELD), 0.0, None, "an unpaired pick met a ceiling"),
-        (OverlapReading.unpaired(ReadingState.PASS_STOPPED), 0.0, None, "an unread pick met a ceiling"),
-        (swept, 0.55, StopReason.TARGET_HIT, "a pick whose anytime bound clears it ran on"),
-        (swept, 0.6, None, "9 of 9 at a 0.6 ceiling: a short draw's rate is no level"),
+    def outcome(hits: int | None, target: float) -> StopReason | None:
+        line = [round_result(0, improved=False), crowned]
+        if hits is not None:
+            rows = sheet(measurements([1.0] * hits + [0.0] * (9 - hits)))
+            held = {"adopted": pick, "adopted_round": 1}
+            line.append(round_result(2, improved=False, voted=held, cells={pick: rows}, origin_panel=unread_panel))
+        return standing_tripped(line, None, _LIVED.model_copy(update={"halt_at_fitness": target}))
+
+    for hits, target, stop, why in (
+        (None, 0.0, None, "a set target with no re-read yet stands unarmed"),
+        (9, 0.55, StopReason.TARGET_HIT, "re-reads that clear it stop, the panel PASS_STOPPED beside them"),
+        (9, 0.6, None, "9 of 9 at a 0.6 ceiling: a short draw's rate is no level"),
+        (3, 0.0, StopReason.TARGET_HIT, "any re-read clears a zero ceiling"),
     ):
-        assert outcome(reading, target) is stop, why
+        assert outcome(hits, target) is stop, why
 
 
 def test_a_fork_no_spine_node_may_take_is_declined_with_its_reason() -> None:

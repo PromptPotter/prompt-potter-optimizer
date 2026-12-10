@@ -18,9 +18,9 @@ from promptpotter.domain.origin_panel import (
     RoundAdvance,
     RoundEnding,
     line_by_individual,
-    overlap_line,
+    newest_line,
 )
-from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
+from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.records.run_phase import ErrorRecord
@@ -378,6 +378,8 @@ class ServedRound(FrozenModel):
     leading: ArmName | None = Field(description="The one arm this round is read off, as its selector named it.")
     ending: RoundEnding | None = Field(description="How the round ended on `leading`; null where it holds no election.")
     advance: RoundAdvance | None = Field(description="Its election's advance of the line; null where it holds none.")
+    # `leading` (`b`) over the adopted (`a`) on the round's draw, which `advance` reads; null with no election.
+    crown: PairedReading | None
     decided_on: str | None = Field(
         default=None, description="The reading the round was decided on, worded; null where none is banked."
     )
@@ -387,7 +389,7 @@ class ServedRound(FrozenModel):
     selection: list[int] = Field(default_factory=list)
     health: RoundHealth
     # C0 and each new best since on ONE shared set of cells: the only basis two rounds can be differenced on.
-    panel_reading: OverlapReading
+    origin_panel: OverlapReading
     # ``None`` on a non-L4 round. The VERDICT rides `candidates[].reading.vs_reference`.
     panel_precision: PanelPrecision | None = None
     optimizer_facts: list[OptimizerFact] = Field(default_factory=list)
@@ -493,8 +495,7 @@ def served_rounds(
     ordered = sorted(closes, key=lambda r: r.round)
     head = ordered[0].election if ordered and ordered[0].round == 0 else None
     origin = () if head is None else outer.get((0, head.ended_on), ())
-    panels = (r.origin_panel for r in reversed(ordered))
-    line = line_by_individual(next((p for p in panels if overlap_line(p)), None))
+    line = line_by_individual(newest_line(r.origin_panel for r in reversed(ordered)))
     served: list[ServedRound] = []
     previous: Sequence[int] = ()
     seen: set[int] = set()
@@ -520,6 +521,7 @@ def served_rounds(
                 leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
                 ending=ending,
                 advance=None if election is None else election.advance,
+                crown=None if election is None else election.crown,
                 decided_on=None
                 if election is None or election.deciding_pair is None
                 else election.deciding_pair.decided_text,
@@ -533,7 +535,7 @@ def served_rounds(
                 ],
                 selection=selection,
                 health=RoundHealth.of(close),
-                panel_reading=close.origin_panel,
+                origin_panel=close.origin_panel,
                 panel_precision=precision,
                 optimizer_facts=close.optimizer_facts,
                 panel_precision_verdict=None if precision is None else precision_verdict(precision),

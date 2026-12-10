@@ -35,6 +35,7 @@ from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleStart
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.run_standing import lift_levels
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import LedgerIndex
@@ -336,3 +337,22 @@ def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(worl
     )
     assert stores.campaigns.holder(hop) is None, "a withdrawn launch still claims the parent"
     assert stores.campaigns.last(hop, CycleSupersededRecord) is not None, "the fork never took"
+
+
+def test_a_forks_lift_levels_stand_on_its_parents_ladder_as_it_stood_at_its_cut(
+    displaced: Shared, origin_forks: Shared
+) -> None:
+    # A level is its individual's LATEST reading: a parent round past the cut moves none the fork saw.
+    rewind, steers = displaced.made, origin_forks.made
+    worlds = ((displaced, rewind.parent, [rewind.fork]), (origin_forks, steers.hop, [steers.unmodified, steers.edited]))
+    for shared, parent, forks in worlds:
+        with shared.reading() as stores:
+            closes = stores.campaigns.standing_rounds(parent, moment=None).rounds
+            for fork in forks:
+                index = stores.campaigns.load(fork, moment=None)
+                assert index is not None
+                cut = index.stood_below
+                assert cut is not None
+                below = lift_levels(closes[n] for n in sorted(closes) if n < cut).levels
+                own = stores.campaigns.standing_rounds(fork, moment=None).rounds
+                assert stores.campaigns.lift_levels(fork) == lift_levels((own[n] for n in sorted(own)), on=below), fork

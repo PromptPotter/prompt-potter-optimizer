@@ -12648,7 +12648,7 @@
             "type": "object"
           },
           "not_separated_stall": {
-            "description": "What a crown the origin panel does not separate from the origin (its lift's interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges none.",
+            "description": "What a crown its round's draw does not separate from the adopted (its lift's interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges none.",
             "enum": [
               "resets",
               "counts",
@@ -12842,7 +12842,7 @@
                 "type": "null"
               }
             ],
-            "description": "What a crown the origin panel does not separate from the origin (its lift's interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges none.",
+            "description": "What a crown its round's draw does not separate from the adopted (its lift's interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges none.",
             "title": "Not Separated Stall"
           },
           "optimizer": {
@@ -15452,6 +15452,7 @@
           "advanced_unpaired",
           "not_separated",
           "moved_uncrowned",
+          "reelected",
           "held",
           "unread"
         ],
@@ -16091,7 +16092,7 @@
         "description": "Where the run stands after a round: its selection and how it reads against C0, off the line's closes alone.",
         "properties": {
           "advanced": {
-            "description": "Of those, how many separated from C0 on the origin panel; never summed.",
+            "description": "Of those, how many crowns cleared the adopted on their draw; never summed.",
             "title": "Advanced",
             "type": "integer"
           },
@@ -17191,6 +17192,16 @@
             "title": "Candidates",
             "type": "array"
           },
+          "crown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairedReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "decided_on": {
             "anyOf": [
               {
@@ -17265,6 +17276,9 @@
             "title": "Optimizer Facts",
             "type": "array"
           },
+          "origin_panel": {
+            "$ref": "#/components/schemas/OverlapReading"
+          },
           "panel_precision": {
             "anyOf": [
               {
@@ -17290,9 +17304,6 @@
             ],
             "description": "The lever `panel_precision` calls for.",
             "title": "Panel Precision Verdict"
-          },
-          "panel_reading": {
-            "$ref": "#/components/schemas/OverlapReading"
           },
           "remainder": {
             "anyOf": [
@@ -17337,8 +17348,9 @@
           "leading",
           "ending",
           "advance",
+          "crown",
           "health",
-          "panel_reading",
+          "origin_panel",
           "panel_precision_verdict",
           "selection_movement",
           "measured",

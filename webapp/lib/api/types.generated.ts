@@ -712,7 +712,7 @@ export interface RunStanding {
   rounds_closed: number;
   /** Of those, how many PROMOTED an arm: a bare point estimate, never a result. */
   improved: number;
-  /** Of those, how many separated from C0 on the origin panel; never summed. */
+  /** Of those, how many crowns cleared the adopted on their draw; never summed. */
   advanced: number;
   /** Proposals those rounds scored, a re-read leader once per read. */
   candidates_tested: number;
@@ -1518,13 +1518,14 @@ export interface ServedRound {
   /** How the round ended on `leading`; null where it holds no election. */
   ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected' | null;
   /** Its election's advance of the line; null where it holds none. */
-  advance: 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'held' | 'unread' | null;
+  advance: 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'reelected' | 'held' | 'unread' | null;
+  crown: ReadPair | UnreadPair | null;
   /** The reading the round was decided on, worded; null where none is banked. */
   decided_on: string | null;
   candidates: DashboardCandidate[];
   selection: number[];
   health: RoundHealth;
-  panel_reading: OverlapReading;
+  origin_panel: OverlapReading;
   panel_precision: PanelPrecision | null;
   optimizer_facts: OptimizerFact[];
   /** The lever `panel_precision` calls for. */
@@ -3133,7 +3134,7 @@ export interface OptimizationLayer {
    * ``None`` → no such stop. Refused on an arm of a head-to-head, which stops
    * only on its record's rule. */
   halt_at_fitness: number | null;
-  /** What a crown the origin panel does not separate from the origin (its lift's
+  /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
    * clock L1 patience, `rounds_without_advance` and the life bank read, for
    * every optimizer: ``counts`` as a stall (under ``lives``, a life spent),
@@ -3481,7 +3482,7 @@ export interface OptimizationConfig {
    * ``None`` → no such stop. Refused on an arm of a head-to-head, which stops
    * only on its record's rule. */
   halt_at_fitness: number | null;
-  /** What a crown the origin panel does not separate from the origin (its lift's
+  /** What a crown its round's draw does not separate from the adopted (its lift's
    * interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall
    * clock L1 patience, `rounds_without_advance` and the life bank read, for
    * every optimizer: ``counts`` as a stall (under ``lives``, a life spent),
@@ -5274,7 +5275,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "263ffd422d91c11d";
+export const SERVED_CONTRACT = "26d42396f21d74a8";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5555,7 +5556,7 @@ export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no
 export type LensForkWay = 'parts' | 'held';
 
 // promptpotter.domain.origin_panel::RoundAdvance
-export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'held' | 'unread';
+export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'reelected' | 'held' | 'unread';
 
 // promptpotter.domain.paired_reading::CellSetName
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
@@ -6124,12 +6125,13 @@ export const LOOKAHEAD_WORDS: Record<string, string> = {
 // Mirror of domain/origin_panel.py::ROUND_ADVANCE_INFO, in display order.
 export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
   "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
-  "advanced": { label: "advanced", sentence: "The pick's lift over the origin clears zero on the origin panel." },
-  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and the origin panel held nothing to pair it with the origin on." },
-  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on the origin panel it has not separated from the origin and every earlier pick." },
+  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read." },
+  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on." },
+  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted." },
   "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted." },
+  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced." },
   "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent." },
-  "unread": { label: "unread", sentence: "An arm was promoted, and the origin-panel reading owed on it was not taken: the round neither advances the line nor counts as a stall." },
+  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall." },
 };
 
 // Mirror of domain/paired_reading.py::CELL_SET_NAME_WORDS, in display order.
@@ -6443,7 +6445,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
-  [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "held", "unread"]],
+  [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],

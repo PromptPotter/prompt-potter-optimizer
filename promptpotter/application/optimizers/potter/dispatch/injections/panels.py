@@ -38,7 +38,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, view_fact
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, line_reads, view_fact
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
@@ -53,7 +53,7 @@ from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import Locus, candidate_delta
-from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, overlap_line, triggered_rates
+from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, level_text
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round
@@ -187,55 +187,25 @@ _SIDE_VERDICT: dict[LiftSide, str] = {"above": "separated above", "below": "sepa
 
 
 def _evolution(b: PotterView) -> list[Item]:
-    """On the origin panel's fixed rows, never a round's own fitness: its cells move every round."""
-    rounds = [rr for rr in b.lineage.rounds if rr.round > 0]
-    if not rounds:
+    """What each election decided: a crown over the adopted on its round's draw, rows no line member had read."""
+    elected = [(rr.round, rr.election) for rr in b.lineage.rounds if rr.round > 0 and rr.election is not None]
+    if not elected:
         return []
-    labels = " · ".join(
-        f"r{rr.round} {ROUND_ADVANCE_INFO[rr.election.advance].label}" for rr in rounds[-5:] if rr.election is not None
-    )
+    labels = " · ".join(f"r{rnd} {ROUND_ADVANCE_INFO[election.advance].label}" for rnd, election in elected[-5:])
     lines = [
-        f"EVOLUTION — L1 stall: {b.l1_stall_depth} rounds since the best-so-far line "
-        f"last advanced on the origin panel.\n  {labels}"
+        f"EVOLUTION — L1 stall: {b.l1_stall_depth} rounds since a pick last cleared the adopted on "
+        f"rows the line had not read.\n  {labels}"
     ]
-    line, overlap = next(
-        ((line, rr.origin_panel) for rr in reversed(b.lineage.rounds) if (line := overlap_line(rr.origin_panel))),
-        ([], None),
-    )
-    if overlap is None:
-        return trusted("\n".join(lines))
-    n = len(overlap.positions)
-    lines.append(
-        f"  origin panel, {n} fixed rows: " + " → ".join(f"{m.arm.label} {level_text(m.rate, m.unit)}" for m in line)
-    )
-    if (lead := overlap.lead).state is ReadingState.READ:
-        headline = lead.headline
-        lines.append(f"  standing pick vs C0: lift {headline.estimate.band}, {_SIDE_VERDICT[headline.side]}")
-    if (previous_line := _vs_previous_pick(overlap.vs_previous_pick)) is not None:
-        lines.append(previous_line)
-    if triggered := triggered_rates(overlap):
-        lines.append(
-            "  read, never adopted: " + ", ".join(f"{m.arm.label} {level_text(m.rate, m.unit)}" for m in triggered)
+    crowned = [(rnd, election.crown) for rnd, election in elected if election.ending is RoundEnding.CROWNED]
+    if crowned:
+        rnd, crown = crowned[-1]
+        read = (
+            f"lift {crown.headline.estimate.band}, {_SIDE_VERDICT[crown.headline.side]}"
+            if crown.state is ReadingState.READ
+            else f"unread ({crown.state.value})"
         )
+        lines.append(f"  r{rnd}'s crown vs the adopted, on its draw: {read}")
     return trusted("\n".join(lines))
-
-
-def _vs_previous_pick(reading: PairedReading | None) -> str | None:
-    if reading is None or reading.state is not ReadingState.READ:
-        return None
-    if (lift := reading.on_whole_set) is None:
-        return None
-    pick, previous = reading.b.address.arm, reading.a.address.arm
-    if pick is None or previous is None:
-        return None
-    flips = lift.flips
-    moved = (
-        f"lift {lift.estimate.band}"
-        if not lift.measurand.binary
-        else f"of {flips.gained + flips.lost + flips.unchanged} rows, wins {flips.gained} the "
-        f"previous pick missed and misses {flips.lost} it won"
-    )
-    return f"  {pick.label} vs the pick it displaced, {previous.label}: {moved}, {_SIDE_VERDICT[lift.side]}"
 
 
 def _critique_is_all_prompt_field(b: PotterView) -> bool:
@@ -324,12 +294,14 @@ class _TranscriptPlan(NamedTuple):
     losses: dict[str, _Loss]
     misses: int
     lost: int
+    earlier: dict[str, str]
 
 
 def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     lost = _repeatedly_lost(b)
     lost_keys = {key for key, _ in lost}
-    rows = [r for r in _misses(b) if r.key not in lost_keys]
+    earlier = _earlier_misses(b)
+    rows = [r for r in (*_misses(b), *(r for _, r in earlier.values())) if r.key not in lost_keys]
     if not rows and not lost:
         return None
     knob = b.ctx.knobs(TranscriptKnobs).transcripts
@@ -343,7 +315,19 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
     worst = sorted(fresh + stale, key=lambda r: (r.grade.fitness is None, r.grade.fitness))
     losing = [loss.run for _, loss in lost if loss.run is not None]
     pool = [r for pair in zip_longest(worst, losing) for r in pair if r is not None]
-    return _TranscriptPlan(pool[:shown], dict(lost), len(rows), len(lost))
+    by = {key: label for key, (label, _) in earlier.items() if key not in lost_keys}
+    return _TranscriptPlan(pool[:shown], dict(lost), len(rows) - len(by), len(lost), by)
+
+
+def _earlier_misses(b: PotterView) -> dict[str, tuple[str, GradedCell]]:
+    """With `earlier_runs` on, each row the line read (`line_reads`) the parent does not miss, its newest earlier
+    candidate's miss: the rows stay the line's, so no transcript buys one."""
+    read = line_reads(b.lineage.rounds) if b.ctx.knobs(TranscriptKnobs).earlier_runs else {}
+    out: dict[str, tuple[str, GradedCell]] = {r.key: ("", r) for r in _misses(b)}
+    for rr, (key, cand) in ((on, arm) for on in reversed(b.lineage.rounds) for arm in on.proposed.items()):
+        missed = (r for r in rr.rows(key) if not r.hit and not r.facts.errored)
+        out |= {r.key: (cand.label, r) for r in missed if r.key in read.keys() - out}
+    return {key: run for key, run in out.items() if run[0]}
 
 
 def _looping(trace: str) -> bool:
@@ -370,6 +354,7 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
         for n, text in (
             (plan.lost, f"{plan.lost} {unit} the parent's run hit that edits keep missing"),
             (plan.misses, f"{plan.misses} {unit} the parent still misses"),
+            (len(plan.earlier), f"{len(plan.earlier)} read {unit} an earlier candidate missed"),
         )
         if n
     ]
@@ -385,6 +370,8 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
             parts.append(
                 f"THE PARENT'S RUN HIT THIS — {loss.lost} of {loss.tried} edits missed it; this is {loss.by}'s run."
             )
+        if (by := plan.earlier.get(r.key)) is not None:
+            parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not the parent's.")
         if (said := b.target.transcript(r)) is not None:
             excerpt = _trace_excerpt(said.text, b.ctx.knobs(TranscriptKnobs).transcript_chars)
             parts.append(f"{said.heading}:\n{excerpt}")

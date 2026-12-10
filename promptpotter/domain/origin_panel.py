@@ -48,8 +48,7 @@ class RoundEnding(StrEnum):
 Decided = Literal[RoundEnding.CROWNED, RoundEnding.MOVED, RoundEnding.HELD]
 
 
-#: What a crown the origin panel does not separate from the origin does to the stall
-#: (`OptimizationConfig.not_separated_stall`).
+#: What a crown its draw does not separate from the adopted does to the stall (`OptimizationConfig.not_separated_stall`).
 NotSeparatedStall = Literal["resets", "counts", "skips"]
 
 
@@ -72,6 +71,7 @@ class RoundAdvance(StrEnum):
     ADVANCED_UNPAIRED = "advanced_unpaired"
     NOT_SEPARATED = "not_separated"
     MOVED_UNCROWNED = "moved_uncrowned"
+    REELECTED = "reelected"
     HELD = "held"
     UNREAD = "unread"
 
@@ -85,7 +85,7 @@ class RoundAdvance(StrEnum):
             case RoundAdvance.NOT_SEPARATED:
                 assert not_separated is not None, "a read lead closes on the switch's effect"
                 return StallEffect(not_separated)
-            case RoundAdvance.MOVED_UNCROWNED | RoundAdvance.HELD:
+            case RoundAdvance.MOVED_UNCROWNED | RoundAdvance.REELECTED | RoundAdvance.HELD:
                 return StallEffect.COUNTS
             case RoundAdvance.UNREAD:
                 return StallEffect.SKIPS
@@ -104,26 +104,29 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
             "origin", "Round 0 measured the origin every later pick is read against."
         ),
         RoundAdvance.ADVANCED: RoundAdvanceInfo(
-            "advanced", "The pick's lift over the origin clears zero on the origin panel."
+            "advanced",
+            "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read.",
         ),
         RoundAdvance.ADVANCED_UNPAIRED: RoundAdvanceInfo(
             "advanced, unpaired",
-            "An arm was promoted, and the origin panel held nothing to pair it with the origin on.",
+            "An arm was promoted, and its round's draw held nothing to pair it with the adopted on.",
         ),
         RoundAdvance.NOT_SEPARATED: RoundAdvanceInfo(
-            "not separated",
-            "An arm was promoted, and on the origin panel it has not separated from the origin and every earlier pick.",
+            "not separated", "An arm was promoted, and on its round's draw it has not separated from the adopted."
         ),
         RoundAdvance.MOVED_UNCROWNED: RoundAdvanceInfo(
             "moved, uncrowned",
             "No arm was promoted; the line moved on to the round's leader, which the next round "
             "mutates from, while the pick stays the last one promoted.",
         ),
+        RoundAdvance.REELECTED: RoundAdvanceInfo(
+            "re-elected", "A layer moved the line after the round, on rows it had already read: nothing advanced."
+        ),
         RoundAdvance.HELD: RoundAdvanceInfo("held", "No arm was promoted, and the line stands on its parent."),
         RoundAdvance.UNREAD: RoundAdvanceInfo(
             "unread",
-            "An arm was promoted, and the origin-panel reading owed on it was not taken: the round "
-            "neither advances the line nor counts as a stall.",
+            "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the "
+            "round neither advances the line nor counts as a stall.",
         ),
     }
 )
@@ -131,10 +134,12 @@ assert ROUND_ADVANCE_INFO.keys() == set(RoundAdvance)
 
 
 def round_advance(ending: RoundEnding, crown: PairedReading) -> RoundAdvance:
-    """Only *crown* (the crowned arm over the adopted, on the round's draw: `round.py::crown_of`)
+    """Only *crown* (the crowned arm over the adopted, on the round's draw: `Election.crown`)
     advances the line, separated where its interval clears: a row no line member read."""
     if ending is RoundEnding.ADOPTED:
         return RoundAdvance.ORIGIN
+    if ending is RoundEnding.REELECTED:
+        return RoundAdvance.REELECTED
     if ending is not RoundEnding.CROWNED:
         return RoundAdvance.MOVED_UNCROWNED if ending.moves_line else RoundAdvance.HELD
     match crown.state.kind:
@@ -215,6 +220,11 @@ def overlap_line(overlap: OverlapReading) -> list[LineRate]:
     head = anchor.headline
     origin = LineRate(arm=anchor.a.address.arm, rate=head.rate_a, unit=head.measurand.unit, n=anchor.a.n)
     return [origin, *_read_b_rates((*overlap.earlier, overlap.lead))]
+
+
+def newest_line(panels: Iterable[OverlapReading]) -> OverlapReading | None:
+    """The first of *panels*, newest first, whose line holds a member: the panel a line is served on."""
+    return next((panel for panel in panels if overlap_line(panel)), None)
 
 
 def _read_b_rates(readings: Iterable[PairedReading]) -> list[LineRate]:

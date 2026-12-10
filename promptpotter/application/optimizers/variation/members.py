@@ -89,7 +89,7 @@ class Mating(optimizer_contract.Proposer):
         mains = list(lineage.population)
         donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured)
 
-        levels = lineage.levels
+        levels = lineage.lift_levels
 
         def rank(individual: OptSearchPoint) -> tuple[bool, float]:
             level = levels.get(individual.id)

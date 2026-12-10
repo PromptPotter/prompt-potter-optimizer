@@ -98,11 +98,13 @@ verdict lift over the adopted on the round's draw. When an operator calls the el
 fitness column, say which column it used.
 
 **No harness rule ranks rounds by their own readings.** The run has one ceiling stop: the declared
-pick's own level on the origin panel, read at its one-sided anytime-valid lower bound
-(`shared/statistics.py::anytime_level_lower` at `application/run_stop.py::_CEILING_ALPHA`), so a level looked at every round
-spends no α it was not given; never a point estimate of a truncated draw, C0's rate taken as known, or
-each round's composite high-water. `halt_at_fitness` is its target; 9 of 9 bounds at 0.56, 20 of 20
-at 0.77. Potter's L2 and L3 patience count the round's stall as L1's does
+pick's own level pooled over the rounds that re-read it past its crowning (draws the line had not
+read, so no selection rode them; `application/run_stop.py::ceiling_floor`), read at its one-sided
+anytime-valid lower bound (`shared/statistics.py::anytime_level_lower` at `application/run_stop.py::_CEILING_ALPHA`), so a level
+looked at every round spends no α it was not given; never a point estimate of a truncated draw, the
+crowning round's own selected reading, the origin panel, or each round's composite high-water.
+`halt_at_fitness` is its target; 9 of 9 bounds at 0.56, 20 of 20 at 0.77. A target set with no
+re-read yet stands unarmed, and each round's readout says so. Potter's L2 and L3 patience count the round's stall as L1's does
 (`escalation.py::_read_layer`), no high-water.
 
 **States where θ is NOT ability, and the pushback above is wrong** — enumerated by
@@ -205,9 +207,10 @@ split).
 `advanced` only where its crown's pairing over the adopted (`Election.vs_reference`) clears zero
 (`lift.side == "above"`, for every optimizer: `domain/origin_panel.py::round_advance`); a crown inside
 the noise closes `not_separated`. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
-and moves the line on to its leader closes `moved_uncrowned`. The election stamps
-`Election.stall` (`domain/origin_panel.py::RoundAdvance.stall`) beside its `advance`, which L1 patience,
-`rounds_without_advance` and the life bank read: `held` and `moved_uncrowned` stall; `not_separated`
+and moves the line on to its leader closes `moved_uncrowned`; a layer's re-election after the round, on
+rows the line already read, closes `reelected`. `Election.closed` derives
+`Election.stall` (`domain/origin_panel.py::RoundAdvance.stall`) from its `advance`, which L1 patience,
+`rounds_without_advance` and the life bank read: `held`, `moved_uncrowned` and `reelected` stall; `not_separated`
 follows `OptimizationConfig.not_separated_stall` (`counts` the default, `resets`, `skips`), for every
 optimizer. Adoption is `improved`, the round crowned an arm (`Round.improved`). A pick whose
 reading was not taken closes `unread` (neither reset nor stall); a panel with no pair lets the
@@ -253,7 +256,7 @@ bench would read: a draw ranked on θ or on the origin's headroom buys the paren
 lift is a lift on that slice (measured: a θ-elected winner trailed its parent on the bench while the
 iid panel's best arm went unchosen). **The draw is the line's unseen rows**
 (`potter/members.py::unseen_prefix`): search rows no line member (an individual a round ended on,
-the origin first) holds a cell on, then those read longest ago (`potter/members.py::line_reads`), so no
+the origin first) holds a cell on, then those read longest ago (`potter/dispatch/facade.py::line_reads`), so no
 crown reads a row the line was selected on while the split holds one it never read; a round's
 `seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
 stratum is shuffled on the round's seed before that order (a resume redraws the same cells);

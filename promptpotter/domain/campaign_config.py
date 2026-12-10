@@ -176,7 +176,7 @@ class OptimizationConfig(OptimizerChoice):
     )
     not_separated_stall: Annotated[NotSeparatedStall, Knob(Estimand.STOPPING)] = Field(
         description=(
-            "What a crown the origin panel does not separate from the origin (its lift's interval spans zero, "
+            "What a crown its round's draw does not separate from the adopted (its lift's interval spans zero, "
             "`RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life "
             "bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as "
             "an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges "

@@ -32,7 +32,7 @@ PoBB is a **block race** (`race.py::PBestTest`, the toolkit race's `p_best` test
 2. One hierarchical Rasch fit of the whole field on those cells, θ and δ together (`rasch.py::fit_rasch`), and a Monte Carlo over its θ draws, seeded by the read (`race.py::field_p_best`): `p_best` is each arm's posterior probability of being the field's best. The shares sum to 1, so the multiplicity of a wide field is inside the statement and slot order enters nowhere. A pairwise "credibly worse than some rival" cut was slot-dependent (serial, 0.25 → 0.63 by slot) or, raced against every sibling, cut a planted better arm 11.8% of the time against serial's 7.1%; the joint fit cuts it 4.7% at ε 0.05, flat by slot.
 3. Stop when `p_best < ε(n)` — eliminated (graded by depth: `epsilon_floor`; switch `epsilon_stop`). A round the parent and k arms open is tied at 1/(k+1), so an ε at or above it cuts a tied leader, and the config check names it (`couplings.py::POBB`, `epsilon_at_a_tied_share`). **An arm that ran its panel joins the priors** (`runner/measure.py::_conclude_arm`), so it stays in the field a later arm races; an eliminated one never does. **ε bounds each look, not the walk:** the offline A/A leg (`capo-pobb/a-a`, every arm the same) cut 5 of 25 arms at ε 0.05 (x14-world, 12-02), each at a posterior of 2–3.5%. A per-walk bound needs an anytime-valid rule, which is not built.
 
-**The race and the election read one row set, the round's draw, on one ruler**, the scale the round opened on; the round's cells join δ after its election (`domain/round.py::Round.rows`). The origin panel buys nothing: it reads the line's picks over C0 off the archive alone (`runner/measure.py::measure_overlap`), a monitor no decision reads.
+**The race and the election read one row set, the round's draw, on one ruler**, the scale the round opened on; the round's cells join δ after its election (`domain/round.py::Round.rows`). The origin panel buys nothing: it reads the line's picks over C0 off the archive alone (`runner/measure.py::measure_overlap`), a monitor no decision reads (the ceiling stop pools the adopted's own re-reads, `run_stop.py::ceiling_floor`).
 
 **Admission** (potter's `paired_election` `admission`) is the confidence `sign_test` and `e_process`
 read a separation at — never PoBB's ε, which says when to stop BUYING an arm, not when to promote
@@ -73,9 +73,10 @@ paired sign test on the discordant verdicts, Holm-corrected across the round's a
 uniform-mixture e-value on the same discordance at `arms / α`, valid wherever the race stops. No
 reading crowns an arm its paired verdicts contradict.
 
-**The crown's pairing is the advance**: `origin_panel.py::round_advance` reads the crowned arm's
-`vs_reference`, separated where its interval clears, on rows no line member read (§ The θ rule's
-unseen draw), so L1's patience paces on the election's own evidence, never a second read.
+**The crown's pairing is the advance**: `origin_panel.py::round_advance` reads `Election.crown`, the
+crowned arm's `vs_reference`, separated where its interval clears, on rows no line member read (§ The θ
+rule's unseen draw), so L1's patience paces on the election's own evidence, never a second read; L1's
+EVOLUTION, the advance's words and the served `ServedRound.crown` say the same, never the origin panel.
 
 ## Who answers a block's calls
 

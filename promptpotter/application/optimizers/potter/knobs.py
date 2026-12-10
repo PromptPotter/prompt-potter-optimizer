@@ -74,7 +74,7 @@ class PanelShareKnobs(StrictModel):
 
 
 class TranscriptKnobs(PanelShareKnobs):
-    """How much of the parent's failing rows' runs a node reads in ``sample_transcripts``."""
+    """How much of the line's failing rows' runs a node reads in ``sample_transcripts``."""
 
     transcripts: Annotated[Annotated[int, Field(ge=1)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
         description=(
@@ -86,6 +86,12 @@ class TranscriptKnobs(PanelShareKnobs):
         description=(
             "The most characters of one row's transcript, its head and tail kept around an "
             "elided middle; ``unbounded`` shows each whole."
+        )
+    )
+    earlier_runs: Annotated[bool, Knob(Estimand.SEARCH)] = Field(
+        description=(
+            "Past the parent's misses, an earlier candidate's miss on each row the line already read "
+            "(`facade.py::line_reads`), the newest first: no transcript buys a row."
         )
     )
 

@@ -25,7 +25,7 @@ from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
-from promptpotter.domain.origin_panel import OverlapReading, overlap_line
+from promptpotter.domain.origin_panel import OverlapReading, newest_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
     PHASE_PAUSE_WORDS,
@@ -530,7 +530,6 @@ def _serve(
     formula = state.composite_fitness_formula
     dials = None if formula is None else anchored_criterion_dials(formula)
     live = standing is not None and run.producer.appending
-    line_round = next((r for r in reversed(rounds) if overlap_line(r.panel_reading)), None)
     axis = _round_axis(state, live=live)
     marks = {(m.kind, m.arm.key): m for m in passes}
     benched = {m.rows for m in passes if m.kind is MeasurementRole.BENCH}
@@ -593,7 +592,7 @@ def _serve(
         " — will pause after the current sample.",
         skip_refusal=skip_refusal,
         stop=run.stop,
-        overlap_line=None if line_round is None else line_round.panel_reading,
+        overlap_line=newest_line(r.origin_panel for r in reversed(rounds)),
         bench_line_n=benched.pop() if len(benched) == 1 else None,
         composite_fitness_weights=None if dials is None else {name: d.weight for name, d in dials.items()},
         composite_fitness_anchors=None

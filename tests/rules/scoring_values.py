@@ -10,14 +10,7 @@ from factories import election, measurement, pipeline_schema, samples, scorer_of
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.origin_panel import (
-    NotSeparatedStall,
-    OverlapReading,
-    PanelTrigger,
-    RoundEnding,
-    TriggeredReading,
-    round_advance,
-)
+from promptpotter.domain.origin_panel import NotSeparatedStall, OverlapReading, PanelTrigger, TriggeredReading
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
@@ -144,8 +137,7 @@ def _line_read(
     # The crown's pairing: the last pick over the one adopted before it, or C0.
     crown = read(*picks[-1], picks[-2] if len(picks) >= 2 else origin)
     pick = member(*picks[-1]).address.individual_id
-    stall = round_advance(RoundEnding.CROWNED, crown).stall(not_separated)
-    return LineRead(panel, election(pick, vs_reference={ArmKey(pick): crown}, stall=stall))
+    return LineRead(panel, election(pick, vs_reference={ArmKey(pick): crown}, not_separated=not_separated))
 
 
 class LineRead(NamedTuple):

@@ -79,6 +79,7 @@ nodes:
       schema_field_rename: false
       transcripts: 3
       transcript_chars: 2200
+      earlier_runs: false
       # Room for two whole transcripts behind the frame.
       discretionary_chars: 11000
     description: >-
@@ -137,6 +138,7 @@ nodes:
       max_tokens: 16000
       transcripts: 3
       transcript_chars: 2200
+      earlier_runs: false
       discretionary_chars: 7500
     description: >-
       L1 Critique: reads round results, writes the critique L1 Generate reads next round.

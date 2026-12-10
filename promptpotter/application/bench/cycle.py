@@ -21,7 +21,7 @@ from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import OptimizerState, RoundOutput, StateSlice
-from promptpotter.domain.origin_panel import RoundEnding, StallEffect
+from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -116,13 +116,13 @@ class Cycle:
         key, rows = ArmKey(arm.individual.id), NO_CELLS
         scorer, schema = session.scoring.scorer, session.bound_resolution.chain
         seated = ended_on(
-            Election(
+            Election.closed(
                 leading=key,
                 ending=RoundEnding.ADOPTED,
                 adopted=None,
                 electable=[],
                 elects_on=selected.elects_on,
-                stall=StallEffect.STARTS,
+                not_separated=None,
             ),
             round=0,
             arms={key: arm},

@@ -3344,6 +3344,7 @@
           "advanced_unpaired",
           "not_separated",
           "moved_uncrowned",
+          "reelected",
           "held",
           "unread"
         ],
@@ -4403,6 +4404,16 @@
             "title": "Candidates",
             "type": "array"
           },
+          "crown": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PairedReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "decided_on": {
             "anyOf": [
               {
@@ -4478,6 +4489,9 @@
             "title": "Optimizer Facts",
             "type": "array"
           },
+          "origin_panel": {
+            "$ref": "#/components/schemas/OverlapReading"
+          },
           "panel_precision": {
             "anyOf": [
               {
@@ -4504,9 +4518,6 @@
             ],
             "description": "The lever `panel_precision` calls for.",
             "title": "Panel Precision Verdict"
-          },
-          "panel_reading": {
-            "$ref": "#/components/schemas/OverlapReading"
           },
           "remainder": {
             "anyOf": [
@@ -4551,8 +4562,9 @@
           "leading",
           "ending",
           "advance",
+          "crown",
           "health",
-          "panel_reading",
+          "origin_panel",
           "panel_precision_verdict",
           "selection_movement",
           "measured",

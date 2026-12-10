@@ -115,7 +115,7 @@ def close_cycle(
             clocks=round_clocks([] if cycle is None else [r for r in cycle.rounds if r.round > 0]),
             bench=bench,
             level_series=None if standing is None else standing.level_series,
-            lift_levels=None if standing is None else store.ladder(session.hop),
+            lift_levels=None if standing is None else store.lift_levels(session.hop),
             spend=store.spend(session.hop, LEDGER_SPEND).spend,
         )
         if not rebasing:

@@ -40,6 +40,7 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     DispatchHub,
     PotterView,
     l1_overrides,
+    line_reads,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode, injection_table
 from promptpotter.application.optimizers.potter.dispatch.layout import (
@@ -133,13 +134,6 @@ def _strata(pool: list[Sample], by: CellStrata) -> list[list[Sample]]:
     for s in pool:
         out.setdefault(s.measured_dataset or "", []).append(s)
     return list(out.values())
-
-
-def line_reads(rounds: Sequence[Round]) -> dict[str, int]:
-    """Each search row a line member holds a cell on, by the last round that read it: a member is
-    an individual a round ended on, the origin first."""
-    line = {rr.election.ended_on for rr in rounds if rr.election is not None}
-    return {cell.key: rr.round for rr in rounds for key in line for cell in rr.rows(key)}
 
 
 def seen_rows(line: Sequence[Round]) -> int:

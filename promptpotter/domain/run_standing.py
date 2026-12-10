@@ -295,7 +295,7 @@ class RunStanding(FrozenModel):
     vs_previous_pick: PairedReading | None = Field(description="`selection` (`b`) over the pick it displaced (`a`).")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
-    advanced: int = Field(description="Of those, how many separated from C0 on the origin panel; never summed.")
+    advanced: int = Field(description="Of those, how many crowns cleared the adopted on their draw; never summed.")
     candidates_tested: int = Field(description="Proposals those rounds scored, a re-read leader once per read.")
     search_usd: float | None = Field(description="USD the SEARCH had incurred at this close; null on unpriced tokens.")
     worked_s: float | None = Field(description="Worked seconds of the line's launches; null where none parsed.")

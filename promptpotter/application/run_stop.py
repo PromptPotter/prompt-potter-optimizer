@@ -7,7 +7,6 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.domain.account_words import refusal_words
-from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import (
     ERROR_CATEGORY_INFO,
     REFUSAL_STOPS,
@@ -18,7 +17,8 @@ from promptpotter.domain.phases import (
     StopReason,
 )
 from promptpotter.domain.records.run_phase import ErrorRecord
-from promptpotter.domain.run_standing import pick_line
+from promptpotter.domain.run_standing import declared_selection, pick_line
+from promptpotter.domain.scoring import ROW_GRADES
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.telemetry import current_round
@@ -34,7 +34,7 @@ from promptpotter.shared.statistics import anytime_level_lower
 if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
     from promptpotter.domain.round import Round
-    from promptpotter.domain.run_standing import LivesReading, RunStanding
+    from promptpotter.domain.run_standing import LivesReading
     from promptpotter.domain.scoring import GradedCell
 
 
@@ -147,23 +147,32 @@ def panel_gate_tripped(holed_rows: Sequence[GradedCell], cut: StopLoop | None, m
     return StopLoop(reason, detail="; ".join(said[:3]) + more)
 
 
-#: The ceiling stop's one-sided anytime-valid miss rate on the pick's origin-panel level.
+#: The ceiling stop's one-sided anytime-valid miss rate on the adopted pick's re-read level.
 _CEILING_ALPHA = 0.025
 
 
+def ceiling_floor(rounds: Sequence[Round]) -> tuple[float | None, int]:
+    """The adopted pick's level at its one-sided anytime-valid lower bound (``_CEILING_ALPHA``), pooled over
+    its own cells on the rounds that re-read it after its crowning: draws the line had not read, so no
+    selection rode them. ``None`` before a re-read; beside it, how many re-read cells it pools."""
+    pick = declared_selection(rounds)
+    assert pick.election is not None and pick.election.selected is not None
+    fitness = ROW_GRADES["fitness"]
+    reread = [
+        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column(fitness).values()
+    ]
+    return anytime_level_lower(sum(reread), len(reread), _CEILING_ALPHA), len(reread)
+
+
 def standing_tripped(
-    standing: RunStanding, lives: LivesReading | None, optimization: OptimizationConfig
+    rounds: Sequence[Round], lives: LivesReading | None, optimization: OptimizationConfig
 ) -> StopReason | None:
-    """The ONE reading of whether *standing*'s round, leaving *lives*, is the last: the close's
+    """The ONE reading of whether the last of *rounds*, leaving *lives*, is the last: the close's
     stop, the adapter's skip and the controller's act all read it. The ceiling stop reads the
-    pick's own level on the origin panel at its one-sided anytime-valid lower bound
-    (``_CEILING_ALPHA``), valid at whichever round it is looked at; no pair, no stop."""
+    `ceiling_floor`, valid at whichever round it is looked at; no re-read, no stop."""
     if lives is not None and lives.spent:
         return StopReason.LIVES_EXHAUSTED
-    target, read = optimization.halt_at_fitness, standing.vs_origin
-    if target is None or read.state is not ReadingState.READ:
+    if (target := optimization.halt_at_fitness) is None:
         return None
-    floor = anytime_level_lower(read.headline.rate_b * read.b.n, read.b.n, _CEILING_ALPHA)
-    if floor is not None and floor >= target:
-        return StopReason.TARGET_HIT
-    return None
+    floor, _ = ceiling_floor(rounds)
+    return StopReason.TARGET_HIT if floor is not None and floor >= target else None

@@ -16,6 +16,7 @@ from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_el
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import (
+    NotSeparatedStall,
     OverlapReading,
     Reelection,
     RoundAdvance,
@@ -57,12 +58,6 @@ def round_walks[C: tuple[Any, ...]](arms: Mapping[ArmKey, Sequence[C]]) -> list[
     return [IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells) for key, cells in arms.items()]
 
 
-def crown_of(leading: ArmKey | None, vs_reference: Mapping[ArmKey, PairedReading]) -> PairedReading:
-    """The leading arm over the adopted, on the round's draw: unasked where the election names none."""
-    pair = None if leading is None else vs_reference.get(leading)
-    return UnreadPair(state=ReadingState.NOT_ASKED) if pair is None else pair
-
-
 class Election(FrozenModel):
     """What a round's selector decided over its arms: its `leading` arm and how the round ended."""
 
@@ -82,6 +77,13 @@ class Election(FrozenModel):
     reelection: Reelection | None = None
     stall: StallEffect = Field(description="What `advance` did to the stall clock, under `not_separated_stall`.")
 
+    @classmethod
+    def closed(cls, *, not_separated: NotSeparatedStall | None, **fields: Any) -> Election:
+        """The election on *fields*, its `stall` its advance's: *not_separated* is the switch a crown
+        its draw did not separate reads (`OptimizationConfig.not_separated_stall`), and no other."""
+        unstalled = cls.model_construct(**fields)
+        return cls(**fields, stall=unstalled.advance.stall(not_separated))
+
     @model_validator(mode="after")
     def _ends_on_an_arm(self) -> Self:
         held = self.ending is RoundEnding.HELD
@@ -91,15 +93,18 @@ class Election(FrozenModel):
             raise ValueError("a held round ends on the adopted, and it names none")
         if (self.ending is RoundEnding.REELECTED) != (self.reelection is not None):
             raise ValueError("a re-election is its round's ending, and only it states one")
-        advance = self.advance
-        if advance is not RoundAdvance.NOT_SEPARATED and self.stall is not advance.stall(None):
-            raise ValueError(f"a round that closed {advance.value} {advance.stall(None).value} the stall")
         return self
 
     @property
+    def crown(self) -> PairedReading:
+        """The leading arm over the adopted, on the round's draw: unasked where the election names none."""
+        pair = None if self.leading is None else self.vs_reference.get(self.leading)
+        return UnreadPair(state=ReadingState.NOT_ASKED) if pair is None else pair
+
+    @property
     def advance(self) -> RoundAdvance:
-        """Whether the round advanced the line: its ending, on its crown (`crown_of`)."""
-        return round_advance(self.ending, crown_of(self.leading, self.vs_reference))
+        """Whether the round advanced the line: its ending, on its `crown`."""
+        return round_advance(self.ending, self.crown)
 
     @property
     def selected(self) -> ArmKey | None:

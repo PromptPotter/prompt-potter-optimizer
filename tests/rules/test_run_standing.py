@@ -8,9 +8,9 @@ from typing import Any
 from factories import PARENT, arm_key, measurements, round_result, sheet
 
 from promptpotter.application.scoring.paired import MemberRows
-from promptpotter.domain.origin_panel import RoundEnding, round_advance
+from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, RoundArm, UnreadPair
-from promptpotter.domain.round import Election, Round, crown_of
+from promptpotter.domain.round import Election, Round
 from promptpotter.domain.run_standing import lift_levels
 from rules.scoring_values import _PAIRS
 
@@ -43,14 +43,14 @@ def _round(
 ) -> Round:
     """Round *rnd* ending *ending* on *on*, its arms read against *adopted* as *pairs* say, its election
     reading all but *refused*."""
-    election = Election(
+    election = Election.closed(
         leading=None if ending is RoundEnding.HELD else on,
         ending=ending,
         adopted=None if ending is RoundEnding.ADOPTED else RoundArm(round=max(rnd - 1, 0), arm=adopted),
         electable=[key for key in pairs if key not in refused],
         vs_reference=pairs,
         elects_on="fitness",
-        stall=round_advance(ending, crown_of(None if ending is RoundEnding.HELD else on, pairs)).stall("counts"),
+        not_separated="counts",
     )
     return round_result(rnd).model_copy(update={"election": election})
 

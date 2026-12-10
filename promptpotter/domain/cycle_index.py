@@ -76,6 +76,13 @@ class CycleIndex(FrozenModel):
         return sibling_cycle_id(self.parent)
 
     @property
+    def stood_below(self) -> int | None:
+        """A fork's parent as it stood before this round: its cut, or past its arm's round where it lifts none."""
+        if self.fork is None or self.cut_round is not None:
+            return self.cut_round
+        return self.fork.from_candidate.round + 1
+
+    @property
     def minted_as(self) -> Literal["root", "fork"]:
         """A fork's mint carries its `ForkSpec`, a root's none."""
         return "root" if self.fork is None else "fork"

@@ -56,7 +56,7 @@ from promptpotter.domain.l4.cells import InnerCell, InnerCells, Seat
 from promptpotter.domain.opt_search_point import IndividualLineage, NodePrompt, OptSearchPoint, Variation, VariationMode
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
-from promptpotter.domain.origin_panel import OverlapReading, RoundEnding, StallEffect, round_advance
+from promptpotter.domain.origin_panel import OverlapReading, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, Estimate, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
@@ -72,7 +72,7 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.money import Bill, CallPrice, PriceRead, ReplayPart, TokenUsageRecord
-from promptpotter.domain.round import Election, Round, RoundRows, crown_of
+from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_health import DegradationHealth
 from promptpotter.domain.ruler import AbilityReading, LevelSeries, RulerScope, RulerStamp, ThetaCaveat, flat_ruler_id
 from promptpotter.domain.run_standing import LiftLevels, RoundClocks
@@ -476,8 +476,7 @@ def election(
         "elects_on": "fitness",
         "vs_reference": {} if pick is None else {pick: UnreadPair(state=ReadingState.NOT_HELD)},
     } | overrides
-    crown = crown_of(fields["leading"], fields["vs_reference"])
-    return Election(**{"stall": round_advance(fields["ending"], crown).stall("counts")} | fields)
+    return Election.closed(**{"not_separated": "counts"} | fields)
 
 
 def round_result(
@@ -527,8 +526,14 @@ def round_result(
     vote = election(selected, **read | (voted or {}))
     if not rnd and vote.ending is RoundEnding.CROWNED:
         # Round 0 adopts its origin, which no arm was elected against.
-        vote = vote.model_copy(
-            update={"ending": RoundEnding.ADOPTED, "adopted": None, "electable": [], "stall": StallEffect.STARTS}
+        vote = Election.closed(
+            leading=vote.leading,
+            ending=RoundEnding.ADOPTED,
+            adopted=None,
+            electable=[],
+            vs_reference=vote.vs_reference,
+            elects_on=vote.elects_on,
+            not_separated=None,
         )
     # Merged rather than splatted after the literals, so ``overrides`` reaches EVERY field.
     base: dict[str, Any] = {

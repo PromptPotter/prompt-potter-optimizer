@@ -5,6 +5,7 @@ from pathlib import Path
 
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.pipeline_resolve import resolved
+from promptpotter.application.run_stop import ceiling_floor
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.session import Session
 from promptpotter.application.views.measurement_log import cycle_hard_samples
@@ -534,4 +535,8 @@ class ReadoutProjection(Projection):
             self._write(line)
         if election is not None:
             self._write(render_advance_status(election, standing.rounds_without_advance))
+        if (target := self._res.cycle.config.optimization.halt_at_fitness) is not None:
+            floor, reread = ceiling_floor(self._rounds())
+            armed = "unarmed: no round re-read the adopted pick yet" if floor is None else f"{floor:.3f} bound"
+            self._write(_node_line(f"Ceiling stop at {target:g}: {armed} ({reread} re-read cells)"))
         self._write(_node_bottom())

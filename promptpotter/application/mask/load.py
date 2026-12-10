@@ -78,7 +78,7 @@ def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
     for hop, index in sorted(listed, key=lambda edge: depth(edge[0].cycle_id)):
         parent = index.parent_cycle_id
         line = stores.campaigns.standing_rounds(hop, moment=None).rounds
-        climbed = stores.campaigns.ladder(hop)
+        climbed = stores.campaigns.lift_levels(hop)
         if not climbed.picks:
             continue
         # The cycle's OWN closes: a fork's lifted rounds are its parent's simulations.

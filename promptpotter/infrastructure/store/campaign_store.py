@@ -433,14 +433,15 @@ class CampaignStore:
     def load(self, hop: CycleHop, *, moment: Moment | None) -> CycleIndex | None:
         return self.read(hop, CYCLE_INDEX, moment=moment)
 
-    def ladder(self, hop: CycleHop) -> LiftLevels:
-        """The line's paired-lift ladder, its one reader: its chain's closes (`run_standing.py::lift_levels`), a
-        fork's on its parent's ladder, so a fork's adopted origin stands where its parent read it."""
+    def lift_levels(self, hop: CycleHop, *, below: int | None = None) -> LiftLevels:
+        """The line's paired-lift ladder, its one reader: its closes before round *below* (`run_standing.py::lift_levels`),
+        a fork's on its parent's as it stood at its cut (`CycleIndex.stood_below`): no later parent round moves a level."""
         index = self.load(hop, moment=None)
-        parent_id = None if index is None else index.parent_cycle_id
-        on = None if parent_id is None else self.ladder(CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_id))
+        on = None
+        if index is not None and (up := index.parent_cycle_id) is not None:
+            on = self.lift_levels(CycleHop(campaign_id=hop.campaign_id, cycle_id=up), below=index.stood_below).levels
         closes = self.standing_rounds(hop, moment=None).rounds
-        return lift_levels((closes[n] for n in sorted(closes)), on=None if on is None else on.levels)
+        return lift_levels((closes[n] for n in sorted(closes) if below is None or n < below), on=on)
 
     def mint_cycle(self, hop: CycleHop, minted: CycleMintedRecord | None = None) -> None:
         """THE mint, idempotent by content: a re-mint of what stands is a no-op, another refuses.

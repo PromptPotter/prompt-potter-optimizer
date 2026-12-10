@@ -26,7 +26,8 @@ from promptpotter.application.config_map import check_couplings
 from promptpotter.application.inner.tasks import _overrun_split
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.optimizers.capo.members import seed_instructions
-from promptpotter.application.optimizers.potter.members import line_reads, seen_rows, unseen_prefix
+from promptpotter.application.optimizers.potter.dispatch.facade import line_reads
+from promptpotter.application.optimizers.potter.members import seen_rows, unseen_prefix
 from promptpotter.application.optimizers.variation.members import Cross, donor_take, most_donated
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
