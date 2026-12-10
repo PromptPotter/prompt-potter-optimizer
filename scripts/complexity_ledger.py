@@ -100,7 +100,7 @@ BASELINE = {
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 273,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 10,
+    "test_files": 140,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.

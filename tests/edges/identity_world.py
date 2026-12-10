@@ -1,0 +1,133 @@
+"""The identity edges' shared builders: a campaign declared, opened and minted on an account dataset, and the
+L4 panel's outer."""
+
+import asyncio
+from collections.abc import Sequence
+from dataclasses import replace
+from typing import Any, NamedTuple
+
+from factories import LAUNCHED_DATASET, defaulted_config, inner_cells, samples
+from offline_world import Router
+from world import minted_now
+
+from edges.factories import launched, launched_bank, seat_definitions, spend_book
+from promptpotter.application.bench.cycle import RoundContext
+from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
+from promptpotter.application.initialization.wiring import init_services, laid_session
+from promptpotter.application.inner import spawn
+from promptpotter.application.session import InnerSpawnContext, Launch, Session
+from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.campaign import Campaign, Optimize, RunDeclaration
+from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.connector import InProcessWorkload
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.l4.cells import PinnedCell
+from promptpotter.domain.pipeline_schema import PipelineNode
+from promptpotter.domain.run_handles import Spawner
+from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
+from promptpotter.infrastructure.store.io import write_yaml
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
+
+
+async def inner_seat(
+    stores: Stores, world: Router, optimizer: str, overrides: dict[str, dict[str, Any]], *, round_num: int = 1
+) -> RoundContext:
+    """An L4 cell's inner campaign as the spawn opens it (`spawn.py::_open_seat`): *optimizer*'s
+    seat on `LAUNCHED_DATASET`, *overrides* its arm, under an outer cycle's inner tree."""
+    launched_bank(stores, world, samples(40, "TRUE"))
+    laid = defaulted_config({"optimization": {"optimizer": optimizer, "degradation_threshold": 0.0}})
+    seats = inner_cells(optimizer, dataset=LAUNCHED_DATASET, campaign=laid)
+    (cell_seat,) = seats.cells
+    stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer", cycle_id="cycle-0"))
+    spawning = InnerSpawnContext(
+        stores=stores,
+        inside=(owner,),
+        enclosing=(),
+        acting=(),
+        cells=seats,
+        definitions=seat_definitions(stores, seats),
+        purpose=Optimize(),
+        ruler=0,
+    )
+    pin = PinnedCell(cell=cell_seat, instrument="i").pin()
+    asked = Sample(id=0, query=cell_seat.id, ground_truth=None, source_pin=pin)
+    # Under the outer run's book, as a cell's spawn reads it (`tasks.py::enter_inner_cell`).
+    workload = InProcessWorkload(None, None, None, spawn=spawning)
+    with scoped(account=stores):
+        # The outer run's book, on the account its spawn's runs are admitted on.
+        outer = spend_book(1000.0)
+        with scoped(book=outer), scoped(round=0):
+            cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
+            async with (
+                spawn._open_seat(
+                    cell,
+                    inner_tree(stores, (owner,)),
+                    Spawner(outer, "backend", 0, None, stores.campaigns.ledger(owner)),
+                ) as held,
+                held.closing,
+                launched(held, round_num=round_num) as ctx,
+            ):
+                return ctx
+
+
+_INNER_NODES: dict[str, Any] = {"potter": {"adaptive_queue": {"config": {"sp_budget_round": 3}}}}
+
+
+_MODELS = ["openai/gpt-oss-20b:nitro", "openai/gpt-oss-20b"]
+
+
+class _Declared(NamedTuple):
+    opened: Launch
+    rows_30: list[Sample]
+    solve: PipelineNode
+    door: CampaignConfig
+    declared: RunDeclaration
+
+
+_DECL = {
+    "pipeline": {"connector": "termnorm", "nodes": {"llm_only": {"config": {"model": "openai/gpt-oss-20b:nitro"}}}},
+    "campaign": {"optimization": {"degradation_threshold": 0.4}},
+}
+
+
+def _opened(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> tuple[Launch, CampaignConfig]:
+    """A launch on the account's *name* as every door opens one, and the config its definition
+    lays; *rows* replace its labelled bank as a host's rows do (`embedded_run.py::run_campaign`)."""
+
+    async def opening() -> tuple[Launch, CampaignConfig]:
+        async with init_services(runnable_definition(resolve_dataset(stores, name)), stores=stores) as session:
+            dataset = session.dataset
+            assert dataset is not None
+            if rows is not None:
+                stores.tenant_datasets.put_bank(bank := Bank.of(rows))
+                session = replace(session, bank=bank)
+            return laid_session(session, ConfigLayers.of(dataset, None))
+
+    return asyncio.run(opening())
+
+
+def _minted(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> Session:
+    """A campaign on *name* minted through the real door, nothing run, bound to its root cycle."""
+    return asyncio.run(minted_now(*_opened(stores, name, rows)))[0]
+
+
+def _account_dataset(stores: Stores, name: str, rows: Sequence[Sample]) -> None:
+    """The account's own *name* on TermNorm, labelled on *rows*."""
+    write_yaml(stores.tenant_datasets.dataset_dir(name) / DEFINITION_FILE, _DECL)
+    stores.tenant_datasets.put_bank(bank := Bank.of(rows))
+    stores.tenant_datasets.relabel(name, bank.dataset_hash)
+
+
+class _Held(NamedTuple):
+    opened: Session
+    campaign: Campaign
+
+
+class _Outer(NamedTuple):
+    """The L4 outer's panel as a checkout resolves it, and the pipeline schema it is served."""
+
+    stores: Stores
+    dataset: Any
+    panel: dict[str, Any]
+    schema: Any

@@ -38,13 +38,20 @@ from promptpotter.application.initialization.wiring import init_services, laid_s
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_manifest import manifest_file, running_prompt, select_optimizer
 from promptpotter.application.runner.entry import run_held
-from promptpotter.config.paths import install_datasets_root
+from promptpotter.config.paths import install_datasets_root, long_form
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import ArmRequest, ForkCyclePayload, HeadToHeadRequest, PauseCyclePayload
+from promptpotter.domain.command_payloads import (
+    ArmRequest,
+    ForkCyclePayload,
+    HeadToHeadRequest,
+    PauseCyclePayload,
+    SubmitArmsPayload,
+    SubmittedArm,
+)
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.phases import RunPhase
@@ -54,10 +61,9 @@ from promptpotter.domain.pipeline_schema import ANSWER_AS_TEXT, SCHEMA_TOGGLE_PA
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, ORIGIN_FILE, resolve_dataset
-from promptpotter.infrastructure.store.io import read_yaml, write_yaml
+from promptpotter.infrastructure.store.io import read_yaml, rung_until, write_yaml
 from promptpotter.shared.plugin_registry import Registry
 
 if TYPE_CHECKING:
@@ -102,7 +108,7 @@ class Script:
 @dataclass(frozen=True)
 class Shared:
     """A run several facts read: the home it left, what its act returned, and the script it ran on,
-    none where its act opened its round through `factories.py::opened_round` on answers it declared."""
+    none where its act opened its round through `edges/factories.py::opened_round` on answers it declared."""
 
     home: Path
     made: Any
@@ -111,7 +117,7 @@ class Shared:
     @contextmanager
     def reading(self) -> Iterator[Stores]:
         """Its home as the data root, for a fact or fixture reading what it left in place, never a
-        copy: a sandbox is a workspace of the data root its outer cycle ran under. A read that
+        copy: an inner tree is a workspace of the data root its outer cycle ran under. A read that
         wrote fails at its exit, since every later reader shares the home."""
         before = _tree_digest(self.home)
         with pytest.MonkeyPatch.context() as home:
@@ -208,7 +214,8 @@ class World:
     def adopt(self, shared: Shared) -> World:
         """This fact's own copy of *shared*'s home, read and run on as if this world had run it: the
         copy holds the run's cut, so only the network is laid, by its script or by the fact."""
-        shutil.copytree(shared.home, fact_root().home, dirs_exist_ok=True)
+        # Long forms both sides: a fold checkpoint under an inner cycle's mirror passes `MAX_PATH` on Windows.
+        shutil.copytree(long_form(shared.home), long_form(fact_root().home), dirs_exist_ok=True)
         adopted = World(workspace(), self.net, self.scratch)
         if shared.script is not None:
             adopted._answer(shared.script)
@@ -232,7 +239,7 @@ class World:
     ) -> Ran:
         """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry;
         *step_rounds* pauses it at that round's boundary, as `--step` does; *origin_gate* gates
-        its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches; *formless* asks each cell in text and has it answer out of the reply form. *cell_usd* is the cost each cell reports, which *budget*
+        its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches; *formless* asks each cell in text and has half of them bury their answer out of the reply form. *cell_usd* is the cost each cell reports, which *budget*
         cuts a round by."""
         config = campaign_config(optimizer, rounds, bench_trigger="at_end", knobs=knobs)
         if formless:
@@ -335,10 +342,10 @@ class World:
                 child.kill()
             await child.wait()
             said.close()
-            # Windows releases a killed process's locks when it gets to them, after its exit reads.
-            cycle_dir, deadline = self.stores.campaigns.cycle_dir(hop), time.monotonic() + 5
-            while await asyncio.to_thread(cycle_held, cycle_dir):
-                assert time.monotonic() < deadline, "the killed run's cycle lock outlived it"
+            # Windows releases a killed process's token when it gets to it, after its exit reads.
+            deadline = time.monotonic() + 5
+            while await asyncio.to_thread(self.stores.campaigns.holder, hop) is not None:
+                assert time.monotonic() < deadline, "the killed run's hold outlived it"
                 await asyncio.sleep(0.01)
 
     async def minted(self, rows: int = 40, *, config: CampaignConfig | None = None) -> CycleHop:
@@ -353,6 +360,30 @@ class World:
             laid, config = laid_session(session, ConfigLayers.of(session.dataset, stated(config)))
             (running,) = await minted_now(laid, config)
         return running.hop
+
+    async def authored(self, arms: list[SubmittedArm], answers: Callable[[str, str], bool], *, rows: int = 40) -> Ran:
+        """A one-round potter campaign whose round holds for its arms (`arm_gate: author`), answered
+        with *arms* through the command door once its own ledger reads the hold, then run to its end;
+        the backend *answers* each cell right where it says (`FakeBackend.answers`)."""
+        config = campaign_config("potter", 1, bench_trigger="at_end")
+        config = config.model_copy(
+            update={"optimization": config.optimization.model_copy(update={"arm_gate": "author"})}
+        )
+        hop = await self.minted(rows, config=config)
+        self.net.backend.answers = answers
+        run = asyncio.ensure_future(
+            run_campaign(hop, stores=self.stores, readout_sink=lambda _line: None, budget=Budget(), mode=RunMode())
+        )
+        state = self.stores.campaigns.run_state
+        held = asyncio.ensure_future(
+            rung_until(lambda: state(hop).run_phase is RunPhase.GATE or None, self.stores.campaigns.ledger(hop))
+        )
+        await asyncio.wait({run, held}, return_when=asyncio.FIRST_COMPLETED)
+        held.cancel()
+        assert not run.done(), "the run ended before it held for its arms"
+        payload = SubmitArmsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, arms=arms)
+        await CommandDispatcher(self.stores).dispatch(CommandCall(payload, "arms-at-the-hold", door=Door.HOST))
+        return self._ran(*await run)
 
     async def resume(
         self,
@@ -503,7 +534,7 @@ def shared_run[T](
     it from a copy of that shared run, so a run several fixtures build on is run once."""
     home = factory.mktemp("shared") / "home"
     if on is not None:
-        shutil.copytree(on.home, home)
+        shutil.copytree(long_form(on.home), long_form(home))
     refused: set[str] = set()
     unrefuse = refuse_network(refused)
     try:

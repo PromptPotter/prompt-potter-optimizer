@@ -31,15 +31,17 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt
 from promptpotter.infrastructure.store.stores import Stores
 
+_TESTS = Path(__file__).parent
+
 
 @pytest.fixture(autouse=True, scope="session")
 def completed_registries() -> None:
     complete_registries()
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def refused_network() -> Iterator[None]:
-    """No fact sends for real: every send is refused and named, so a fact needing a network edge
+    """No edge sends for real: every send is refused and named, so a fact needing a network edge
     asks for `offline`, whose world answers over this one for its span."""
     refused: set[str] = set()
     restore = refuse_network(refused)
@@ -48,13 +50,13 @@ def refused_network() -> Iterator[None]:
     assert not refused, f"a fact sent without asking for `offline`: {sorted(refused)}"
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def own_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-    """Each fact's data root is its own: a door that resolves the home (`store/root.py::Root.from_env`)
+    """Each edge's data root is its own: a door that resolves the home (`store/root.py::Root.from_env`)
     lands in this fact's tree, never the session's, which no fact leaves a file in. A directory of
     `tmp_path`, never `tmp_path` itself: a landing proves every file of the data root, and a fact's
     scratch is none of them; pytest's retention takes it with `tmp_path`. Its account is bound as a
-    sending entry binds the terminal's, so a spend book (`factories.py::spend_book`) draws on it
+    sending entry binds the terminal's, so a spend book (`edges/factories.py::spend_book`) draws on it
     with no network asked for. Its box key sits beside its data root, as the box's sits off it."""
     monkeypatch.setenv("PROMPTPOTTER_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(settings, "BOX_KEY_FILE", str(tmp_path / "box.key"))
@@ -86,8 +88,7 @@ def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
 _DSPY_CHILD = """
 import json, sys
 from pathlib import Path
-from test_connectors import dspy_cells
-from test_spend import dspy_billed
+from edges.dspy_child import dspy_billed, dspy_cells
 out = Path(sys.argv[1])
 (out / "spend").mkdir(); (out / "connectors").mkdir()
 paid = {"spend": dspy_billed(world, out / "spend"), "connectors": dspy_cells(world, out / "connectors")}
@@ -132,7 +133,7 @@ def _start(name: str, code: str, tenant: str | None) -> Child:
     """*code* run in a child on a home of its own, off the data root as the box's is; held in
     `_started` so the directory outlives the child."""
     held = tempfile.TemporaryDirectory(prefix=f"pp-{name}-", ignore_cleanup_errors=True)
-    out, tests = Path(held.name), Path(__file__).parent
+    out, tests = Path(held.name), _TESTS
     with (out / "stderr").open("w") as stderr:
         process = subprocess.Popen(
             offline_world.child(code, str(out), *([tenant] if tenant else [])),
@@ -157,7 +158,7 @@ def _start(name: str, code: str, tenant: str | None) -> Child:
 
 def pytest_collection_finish(session: pytest.Session) -> None:
     """The dspy child starts here, while this process is still small, and computes beside the
-    first facts: the gate meters the two together (`scripts/processes.py::close_job`). A session
+    first facts: the gate meters the two together (`scripts/processes.py::close_group`). A session
     that runs no fact reading it starts none."""
     # The payers are named from the items that will run, `-k`'s deselection made.
     reading = [i for i in session.items if "dspy_child" in getattr(i, "fixturenames", ())]
@@ -188,7 +189,7 @@ def dspy_child() -> dict[str, Any]:
 @pytest.fixture(scope="session")
 def stdio_host() -> Child:
     """The stdio server a host spawns, started at its one fact's setup, which speaks to it and
-    ends it (`test_security.py::_stdio_host`). It boots beside that fact's in-process answers and
+    ends it (`edges/test_host_surface.py::_stdio_host`). It boots beside that fact's in-process answers and
     lives only as long as the fact, so the suite's memory peak never carries it."""
     return _start("stdio_host", _STDIO_HOST, "stdio-host")
 

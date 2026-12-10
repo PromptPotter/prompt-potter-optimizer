@@ -1,0 +1,63 @@
+"""The offline run on disk: a toolkit file keys its members (`scripts/offline_run.py::unrun`), a world
+campaign's knob lays over the offline run's round (`scripts/offline_run.py::campaign_config`), the leg
+store keeps what a run last built or read (`scripts/offline_run.py::Stored`), and the default run asks
+every entry a reader reads (`scripts/offline_run.py::planned`)."""
+
+import ast
+import json
+from pathlib import Path
+
+import offline_run
+import pytest
+from last_green import LastGreen
+from offline_run import RAN_LINES, ROUND_CELLS, Stored, _unvouched, campaign_config, parser, planned, unbuilt, unrun
+
+from promptpotter.config.paths import PACKAGE_ROOT
+
+pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
+
+
+def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
+    # A toolkit edit keyed by no built-in would reuse the origins banked before it.
+    toolkit = "application/optimizers/paper_templates.py"
+    ran = {"application/optimizers/levi/members.py": [1]}
+    (tmp_path / "levi").mkdir()
+    (tmp_path / "levi" / f"{RAN_LINES}-1.json").write_text(json.dumps(ran), encoding="utf-8")
+    keyed = unrun("levi", tmp_path)
+    source = (PACKAGE_ROOT / toolkit).read_text(encoding="utf-8")
+    assert keyed[toolkit] == _unvouched(ast.parse(source).body, set(), "", inside=False)
+
+
+def test_a_world_campaigns_knob_narrows_its_round_under_the_offline_runs_default() -> None:
+    # `ROUND_CELLS` is laid first, so a fact's sampler-size knob is the round it walks.
+    for knobs, size in ((None, ROUND_CELLS), ({"adaptive_queue": {"sp_budget_round": 4}}, 4)):
+        config = campaign_config("potter", 1, bench_trigger="at_end", knobs=knobs)
+        laid = config.optimization.nodes["adaptive_queue"].config
+        assert laid["sp_budget_round"] == size, f"{knobs}: the round walks {laid}"
+
+
+def test_an_entry_a_run_read_outlives_the_builds_after_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Evicted by build time, a tree's entry falls to another tree's builds between its build and its reader.
+    monkeypatch.setattr(offline_run, "clone_cache", lambda: tmp_path)
+    read, *others = [Stored("full", "potter", f"{n}" * 24) for n in range(4)]
+
+    def filed(entry: Stored) -> None:
+        entry.home.mkdir(parents=True)
+        entry.file([entry.owner])
+
+    filed(read)
+    filed(others[0])
+    filed(others[1])
+    assert unbuilt({"potter": read}) == []
+    filed(others[2])
+    assert [read.built(), *(e.built() for e in others)] == [True, False, True, True]
+
+
+def test_the_default_run_asks_the_straight_and_walk_entries_the_walk_readers_read() -> None:
+    # A reader naming an entry the gate's one pool did not build finds nothing, or a stale one.
+    tree = LastGreen.of_tree()
+    assert tree is not None
+    default = planned(tree, parser().parse_args([]))
+    walk = planned(tree, parser().parse_args(["--optimizer=potter", "--straight", "--l4"]))
+    assert walk.walk is not None and default.walk == walk.walk
+    assert default.stands["potter"] == walk.asked["potter"]

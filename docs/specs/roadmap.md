@@ -58,8 +58,13 @@ names the five entry points. `→` chains, `·` runs abreast.
 1. **The optimizer climbs** (§ Optimizer tuning — the standing board):
    - *Seats* (PAID, cents): a C0 at the L4 pin on seats with reach, reachable then delivered on 100 sealed rows,
      the screen filed. Outer arms on every seat on one frozen ruler; *one authored round* on the elected panel
-     with a null and a known-sign arm.
-   - *Window B*, on a resolved arm: the hold-out's second tier, the unseen rows (search rows with no cell filed on
+     with a null and a known-sign arm. Held: under the pin a seat reads its crown's keep-or-refuse call, and each
+     crown tests one step against its parent, so a line's small steps never add up to an adoption (sort and
+     multistep, 2026-12-09). An honest crown on a 150-row seat certifies +10 to +20 points and the banked crowns
+     read +1 to +11, so after Window B's election the seats move to datasets of about 600 rows or more (operator
+     2026-12-09: yes to about 4× the rows a cell reads).
+   - *Window B*, next, its election first (operator 2026-12-09: it no longer waits on a resolved arm, which the
+     pin's crown cannot give): the hold-out's second tier, the unseen rows (search rows with no cell filed on
      the line) as a derived reading, and an election on them only if it buys no cell per candidate · the one walk
      fold · the ruler's statistics and the constant-side rule · potter's declared wire with the mechanism axis ·
      an errored cell as a hole · μ0 and τ as a derived read · earlier candidates' transcripts on the unseen fold
@@ -80,7 +85,7 @@ names the five entry points. `→` chains, `·` runs abreast.
      carriers gone, a fork as two records, the landing proof on box facts, notices and bulletins as box lines),
      the node document typed in both halves, the stop owning its cut → commands decided by their handlers, one
      served offer shape, the browser map generated, a run reacting to events instead of building commands → `Stores`
-     is the opened account. Each link reports `piece_edges` (`scripts/gate.py::_PIECES`) by pair and raises none: no
+     is the opened account. Each link reports `piece_edges` (`scripts/gatehouse/layering.py::_PIECES`) by pair and raises none: no
      job holder reads `.campaigns` once the bag goes, and the handlers link cuts Runs' imports of the command kinds.
    - *Beside it:* the records (facts filed once, the answer→filer record, the send door, then **honest**) · scorer
      presets ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102)) · the run-data logs and

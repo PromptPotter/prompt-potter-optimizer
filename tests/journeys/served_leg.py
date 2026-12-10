@@ -1,0 +1,646 @@
+"""What a leg's stores serve, read at every cycle's doors, and the invariants that hold it to the
+ledger lines and archive rows on disk, read raw: each rule states itself and yields what it found
+wrong. An invariant never compares two folds, since a fold's own fault reads alike in both."""
+
+import asyncio
+import os
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from math import isclose
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from offline_run import _jsonl
+
+from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
+from promptpotter.application.evidence.read import subject_evidence
+from promptpotter.application.optimizer_contract import RankingSelector
+from promptpotter.application.optimizer_manifest import select_optimizer
+from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.application.read_params import HierarchySubtreeParams
+from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
+from promptpotter.config.paths import MEASUREMENTS_DIR
+from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.hierarchy import (
+    HierarchyCampaign,
+    HierarchyCycle,
+    HierarchyRound,
+    InnerCampaignOutline,
+    InnerCycleFacts,
+    InnerCycleOutline,
+    entries_under,
+)
+from promptpotter.domain.origin_panel import RoundEnding
+from promptpotter.domain.paired_reading import ReadingState
+from promptpotter.domain.pass_kinds import PASSES
+from promptpotter.domain.phases import ERROR_CATEGORY_INFO
+from promptpotter.domain.spend import SPEND_KIND_LABELS
+from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
+from promptpotter.shared.errors import ErrorCategory
+from promptpotter.shared.measurement_context import MeasurementRole
+
+
+class FiledArm(NamedTuple):
+    """An arm of one round as its ledger's lines leave it: the cells its own walk was asked, and by
+    sample key each cell it holds: the answer it took, and whether that was a replay; of them,
+    those whose first line its race's catch-up drew."""
+
+    asked: int | None
+    cells: dict[str, tuple[str, bool]]
+    caught: set[str]
+
+
+def filed_arms(
+    lines: Iterable[dict[str, Any]],
+) -> tuple[dict[tuple[int, str], FiledArm], dict[tuple[int, str], FiledArm]]:
+    """The arms *lines* file, by round and key: those that stand, and those a later entry of their
+    round, or of one before it, displaced."""
+    stand: dict[tuple[int, str], FiledArm] = {}
+    displaced: dict[tuple[int, str], FiledArm] = {}
+    for line in lines:
+        match line["record_type"]:
+            case "round_entered" | "cycle_minted":
+                entered = line.get("round", line.get("cut_round"))
+                for at in [at for at in stand if entered is not None and at[0] >= entered]:
+                    displaced[at] = stand.pop(at)
+            case "arm" if MeasurementRole(line["state"]["role"]).is_proposal:
+                at, asked = (line["round"], line["arm"]), line["state"].get("expected_samples")
+                stand[at] = stand.get(at, FiledArm(asked, {}, set()))._replace(asked=asked)
+            case "sample_scored" if (line["round"], line["individual_id"]) in stand and PASSES[line["role"]].arm:
+                row, held = line["result"], stand[line["round"], line["individual_id"]]
+                if line["draw"] == "catch_up" and row["sample_key"] not in held.cells:
+                    held.caught.add(row["sample_key"])
+                held.cells[row["sample_key"]] = (row["answer"], row["cached"])
+            case "round_closed":
+                # A restated round is filed by its close alone: its ledger walked none of its arms.
+                for key, state in line["arms"].items():
+                    if not MeasurementRole(state["role"]).is_proposal or (line["round"], key) in stand:
+                        continue
+                    closed = {k: (answer, cached) for k, answer, cached in line["cells"].get(key, ())}
+                    caught = set(line["caught"].get(key, ()))
+                    stand[line["round"], key] = FiledArm(state.get("expected_samples"), closed, caught)
+    return stand, displaced
+
+
+class WrittenBook(NamedTuple):
+    """The account's charge book as written: each bill by its call and part, each replay's meter
+    by its id, each hold by id."""
+
+    bills: dict[tuple[str, int], dict[str, Any]]
+    replays: dict[str, dict[str, Any]]
+    holds: dict[str, dict[str, Any]]
+
+    @classmethod
+    def of(cls, lines: list[dict[str, Any]]) -> WrittenBook:
+        bills = [line for line in lines if line["record_type"] == "bill"]
+        return cls(
+            {(bill["hold_id"], bill["part"]): bill for bill in bills},
+            {line["replay_id"]: line for line in lines if line["record_type"] == "replay_metered"},
+            {line["hold_id"]: line for line in lines if line["record_type"] == "hold"},
+        )
+
+    def bill(self, send: dict[str, Any]) -> dict[str, Any] | None:
+        """A sent part's bill; ``None`` on a replay, which no wallet paid."""
+        money = send["money"]
+        if money["record_type"] != "sent":
+            return None
+        return self.bills[money["hold_id"], money["part"]]
+
+    def hold_of(self, send: dict[str, Any]) -> str:
+        """The hold a send's price was filed under on the book: a sent part's call's, a replay's job's."""
+        money = send["money"]
+        filed = money if money["record_type"] == "sent" else self.replays[money["replay_id"]]
+        return str(filed["hold_id"])
+
+    def spawned_kind(self, hold_id: str) -> str:
+        """The kind the nearest spawned job hold above *hold_id* files its sends as."""
+        hold = self.holds[hold_id]
+        while not hold["spawned"]:
+            hold = self.holds[hold["parent"]]
+        return str(hold["resource"])
+
+
+class ServedCycle(NamedTuple):
+    """A cycle as its two doors serve it, its tree entry and its dashboard, beside the ledger lines
+    they are folded from as written: its own, its chain's (its parents' up to each fork's cut, then
+    its own) and those each L4 inner cycle of that chain filed; and the account's book."""
+
+    entry: HierarchyCycle
+    dashboard: ServedDashboard | WarmingDashboard
+    own: list[dict[str, Any]]
+    chain: list[dict[str, Any]]
+    nested: list[dict[str, Any]]
+    book: WrittenBook
+
+    def arms(self) -> Iterator[tuple[str, FiledArm | None, ArmReading | None]]:
+        """Each arm of it a door serves or its lines file, at each door: where, filed, served."""
+        address = self.entry.address
+        stand, displaced = filed_arms(self.own)
+        # A round below a fork's cut is its parent's line's, restated or not.
+        mint = next(line for line in self.own if line["record_type"] == "cycle_minted")
+        stand = {at: arm for at, arm in stand.items() if at[0] >= (mint["cut_round"] or 0)}
+        tree: dict[tuple[int, str], ArmReading] = {
+            (one.facts.reading.arm.round, one.facts.reading.arm.key): one.facts.reading
+            for step in self.entry.children
+            if isinstance(step, HierarchyRound)
+            for one in step.children
+        }
+        for n, key in sorted({*stand, *tree}):
+            filed = stand.get((n, key)) or displaced.get((n, key))
+            yield f"tree {address}/r{n}/{key}", filed, tree.get((n, key))
+        if isinstance(self.dashboard, WarmingDashboard):
+            return
+        # The round it stands in is served twice once it closes: as it was narrated, and as it closed.
+        rows: defaultdict[tuple[int, str], list[ArmReading]] = defaultdict(list)
+        live = self.dashboard.current_round
+        for one in live.candidates:
+            rows[live.round, one.reading.arm.key].append(one.reading)
+        for r in self.dashboard.rounds:
+            for closed in r.candidates:
+                rows[r.round, closed.reading.arm.key].append(closed.reading)
+        stand, _ = filed_arms(self.chain)
+        for n, key in sorted({*stand, *rows}):
+            for reading in rows.get((n, key), [None]):
+                yield f"dashboard {address}/r{n}/{key}", stand.get((n, key)), reading
+
+    def sends(self) -> Iterator[tuple[int, str, dict[str, Any], dict[str, Any] | None]]:
+        """Each send its spend counts, as filed: the round, the kind, the line, and a sent call's
+        bill on the account's book. An inner run's send is its outer's in the round its
+        `root_filing` names, at its spawned job hold's kind."""
+        for line in self.chain:
+            if line["record_type"] == "token_usage":
+                yield line["round"] or 0, line["money"]["kind"], line, self.book.bill(line)
+        for line in self.nested:
+            if line["record_type"] == "token_usage":
+                kind = self.book.spawned_kind(self.book.hold_of(line))
+                yield line["root_filing"]["round"] or 0, kind, line, self.book.bill(line)
+
+
+@dataclass(frozen=True)
+class ServedLeg:
+    """What a leg's stores serve, read once at every cycle's doors, an L4 outer's inner cycles
+    included, and the answers its archive files that carry a verdict: one that errored does only
+    where the error is charged to the configuration that answered."""
+
+    stores: Stores
+    campaigns: list[HierarchyCampaign]
+    cycles: list[ServedCycle]
+    verdicts: set[str]
+
+    @classmethod
+    async def read(cls, stores: Stores) -> ServedLeg:
+        held: dict[Path, list[dict[str, Any]]] = {}
+
+        def lines(ledger: Path) -> list[dict[str, Any]]:
+            if ledger not in held:
+                held[ledger] = _jsonl(ledger)
+            return held[ledger]
+
+        campaigns, cycles = [], []
+        book = WrittenBook.of(_jsonl(stores.charges.path))
+        addresses = [campaign.campaign_id for campaign in stores.campaigns.list_campaigns(lifecycle="all")]
+        while addresses:
+            tree = await answer_read(HierarchySubtreeParams(address=addresses.pop()), stores)
+            assert isinstance(tree, HierarchyCampaign), "a campaign's address serves its entry"
+            for entry in entries_under(tree):
+                # An outer's read outlines an inner campaign: its own address serves it whole.
+                if isinstance(entry, InnerCampaignOutline):
+                    addresses.append(entry.address)
+                if isinstance(entry, HierarchyCampaign):
+                    campaigns.append(entry)
+                if not isinstance(entry, HierarchyCycle):
+                    continue
+                subject = Subject.parse_address(entry.address)
+                root = subject.path[0]
+                dashboard = await answer_read(
+                    CycleDashboardParams(campaign_id=root.campaign_id, cycle_id=root.cycle_id, descend=subject.descend),
+                    stores,
+                )
+                assert isinstance(dashboard, ServedDashboard | WarmingDashboard)
+                at = inner_tree(stores, subject.inside).campaigns.layout(subject.path[-1])
+                spans = _chain(at.ledger, lines)
+                cycles.append(
+                    ServedCycle(
+                        entry,
+                        dashboard,
+                        lines(at.ledger),
+                        [line for ledger, cut in spans for line in lines(ledger)[:cut]],
+                        [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in lines(inner)],
+                        book,
+                    )
+                )
+        home = Root.from_env().projects_root.parent
+        on_disk = list(home.glob("**/cycles/*/.runtime/cycle_events.jsonl"))
+        assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
+        answers = home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
+        verdicts = {
+            row["answer"]
+            for path in answers
+            for row in _jsonl(path)
+            if row["error"] is None or ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged
+        }
+        return cls(stores, campaigns, cycles, verdicts)
+
+
+def _chain(ledger: Path, lines: Callable[[Path], list[dict[str, Any]]]) -> list[tuple[Path, int | None]]:
+    """The ledgers a cycle's chain reads, root first, each with the line its child was cut at."""
+    spans: list[tuple[Path, int | None]] = [(ledger, None)]
+    while True:
+        mint = next(line for line in lines(ledger) if line["record_type"] == "cycle_minted")
+        if mint["parent"] is None:
+            return spans
+        cycle = CycleLayout.of_ledger(ledger).cycle_dir
+        ledger = CycleLayout(Path(os.path.normpath(cycle / mint["parent"]))).ledger
+        spans.insert(0, (ledger, mint["forked_at_offset"]))
+
+
+def candidates_its_own(leg: ServedLeg) -> Iterator[str]:
+    """A campaign serves as its candidates those its own cycles' rounds hold: an L4 outer never
+    counts its inner runs'."""
+    for campaign in leg.campaigns:
+        deep = campaign.facts.deep
+        assert deep is not None, "the subtree read serves every campaign deep"
+        own = sum(len(r.children) for c in campaign.children for r in c.children if isinstance(r, HierarchyRound))
+        if deep.candidates != own:
+            yield f"{campaign.address} serves {deep.candidates} candidates, its own cycles hold {own}"
+
+
+def counted_as_drawn(leg: ServedLeg) -> Iterator[str]:
+    """An arm is served its own walk's cells and those its race caught it up on as its lines drew
+    them, and a count sentence exactly where it holds fewer of its own than it was asked or any
+    caught up."""
+    for cycle in leg.cycles:
+        for where, filed, reading in cycle.arms():
+            if filed is None or reading is None or reading.samples.scored is None:
+                continue
+            caught, asked = len(filed.caught), filed.asked
+            own = len(filed.cells) - caught
+            said = (asked is not None and own < asked) or caught > 0
+            served = (reading.samples.own, reading.samples.caught, reading.samples.count is not None)
+            if served != (own, caught, said):
+                yield f"{where} draws (own, caught, said) {(own, caught, said)}, served {served}"
+
+
+def closed_as_lined(leg: ServedLeg) -> Iterator[str]:
+    """Every cell a close holds of an arm its ledger walked is a `sample_scored` line of that arm,
+    round and walk, the cell its walk stopped on included."""
+    for cycle in leg.cycles:
+        lined: defaultdict[tuple[int, str], set[tuple[str, str]]] = defaultdict(set)
+        for line in cycle.own:
+            match line["record_type"]:
+                case "round_entered":
+                    for at in [at for at in lined if at[0] >= line["round"]]:
+                        del lined[at]
+                case "sample_scored" if line["walk"] is not None:
+                    row = line["result"]
+                    lined[line["round"], line["individual_id"]].add((row["sample_key"], row["answer"]))
+                case "round_closed":
+                    for key, cells in line["cells"].items():
+                        if (at := (line["round"], key)) not in lined:
+                            continue
+                        if unlined := {(k, a) for k, a, _ in cells} - lined[at]:
+                            yield f"{cycle.entry.address}/r{at[0]}/{key} closes {len(unlined)} unlined cells"
+
+
+def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
+    """A round's bill, by kind, is the sum of what its own sends filed as billed: a send without
+    one, a replay or a call our rate priced, adds nothing, and one nothing prices reads `≥`."""
+    for cycle in leg.cycles:
+        if isinstance(cycle.dashboard, WarmingDashboard):
+            continue
+        billed: defaultdict[tuple[int, str], float] = defaultdict(float)
+        tokens, unpriced = 0, False
+        for n, kind, send, bill in cycle.sends():
+            billed[n, kind] += 0.0
+            if bill is not None:
+                price, sent = bill["price"], send["input_tokens"] + send["output_tokens"]
+                billed[n, kind] += price["usd"] if price["read"] == "reported" else 0.0
+                tokens += sent
+                unpriced |= sent > 0 and price["read"] == "unread"
+        by_round, metered = cycle.dashboard.spend_by_round, cycle.dashboard.spend_metered
+        served: dict[tuple[int, str], float] = {
+            (n, kind): usd
+            for kind, series in zip(SPEND_KIND_LABELS, by_round.series, strict=True)
+            for n, usd in zip(by_round.rounds, series.billed_usd, strict=True)
+        }
+        where = cycle.entry.address
+        for at in sorted({*billed, *served}):
+            if not isclose(served.get(at, -1.0), billed.get(at, 0.0), abs_tol=1e-6):
+                yield f"{where} round {at[0]} {at[1]} billed {billed.get(at)}, served {served.get(at)}"
+        total = sum(billed.values())
+        if not isclose(metered.billed_usd, total, abs_tol=1e-6):
+            yield f"{where} billed {total} in all, served {metered.billed_usd}"
+        if metered.billed_tokens != tokens:
+            yield f"{where} was billed {tokens} tokens, served {metered.billed_tokens}"
+        if metered.bill.startswith("≥") is not unpriced:
+            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.bill}"
+
+
+def sends_name_their_arm(leg: ServedLeg) -> Iterator[str]:
+    """Every send filed inside a pass names the arm it measured, and every send an L4 inner run
+    filed names, in its root filing, the outer pass and arm whose cell the run measures."""
+    for cycle in leg.cycles:
+        for line in cycle.own:
+            if line["record_type"] == "token_usage" and line["role"] is not None and line["arm"] is None:
+                yield f"{cycle.entry.address}: a {line['role']} send of {line['node']} names no arm"
+        for line in cycle.nested:
+            if line["record_type"] == "token_usage" and line["root_filing"]["arm"] is None:
+                yield f"{cycle.entry.address}: an inner send of {line['node']} names no host arm"
+
+
+def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
+    """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
+    run's on its host), null where none was; the remainder every other send's, so with the arms it sums to
+    the round's bill; and where an arm's pass filed a send naming no arm, no arm's bill and no remainder."""
+
+    def near(a: list[float], b: list[float]) -> bool:
+        return all(isclose(x, y, abs_tol=1e-6) for x, y in zip(a, b, strict=True))
+
+    for cycle in leg.cycles:
+        if isinstance(cycle.dashboard, WarmingDashboard):
+            continue
+        nested = {id(line) for line in cycle.nested}
+        billed: defaultdict[tuple[int, str | None, str], float] = defaultdict(float)
+        filed: set[tuple[int, str | None]] = set()
+        unknown: set[int] = set()
+        for n, kind, send, bill in cycle.sends():
+            arm = send["root_filing"]["arm"] if id(send) in nested else send["arm"]
+            filed.add((n, arm))
+            role = send["role"]
+            if arm is None and (id(send) in nested or (role is not None and MeasurementRole(role).is_proposal)):
+                unknown.add(n)
+            if bill is not None and bill["price"]["read"] == "reported":
+                billed[n, arm, kind] += bill["price"]["usd"]
+        by_round = cycle.dashboard.spend_by_round
+        round_bill = {
+            (n, kind): usd
+            for kind, series in zip(SPEND_KIND_LABELS, by_round.series, strict=True)
+            for n, usd in zip(by_round.rounds, series.billed_usd, strict=True)
+        }
+        for r in cycle.dashboard.rounds:
+            where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in r.candidates}
+            served = [(c.reading.arm.key, c.reading.spend) for c in r.candidates]
+            if r.remainder is None:
+                if any(n == r.round for n, _ in filed):
+                    yield f"{where} filed sends, served no remainder"
+                continue
+            if r.round in unknown:
+                if r.remainder.unknown is None or any(spend is not None for _, spend in served):
+                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
+                continue
+            rest = [
+                sum(usd for (n, arm, k), usd in billed.items() if n == r.round and arm not in keys and k == kind)
+                for kind in SPEND_KIND_LABELS
+            ]
+            if (spent := r.remainder.spend) is None or not near(spent.billed_usd, rest):
+                yield f"{where} filed {rest} beyond its arms, served {spent}"
+                continue
+            for key, spend in served:
+                own = [billed[r.round, key, kind] for kind in SPEND_KIND_LABELS]
+                if (spend is None) != ((r.round, key) not in filed):
+                    yield f"{where}/{key} filed {'no' if (r.round, key) not in filed else 'a'} send, served {spend}"
+                elif spend is not None and not near(spend.billed_usd, own):
+                    yield f"{where}/{key} filed {own}, served {spend.billed_usd}"
+            parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]
+            summed = [sum(column) for column in zip(*parts, strict=True)]
+            whole = [round_bill.get((r.round, kind), 0.0) for kind in SPEND_KIND_LABELS]
+            if not near(summed, whole):
+                yield f"{where} serves its arms and remainder at {summed}, its round's bill at {whole}"
+
+
+def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
+    """An arm's served counts are the rows its round filed for it: the cells it holds, those of
+    them replayed, and those its archive files a verdict of."""
+    for cycle in leg.cycles:
+        for where, filed, reading in cycle.arms():
+            cells = [] if filed is None else list(filed.cells.values())
+            held = (
+                (len(cells), sum(replay for _, replay in cells)) if cells else (None, None),
+                sum(answer in leg.verdicts for answer, _ in cells),
+            )
+            served = None
+            if reading is not None:
+                n = 0 if reading.own is None else reading.own.n
+                served = ((reading.samples.scored, reading.samples.cached), n)
+            if served != held:
+                yield f"{where} files ((cells, replayed), verdicts) {held}, served {served}"
+
+
+def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
+    """A cycle is served stopped exactly as its ledger's last declared phase states it."""
+    for cycle in leg.cycles:
+        phases = [line for line in cycle.own if line["record_type"] == "run_phase"]
+        state = phases[-1]["state"] if phases else {"run_phase": None}
+        declared = None
+        if (reason := state.get("stop_reason")) is not None:
+            declared = (reason, state.get("cause"), state["detail"], phases[-1]["timestamp"])
+        for door, stop in (("tree", cycle.entry.state.stop), ("dashboard", cycle.dashboard.stop)):
+            served = None
+            if stop is not None:
+                said = stop.model_dump(mode="json")
+                served = (said["stop_reason"], said["cause"], said["detail"], said["at"])
+            if served != declared:
+                yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
+
+
+def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
+    """A head-to-head counts, for an arm, its pair and each contrast it joins, the bench rows of the
+    pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread."""
+    subjects: defaultdict[str, list[Subject]] = defaultdict(list)
+    for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
+        subjects[held.dataset_name].append(Subject(held.campaign_id))
+    # One table a dataset: no column reads an L4 outer and a target's campaign as one quantity.
+    tables = [table for of in subjects.values() if (table := subject_evidence(leg.stores, of).head_to_head) is not None]
+    filed: dict[tuple[str, str], set[str]] = {}
+    for cycle in leg.cycles:
+        campaign = Subject.parse_address(cycle.entry.address).campaign_id
+        for line in cycle.own:
+            # A pass a stop cut short is read nowhere, and a verify names no subject.
+            if line["record_type"] == "pass_graded" and line["state"] == "read" and line["subject"]:
+                sent = line["verification"]
+                rows = {key for key, answer, _ in sent["cells"] if answer in leg.verdicts}
+                filed[campaign, sent["sp_hash"]] = rows
+    selected: defaultdict[str, set[str]] = defaultdict(set)
+    for row in [row for table in tables for row in table.rows]:
+        origin, pick, pair = row.bench.origin, row.bench.selected, row.bench.vs_origin
+        if origin is None and pick is None and any(at[0] == row.campaign_id for at in filed):
+            yield f"{row.campaign_id} graded a bench pass, served none"
+        for reading, member in ((origin, pair.a), (pick, pair.b)):
+            if reading is None:
+                continue
+            rows = filed.get((row.campaign_id, reading.sp_hash), set())
+            if reading is pick:
+                selected[row.campaign_id] = rows
+            served = (reading.n, reading.n if member is None else member.n)
+            if served != (len(rows), len(rows)):
+                yield f"{row.campaign_id} {reading.arm.label} filed {len(rows)} bench rows, served (arm, pair) {served}"
+    for contrast in [contrast for table in tables for contrast in table.contrasts]:
+        arms = [*contrast.a.replicates, *contrast.b.replicates]
+        shared = set.intersection(*(selected[arm] for arm in arms))
+        n = None if contrast.lift is None else contrast.lift.estimate.n
+        if set(contrast.differences) != shared or n != (len(shared) if len(shared) > 1 else None):
+            yield f"{arms} share {len(shared)} filed bench rows, served {n}"
+
+
+def walked_once(leg: ServedLeg) -> Iterator[str]:
+    """A walk reads a cell once: past its round's last entry, no arm's lines file a (walk, draw,
+    cell) again once one carried a verdict; an errored attempt the configuration is not charged is
+    asked again (`turns.py::_Phase.owed_catch_ups`)."""
+    for cycle in leg.cycles:
+        read: set[tuple[int, str, int, str, str]] = set()
+        for line in cycle.own:
+            match line["record_type"]:
+                case "round_entered":
+                    read = {at for at in read if at[0] < line["round"]}
+                case "sample_scored" if line["walk"] is not None:
+                    row = line["result"]
+                    at = (line["round"], line["individual_id"], line["walk"], line["draw"])
+                    if (*at, row["sample_key"]) in read:
+                        yield f"{cycle.entry.address}/r{at[0]}/{at[1]} walk {at[2]} {at[3]} files {row['sample_key'][:8]} again"
+                    if row["error"] is None or ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged:
+                        read.add((*at, row["sample_key"]))
+
+
+def read_within_draw(leg: ServedLeg) -> Iterator[str]:
+    """A round's arms and its parent read no row past its draw: every arm walk opens on the whole
+    draw (`sample_total`), so the rows they read together number no more than it; the origin
+    panel's and the bench's reads are the round's past its draw, by design."""
+    for cycle in leg.cycles:
+        read: defaultdict[int, set[str]] = defaultdict(set)
+        drawn: dict[int, int] = {}
+        for line in cycle.own:
+            if line["record_type"] != "sample_scored" or line["role"] not in ("panel", "parent"):
+                continue
+            read[line["round"]].add(line["result"]["sample_key"])
+            if line["role"] == "panel" and line["draw"] == "own":
+                drawn[line["round"]] = max(drawn.get(line["round"], 0), line["sample_total"])
+        for rnd, total in drawn.items():
+            if len(read[rnd]) > total:
+                yield f"{cycle.entry.address}/r{rnd} read {len(read[rnd])} rows on a draw of {total}"
+
+
+def bought_within_ceiling(leg: ServedLeg) -> Iterator[str]:
+    """A round's arm walks and the parent's reads buy no more cells, unreplayed, than its wiring's
+    ceiling."""
+    for cycle in leg.cycles:
+        wired = [line for line in cycle.chain if line["record_type"] == "run_wiring"]
+        for line in cycle.own if wired else ():
+            if line["record_type"] == "round_closed" and line["round"] > 0:
+                walk = sum(not r for cells in line["cells"].values() for _, _, r in cells)
+                if walk > (ceiling := wired[-1]["round_walk_cells_ceiling"]):
+                    yield f"{cycle.entry.address}/r{line['round']} bought {walk} > {ceiling}"
+
+
+def ranked_crown(leg: ServedLeg) -> Iterator[str]:
+    """A round a ranking selector crowned files the rule it ranked by as what decided it, never
+    the race's pairing (`RankingSelector.select`)."""
+    root, campaigns = Root.from_env(), leg.stores.campaigns
+    selectors = {
+        held.campaign_id: select_optimizer(
+            cycle_config(leg.stores, campaigns.campaign_cycle(held.root_hop)).config.optimization, root
+        ).selector
+        for held in campaigns.list_campaigns(lifecycle="all")
+    }
+    # A member declares the protocol by subclassing it, which no `isinstance` reads.
+    ranks_by = {
+        held: selector.name for held, selector in selectors.items() if RankingSelector in type(selector).__mro__
+    }
+    ranked = {"state": ReadingState.RANKED.value, "a": None, "b": None}
+    for cycle in leg.cycles:
+        rule = ranks_by.get(Subject.parse_address(cycle.entry.address).campaign_id)
+        for line in cycle.own if rule else ():
+            election = line.get("election") if line["record_type"] == "round_closed" else None
+            if election and election["ending"] == RoundEnding.CROWNED.value:
+                said = {k: election["deciding_pair"][k] for k in (*ranked, "ranked_by")}
+                if said != ranked | {"ranked_by": rule}:
+                    yield f"{cycle.entry.address}/r{line['round']} crowned by {rule}, filed {said}"
+
+
+def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutline | InnerCycleOutline:
+    """*entry* as an outer's read outlines it: its outline kind's fields of it, its cycles outlined, the rest whole."""
+    kind = InnerCampaignOutline if isinstance(entry, HierarchyCampaign) else InnerCycleOutline
+    fields = {
+        name: getattr(entry, name) for name in kind.model_fields if name not in ("entry_kind", "status", "caveat")
+    }
+    if isinstance(entry, HierarchyCampaign):
+        fields["status"] = entry.state.status
+        fields["caveat"] = next((line for line in entry.lines if line.key == "unplaced"), None)
+    else:
+        fields["facts"] = InnerCycleFacts(**{name: getattr(entry.facts, name) for name in InnerCycleFacts.model_fields})
+    fields["children"] = [outline_of(c) if isinstance(c, HierarchyCycle) else c for c in entry.children]
+    return kind.model_validate(fields)
+
+
+# A lens of each kind on terms an L4 outer and its inner targets both carry; each dial's term is one every offline
+# origin measures above 0 (no call is billed, and an outer's cell has no target prompt).
+NESTED_LENSES = ("abort:all_off", "score:fitness / 2", "dials:tokens=0.5,latency=0.25")
+
+
+def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
+    """A top read's outline of an inner campaign is that campaign's own read, outlined: at the head, at the middle
+    line of the top's root ledger, at the middle line of an inner leaf's own ledger, under a lens of each kind, and
+    at a moment under a lens. An L4 leg compares an outline at each of them."""
+
+    async def read(address: str, at: int | None, at_cycle: str | None, lens: str | None) -> HierarchyCampaign:
+        params = HierarchySubtreeParams(address=address, at=at, at_cycle=at_cycle, lens=lens)
+        served = await answer_read(params, leg.stores)
+        assert isinstance(served, HierarchyCampaign), "a campaign's address serves its entry"
+        return served
+
+    async def wrong() -> list[str]:
+        found: list[str] = []
+        compared: Counter[str] = Counter()
+        lines = {c.entry.address: len(c.own) for c in leg.cycles}
+        hosts = {Subject.parse_address(c.address).root_campaign_id for c in leg.campaigns if c.parent is not None}
+        l4 = any(tag.kind == "self_optimization" for c in leg.campaigns for tag in c.tags)
+        assert hosts or not l4, "an L4 leg's inner campaigns hang from no host"
+        for held in [c for c in leg.stores.campaigns.list_campaigns(lifecycle="all") if c.campaign_id in hosts]:
+            root = Subject(held.campaign_id, held.root_hop.cycle_id).address
+            middle = lines[root] // 2
+            head = await read(held.campaign_id, None, None, None)
+            leaves = [c.address for e in entries_under(head) if isinstance(e, InnerCampaignOutline) for c in e.children]
+            moments = [
+                ("head", None, None, None),
+                ("middle", middle, root, None),
+                *(("inner leaf", lines[leaf] // 2, leaf, None) for leaf in leaves[-1:]),
+                *(("lens", None, None, lens) for lens in NESTED_LENSES),
+                ("moment and lens", middle, root, NESTED_LENSES[0]),
+            ]
+            for name, at, at_cycle, lens in moments:
+                top = await read(held.campaign_id, at, at_cycle, lens)
+                for outline in [e for e in entries_under(top) if isinstance(e, InnerCampaignOutline)]:
+                    compared[name] += 1
+                    own = outline_of(await read(outline.address, at, at_cycle, lens))
+                    if own.model_dump(mode="json") != outline.model_dump(mode="json"):
+                        found.append(
+                            f"{outline.address} at {name} ({at}, {lens}) reads otherwise than its top's outline"
+                        )
+        if l4:
+            unread = [m for m in ("head", "middle", "inner leaf", "lens", "moment and lens") if not compared[m]]
+            assert not unread, f"an L4 leg compares no outline at {unread}"
+        return found
+
+    yield from asyncio.run(wrong())
+
+
+INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
+    nested_reads_as_top,
+    candidates_its_own,
+    counted_as_drawn,
+    closed_as_lined,
+    walked_once,
+    read_within_draw,
+    round_bills_as_filed,
+    sends_name_their_arm,
+    arm_bills_as_filed,
+    cells_as_filed,
+    stop_as_declared,
+    bench_counts_as_filed,
+    bought_within_ceiling,
+    ranked_crown,
+)
