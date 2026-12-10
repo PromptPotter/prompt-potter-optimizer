@@ -7,6 +7,7 @@
 campaign:
   sp_budget_origin: 40
   task_framing: committed
+  # An upload's check-in drafts the matcher whose gold fits its bank over it (`matchers.py::drafted_matcher`).
   scoring: label_match(predicted, ground_truth)
   display_metric: fitness
   hard_sample_order: info_gain

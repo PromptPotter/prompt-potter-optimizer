@@ -35,6 +35,9 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/scoring/formula/matchers.py::_label_match::ValueError": (
         "a non-numeric label falls through to the exact match"
     ),
+    "application/scoring/formula/matchers.py::_json::json.JSONDecodeError": (
+        "a reply or gold that spells no JSON is read as none, by contract: it grades a miss or fits no object gold"
+    ),
     "application/scoring/formula/matchers.py::_meetings_met::(KeyError, IndexError, ValueError)": (
         "a schedule's first unreadable step ends the walk it grades"
     ),

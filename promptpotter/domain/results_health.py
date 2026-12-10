@@ -338,7 +338,8 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
             key="origin_out_of_form",
             tone="danger",
             label="Origin misses are replies out of form",
-            detail=f"{origin.misses_out_of_form} of {origin.misses} misses are replies out of form: its matcher found "
+            detail=f"{origin.misses_out_of_form} of {origin.misses} misses are replies out of form, against "
+            f"{origin.hits_out_of_form} of {origin.hits} hits: its matcher found "
             "no answer where the reply form puts it, so it read a fallback or nothing. A format failure reads as a "
             "skill miss here, and a candidate that only fixes the form reads as a gain. Read one such reply beside its "
             "truth, and state the form in the origin's prompt on a new campaign.",
@@ -472,11 +473,18 @@ def compute_round_health(
     scored = [f for r in sheet.scoreable if (f := r.grade.fitness) is not None]
     truth = [f for r in truth_graded(sheet) if (f := r.grade.fitness) is not None]
     wrong = bool(truth) and max(truth) <= 0.0 and not health.no_result_count
-    misses = [r for r in truth_graded(sheet) if not r.hit]
+    graded = truth_graded(sheet)
+    misses, hits = [r for r in graded if not r.hit], [r for r in graded if r.hit]
     return health, OriginReading(
         constant_floor=constant_floor,
         none_right=wrong and constant_floor is not None and constant_floor.below,
         headroom=sum(scored) / len(scored) < 1.0 if scored else None,
         misses=len(misses),
-        misses_out_of_form=sum(1 for r in misses if r.grade.answer_form not in (None, "in_form")),
+        misses_out_of_form=_out_of_form(misses),
+        hits=len(hits),
+        hits_out_of_form=_out_of_form(hits),
     )
+
+
+def _out_of_form(rows: Sequence[GradedCell]) -> int:
+    return sum(1 for r in rows if r.grade.answer_form not in (None, "in_form"))

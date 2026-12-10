@@ -101,14 +101,14 @@ _ALLOWED_AST_NODES: frozenset[type[ast.AST]] = frozenset(
 )
 
 
-_CALLABLE_NAMES: frozenset[str] = frozenset(SAFE_BUILTINS["__builtins__"]) | frozenset(MATCHERS)
+_CALLABLE_NAMES: frozenset[str] = frozenset(SAFE_BUILTINS["__builtins__"]) | frozenset(MATCHERS.table)
 
 
 def _helper_arguments(tree: ast.AST) -> set[int]:
     return {
         id(arg)
         for node in ast.walk(tree)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS.table
         for arg in (*node.args, *(kw.value for kw in node.keywords))
     }
 
@@ -223,7 +223,7 @@ def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
         "error": facts.error,
         "predicted": facts.predicted,
         "ground_truth": facts.ground_truth,
-        **{name: m.score for name, m in MATCHERS.items()},
+        **{name: m.score for name, m in MATCHERS.table.items()},
     }
     # Inside a ranking the rank is bound even at ``None``, which ``rr`` scores as a miss.
     if grade.n_candidates is not None:
@@ -246,7 +246,7 @@ def cell_namespace(facts: MeasuredCell, grade: Grade) -> dict[str, Any]:
     return ns
 
 
-CELL_INTRINSIC_NAMES: frozenset[str] = CELL_BOUND_NAMES | frozenset(MATCHERS)
+CELL_INTRINSIC_NAMES: frozenset[str] = CELL_BOUND_NAMES | frozenset(MATCHERS.table)
 """A ``pipeline_data`` key colliding with one of these is SILENTLY dropped by ``cell_namespace``'s splat."""
 
 # What the namespace binds off `PipelineData`: its keys the cell's own binding does not take
@@ -309,9 +309,8 @@ def compile_scorer(
 
     scorer_id = auto_scorer_id(per_sample, per_cell, judge_instrument=judge_instrument)
     matcher = matcher_of(per_sample)
-    span = None if matcher is None else MATCHERS[matcher].answer
-    own = None if matcher is None else MATCHERS[matcher].ranking
-    fields = None if matcher is None else MATCHERS[matcher].fields
+    member = None if matcher is None else MATCHERS.get(matcher)
+    span, own, fields = (None, None, None) if member is None else (member.answer, member.ranking, member.fields)
     # A rank is a position against a LABEL: a labelless cell sits in no ranking.
     ranking = None if verifier_graded else backend_rank if own is None else own
 
@@ -446,8 +445,8 @@ def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument:
             said = f"the scoring block carries both '{DIALS_KEY}' and 'per_cell'"
             raise ScoringFormulaError(f"{said}: dials declare the composite, so two criteria.")
         if (matcher := block.get(MATCHER_KEY)) is not None:
-            if "per_sample" in block or matcher not in MATCHERS:
-                said = f"campaign scoring block's matcher {matcher!r} is none of {sorted(MATCHERS)}"
+            if "per_sample" in block or matcher not in MATCHERS.table:
+                said = f"campaign scoring block's matcher {matcher!r} is none of {sorted(MATCHERS.table)}"
                 raise ScoringFormulaError(f"{said}, beside no 'per_sample'.")
             block = {**block, "per_sample": f"{matcher}(predicted, ground_truth)"}
         per_sample = block.get("per_sample")

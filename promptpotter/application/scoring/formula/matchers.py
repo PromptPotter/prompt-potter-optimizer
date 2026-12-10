@@ -4,13 +4,13 @@ import ast
 import json
 import re
 import string
-from collections.abc import Callable
-from typing import NamedTuple
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.scoring import MeasuredCell, find_rank
+from promptpotter.domain.scoring import MeasuredCell, ScoringFormulaError, find_rank
 from promptpotter.shared.answer_text import (
     NO_SPAN,
     AnswerSpan,
@@ -24,6 +24,7 @@ from promptpotter.shared.answer_text import (
     text_list_items,
     text_list_rank,
 )
+from promptpotter.shared.plugin_registry import Registry
 
 
 def _gsm8k_match(predicted: str, ground_truth: str) -> float:
@@ -277,30 +278,33 @@ def _field_value(value: object) -> str | None:
     return _field_value(float(text)) if _NUMBER_RE.fullmatch(text) else text
 
 
-def _accepted(name: str, expected: object) -> set[str]:
-    """``""`` is a value, "not stated"."""
-    spelled = [_field_value(v) for v in expected] if isinstance(expected, list) else [None]
-    if not spelled or None in spelled:
-        raise ValueError(f"the gold of field {name!r} is {expected!r}, not a list of values")
-    return {value for value in spelled if value is not None}
+def _json(text: str) -> object:
+    """The JSON value *text* spells; ``None`` where it spells none."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return None
+
+
+def _graded_fields(gold: object) -> dict[str, set[str]] | None:
+    """Each graded field's accepted spellings, in the gold's order (``""`` is a value, "not stated";
+    a ``null`` gold grades its field on no row); ``None`` where *gold* is no object listing one."""
+    if not isinstance(gold, dict):
+        return None
+    accepted: dict[str, set[str]] = {}
+    for name, values in gold.items():
+        spelled = [_field_value(v) for v in values] if isinstance(values, list) else [None]
+        if values is not None and (not spelled or None in spelled):
+            return None
+        accepted |= {} if values is None else {name: {v for v in spelled if v is not None}}
+    return accepted or None
 
 
 def _field_hits(predicted: str, ground_truth: str) -> dict[str, bool]:
-    """Keyed by the gold's GRADED fields, in its order: a ``null`` gold grades its field on no row."""
-    gold = json.loads(ground_truth)
-    accepted = (
-        {name: _accepted(name, values) for name, values in gold.items() if values is not None}
-        if isinstance(gold, dict)
-        else {}
-    )
-    if not accepted:
-        raise ValueError(f"fields_match grades an object gold naming a field: {ground_truth!r}")
-    try:
-        said = json.loads(predicted)
-    except json.JSONDecodeError:
-        said = {}
-    if not isinstance(said, dict):
-        said = {}
+    if (accepted := _graded_fields(json.loads(ground_truth))) is None:
+        raise ValueError(f"fields_match grades an object gold listing each graded field's values: {ground_truth!r}")
+    said = _json(predicted)
+    said = said if isinstance(said, dict) else {}
     return {name: name in said and _field_value(said[name]) in values for name, values in accepted.items()}
 
 
@@ -332,24 +336,38 @@ def _math_answer(text: str) -> AnswerSpan:
     return bold if bold.form == "none" else bold._replace(form="fell_back")
 
 
-class Matcher(NamedTuple):
+@dataclass(frozen=True, kw_only=True)
+class Matcher:
+    """A scorer a formula calls by ``name``: a registered member declaring its whole contract, which
+    every reader asks. Its own readings are the spans ``answer`` tags ``in_form``; a ``fell_back``
+    span is a departure ``ports`` names."""
+
+    name: str
     score: Callable[..., float]
+    # The gold it grades, said to an operator; `grades` decides whether one row's gold is of it,
+    # `None` where it reads no gold text (a rank), so no bank drafts it.
+    gold: str
+    grades: Callable[[str], bool] | None
     # The span `score` reads off a reply and how it found it (`AnswerSpan.form`); `None` where it reads no answer text.
-    answer: Callable[[str], AnswerSpan] | None
+    answer: Callable[[str], AnswerSpan] | None = None
     # What scoring reads; `""` where it compares the raw text.
     reads: str
     # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);
     # `""` where scoring declares no form.
-    form: str
+    form: str = ""
+    # It reads one of a closed label set, so a bank's labels are enumerated under its form.
+    labels: bool = False
     # What a prompt block may presume of a reply this matcher reads.
-    admits: frozenset[Presumption]
+    admits: frozenset[Presumption] = frozenset()
     # Where the truth sits in a ranking `score` reads of its own, and its width; `None` where it
     # reads none, so its cells carry the backend's (`backend_rank`).
-    ranking: Callable[[MeasuredCell], tuple[int | None, int]] | None
+    ranking: Callable[[MeasuredCell], tuple[int | None, int]] | None = None
     # DECLARED: `score` answers 0 or 1, never between, so its mean is a share of hits.
     two_valued: bool
     # Each graded field's verdict, by name; `None` where `score` grades one answer.
     fields: Callable[[str, str], dict[str, bool]] | None = None
+    # The grader it ports and each departure from it.
+    ports: str
 
     @property
     def note(self) -> str:
@@ -357,111 +375,196 @@ class Matcher(NamedTuple):
         return f"{self.reads} {self.form}".strip()
 
 
-_LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
+def _scalar(gold: str) -> bool:
+    """One answer, never a JSON object or list: what a label, a span or an expression is."""
+    return bool(gold.strip()) and not isinstance(_json(gold), dict | list)
 
-MATCHERS: dict[str, Matcher] = {
-    "rr": Matcher(_rr, None, "", "", frozenset(), _ranking_rank, False),
-    "gsm8k_match": Matcher(
-        _gsm8k_match,
-        _number_answer(extract_gsm8k_number),
-        "Scoring reads the answer from the '#### N' field (else the last number in the text).",
-        "End with the final number on its own line as '#### 42'.",
-        _LAST_LINE,
-        None,
-        True,
-    ),
-    "aime_match": Matcher(
-        _aime_match,
-        _number_answer(extract_boxed_number),
-        "Scoring reads the final integer from the last \\boxed{N} (else the last number).",
-        "Put the answer in \\boxed{} on the last line — e.g. \\boxed{42}.",
-        _LAST_LINE,
-        None,
-        True,
-    ),
-    "label_match": Matcher(
-        _label_match,
-        extract_last_bold,
-        "Scoring matches the LAST bolded span (the last **…** run) of the output, lowercased; an "
+
+def _object_of(*keys: str) -> Callable[[str], bool]:
+    def grades(gold: str) -> bool:
+        return isinstance(held := _json(gold), dict) and all(k in held for k in keys)
+
+    return grades
+
+
+_LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
+ENTRY_POINT_GROUP = "promptpotter.matchers"
+"""Published: renaming it un-registers every third-party matcher at once."""
+
+# Declaration order is the draft's: the first member whose gold fits a bank is drafted (`drafted_matcher`).
+_BUILTIN: tuple[Matcher, ...] = (
+    Matcher(
+        name="label_match",
+        score=_label_match,
+        gold="one label or short answer",
+        grades=_scalar,
+        answer=extract_last_bold,
+        reads="Scoring matches the LAST bolded span (the last **…** run) of the output, lowercased; an "
         "unbolded answer stays buried in the reasoning and scores as a miss.",
-        "Commit the final answer on its own last line wrapped in double asterisks — e.g. **TRUE**.",
-        _LAST_LINE,
-        None,
-        True,
+        form="Commit the final answer on its own last line wrapped in double asterisks — e.g. **TRUE**.",
+        labels=True,
+        admits=_LAST_LINE,
+        two_valued=True,
+        ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
+        "departs: an unbolded reply falls back to its last line",
     ),
-    "em_match": Matcher(
-        _em_match,
-        extract_last_bold,
-        "Scoring compares the LAST bolded span to the gold answer after SQuAD normalization "
-        "(lowercased, punctuation and a/an/the removed, whitespace collapsed); a sentence around "
-        "it, an extra word or a dropped one scores as a miss.",
-        "Commit the final answer on its own last line wrapped in double asterisks, as the exact "
-        "span the source states — e.g. **Arthur's Magazine**.",
-        _LAST_LINE,
-        None,
-        True,
-    ),
-    "math_match": Matcher(
-        _math_match,
-        _math_answer,
-        "Scoring compares the LAST \\boxed{…} (else the last bolded span) to the gold answer after "
-        "normalising LaTeX spacing, \\left/\\right, \\dfrac, \\text{}, degree and dollar signs.",
-        "Put the final answer alone in \\boxed{} on the last line, in the simplest exact form the "
-        "problem asks for — no units, no words and no equals sign inside the box.",
-        _LAST_LINE,
-        None,
-        True,
-    ),
-    "fields_match": Matcher(
-        _fields_match,
-        None,
-        "Scoring reads the reply as one JSON object and compares each graded field to its gold "
+    Matcher(
+        name="fields_match",
+        score=_fields_match,
+        gold="a JSON object listing each graded field's accepted values",
+        grades=lambda gold: _graded_fields(_json(gold)) is not None,
+        reads="Scoring reads the reply as one JSON object and compares each graded field to its gold "
         "value, ignoring case, extra whitespace and how a true/false or a number is spelled; a "
         "field whose gold lists several values accepts any of them, and an empty string is a real "
         "answer meaning not stated. The score is the share of graded fields right.",
-        "",
-        frozenset(),
-        None,
-        False,
-        _field_hits,
+        two_valued=False,
+        fields=_field_hits,
+        ports="none: PromptPotter's own share of graded fields right",
     ),
-    "list_rr": Matcher(
-        _list_rr,
-        _list_answer,
-        "Scoring looks for the held-out item in an ORDERED LIST, earlier scoring higher; bullets "
+    Matcher(
+        name="em_match",
+        score=_em_match,
+        gold="one answer span",
+        grades=_scalar,
+        answer=extract_last_bold,
+        reads="Scoring compares the LAST bolded span to the gold answer after SQuAD normalization "
+        "(lowercased, punctuation and a/an/the removed, whitespace collapsed); a sentence around "
+        "it, an extra word or a dropped one scores as a miss.",
+        form="Commit the final answer on its own last line wrapped in double asterisks, as the exact "
+        "span the source states — e.g. **Arthur's Magazine**.",
+        # A closed gold set is the answers an exact match reads (the L4 seats' labels on justlogic).
+        labels=True,
+        admits=_LAST_LINE,
+        two_valued=True,
+        ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
+        "the last bold span, else the last line",
+    ),
+    Matcher(
+        name="math_match",
+        score=_math_match,
+        gold="one LaTeX answer",
+        grades=_scalar,
+        answer=_math_answer,
+        reads="Scoring compares the LAST \\boxed{…} (else the last bolded span) to the gold answer after "
+        "normalising LaTeX spacing, \\left/\\right, \\dfrac, \\text{}, degree and dollar signs.",
+        form="Put the final answer alone in \\boxed{} on the last line, in the simplest exact form the "
+        "problem asks for — no units, no words and no equals sign inside the box.",
+        admits=_LAST_LINE,
+        two_valued=True,
+        ports="hendrycks/math is_equiv's string rules; departs: no decimal-to-fraction rewrite, and an "
+        "unboxed reply falls back to its last bold span, else its last line",
+    ),
+    Matcher(
+        name="gsm8k_match",
+        score=_gsm8k_match,
+        gold="a solution ending '#### N', or the number N",
+        grades=lambda gold: _scalar(gold) and span_number(extract_gsm8k_number(gold)) is not None,
+        answer=_number_answer(extract_gsm8k_number),
+        reads="Scoring reads the answer from the '#### N' field (else the last number in the text).",
+        form="End with the final number on its own line as '#### 42'.",
+        admits=_LAST_LINE,
+        two_valued=True,
+        ports="openai/grade-school-math's '#### N' answer; departs: a reply without one falls back to its last number",
+    ),
+    Matcher(
+        name="aime_match",
+        score=_aime_match,
+        gold="one integer",
+        grades=lambda gold: gold.strip().removeprefix("-").isdigit(),
+        answer=_number_answer(extract_boxed_number),
+        reads="Scoring reads the final integer from the last \\boxed{N} (else the last number).",
+        form="Put the answer in \\boxed{} on the last line — e.g. \\boxed{42}.",
+        admits=_LAST_LINE,
+        two_valued=True,
+        ports="the AIME integer read off the last box; departs: an unboxed reply falls back to its last number",
+    ),
+    Matcher(
+        name="list_rr",
+        score=_list_rr,
+        gold="the one item an ordered list should hold",
+        grades=_scalar,
+        answer=_list_answer,
+        reads="Scoring looks for the held-out item in an ORDERED LIST, earlier scoring higher; bullets "
         "and '1.' are stripped, and prose around the list makes its own line an item.",
-        "Emit only the list: one item per line, nothing before or after it, no commentary on the same line.",
-        frozenset(),
-        _line_rank,
-        False,
+        form="Emit only the list: one item per line, nothing before or after it, no commentary on the same line.",
+        ranking=_line_rank,
+        two_valued=False,
+        ports="reciprocal rank (1/k) of the held-out item among the reply's lines",
     ),
-    "meeting_plan_match": Matcher(
-        _meeting_plan_match,
-        extract_solution,
-        "Scoring replays the itinerary after the LAST 'SOLUTION:' sentence by sentence with the "
+    Matcher(
+        name="meeting_plan_match",
+        score=_meeting_plan_match,
+        gold="a NaturalPlan meeting instance (constraints, dist_matrix, golden_plan)",
+        grades=_object_of("constraints", "dist_matrix", "golden_plan"),
+        answer=extract_solution,
+        reads="Scoring replays the itinerary after the LAST 'SOLUTION:' sentence by sentence with the "
         "official NaturalPlan checker (travel takes the matrix's minutes, a meeting counts only "
         "in the friend's window for their minimum, each friend once, stopping at the first broken "
         "rule); it scores when the friends validly met equal the gold plan's count.",
-        "End with 'SOLUTION:' and the itinerary alone, each sentence one of 'You start at X at "
+        form="End with 'SOLUTION:' and the itinerary alone, each sentence one of 'You start at X at "
         "9:00AM.', 'You travel to Y in N minutes and arrive at 9:20AM.', 'You wait until 10:30AM.' "
         "or 'You meet NAME for M minutes from 10:30AM to 12:30PM.'",
-        frozenset(),
-        None,
-        True,
+        two_valued=True,
+        ports="google-deepmind/natural-plan evaluate_meeting_planning.py::validator_from_text, as is",
     ),
-    "blocksworld_plan_match": Matcher(
-        _blocksworld_plan_match,
-        extract_plan_block,
-        "Scoring simulates the plan from the initial conditions: a line in another form or an "
+    Matcher(
+        name="blocksworld_plan_match",
+        score=_blocksworld_plan_match,
+        gold="a Blocksworld instance (below, goal)",
+        grades=_object_of("below", "goal"),
+        answer=extract_plan_block,
+        reads="Scoring simulates the plan from the initial conditions: a line in another form or an "
         "action whose preconditions fail is a miss, a hit only when every goal fact holds.",
-        "Finish with '[PLAN]', one action per line ('pick up the red block', 'unstack the red block "
+        form="Finish with '[PLAN]', one action per line ('pick up the red block', 'unstack the red block "
         "from on top of the blue block', 'put down the red block', 'stack the red block on top of "
         "the blue block'), then '[PLAN END]', with nothing else between the markers.",
-        frozenset(),
-        None,
-        True,
+        two_valued=True,
+        ports="PlanBench task 1 as VAL grades it",
     ),
-}
+    Matcher(
+        name="rr",
+        score=_rr,
+        gold="no gold text: the truth's rank among the backend's candidates",
+        grades=None,
+        reads="",
+        ranking=_ranking_rank,
+        two_valued=False,
+        ports="reciprocal rank (1/k) of the truth in the backend's ranking",
+    ),
+)
+
+
+def _validate(m: object, origin: str) -> Matcher:
+    if not isinstance(m, Matcher):
+        raise TypeError(f"[{origin}] resolved to {type(m).__name__}, not a Matcher.")
+    where = f"matcher {m.name!r} [{origin}]"
+    if not m.name.isidentifier():
+        raise ValueError(f"{where}: its name is no Python identifier, so no formula can call it.")
+    if not m.ports:
+        raise ValueError(f"{where}: names no grader it ports, so its departures cannot be read.")
+    if m.labels and not m.form:
+        raise ValueError(f"{where}: reads a closed label set but declares no form to enumerate it under.")
+    if m.fields is not None and m.two_valued:
+        raise ValueError(f"{where}: grades fields, so its score is a share, never two-valued.")
+    return m
+
+
+MATCHERS = Registry(ENTRY_POINT_GROUP, lambda: ((__name__, m) for m in _BUILTIN), _validate)
+
+
+def fitting_matchers(truths: Sequence[str]) -> list[str]:
+    """The members a bank of *truths* may be scored by, in declaration order: each whose gold every
+    truth is, and each reading no gold text (`Matcher.grades`)."""
+    table = MATCHERS.table.items()
+    return [name for name, m in table if m.grades is None or all(m.grades(truth) for truth in truths)]
+
+
+def drafted_matcher(running: str, truths: Sequence[str]) -> str:
+    """What a bank of *truths* drafts over the *running* matcher: itself where its gold fits every row
+    or no member's does, else the first member whose gold does."""
+    if running in (fit := fitting_matchers(truths)):
+        return running
+    return next((name for name in fit if MATCHERS.get(name).grades is not None), running)
 
 
 def _emits_two_valued(node: ast.expr, emitters: frozenset[str]) -> bool:
@@ -477,7 +580,7 @@ def _emits_two_valued(node: ast.expr, emitters: frozenset[str]) -> bool:
         return _emits_two_valued(node.body, emitters) and _emits_two_valued(node.orelse, emitters)
     if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)):
         return False
-    if (matcher := MATCHERS.get(node.func.id)) is not None:
+    if (matcher := MATCHERS.table.get(node.func.id)) is not None:
         return matcher.two_valued
     clamp = node.func.id in ("min", "max") and not node.keywords
     return clamp and all(_emits_two_valued(arg, emitters) for arg in node.args)
@@ -486,9 +589,9 @@ def _emits_two_valued(node: ast.expr, emitters: frozenset[str]) -> bool:
 def fitness_scale_of(per_sample: str, emitters: frozenset[str]) -> tuple[MeasurandUnit, bool]:
     """A rate where the formula IS one matcher's call, its mean that matcher's share, else a score; two-valued where its
     expression over what emits (the matchers, and ``emitters``: the terms a judge or connector declares 0/1) is."""
-    body = ast.parse(per_sample, mode="eval").body
+    body = _parsed(per_sample).body
     called = body.func.id if isinstance(body, ast.Call) and isinstance(body.func, ast.Name) else ""
-    return ("rate" if called in MATCHERS else "score"), _emits_two_valued(body, emitters)
+    return ("rate" if called in MATCHERS.table else "score"), _emits_two_valued(body, emitters)
 
 
 def matcher_of(per_sample: str | None) -> str | None:
@@ -497,17 +600,25 @@ def matcher_of(per_sample: str | None) -> str | None:
         return None
     called = {
         node.func.id
-        for node in ast.walk(ast.parse(per_sample, mode="eval"))
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS
+        for node in ast.walk(_parsed(per_sample))
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS.table
     }
     return called.pop() if len(called) == 1 else None
+
+
+def _parsed(per_sample: str) -> ast.Expression:
+    """A formula that does not parse is refused typed, naming it, so a landing step names the file it read."""
+    try:
+        return ast.parse(per_sample, mode="eval")
+    except SyntaxError as exc:
+        raise ScoringFormulaError(f"the scoring formula {per_sample!r} does not parse: {exc.msg}") from exc
 
 
 def reply_form(matcher: str | None, labels: tuple[str, ...] | None) -> ReplyForm | None:
     """THE form a reply takes for *matcher* (`matcher_of`) to read it, its bank's closed *labels*
     (`tabular_ingest.py::closed_label_set`) enumerated under it; ``None`` where scoring declares
     none (no matcher, several, or one stating no form), so the field stays authored."""
-    read = MATCHERS.get(matcher or "")
+    read = MATCHERS.table.get(matcher or "")
     if read is None or not read.form:
         return None
     return ReplyForm(text=read.form, spans=read.answer is not None, labels=labels or ())
@@ -516,4 +627,4 @@ def reply_form(matcher: str | None, labels: tuple[str, ...] | None) -> ReplyForm
 def admits(schema: PipelineSchema, matcher: str | None) -> frozenset[Presumption]:
     """The one admission rule: what a run's chain and its cell's matcher (`matchers.py::matcher_of`) let a block presume."""
     ranking = {Presumption.RANKING} if schema.emits_ranking else set()
-    return frozenset(ranking) | (frozenset() if matcher is None else MATCHERS[matcher].admits)
+    return frozenset(ranking) | (frozenset() if matcher is None else MATCHERS.get(matcher).admits)

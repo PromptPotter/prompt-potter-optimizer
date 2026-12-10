@@ -119,15 +119,19 @@ class OriginReading(FrozenModel):
     none_right: bool
     # False where every cell it scored is right; `None` where it scored none.
     headroom: bool | None
-    # The misses it read against a truth, and those whose reply its matcher read out of form
+    # The misses and hits it read against a truth, and those whose reply its matcher read out of form
     # (`Grade.answer_form`: a fallback, or no span at all).
     misses: int
     misses_out_of_form: int
+    hits: int
+    hits_out_of_form: int
 
     @property
     def out_of_form(self) -> bool:
-        """Most of its misses are replies out of form: a format failure, never a skill one."""
-        return 2 * self.misses_out_of_form > self.misses
+        """Most of its misses are replies out of form, a larger share than of its hits: the form parts
+        misses from hits, a format failure, never a skill one. Hits read out of form alike blame no form."""
+        parts = self.hits == 0 or self.misses_out_of_form * self.hits > self.hits_out_of_form * self.misses
+        return 2 * self.misses_out_of_form > self.misses and parts
 
     @property
     def halts(self) -> bool:

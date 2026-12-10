@@ -3206,7 +3206,7 @@ export interface DraftCampaignWire {
   /** The upload's head, keyed by the RAW headers (`headers`). */
   sample_preview: Record<string, string>[];
   n_samples: number;
-  /** The matchers a check-in may pick between. */
+  /** The matchers a check-in may pick between: those its bank's gold fits. */
   scoring_matchers: string[];
   /** `config.scoring` read as the matcher and dials a check-in picks. */
   criterion: DraftCriterion;
@@ -5221,7 +5221,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2a8f819c74251118";
+export const SERVED_CONTRACT = "7771d0e932f3a088";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

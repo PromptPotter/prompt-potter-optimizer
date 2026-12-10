@@ -95,7 +95,7 @@ def cell_name_owners() -> tuple[NameOwner, ...]:
         NameOwner("a row-health term", ROW_HEALTH_TERMS),
         # `ground_truth_rank` and `error` among them: the cell's grade and message serve them.
         NameOwner("a name the namespace binds off the cell", CELL_BOUND_NAMES),
-        NameOwner("a matcher", frozenset(MATCHERS)),
+        NameOwner("a matcher", frozenset(MATCHERS.table)),
         # `target_prompt_chars` among them: its channel reads the field.
         NameOwner(_PIPELINE_KEY, PIPELINE_BOUND_NAMES),
         # `{step}_step_turns` names a step the backend's turns carry, unknown before a cell lands.

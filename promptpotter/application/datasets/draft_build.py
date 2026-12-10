@@ -13,7 +13,7 @@ from promptpotter.application.pipeline_resolve import ServedPipeline, draft_pipe
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.application.scoring.formula.matchers import MATCHERS, fitting_matchers
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, SetupStep, UploadBasis
 from promptpotter.domain.command_events import CommandRecord, draft_subject
@@ -52,7 +52,9 @@ class DraftCampaignWire(StrictModel):
     slug: str
     sample_preview: list[dict[str, str]] = Field(description="The upload's head, keyed by the RAW headers (`headers`).")
     n_samples: int
-    scoring_matchers: list[str] = Field(description="The matchers a check-in may pick between.")
+    scoring_matchers: list[str] = Field(
+        description="The matchers a check-in may pick between: those its bank's gold fits."
+    )
     criterion: DraftCriterion = Field(description="`config.scoring` read as the matcher and dials a check-in picks.")
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
@@ -153,7 +155,9 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     return DraftCampaignWire(
         **draft.model_dump(include=_SERVED_AS_HELD),
         draft_id=draft.draft_id,
-        scoring_matchers=sorted(MATCHERS),
+        scoring_matchers=fitting_matchers(
+            [] if pipeline.bank is None else [s.ground_truth or "" for s in pipeline.bank.samples]
+        ),
         criterion=pipeline.criterion,
         config=config,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
@@ -183,7 +187,11 @@ def _recap(draft: DraftFile, connector: str, criterion: DraftCriterion) -> str:
         else f"evolve a prompt that turns each “{draft.column_query or 'your input'}” into "
         f"the right “{draft.column_ground_truth or 'the target'}”"
     )
-    scorer = criterion.matcher or "its formula"
+    scorer = (
+        "its formula"
+        if criterion.matcher is None
+        else f"{criterion.matcher}, which grades {MATCHERS.get(criterion.matcher).gold}"
+    )
     return f"PromptPotter will {lead} — running {connector}, scoring by {scorer}."
 
 

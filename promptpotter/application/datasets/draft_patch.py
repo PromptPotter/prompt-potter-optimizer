@@ -4,7 +4,7 @@ from typing import Any
 
 from promptpotter import connectors
 from promptpotter.application.datasets.draft_campaign import draft_criterion, draft_modes, mode_exclusions
-from promptpotter.application.datasets.startability import checkin_rows
+from promptpotter.application.datasets.startability import checkin_rows, draft_bank
 from promptpotter.application.datasets.tabular_ingest import answer_terms_from_rows, parse_answer_terms
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -18,11 +18,14 @@ from promptpotter.application.pipeline_responses import node_rows
 from promptpotter.application.scoring.evaluators import campaign_owners
 from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
+    MATCHER_KEY,
     SCORING_BLOCK_KEYS,
     campaign_terms,
     parse_dials,
+    scoring_matcher,
     spell_dials,
 )
+from promptpotter.application.scoring.formula.matchers import drafted_matcher
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
@@ -72,6 +75,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
 
+    _columns(draft, patch, changes, provenance)
     was = draft_pipeline(stores, draft, held)
     config = draft.config
     sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)
@@ -103,6 +107,10 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
             except ValueError as exc:
                 raise OperatorInputError(f"patch.node_narrowing.{node}: {exc}") from exc
         config["optimizer_narrowing"] = narrowed
+    if isinstance(draft.basis, UploadBasis) and changes.keys() & {"column_query", "column_ground_truth"}:
+        config = (
+            config if "scoring" in sent else _drafted_scorer(stores, draft.patch(provenance, **changes), config, was)
+        )
     if config != draft.config:
         laid = draft_pipeline(stores, draft.patch(**changes, config=config), served)
         if "scoring" in sent:
@@ -112,6 +120,12 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if patch.raw_task_description is not None:
         changes["raw_task_description"] = patch.raw_task_description
         provenance["task_description"] = Provenance.CONFIRMED
+    return draft.patch(provenance, **changes), served
+
+
+def _columns(
+    draft: DraftFile, patch: EditDraftPatch, changes: dict[str, Any], provenance: dict[str, Provenance]
+) -> None:
     for name, key in (("column_query", "column.query"), ("column_ground_truth", "column.ground_truth")):
         if (column := getattr(patch, name)) is None:
             continue
@@ -121,7 +135,18 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
             )
         changes[name] = column
         provenance[key] = Provenance.CONFIRMED
-    return draft.patch(provenance, **changes), served
+
+
+def _drafted_scorer(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
+    """An upload's scorer once its columns cut a bank: the member whose gold fits it (`drafted_matcher`),
+    the running one where it fits; a formula calling no one matcher is the operator's, kept."""
+    if (running := scoring_matcher(was.cycle.config)) is None or (bank := draft_bank(stores, columned, None)) is None:
+        return config
+    if (drafted := drafted_matcher(running, [s.ground_truth or "" for s in bank.samples])) == running:
+        return config
+    held = config.get("scoring")
+    block = {k: v for k, v in held.items() if k != "per_sample"} if isinstance(held, dict) else {}
+    return {**config, "scoring": {**block, MATCHER_KEY: drafted}}
 
 
 def _picked_mode(
