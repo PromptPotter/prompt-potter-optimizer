@@ -8,7 +8,7 @@ from typing import cast
 from factories import PARENT, arm_key, arm_state, fact_root, measurements, round_result, score_summary, sheet
 
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
-from promptpotter.application.optimizers.potter.election import RoundDecision, RoundWinner
+from promptpotter.application.optimizers.potter.election import PooledParent, RoundDecision, RoundWinner
 from promptpotter.application.optimizers.potter.escalation import stand_decline
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.scoring.paired import MemberRows
@@ -18,9 +18,9 @@ from promptpotter.domain.arms import ArmPosition, is_leader_eligible
 from promptpotter.domain.crowning_bar import CrowningBar, NextParent
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.fork import Declined, ForkDecline
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.round import InRunCells
+from promptpotter.domain.round_ending import RoundAdvance, RoundEnding, round_advance
 from promptpotter.domain.run_standing import declared_selection, line_reference
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.shared.measurement_context import RoleScope
@@ -32,9 +32,16 @@ def election_knobs() -> ElectionKnobs:
 
 
 def _winner(
-    arms: list[ArmKey], adopted: ArmKey, *, bar: CrowningBar, next_parent: NextParent = "crowned"
+    arms: list[ArmKey],
+    adopted: ArmKey,
+    *,
+    bar: CrowningBar,
+    next_parent: NextParent = "crowned",
+    parent: PooledParent | None = None,
 ) -> RoundWinner:
-    return RoundWinner(arms=arms, coverage_floor=6, bar=bar, next_parent=next_parent, adopted=adopted, pairs=_PAIRS)
+    return RoundWinner(
+        arms=arms, parent=parent, coverage_floor=6, bar=bar, next_parent=next_parent, adopted=adopted, pairs=_PAIRS
+    )
 
 
 def _decide(vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], adopted: CellSheet) -> RoundDecision:
@@ -42,7 +49,8 @@ def _decide(vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], adopted: CellSh
         return vote.pairs.member(key, held, name=None, role=None, cut=False)
 
     against = member(vote.adopted, adopted)
-    pairings = {key: vote.pairs.over_reference(against, member(key, rows[key])) for key in vote.arms}
+    read = vote.arms if vote.parent is None else [*vote.arms, vote.parent.arm]
+    pairings = {key: vote.pairs.over_reference(against, member(key, rows[key])) for key in read}
     return vote.decide(vote.subjects(pairings))
 
 
@@ -152,6 +160,33 @@ def test_a_round_crowning_none_moves_on_only_to_a_leader_the_adopted_did_not_bea
         assert vote.stands_on([decided.ending, decided.leading]) == stands_on, (
             "a replay's counterfactual is not the arm the round ends on"
         )
+
+
+def test_a_parent_short_of_the_bar_is_crowned_on_the_cells_it_pooled_and_on_neither_round_alone() -> None:
+    # Three cells won and none lost reads an e-value of 3.75 a round; the six pooled read 18.1, past 2 / 0.15.
+    adopted, parent, arm = ArmKey("parent"), ArmKey("stood"), ArmKey("tied")
+    base = [0.0] * 4 + [1.0] * 4
+    rows = {
+        adopted: sheet(measurements(base)),
+        parent: sheet(measurements([1.0, 1.0, 1.0, *base[3:]])),
+        arm: sheet(measurements(base)),
+    }
+    bar = CrowningBar(statistic="e_process", admission=0.85)
+    alone = _winner([arm], adopted, bar=bar, parent=PooledParent(arm=parent, wins=0, losses=0))
+    first = _decide(alone, rows, rows[adopted])
+    assert (first.ending, first.leading) == (RoundEnding.HELD, arm), "a parent crowned on one round's three cells"
+    against = _PAIRS.member(adopted, rows[adopted], name=None, role=None, cut=False)
+    stood = _PAIRS.over_reference(against, _PAIRS.member(parent, rows[parent], name=None, role=None, cut=False))
+    entered = round_result(1, improved=False, voted={"moved_to": parent, "vs_reference": {parent: stood}})
+    carried = PooledParent.carried(parent, adopted, [entered])
+    assert (carried.wins, carried.losses) == (3, 0), "the round it led did not file what it won"
+    pooled = _decide(_winner([arm], adopted, bar=bar, parent=carried), rows, rows[adopted])
+    assert pooled == RoundDecision(parent, RoundEnding.CROWNED), "six pooled wins did not crown the parent"
+    assert isinstance(stood, ReadPair) and stood.headline.side == "spans", "guard: its own draw does not separate"
+    assert round_advance(RoundEnding.CROWNED, stood, "e_process") is RoundAdvance.ADVANCED, (
+        "a crown on a confidence bar was read again on the interval"
+    )
+    assert round_advance(RoundEnding.CROWNED, stood, "paired_point") is RoundAdvance.NOT_SEPARATED
 
 
 def test_a_round_that_crowns_none_hands_on_its_leader_and_keeps_its_crown() -> None:

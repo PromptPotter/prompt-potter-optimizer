@@ -12,20 +12,14 @@ from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
-from promptpotter.domain.origin_panel import (
-    LineRate,
-    OverlapReading,
-    RoundAdvance,
-    RoundEnding,
-    line_by_individual,
-    newest_line,
-)
+from promptpotter.domain.origin_panel import LineRate, OverlapReading, line_by_individual, newest_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
+from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
 from promptpotter.domain.ruler import LevelSeries, ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
@@ -506,9 +500,8 @@ def served_rounds(
             previous = selection
             seen.update(selection)
         election, benched = close.election, bench.get(close.round)
-        ending = None if election is None else election.ending
-        leading = None if election is None else election.leading
-        held = None if election is None or not election.ending.moves_line else election.adopted
+        ending, leading = election.ending, election.leading
+        held = election.adopted if ending.moves_line else None
         precision = (
             None
             if leading is None or ending is RoundEnding.ADOPTED
@@ -520,11 +513,9 @@ def served_rounds(
                 round=close.round,
                 leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
                 ending=ending,
-                advance=None if election is None else election.advance,
-                crown=None if election is None else election.crown,
-                decided_on=None
-                if election is None or election.deciding_pair is None
-                else election.deciding_pair.decided_text,
+                advance=election.advance,
+                crown=election.crown,
+                decided_on=None if election.deciding_pair is None else election.deciding_pair.decided_text,
                 candidates=[
                     DashboardCandidate(
                         reading=reading

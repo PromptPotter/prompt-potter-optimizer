@@ -10,7 +10,7 @@ from factories import election, measurement, pipeline_schema, samples, scorer_of
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.origin_panel import NotSeparatedStall, OverlapReading, PanelTrigger, TriggeredReading
+from promptpotter.domain.origin_panel import OverlapReading, PanelTrigger, TriggeredReading
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
@@ -22,6 +22,7 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.round import Election
+from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.shared.measurement_context import RoleScope
 
@@ -130,7 +131,6 @@ def _line_read(
             TriggeredReading(trigger=PanelTrigger.N_MIN, reading=read(label, grades, origin))
             for label, grades in triggered
         ),
-        vs_previous_pick=read(*picks[-1], picks[-2]) if len(picks) >= 2 else None,
     )
     if not improved:
         return LineRead(panel, election())

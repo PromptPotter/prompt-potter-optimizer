@@ -322,7 +322,7 @@ class StandingRounds(NamedTuple):
     @property
     def elections(self) -> dict[int, Election]:
         """Each close's: no entry = never elected; elected-and-crowned-nobody has no selected arm."""
-        return {n: e for n, close in self.rounds.items() if (e := close.election) is not None}
+        return {n: close.election for n, close in self.rounds.items()}
 
     @property
     def crowns(self) -> dict[int, ArmKey]:

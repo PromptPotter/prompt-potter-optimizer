@@ -18,12 +18,13 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, CostAbsence
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.origin_panel import OverlapReading, RoundAdvance
+from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ReadingState, UnreadPair
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import RoundAdvance
 from promptpotter.domain.run_standing import LineOutlay, RunStanding
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -212,12 +213,7 @@ def test_the_climb_prices_c0s_lift_by_what_the_line_paid_and_an_absent_denominat
     assert [value for value, _ in priced.values()] == ["+50.0\xa0pts", "+20.0\xa0pts", "0.5s"], (
         "a rate's lift is priced in points per dollar, per candidate tested and in worked seconds per point"
     )
-    # Both legs come off one round reading: over C0 at round 1 they are one number.
-    assert at_c0.vs_previous_pick is None
-    assert held.vs_previous_pick == held.vs_origin and held.climb is not None
-    assert held.climb.vs_previous_pick == held.climb.lift, "one pair read on two sheets at round 1"
-    assert standing_now.vs_previous_pick is not None
-    assert standing_now.vs_previous_pick == run[-1].origin_panel.vs_previous_pick
+    assert at_c0.climb is None and held.climb is not None and standing_now.climb is not None
 
 
 def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_refused(

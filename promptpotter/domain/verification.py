@@ -122,7 +122,7 @@ class VerifyReading(FrozenModel):
     composite_difference: Estimate | None = Field(description="`fresh` minus `recorded` on the composite.")
     vs_origin: PairedReading = Field(description="Over the campaign origin, on every non-bench cell both measured.")
     # Newcombe's band under a two-valued fitness; a graded one reads Welch's where both sides spread, else Newcombe's
-    # over each side's band, a constant side's SE floored at 1/(4n). `None` on `hard` picks or a side too short.
+    # over each side's band, a constant side's the exact one (`statistics.py::constant_band`). `None` on `hard` picks or a side too short.
     held: bool | None = Field(description="Whether the 95% band of fresh minus recorded reaches 0.")
 
     @property

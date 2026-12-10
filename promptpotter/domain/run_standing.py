@@ -7,7 +7,6 @@ from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.origin_panel import Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     UNIT_FORMATS,
@@ -21,6 +20,7 @@ from promptpotter.domain.paired_reading import (
     lift_versus,
 )
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded
@@ -33,12 +33,12 @@ def closed_after_origin(rounds: Sequence[int]) -> int:
 def rounds_without_advance(rounds: Sequence[Round]) -> int:
     depth = 0
     for rr in reversed(rounds):
-        match None if rr.election is None else rr.election.stall:
+        match rr.election.stall:
             case StallEffect.STARTS | StallEffect.RESETS:
                 break
             case StallEffect.COUNTS:
                 depth += 1
-            case StallEffect.SKIPS | None:
+            case StallEffect.SKIPS:
                 pass
     return depth
 
@@ -48,7 +48,7 @@ def stalls_left(rounds: Sequence[Round], lives: tuple[int, int]) -> int:
     start, cap = lives
     bank = max(0, min(cap, start))
     for rr in rounds:
-        if rr.election is None or not rr.election.electable:
+        if not rr.election.electable:
             continue
         match rr.election.stall:
             case StallEffect.RESETS:
@@ -111,14 +111,14 @@ class LineStep(NamedTuple):
 
 def best_line(rounds: Sequence[Round]) -> list[LineStep]:
     """The declared picks, never a high-water of each round's composite: those sat different rows."""
-    individuals = {head.individual.id: head.individual for rr in rounds if (head := rr.head) is not None}
+    individuals = {head.individual.id: head.individual for rr in rounds for head in (rr.head,)}
     return [LineStep(arm=arm, opt_sp=individuals[arm.key]) for arm in pick_line(rounds)]
 
 
 def pick_line(rounds: Sequence[Round]) -> list[ArmName]:
     picks: dict[ArmKey, ArmName] = {}
     for rr in rounds:
-        if rr.election is not None and (key := rr.election.selected) is not None:
+        if (key := rr.election.selected) is not None:
             picks.setdefault(key, arm_name(key, rr.arms[key], rr.round))
     return list(picks.values())
 
@@ -135,7 +135,7 @@ def round_clocks(rounds: Sequence[Round]) -> RoundClocks:
         return next((r.round for r in rounds if holds(r)), None)
 
     return RoundClocks(
-        rounds_to_separable=first(lambda r: r.election is not None and r.election.advance is RoundAdvance.ADVANCED),
+        rounds_to_separable=first(lambda r: r.election.advance is RoundAdvance.ADVANCED),
         rounds_to_improved=first(lambda r: r.improved),
     )
 
@@ -147,22 +147,22 @@ def line_reference(rounds: Sequence[Round], *, origin: ArmKey) -> RoundArm:
         (
             RoundArm(round=rr.round, arm=rr.election.ended_on)
             for rr in reversed(rounds)
-            if rr.election is not None and rr.election.ending.moves_line
+            if rr.election.ending.moves_line
         ),
         RoundArm(round=0, arm=origin),
     )
 
 
 def declared_selection[R: Round](rounds: Sequence[R]) -> R:
-    return next(rr for rr in reversed(rounds) if rr.election is not None and rr.election.selected is not None)
+    return next(rr for rr in reversed(rounds) if rr.election.selected is not None)
 
 
 class LiftLevels(NamedTuple):
-    """Every individual a line's elections read, at a level in fitness units: ``levels`` by individual id
-    (its latest reading), ``picks`` each electing round's ended-on arm's level as that round left it.
+    """Every individual a line's elections read, at its fitness lift over the origin: ``fitness_lift`` by
+    individual id (its latest reading), ``picks`` each electing round's ended-on arm's as that round left it.
     An individual absent, or a ``None`` pick, sits on a rung that was never read: stated, never zero."""
 
-    levels: dict[str, float]
+    fitness_lift: dict[str, float]
     picks: dict[int, float | None]
 
 
@@ -170,18 +170,17 @@ def lift_levels(rounds: Iterable[Round], *, on: Mapping[str, float] | None = Non
     """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, on *on*
     (a fork's parent's ladder), where an adopted origin absent is the line's 0. Lifts on fresh draws from one row
     population telescope, so a level estimates a lift over the origin; only single readings' order is noisy."""
-    levels = {} if on is None else dict(on)
+    fitness_lift = {} if on is None else dict(on)
     picks: dict[int, float | None] = {}
     for rr in rounds:
-        if (election := rr.election) is None:
-            continue
+        election = rr.election
         if election.ending is RoundEnding.ADOPTED:
-            levels.setdefault(election.ended_on, 0.0)
+            fitness_lift.setdefault(election.ended_on, 0.0)
         for key, pair in election.rungs.items():
-            if (bar := levels.get(pair.a.address.individual_id)) is not None:
-                levels[key] = bar + pair.headline.estimate.value
-        picks[rr.round] = levels.get(election.ended_on)
-    return LiftLevels(levels, picks)
+            if (bar := fitness_lift.get(pair.a.address.individual_id)) is not None:
+                fitness_lift[key] = bar + pair.headline.estimate.value
+        picks[rr.round] = fitness_lift.get(election.ended_on)
+    return LiftLevels(fitness_lift, picks)
 
 
 class LineOutlay(FrozenModel):
@@ -205,21 +204,19 @@ class ClimbRate(NamedTuple):
 
 
 class Climb(NamedTuple):
-    """The selection's lift over C0, priced by what the line paid, and over the pick it displaced."""
+    """The selection's lift over C0, priced by what the line paid. Its lift over the pick it displaced is its
+    crowning round's `Election.crown`."""
 
     candidate: str
     lift: str
     over_origin: str
-    vs_previous_pick: str | None
-    over_previous_pick: str | None
     measurand: str
     rates: list[ClimbRate]
 
     @property
     def line(self) -> str:
-        """The lead line: who, both lifts as named, every rate (an absent one as `—` with its reason)."""
-        previous = "" if self.vs_previous_pick is None else f", {self.vs_previous_pick} {self.over_previous_pick}"
-        return f"{self.candidate}: {self.lift} {self.over_origin}{previous} · " + " · ".join(
+        """The lead line: who, the lift as named, every rate (an absent one as `—` with its reason)."""
+        return f"{self.candidate}: {self.lift} {self.over_origin} · " + " · ".join(
             f"— {rate.per} ({rate.sub})" if rate.value is None else f"{rate.value} {rate.per}" for rate in self.rates
         )
 
@@ -239,16 +236,10 @@ def _climb(standing: RunStanding) -> Climb | None:
     else:
         assert usd is not None, "a lift priced per dollar names what the search incurred"
         searched = f"{usd_text(usd)} of search"
-    previous = standing.vs_previous_pick
-    over = previous.headline if previous is not None and previous.state is ReadingState.READ else None
     return Climb(
         candidate=standing.selection_name,
         lift=lift_text(lift, unit),
         over_origin=lift_versus("origin", pair.cell_set),
-        vs_previous_pick=None if over is None else lift_text(over.estimate.value, over.measurand.unit),
-        over_previous_pick=(
-            None if previous is None or over is None else lift_versus("previous pick", previous.cell_set)
-        ),
         measurand=headline.measurand.key,
         rates=[
             ClimbRate(
@@ -290,9 +281,6 @@ class RunStanding(FrozenModel):
     )
     changes: str = Field(description="What `selection` changed, in its proposer's words; empty on the origin.")
     vs_origin: PairedReading = Field(description="`selection` (`b`) over C0 (`a`): the newest origin-panel reading.")
-    # From the round reading `vs_origin` comes from (`OverlapReading.vs_previous_pick`); `vs_origin` itself where
-    # the previous pick is C0; null on the origin, or where that reading pairs no such two.
-    vs_previous_pick: PairedReading | None = Field(description="`selection` (`b`) over the pick it displaced (`a`).")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
     advanced: int = Field(description="Of those, how many crowns cleared the adopted on their draw; never summed.")
@@ -332,50 +320,31 @@ class RunStanding(FrozenModel):
     @classmethod
     def after(cls, rounds: Sequence[Round], *, outlay: LineOutlay) -> RunStanding:
         declared = declared_selection(rounds)
-        picked = [key for rr in rounds if rr.election and (key := rr.election.selected) is not None]
+        picked = [key for rr in rounds if (key := rr.election.selected) is not None]
         chosen = picked[-1]
         arms: dict[str, ArmName] = {arm.key: arm for arm in pick_line(rounds)}
-        before = [individual for individual in picked if individual != chosen]
-        vs_origin, panel = next(
+        vs_origin = next(
             (
-                (reading, rr.origin_panel)
+                reading
                 for rr in reversed(rounds)
                 if rr.round >= declared.round
                 for reading in (rr.origin_panel.lead, *rr.origin_panel.earlier)
                 if reading.state is ReadingState.READ and reading.b.address.individual_id == chosen
             ),
-            (declared.origin_panel.lead, declared.origin_panel),
-        )
-        # Both legs read one sheet: where the previous pick is C0, its leg IS the origin leg.
-        displaced = (before[-1], chosen) if before else None
-        vs_previous_pick = next(
-            (
-                pair
-                for pair in (vs_origin, panel.vs_previous_pick)
-                if pair is not None
-                and pair.a is not None
-                and pair.b is not None
-                and (pair.a.address.individual_id, pair.b.address.individual_id) == displaced
-            ),
-            None,
+            declared.origin_panel.lead,
         )
         after_origin = [rr for rr in rounds if rr.round > 0]
         return cls(
             rounds_without_advance=rounds_without_advance(rounds),
             selection=arms[chosen],
-            reelection=next(
-                rr.election.reelection for rr in reversed(rounds) if rr.election and rr.election.selected == chosen
-            ),
+            reelection=next(rr.election.reelection for rr in reversed(rounds) if rr.election.selected == chosen),
             changes=""
             if vs_origin.state is ReadingState.SAME_INDIVIDUAL
             else declared.arms[chosen].changes_description,
             vs_origin=vs_origin,
-            vs_previous_pick=vs_previous_pick,
             rounds_closed=closed_after_origin([rr.round for rr in rounds]),
             improved=sum(1 for rr in after_origin if rr.improved),
-            advanced=sum(
-                1 for rr in after_origin if rr.election is not None and rr.election.advance is RoundAdvance.ADVANCED
-            ),
+            advanced=sum(1 for rr in after_origin if rr.election.advance is RoundAdvance.ADVANCED),
             candidates_tested=sum(rr.candidates_scored for rr in after_origin),
             search_usd=outlay.search_usd,
             worked_s=outlay.worked_s,

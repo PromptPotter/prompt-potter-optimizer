@@ -281,7 +281,7 @@ def test_a_keyed_lock_file_remade_at_its_path_reads_its_names_anew(tmp_path: Pat
 def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_would(world: World, line: Shared) -> None:
     adopted, (hop, banked_by) = world.adopt(line), line.made
     branch = closed_round(adopted.stores, hop, 1, banked_by, moment=None)
-    assert branch is not None and branch.election is not None
+    assert branch is not None
     key = branch.election.ended_on
     paid = {cell.facts.answer for cell in branch.rows(key)}
     lens = ConfigOverrides(scoring={"per_cell": "0.5 * fitness + 0.25"})

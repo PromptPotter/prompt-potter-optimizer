@@ -1066,60 +1066,6 @@ export const SERVED: ServedValues = {
         "instrument_id": "00000000000000000000000000000015",
         "ranked_by": null
        },
-       "vs_previous_pick": {
-        "scope": "report",
-        "spec": {
-         "alpha": 0.05
-        },
-        "state": "pass_stopped",
-        "a": {
-         "address": {
-          "path": [
-           {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
-           }
-          ],
-          "individual_id": "0000000000000001",
-          "arm": {
-           "key": "0000000000000001",
-           "round": 0,
-           "label": "C0"
-          },
-          "pass_role": null
-         },
-         "n": 14,
-         "bought": 0
-        },
-        "b": {
-         "address": {
-          "path": [
-           {
-            "campaign_id": "justlogic.d234__000011",
-            "cycle_id": "cycle_000000000012"
-           }
-          ],
-          "individual_id": "0000000000000013",
-          "arm": {
-           "key": "0000000000000013",
-           "round": 1,
-           "label": "C1.1"
-          },
-          "pass_role": null
-         },
-         "n": 0,
-         "bought": 0
-        },
-        "cell_set": {
-         "name": "origin_panel",
-         "basis": "declared",
-         "id": "0000000000000053",
-         "dataset_hash": "00000000000000000000000000000015",
-         "size": 14
-        },
-        "instrument_id": "00000000000000000000000000000015",
-        "ranked_by": null
-       },
        "rounds_closed": 4,
        "improved": 1,
        "advanced": 1,
@@ -1676,60 +1622,6 @@ export const SERVED: ServedValues = {
      "reelection": null,
      "changes": "Rewrite the instruction (generation 0, variant 0).",
      "vs_origin": {
-      "scope": "report",
-      "spec": {
-       "alpha": 0.05
-      },
-      "state": "pass_stopped",
-      "a": {
-       "address": {
-        "path": [
-         {
-          "campaign_id": "justlogic.d234__000011",
-          "cycle_id": "cycle_000000000012"
-         }
-        ],
-        "individual_id": "0000000000000001",
-        "arm": {
-         "key": "0000000000000001",
-         "round": 0,
-         "label": "C0"
-        },
-        "pass_role": null
-       },
-       "n": 14,
-       "bought": 0
-      },
-      "b": {
-       "address": {
-        "path": [
-         {
-          "campaign_id": "justlogic.d234__000011",
-          "cycle_id": "cycle_000000000012"
-         }
-        ],
-        "individual_id": "0000000000000013",
-        "arm": {
-         "key": "0000000000000013",
-         "round": 1,
-         "label": "C1.1"
-        },
-        "pass_role": null
-       },
-       "n": 0,
-       "bought": 0
-      },
-      "cell_set": {
-       "name": "origin_panel",
-       "basis": "declared",
-       "id": "0000000000000053",
-       "dataset_hash": "00000000000000000000000000000015",
-       "size": 14
-      },
-      "instrument_id": "00000000000000000000000000000015",
-      "ranked_by": null
-     },
-     "vs_previous_pick": {
       "scope": "report",
       "spec": {
        "alpha": 0.05
@@ -2419,7 +2311,6 @@ export const SERVED: ServedValues = {
         "instrument_id": "00000000000000000000000000000015",
         "ranked_by": null
        },
-       "vs_previous_pick": null,
        "rounds_closed": 2,
        "improved": 0,
        "advanced": 0,
@@ -2687,7 +2578,6 @@ export const SERVED: ServedValues = {
       "instrument_id": "00000000000000000000000000000015",
       "ranked_by": null
      },
-     "vs_previous_pick": null,
      "rounds_closed": 2,
      "improved": 0,
      "advanced": 0,
@@ -3333,8 +3223,7 @@ export const SERVED: ServedValues = {
     "ranked_by": null
    },
    "earlier": [],
-   "triggered": [],
-   "vs_previous_pick": null
+   "triggered": []
   },
   OwnLevel: {
    "fitness": {
@@ -3506,6 +3395,7 @@ export const SERVED: ServedValues = {
     "elects_on": "fitness",
     "deciding_pair": null,
     "reelection": null,
+    "crowned_on": null,
     "stall": "starts"
    },
    "candidates": [
@@ -3717,60 +3607,6 @@ export const SERVED: ServedValues = {
    "reelection": null,
    "changes": "Rewrite the instruction (generation 0, variant 0).",
    "vs_origin": {
-    "scope": "report",
-    "spec": {
-     "alpha": 0.05
-    },
-    "state": "pass_stopped",
-    "a": {
-     "address": {
-      "path": [
-       {
-        "campaign_id": "justlogic.d234__000011",
-        "cycle_id": "cycle_000000000012"
-       }
-      ],
-      "individual_id": "0000000000000001",
-      "arm": {
-       "key": "0000000000000001",
-       "round": 0,
-       "label": "C0"
-      },
-      "pass_role": null
-     },
-     "n": 14,
-     "bought": 0
-    },
-    "b": {
-     "address": {
-      "path": [
-       {
-        "campaign_id": "justlogic.d234__000011",
-        "cycle_id": "cycle_000000000012"
-       }
-      ],
-      "individual_id": "0000000000000013",
-      "arm": {
-       "key": "0000000000000013",
-       "round": 1,
-       "label": "C1.1"
-      },
-      "pass_role": null
-     },
-     "n": 0,
-     "bought": 0
-    },
-    "cell_set": {
-     "name": "origin_panel",
-     "basis": "declared",
-     "id": "0000000000000053",
-     "dataset_hash": "00000000000000000000000000000015",
-     "size": 14
-    },
-    "instrument_id": "00000000000000000000000000000015",
-    "ranked_by": null
-   },
-   "vs_previous_pick": {
     "scope": "report",
     "spec": {
      "alpha": 0.05
@@ -4174,8 +4010,7 @@ export const SERVED: ServedValues = {
        "ranked_by": null
       },
       "earlier": [],
-      "triggered": [],
-      "vs_previous_pick": null
+      "triggered": []
      },
      "panel_precision": null,
      "optimizer_facts": [
@@ -4711,7 +4546,7 @@ export const SERVED: ServedValues = {
      {
       "node": "pobb",
       "knob": "epsilon",
-      "label": "PoBB ε",
+      "label": "PoBB ε on P(best)",
       "value": 0.05,
       "integer": false
      }
@@ -5102,7 +4937,7 @@ export const SERVED: ServedValues = {
     "sub": null,
     "detail": "Replayed from our own archive — no provider was reached, so the cell cost nothing and there is no discount to report."
    },
-   "series_version": "00000000000000f6",
+   "series_version": "00000000000000f5",
    "series_held": false,
    "observed": {
     "key": "0000000000000045",
@@ -5334,8 +5169,7 @@ export const SERVED: ServedValues = {
      "ranked_by": null
     },
     "earlier": [],
-    "triggered": [],
-    "vs_previous_pick": null
+    "triggered": []
    },
    "panel_precision": null,
    "optimizer_facts": [

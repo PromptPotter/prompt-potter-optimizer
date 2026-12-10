@@ -21,13 +21,13 @@ from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import OptimizerState, RoundOutput, StateSlice
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
 from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
@@ -122,6 +122,7 @@ class Cycle:
                 adopted=None,
                 electable=[],
                 elects_on=selected.elects_on,
+                crowned_on=None,
                 not_separated=None,
             ),
             round=0,
@@ -163,15 +164,11 @@ class Cycle:
     @property
     def origin(self) -> OptSearchPoint:
         """Round 0's head: the one answer to which individual is the line's origin."""
-        head = self._rounds[0].head
-        assert head is not None, "round 0 ends on the origin"
-        return head.individual
+        return self._rounds[0].head.individual
 
     def reopen_difficulty(self) -> None:
         """Round 0's view again, on the scorer its walk locked."""
-        head = self._rounds[0].head
-        assert head is not None, "round 0 ends on the origin"
-        self.difficulty = DifficultyView.open(self.session, origin=head.config_key)
+        self.difficulty = DifficultyView.open(self.session, origin=self._rounds[0].head.config_key)
 
     def rng(self, round_num: int, tag: str) -> random.Random:
         """A function of ``run_seed``, the arm's replicate, *round_num* and *tag* alone, so a resume
@@ -278,11 +275,6 @@ class Cycle:
 
     def absorb_round(self, rr: Round) -> None:
         self.restate_rounds([*self.closed_rounds, rr])
-
-    @property
-    def elected(self) -> tuple[Round, Election]:
-        """The last round that elected."""
-        return next((rr, rr.election) for rr in reversed(self.rounds) if rr.election is not None)
 
     @property
     def line_reference(self) -> RoundArm:

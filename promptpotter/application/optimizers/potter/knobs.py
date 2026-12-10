@@ -1,7 +1,7 @@
 """No knob carries a default here: the manifest is the one place a number comes from."""
 
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 
 from pydantic import Field
 
@@ -9,6 +9,7 @@ from promptpotter.application.optimizer_contract import LengthKnobs, Omittable
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.crowning_bar import CrowningStatistic, NextParent
 from promptpotter.domain.layer_fold import Unbounded
+from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pool import Access
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.strict_model import StrictModel
@@ -161,6 +162,25 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
 
 
 class ElectionKnobs(StrictModel):
+    couplings: ClassVar[tuple[Coupling, ...]] = (
+        Coupling(
+            name="pool_parent_under_sign_test",
+            knobs=("pool_parent", "crown"),
+            relation="pool_parent reads a parent's cells again each round it stands; the sign test is valid read once.",
+            consequence="a pooled parent under crown=sign_test would crown past the confidence admission states.",
+            severity="refused",
+            predicate=lambda k, _: k.pool_parent and k.crown == "sign_test",
+        ),
+        Coupling(
+            name="pool_parent_under_paired_point",
+            knobs=("pool_parent", "crown"),
+            relation="pool_parent pools evidence toward a confidence; crown=paired_point crowns on any net gain.",
+            consequence="the point crown reads no pooled evidence, so no parent is re-read and the setting is inert.",
+            severity="inert",
+            predicate=lambda k, _: k.pool_parent and k.crown == "paired_point",
+        ),
+    )
+
     admission: Annotated[float, Knob(Estimand.GATE)] = Field(
         ge=sign_posterior(1, 0),
         lt=1.0,
@@ -189,14 +209,55 @@ class ElectionKnobs(StrictModel):
             "What a round that crowns no arm ends on, so what the next round mutates from; the "
             "declared pick is always the last crown. ``not_lost``: its leader where the adopted "
             "pick did not beat it on what the crown ranks (a neutral move; the line's own parent "
-            "is unread on the draw, so the line may step onto a child its parent beats). "
+            "is unread on the draw unless ``pool_parent`` re-reads it, so the line may step onto a "
+            "child its parent beats). "
             "``leading``: its leader whatever it read (comma selection). ``crowned``: the line's "
             "parent it held (plus selection)."
         )
     )
+    pool_parent: Annotated[bool, Knob(Estimand.SELECTION)] = Field(
+        description=(
+            "Whether a round entered on a parent the line moved to uncrowned re-reads it on the "
+            "adopted pick's cells, the election reading it as one more subject of the bar on the "
+            "cells it won and lost over the pick across every round it stood. Crossing crowns it. "
+            "Buys at most one panel of cells in each such round. Read under ``crown: e_process`` "
+            "alone, the one bar valid read again; refused under ``sign_test``."
+        )
+    )
+
+    @property
+    def pools_parent(self) -> bool:
+        return self.pool_parent and self.crown == "e_process"
+
+
+def _above_the_ladder(knob: str, rung: str) -> Coupling:
+    """*knob* is read only under the `EscalationLadder` predicate *rung*: set off the manifest's
+    value on a ladder that never climbs there, it is inert."""
+    return Coupling(
+        name=f"{knob}_above_the_ladder",
+        knobs=(knob, "escalation_ladder"),
+        relation=f"{knob} is read only on a rung `escalation_ladder` climbs to.",
+        consequence=(
+            f"{knob} is set off the manifest's value, but the ladder never climbs to the rung "
+            "that reads it, so the setting is inert."
+        ),
+        severity="inert",
+        predicate=lambda k, f: not getattr(k.escalation_ladder, rung) and getattr(k, knob) != getattr(f.declared, knob),
+    )
 
 
 class EscalationKnobs(StrictModel):
+    # Each knob's coupling, under the rung that reads it: a patience paces the next rung's climb.
+    couplings: ClassVar[tuple[Coupling, ...]] = tuple(
+        _above_the_ladder(knob, rung)
+        for knob, rung in (
+            ("l1_patience", "fires_l2"),
+            ("l2_patience", "fires_l3"),
+            ("l3_patience", "fires_l3"),
+            *((f"{act}_capability", "fires_l2") for act in ("rebase", "reelect", "terminate")),
+        )
+    )
+
     l1_patience: Annotated[int, Knob(Estimand.CONTROLLER)] = Field(
         ge=0, description="Consecutive non-improving L1 rounds before L2 fires."
     )

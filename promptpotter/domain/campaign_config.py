@@ -2,7 +2,7 @@ import functools
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any, Literal, get_args
+from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -23,12 +23,13 @@ from promptpotter.domain.layer_fold import (
     laid_by,
     rules_of,
 )
-from promptpotter.domain.origin_panel import NotSeparatedStall
+from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeSearchNarrowing, ParamLayer
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
+from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -130,6 +131,38 @@ class OptimizerChoice(StrictModel):
 class OptimizationConfig(OptimizerChoice):
     """The bench's own loop config, plus which optimizer runs and its overlay. An optimizer's knobs
     are its nodes' ``config`` in its manifest, never fields here."""
+
+    # Bound to the run: ``lives_no_headroom`` reads the budget it runs under, a run's own
+    # (`Session.run_budget`), else the one it declares.
+    couplings: ClassVar[tuple[Coupling, ...]] = (
+        Coupling(
+            name="fatal_fastpath_needs_degradation",
+            knobs=("degradation_fatal_fastpath", "degradation_threshold"),
+            relation="The fatal fast-path only runs while the degradation check is armed (degradation_threshold > 0).",
+            consequence=(
+                "degradation_fatal_fastpath is ON but degradation_threshold is 0, so the "
+                "degradation check is disarmed and the fast-path never fires."
+            ),
+            severity="inert",
+            predicate=lambda o, _: o.degradation_fatal_fastpath and o.degradation_threshold == 0,
+        ),
+        Coupling(
+            name="lives_no_headroom",
+            knobs=("lives.start", "budget"),
+            relation="lives stops a stalling run early, but only when the bank can empty before the calendar cap does.",
+            consequence=(
+                "lives.start ≥ budget.rounds, so hearts can never run out first: the run stops on the calendar. Lower "
+                "lives.start to brake a stalling run early, or raise budget.rounds to give it room."
+            ),
+            severity="inert",
+            predicate=lambda o, f: (
+                o.lives is not None
+                and f.budget is not None
+                and f.budget.rounds is not None
+                and o.lives.start >= f.budget.rounds
+            ),
+        ),
+    )
 
     arm_gate: Annotated[ArmGateMode, Knob(Estimand.GATE)] = Field(
         description=(
@@ -245,13 +278,14 @@ class CampaignConfig(StrictModel):
         "scored on a superset stays like-for-like. A bank smaller than this scores on the whole bank (`sample_dataset` "
         "is a prefix slice) — not an error.",
     )
-    origin_panel_cells: Annotated[int | None, Knob(Estimand.SELECTION, Estimand.STOPPING)] = Field(
+    origin_panel_cells: Annotated[int | None, Knob(Estimand.DISPLAY)] = Field(
         None,
         ge=1,
         le=MAX_PASS_ROWS,
         description="How many of each benchmark's cells the origin panel holds — the fixed set every pick is read "
         "against C0 on. It is cut from the cells the origin's own round "
-        "measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks.",
+        "measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. "
+        "A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,

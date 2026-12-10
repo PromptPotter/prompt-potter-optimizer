@@ -36,7 +36,6 @@ from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
-from promptpotter.domain.origin_panel import Decided, Reelection, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, UnreadPair
 from promptpotter.domain.phase_acts import Coupling, StepFact
 from promptpotter.domain.pipeline_params import lay_nodes, node_config_path
@@ -51,6 +50,7 @@ from promptpotter.domain.pool import Access, DemoPool, Pool, PoolEntry
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
+from promptpotter.domain.round_ending import Decided, Reelection, RoundEnding
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
@@ -63,6 +63,7 @@ if TYPE_CHECKING:
     import random
 
     from promptpotter.domain.connector import MeasuredUnit
+    from promptpotter.domain.crowning_bar import CrowningStatistic
     from promptpotter.domain.failures import RuntimeFailure, ValidationFailure
     from promptpotter.domain.fork import ForkDecline
     from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
@@ -144,7 +145,8 @@ class CountKnob:
         return "closed" if self.count(selected, member) > 0 else "off"
 
     def coupling(self, selected: SelectedOptimizer, member: NodeMember) -> Coupling:
-        """Inert where the campaign holds out no demo pool; on the knob's owner's path, never the drawer's."""
+        """Inert where the campaign holds out no demo pool, read on the run's config; on the knob's
+        owner's path, never the drawer's."""
         owner, shots = selected.knob_owner(member, self.knobs), self.count(selected, member)
         return Coupling(
             name=f"{owner}.{self.knob}_without_demo_pool",
@@ -153,7 +155,7 @@ class CountKnob:
             consequence=f"The campaign holds out no demo pool, so {member.name} writes no shot "
             f"and {owner}'s {self.knob} is inert.",
             severity="inert",
-            predicate=lambda config, _budget: shots > 0 and config.dataset_split.demo == 0,
+            predicate=lambda config, _facts: shots > 0 and config.dataset_split.demo == 0,
         )
 
 
@@ -192,6 +194,13 @@ class SelectedOptimizer(Protocol):
     def knobs(self, name: str) -> StrictModel: ...
     def knobs_of[T: StrictModel](self, name: str, kind: type[T]) -> T: ...
     def knob_owner(self, member: NodeMember, kind: type[StrictModel]) -> str: ...
+    def declared_knobs(self, name: str) -> StrictModel:
+        """*name*'s knobs as its manifest declares them, before any overlay."""
+
+    @property
+    def couplings(self) -> tuple[Coupling, ...]:
+        """Each shot count's coupling (`CountKnob.coupling`), in roster order."""
+
     def reached_knobs[T: StrictModel](self, member: NodeMember, kind: type[T]) -> T:
         """*member*'s own where they are a *kind*, else the ONE consulted member's."""
 
@@ -468,7 +477,6 @@ class NodeMember(Protocol):
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset()
     # The pools it draws from, each under the draw that sets its access; read only through `NodeContext.drawn`.
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
-    couplings: ClassVar[tuple[Coupling, ...]] = ()
     # `{row: count}` of declared surface no manifest shows, which `complexity_ledger` sums.
     priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
 
@@ -743,6 +751,8 @@ class MeasuredRound:
     rows: dict[ArmKey, CellSheet]
     # The declared pick, re-read on the round's draw: every arm's `vs_reference` pairs against it.
     adopted: ReadArm
+    # The line's uncrowned parent, re-read beside the adopted where the selector pools it (`Selector.pools_parent`).
+    parent: ReadArm | None
     # Every arm as the round files it, its walk's rows whole: the panel in slot order, then each reference.
     filed: dict[ArmKey, ReadArm]
     # Each filed arm's fold of those rows (`domain/fitness_fold.py::arm_folds`); none for an arm refused before a cell.
@@ -773,6 +783,8 @@ class Selection:
     ranked: Sequence[OptSearchPoint]
     # The reading it decided on: a pair it read, or a ranking it decided by (`UnreadPair.ranked`).
     deciding_pair: PairedReading | None = None
+    # The statistic its bar crowns on (`Election.crowned_on`); a selector declaring no bar names none.
+    crowned_on: CrowningStatistic | None = None
 
 
 class Sampler(NodeMember, Protocol):
@@ -865,6 +877,11 @@ class Selector(NodeMember, Protocol):
     def adopted_read(self, panel: DrawSize) -> int:
         """The most cells ``adopted_cells`` names that no arm's walk buys."""
         return panel.cells
+
+    def pools_parent(self, _selected: SelectedOptimizer) -> bool:
+        """Whether a round entered on a parent the line moved to uncrowned re-reads it on the adopted's cells (role
+        ``proposer``), a second reference ``select`` reads as one more subject of its bar."""
+        return False
 
     def admission(self, _selected: SelectedOptimizer) -> float | None:
         """The ``P(θ_arm > θ_parent)`` ``select`` promotes at, which a race's leader lock-in stops at; ``None`` locks none in."""

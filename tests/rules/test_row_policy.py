@@ -2,10 +2,12 @@
 `scoring/race_protocol.py`): the rows a walk sends and the cut its record replays."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from factories import (
     degradation_health,
+    election,
     measurement,
     measurements,
     optimizer_state,
@@ -19,11 +21,13 @@ from promptpotter.application.bench.resume import replay_all_mismatches
 from promptpotter.application.optimizers.capo.members import PopulationKept
 from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.race import (
+    BoundStopped,
     CapoObjective,
     EliminationCut,
     MinibatchTested,
     PairedTCut,
     PoBBCheck,
+    PoBBStop,
 )
 from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
@@ -32,10 +36,11 @@ from promptpotter.application.scoring.turns import Turn
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.crowning_bar import CrowningBar
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.origin_panel import OverlapReading, RoundEnding
+from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ReadingState
 from promptpotter.domain.records.decision import decision
 from promptpotter.domain.round import Round, RoundRows
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import DeltaRuler, anchor_id_of
 from promptpotter.domain.scoring import CellSheet
 
@@ -62,19 +67,16 @@ def delta_ruler(
 
 
 def _round(cells: dict[ArmKey, CellSheet], **kw: Any) -> Round:
-    return Round(
-        sheets=RoundRows(cells=cells),
-        **{
-            "folds": {},
-            "caught": {},
-            "election": None,
-            "origin_panel": OverlapReading.unpaired(ReadingState.NOT_HELD),
-            "health": degradation_health(),
-            "start": None,
-            "optimizer_state": optimizer_state(),
-        }
-        | kw,
-    )
+    fields: dict[str, Any] = {
+        "folds": {},
+        "caught": {},
+        "election": election(),
+        "origin_panel": OverlapReading.unpaired(ReadingState.NOT_HELD),
+        "health": degradation_health(),
+        "start": None,
+        "optimizer_state": optimizer_state(),
+    }
+    return Round(sheets=RoundRows(cells=cells), **fields | kw)
 
 
 def _keyed_ruler(rows: Sequence[Sample]) -> DeltaRuler:
@@ -212,11 +214,18 @@ def _cut(
     walked: Mapping[ArmKey, CellSheet], parent: CellSheet, **knobs: Any
 ) -> tuple[dict[ArmKey, Any], EliminationCut | None]:
     """PoBB's check on *walked* beside the parent's prior, and the record a cut of `c1` files."""
-    check = PoBBCheck(pobb_knobs(**knobs), n_min=4, ruler=_keyed_ruler(_TEN), parent=ArmKey("parent"))
-    check.register_completed(parent, key=ArmKey("parent"))
-    stops = check.check({ArmKey("parent"): parent, **walked}, {key: len(_TEN) for key in walked})
+    stops = _checked(walked, parent, **knobs)[1]
     stop = stops.get(ArmKey("c1"))
-    return stops, None if stop is None else EliminationCut.of(stop, ArmKey("c1"), ArmKey("parent"))
+    assert stop is None or isinstance(stop, PoBBStop)
+    return dict(stops), None if stop is None else EliminationCut.of(stop, ArmKey("c1"), ArmKey("parent"))
+
+
+def _checked(
+    walked: Mapping[ArmKey, CellSheet], parent: CellSheet, **knobs: Any
+) -> tuple[PoBBCheck, Mapping[ArmKey, Any]]:
+    check = PoBBCheck(pobb_knobs(**knobs), n_min=4, ruler=_keyed_ruler(_TEN), parent=ArmKey("parent"), admission=0.85)
+    check.register_completed(parent, key=ArmKey("parent"))
+    return check, check.check({ArmKey("parent"): parent, **walked}, {key: len(_TEN) for key in walked})
 
 
 def _graded_ten(grades: Mapping[int, float | None]) -> CellSheet:
@@ -226,6 +235,33 @@ def _graded_ten(grades: Mapping[int, float | None]) -> CellSheet:
         else measurement(i, None, sample_key=_TEN[i].key, error="boom", error_category="SERVER")
         for i, g in grades.items()
     )
+
+
+def test_a_stop_on_the_crowns_bound_replays_on_the_flips_it_read_and_locks_in_the_arm_it_favours() -> None:
+    """`race.py::PoBBCheck.check` under `stops_on: e_process`, and `BoundStopped.replay`."""
+    arm, parent = ArmKey("c1"), ArmKey("parent")
+    # An errored cell is read by no side: seven cells flipped, past 1/α = 6.7 for the side that won them.
+    lost_all = _graded_ten({i: None if i == 2 else 0.0 for i in range(8)})
+    for own, against, outcome, flips in (
+        (lost_all, _graded_ten(dict.fromkeys(range(10), 1.0)), "eliminated", (0, 7)),
+        (_graded_ten(dict.fromkeys(range(8), 1.0)), _graded_ten(dict.fromkeys(range(10), 0.0)), "locked_in", (8, 0)),
+        (_graded_ten({i: float(i % 2) for i in range(8)}), _graded_ten(dict.fromkeys(range(10), 0.5)), None, (0, 0)),
+    ):
+        check, stops = _checked({arm: own}, against, stops_on="e_process")
+        if outcome is None:
+            assert not stops, "an arm level with the adopted was stopped on the crown's bound"
+            continue
+        stop = stops[arm]
+        assert (stop.outcome, stop.flips.wins, stop.flips.losses) == (outcome, *flips)
+        assert stop.check_result["gate"] == "e_process", "the abort lens switches a bound stop off by its own gate"
+        assert check.bar is not None
+        record = BoundStopped.of(stop, arm, parent, check.bar)
+        banked = _round(round=3, cells={arm: own, parent: against})
+        assert replay_all_mismatches(banked, [decision(record, True, node=None)]) == [], (
+            "the stop the live rule made is not the stop its own record replays"
+        )
+        short = _round(round=3, cells={arm: own, parent: replace(against, cells=against.cells[:4])})
+        assert replay_all_mismatches(short, [decision(record, True, node=None)]), "a stop replayed on fewer cells"
 
 
 def test_a_cut_replays_on_the_cells_it_was_fit_on_and_on_its_rivals_grades() -> None:
@@ -288,6 +324,7 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         (
             RoundWinner(
                 arms=[unwalked],
+                parent=None,
                 coverage_floor=1,
                 bar=CrowningBar(statistic="paired_point", admission=0.75),
                 next_parent="not_lost",

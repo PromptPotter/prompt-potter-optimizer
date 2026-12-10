@@ -6,6 +6,7 @@ from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, cast
 
+from promptpotter.application.config_map import refused_couplings
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
     NODE_MEMBERS,
@@ -340,11 +341,12 @@ class ManifestSelection:
     def round_walk_cells_ceiling(self, search: int) -> int:
         """The most cells one round's arm walks and the parent's and the adopted's reads buy on the panel."""
         ceilings = []
+        pooled = self.selector.pools_parent(self)
         for pipeline, walk in self.plan.round_walks.items():
             panel, arms = self.round_panel(search, pipeline), self.walk_arms(walk)
             read = self.selector.adopted_read(panel) + sum(p.parent_read(panel) for p in walk)
-            # The parent's reads are a union inside the panel's cells.
-            ceilings.append(arms * panel.cells + min(read, panel.cells))
+            # The parent's reads are a union inside the panel's cells; a pooled parent is a second individual on them.
+            ceilings.append(arms * panel.cells + min(read, panel.cells) + (panel.cells if pooled else 0))
         return max(ceilings)
 
     def node_config(self, name: str) -> NodeCall:
@@ -454,24 +456,9 @@ class ManifestSelection:
 
     @property
     def couplings(self) -> tuple[Coupling, ...]:
-        """Each member's couplings bound to this selection, in roster order, then each shot count's
-        (`CountKnob.coupling`): knob names made paths, the predicate read on ``(config, budget)``;
-        a name the knob model lacks is refused."""
-        bound: list[Coupling] = []
-        for member in self.members:
-            node, knobs, declared = member.name, self.knobs(member.name), self.declared_knobs(member.name)
-            for c in member.couplings:
-                if ghosts := sorted(set(c.knobs) - set(type(knobs).model_fields)):
-                    raise RuntimeError(f"{node}: coupling {c.name!r} names unknown knobs {ghosts}.")
-                bound.append(
-                    Coupling(
-                        **c.model_dump(exclude={"knobs"}),
-                        knobs=tuple(".".join(node_config_path(node, k)) for k in c.knobs),
-                        predicate=lambda config, _budget, c=c, k=knobs, d=declared: c.violated(config, k, d, self),
-                    )
-                )
-        bound += [d.coupling(self, m) for m in self.members if isinstance(d := m.draws.get(DemoPool), CountKnob)]
-        return tuple(bound)
+        """Each shot count's coupling (`CountKnob.coupling`), in roster order; a member's own are
+        its knob model's (`config_map.py::coupling_decls`)."""
+        return tuple(d.coupling(self, m) for m in self.members if isinstance(d := m.draws.get(DemoPool), CountKnob))
 
     @property
     def proposing(self) -> tuple[Proposer, ...]:
@@ -683,11 +670,7 @@ def _refuse_unknown_slots(selected: ManifestSelection) -> None:
 def _refuse_couplings(selected: ManifestSelection) -> None:
     """A ``refused`` coupling is a pairing no run takes, never one it falls back from: asked of
     every selection, so a resume's or a steer's overlay meets it as the mint's does."""
-    refused = [
-        f"{', '.join(c.knobs)}: {c.consequence}"
-        for c in selected.couplings
-        if c.severity == "refused" and c.violated(None, None)
-    ]
+    refused = [f"{', '.join(c.knobs)}: {c.consequence}" for c in refused_couplings(selected)]
     if refused:
         raise OperatorInputError("; ".join(refused), code="coupling_refused")
 

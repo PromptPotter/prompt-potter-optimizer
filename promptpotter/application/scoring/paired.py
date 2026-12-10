@@ -51,8 +51,8 @@ from promptpotter.shared.statistics import (
     declared_two_valued,
     discordant_counts,
     holm_adjusted,
+    mean_se,
     p_floor,
-    paired_diff_posterior,
     paired_mean_t,
     sign_test_p,
 )
@@ -296,8 +296,8 @@ def read_arms(
     return ArmsReading(
         differences,
         mean_lift(measurand, means[0], means[1], pooled=len(a) > 1 or len(b) > 1),
-        paired_diff_posterior(means[1], means[0])[1],
-        paired_diff_posterior([y for _, y in pairs], [x for x, _ in pairs])[1],
+        mean_se([hi - lo for lo, hi in zip(*means, strict=True)]),
+        mean_se([y - x for x, y in pairs]),
     )
 
 

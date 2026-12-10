@@ -53,10 +53,10 @@ from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import Locus, candidate_delta
-from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, level_text
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, detectable
 from promptpotter.domain.scoring import (
     CellSheet,
@@ -188,7 +188,7 @@ _SIDE_VERDICT: dict[LiftSide, str] = {"above": "separated above", "below": "sepa
 
 def _evolution(b: PotterView) -> list[Item]:
     """What each election decided: a crown over the adopted on its round's draw, rows no line member had read."""
-    elected = [(rr.round, rr.election) for rr in b.lineage.rounds if rr.round > 0 and rr.election is not None]
+    elected = [(rr.round, rr.election) for rr in b.lineage.rounds if rr.round > 0]
     if not elected:
         return []
     labels = " · ".join(f"r{rnd} {ROUND_ADVANCE_INFO[election.advance].label}" for rnd, election in elected[-5:])
@@ -684,9 +684,7 @@ def _edits(b: PotterView) -> list[_Edit]:
     counts whatever it changed, its refusal being what the generator is told."""
     by_round: list[list[_Edit]] = []
     for parent_round, rr in pairwise(b.lineage.rounds):
-        if (head := parent_round.head) is None:
-            continue
-        parent = head.individual
+        parent = parent_round.head.individual
         edits = [
             _Edit(rr, key, cand, candidate_idea(cand.individual, parent))
             for key, cand in rr.proposed.items()

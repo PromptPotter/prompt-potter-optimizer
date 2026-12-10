@@ -2806,25 +2806,13 @@
             },
             "title": "Triggered",
             "type": "array"
-          },
-          "vs_previous_pick": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PairedReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The pick (`b`) over the one before it (`a`)."
           }
         },
         "required": [
           "positions",
           "lead",
           "earlier",
-          "triggered",
-          "vs_previous_pick"
+          "triggered"
         ],
         "title": "OverlapReading",
         "type": "object"

@@ -89,12 +89,12 @@ def _forks(family: _Family) -> dict[str, _Fork]:
         index = family.stores.campaigns.load(hop, moment=None)
         assert index is not None
         if name != "l4" and index.parent_cycle_id is not None:
-            out[hop.cycle_id] = _Fork(hop, index.parent_cycle_id, index.cut_round or None)
+            out[hop.cycle_id] = _Fork(hop, index.parent_cycle_id, index.cut_round)
     return out
 
 
-# A lifted round keeps the crown its parent elected, and a parting dims every fork whose start
-# was proposed past it (a rewind's at its cut, a steer's where its arm was), the fork's forks with it.
+# A lifted round keeps the crown its parent elected, and a parting dims every fork whose parent stood
+# past it at its start (a rewind's below its cut, a steer's through its arm's round), the fork's forks with it.
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_campaign_named_alone_answers_its_live_leaf_and_a_named_cycle_its_own(family_tree: _Family) -> None:
     # `dashboard`, `set-limits` and `resume` take `--campaign X` through this one door: a forked
@@ -143,7 +143,7 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
     forks, cycles = _forks(family_tree), {e.address: e for e in entries_under(family_tree.tree)}
 
     def started(fork: _Fork) -> int:
-        """The trunk round the line of *fork* left it in, off the subtree's hang of each fork."""
+        """The trunk round the line of *fork* stood below at its start, off the subtree's hang of each fork."""
         if fork.parent != trunk.cycle_id:
             return started(forks[fork.parent])
         hung = cycles[_cycle_of(fork.hop)]
@@ -151,7 +151,7 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
         assert hung.facts.deep.from_candidate is not None
         steered_at = Subject.parse_address(hung.facts.deep.from_candidate).round
         assert steered_at is not None
-        return fork.cut or steered_at
+        return steered_at + 1 if fork.cut is None else fork.cut
 
     for parting in (0, 1, 2):
 
@@ -163,7 +163,7 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
             (cid, k) for cid, f in forks.items() if started(f) > parting for k in _owned(stores, f.hop)
         }
         assert sorted(parted.divergent) == sorted(dimmed), (
-            f"a parting at {parting} dims a fork started at or before it, or spares one past it"
+            f"a parting at {parting} dims a fork whose parent stood at or below it, or spares one past it"
         )
 
 

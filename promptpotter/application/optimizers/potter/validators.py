@@ -252,8 +252,7 @@ def lost_ideas(prior_rounds: Sequence[Round]) -> list[tuple[int, frozenset[str]]
     over its reference wholly below, for a finished arm and a cut one alike."""
     out: list[tuple[int, frozenset[str]]] = []
     for parent_round, rr in pairwise(prior_rounds):
-        if (head := parent_round.head) is None:
-            continue
+        head = parent_round.head
         for key, arm in rr.proposed.items():
             fold, reading = rr.folds.get(key), rr.vs_reference(key)
             if not (fold and fold.total and reading and reading.state is ReadingState.READ):

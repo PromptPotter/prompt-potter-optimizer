@@ -9,7 +9,6 @@ from typing import Any
 
 from offline_run import (
     CELL_ROWS,
-    LOCKS_IN,
     RESUME_APPENDS,
     ROW_SPLIT,
     WARM,
@@ -24,9 +23,9 @@ from offline_run import (
 from journeys.served_leg import filed_arms
 from promptpotter.config.paths import MEASUREMENTS_DIR, PROJECTS_DIR
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import StopReason
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 
 PAUSE_AFTER = paused_after(parser().get_default("rounds"))
@@ -125,14 +124,12 @@ def unhealed_marks(workspace: Path) -> Counter[str]:
 
 def straight_otherwise(name: str, workspace: Path, *, leg: str = "") -> str | None:
     """The straight run's reading, *leg* naming a straight run beside it, where its bench is
-    ungraded or a race that settles arms `locked_in` (`LOCKS_IN`) settled none; `None` where it held."""
+    ungraded; `None` where it held."""
     said = f"{name} {leg}" if leg else name
-    decisions = BehaviourTrace.read(workspace).decisions
-    ran = decisions["run"]
+    ran = BehaviourTrace.read(workspace).decisions["run"]
     (cycle,) = (data_root(workspace) / PROJECTS_DIR).glob("*/campaigns/*/cycles/*")
-    locked = sum(arm["locked_at"] is not None for r in decisions["rounds"] for arm in r["arms"].values())
     bench = ran["bench"]
-    if _graded(bench) and (name not in LOCKS_IN or locked):
+    if _graded(bench):
         return None
     lift = None if bench is None else bench["vs_origin"]["lift"]
     headline = (
@@ -142,8 +139,13 @@ def straight_otherwise(name: str, workspace: Path, *, leg: str = "") -> str | No
         if bench is None
         else f"none ({bench['vs_origin']['read']})"
     )
-    settled = f", its race settled {locked} arms locked_in (owed 1+)" if name in LOCKS_IN and not locked else ""
-    return f"{said}: {ran['stop_reason']}, bench lift {headline}{settled} -- {cycle}"
+    return f"{said}: {ran['stop_reason']}, bench lift {headline} -- {cycle}"
+
+
+def settled_arms(workspace: Path) -> int:
+    """The arms the straight run's race settled `locked_in`."""
+    rounds = BehaviourTrace.read(workspace).decisions["rounds"]
+    return sum(arm["locked_at"] is not None for r in rounds for arm in r["arms"].values())
 
 
 def the_record(workspace: Path) -> dict[str, Any]:

@@ -32,7 +32,6 @@ from promptpotter.application.optimizer_contract import (
     Steer,
 )
 from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
-from promptpotter.application.optimizers.potter.couplings import LADDER, POBB
 from promptpotter.application.optimizers.potter.dispatch.bundle import injection_registry
 from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_READS,
@@ -112,7 +111,7 @@ from promptpotter.domain.failures import OptimizerPromptParseError, ValidationRe
 from promptpotter.domain.fork import Declined, RebaseRequest
 from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import Critique, StatePart
-from promptpotter.domain.phase_acts import CountFact, Coupling, SettingsFact, StepClosed, StepOpened, TextFact
+from promptpotter.domain.phase_acts import CountFact, SettingsFact, StepClosed, StepOpened, TextFact
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, NodeKind
 from promptpotter.domain.pool import BlockPool, DemoPool, Pool
@@ -334,6 +333,9 @@ class PairedElection(optimizer_contract.Selector):
     elects_partial: ClassVar[bool] = True
     # Every crown reads the paired fitness verdicts.
     elects_on: ClassVar[DisplayMetric] = "fitness"
+
+    def pools_parent(self, selected: SelectedOptimizer) -> bool:
+        return selected.knobs_of(self.name, ElectionKnobs).pools_parent
 
     def admission(self, selected: SelectedOptimizer) -> float:
         return selected.knobs_of(self.name, ElectionKnobs).admission
@@ -604,7 +606,6 @@ class Escalation(optimizer_contract.Controller):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Ladder})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
-    couplings: ClassVar[tuple[Coupling, ...]] = LADDER
     priced_surface: ClassVar[Mapping[str, int]] = {"escalation_rules": len(EscalationRule)}
 
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
@@ -621,7 +622,6 @@ class Escalation(optimizer_contract.Controller):
 
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)
-        assert round_result.election is not None, "a round banks its election's stall"
         ladder = bank_round(ctx.slice(Ladder), round_result.election.stall)
         event = decide_escalation(
             l1_stall_count=ladder.l1_stall_count,
@@ -685,13 +685,4 @@ class Escalation(optimizer_contract.Controller):
 L2 = L2Context()
 L3 = L3Plan()
 
-MEMBERS = (
-    AdaptiveQueue(),
-    L1Generate(),
-    Race("pobb", PBestTest, POBB),
-    PairedElection(),
-    L1Critique(),
-    Escalation(),
-    L2,
-    L3,
-)
+MEMBERS = (AdaptiveQueue(), L1Generate(), Race("pobb", PBestTest), PairedElection(), L1Critique(), Escalation(), L2, L3)

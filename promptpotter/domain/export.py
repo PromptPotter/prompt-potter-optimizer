@@ -175,10 +175,10 @@ def build_prompt_export(
 ) -> PromptExport:
     """*winner* may be the origin round: a campaign that never selected past it exports round 0."""
     election, head = winner.election, winner.head
-    selected = None if election is None or election.selected is None else winner.vs_reference(election.selected)
+    selected = None if election.selected is None else winner.vs_reference(election.selected)
     # Framing splices in at render: the stored fields alone re-render a prompt nothing was scored on.
-    individual = None if head is None else head.individual
-    prompts = {} if individual is None else individual.scored_prompts(schema, framing, demo=demo)
+    individual = head.individual
+    prompts = individual.scored_prompts(schema, framing, demo=demo)
     return PromptExport(
         artifact_version=EXPORT_ARTIFACT_VERSION,
         tool_version=tool_version,
@@ -190,7 +190,7 @@ def build_prompt_export(
         stop_reason=stop_reason,
         finished_at=finished_at,
         prompts=prompts,
-        tuned_params=_tuned_params(None if individual is None else individual.pipeline_params),
+        tuned_params=_tuned_params(individual.pipeline_params),
         measurement=ExportMeasurement(
             round=winner.round,
             formula=formula,

@@ -169,7 +169,6 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
@@ -178,6 +177,7 @@ from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
 from promptpotter.domain.records.lineage import ArmAct, CycleStart
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
@@ -312,7 +312,7 @@ HEALS: dict[str, tuple[Heal, ...]] = {
 }
 UNHEALED_LEG = "unhealed"
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
-# the straight run must settle one, so the catch-up a locked arm owes is walked by the real loop.
+# one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
 # Each of them run straight again on a second `run_seed`: its bench lift and its settled path
 # then read off two draws, never one.
@@ -946,7 +946,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     # L2 fires every round, so the fork owes nothing to whether the fake replies happen to stall;
     # no arm stops short, so the ruler a rewind needs spans the rows whatever PoBB would cut.
     config = campaign_config(
-        "potter", rounds, bench_trigger="manual", knobs={"escalation": EVERY_L2, "pobb": {"epsilon_stop": False}}
+        "potter", rounds, bench_trigger="manual", knobs={"escalation": EVERY_L2, "pobb": {"stops_on": "off"}}
     )
     samples = synthetic_rows(rows)
     router = Router.idle()
@@ -1664,7 +1664,7 @@ ROUND: Pick = {
     "health": {"grade": "health.grade", "cause": "health.cause"},
     "origin_panel": One("origin_panel", {
         "positions": "positions",
-        "lead": One("lead", PAIR), "vs_previous_pick": One("vs_previous_pick", PAIR),
+        "lead": One("lead", PAIR),
         "earlier": Each("earlier", PAIR),
         "triggered": Each("triggered", {"trigger": "trigger", "reading": One("reading", PAIR)}),
     }),

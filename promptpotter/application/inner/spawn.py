@@ -22,8 +22,8 @@ from promptpotter.application.inner.tasks import (
     InnerTasks,
     ResolvedInnerPanel,
     enter_inner_cell,
-    inner_instrument_config,
     panel_cell,
+    seat_layer,
 )
 from promptpotter.application.inner.transcript import inner_transcript
 from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal
@@ -187,10 +187,8 @@ def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
 
 def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, overrides: Overrides) -> tuple[Launch, CampaignConfig]:
     """*cell*'s instrument with the arm's edits laid last: what its seat runs, and its key reads."""
-    instrument = inner_instrument_config(
-        cell, cells.held(cell).campaign, solver=session.pipeline_read.declared_schema().prompt_nodes()
-    )
-    armed = instrument.overlaid(arm_layer(overrides))
+    solver = session.pipeline_read.declared_schema().prompt_nodes()
+    armed = cells.held(cell).campaign.overlaid(seat_layer(cell, solver), arm_layer(overrides))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
     return laid_session(session, ConfigLayers((), armed.model_dump(mode="json", exclude_unset=True)))
 

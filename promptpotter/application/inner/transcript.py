@@ -85,7 +85,7 @@ def _arm_line(close: RoundClosedRecord, key: ArmKey) -> str:
 
 
 def _elected(close: RoundClosedRecord) -> str:
-    selected = None if close.election is None else close.election.selected
+    selected = close.election.selected
     if selected is None or selected not in close.arms:
         return "elected nothing"
     return f"elected {close.arms[selected].label}"

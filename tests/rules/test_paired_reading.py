@@ -108,9 +108,7 @@ def test_the_paired_t_matches_ttest_rel_and_brackets_the_evidence_it_tests() -> 
     n, diffs = len(cand), [c - p for c, p in zip(cand, prior, strict=True)]
     assert se is not None and abs(se - stdev(diffs) / n**0.5) < 1e-12, "it brackets on its SE"
     assert abs(mean_d - sum(c - p for c, p in zip(cand, prior, strict=True)) / n) < 1e-12
-    assert p_two is not None and abs(p_two - reference) < 1e-12, (
-        "spread wide enough that the 1/(4n) floor does not bind, so the two must agree exactly"
-    )
+    assert p_two is not None and abs(p_two - reference) < 1e-12, "a difference that spreads reads the t exactly"
     assert lo is not None and hi is not None and lo < mean_d < hi
     assert (p_two < 0.05) == (lo > 0.0 or hi < 0.0), (
         "one posterior, one verdict: a p above 0.05 and a bracket clearing zero cannot coexist"
@@ -118,11 +116,22 @@ def test_the_paired_t_matches_ttest_rel_and_brackets_the_evidence_it_tests() -> 
     p_greater = paired_mean_t(cand, prior, tail="greater")[3]
     assert p_greater is not None and abs(p_greater - reference / 2.0) < 1e-12
     assert paired_mean_t(prior, cand)[3] == p_two, "a two-sided p is symmetric"
-    tight_p = paired_mean_t([0.5000001 * i for i in range(1, 7)], [0.5 * i for i in range(1, 7)])[3]
-    assert tight_p is not None and tight_p > 0.05, (
-        "the SE is clipped at 1/(4n): a near-constant difference scipy calls significant (p = 0.006) is not"
-    )
     assert paired_mean_t([0.5], [0.1])[1:] == (None,) * 4, "one cell brackets nothing"
+
+
+def test_a_constant_paired_side_reads_the_exact_bound_on_the_cells_that_could_disagree() -> None:
+    ties = paired_mean_t([1.0] * 20, [1.0] * 20)
+    wins = paired_mean_t([1.0] * 20, [0.0] * 20)
+    share = 1.0 - 0.025 ** (1 / 20)
+    assert ties[:3] == pytest.approx((0.0, -share, share)) and round(share, 2) == 0.17, (
+        "twenty ties bound the cells that could flip either way at the exact share, never a floored SE's t"
+    )
+    assert wins[:3] == pytest.approx((1.0, 1.0 - 2 * share, 1.0)) and round(1.0 - 2 * share, 2) == 0.66, (
+        "twenty wins leave the same share that could each be a loss"
+    )
+    assert ties[3] == 1.0 and wins[3] == pytest.approx(2.0 / 2**20), "a constant side's p is the exact sign test's"
+    assert ties[4] is None and wins[4] is None, "a constant side's SE is unknown, never a number"
+    assert paired_mean_t([1.0] * 20, [0.0] * 20, tail="greater")[3] == pytest.approx(1.0 / 2**20)
 
 
 def test_a_level_band_covers_its_level_at_the_ends_of_its_support() -> None:
@@ -478,11 +487,11 @@ def test_a_level_recorded_on_four_cells_is_a_wide_band_never_a_point() -> None:
     )
 
 
-def test_a_constant_graded_side_reads_its_se_floored_at_a_quarter_over_n() -> None:
-    # Five cells a side: each SE floored at 1/20, so the band of the difference is about ±0.196.
+def test_a_constant_graded_side_reads_the_exact_share_of_cells_that_could_read_otherwise() -> None:
+    # A side of n equal cells bounds the share that could read anywhere on [0, 1]: 0.52 at five, 0.17 at twenty.
     rig = _verify_rig()
     graded = dataclasses.replace(rig.scorer, two_valued=frozenset({"hit"}))
-    for level, n, held in ((0.79, 5, True), (0.65, 5, True), (0.30, 5, False)):
+    for level, n, held in ((0.79, 5, True), (0.30, 5, True), (0.70, 20, True), (0.30, 20, False)):
         fell, stood = (
             graded.graded(_keyed(row, f"k{row.key}") for row in measurements([value] * n, keys))
             for value, keys in ((level, range(100, 100 + n)), (0.80, range(n)))

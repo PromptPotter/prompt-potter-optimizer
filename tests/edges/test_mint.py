@@ -21,7 +21,7 @@ from promptpotter.application.datasets.authored import (
     runnable_definition,
 )
 from promptpotter.application.initialization.mint import CyclePlan, arm_plans, mint, resolve_cycle_plan
-from promptpotter.application.inner.tasks import InnerTasks, inner_instrument_config
+from promptpotter.application.inner.tasks import InnerTasks, seat_layer
 from promptpotter.application.jobs.launcher.admission import Asked, request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import cycle_config
@@ -68,7 +68,12 @@ def test_every_door_declares_through_one_seam_as_a_delta_over_todays_defaults(de
         "a seat runs another config than the one it declared"
     )
     plan = resolve_cycle_plan(opened, effective_config(declared.spec), declared.purpose, rows_30)
-    for unmeasured in ({"optimization": {"budget": {"usd": 9.0, "rounds": 3}}}, {"display_metric": "composite"}):
+    # The origin panel is a monitor: its size is no part of what a cycle measures.
+    for unmeasured in (
+        {"optimization": {"budget": {"usd": 9.0, "rounds": 3}}},
+        {"display_metric": "composite"},
+        {"origin_panel_cells": 5},
+    ):
         moved = declaration_of(opened, door.overlaid(Layer("edit", unmeasured)), Optimize())
         assert (
             moved != declared
@@ -212,7 +217,7 @@ def test_an_l4_seat_declares_through_the_door_every_campaign_takes(built_stores:
     panel = InnerTasks(inner_benchmark="decl", inner_campaign=_GEOMETRY, inner_nodes=_INNER_NODES, tasks=seats)
     cells, _ = panel.resolve_cells(stores)
     (l4_seat,) = cells.cells
-    seat_config = inner_instrument_config(l4_seat, cells.held(l4_seat).campaign, solver=[solve])
+    seat_config = cells.held(l4_seat).campaign.overlaid(seat_layer(l4_seat, [solve]))
     clamp = seat_config.optimization.determinism
     laid = (
         seat_config.sp_budget_origin,

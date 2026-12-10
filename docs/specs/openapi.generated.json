@@ -2190,7 +2190,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks.",
+            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -2552,7 +2552,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks.",
+            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -4440,7 +4440,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks.",
+            "description": "How many of each benchmark's cells the origin panel holds — the fixed set every pick is read against C0 on. It is cut from the cells the origin's own round measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks. A monitor's size: it decides nothing a run measures, so it is no part of a cycle's measured address.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -6537,6 +6537,23 @@
             ],
             "description": "The adopted the round read its arms against, on its cells."
           },
+          "crowned_on": {
+            "anyOf": [
+              {
+                "enum": [
+                  "paired_point",
+                  "sign_test",
+                  "e_process"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The statistic its selector's bar crowns on (`CrowningBar.statistic`); null where it declares no bar.",
+            "title": "Crowned On"
+          },
           "deciding_pair": {
             "anyOf": [
               {
@@ -6602,6 +6619,7 @@
           "adopted",
           "electable",
           "elects_on",
+          "crowned_on",
           "stall"
         ],
         "title": "Election",
@@ -13613,25 +13631,13 @@
             },
             "title": "Triggered",
             "type": "array"
-          },
-          "vs_previous_pick": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PairedReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The pick (`b`) over the one before it (`a`)."
           }
         },
         "required": [
           "positions",
           "lead",
           "earlier",
-          "triggered",
-          "vs_previous_pick"
+          "triggered"
         ],
         "title": "OverlapReading",
         "type": "object"
@@ -16158,17 +16164,6 @@
             "$ref": "#/components/schemas/PairedReading",
             "description": "`selection` (`b`) over C0 (`a`): the newest origin-panel reading."
           },
-          "vs_previous_pick": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PairedReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`selection` (`b`) over the pick it displaced (`a`)."
-          },
           "worked_s": {
             "anyOf": [
               {
@@ -16188,7 +16183,6 @@
           "reelection",
           "changes",
           "vs_origin",
-          "vs_previous_pick",
           "rounds_closed",
           "improved",
           "advanced",

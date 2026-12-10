@@ -14,19 +14,19 @@ from promptpotter.domain.arm_reading import (
 )
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
 from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.crowning_bar import CrowningStatistic
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.origin_panel import (
+from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
+from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk, by_individual, individual_cells
+from promptpotter.domain.round_ending import (
     NotSeparatedStall,
-    OverlapReading,
     Reelection,
     RoundAdvance,
     RoundEnding,
     StallEffect,
-    line_by_individual,
     round_advance,
 )
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
-from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk, by_individual, individual_cells
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
@@ -75,6 +75,9 @@ class Election(FrozenModel):
     )
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
+    crowned_on: CrowningStatistic | None = Field(
+        description="The statistic its selector's bar crowns on (`CrowningBar.statistic`); null where it declares no bar."
+    )
     stall: StallEffect = Field(description="What `advance` did to the stall clock, under `not_separated_stall`.")
 
     @classmethod
@@ -104,7 +107,7 @@ class Election(FrozenModel):
     @property
     def advance(self) -> RoundAdvance:
         """Whether the round advanced the line: its ending, on its `crown`."""
-        return round_advance(self.ending, self.crown)
+        return round_advance(self.ending, self.crown, self.crowned_on)
 
     @property
     def selected(self) -> ArmKey | None:
@@ -158,7 +161,7 @@ class Round(FrozenModel):
     folds: dict[ArmKey, ScoreSummary]
     # Of each arm's cells, those its lines drew as its race's catch-up (`StandingArm.caught`).
     caught: dict[ArmKey, list[str]]
-    election: Election | None
+    election: Election
     # Not `improved`, the selector's point estimate. Its reading is `pending` until the line's pass lands.
     origin_panel: OverlapReading
     # Graded against the rounds before it, so it is stamped, never re-derived from this one.
@@ -194,10 +197,8 @@ class Round(FrozenModel):
         return self.optimizer_state
 
     @property
-    def head(self) -> Concluded | None:
+    def head(self) -> Concluded:
         """The arm the round ENDED on: the headline is its numbers."""
-        if self.election is None:
-            return None
         arm = self.arms[self.election.ended_on]
         assert isinstance(arm, Concluded), "a round ends on an arm it concluded"
         return arm
@@ -205,19 +206,19 @@ class Round(FrozenModel):
     @property
     def fold(self) -> ScoreSummary | None:
         """The headline: the fold of the arm the round ENDED on, never a field of its own."""
-        return None if self.election is None else self.folds.get(self.election.ended_on)
+        return self.folds.get(self.election.ended_on)
 
     @property
     def improved(self) -> bool:
         """A promotion: the round's selector crowned an arm; an adopted origin and a layer's
         re-election promote nothing."""
-        return self.election is not None and self.election.selector_ending is RoundEnding.CROWNED
+        return self.election.selector_ending is RoundEnding.CROWNED
 
     @property
     def proposed(self) -> dict[ArmKey, ArmState]:
         """The arms the round PROPOSED, in slot order: never a reference it re-read, nor one it read
         as the adopted (round 0's origin, so round 0 proposed none)."""
-        adopted = None if self.election is None else self.election.adopted
+        adopted = self.election.adopted
         reference = None if adopted is None or adopted.round != self.round else adopted.arm
         return {key: arm for key, arm in self.arms.items() if arm.role.is_proposal and key != reference}
 
@@ -227,12 +228,11 @@ class Round(FrozenModel):
 
     @property
     def origin(self) -> Concluded:
-        head = self.head
-        assert self.round == 0 and head is not None, "round 0 ends on the origin"
-        return head
+        assert self.round == 0, "round 0 ends on the origin"
+        return self.head
 
     def vs_reference(self, key: ArmKey) -> PairedReading | None:
-        return None if self.election is None else self.election.vs_reference.get(key)
+        return self.election.vs_reference.get(key)
 
     @staticmethod
     def read_arm(
@@ -272,7 +272,7 @@ class Round(FrozenModel):
 
     def ranked(self) -> list[ScoreboardRow]:
         """THE rank: the leading arm first, then composite, then fitness."""
-        leading = None if self.election is None else self.election.leading
+        leading = self.election.leading
 
         def rank(reading: ArmReading) -> ScoreboardRankKey:
             own = reading.own
@@ -290,7 +290,7 @@ class Round(FrozenModel):
     @property
     def results(self) -> CellSheet:
         """The rows of the arm the round ENDED on: the headline's own."""
-        return NO_CELLS if self.election is None else self.rows(self.election.ended_on)
+        return self.rows(self.election.ended_on)
 
     def rows(self, key: ArmKey) -> CellSheet:
         return self.held_rows.cells.get(key, NO_CELLS)
@@ -304,8 +304,7 @@ class Round(FrozenModel):
     @property
     def headline(self) -> ArmReading | None:
         """The arm the round ENDED on (`election.ended_on`), read."""
-        ended_on = None if self.election is None else self.election.ended_on
-        return next((r for r in self.arm_readings() if r.arm.key == ended_on), None)
+        return next((r for r in self.arm_readings() if r.arm.key == self.election.ended_on), None)
 
     def sheet_of(self, individual_id: str) -> CellSheet:
         return InRunCells([self]).sheet(individual_id, RoleScope.DECISION)

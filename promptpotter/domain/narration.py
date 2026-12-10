@@ -192,7 +192,7 @@ def _restated(record: RoundClosedRecord) -> _Line | None:
     """A close of a round already closed, worded as the round it restates: only a re-election
     says anything (a member banking its state restates the round in silence)."""
     election = record.election
-    if election is None or not election.selected or (stated := election.reelection) is None:
+    if not election.selected or (stated := election.reelection) is None:
         return None
     picked = arm_name(election.selected, record.arms[election.selected], record.round).label
     said = f"re-elected {picked} by {stated.by.display}: {stated.reason}"

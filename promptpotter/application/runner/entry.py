@@ -200,7 +200,7 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
         fork_remainder(session.store, parent).past_cut(cut).under(rebase_req.config_overrides or ConfigOverrides())
     )
     hung = rebase_req.hangs_from
-    picked = hung.election.selected if hung is not None and hung.election is not None else None
+    picked = hung.election.selected if hung is not None else None
     fork = cut_run_fork(
         session,
         cut,

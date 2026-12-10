@@ -19,6 +19,8 @@ from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.initialization.mint import ConfigDriftError, resolve_resume
 from promptpotter.application.initialization.wiring import bind_resolution
 from promptpotter.application.jobs.launcher.opening import supersede_parent
+from promptpotter.application.mask.divergence import VerdictOutcome, find_divergences
+from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, laid_config, permitted_narrowing
 from promptpotter.application.pipeline_responses import ForkPreviewResponse, campaign_config_map, resolve_pipeline_at
 from promptpotter.config.settings import settings
@@ -81,6 +83,20 @@ def _narrowed(rungs: list[str]) -> dict[str, list[dict[str, Any]]]:
 def _fork_start(steered: _Steered, asked: dict[str, Any]) -> CycleStart:
     payload = ForkCyclePayload(**dict(steered.fork.hop), start=ForkStart.model_validate(asked))
     return fork_start(steered.stores, steered.fork, payload)
+
+
+def test_a_cut_at_round_0_forks_at_0_and_a_parting_there_dims_none_of_it(steered: _Steered) -> None:
+    # A cut at 0 lifts no round, so no election of its parent's stands under the fork.
+    index = steered.stores.campaigns.load(steered.fork.hop, moment=None)
+    assert index is not None and index.stood_below == 0, "a cut at round 0 read as no cut"
+    mask = load_mask_record(steered.stores, steered.root.hop.campaign_id, lens=None)
+    assert {c.cycle_id: c.stood_below for c in mask.cycles} == {
+        steered.root.hop.cycle_id: None,
+        steered.fork.hop.cycle_id: 0,
+    }, "the mask forks a cut at round 0 somewhere other than 0"
+    root = steered.root.hop.cycle_id
+    parted = find_divergences(mask, lambda rnd: VerdictOutcome(diverged=(rnd.cycle_id, rnd.round) == (root, 0)))
+    assert parted.divergent == [], "a parting at the origin dimmed a fork that stands below it"
 
 
 def test_a_fork_closes_the_axis_its_operator_closed_on_its_own_menu(steered: _Steered) -> None:

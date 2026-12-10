@@ -61,11 +61,6 @@ def mask_reading(sheet: CellSheet, scorer: Scorer) -> MaskReading | None:
     )
 
 
-def _branch_round(index: CycleIndex) -> int | None:
-    """The parent round a fork's start was proposed in: its cut, or for one lifting none its arm's."""
-    return None if index.fork is None else index.cut_round or index.fork.from_candidate.round
-
-
 def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
     """Every cycle of the campaign valued off its closes: a fork climbs on its parent's levels."""
     listed = stores.campaigns.campaign_cycles(campaign_id)
@@ -89,11 +84,7 @@ def load_lineage_spine(stores: Stores, campaign_id: str) -> list[SpineCycle]:
                 parent_cycle_id=parent,
                 cut_round=index.cut_round,
                 level_by_round={rnd: level for rnd, level in climbed.picks.items() if rnd in own},
-                pick_by_round={
-                    n: rr.head.individual.id
-                    for n, rr in line.items()
-                    if n in own and rr.election is not None and rr.head is not None
-                },
+                pick_by_round={n: rr.head.individual.id for n, rr in line.items() if n in own},
             )
         )
     return cycles
@@ -201,8 +192,7 @@ def load_mask_record(
         for rn in sorted(files[cid]):
             round_file = files[cid][rn]
             crowned = crowns.get(rn, "")
-            election = round_file.election
-            adopted = None if election is None else election.adopted
+            adopted = round_file.election.adopted
             bar = NO_CELLS if adopted is None else round_file.rows(adopted.arm)
             candidates = [
                 _mask_candidate(key, arm, sheet, scorer, bar, crowned)
@@ -223,8 +213,6 @@ def load_mask_record(
             if won:
                 carried = won
         cycles.append(
-            MaskCycle(
-                cycle_id=cid, parent_cycle_id=index.parent_cycle_id, branch_round=_branch_round(index), rounds=rounds
-            )
+            MaskCycle(cycle_id=cid, parent_cycle_id=index.parent_cycle_id, stood_below=index.stood_below, rounds=rounds)
         )
     return MaskRecord(cycles=cycles, criterion=formula)

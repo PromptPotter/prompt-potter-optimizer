@@ -6,7 +6,6 @@ from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
 from pydantic import Field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
-from promptpotter.domain.origin_panel import Reelection
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     ArmName,
@@ -21,6 +20,7 @@ from promptpotter.domain.paired_reading import (
     UnreadState,
 )
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
+from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import CellGrade
 from promptpotter.domain.strict_model import FrozenModel, StrictModel

@@ -32,10 +32,10 @@ from promptpotter.domain.hierarchy import (
     InnerCycleOutline,
     entries_under,
 )
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.spend import SPEND_KIND_LABELS
 from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile

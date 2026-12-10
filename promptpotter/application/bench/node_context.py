@@ -63,7 +63,6 @@ from promptpotter.domain.opt_search_point import (
 )
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
-from promptpotter.domain.origin_panel import Reelection, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -81,6 +80,7 @@ from promptpotter.domain.records.rounds import (
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Election, Round, round_document_digest
+from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
@@ -243,7 +243,7 @@ class BenchLineage(_BenchRead, Lineage):
     @property
     def lift_levels(self) -> Mapping[str, float]:
         session = self._cycle.session
-        return session.store.campaigns.lift_levels(session.hop).levels
+        return session.store.campaigns.lift_levels(session.hop).fitness_lift
 
     @property
     def rounds(self) -> Sequence[Round]:
@@ -272,7 +272,6 @@ class BenchLineage(_BenchRead, Lineage):
         cycle = self._cycle
         session = cycle.session
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
-        assert held.election is not None, "a re-election restates a round that elected"
         kept = {name: value for name, value in held.election if name != "stall"}
         restated = {"leading": at.arm, "ending": RoundEnding.REELECTED, "deciding_pair": reading}
         election = Election.closed(not_separated=None, **kept | restated | {"reelection": reelection})

@@ -1269,6 +1269,98 @@ def _stall_is_the_elections(tree: StepTree) -> None:
     _mend_lines(tree, "cycle_events.jsonl", stall_moved)
 
 
+# ---- window-c: a close files the statistic its selector's bar crowns on ---------------------------------------------
+
+
+class _CrownedOn:
+    """One ledger's closes as its `round_winner` decisions precede them (a round's decisions flush before its close):
+    each close's election takes its round's `bar.statistic`, none where no selector's bar decided it, and each decision
+    states the parent it pooled, which none did. A close past the origin a ledger of `round_winner`s holds none for
+    refuses, named."""
+
+    def __init__(self, ledger: Path, bars: dict[int, str] | None = None) -> None:
+        self._ledger = ledger
+        self._bars: dict[int, str] = {} if bars is None else bars
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        if line["record_type"] == "decision" and line["kind"] == "round_winner":
+            self._bars[line["round"]] = line["inputs"]["bar"]["statistic"]
+            line["inputs"]["parent"] = None
+            return True
+        if line["record_type"] != "round_closed":
+            return False
+        rnd = line["round"]
+        if self._bars and rnd > 0 and rnd not in self._bars:
+            raise StepRefusedError(self._ledger, f"round {rnd}'s close follows no `round_winner` decision")
+        line["election"]["crowned_on"] = self._bars.get(rnd)
+        return True
+
+    def forked(self, ledger: Path, /) -> _CrownedOn:
+        return _CrownedOn(ledger, dict(self._bars))
+
+
+def _closes_file_their_bar(tree: StepTree) -> None:
+    _mend_ledgers(tree, "cycle_events.jsonl", _CrownedOn)
+
+
+# ---- window-c: the race's switch names the statistic it stops on ----------------------------------------------------
+
+_EPSILON_STOP = "epsilon_stop"
+_STOPS_ON = {True: "p_best", False: "off"}
+
+
+def _stops_on(held: object) -> int:
+    """Each `_EPSILON_STOP` an overlay under *held* declares, as the `stops_on` it meant (on: ``p_best``, off:
+    ``off``), and each stamp keyed by the knob's path re-keyed, in place; how many moved."""
+    if isinstance(held, list):
+        return sum(_stops_on(item) for item in held)
+    if not isinstance(held, dict):
+        return 0
+    moved = sum(_stops_on(value) for value in held.values())
+    for key in [key for key in held if key == _EPSILON_STOP or key.endswith(f".{_EPSILON_STOP}")]:
+        value = held.pop(key)
+        named = key == _EPSILON_STOP
+        held[f"{key.removesuffix(_EPSILON_STOP)}stops_on"] = _STOPS_ON[value] if named else value
+        moved += 1
+    return moved
+
+
+def _races_name_their_statistic(tree: StepTree) -> None:
+    """A stored overlay's on/off switch of the `pobb` race (`_EPSILON_STOP`) becomes `stops_on`, wherever a declaration is filed: a campaign's
+    file, the command that asked it, and the resolution its cycle stamped."""
+    for path in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)):
+        if _stops_on(doc := tree.json(path)):
+            tree.write(path, json.dumps(doc, indent=2).encode("utf-8"))
+            tree.did["campaign declaration(s) carried"] += 1
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.lines(log)
+        if moved := sum(1 for line in lines if _stops_on(line)):
+            tree.write_lines(log, lines)
+            tree.did["command(s) carried"] += moved
+    _mend_drafts(tree, lambda draft: bool(_stops_on(draft)))
+    _mend_lines(tree, "cycle_events.jsonl", lambda _ledger, line: bool(_stops_on(line)))
+
+
+def _panels_drop_the_previous_pick(tree: StepTree) -> None:
+    """A close's origin-panel reading drops `vs_previous_pick` where it files one (a root carried from before the key held none): the pick over the one it displaced is its crowning
+    round's `crown`, already filed. Beside it, the overlays the same key wrote name their race's statistic."""
+
+    def dropped(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed":
+            return False
+        return line["origin_panel"].pop("vs_previous_pick", _ABSENT) is not _ABSENT
+
+    _mend_lines(tree, "cycle_events.jsonl", dropped)
+    _races_name_their_statistic(tree)
+
+
+def _window_c(tree: StepTree) -> None:
+    """The window's moves in the order their keys were cut, none of which reached a disk alone: a close holds its
+    election (as every one filed), files its bar's statistic, then drops the panel's previous pick."""
+    _closes_file_their_bar(tree)
+    _panels_drop_the_previous_pick(tree)
+
+
 # ---- s3 read models: one fold checkpoint per file ------------------------------------------------------------------
 
 
@@ -1383,4 +1475,10 @@ STEPS: tuple[Step, ...] = (
         _archive_locks_are_one_file,
     ),
     Step("353f1422993a65fc", "b8dc6f35352bd8bf", "money: a ledger's fold banks its priced rounds; no file's shape"),
+    Step(
+        "b8dc6f35352bd8bf",
+        "973c27ee2973b68d",
+        "window-c: a close files its bar and no previous pick; a race's switch names its statistic",
+        _window_c,
+    ),
 )

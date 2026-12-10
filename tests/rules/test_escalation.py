@@ -1,5 +1,5 @@
 """Escalation and stop, live and folded back on resume
-(`application/optimizers/potter/escalation.py::decide_escalation`, `domain/origin_panel.py::round_advance`)."""
+(`application/optimizers/potter/escalation.py::decide_escalation`, `domain/round_ending.py::round_advance`)."""
 
 from itertools import product
 
@@ -22,17 +22,11 @@ from promptpotter.application.run_stop import standing_tripped
 from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.campaign_config import OptimizationConfig
 from promptpotter.domain.fork import ForkDecline
-from promptpotter.domain.origin_panel import (
-    ROUND_ADVANCE_INFO,
-    OverlapReading,
-    RoundAdvance,
-    RoundEnding,
-    StallEffect,
-    round_advance,
-)
+from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ReadingState, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundAdvance, RoundEnding, StallEffect, round_advance
 from promptpotter.domain.run_standing import LineOutlay, LivesReading, stalls_left
 from rules.scoring_values import _C0_PANEL, _CLEAN_PANEL, _line_read
 
@@ -42,7 +36,7 @@ def _stamped(rnd: int, stall: StallEffect) -> Round:
     a crown advances unpaired, a hold counts, a crown whose pairing stopped skips."""
     closed = round_result(rnd, improved=stall is not StallEffect.COUNTS)
     election = closed.election
-    assert election is not None and (stall is StallEffect.COUNTS or election.leading is not None)
+    assert stall is StallEffect.COUNTS or election.leading is not None
     if stall is StallEffect.SKIPS and election.leading is not None:
         stopped = {election.leading: UnreadPair(state=ReadingState.PASS_STOPPED)}
         election = election.model_copy(update={"vs_reference": stopped, "stall": stall})
@@ -227,12 +221,12 @@ def test_no_pair_to_read_stands_alone_and_a_pair_owed_refused_or_unlanded_is_no_
     }
     for state, advance in promoted_on.items():
         pair = lead if state is ReadingState.READ else UnreadPair(state=state)
-        assert round_advance(RoundEnding.CROWNED, pair) is advance, state
-        assert round_advance(RoundEnding.HELD, pair) is RoundAdvance.HELD, state
-        assert round_advance(RoundEnding.MOVED, pair) is RoundAdvance.MOVED_UNCROWNED, state
-        assert round_advance(RoundEnding.ADOPTED, pair) is RoundAdvance.ORIGIN, state
+        assert round_advance(RoundEnding.CROWNED, pair, None) is advance, state
+        assert round_advance(RoundEnding.HELD, pair, None) is RoundAdvance.HELD, state
+        assert round_advance(RoundEnding.MOVED, pair, None) is RoundAdvance.MOVED_UNCROWNED, state
+        assert round_advance(RoundEnding.ADOPTED, pair, None) is RoundAdvance.ORIGIN, state
         # A re-election is picked after the round on rows the line read: it advances nothing, its pairing aside.
-        assert round_advance(RoundEnding.REELECTED, pair) is RoundAdvance.REELECTED, state
+        assert round_advance(RoundEnding.REELECTED, pair, None) is RoundAdvance.REELECTED, state
     assert RoundAdvance.REELECTED.stall("resets") is StallEffect.COUNTS
 
 
@@ -279,7 +273,6 @@ def test_the_ceiling_stop_reads_the_adopted_picks_own_re_reads_never_the_origin_
     # The adopted pick's cells on the rounds that re-read it past its crowning, pooled at their one-sided
     # anytime-valid lower bound, `halt_at_fitness` its target; no re-read, no stop. The panel decides nothing.
     crowned = round_result(1, improved=True)
-    assert crowned.election is not None
     pick = crowned.election.selected
     assert pick is not None
     unread_panel = OverlapReading.unpaired(ReadingState.PASS_STOPPED)

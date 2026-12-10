@@ -189,15 +189,6 @@ read standing rounds off the ledger.
 - **`RunStanding.climb` prices the panel's lead** (window-b, 12-10): `run_standing.py:328`. Under unseen draws the
   panel mostly reads nothing, so Climb mostly prices nothing. Suspected root: the panel is a monitor that was never
   retired from pricing. **Re-test:** Climb reads only what the round's election read.
-- **`RunStanding.vs_previous_pick` is served and nobody reads it** (window-b, 12-10): `run_standing.py:213, 295`. It
-  feeds only Climb, and it caused Window B's `p_served` raise (34 → 35). **Re-test:** the field goes, or a view
-  reads it; `p_served` back to 34.
-- **Two fork-round rules** (window-b, 12-10): `mask/load.py:64::_branch_round` returns `from_candidate.round`, while
-  `CycleIndex.stood_below` returns `round + 1`. Its `cut_round or …` also drops a cut at round 0. Suspected root: a
-  second derivation beside `stood_below`. **Re-test:** one def answers a fork's round; a cut at round 0 forks at 0.
-- **Two `levels`** (window-b, 12-10): `ruler.py:350::LevelSeries.levels` (θ by round) sits beside
-  `run_standing.py:165::LiftLevels.levels` (fitness by individual). One word names two quantities. **Re-test:**
-  each name says its quantity.
 - **`origin_panel_cells` sizes a monitor yet keys every measured address** (window-b, 12-10):
   `campaign_config.py:248`. A knob for a monitor moves the address of every measured cell. **Re-test:** changing
   `origin_panel_cells` moves no cell address outside the panel.
@@ -366,14 +357,6 @@ optimizer node.
   gate warms on row counts alone.
  Root: δ by MML, or the warm gate reads se_δ.
   **Rides with:** readings' successor.
-- **A constant paired side reads the `1/(4n)` floor, not the decided exact bound** (w11-scoring):
-  `statistics.py::floored_se` is now the one constant-side rule (`_normal_posterior` and
-  `difference_interval`'s graded side read it; the support bound is gone from differences), as the
-  w11-scoring brief states decision 9. `briefs/decisions.md`'s 2026-11-27 header instead decides an
-  exact bound on the share of cells where the pair disagrees (0/1 grades at n = 20: about ±0.17 for
-  all ties, about [0.66, 1] for all wins), replacing the floor. Action: the operator names which;
-  if the bound, it replaces `floored_se`'s body and the offline run names every moved pick.
-  **Rides with:** area 04's chain. **Re-test:** `statistics.py` holds one constant-side rule, the one decided.
 - **A read bench with no pair is unrepresentable only by an assert** (x19-walkend, 12-03, a symptom):
   `bench/line.py`'s `assert isinstance(status, UnreadBench)`. Suspected root: `_Graded.vs_origin` is optional
   where a READ selection always pairs. **Re-test:** the assert is gone and the type carries the pair.
@@ -826,6 +809,10 @@ imports an optimizer package.
 - **A plugin node's reply model has no schema registry** (rewrite-kind, 12-10): `build_optimizer_schemas.py` covers
   shipped folders only, so an install folder's node binding its own response model is refused at selection. Root: a
   folder carries its own registry, generated. **Re-test:** a folder node with a plugin model selects.
+- **No check that every escalation knob carries a rung coupling** (knobs-model, 12-10):
+  `potter/knobs.py::EscalationKnobs.couplings` lists its knobs by hand; the assert that every field but the ladder
+  had a rung went with `potter/couplings.py`. Root: the rung a knob is read under is declared on the field.
+  **Re-test:** a new `EscalationKnobs` field without a rung fails at import.
 
 ## 10 · L4
 
@@ -873,12 +860,6 @@ AUC.
   no index maps an answer to its filer yet. Author mode calls no critique, so it is unaffected. **Held:** the
   answer→filer mechanism. **Re-test:** an L4 outer replaying another cycle's cell shows that cell's `inner run`
   transcript.
-- **`Round.election` is Optional, though every close holds one** (fx-night-d, 12-10): about 40 `is None` guards defend
-  a state no producer makes. Root: make it required, with a step that refuses a null election. **Re-test:** mypy
-  reports 0 `redundant-expr` with it required.
-- **The election's vocabulary lives in `origin_panel.py`** (fx-night-d, 12-10): `RoundEnding`, `RoundAdvance`,
-  `StallEffect` and `round_advance` serve the election, not the panel. Root: move them beside `Election`.
-  **Re-test:** `git grep -c "class RoundAdvance" -- promptpotter/domain/origin_panel.py` is 0.
 - **An authored arm cannot reach `l1_generate.answer_format`** (authored trec round 1, 12-10, a symptom): the inner
   schema omits the held field entirely (`dispatch/layout.py:29`, `bundle.py::L1_HELD_PROMPT_FIELDS`). So
   `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and refuses
@@ -1017,6 +998,10 @@ never a copy of history.
   its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a reader
   shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or the
   fields are gone.
+- **`RunStanding.vs_origin` still reads the panel** (window-c, 12-10):
+  `webapp/lib/derivations/candidate-views.ts:18` holds it (its `rate_b` draws the cycle bars), so the standing serves
+  the origin panel's lead. Root: the standing holds the declared pick's level on the line's paired-lift ladder.
+  **Re-test:** `git grep -c "origin_panel" -- promptpotter/domain/run_standing.py` is 0.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -1539,3 +1524,6 @@ budgets.
   records.spec.ts:30` counts the tree's buttons without waiting, so under `fullyParallel` it reads 0 and skips.
   Root: wait for the first entry before counting. **Re-test:** two walks skip only `compare.spec.ts`'s world-gated
   test.
+- **`shared/statistics.py` rebuilds no capo leg** (window-c, 12-10): a gate hole; an edit there moved capo's
+  decisions and no leg was rebuilt until a later link. Root: the leg store keys capo's legs on it. **Re-test:** an
+  edit to `shared/statistics.py` alone rebuilds capo's legs under `gate.py --changed`.

@@ -9,10 +9,10 @@ from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
 from promptpotter.domain.arms import arm_name, is_leader_eligible
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, NodeSearchNarrowing, PipelineNode, PipelineSchema
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import RoundEnding
 
 if TYPE_CHECKING:
     from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
@@ -141,7 +141,7 @@ class ElectionRow(NamedTuple):
 def election_table_rows(rounds: Sequence[Round]) -> list[ElectionRow]:
     rows: list[ElectionRow] = []
     for rr in rounds:
-        if rr.election is None or rr.election.ending is RoundEnding.ADOPTED:
+        if rr.election.ending is RoundEnding.ADOPTED:
             continue
         picked = rr.election.selected
         moved_to = rr.election.leading if rr.election.ending is RoundEnding.MOVED else None

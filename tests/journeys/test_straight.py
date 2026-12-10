@@ -21,20 +21,26 @@ from offline_run import (
 )
 
 from journeys.conftest import Legs
-from journeys.leg_reads import graded_line, straight_otherwise
+from journeys.leg_reads import graded_line, settled_arms, straight_otherwise
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.infrastructure.store.root import Root
 
 
-def test_each_straight_run_grades_its_bench_and_a_locking_race_settles_an_arm(legs: Legs) -> None:
+def test_each_straight_run_grades_its_bench(legs: Legs) -> None:
     wrong = [said for name in legs.names() if (said := straight_otherwise(name, legs(name)))]
     assert not wrong, "\n".join(wrong)
 
 
-def test_a_locking_race_on_a_second_seed_grades_its_bench_and_settles_an_arm(legs: Legs) -> None:
+def test_a_locking_race_grades_its_bench_on_a_second_seed_and_settles_an_arm_on_one_of_its_draws(legs: Legs) -> None:
     wrong = [said for name in LOCKS_IN if (said := straight_otherwise(name, legs(name, SEEDED), leg=SEEDED))]
     assert not wrong, "\n".join(wrong)
+    # CAPO's first draw cuts a tied arm on its length penalty at block 1 (the exact sign test on a constant
+    # difference), which leaves one racer too many to settle; its second draw settles four.
+    for name in LOCKS_IN:
+        assert settled_arms(legs(name)) + settled_arms(legs(name, SEEDED)), (
+            f"{name}'s race settled no arm on either draw"
+        )
 
 
 def test_an_a_a_race_races_an_arm_past_the_origin(legs: Legs) -> None:

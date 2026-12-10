@@ -28,7 +28,6 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -38,6 +37,7 @@ from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES, CycleSt
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record

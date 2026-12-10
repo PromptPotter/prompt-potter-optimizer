@@ -26,7 +26,6 @@ from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
-from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.paired_reading import CoverageState, Estimate, ReadPair, level_text
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -35,6 +34,7 @@ from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Election, Round
+from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
 from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.stop import CycleResult
@@ -128,7 +128,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     # The pair the round was decided on: its interval separates a resolved round from one that
     # resolved nothing, which read the same point.
     election = round_result.election
-    if election is not None and isinstance(pair := election.deciding_pair, ReadPair):
+    if isinstance(pair := election.deciding_pair, ReadPair):
         stop = pair.coverage.state is CoverageState.SELECTED_BY_STOP
         verdict = "clears 0" if pair.headline.separated else f"{YELLOW}spans 0 — not separated from the parent{RESET}"
         lines.append(

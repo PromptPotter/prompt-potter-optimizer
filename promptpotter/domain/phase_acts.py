@@ -1,7 +1,8 @@
 """A phase act's facts, said once on its `PhaseRecord`; every renderer words them at render."""
 
 from collections.abc import Callable
-from typing import Annotated, Literal
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
 
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
@@ -12,6 +13,7 @@ from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmName, MeasurandUnit
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.scoring import Scorer
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.composite import to_short_formula
@@ -86,6 +88,18 @@ class OptimizerBelowTarget(_Note):
 CouplingSeverity = Literal["refused", "collision", "inert"]
 
 
+@dataclass(frozen=True)
+class CouplingFacts:
+    """What a coupling reads beside its model's own value (a ``couplings`` ClassVar on the model,
+    in names relative to it): the run's budget (``None`` at selection, before a run), the manifest's
+    declared value of that model (``None`` for the run config's) and the optimizer selection
+    (`optimizer_contract.py::SelectedOptimizer`, above this layer)."""
+
+    budget: Budget | None
+    declared: Any
+    selection: Any
+
+
 class Coupling(_Note):
     """Knobs whose combination a run cannot honour; ``predicate`` is True when violated."""
 
@@ -95,11 +109,13 @@ class Coupling(_Note):
     knobs: tuple[str, ...]
     relation: str
     consequence: str
-    predicate: SkipJsonSchema[Callable[..., bool] | None] = Field(default=None, exclude=True, repr=False)
+    predicate: SkipJsonSchema[Callable[[Any, CouplingFacts], bool] | None] = Field(
+        default=None, exclude=True, repr=False
+    )
 
-    def violated(self, *facts: object) -> bool:
+    def violated(self, own: object, facts: CouplingFacts) -> bool:
         assert self.predicate is not None, f"{self.name} is a record's: it asks nothing"
-        return self.predicate(*facts)
+        return self.predicate(own, facts)
 
     @property
     def title(self) -> str:

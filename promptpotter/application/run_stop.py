@@ -156,7 +156,7 @@ def ceiling_floor(rounds: Sequence[Round]) -> tuple[float | None, int]:
     its own cells on the rounds that re-read it after its crowning: draws the line had not read, so no
     selection rode them. ``None`` before a re-read; beside it, how many re-read cells it pools."""
     pick = declared_selection(rounds)
-    assert pick.election is not None and pick.election.selected is not None
+    assert pick.election.selected is not None
     fitness = ROW_GRADES["fitness"]
     reread = [
         v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column(fitness).values()

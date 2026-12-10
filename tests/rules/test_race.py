@@ -1,18 +1,30 @@
 """Elimination, who is cut and when, and what a selector files (`application/optimizers/race.py::PoBBCheck`,
 `domain/results_health.py::classify_result`)."""
 
+import random
 from statistics import fmean
 from typing import Any
 
 import pytest
-from factories import PARENT, arm_state, measurement, round_result, score_summary, scorer_of, sheet
+from factories import (
+    PARENT,
+    arm_state,
+    measurement,
+    measurements,
+    pobb_knobs,
+    round_result,
+    score_summary,
+    scorer_of,
+    sheet,
+)
 
-from promptpotter.application.optimizers.race import field_p_best
+from promptpotter.application.optimizers.race import PoBBCheck, bound_stop, field_p_best
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.paired import origin_floor
 from promptpotter.application.scoring.race_protocol import Trigger
 from promptpotter.domain.arms import ArmPosition, Cut, Measured
 from promptpotter.domain.cell_fold import repairable_holes
+from promptpotter.domain.crowning_bar import BarSubject, CrowningBar
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.results_health import (
     classify_result,
@@ -23,6 +35,7 @@ from promptpotter.domain.results_health import (
 )
 from promptpotter.domain.scoring import NO_CELLS, NO_RESULT, CellSheet, GradedCell, is_answer_collapsed
 from promptpotter.shared.errors import ErrorCategory
+from promptpotter.shared.statistics import discordant_counts
 
 
 def test_an_origin_reads_its_lift_over_the_constant_answer_on_the_labelled_cells_it_scored() -> None:
@@ -199,6 +212,36 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
     assert reordered == p_best, "the order the field was walked in moved an arm's p_best"
     ties, _, _ = field_p_best({ArmKey("a"): weak, ArmKey("c"): weak}, cells)
     assert ties[ArmKey("a")] == pytest.approx(0.5, abs=0.03), "a tie reads as a coin"
+
+
+def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_past_epsilon_on_p_best() -> None:
+    """`race.py::bound_stop` against `PoBBCheck.check`'s ε: why `stops_on` offers the crown's bound. ε bounds one
+    look, so over a walk's looks a level arm is cut more often than ε; the e-process bounds the walk."""
+    rng, parent, arms, cells, block = random.Random(11), ArmKey("parent"), [ArmKey(f"c{i}") for i in range(3)], 40, 4
+    alpha, bar = 0.15, CrowningBar(statistic="e_process", admission=0.85)
+
+    def level() -> list[float]:
+        return [float(rng.random() < 0.5) for _ in range(cells)]
+
+    falsely_stopped = 0
+    for _ in range(rounds := 400):
+        adopted, raced = level(), [level() for _ in arms]
+        falsely_stopped += any(
+            bound_stop(bar, BarSubject(0.0, *discordant_counts(own[:n], adopted[:n]), n), len(arms)) is not None
+            for own in raced
+            for n in range(block, cells + 1, block)
+        )
+    assert falsely_stopped / rounds <= alpha, "equal arms were cut or locked in past alpha on the walk's bound"
+
+    knobs, cut = pobb_knobs(shape="per_candidate"), 0
+    for _ in range(walks := 6):
+        grades = {key: level() for key in (parent, *arms)}
+        check, live = PoBBCheck(knobs, n_min=block, ruler=None, parent=parent, admission=None), list(arms)
+        for n in range(block, cells + 1, block):
+            field = {key: sheet(measurements(grades[key][:n])) for key in (parent, *live)}
+            live = [key for key in live if key not in check.check(field, dict.fromkeys(live, cells))]
+        cut += len(arms) - len(live)
+    assert cut / (walks * len(arms)) > knobs.epsilon, "ε held over a walk's looks: the bound it is offered beside"
 
 
 def test_a_fatal_row_ends_a_candidate_on_one_sighting_and_an_advisory_never_does() -> None:

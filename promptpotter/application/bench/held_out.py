@@ -292,7 +292,6 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
     ledger; a band it cannot read files the pass unread, never stopping the run."""
     stores = session.store
     round_file = stores.campaigns.standing_rounds(session.hop, moment=None).rounds[0]
-    assert round_file.election is not None, "round 0 elects the origin it adopted"
     origin = round_file.origin
     recorded_cells = round_file.cells[round_file.election.ended_on]
     sample_keys = {key for key, _, _ in recorded_cells}
@@ -314,7 +313,7 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
             if walk.stopped is None and fitness is not None and composite is not None:
                 composites.append(composite)
                 fitnesses.append(fitness)
-        # The run-to-run spread, never the support's bound: k replicates of one prompt.
+        # The run-to-run spread of k replicates of one prompt: replicates that all agree read `constant_band`.
         band = paired_mean_t(composites, [0.0] * k) if len(composites) == k else None
 
         reading = (

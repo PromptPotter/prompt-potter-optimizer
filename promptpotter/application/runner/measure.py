@@ -65,13 +65,12 @@ def round_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> list[in
     )
 
 
-def measure_overlap(ctx: RoundContext, round_result: Round, scoring_pool: list[Sample]) -> OverlapReading:
+def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> OverlapReading:
     """After the election, off the cells the line's own walks filed: it buys no cell and reads no
     archive row a walk did not take (a press's look-ahead, another campaign's), so what anyone else
     paid never moves it. A monitor: the round's advance is its election's (`Election.advance`)."""
     cycle = ctx.cycle
     panel = round_origin_panel(ctx, scoring_pool)
-    assert round_result.election is not None, "the origin panel is read after the round's election"
     pairs = cycle.pairs
     position_of = cycle.session.bank.position_of
     key_of = {int(s.id): s.key for s in scoring_pool}
@@ -107,18 +106,9 @@ def measure_overlap(ctx: RoundContext, round_result: Round, scoring_pool: list[S
         )
 
     def reading_of(
-        lead: PairedReading,
-        earlier: Sequence[PairedReading] = (),
-        triggered: Sequence[TriggeredReading] = (),
-        vs_previous_pick: PairedReading | None = None,
+        lead: PairedReading, earlier: Sequence[PairedReading] = (), triggered: Sequence[TriggeredReading] = ()
     ) -> OverlapReading:
-        return OverlapReading(
-            positions=tuple(panel),
-            lead=lead,
-            earlier=tuple(earlier),
-            triggered=tuple(triggered),
-            vs_previous_pick=vs_previous_pick,
-        )
+        return OverlapReading(positions=tuple(panel), lead=lead, earlier=tuple(earlier), triggered=tuple(triggered))
 
     on_line = {s.opt_sp.id for s in ordered}
     fired = [
@@ -147,7 +137,6 @@ def measure_overlap(ctx: RoundContext, round_result: Round, scoring_pool: list[S
             )
             for step, trigger in fired
         ],
-        read(picks[-2], picks[-1], held) if len(picks) >= 2 else None,
     )
 
 
@@ -207,6 +196,10 @@ async def measure_population(
     if adopted.key not in arms and caught.get(adopted.key):
         # The cells its race caught the adopted up on are its round reading's rows, as an arm's are.
         adopted = _walked_arms(ctx)[adopted.key]
+    # A second reference, walked where the adopted's is: the parent the line moved to uncrowned. A cut buys it none.
+    parent = None
+    if cut is None and selector.pools_parent(ctx.optimizer) and cycle.parent.id not in (adopted.key, *arms):
+        parent = await measure_reference(ctx, cycle.parent, cycle.parent_point, cells, role=MeasurementRole.PROPOSER)
     # Never in a `finally`: an unwound round did not score.
     run_control().spend_sample_lookahead()
     # The shared anchor's single-draw noise is correlated across arms, so it favours none.
@@ -223,6 +216,8 @@ async def measure_population(
 
     against = member(adopted)
     readings = {key: pairs.over_reference(against, member(ReadArm(key, arm, rows[key]))) for key, arm in arms.items()}
+    if parent is not None:
+        readings[parent.key] = pairs.over_reference(against, member(parent))
     rejects = eliminator is not None and eliminator.stop_disqualifies
     electable: list[ArmKey] = []
     for key in scored:
@@ -243,6 +238,7 @@ async def measure_population(
         arms=arms,
         rows=rows,
         adopted=adopted,
+        parent=parent,
         filed=filed,
         folds=arm_folds(
             {key: read.state for key, read in filed.items()},

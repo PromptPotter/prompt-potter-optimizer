@@ -5,7 +5,7 @@ files its replayable record, its priors (`p_best`) and its lock-in (`paired_t`).
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Annotated, Any, ClassVar, TypedDict
+from typing import Annotated, Any, ClassVar, Literal, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
@@ -49,6 +49,7 @@ from promptpotter.application.optimizers.variation.members import Survival, Surv
 from promptpotter.application.scoring.race_protocol import Decision, Trigger, View
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.campaign_config import Estimand, Knob
+from promptpotter.domain.crowning_bar import BarSubject, CrowningBar
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
@@ -62,7 +63,7 @@ from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import StopSignal, WalkStop
-from promptpotter.shared.statistics import paired_mean_t
+from promptpotter.shared.statistics import discordant_counts, paired_mean_t
 from promptpotter.shared.worded import Worded
 
 # The row policy of a race on its sampler's order: each survivor its next block, every rows' order kept.
@@ -81,8 +82,8 @@ class Race:
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
     priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
 
-    def __init__(self, name: str, test: type[Test], couplings: tuple[Coupling, ...] = ()) -> None:
-        self.name, self.test, self.couplings = name, test, couplings
+    def __init__(self, name: str, test: type[Test]) -> None:
+        self.name, self.test = name, test
         self.knobs, self.reads, self.sees = test.knobs, test.reads, test.sees
         self.consults, self.abort_lenses = test.consults, test.abort_lenses
         self.stop_disqualifies = test.stop_disqualifies
@@ -456,10 +457,14 @@ class BeatsBarTest(Test):
 # θ draws per field member, enough that a p_best near ε reads the same across seeds.
 _DRAWS = 4000
 
-# The one stop PoBB files, so the one its abort lens switches off: measurement stopped, NOT a verdict.
-_GATE = "epsilon"
+# The statistic an arm stops measuring on: ε on the field's P(best), a bound on each look, or the crown's
+# e-process on its flips against the adopted, a bound on the walk.
+StopsOn = Literal["p_best", "e_process", "off"]
 
-ABORT_LENS_SUPPRESS: dict[str, frozenset[str]] = {"all_off": frozenset({_GATE})}
+# The stops PoBB files, one per statistic, so the ones its abort lens switches off: measurement stopped, NOT a verdict.
+_GATES: dict[StopsOn, str] = {"p_best": "epsilon", "e_process": "e_process"}
+
+ABORT_LENS_SUPPRESS: dict[str, frozenset[str]] = {"all_off": frozenset(_GATES.values())}
 
 # The browser's picklist, keyed as the `lens=` it sends; exactly what `mask/tree_lens.py` accepts.
 ABORT_LENS_LABELS: Worded[str, str] = Worded({Lens("abort", "all_off").spelling: "No early abort"})
@@ -471,6 +476,70 @@ assert set(ABORT_LENS_LABELS) == {Lens("abort", body).spelling for body in ABORT
 class PoBBKnobs(RowKnobs):
     """Its first decision point is the bench's ``elimination_n_min``, which the δ ruler's warmth shares: aggression lives HERE."""
 
+    couplings: ClassVar[tuple[Coupling, ...]] = (
+        Coupling(
+            name="epsilon_floor_inverted",
+            knobs=("epsilon_floor", "epsilon"),
+            relation=(
+                "epsilon_floor is the bar at elimination_n_min, ramping UP to epsilon "
+                "by twice that depth — being a floor, it belongs at or below epsilon."
+            ),
+            consequence=(
+                "epsilon_floor sits ABOVE epsilon, which would grade the bar DOWNWARD "
+                "as evidence accumulates. The ramp goes flat at epsilon instead, so the floor "
+                "is inert and shallow candidates are cut on the deep bar."
+            ),
+            severity="inert",
+            predicate=lambda k, _: k.stops_on == "p_best" and k.epsilon_floor > k.epsilon,
+        ),
+        Coupling(
+            name="epsilon_at_a_tied_share",
+            knobs=("epsilon",),
+            relation=(
+                "p_best is each member's share of one P(best) over the parent and every arm standing; "
+                "the shares sum to 1, so a round the parent and k arms open is tied at 1/(k+1)."
+            ),
+            consequence=(
+                "epsilon sits at or above the share a tied opening field holds, so an arm level with "
+                "the field, its leader included, is cut once its bar ramps to epsilon."
+            ),
+            severity="collision",
+            predicate=lambda k, f: k.stops_on == "p_best" and k.epsilon * (f.selection.arms_per_round + 1) >= 1,
+        ),
+        Coupling(
+            name="epsilon_off_p_best",
+            knobs=("epsilon", "epsilon_floor", "stops_on"),
+            relation="epsilon and epsilon_floor bound P(best), the statistic stops_on=p_best cuts on.",
+            consequence=(
+                "an ε is set off the manifest's value, but stops_on reads another statistic (e_process: the "
+                "election's bound on the arm's flips; off: none), so the setting is inert."
+            ),
+            severity="inert",
+            predicate=lambda k, f: (
+                k.stops_on != "p_best"
+                and (k.epsilon, k.epsilon_floor) != (f.declared.epsilon, f.declared.epsilon_floor)
+            ),
+        ),
+        Coupling(
+            name="e_process_without_admission",
+            knobs=("stops_on",),
+            relation="stops_on=e_process stops an arm at K/alpha, alpha one less the admission the optimizer's selector declares.",
+            consequence="this optimizer's selector declares no admission, so the bound has no alpha to stand at.",
+            severity="refused",
+            predicate=lambda k, f: k.stops_on == "e_process" and f.selection.admission is None,
+        ),
+        Coupling(
+            name="refit_without_informative_rows",
+            knobs=("refit", "row_choice"),
+            relation="refit is the θ row_choice=informative chooses rows on.",
+            consequence=(
+                "refit is set off the manifest's value, but row_choice=random chooses no row, so the setting is inert."
+            ),
+            severity="inert",
+            predicate=lambda k, f: k.row_choice == "random" and k.refit != f.declared.refit,
+        ),
+    )
+
     # Under 0.5, so it never reaches a selector's admission bar and the two stops never cross.
     epsilon: Annotated[float, Knob(Estimand.STOPPING)] = Field(
         gt=0.0,
@@ -480,7 +549,7 @@ class PoBBKnobs(RowKnobs):
         "not the walk: over a walk's many looks an arm level with the best is cut more often "
         "than this. A stop ends "
         "measurement, never the arm's election: it is read on the draw it walked. "
-        "What is crowned is ``paired_election.crown``'s.",
+        "What is crowned is ``paired_election.crown``'s. Read under ``stops_on: p_best`` alone.",
     )
     epsilon_floor: Annotated[float, Knob(Estimand.STOPPING)] = Field(
         gt=0.0,
@@ -492,13 +561,17 @@ class PoBBKnobs(RowKnobs):
             "ε was deliberately raised above it: a raised ε then bites as cells accumulate "
             "rather than on the thinnest reading, and an arm clearly behind is still cut "
             "however few cells remain. Set ABOVE ``epsilon`` and the bar goes flat at "
-            "``epsilon`` instead — the ``epsilon_floor_inverted`` coupling reports it."
+            "``epsilon`` instead — the ``epsilon_floor_inverted`` coupling reports it. "
+            "Read under ``stops_on: p_best`` alone."
         ),
     )
-    epsilon_stop: Annotated[bool, Knob(Estimand.STOPPING)] = Field(
+    stops_on: Annotated[StopsOn, Knob(Estimand.STOPPING)] = Field(
         description=(
-            "Elimination: a candidate stops measuring once its posterior probability of being "
-            "the round's best falls below ε(n). Off → no candidate is cut for futility."
+            "The statistic a candidate stops measuring on. ``p_best``: cut once its posterior probability "
+            "of being the round's best falls below ε(n), a bound on each look. ``e_process``: cut once the "
+            "adopted pick's anytime-valid e-process over it crosses, and locked in once its own over the "
+            "adopted does, each at K/alpha (K the arms racing, 1 - alpha the selector's admission): a bound on the "
+            "whole walk, which stops later and reads neither ε. ``off``: no candidate stops early."
         )
     )
 
@@ -523,6 +596,32 @@ class PoBBStop(StopSignal):
     check_result: EliminationContext
     cells: dict[ArmKey, list[str]]
     paired_breakdown: dict[ArmKey, float]
+
+
+@dataclass(frozen=True)
+class BoundStop(StopSignal):
+    """What a stop on the crown's bound read: the arm's ``flips`` over the adopted on ``cells``, among ``racing`` arms."""
+
+    flips: BarSubject
+    racing: int
+    cells: list[str]
+
+
+def flips_over(arm: CellSheet, adopted: CellSheet, cells: Collection[str]) -> tuple[BarSubject, list[str]]:
+    """*arm*'s fitness against *adopted*'s cell by cell, on those of *cells* both scored, which ride beside it."""
+    fitness = ROW_GRADES["fitness"]
+    own, against = arm.column(fitness), adopted.column(fitness)
+    shared = [cell for cell in cells if cell in own and cell in against]
+    a, b = [own[cell] for cell in shared], [against[cell] for cell in shared]
+    lift = (sum(a) - sum(b)) / len(shared) if shared else 0.0
+    return BarSubject(lift, *discordant_counts(a, b), len(shared)), shared
+
+
+def bound_stop(bar: CrowningBar, flips: BarSubject, racing: int) -> Literal["eliminated", "locked_in"] | None:
+    """Locked in where the arm's flips over the adopted clear *bar*, cut where the adopted's over it do, each
+    among the *racing* arms; at most one does, as a side clearing won more cells than it lost."""
+    read = bar.clears({"locked_in": flips, "eliminated": flips.turned()}, among=racing)
+    return "locked_in" if read["locked_in"] else "eliminated" if read["eliminated"] else None
 
 
 def field_p_best(
@@ -556,6 +655,7 @@ class PoBBCheck:
         n_min: int,
         ruler: DeltaRuler | None,
         parent: ArmKey,
+        admission: float | None,
         on_snapshot: Callable[[RaceSnapshot], None] | None = None,
     ) -> None:
         # The δ scale the round opened on; ``None`` ⇒ flat, the ruler still cold.
@@ -566,7 +666,9 @@ class PoBBCheck:
         self.union = knobs.shape == "per_round"
         self.epsilon = knobs.epsilon
         self.epsilon_floor = knobs.epsilon_floor
-        self.epsilon_stop = knobs.epsilon_stop
+        self.stops_on = knobs.stops_on
+        # The crown's anytime-valid bound, at the selector's α; one declaring none is refused `e_process` at the door.
+        self.bar = None if admission is None else CrowningBar(statistic="e_process", admission=admission)
         # The GRADED rows, never a binarized hit, degenerate on a graded backend.
         self.priors: dict[ArmKey, CellSheet] = {}
         self.read: FieldRead[ArmKey] | None = None
@@ -584,11 +686,12 @@ class PoBBCheck:
         scale = min(1.0, max(0.0, (n - self.n_min) / max(self.n_min, 1)))
         return self.epsilon_floor + (self.epsilon - self.epsilon_floor) * scale
 
-    def check(self, field: Mapping[ArmKey, CellSheet], standing: Mapping[ArmKey, int]) -> dict[ArmKey, PoBBStop]:
-        """An arm is cut when its posterior P(best of parent and every arm standing) falls below
-        ε(n), n its own depth on the cells the field is read on: under `per_round` the union of the
-        rows the racers answered, else those every racer shares. *standing* holds each arm's
-        budget: its rows, a caught-up prior's the rows it extends."""
+    def check(self, field: Mapping[ArmKey, CellSheet], standing: Mapping[ArmKey, int]) -> Mapping[ArmKey, StopSignal]:
+        """Under ``p_best`` an arm is cut when its posterior P(best of parent and every arm standing)
+        falls below ε(n), n its own depth on the cells the field is read on: under `per_round` the union
+        of the rows the racers answered, else those every racer shares. Under ``e_process`` the same fit
+        orders the rows and the stop is `bound_stop`'s. *standing* holds each arm's budget: its rows, a
+        caught-up prior's the rows it extends."""
         racing = [key for key in standing if key != self.parent]
         if not racing:
             return {}
@@ -611,7 +714,7 @@ class PoBBCheck:
             p_best=p_best,
             bar=bar,
         )
-        stops: dict[ArmKey, PoBBStop] = {}
+        stops: dict[ArmKey, StopSignal] = {}
         for key in (key for key in racing if key in draws):
             rivals = {pid: field[pid] for pid in draws if pid != key}
             paired_breakdown = {pid: float(np.mean(draws[key] > draws[pid])) for pid in rivals}
@@ -619,7 +722,7 @@ class PoBBCheck:
             n = len(field[key].cells)
             if self._on_snapshot is not None:
                 self._on_snapshot(RaceSnapshot(p_best[key], key, n, paired_breakdown))
-            if not self.epsilon_stop or depth[key] < self.n_min or p_best[key] >= bar[key]:
+            if self.stops_on != "p_best" or depth[key] < self.n_min or p_best[key] >= bar[key]:
                 continue
             stops[key] = PoBBStop(
                 self.name,
@@ -630,7 +733,7 @@ class PoBBCheck:
                     "queries_scored": n,
                     "total_queries": standing[key],
                     "n_priors": len(rivals),
-                    "gate": _GATE,
+                    "gate": _GATES["p_best"],
                     "epsilon": float(bar[key]),
                 },
                 # The arm last, as its field was fit: the draws are seeded in that order.
@@ -640,6 +743,30 @@ class PoBBCheck:
                 },
                 paired_breakdown=paired_breakdown,
             )
+        return self._bound_stops(field, racing, cells, standing) if self.stops_on == "e_process" else stops
+
+    def _bound_stops(
+        self,
+        field: Mapping[ArmKey, CellSheet],
+        racing: Sequence[ArmKey],
+        cells: Collection[str],
+        standing: Mapping[ArmKey, int],
+    ) -> dict[ArmKey, StopSignal]:
+        assert self.bar is not None, "`e_process_without_admission` refuses a selector declaring no bar"
+        stops: dict[ArmKey, StopSignal] = {}
+        for key in racing:
+            flips, read = flips_over(field[key], field.get(self.parent, NO_CELLS), cells)
+            if (outcome := bound_stop(self.bar, flips, len(racing))) is None:
+                continue
+            context = {
+                "gate": _GATES["e_process"],
+                "wins": flips.wins,
+                "losses": flips.losses,
+                "racing": len(racing),
+                "queries_scored": len(field[key].cells),
+                "total_queries": standing[key],
+            }
+            stops[key] = BoundStop(self.name, outcome, context, flips=flips, racing=len(racing), cells=read)
         return stops
 
 
@@ -684,6 +811,39 @@ class EliminationCut(Replayed, kind="elimination_cut"):
         return self.arm in p_best and p_best[self.arm] < self.epsilon
 
 
+class BoundStopped(Replayed, kind="race_bound_stop"):
+    """The flips a stop on the crown's bound read: *arm*'s over the adopted on the cells both scored."""
+
+    arm: ArmKey
+    parent: ArmKey
+    outcome: Literal["eliminated", "locked_in"]
+    bar: CrowningBar
+    racing: int
+    wins: int
+    losses: int
+    cells: list[str]
+
+    @classmethod
+    def of(cls, signal: BoundStop, arm: ArmKey, parent: ArmKey, bar: CrowningBar) -> BoundStopped:
+        assert signal.outcome != "broken", "a bound stop cuts or locks in"
+        flips = signal.flips
+        return cls(
+            arm=arm,
+            parent=parent,
+            outcome=signal.outcome,
+            bar=bar,
+            racing=signal.racing,
+            wins=flips.wins,
+            losses=flips.losses,
+            cells=signal.cells,
+        )
+
+    def replay(self, ctx: ReplayContext) -> bool:
+        """No stop where a cell the live check read is no longer among either side's rescored rows."""
+        flips, read = flips_over(ctx.round_data.rows(self.arm), ctx.round_data.rows(self.parent), self.cells)
+        return read == self.cells and bound_stop(self.bar, flips, self.racing) == self.outcome
+
+
 def _reason(ctx: EliminationContext, labels: Mapping[ArmKey, str]) -> str:
     q = f"q{ctx['queries_scored']}/{ctx['total_queries']}"
     n = ctx["n_priors"]
@@ -713,6 +873,7 @@ class PBestTest(Test):
             n_min=ctx.read(Bounds).elimination_n_min,
             ruler=ruler,
             parent=parent,
+            admission=ctx.read(Bounds).admission,
             on_snapshot=ctx.read(Progress).race_standing,
         )
         self._graded = ctx.read(Target).graded
@@ -729,8 +890,13 @@ class PBestTest(Test):
 
     @classmethod
     def limits(cls, node: str, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
-        epsilon = selected.knobs_of(node, PoBBKnobs).epsilon
-        return (OptimizerLimit(node=node, knob="epsilon", label="PoBB ε", value=epsilon, integer=False),)
+        """ε binds only the P(best) stop; the crown's bound is the selector's admission, served as its own."""
+        knobs = selected.knobs_of(node, PoBBKnobs)
+        if knobs.stops_on != "p_best":
+            return ()
+        return (
+            OptimizerLimit(node=node, knob="epsilon", label="PoBB ε on P(best)", value=knobs.epsilon, integer=False),
+        )
 
     @property
     def n_priors(self) -> int:
@@ -754,7 +920,7 @@ class PBestTest(Test):
         return RowGround(
             self.ruler,
             self._round_theta,
-            self._check.n_min if self._check.epsilon_stop else None,
+            None if self._check.stops_on == "off" else self._check.n_min,
             self.block_size,
             {key: self._depth(key) for key in self._check.priors},
         )
@@ -774,6 +940,16 @@ class PBestTest(Test):
 
     def judge(self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]) -> Elimination | None:
         """Read off the priors BEFORE the arm joins them: the pool the stop rule tested against."""
+        if isinstance(signal, BoundStop):
+            assert self._check.bar is not None, "a bound stop is its bar's"
+            self._replay.decide(BoundStopped.of(signal, key, self._check.parent, self._check.bar), True)
+            cr, flips = signal.check_result, signal.flips
+            said = "locked in" if signal.outcome == "locked_in" else "eliminated"
+            reason = (
+                f"{said} q{cr['queries_scored']}/{cr['total_queries']}  {flips.wins} won, {flips.losses} lost "
+                f"vs parent: e-process past {signal.racing}/alpha"
+            )
+            return Elimination(reason=reason, context=dict(cr))
         if not isinstance(signal, PoBBStop):
             return None
         context = signal.check_result

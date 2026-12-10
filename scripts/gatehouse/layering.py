@@ -246,7 +246,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
                 *("judges", "validators", "connector", "backend", "crowning_bar", "treatment", "value_tree", "kinds"),
                 *("round", "arms", "paired_reading", "pool", "optimizer_state", "campaign_config", "layer_fold"),
                 *("phase_acts", "failures", "bank", "dataset_source", "dataset_start", "checkin_draft", "draft_edit"),
-                *("records/llm_calls", "records/provider"),
+                *("records/llm_calls", "records/provider", "round_ending"),
             ),
             _LLM,
             "infrastructure/backend.py",

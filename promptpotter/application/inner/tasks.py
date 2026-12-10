@@ -23,10 +23,8 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.paired_reading import MeasuredPass
-from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, NodeSearchNarrowing, PipelineNode
+from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, PipelineNode
 from promptpotter.domain.run_handles import Spawner
-from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
@@ -283,41 +281,35 @@ def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dic
     return lever
 
 
-def inner_instrument_config(cell: Seat, base: CampaignConfig, *, solver: Sequence[PipelineNode]) -> CampaignConfig:
-    """Caps are LIFTED: one tripping on measured tokens truncates nondeterministically; the outer
-    book admits every send."""
-    opt_update: dict[str, Any] = {
-        "budget": Budget(usd=None, tokens=None, rounds=base.optimization.budget.rounds, wall_clock_s=None),
-        # No lives: the round budget is the width of the area its lift is read over.
-        "lives": None,
-        # Each gate's await is unbounded (*base* lays the arm gate's, `InnerTasks._laid`).
-        "origin_gate": "off",
-    }
+def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
+    """*cell*'s instrument over its dataset's laid campaign (`InnerTasks._laid`): its seed and its
+    solver's pin. Caps are LIFTED: one tripping on measured tokens truncates nondeterministically;
+    the outer book admits every send."""
     if not solver:
         raise ValueError("the inner pipeline declares no prompt node: no solver to pin")
-    po = dict(base.pipeline_overlay)
-    narrowing = dict(base.optimizer_narrowing)
-    for prompt_node in solver:
-        node = po.get(prompt_node.name, NodeCall()).laid_keys()
-        node["seed"] = cell.run_seed
-        if cell.inner_model:
-            node["model"] = cell.inner_model
-            if cell.inner_provider:
-                node["provider"] = cell.inner_provider
-        if cell.inner_route_order:
-            node["route_order"] = list(cell.inner_route_order)
-        po[prompt_node.name] = NodeCall.model_validate(node)
-        # The solver's SPEND AXES — model, effort, output cap, temperature — are the instrument, so the
-        # inner generator writes prompt text alone: a lift bought with tokens is not optimizer learning.
-        own = narrowing.get(prompt_node.name) or NodeSearchNarrowing()
-        narrowing[prompt_node.name] = own.model_copy(update={"param_keys": []})
-    return base.model_copy(
-        update={
+    call: dict[str, Any] = {"seed": cell.run_seed}
+    if cell.inner_model:
+        call["model"] = cell.inner_model
+        if cell.inner_provider:
+            call["provider"] = cell.inner_provider
+    if cell.inner_route_order:
+        call["route_order"] = list(cell.inner_route_order)
+    return Layer(
+        "seat",
+        {
             "run_seed": cell.run_seed,
-            "optimization": base.optimization.model_copy(update=opt_update),
-            "pipeline_overlay": po,
-            "optimizer_narrowing": narrowing,
-        }
+            "optimization": {
+                "budget": {"usd": None, "tokens": None, "wall_clock_s": None},
+                # No lives: the round budget is the width of the area its lift is read over.
+                "lives": None,
+                # Each gate's await is unbounded (`InnerTasks._laid` lays the arm gate's).
+                "origin_gate": "off",
+            },
+            "pipeline_overlay": {node.name: call for node in solver},
+            # The solver's SPEND AXES — model, effort, output cap, temperature — are the instrument, so the
+            # inner generator writes prompt text alone: a lift bought with tokens is not optimizer learning.
+            "optimizer_narrowing": {node.name: {"param_keys": []} for node in solver},
+        },
     )
 
 

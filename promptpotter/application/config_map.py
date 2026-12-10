@@ -1,24 +1,22 @@
+import functools
 import types
 import typing
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from pydantic import BaseModel
 
-from promptpotter.application.optimizer_contract import NODE_MEMBERS
+from promptpotter.application.optimizer_contract import NODE_MEMBERS, SelectedOptimizer
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
-from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
+from promptpotter.domain.phase_acts import Coupling, CouplingFacts, CouplingSeverity
 from promptpotter.domain.pipeline_params import node_config_path
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
-
-if TYPE_CHECKING:
-    from promptpotter.application.optimizer_manifest import ManifestSelection
 
 
 @dataclass(frozen=True)
@@ -71,7 +69,7 @@ def knob_decls(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list
 KNOBS: dict[tuple[str, ...], KnobDecl] = {d.path: d for d in knob_decls(CampaignConfig)}
 
 
-def node_decls(selected: ManifestSelection) -> dict[tuple[str, ...], KnobDecl]:
+def node_decls(selected: SelectedOptimizer) -> dict[tuple[str, ...], KnobDecl]:
     out: dict[tuple[str, ...], KnobDecl] = {}
     for node in selected.member_nodes:
         for decl in knob_decls(NODE_MEMBERS.get(node).knobs, node_config_path(node)):
@@ -117,49 +115,75 @@ COUPLING_SEVERITY_TONE: Worded[CouplingSeverity, Tone] = Worded(
 )
 
 
-# Bound to the run: ``predicate`` reads a config and the budget it runs under, a run's own
-# (`Session.run_budget`), else the one it declares.
-COUPLINGS: tuple[Coupling, ...] = (
-    Coupling(
-        name="fatal_fastpath_needs_degradation",
-        knobs=("optimization.degradation_fatal_fastpath", "optimization.degradation_threshold"),
-        relation="The fatal fast-path only runs while the degradation check is armed (degradation_threshold > 0).",
-        consequence=(
-            "degradation_fatal_fastpath is ON but degradation_threshold is 0, so the "
-            "degradation check is disarmed and the fast-path never fires."
-        ),
-        severity="inert",
-        predicate=lambda c, _: c.optimization.degradation_fatal_fastpath and c.optimization.degradation_threshold == 0,
-    ),
-    Coupling(
-        name="lives_no_headroom",
-        knobs=("optimization.lives.start", "optimization.budget"),
-        relation=("lives stops a stalling run early, but only when the bank can empty before the calendar cap does."),
-        consequence=(
-            "lives.start ≥ budget.rounds, so hearts can never run out first: the run stops on the calendar. Lower "
-            "lives.start to brake a stalling run early, or raise budget.rounds to give it room."
-        ),
-        severity="inert",
-        predicate=lambda c, budget: (
-            c.optimization.lives is not None
-            and budget.rounds is not None
-            and c.optimization.lives.start >= budget.rounds
-        ),
-    ),
-)
+@dataclass(frozen=True)
+class CouplingDecl:
+    """A coupling as walked: its knobs on their paths, read on the value *at* its declaring model,
+    under *node*'s knobs (``None``: under the run's config)."""
+
+    coupling: Coupling
+    node: str | None = None
+    at: tuple[str, ...] = ()
+
+    def violated(self, selected: SelectedOptimizer, config: CampaignConfig | None, budget: Budget | None) -> bool:
+        own: BaseModel | None = config
+        declared = None
+        if self.node is not None:
+            own, declared = (
+                selected.knobs(self.node),
+                functools.reduce(getattr, self.at, selected.declared_knobs(self.node)),
+            )
+        facts = CouplingFacts(budget=budget, declared=declared, selection=selected)
+        return self.coupling.violated(functools.reduce(getattr, self.at, own), facts)
 
 
-def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
-    return [*COUPLINGS, *selected.couplings]
+def coupling_decls(
+    model_cls: type[BaseModel], prefix: tuple[str, ...] = (), node: str | None = None
+) -> list[CouplingDecl]:
+    """Every coupling *model_cls* and the models it nests declare (a ``couplings`` ClassVar), its
+    knobs on their paths under *prefix*: one naming a knob its model lacks points the operator at
+    one they cannot set, so it is refused."""
+    knobs = {d.dotted for d in knob_decls(model_cls, prefix)}
+    out: list[CouplingDecl] = []
+
+    def visit(cls: type[BaseModel], at: tuple[str, ...]) -> None:
+        for c in getattr(cls, "couplings", ()):
+            paths = tuple(".".join((*prefix, *at, k)) for k in c.knobs)
+            if ghosts := sorted(set(paths) - knobs):
+                raise RuntimeError(f"{cls.__name__}: coupling {c.name!r} names unknown knobs {ghosts}.")
+            out.append(
+                CouplingDecl(Coupling(**c.model_dump(exclude={"knobs"}), knobs=paths, predicate=c.predicate), node, at)
+            )
+        for name, field in cls.model_fields.items():
+            inner = _unwrap_optional(field.annotation)
+            if (
+                not any(isinstance(m, Knob) for m in field.metadata)
+                and isinstance(inner, type)
+                and issubclass(inner, BaseModel)
+            ):
+                visit(inner, (*at, name))
+
+    visit(model_cls, ())
+    return out
 
 
-def check_couplings(selected: ManifestSelection, config: CampaignConfig, budget: Budget) -> list[Coupling]:
-    return [c for c in declared_couplings(selected) if c.violated(config, budget)]
+BENCH_COUPLINGS = coupling_decls(CampaignConfig)
 
 
-# A coupling naming a knob that does not exist points the operator at one they cannot set.
-_declared = {d.dotted for d in KNOBS.values()}
-_ghosts = sorted({k for c in COUPLINGS for k in c.knobs} - _declared)
-if _ghosts:
-    raise RuntimeError(f"COUPLINGS name knobs that are not CampaignConfig leaves: {_ghosts}.")
-del _declared, _ghosts
+def _declared(selected: SelectedOptimizer) -> list[CouplingDecl]:
+    """The bench's, each member's in roster order, then each shot count's (`SelectedOptimizer.couplings`)."""
+    members = (coupling_decls(NODE_MEMBERS.get(n).knobs, node_config_path(n), n) for n in selected.member_nodes)
+    return [*BENCH_COUPLINGS, *(d for decls in members for d in decls), *map(CouplingDecl, selected.couplings)]
+
+
+def refused_couplings(selected: SelectedOptimizer) -> list[Coupling]:
+    """A member's ``refused`` couplings this selection takes, asked before any run (no config, no budget)."""
+    held = (d for d in _declared(selected) if d.node is not None and d.coupling.severity == "refused")
+    return [d.coupling for d in held if d.violated(selected, None, None)]
+
+
+def declared_couplings(selected: SelectedOptimizer) -> list[Coupling]:
+    return [d.coupling for d in _declared(selected)]
+
+
+def check_couplings(selected: SelectedOptimizer, config: CampaignConfig, budget: Budget) -> list[Coupling]:
+    return [d.coupling for d in _declared(selected) if d.violated(selected, config, budget)]

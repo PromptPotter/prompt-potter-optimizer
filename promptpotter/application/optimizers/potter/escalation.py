@@ -17,13 +17,13 @@ from promptpotter.application.optimizers.potter.records import L1Layout, Ladder,
 from promptpotter.domain.arms import ArmState, Cut
 from promptpotter.domain.fork import ConfigOverrides, Declined, ForkDecline, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
-from promptpotter.domain.origin_panel import Reelection, StallEffect
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import Reelection, StallEffect
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.identity import Principal
@@ -135,9 +135,7 @@ def _read_layer(layer: LayerCounters, rounds: Sequence[Round]) -> LayerCounters:
     entered = layer.entered_round
     if entered is None:
         stall, entered = layer.stall_count, now
-    elif any(
-        rr.round > entered and rr.election is not None and rr.election.stall is StallEffect.RESETS for rr in rounds
-    ):
+    elif any(rr.round > entered and rr.election.stall is StallEffect.RESETS for rr in rounds):
         stall, entered = 0, now
     else:
         stall = layer.stall_count + 1
@@ -238,7 +236,6 @@ def rebase_request(
         at, reading = offer[stand_on]
         branch: int | ForkDecline = at.round
         held = next(rr for rr in lineage.rounds if rr.round == at.round)
-        assert held.election is not None, "ELECTIONS lists only rounds that elected"
         # Standing on the arm its round ended on forks off it; any other arm is a re-election.
         if held.election.ended_on != at.arm:
             if (declined := stand_decline(held.arms[at.arm], reading)) is not None:

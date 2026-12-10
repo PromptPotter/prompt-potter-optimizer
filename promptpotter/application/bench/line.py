@@ -52,7 +52,6 @@ from promptpotter.domain.cycle_state import (
     wall_clock_of,
 )
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
-from promptpotter.domain.origin_panel import Reelection
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, ReadingState, UnreadPair
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import PassOpened
@@ -62,6 +61,7 @@ from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, Scorer, WalkedCell
@@ -244,10 +244,9 @@ class _Adopted(NamedTuple):
 
 
 def _adopted(rr: Round) -> _Adopted | None:
-    if rr.election is None or rr.election.selected is None:
+    if rr.election.selected is None:
         return None
     head = rr.head
-    assert head is not None, "a round that selected ends on the arm it selected"
     arm = ArmName(key=ArmKey(head.individual.id), round=rr.round, label=head.label)
     return _Adopted(arm, head, rr.election.reelection)
 

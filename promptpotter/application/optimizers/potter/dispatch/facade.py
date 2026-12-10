@@ -60,7 +60,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 def line_reads(rounds: Sequence[Round]) -> dict[str, int]:
     """Each search row a line member holds a cell on, by the last round that read it: a member is
     an individual a round ended on, the origin first."""
-    line = {rr.election.ended_on for rr in rounds if rr.election is not None}
+    line = {rr.election.ended_on for rr in rounds}
     return {cell.key: rr.round for rr in rounds for key in line for cell in rr.rows(key)}
 
 
@@ -297,8 +297,7 @@ class PotterView:
         """Folded off the ended-on arm's rows at render: the round envelope keeps no report."""
         latest = self.latest
         # An origin that took no cell reports nothing; a later round's empty walk says so.
-        head = latest.head
-        if head is None or (head.role is MeasurementRole.ORIGIN and not latest.results):
+        if latest.head.role is MeasurementRole.ORIGIN and not latest.results:
             return None
         return compute_round_diagnostics(latest, self.pipeline_schema)
 

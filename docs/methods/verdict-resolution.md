@@ -203,13 +203,15 @@ high-separation subset beats a large one**, and **a later edition of a dated ben
 contamination-resistant held-out set** (one year's AIME → the next; not a substitute for a canonical
 split).
 
-**Separability is read against the adopted, on rows the line never read.** A round closes
-`advanced` only where its crown's pairing over the adopted (`Election.vs_reference`) clears zero
-(`lift.side == "above"`, for every optimizer: `domain/origin_panel.py::round_advance`); a crown inside
+**Separability is read against the adopted, on rows the line never read.** A crown on a confidence bar
+(`Election.crowned_on` a `sign_test` or an `e_process`) IS the advance: the round closes `advanced` on the bound
+that crowned it, never a second one. A point crown, and a selector that declares no bar, closes
+`advanced` only where the crown's pairing over the adopted (`Election.vs_reference`) clears zero
+(`lift.side == "above"`: `domain/round_ending.py::round_advance`); one inside
 the noise closes `not_separated`. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
 and moves the line on to its leader closes `moved_uncrowned`; a layer's re-election after the round, on
 rows the line already read, closes `reelected`. `Election.closed` derives
-`Election.stall` (`domain/origin_panel.py::RoundAdvance.stall`) from its `advance`, which L1 patience,
+`Election.stall` (`domain/round_ending.py::RoundAdvance.stall`) from its `advance`, which L1 patience,
 `rounds_without_advance` and the life bank read: `held`, `moved_uncrowned` and `reelected` stall; `not_separated`
 follows `OptimizationConfig.not_separated_stall` (`counts` the default, `resets`, `skips`), for every
 optimizer. Adoption is `improved`, the round crowned an arm (`Round.improved`). A pick whose

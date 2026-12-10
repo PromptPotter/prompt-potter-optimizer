@@ -8,9 +8,9 @@ from typing import Any
 from factories import PARENT, arm_key, measurements, round_result, sheet
 
 from promptpotter.application.scoring.paired import MemberRows
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.round import Election, Round
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import lift_levels
 from rules.scoring_values import _PAIRS
 
@@ -50,6 +50,7 @@ def _round(
         electable=[key for key in pairs if key not in refused],
         vs_reference=pairs,
         elects_on="fitness",
+        crowned_on=None,
         not_separated="counts",
     )
     return round_result(rnd).model_copy(update={"election": election})
@@ -70,7 +71,7 @@ def test_a_root_line_climbs_from_its_origin_at_zero_by_each_rounds_paired_lift()
         _round(2, RoundEnding.CROWNED, C3, C1, {C3: _over(C1, 6, C3, 7)}),
     ]
     ladder = lift_levels(rounds)
-    assert _near(ladder.levels, {C0: 0.0, C1: 0.3, C2: -0.1, C3: 0.4}), ladder.levels
+    assert _near(ladder.fitness_lift, {C0: 0.0, C1: 0.3, C2: -0.1, C3: 0.4}), ladder.fitness_lift
     assert _near(ladder.picks, {0: 0.0, 1: 0.3, 2: 0.4}), ladder.picks
 
 
@@ -81,7 +82,7 @@ def test_a_fork_climbs_on_its_parents_ladder_and_its_adopting_round_resets_nothi
         _round(1, RoundEnding.CROWNED, C3, C1, {C3: _over(C1, 6, C3, 4)}),
     ]
     ladder = lift_levels(rounds, on=parent)
-    assert _near(ladder.levels, {C0: 0.0, C1: 0.3, C3: 0.1}), ladder.levels
+    assert _near(ladder.fitness_lift, {C0: 0.0, C1: 0.3, C3: 0.1}), ladder.fitness_lift
     assert _near(ladder.picks, {0: 0.3, 1: 0.1}), ladder.picks
     assert parent == {C0: 0.0, C1: 0.3}, "the parent's ladder was written through"
 
@@ -94,7 +95,7 @@ def test_a_held_round_picks_its_adopteds_level_its_lift_zero() -> None:
     ]
     ladder = lift_levels(rounds)
     assert _near(ladder.picks, {0: 0.0, 1: 0.2, 2: 0.2}), ladder.picks
-    assert _near(ladder.levels, {C0: 0.0, C1: 0.2, C2: -0.1}), "a held round's losing arm sits off its adopted"
+    assert _near(ladder.fitness_lift, {C0: 0.0, C1: 0.2, C2: -0.1}), "a held round's losing arm sits off its adopted"
 
 
 def test_an_unread_rung_is_none_never_zero() -> None:
@@ -107,7 +108,7 @@ def test_an_unread_rung_is_none_never_zero() -> None:
     )
     for rounds, on, rung in cases:
         ladder = lift_levels(rounds, on=on)
-        assert rung not in ladder.levels and ladder.picks[rounds[-1].round] is None, ladder
+        assert rung not in ladder.fitness_lift and ladder.picks[rounds[-1].round] is None, ladder
 
 
 def test_a_pairing_the_election_did_not_read_is_no_rung() -> None:
@@ -117,7 +118,7 @@ def test_a_pairing_the_election_did_not_read_is_no_rung() -> None:
         _round(1, RoundEnding.CROWNED, C1, C0, {C1: _over(C0, 5, C1, 6), C2: _over(C0, 0, C2, 10)}, frozenset({C2})),
     ]
     ladder = lift_levels(rounds)
-    assert _near(ladder.levels, {C0: 0.0, C1: 0.1}), ladder.levels
+    assert _near(ladder.fitness_lift, {C0: 0.0, C1: 0.1}), ladder.fitness_lift
 
 
 def test_an_adopted_origin_off_the_ladder_it_climbs_on_is_its_lines_zero() -> None:

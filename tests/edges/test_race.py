@@ -52,7 +52,7 @@ def trailing() -> _Trailing:
     parent = ArmKey("parent")
 
     def behind_perfect_prior(n: int, misses: int) -> Any:
-        check = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent)
+        check = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent, admission=None)
         field = {
             ArmKey("winner"): sheet(measurements([1.0] * n)),
             parent: sheet(measurements([1.0] * 28)),
@@ -65,12 +65,12 @@ def trailing() -> _Trailing:
 
 def test_epsilon_ramps_in_from_its_floor(trailing: _Trailing) -> None:
     cfg, parent, _ = trailing
-    graded = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent)
+    graded = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent, admission=None)
     for n, epsilon in ((6, 0.15), (9, 0.225), *((n, 0.30) for n in range(12, 29))):
         assert graded.epsilon_at(n) == pytest.approx(epsilon), f"ε at {n} cells"
-    flat = PoBBCheck(pobb_knobs(epsilon=0.30, epsilon_floor=0.30), n_min=6, ruler=None, parent=parent)
+    flat = PoBBCheck(pobb_knobs(epsilon=0.30, epsilon_floor=0.30), n_min=6, ruler=None, parent=parent, admission=None)
     assert flat.epsilon_at(6) == pytest.approx(0.30), "a floor at ε does not ramp"
-    shipped = PoBBCheck(pobb_knobs(), n_min=6, ruler=None, parent=parent)
+    shipped = PoBBCheck(pobb_knobs(), n_min=6, ruler=None, parent=parent, admission=None)
     assert shipped.epsilon_at(shipped.n_min) == pytest.approx(shipped.epsilon), (
         "the manifest sits floor and ε on the same value, so an untouched campaign never grades"
     )
@@ -91,7 +91,7 @@ def test_an_arm_behind_a_perfect_prior_is_cut_on_the_epsilon_that_fired(trailing
 
 def test_an_arm_is_never_cut_on_cells_its_rival_never_sat(trailing: _Trailing) -> None:
     _, parent, _ = trailing
-    unpaired = PoBBCheck(pobb_knobs(epsilon=0.05), n_min=4, ruler=None, parent=parent)
+    unpaired = PoBBCheck(pobb_knobs(epsilon=0.05), n_min=4, ruler=None, parent=parent, admission=None)
     field = {
         ArmKey("lucky_leader"): sheet(measurements([1.0] * 8, sample_ids=list(range(8)))),
         parent: sheet(measurements([0.0] * 20)),
@@ -104,14 +104,14 @@ def test_a_cost_terms_tie_breaks_never_pin_p_best_at_a_coin(trailing: _Trailing)
     cfg, parent, _ = trailing
     longer, terse_parent = _charged_by_length()
     standings: list[node_contract.RaceSnapshot] = []
-    charged = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent, on_snapshot=standings.append)
+    charged = PoBBCheck(cfg, n_min=6, ruler=None, parent=parent, admission=None, on_snapshot=standings.append)
     charged.check({parent: terse_parent, ArmKey("l"): longer}, {ArmKey("l"): 28})
     assert standings[-1].p_best > 0.5, "a cost term's tie-breaks pinned p_best at a coin"
 
 
 def test_one_label_on_an_n_min_prefix_read_against_no_parent_cuts_no_arm(trailing: _Trailing) -> None:
     _, parent, _ = trailing
-    unpaired_check = PoBBCheck(pobb_knobs(), n_min=6, ruler=None, parent=parent)
+    unpaired_check = PoBBCheck(pobb_knobs(), n_min=6, ruler=None, parent=parent, admission=None)
     constant = measurements([1.0, 0.0, 0.0, 1.0, 0.0, 0.0])
     assert not unpaired_check.check({ArmKey("c"): sheet(constant)}, {ArmKey("c"): 28}), (
         "one label on an n_min prefix, read against no parent, cut an arm the panel never judged"

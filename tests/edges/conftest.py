@@ -95,7 +95,7 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
     async def act(world: World) -> _OriginForks:
         (hop, scorer), stores = line.made, world.stores
         branch = closed_round(stores, hop, 1, scorer, moment=None)
-        assert branch is not None and branch.election is not None
+        assert branch is not None
         key = branch.election.ended_on
         bank = stores.tenant_datasets.labelled(DATASET)
         assert bank is not None

@@ -706,8 +706,6 @@ export interface RunStanding {
   changes: string;
   /** `selection` (`b`) over C0 (`a`): the newest origin-panel reading. */
   vs_origin: ReadPair | UnreadPair;
-  /** `selection` (`b`) over the pick it displaced (`a`). */
-  vs_previous_pick: ReadPair | UnreadPair | null;
   /** Rounds closed AFTER the origin — the unit a rounds cap counts. */
   rounds_closed: number;
   /** Of those, how many PROMOTED an arm: a bare point estimate, never a result. */
@@ -1581,8 +1579,6 @@ export interface OverlapReading {
   earlier: (ReadPair | UnreadPair)[];
   /** Arms off the line a trigger fired for. */
   triggered: TriggeredReading[];
-  /** The pick (`b`) over the one before it (`a`). */
-  vs_previous_pick: ReadPair | UnreadPair | null;
 }
 
 /** Fired once, re-read every round the panel reads: a later cut or lost election
@@ -2140,6 +2136,9 @@ export interface Election {
   /** The reading the round was decided on; null where none. */
   deciding_pair: ReadPair | UnreadPair | null;
   reelection: Reelection | null;
+  /** The statistic its selector's bar crowns on (`CrowningBar.statistic`); null
+   * where it declares no bar. */
+  crowned_on: 'paired_point' | 'sign_test' | 'e_process' | null;
   /** What `advance` did to the stall clock, under `not_separated_stall`. */
   stall: 'starts' | 'resets' | 'counts' | 'skips';
 }
@@ -2948,7 +2947,9 @@ export interface CampaignLayer {
   /** How many of each benchmark's cells the origin panel holds — the fixed set
    * every pick is read against C0 on. It is cut from the cells the origin's
    * own round measured, so it may not exceed ``sp_budget_origin``. Unset
-   * holds as many as a round after the first walks. */
+   * holds as many as a round after the first walks. A monitor's size: it
+   * decides nothing a run measures, so it is no part of a cycle's measured
+   * address. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -3328,7 +3329,9 @@ export interface CampaignConfig {
   /** How many of each benchmark's cells the origin panel holds — the fixed set
    * every pick is read against C0 on. It is cut from the cells the origin's
    * own round measured, so it may not exceed ``sp_budget_origin``. Unset
-   * holds as many as a round after the first walks. */
+   * holds as many as a round after the first walks. A monitor's size: it
+   * decides nothing a run measures, so it is no part of a cycle's measured
+   * address. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -3991,7 +3994,9 @@ export interface ConfigEdit {
   /** How many of each benchmark's cells the origin panel holds — the fixed set
    * every pick is read against C0 on. It is cut from the cells the origin's
    * own round measured, so it may not exceed ``sp_budget_origin``. Unset
-   * holds as many as a round after the first walks. */
+   * holds as many as a round after the first walks. A monitor's size: it
+   * decides nothing a run measures, so it is no part of a cycle's measured
+   * address. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -5324,7 +5329,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a6cc032f36716c57";
+export const SERVED_CONTRACT = "662e617b0d9e1ee4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5604,9 +5609,6 @@ export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no
 // promptpotter.domain.hierarchy::LensForkWay
 export type LensForkWay = 'parts' | 'held';
 
-// promptpotter.domain.origin_panel::RoundAdvance
-export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'reelected' | 'held' | 'unread';
-
 // promptpotter.domain.paired_reading::CellSetName
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
 
@@ -5627,6 +5629,9 @@ export type MovableAgent = 'proposer' | 'optimizer';
 
 // promptpotter.domain.pool::PoolSource
 export type PoolSource = 'packs' | 'partition';
+
+// promptpotter.domain.round_ending::RoundAdvance
+export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'reelected' | 'held' | 'unread';
 
 // promptpotter.domain.ruler::DeltaState
 export type DeltaState = 'linked' | 'unlinked' | 'not_fitted';
@@ -5707,11 +5712,6 @@ export interface ExportTierInfo {
   pasted: boolean;
 }
 
-export interface RoundAdvanceInfo {
-  label: string;
-  sentence: string;
-}
-
 export interface LiftSideInfo {
   tone: Tone;
   verdict: string;
@@ -5777,6 +5777,11 @@ export interface PromptFieldInfo {
   label: string;
   hint: string | null;
   rows: number | null;
+}
+
+export interface RoundAdvanceInfo {
+  label: string;
+  sentence: string;
 }
 
 export interface HealthCauseInfo {
@@ -6171,18 +6176,6 @@ export const LOOKAHEAD_WORDS: Record<string, string> = {
   "max_speed_hint": "Both rows at their right end: as many calls per candidate as the backend admits, every candidate at once. The backend's ceiling and the spend limits still bound the calls out.",
 };
 
-// Mirror of domain/origin_panel.py::ROUND_ADVANCE_INFO, in display order.
-export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
-  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
-  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read." },
-  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on." },
-  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted." },
-  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted." },
-  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced." },
-  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent." },
-  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall." },
-};
-
 // Mirror of domain/paired_reading.py::CELL_SET_NAME_WORDS, in display order.
 export const CELL_SET_NAME_WORDS: Record<CellSetName, string> = {
   "origin_panel": "on the origin panel",
@@ -6335,6 +6328,18 @@ export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
   "answer_format": { label: "Answer format", hint: "Exact shape of the output", rows: 2 },
   "shots": { label: "Worked examples", hint: "Rows of your data shown with their answers", rows: null },
   "plan": { label: "Plan", hint: null, rows: null },
+};
+
+// Mirror of domain/round_ending.py::ROUND_ADVANCE_INFO, in display order.
+export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
+  "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
+  "advanced": { label: "advanced", sentence: "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read." },
+  "advanced_unpaired": { label: "advanced, unpaired", sentence: "An arm was promoted, and its round's draw held nothing to pair it with the adopted on." },
+  "not_separated": { label: "not separated", sentence: "An arm was promoted, and on its round's draw it has not separated from the adopted." },
+  "moved_uncrowned": { label: "moved, uncrowned", sentence: "No arm was promoted; the line moved on to the round's leader, which the next round mutates from, while the pick stays the last one promoted." },
+  "reelected": { label: "re-elected", sentence: "A layer moved the line after the round, on rows it had already read: nothing advanced." },
+  "held": { label: "held", sentence: "No arm was promoted, and the line stands on its parent." },
+  "unread": { label: "unread", sentence: "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the round neither advances the line nor counts as a stall." },
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.
@@ -6494,7 +6499,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
-  [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
@@ -6507,6 +6511,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
   [POOL_SOURCE_INFO, ["packs", "partition"]],
   [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
+  [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
   [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
   [DELTA_STATE_LABEL, ["linked", "unlinked", "not_fitted"]],

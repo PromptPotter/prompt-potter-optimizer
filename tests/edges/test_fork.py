@@ -52,7 +52,7 @@ def test_an_unmodified_fork_origin_inherits_the_branch_points_reading_and_an_edi
 
     def origin_answers(fork: CycleHop) -> set[str | None]:
         origin = closed_round(stores, fork, 0, forks.scorer, moment=None)
-        assert origin is not None and origin.election is not None
+        assert origin is not None
         return {cell.facts.answer for cell in origin.rows(origin.election.ended_on)}
 
     assert forks.paid and origin_answers(forks.unmodified) == forks.paid, (
@@ -350,6 +350,6 @@ def test_a_forks_lift_levels_stand_on_its_parents_ladder_as_it_stood_at_its_cut(
                 assert index is not None
                 cut = index.stood_below
                 assert cut is not None
-                below = lift_levels(closes[n] for n in sorted(closes) if n < cut).levels
+                below = lift_levels(closes[n] for n in sorted(closes) if n < cut).fitness_lift
                 own = stores.campaigns.standing_rounds(fork, moment=None).rounds
                 assert stores.campaigns.lift_levels(fork) == lift_levels((own[n] for n in sorted(own)), on=below), fork

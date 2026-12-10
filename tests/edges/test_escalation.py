@@ -37,17 +37,11 @@ from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import PauseCyclePayload, SkipSearchpointPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fork import Declined, ForkDecline, RebaseRequest
-from promptpotter.domain.origin_panel import (
-    NotSeparatedStall,
-    Reelection,
-    RoundAdvance,
-    RoundEnding,
-    StallEffect,
-    line_by_individual,
-)
+from promptpotter.domain.origin_panel import line_by_individual
 from promptpotter.domain.paired_reading import CellSetName, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.phases import PauseCause, RunPhase
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import NotSeparatedStall, Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.run_standing import round_clocks, rounds_without_advance, stalls_left
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.shared.errors import ConflictError
@@ -81,7 +75,7 @@ def test_the_l1_stall_and_the_lives_bank_read_the_same_rounds(stall_reads: _Stal
     close, observed = stall_reads
     sequence = [(True, 2), (True, 2), (True, 2), (True, 2), (False, 0), (False, 2), (False, 2)]
     closes = [close(i, improved=up, electable=n) for i, (up, n) in enumerate(sequence, start=1)]
-    assert observed([c.election.stall for c in closes if c.election]).l1_stall_count == 3, (
+    assert observed([c.election.stall for c in closes]).l1_stall_count == 3, (
         "three trailing non-improving rounds, one uncompared — all three advance the stall"
     )
     origin_close = close(0, improved=False, electable=0)
@@ -145,7 +139,7 @@ def test_a_reading_that_failed_moves_the_stall_clock_neither_way(stall_reads: _S
         "the unread round neither clears the held round nor adds to it"
     )
     assert rounds_without_advance([*rounds, round_result(4, improved=False)]) == 2
-    assert observed([rr.election.stall for rr in rounds[1:] if rr.election]).l1_stall_count == 1, (
+    assert observed([rr.election.stall for rr in rounds[1:]]).l1_stall_count == 1, (
         "the live stall reads what the standing reads"
     )
     unread_close = round_result(3, improved=True, election=stopped)
@@ -260,7 +254,6 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(o
         )
         assert isinstance(reading, ReadPair)
         hangs_from = forking.read(Lineage).reelected(RoundArm(round=2, arm=held), by, reading)
-        assert hangs_from.election is not None
         assert (hangs_from.election.selected, hangs_from.election.deciding_pair) == (held, reading), (
             "the restated round elects another arm, or not on the reading it stood on"
         )

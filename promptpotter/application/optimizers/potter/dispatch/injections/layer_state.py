@@ -286,17 +286,14 @@ def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:
             f"r{rr.round}: none elected; moved on to {label[row.moved_to]} uncrowned, {_how_won(rr, row.moved_to)}"
         ]
     else:
-        ref = None if rr.election is None else rr.election.adopted
+        ref = rr.election.adopted
         held = f" (the adopted read {_read(rr, ref.arm)})" if ref and ref.arm in rr.arms else ""
         parts = [f"r{rr.round}: none elected{held}"]
     if (stood := row.stood_on) is not None:
         reads = [
             f"r{s.round} {_read(s, stood)}"
             for s in later
-            if s.round > rr.round
-            and s.election is not None
-            and s.election.adopted is not None
-            and s.election.adopted.arm == stood
+            if s.round > rr.round and s.election.adopted is not None and s.election.adopted.arm == stood
         ]
         if reads:
             parts.append("as the adopted: " + ", ".join(reads))

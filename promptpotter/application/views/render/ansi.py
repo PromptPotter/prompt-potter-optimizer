@@ -21,7 +21,6 @@ from promptpotter.domain.candidate_diff import group_diff_keys, loci_text
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
 from promptpotter.domain.phase_acts import (
     CellFormula,
@@ -45,6 +44,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
@@ -86,7 +86,7 @@ def render_round_start(v: ProposeOpened, round_num: int | None, parent: Round, s
         else f"ROUND {round_num}/{v.budget_rounds}"
     )
     # The header renders before candidates exist: it describes the parent.
-    head = _head(parent).individual
+    head = parent.head.individual
     preview = "\n\n".join(head.render(node) for node in schema.prompt_nodes()).strip()
     return "\n".join(
         [
@@ -124,8 +124,8 @@ def render_population(
     the heads of *origin* and *parent*."""
     src = "loaded from disk" if v.replayed else "from LLM"
     arms = [arm for arm in arms if arm.position is not None and arm.position.round == round_num]
-    parent_flat = _flat(_head(parent), schema)
-    columns = [("Start", _flat(_head(origin), schema)), ("Parent", parent_flat)]
+    parent_flat = _flat(parent.head, schema)
+    columns = [("Start", _flat(origin.head, schema)), ("Parent", parent_flat)]
     columns.extend(
         (arm.label, parent_flat | loci_text(arm.individual.loci()) | _prompt_flat(arm.individual, schema))
         for arm in arms
@@ -143,12 +143,6 @@ def render_population(
             ),
         ]
     )
-
-
-def _head(round_: Round) -> Concluded:
-    head = round_.head
-    assert head is not None, f"round {round_.round} elected: it ends on an arm"
-    return head
 
 
 def _flat(arm: Concluded, schema: PipelineSchema) -> dict[str, str]:
@@ -202,19 +196,17 @@ def render_round_verdict(
     detail: list[str] = []
 
     selected = next((s.vs_reference for s in arms if s.election.selected), None)
-    ending = None if v.election is None else v.election.ending
-    pair = None if v.election is None else v.election.deciding_pair
-    if v.election is not None and (stated := v.election.reelection) is not None:
-        ended_on = "" if (head := v.head) is None else head.label
+    ending = v.election.ending
+    pair = v.election.deciding_pair
+    ended_on = v.head.label
+    if (stated := v.election.reelection) is not None:
         out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}{comp_tag}")
     elif v.improved:
         # The reading the round was decided on, never the pick's own draw beside it.
-        ended_on = "" if (head := v.head) is None else head.label
         decided = f"{headline} on its own draw" if pair is None else pair.decided_text
         out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {decided}{comp_tag}")
     elif ending is RoundEnding.MOVED:
         detail += ["the pick held", f"n={0 if fold is None else fold.total}"]
-        ended_on = "" if (head := v.head) is None else head.label
         out.append(f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
     else:
         detail += ["the best-so-far held", f"n={0 if fold is None else fold.total}"]

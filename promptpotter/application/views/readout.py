@@ -505,13 +505,7 @@ class ReadoutProjection(Projection):
         formula_full = None if formula is None else formula.formula
         fold, election = round_result.fold, round_result.election
         composite = None if fold is None else fold.composite_fitness
-        if (
-            not verdict
-            and fold is not None
-            and election is not None
-            and composite is not None
-            and (formula_short or formula_full)
-        ):
+        if not verdict and fold is not None and composite is not None and (formula_short or formula_full):
             # No round-0 fallback reference: a cross-subset one reads draw difficulty as candidate lift.
             for line in render_composite_fitness_block(
                 composite,
@@ -533,8 +527,7 @@ class ReadoutProjection(Projection):
         [audit] = round_audits(self._campaigns.cycle_dir(self._bound.hop), [rn])
         for line in render_round_repairs(audit):
             self._write(line)
-        if election is not None:
-            self._write(render_advance_status(election, standing.rounds_without_advance))
+        self._write(render_advance_status(election, standing.rounds_without_advance))
         if (target := self._res.cycle.config.optimization.halt_at_fitness) is not None:
             floor, reread = ceiling_floor(self._rounds())
             armed = "unarmed: no round re-read the adopted pick yet" if floor is None else f"{floor:.3f} bound"

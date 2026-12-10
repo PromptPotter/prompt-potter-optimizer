@@ -190,7 +190,7 @@ def _round_result(
 ) -> Round:
     cycle = ctx.cycle
     declared = cycle.selection
-    assert declared.election is not None and declared.election.selected is not None
+    assert declared.election.selected is not None
     adopted = RoundArm(round=declared.round, arm=declared.election.selected)
     assert adopted.arm == measured.adopted.key, "a round re-reads the adopted on its draw"
     # Off the fold: the cells each arm's lines drew as a catch-up.
@@ -210,6 +210,7 @@ def _round_result(
             vs_reference=measured.vs_reference,
             elects_on=elects_on,
             deciding_pair=selection.deciding_pair,
+            crowned_on=selection.crowned_on,
             not_separated=cycle.config.optimization.not_separated_stall,
         ),
         priors=cycle.rounds,
@@ -440,7 +441,7 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     result = await _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
-    result = cycle.lay(result.model_copy(update={"origin_panel": measure_overlap(ctx, result, pool)}))
+    result = cycle.lay(result.model_copy(update={"origin_panel": measure_overlap(ctx, pool)}))
     if (controller := plan.controller) is not None:
         rule = controller.bank_round(BenchContext(ctx, controller), result)
         result = result.model_copy(update={"controller_rule": rule})
@@ -455,7 +456,7 @@ async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
         at=session.at,
         round_num=closed.round,
         fitness=None if fold is None else fold.fitness,
-        winner_id=None if election is None else election.selected,
+        winner_id=election.selected,
         seed=cycle.rng(closed.round, "verify").getrandbits(31),
     )
 

@@ -430,7 +430,9 @@ class CampaignStore:
         index = self.load(hop, moment=None)
         on = None
         if index is not None and (up := index.parent_cycle_id) is not None:
-            on = self.lift_levels(CycleHop(campaign_id=hop.campaign_id, cycle_id=up), below=index.stood_below).levels
+            on = self.lift_levels(
+                CycleHop(campaign_id=hop.campaign_id, cycle_id=up), below=index.stood_below
+            ).fitness_lift
         closes = self.standing_rounds(hop, moment=None).rounds
         return lift_levels((closes[n] for n in sorted(closes) if below is None or n < below), on=on)
 

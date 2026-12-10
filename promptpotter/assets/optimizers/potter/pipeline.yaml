@@ -110,7 +110,7 @@ nodes:
     config:
       epsilon: 0.05
       epsilon_floor: 0.05
-      epsilon_stop: true
+      stops_on: p_best
       row_choice: informative
       refit: per_decision
       shape: per_round
@@ -124,6 +124,7 @@ nodes:
       admission: 0.85
       crown: paired_point
       next_parent: not_lost
+      pool_parent: false
   l1_critique:
     type: llm
     optimizer: *node_menus

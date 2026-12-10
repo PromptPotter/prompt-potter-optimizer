@@ -179,7 +179,7 @@ def traced() -> _Traced:
         # After its election, as `DifficultyView.fold` banks a round.
         rows = [(rr.arms[k].config_key, c.key, c.grade.objective) for k, sh in rr.held_rows.cells.items() for c in sh]
         tenant.fold(_SCOPE, rows, campaign="run", own=None)
-    run += [closed(2, {"b": hits["b"], "a": hits["a"]}, None, "a"), round_result(3, election=None, arms=[], cells={})]
+    run += [closed(2, {"b": hits["b"], "a": hits["a"]}, None, "a")]
     return _Traced(closed, hits, tenant, frozen, run)
 
 
@@ -193,9 +193,7 @@ def test_every_round_reads_its_standing_parent_on_the_one_scale_its_series_stamp
         "a round's level sat on another scale than the series'"
     )
     assert levels[1] is not None and levels[0] is not None and levels[1].theta > levels[0].theta
-    assert levels[1] == levels[2] == levels[3], (
-        "a held round, or one that elected nothing, read another individual than the parent standing into it"
-    )
+    assert levels[1] == levels[2], "a held round read another individual than the parent standing into it"
 
 
 def test_a_series_reads_one_fit_less_every_lines_parents_and_no_row_past_its_reach(traced: _Traced) -> None:

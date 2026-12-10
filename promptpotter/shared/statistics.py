@@ -92,28 +92,19 @@ def min_detectable_effect(se: float, alpha: float = 0.05, power: float = 0.8) ->
     return (normal.inv_cdf(1 - alpha / 2) + normal.inv_cdf(power)) * se
 
 
-def floored_se(values: Sequence[float]) -> float:
-    """THE rule for a constant side (decision 9): a mean's SE over two or more cells never falls
-    below ``1/(4n)``, so 4/4 hits (variance 0) is never a point mass."""
-    n = len(values)
-    return max(_sd(list(values)) / math.sqrt(n), 1.0 / (4.0 * n))
+def constant_band(value: float, n: int, support: tuple[float, float], alpha: float) -> tuple[float, float]:
+    """THE rule for a constant side: *n* cells that all read *value* bound the share that could read otherwise at
+    the exact ``1 - (alpha/2)**(1/n)``, and that share lies anywhere on *support*. Never a point mass, never an SE."""
+    share = 1.0 - (alpha / 2.0) ** (1.0 / n)
+    lo, hi = support
+    return value - share * (value - lo), value + share * (hi - value)
 
 
-def _normal_posterior(scores: list[float]) -> tuple[float, float]:
-    n = len(scores)
-    if n == 0:
-        return (0.0, 1.0)
-    mean = sum(scores) / n
-    return (mean, 0.5) if n == 1 else (mean, floored_se(scores))
-
-
-def paired_diff_posterior(candidate_scores: list[float], prior_scores: list[float]) -> tuple[float, float, int]:
-    n = len(candidate_scores)
-    if len(prior_scores) != n:
-        raise ValueError(f"paired_diff_posterior: prior has {len(prior_scores)} scores; candidate has {n}")
-    diffs = [c - p for c, p in zip(candidate_scores, prior_scores, strict=True)]
-    mean_d, se_d = _normal_posterior(diffs)
-    return (mean_d, se_d, n)
+def mean_se(values: Sequence[float]) -> float | None:
+    """A mean's SE off its own spread: unknown under two cells and on a constant side, which reads `constant_band`."""
+    if len(values) < 2 or not (sd := _sd(list(values))):
+        return None
+    return sd / math.sqrt(len(values))
 
 
 def declared_two_valued(values: Sequence[float]) -> Sequence[float]:
@@ -143,13 +134,15 @@ def difference_interval(
 
 
 def _side_band(values: Sequence[float], *, binary: bool, alpha: float) -> tuple[float, float]:
-    """Wilson's where DECLARED binary, else a graded side's t on its `floored_se`, never the point."""
+    """Wilson's where DECLARED binary, else a graded side's t on its spread, a constant one's `constant_band`."""
     n, z = len(values), NormalDist().inv_cdf(1 - alpha / 2)
     if binary:
         p, z2 = sum(declared_two_valued(values)) / n, z * z
         center, half = p + z2 / (2 * n), z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))
         return (center - half) / (1 + z2 / n), (center + half) / (1 + z2 / n)
-    half = t_critical(n - 1, alpha) * floored_se(values)
+    if (se := mean_se(values)) is None:
+        return constant_band(values[0], n, (min(0.0, values[0]), max(1.0, values[0])), alpha)
+    half = t_critical(n - 1, alpha) * se
     return sum(values) / n - half, sum(values) / n + half
 
 
@@ -190,12 +183,20 @@ def paired_mean_t(
     alpha: float = 0.05,
 ) -> tuple[float, float | None, float | None, float | None, float | None]:
     """The mean difference, its bracket, p and SE; the bracket is two-sided under BOTH tails: never
-    pair a ``greater`` p with it as a verdict. No spread under two cells."""
-    mean_d, se_d, n = paired_diff_posterior(candidate_scores, prior_scores)
+    pair a ``greater`` p with it as a verdict. No spread under two cells; a constant difference reads its
+    `constant_band` on the differences' support and the exact sign test's p, its SE unknown."""
+    diffs = [c - p for c, p in zip(candidate_scores, prior_scores, strict=True)]
+    n = len(diffs)
+    mean_d = sum(diffs) / n if n else 0.0
     if n < 2:
         return (mean_d, None, None, None, None)
+    se_d = mean_se(diffs)
+    if se_d is None:
+        wins, losses = discordant_counts(candidate_scores, prior_scores)
+        lo, hi = constant_band(diffs[0], n, (min(-1.0, diffs[0]), max(1.0, diffs[0])), alpha)
+        both = min(1.0, 2.0 * sign_test_p(max(wins, losses), min(wins, losses)))
+        return (mean_d, lo, hi, sign_test_p(wins, losses) if tail == "greater" else both, None)
     half = t_critical(n - 1, alpha) * se_d
-    # `_normal_posterior` floors the SE strictly above zero.
     t = mean_d / se_d
     beyond = _t_sf(abs(t), n - 1)
     one_sided = beyond if t >= 0.0 else 1.0 - beyond

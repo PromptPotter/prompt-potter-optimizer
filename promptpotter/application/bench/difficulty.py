@@ -131,7 +131,7 @@ def ruler_rows(stores: Stores, sheets: Iterable[tuple[str, CellSheet]], admitted
 def parent_line(rounds: Sequence[Round]) -> set[str]:
     """The origin and every arm a round ended on since, by archive address: the individuals each
     round judges against, a held round's re-read parent and an uncrowned leader included."""
-    return {head.config_key for rr in rounds if (head := rr.head) is not None}
+    return {head.config_key for rr in rounds for head in (rr.head,)}
 
 
 @dataclass
@@ -200,15 +200,7 @@ def level_series_of(
 
 def _ended_on(rounds: Sequence[Round]) -> tuple[dict[int, str], dict[str, CellSheet]]:
     """By round, the individual it ended on, and each one's decision rows on the line."""
-    origin = rounds[0].election
-    assert rounds[0].round == 0 and origin is not None, "round 0 elects the origin it adopted"
-    standing = origin.ended_on
-    ended: dict[int, str] = {}
-    for rr in rounds:
-        # A round that elected nothing ended on the parent standing into it.
-        if rr.election is not None:
-            standing = rr.election.ended_on
-        ended[rr.round] = standing
+    ended: dict[int, str] = {rr.round: rr.election.ended_on for rr in rounds}
     walks = InRunCells(rounds)
     return ended, {i: walks.sheet(i, RoleScope.DECISION) for i in set(ended.values())}
 
