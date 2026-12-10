@@ -1,7 +1,7 @@
 """Who reached this app from outside without signing in, and the day's account of them the operator hears.
 
-A row is a fact (what was asked, what answered); scanner, bot, person and fetcher are read off the
-rows at digest time, never written onto them. The digest is written for an operator who is no web
+A row is a fact (what was asked, what answered); scanner, uptime check, bot, person, guesser, unsure
+and fetcher are read off the rows at digest time, never written onto them. The digest is written for an operator who is no web
 person: people first, a week's trend beside them, everything else named for what it is.
 """
 
@@ -25,8 +25,13 @@ _DIGEST_HOUR = 7
 _WINDOW_S = 24 * 3600
 _DAYS_SHOWN = 7
 _FIELD_CHARS = 300
-# The app's page calls its API as it loads; an address that never did fetched a page no browser loaded.
+# The app's page calls its API as it loads, and every page is re-asked on each load
+# (`presentation/api/middleware/headers.py::cache_policy`): a browser that ran one was answered it first.
 _PAGE_CALL = "/api/"
+# All an uptime check asks, again and again.
+_UP_CHECK = "/api/v1/health"
+# A sitemap is public by design: guessing at one hunts no weak spot, whatever site the guess imagines.
+_SITEMAP = re.compile(r"sitemap[^/]*\.xml", re.IGNORECASE)
 
 # What a scanner hunts, by family, worded for someone who never ran a server; a request matching none is no probe.
 _HUNTS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
@@ -43,12 +48,13 @@ _HUNTS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("admin panels", r"actuator|/console|/admin\b|/manager/|cgi-bin"),
     )
 )
+# A user agent naming a bot, a tool or a headless browser; the match is the word that names it
+# ("Googlebot", "HeadlessChrome", "curl").
 _AGENT = re.compile(
-    r"bot|crawl|spider|slurp|indexer|preview|externalhit|python|curl|wget|go-http|httpx|java/"
-    r"|okhttp|scrapy|headless|libwww|axios|node-fetch|zgrab|masscan|nmap|nuclei|n8n",
+    r"[\w.-]*(?:bot|crawl|spider|slurp|indexer|preview|externalhit|python|curl|wget|go-http|httpx|java/"
+    r"|okhttp|scrapy|headless|lightpanda|libwww|axios|node-fetch|zgrab|masscan|nmap|nuclei|n8n)[\w.-]*",
     re.IGNORECASE,
 )
-_AGENT_NAME = re.compile(r"[A-Za-z][\w.-]*(?:bot|crawler|spider|indexer|Preview)", re.IGNORECASE)
 
 
 def keep_visit(
@@ -69,13 +75,10 @@ def keep_visit(
 
 
 def _hunted(row: dict[str, Any]) -> list[str]:
-    asked = f"{row.get('path', '')}?{row.get('query', '')}"
-    return [label for label, pattern in _HUNTS if pattern.search(asked)]
-
-
-def _agent_name(ua: str) -> str:
-    named = _AGENT_NAME.search(ua)
-    return named.group(0) if named else (ua.split("/", 1)[0].strip() or "no user agent")
+    path, query = str(row.get("path", "")), str(row.get("query", ""))
+    if _SITEMAP.search(path) and not query:
+        return []
+    return [label for label, pattern in _HUNTS if pattern.search(f"{path}?{query}")]
 
 
 @dataclass
@@ -90,14 +93,26 @@ class _Address:
     paths: set[str] = field(default_factory=set)
     # A probe something answered: the one finding that is not routine.
     answered: list[str] = field(default_factory=list)
+    # Refused anything but the API (400 or above); answered a page, a path naming no file (`/`, `/login/`).
+    missed: bool = False
+    loaded_page: bool = False
+    # Sent a referrer with an API call.
+    called_referred: bool = False
 
     @property
     def kind(self) -> str:
+        """The first that holds, in this order, names the address."""
         if self.hunts:
             return "scanner"
+        if self.paths == {_UP_CHECK} and self.requests > 1:
+            return "uptime"
         if self.agents:
             return "bot"
-        return "person" if any(p.startswith(_PAGE_CALL) for p in self.paths) else "fetcher"
+        if self.loaded_page and any(p.startswith(_PAGE_CALL) for p in self.paths):
+            return "person"
+        if self.missed and not self.loaded_page:
+            return "guesser"
+        return "unsure" if self.called_referred else "fetcher"
 
     @property
     def country(self) -> str:
@@ -113,13 +128,19 @@ def _addresses(records: Iterable[VisitRecord]) -> list[_Address]:
         address.first, address.last = min(address.first, at), max(address.last, at)
         address.requests += 1
         address.countries[str(row.get("country") or "?")] += 1
-        address.paths.add(str(row.get("path", "")))
+        path, status = str(row.get("path", "")), int(row.get("status", 0))
+        address.paths.add(path)
+        if path.startswith(_PAGE_CALL):
+            address.called_referred |= bool(row.get("referrer"))
+        else:
+            address.missed |= status >= 400
+            address.loaded_page |= status < 400 and "." not in path.rsplit("/", 1)[-1]
         ua = str(row.get("ua", ""))
-        if not ua or _AGENT.search(ua):
-            address.agents[_agent_name(ua)] += 1
+        named = _AGENT.search(ua)
+        if not ua or named:
+            address.agents[named.group(0) if named else "no user agent"] += 1
         hunted = _hunted(row)
         address.hunts.update(hunted)
-        status = int(row.get("status", 0))
         if hunted and 200 <= status < 300:
             address.answered.append(f"{row.get('path')} ({status})")
     return list(by_ip.values())
@@ -176,6 +197,15 @@ def _scans(scanners: list[_Address], answered: list[str]) -> list[str]:
     return lines
 
 
+# Who is not a person but scanners, in the order told, each named by its user agents or else its countries.
+_NOT_PEOPLE = (
+    ("bot", "Bots that say so (search engines, AI, tools, headless browsers)"),
+    ("uptime", "Uptime checks, only asked whether the app is up"),
+    ("guesser", "Asked for pages that do not exist and loaded none (sitemap hunters, URL guessers)"),
+    ("fetcher", "Never loaded the app in a browser (link previews, checkers, unnamed bots)"),
+)
+
+
 def visits_digest(records: Iterable[VisitRecord], *, day: str, now: float, began: float) -> VisitsDigest:
     """The last day read for its people first, beside a week of them; *records* may reach further
     back. *began* is when the store began counting (`VisitRecordStore.began`), never a record's."""
@@ -186,7 +216,7 @@ def visits_digest(records: Iterable[VisitRecord], *, day: str, now: float, began
         if 0 <= back < _DAYS_SHOWN:
             days[back].append(record)
     seen = _addresses(days[0])
-    kinds = {kind: [a for a in seen if a.kind == kind] for kind in ("person", "bot", "fetcher")}
+    kinds = {k: [a for a in seen if a.kind == k] for k in ("person", "unsure", *(k for k, _ in _NOT_PEOPLE))}
     scanners = sorted((a for a in seen if a.kind == "scanner"), key=lambda a: -a.requests)
     answered = [path for a in scanners for path in a.answered]
 
@@ -203,24 +233,24 @@ def visits_digest(records: Iterable[VisitRecord], *, day: str, now: float, began
         )
     else:
         lines.append("People who visited the page: none.")
+    if unsure := kinds["unsure"]:
+        lines.append(
+            f"Unsure: {len(unsure)}, from {_top(_countries(unsure), 4)}: called the app's API from a page "
+            f"named in the request but never loaded here."
+        )
     lines.append(_trend(days, now=now, began=began))
 
-    others = [a for a in seen if a.kind != "person"]
+    others = [a for a in seen if a.kind not in ("person", "unsure")]
     if others:
         lines.append(
             f"Not people: {_plural(len(others), 'address', 'addresses')}, "
             f"{_plural(sum(a.requests for a in others), 'request', 'requests')}"
         )
-    if bots := kinds["bot"]:
-        names: Counter[str] = Counter()
-        for a in bots:
-            names.update(a.agents.keys())
-        lines.append(f"· Bots that say so (search engines, AI, tools): {len(bots)} — {_top(names, 6)}")
-    if fetchers := kinds["fetcher"]:
-        lines.append(
-            f"· Fetched a page no browser loaded (link previews, checkers, unnamed bots): "
-            f"{len(fetchers)} — from {_top(_countries(fetchers), 4)}"
-        )
+    for kind, said in _NOT_PEOPLE:
+        if members := kinds[kind]:
+            names = Counter(name for a in members for name in a.agents)
+            told = _top(names, 6) if names else f"from {_top(_countries(members), 4)}"
+            lines.append(f"· {said}: {len(members)} — {told}")
     if scanners:
         lines += _scans(scanners, answered)
     lines.append("Signed-in users and your own browser are never counted here.")
