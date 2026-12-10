@@ -1,7 +1,6 @@
 """GEPA's node members; every ``Alg.`` reference is arXiv 2507.19457's."""
 
 import random
-import re
 from collections.abc import Mapping, Sequence
 from typing import Annotated, ClassVar
 
@@ -21,7 +20,6 @@ from promptpotter.application.optimizer_contract import (
     Proposals,
     Ranking,
     Replay,
-    RewriteKnobs,
     RoundPanel,
     RoundSamples,
     SelectedOptimizer,
@@ -29,14 +27,13 @@ from promptpotter.application.optimizer_contract import (
 )
 from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on, round_samples, stat_fact
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
-from promptpotter.application.optimizers.paper_templates import child, shown
 from promptpotter.application.optimizers.race import BeatsBarTest, MinibatchBar, MinibatchBars, Race
+from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, shown
 from promptpotter.application.scoring.row_diagnostics import cell_feedback
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Measured
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
@@ -65,10 +62,6 @@ class ReflectionModules(StateSlice, kind="reflection_modules"):
     modules: dict[str, int] = Field(default_factory=dict)
 
 
-_FENCE = "```"
-_LANGUAGE_TAG = re.compile(r"^\S*\n")
-
-
 def _example(n: int, cell: GradedCell) -> str:
     # The reference implementation's layout: the paper shows only a placeholder.
     facts = cell.facts
@@ -80,14 +73,6 @@ def _example(n: int, cell: GradedCell) -> str:
         f"# Example {n}\n## Inputs\n{facts.query.strip()}\n\n"
         f"## Generated Outputs\n{outputs}\n\n## Feedback\n{cell_feedback(cell)}"
     )
-
-
-def fenced(text: str) -> str | None:
-    start, end = text.find(_FENCE), text.rfind(_FENCE)
-    if start < 0 or end <= start:
-        return None
-    body = _LANGUAGE_TAG.sub("", text[start + len(_FENCE) : end], count=1).strip()
-    return body or None
 
 
 class CandidateRefused(DecisionInputs, kind="candidate_refused"):
@@ -146,15 +131,14 @@ class Minibatch(optimizer_contract.Sampler):
         return round_samples([*batch, *pareto], knobs.size)
 
 
-class GepaReflect(optimizer_contract.Proposer):
+class GepaReflect(Rewrite):
     """Alg. 1 lines 7-12; its module is the parent's next prompt node, round-robin per lineage (the reference's default selector)."""
 
-    name: ClassVar[str] = "gepa_reflect"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
+    name = "gepa_reflect"
     prompt_arity: ClassVar[PromptArity] = "each"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
-    variation_mode: ClassVar[VariationMode] = "llm"
-    knobs: ClassVar[type[StrictModel]] = RewriteKnobs
+    form: ClassVar[ReplyForm] = "fence"
+    fills: ClassVar[frozenset[str]] = frozenset({"current_instruction", "examples"})
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores, ReflectionModules})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ReflectionModules, MinibatchBars})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Parent, Lineage, RoundPanel, Target})
@@ -181,8 +165,8 @@ class GepaReflect(optimizer_contract.Proposer):
         prompt = calls.prompt().compile_prompt(
             current_instruction=shown(ctx, parent, node), examples=fence_untrusted(UntrustedText(examples))
         )
-        proposal = child(
-            ctx, node, [parent], await calls.ask(prompt, 0), f"reflect on {parent.id[:6]}'s {node.name}", parse=fenced
+        proposal = self.child(
+            ctx, node, [parent], await calls.ask(prompt, 0), f"reflect on {parent.id[:6]}'s {node.name}"
         )
         advanced = (at + 1) % len(modules)
         ctx.put(ReflectionModules(modules={**held, parent.id: advanced, proposal.individual.id: advanced}))

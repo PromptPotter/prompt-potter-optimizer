@@ -53,9 +53,12 @@ def optimizer_plugin(_: Selection) -> Outcome:
         code, out = run(install, REPO)
         if code:
             return code, out
+        # Its manifest a folder in the install's home, as an operator lays it.
+        home = Path(scratch) / "home"
+        shutil.copytree(REPO / EXAMPLE_PLUGIN_DIR / "example", home / "optimizers" / "example")
         # The example's straight leg, out of the leg store, keyed on this interpreter's installs too.
         argv = [str(python), "scripts/offline_run.py", "--optimizer", "example", "--straight"]
-        code, out = run(argv, REPO)
+        code, out = run(argv, REPO, PROMPTPOTTER_HOME=str(home))
         if code:
             return code, out
         # An entry holds each optimizer's run under its own name, its data root inside; read off a

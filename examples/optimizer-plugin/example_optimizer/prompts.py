@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING
 
 from promptpotter.application.optimizer_contract import Calls, Target
-from promptpotter.application.optimizers.paper_templates import task_description
+from promptpotter.application.optimizers.rewrite import task_description
 
 if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import NodeContext

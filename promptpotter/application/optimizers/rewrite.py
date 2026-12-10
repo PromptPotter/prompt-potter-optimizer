@@ -1,0 +1,183 @@
+"""The rewrite kind: an llm proposer whose reply holds the text a child lands. The kind owns the
+reply's form and the landing; a member states only how it asks and whose child it writes."""
+
+import ast
+import re
+from collections.abc import Callable, Mapping, Sequence
+from types import MappingProxyType
+from typing import ClassVar, Literal
+
+from promptpotter.application import optimizer_contract
+from promptpotter.application.optimizer_contract import (
+    Calls,
+    Children,
+    CycleRead,
+    Lineage,
+    LlmNode,
+    NodeContext,
+    PromptArity,
+    Proposals,
+    Proposing,
+    RewriteKnobs,
+    Target,
+)
+from promptpotter.domain.arms import Proposal
+from promptpotter.domain.failures import ValidationFailure
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
+from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
+from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
+from promptpotter.domain.pipeline_schema import PipelineNode
+from promptpotter.domain.strict_model import StrictModel
+from promptpotter.shared.bounded_parse import parse_bounded
+
+_TAG = re.compile(r"<prompt>(.*?)(?:</prompt>|\Z)", re.DOTALL)
+_FENCE = "```"
+_LANGUAGE_TAG = re.compile(r"^\S*\n")
+
+
+def tagged(raw: str) -> list[str] | None:
+    """Every non-blank ``<prompt>`` block: an answer comes after any echo of the template's example; an unclosed one reads to the reply's end."""
+    return [m.strip() for m in _TAG.findall(raw) if m.strip()] or None
+
+
+def fenced(raw: str) -> list[str] | None:
+    """The body between the reply's first and last fence, its language tag dropped."""
+    start, end = raw.find(_FENCE), raw.rfind(_FENCE)
+    if start < 0 or end <= start:
+        return None
+    body = _LANGUAGE_TAG.sub("", raw[start + len(_FENCE) : end], count=1).strip()
+    return [body] if body else None
+
+
+def listed(raw: str) -> list[str] | None:
+    """The reply's array of texts, stripped; ``None`` out of form, an array holding no non-blank
+    string included."""
+    start, end = raw.find("["), raw.rfind("]")
+    try:
+        found = parse_bounded(ast.literal_eval, raw[start : end + 1]) if 0 <= start < end else None
+    except ValueError:
+        return None
+    if not isinstance(found, list) or not all(isinstance(s, str) for s in found):
+        return None
+    return [s.strip() for s in found if s.strip()] or None
+
+
+# How a reply holds its texts; each form's one reader answers ``None`` on a reply out of it.
+ReplyForm = Literal["tag", "fence", "array"]
+READERS: Mapping[ReplyForm, Callable[[str], list[str] | None]] = {"tag": tagged, "fence": fenced, "array": listed}
+
+# Where a slot's text comes from: the proposal edited, or its parent at that position.
+Slot = Literal["proposal"] | int
+
+_COUNTS = ("no", "one", "two", "three")
+
+
+def task_description(ctx: NodeContext, node: PipelineNode) -> str:
+    """Ends on the reply form *node*'s origin asks: the extraction contract a paper's task
+    descriptions state (CAPO App. D.1)."""
+    parts = [v for v in ctx.read(Target).framing.to_dict().values() if v]
+    if form := ctx.read(Lineage).origin.reply_asked(node):
+        parts.append(form)
+    if not parts:
+        raise ValueError(
+            f"{ctx.node} fills its template with the task description, and this "
+            "campaign declares no framing (task_context) and its origin no reply form"
+        )
+    return "\n".join(parts)
+
+
+def shown(ctx: NodeContext, individual: OptSearchPoint, node: PipelineNode) -> str:
+    rewrites = ctx.knobs(RewriteKnobs).rewrites
+    if rewrites == "prompt":
+        return individual.render(node)
+    return individual.prompt(node.name).fields.get(rewrites, "")
+
+
+def rewritten(ctx: NodeContext, node: PipelineNode, text: str) -> dict[Locus, str]:
+    """Under ``prompt`` the reply lands in the node's slot and every other open field is emptied:
+    it replaced the whole ``render()`` shown."""
+    rewrites = ctx.knobs(RewriteKnobs).rewrites
+    if rewrites != "prompt":
+        return {Locus(node.name, rewrites): text}
+    slot = node.prompt_info.rewrite_field if node.prompt_info else None
+    assert slot is not None, "the preflight refuses a whole-prompt rewrite of a node with no slot"
+    return {**{Locus(node.name, f): "" for f in node.open_prompt_fields}, Locus(node.name, slot): text}
+
+
+class Rewrite(LlmNode, optimizer_contract.Proposer):
+    """Built from data alone, it edits each live proposal: its template's ``task_description``
+    and each slot filled from its source, the change worded by *changes* (``{was}``, the
+    proposal's own). A child the walk already failed passes untouched: it will never be measured.
+    A member asking otherwise subclasses it and states only how it asks."""
+
+    # A subclass's, or the instance's (`Rewrite(name, …)`); a blank one is refused at registration.
+    name: str = ""
+    prompt_arity: ClassVar[PromptArity] = "one"
+    proposes: ClassVar[Proposing] = "edits"
+    variation_mode: ClassVar[VariationMode] = "llm"
+    knobs: ClassVar[type[StrictModel]] = RewriteKnobs
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Target})
+    form: ClassVar[ReplyForm] = "tag"
+    # The ``{{slot}}`` names its call fills beside its data's `slots`; any other is refused at selection.
+    fills: ClassVar[frozenset[str]] = frozenset({"task_description"})
+
+    def __init__(self, name: str = "", *, slots: Mapping[str, Slot] | None = None, changes: str | None = None) -> None:
+        self.name, self.slots, self.changes = name or self.name, MappingProxyType(dict(slots or {})), changes
+
+    def unknown_slots(self, template: OptimizerPromptTemplate) -> set[str]:
+        return template.unknown_slots(self.fills | self.slots.keys())
+
+    def texts(self, raw: str) -> list[str] | None:
+        return READERS[self.form](raw)
+
+    def refused(self, ctx: NodeContext, raw: str) -> ValidationFailure:
+        """An empty reply is the provider's failure, not the prompt's: missing data, never a verdict."""
+        reason = PARSE_FAILURE_MALFORMED if raw.strip() else PARSE_FAILURE_TOOLING
+        return ValidationFailure(axis=f"{ctx.node}.output", value=raw[:300], reason=reason)
+
+    def landed(
+        self, ctx: NodeContext, node: PipelineNode, raw: str
+    ) -> tuple[dict[Locus, str], list[ValidationFailure]]:
+        """The reply's last text where it is in form, else one refused child."""
+        texts = self.texts(raw)
+        return ({}, [self.refused(ctx, raw)]) if texts is None else (rewritten(ctx, node, texts[-1]), [])
+
+    def child(
+        self, ctx: NodeContext, node: PipelineNode, parents: Sequence[OptSearchPoint], raw: str, changes: str
+    ) -> Proposal:
+        written, failures = self.landed(ctx, node, raw)
+        return ctx.read(Children).child(parents, failures=failures, prompt_loci=written, changes_description=changes)
+
+    def rewrite(self, ctx: NodeContext, proposal: Proposal, raw: str, changes: str | None = None) -> Proposal:
+        written, failures = self.landed(ctx, ctx.read(Target).prompt_node, raw)
+        if failures:
+            return proposal.model_copy(update={"validation_failures": [*proposal.validation_failures, *failures]})
+        return ctx.read(Children).edit(proposal, prompt_loci=written, changes_description=changes)
+
+    async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
+        calls, node, lineage = ctx.read(Calls), ctx.read(Target).prompt_node, ctx.read(Lineage)
+        wanted = len({s for s in self.slots.values() if s != "proposal"})
+        mates = [lineage.parents(p.individual) for p in proposals.proposals] if wanted else []
+        if lone := [len(m) for m in mates if len(m) != wanted]:
+            raise ValueError(f"a crossover merges {_COUNTS[wanted]} parents; an offspring names {lone[0]}")
+        template, task = calls.prompt(), task_description(ctx, node)
+        live = [i for i, p in enumerate(proposals.proposals) if not p.invalid]
+
+        def source(i: int, slot: Slot) -> OptSearchPoint:
+            return proposals.individuals[i] if slot == "proposal" else mates[i][slot]
+
+        answers = await calls.ask_each(
+            {
+                i: template.compile_prompt(
+                    task_description=task, **{name: shown(ctx, source(i, s), node) for name, s in self.slots.items()}
+                )
+                for i in live
+            }
+        )
+        edited = list(proposals.proposals)
+        for i, raw in zip(live, answers, strict=True):
+            was = edited[i].individual.lineage.changes_description
+            edited[i] = self.rewrite(
+                ctx, edited[i], raw, None if self.changes is None else self.changes.format(was=was)
+            )
+        return Proposals(edited)

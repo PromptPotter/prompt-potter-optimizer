@@ -1,23 +1,15 @@
-"""A third-party optimizer as small as the bench allows, shipped outside the package and loaded
-through its entry points alone: a random panel, a rephrasing llm node, a keep-the-best selector."""
+"""A third-party optimizer's members as small as the bench allows, shipped outside the package and
+loaded through their entry points alone: a random panel, a rephrasing llm node, a keep-the-best
+selector. Its manifest is a folder in the install (`../example/`)."""
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, ClassVar
 
 from pydantic import Field
 
 from example_optimizer import prompts
 from promptpotter.application import optimizer_contract
-from promptpotter.application.optimizer_contract import (
-    Calls,
-    Children,
-    Lineage,
-    ManifestDir,
-    Replay,
-    RewriteKnobs,
-    Target,
-)
-from promptpotter.application.optimizers.paper_templates import child, shown
+from promptpotter.application.optimizer_contract import Calls, Lineage, Replay, RewriteKnobs, Target
+from promptpotter.application.optimizers.rewrite import Rewrite, shown
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
@@ -28,7 +20,6 @@ if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import (
         MeasuredRound,
         NodeContext,
-        PromptArity,
         Proposals,
         Ranking,
         RoundSamples,
@@ -36,9 +27,6 @@ if TYPE_CHECKING:
     )
     from promptpotter.domain.arm_reading import DisplayMetric
     from promptpotter.domain.bank import Sample
-    from promptpotter.domain.opt_search_point import VariationMode
-
-MANIFEST = ManifestDir("example", Path(__file__).parent)
 
 
 class ExampleKept(DecisionInputs, kind="example_kept"):
@@ -71,14 +59,11 @@ class ProposeKnobs(RewriteKnobs):
     variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Arms a round proposes.")
 
 
-class Propose(optimizer_contract.Proposer):
-    name: ClassVar[str] = "propose"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
-    prompt_arity: ClassVar[PromptArity] = "one"
+class Propose(Rewrite):
+    name = "propose"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
-    variation_mode: ClassVar[VariationMode] = "llm"
+    fills: ClassVar[frozenset[str]] = frozenset({"task_description", "instruction"})
     knobs: ClassVar[type[StrictModel]] = ProposeKnobs
-    sees = frozenset({Calls, Children, Lineage, Target})
 
     def arms(self, selected: SelectedOptimizer) -> int:
         return selected.knobs_of(self.name, ProposeKnobs).variants
@@ -89,7 +74,7 @@ class Propose(optimizer_contract.Proposer):
         variants = ctx.knobs(ProposeKnobs).variants
         answers = await ctx.read(Calls).ask_each(dict.fromkeys(range(variants), prompt))
         return optimizer_contract.Proposals(
-            [child(ctx, node, [parent], raw, f"rephrase {i}") for i, raw in enumerate(answers)]
+            [self.child(ctx, node, [parent], raw, f"rephrase {i}") for i, raw in enumerate(answers)]
         )
 
 

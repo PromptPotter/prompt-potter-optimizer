@@ -32,8 +32,9 @@ from promptpotter.application.jobs import spawning
 
 # Its registries complete as it imports: the manifests `optimizer` renders read them.
 from promptpotter.application.maintenance import landing
-from promptpotter.application.optimizer_contract import MANIFESTS
-from promptpotter.application.optimizer_manifest import bench_choice, running_prompt, select_optimizer
+from promptpotter.application.optimizer_contract import NODE_MEMBERS
+from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
+from promptpotter.application.optimizers.rewrite import Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
@@ -567,16 +568,16 @@ class ByCallIdentity:
     def _text(self, node: str, call: str, prompt: str) -> str:
         rng = random.Random(f"{node}:{call}")
         fresh = _variant(f"{node}.{call}", rng)
-        template = self.templates[node]
-        if "<prompt>" in template:
+        member = NODE_MEMBERS.get(node)
+        if not isinstance(member, Rewrite):
+            raise KeyError(f"offline run: llm node {node!r} answers in text and is no rewrite")
+        if member.form == "tag":
             # Rephrasing the individual's own instruction keeps its parent's marker, so its skill.
-            parents = MARKER.findall(prompt) if "{{instruction}}" in template else []
+            parents = MARKER.findall(prompt) if "{{instruction}}" in self.templates[node] else []
             return f"<prompt>{_variant(parents[-1], rng) if parents else fresh}</prompt>"
-        if "```" in template:
+        if member.form == "fence":
             return f"```\n{fresh}\n```"
-        if "array" in template:
-            return json.dumps([_variant(f"{node}.{call}.{i}", rng) for i in range(LISTED)])
-        raise KeyError(f"offline run: llm node {node!r}'s template asks for no form the fake writes")
+        return json.dumps([_variant(f"{node}.{call}.{i}", rng) for i in range(LISTED)])
 
     def _shape(
         self,
@@ -690,8 +691,9 @@ def optimizer(world: Router) -> None:
     """The optimizer LLM of a *world* no journey scripted (a served app's, each run it launches):
     every installed optimizer's call answered by its identity, its request kept nowhere."""
     templates: dict[str, str] = {}
-    for name in sorted(MANIFESTS.table):
-        templates |= rendered(select_optimizer(bench_choice(name), Root.from_env()))
+    root = Root.from_env()
+    for name in optimizer_names(root):
+        templates |= rendered(select_optimizer(bench_choice(name), root))
     world.answering(None, templates)
 
 

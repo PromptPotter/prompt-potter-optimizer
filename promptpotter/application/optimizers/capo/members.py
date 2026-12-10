@@ -1,4 +1,3 @@
-import ast
 import random
 from collections.abc import Mapping, Sequence
 from typing import Annotated, ClassVar
@@ -26,14 +25,14 @@ from promptpotter.application.optimizer_contract import (
     Target,
 )
 from promptpotter.application.optimizers.descriptors import round_samples, stat_fact
-from promptpotter.application.optimizers.paper_templates import rewrite, rewritten, shown, task_description, unmarked
 from promptpotter.application.optimizers.race import CapoObjective, PairedTTest, Race
+from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, rewritten, task_description
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
+from promptpotter.domain.opt_search_point import Locus, VariationMode
 from promptpotter.domain.optimizer_state import StatePart
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
@@ -43,7 +42,6 @@ from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.shared.bounded_parse import parse_bounded
 
 
 class PopulationKept(Replayed, kind="population_kept"):
@@ -182,27 +180,12 @@ class CapoInitKnobs(RewriteKnobs):
     )
 
 
-def seed_instructions(raw: str) -> list[str] | None:
-    """The reply's array of instructions, stripped; ``None`` out of form, an array holding no
-    non-blank string included."""
-    start, end = raw.find("["), raw.rfind("]")
-    try:
-        listed = parse_bounded(ast.literal_eval, raw[start : end + 1]) if 0 <= start < end else None
-    except ValueError:
-        return None
-    if not isinstance(listed, list) or not all(isinstance(s, str) for s in listed):
-        return None
-    return [s.strip() for s in listed if s.strip()] or None
-
-
-class CapoInit(optimizer_contract.Proposer):
+class CapoInit(Rewrite):
     """Draws the initial population, which sets the objective every later race and selection ranks on."""
 
-    name: ClassVar[str] = "capo_init"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
-    prompt_arity: ClassVar[PromptArity] = "one"
+    name = "capo_init"
     proposes: ClassVar[Proposing] = "opens"
-    variation_mode: ClassVar[VariationMode] = "llm"
+    form: ClassVar[ReplyForm] = "array"
     knobs: ClassVar[type[StrictModel]] = CapoInitKnobs
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
@@ -222,7 +205,7 @@ class CapoInit(optimizer_contract.Proposer):
         knobs, target, calls = ctx.knobs(CapoInitKnobs), ctx.read(Target), ctx.read(Calls)
         node = target.prompt_node
         raw = await calls.ask(calls.prompt().compile_prompt(task_description=task_description(ctx, node)))
-        listed = seed_instructions(raw)
+        listed = self.texts(raw)
         instructions = listed or []
         pool = [s.key for s in ctx.drawn(DemoPool)]
         shots = Locus(node.name, SHOTS_KEY)
@@ -230,9 +213,9 @@ class CapoInit(optimizer_contract.Proposer):
         drawn = rng.sample(instructions, min(knobs.size, len(instructions)))
         children = ctx.read(Children)
         origin = ctx.read(Lineage).origin
-        # Out of form, the reply is one child refused, as every text node's is (`paper_templates.py`).
+        # Out of form, the reply is one child refused, as every rewrite's is.
         initial = optimizer_contract.Proposals(
-            ([] if listed is not None else [children.child([origin], failures=[unmarked(self.name, raw)])])
+            ([] if listed is not None else [children.child([origin], failures=[self.refused(ctx, raw)])])
             + [
                 children.child(
                     [origin],
@@ -256,39 +239,6 @@ class CapoInit(optimizer_contract.Proposer):
         return initial
 
 
-def _mated(ctx: NodeContext, proposals: Proposals) -> list[list[OptSearchPoint]]:
-    lineage = ctx.read(Lineage)
-    return [lineage.parents(p.individual) for p in proposals.proposals]
-
-
-class CapoCrossover(optimizer_contract.Proposer):
-    name: ClassVar[str] = "capo_crossover"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
-    prompt_arity: ClassVar[PromptArity] = "one"
-    proposes: ClassVar[Proposing] = "edits"
-    variation_mode: ClassVar[VariationMode] = "llm"
-    knobs: ClassVar[type[StrictModel]] = RewriteKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Target})
-
-    async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
-        pairs = _mated(ctx, proposals)
-        if lone := [len(pair) for pair in pairs if len(pair) != 2]:
-            raise ValueError(f"a crossover merges two parents; an offspring names {lone[0]}")
-        calls, node = ctx.read(Calls), ctx.read(Target).prompt_node
-        template, task = calls.prompt(), task_description(ctx, node)
-        answers = await calls.ask_each(
-            {
-                i: template.compile_prompt(
-                    task_description=task, mother=shown(ctx, a, node), father=shown(ctx, b, node)
-                )
-                for i, (a, b) in enumerate(pairs)
-            }
-        )
-        return optimizer_contract.Proposals(
-            [rewrite(ctx, p, raw) for p, raw in zip(proposals.proposals, answers, strict=True)]
-        )
-
-
 class ShotCrossover(optimizer_contract.Proposer):
     name: ClassVar[str] = "shot_crossover"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
@@ -300,45 +250,14 @@ class ShotCrossover(optimizer_contract.Proposer):
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         rng = ctx.read(Replay).rng()
         node = ctx.read(Target).prompt_node.name
-        children = ctx.read(Children)
+        children, lineage = ctx.read(Children), ctx.read(Lineage)
         return optimizer_contract.Proposals(
             [
-                children.edit(
-                    p, prompt_loci={Locus(node, SHOTS_KEY): cross_shots([m.prompt(node).shots for m in mates], rng=rng)}
-                )
-                for p, mates in zip(proposals.proposals, _mated(ctx, proposals), strict=True)
+                children.edit(p, prompt_loci={Locus(node, SHOTS_KEY): cross_shots(mates, rng=rng)})
+                for p in proposals.proposals
+                for mates in [[m.prompt(node).shots for m in lineage.parents(p.individual)]]
             ]
         )
-
-
-class CapoMutate(optimizer_contract.Proposer):
-    """A child its crossover already failed is passed on untouched: it will never be measured."""
-
-    name: ClassVar[str] = "capo_mutate"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
-    prompt_arity: ClassVar[PromptArity] = "one"
-    proposes: ClassVar[Proposing] = "edits"
-    variation_mode: ClassVar[VariationMode] = "llm"
-    knobs: ClassVar[type[StrictModel]] = RewriteKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Target})
-
-    async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
-        live = [i for i, p in enumerate(proposals.proposals) if not p.invalid]
-        calls, node = ctx.read(Calls), ctx.read(Target).prompt_node
-        template, task = calls.prompt(), task_description(ctx, node)
-        answers = await calls.ask_each(
-            {
-                i: template.compile_prompt(
-                    task_description=task, instruction=shown(ctx, proposals.individuals[i], node)
-                )
-                for i in live
-            }
-        )
-        mutated = list(proposals.proposals)
-        for i, raw in zip(live, answers, strict=True):
-            was = mutated[i].individual.lineage.changes_description
-            mutated[i] = rewrite(ctx, mutated[i], raw, f"{was}, rephrased")
-        return optimizer_contract.Proposals(mutated)
 
 
 class PopulationRejoin(optimizer_contract.Proposer):
@@ -401,9 +320,9 @@ MEMBERS = (
     Blocks(),
     Race("paired_t", PairedTTest),
     CapoInit(),
-    CapoCrossover(),
+    Rewrite("capo_crossover", slots={"mother": 0, "father": 1}),
     ShotCrossover(),
-    CapoMutate(),
+    Rewrite("capo_mutate", slots={"instruction": "proposal"}, changes="{was}, rephrased"),
     PopulationRejoin(),
     PopulationSelector(),
 )

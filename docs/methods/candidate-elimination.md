@@ -247,7 +247,7 @@ Departures from the paper:
 - **The acceptance test** compares means over minibatch cells both graded (the reference: sums); a parent perfect on the minibatch still reflects, as Alg. 1 has it (the reference skips).
 - **μ_f** is what the scorer can say about a cell — objective, correctness where the composite differs, expected answer, each judge's banked reason (paper: per benchmark, App. E.1).
 - **Top-k 20** (App. E.2) is not carried (no llm-node knob).
-- **A reply without a fenced block is one refused child**, as every text node's out-of-form reply (the reference takes it whole).
+- **A reply without a fenced block is one refused child**, as every rewrite's out-of-form reply (`optimizers/rewrite.py::Rewrite`, its `form` `fence`; the reference takes it whole).
 - **A repeated reflection samples afresh** at 0.6, seeded as § CAPO's population and operators states.
 - **One model for reflection and target** is the campaign's overlay, as CAPO's.
 - **A scored member carries a verdict on every Pareto-set cell**; one missing any is refused, a `candidate_refused` decision (ARCHIVAL); a round seating no one reflects on the incumbent again.

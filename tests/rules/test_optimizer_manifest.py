@@ -11,7 +11,9 @@ from promptpotter.application import optimizers
 from promptpotter.application.bench.children import length_failures
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Steer
 from promptpotter.application.optimizer_manifest import (
+    behaviour_key,
     bench_choice,
+    optimizer_names,
     running_prompt,
     select_optimizer,
     steered_selection,
@@ -27,6 +29,7 @@ from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
 from promptpotter.application.optimizers.potter.members import l2_steer
 from promptpotter.application.optimizers.potter.records import L1Layout
 from promptpotter.application.run_stop import run_end
+from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.campaign_config import CallTarget, OptimizerChoice
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.opt_search_point import IndividualLineage, Variation
@@ -109,19 +112,43 @@ def test_potters_treatment_keys_only_its_own_files_and_the_toolkit_files_it_inst
     )
 
 
-def test_a_potter_template_filling_an_undeclared_slot_is_refused_as_its_prompt() -> None:
-    # At selection.
-    typo_overlay = {"l1_generate": {"config": {"instruction": "{{typo}}"}}}
-    with pytest.raises(PotterError) as typo:
-        select_optimizer(
-            OptimizerChoice.model_validate(
-                {"arm_gate": "off", "call_target": BENCH_TARGET, "optimizer": "potter", "nodes": typo_overlay}
-            ),
-            fact_root(),
+def test_a_template_filling_an_undeclared_slot_is_refused_as_its_prompt() -> None:
+    # At selection: a peer's rewrite is held to the slots its call fills, as potter's layout is.
+    for optimizer, node, text in (
+        ("potter", "l1_generate", "{{typo}}"),
+        ("capo", "capo_mutate", "Reword {{instructon}} for {{task_description}}"),
+        ("gepa", "gepa_reflect", "{{current_instruction}} {{exmaples}}"),
+    ):
+        typo_overlay = {node: {"config": {"instruction": text}}}
+        with pytest.raises(PotterError) as typo:
+            select_optimizer(
+                OptimizerChoice.model_validate(
+                    {"arm_gate": "off", "call_target": BENCH_TARGET, "optimizer": optimizer, "nodes": typo_overlay}
+                ),
+                fact_root(),
+            )
+        assert typo.value.code == FileKind.OPTIMIZER_PROMPT.code, (
+            f"a typo'd slot in {node}'s template was served as another refusal"
         )
-    assert typo.value.code == FileKind.OPTIMIZER_PROMPT.code, (
-        "a typo'd slot in a potter template was served as another refusal"
-    )
+
+
+def test_a_folder_in_the_install_is_an_optimizer_keyed_by_its_own_files() -> None:
+    # Unread, a third party's manifest was `optimizer_unknown`, or keyed as the built-in it copied.
+    root = fact_root()
+    shipped = (optimizers_root() / "capo" / "pipeline.yaml").read_text(encoding="utf-8")
+    folder = root.home / "optimizers" / "mine"
+    folder.mkdir(parents=True)
+    keys = []
+    for text in ("Reword it for: {{task_description}}", "Restyle it for: {{task_description}}"):
+        authored = shipped.replace("Please rephrase the prompt", text, 1)
+        (folder / "pipeline.yaml").write_text(authored, encoding="utf-8")
+        selected = select_optimizer(bench_choice("mine"), root)
+        assert "mine" in optimizer_names(root) and selected.directories == (folder,)
+        laid = running_prompt("capo_mutate", selected.node_config("capo_mutate"), selected.manifest)
+        assert text in laid.instruction, "the folder's capo_mutate/1 text is not the one it runs"
+        keys.append(behaviour_key("mine", selected.members, selected.directories))
+    capo = select_optimizer(bench_choice("capo"), root)
+    assert len({*keys, behaviour_key("capo", capo.members, capo.directories)}) == 3, "its key ignores its text"
 
 
 def test_one_call_target_moves_every_optimizer_llm_node_a_node_routing_its_own_keeps_it() -> None:

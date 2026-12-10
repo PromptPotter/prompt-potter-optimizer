@@ -1,6 +1,6 @@
 # Node standard + the `pipeline.yaml` contract
 
-The optimizer loop (`l1_generate`, `l1_critique`, `l2_context`, `l3_plan`) and every backend pipeline step are nodes — **one `pipeline.yaml` declaration shape, one parser** (`domain/pipeline_parsing.py::parse_pipeline_response`) — so warnings, self-healing and patience counters read a backend and the optimizer alike, and the cache reuses a walk up to the node that changed. A backend serves it from `GET /pipeline` (or a local `{dataset}/dataset.yaml::pipeline`); an optimizer's lives in its registered manifest directory (`optimizer_contract.py::ManifestDir`; a built-in's is `promptpotter/assets/optimizers/{name}/pipeline.yaml`). Wiring a new node into self-healing: [`../operations/backend-integration.md`](../operations/backend-integration.md) § Self-healing a node.
+The optimizer loop (`l1_generate`, `l1_critique`, `l2_context`, `l3_plan`) and every backend pipeline step are nodes — **one `pipeline.yaml` declaration shape, one parser** (`domain/pipeline_parsing.py::parse_pipeline_response`) — so warnings, self-healing and patience counters read a backend and the optimizer alike, and the cache reuses a walk up to the node that changed. A backend serves it from `GET /pipeline` (or a local `{dataset}/dataset.yaml::pipeline`); an optimizer's lives in its manifest folder (`optimizer_manifest.py::optimizer_directory`: a built-in's `promptpotter/assets/optimizers/{name}/`, else the install's own `optimizers/{name}/`). Wiring a new node into self-healing: [`../operations/backend-integration.md`](../operations/backend-integration.md) § Self-healing a node.
 
 ## Pipeline declaration format
 
@@ -28,7 +28,7 @@ Shown as JSON, the wire form; authored as YAML.
 }
 ```
 
-A node may appear in several `pipelines`. An optimizer manifest takes `resolved_schemas` from its generated sibling `resolved_schemas.json` (`scripts/build_optimizer_schemas.py`).
+A node may appear in several `pipelines`. A shipped optimizer manifest takes `resolved_schemas` from its generated sibling `resolved_schemas.json` (`scripts/build_optimizer_schemas.py`); an install's own folder reads the shipped ones' union (`optimizer_manifest.py::_schemas`).
 
 ## The shape, and what PromptPotter reads of it
 

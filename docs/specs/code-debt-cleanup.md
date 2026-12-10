@@ -762,8 +762,8 @@ selection explicit.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
-**Target:** Every optimizer is a manifest whose knobs are its nodes' `config`, registered in the one
-entry-point registry, so a third party ships one with no edit here; its working state rides the round as
+**Target:** Every optimizer is a manifest folder whose knobs are its nodes' `config` (shipped, or the
+install's own `optimizers/{name}/`; node kinds alone ride the entry point), so a third party ships one with no edit here; its working state rides the round as
 `optimizer_state`; potter's bad prompt is fixed in the dispatch hub; no fourth layer. The plugin contract
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
@@ -818,6 +818,9 @@ imports an optimizer package.
   (`fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))`, at most `fitness`) cannot yield the 0.699 printed beside
   2/3 hits, so the composite folds more than it shows. Root: the readout prints the composite the gate read, term
   by term. **Re-test:** a GEPA round's printed terms recompute the composite its gate cut on.
+- **A plugin node's reply model has no schema registry** (rewrite-kind, 12-10): `build_optimizer_schemas.py` covers
+  shipped folders only, so an install folder's node binding its own response model is refused at selection. Root: a
+  folder carries its own registry, generated. **Re-test:** a folder node with a plugin model selects.
 
 ## 10 · L4
 

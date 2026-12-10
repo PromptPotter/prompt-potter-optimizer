@@ -12993,7 +12993,7 @@
                 "type": "null"
               }
             ],
-            "description": "The installed package that registered it, or null",
+            "description": "The install's own folder it is read from, or null where it ships",
             "title": "Origin"
           },
           "paper": {

@@ -355,7 +355,7 @@ export interface OptimizerEntry {
   version: string;
   /** The citation a paper preset reproduces, or null */
   paper: string | null;
-  /** The installed package that registered it, or null */
+  /** The install's own folder it is read from, or null where it ships */
   origin: string | null;
 }
 
@@ -5275,7 +5275,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "26d42396f21d74a8";
+export const SERVED_CONTRACT = "a6cc032f36716c57";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

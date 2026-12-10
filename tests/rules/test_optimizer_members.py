@@ -25,9 +25,9 @@ from promptpotter.application.bench.node_context import own_rows
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.inner.tasks import _overrun_split
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.optimizers.capo.members import seed_instructions
 from promptpotter.application.optimizers.potter.dispatch.facade import line_reads
 from promptpotter.application.optimizers.potter.members import seen_rows, unseen_prefix
+from promptpotter.application.optimizers.rewrite import listed
 from promptpotter.application.optimizers.variation.members import Cross, donor_take, most_donated
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
@@ -86,7 +86,7 @@ def test_an_epsilon_a_tied_field_reaches_is_named_before_it_cuts_the_leader() ->
 
 
 def test_capo_inits_reply_out_of_form_seeds_nothing_and_never_crashes() -> None:
-    # `CapoInit.propose` books a None as its one refused child: an array of blanks, read as in
+    # A rewrite books a None as its one refused child: an array of blanks, read as in
     # form, left the round without one arm or a word; a reply nested past the parser's stack
     # crashed the init.
     for reply, seeded in (
@@ -96,7 +96,7 @@ def test_capo_inits_reply_out_of_form_seeds_nothing_and_never_crashes() -> None:
         ("[" + "1+" * 20000 + "1]", None),
         ("no array at all", None),
     ):
-        assert seed_instructions(reply) == seeded, f"{reply[:20]!r} seeded {seeded}"
+        assert listed(reply) == seeded, f"{reply[:20]!r} seeded {seeded}"
 
 
 def test_a_crossover_donor_gives_a_minority_of_the_loci_the_two_differ_on() -> None:

@@ -25,8 +25,13 @@ from promptpotter.application.maintenance.migration import Step, StepRefusedErro
 from promptpotter.application.maintenance.reset import ResetPlan, holder_in_reach, live_jobs, plan_reset, resetting
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.notices import tell_landed
-from promptpotter.application.optimizer_contract import MANIFESTS, NODE_MEMBERS
-from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
+from promptpotter.application.optimizer_contract import NODE_MEMBERS
+from promptpotter.application.optimizer_manifest import (
+    bench_choice,
+    checkin_manifest,
+    optimizer_names,
+    select_optimizer,
+)
 from promptpotter.application.optimizers import builtin_members
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.evaluators import connector_name_refusals
@@ -118,7 +123,6 @@ def complete_registries() -> None:
             where = f"connector {name!r} [{connectors.CONNECTORS.origins[name]}]"
             raise RuntimeError(f"{where}: {'; '.join(shadowed)}.")
     judge_registry.JUDGES.complete()
-    MANIFESTS.complete()
     NODE_MEMBERS.complete(*builtin_members())
     for member in NODE_MEMBERS.table.values():
         member.complete()
@@ -150,7 +154,7 @@ def check_treatment(name: str, root: Root) -> None:
 def check_every_treatment(root: Root) -> None:
     """Every optimizer, and the check-in as every check-in and mint reads it, an install shadow
     included: a process serving any campaign reads them all at entry."""
-    for name in MANIFESTS.table:
+    for name in optimizer_names(root):
         check_treatment(name, root)
     checkin_manifest(root)
 

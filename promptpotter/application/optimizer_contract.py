@@ -5,9 +5,8 @@ knob types they trade. The built-in optimizers register from above (`optimizers/
 import functools
 import json
 import typing
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
 from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
@@ -26,7 +25,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, InstanceOf, V
 
 from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.application.scoring.race_protocol import RoundRace
-from promptpotter.config.paths import PACKAGE_ROOT, optimizers_root
+from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, arm_end
@@ -1043,34 +1042,6 @@ def _validate(obj: object, origin: str) -> NodeMember:
 # The built-ins import this module, so they register from above, where every registry completes
 # (`maintenance/landing.py::complete_registries`).
 NODE_MEMBERS = Registry(ENTRY_POINT_GROUP, tuple, _validate)
-
-
-MANIFEST_ENTRY_POINT_GROUP = "promptpotter.optimizer_manifests"
-"""Published, keyed by manifest name: renaming it un-registers every plugin at once."""
-
-
-class ManifestDir(NamedTuple):
-    # What `optimization.optimizer` selects.
-    name: str
-    directory: Path
-
-
-def _validate_manifest(obj: object, origin: str) -> ManifestDir:
-    if not isinstance(obj, ManifestDir) or not obj.name or not obj.directory.is_dir():
-        raise RuntimeError(
-            f"[{origin}] resolved to {obj!r}: an optimizer manifest is a `ManifestDir` naming "
-            "what `optimization.optimizer` selects and the directory holding its pipeline.yaml."
-        )
-    return obj
-
-
-def _manifests() -> Iterator[tuple[str, object]]:
-    for directory in sorted(optimizers_root().iterdir()):
-        if (directory / "pipeline.yaml").is_file():
-            yield str(directory), ManifestDir(directory.name, directory)
-
-
-MANIFESTS = Registry(MANIFEST_ENTRY_POINT_GROUP, _manifests, _validate_manifest)
 
 
 def llm_nodes() -> Mapping[str, LlmNode]:

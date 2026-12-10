@@ -8,10 +8,12 @@ from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
 from promptpotter.application.free_tier import free_fence, free_tier
-from promptpotter.application.optimizer_contract import MANIFESTS, NODE_MEMBERS, KnobDraw, MintFacts
+from promptpotter.application.optimizer_contract import NODE_MEMBERS, KnobDraw, MintFacts
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     bench_choice,
+    optimizer_directory,
+    optimizer_names,
     running_prompt,
     select_optimizer,
 )
@@ -27,6 +29,7 @@ from promptpotter.application.pipeline_resolve import (
     source_served,
 )
 from promptpotter.application.scoring.formula.compiler import split_scoring_block
+from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
@@ -67,7 +70,6 @@ from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
-from promptpotter.shared.plugin_registry import BUILT_IN
 from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
@@ -210,7 +212,7 @@ class OptimizerEntry(StrictModel):
     name: str = Field(description="The manifest name, as `optimization.optimizer` names it")
     version: str = Field(description="The manifest's own version")
     paper: str | None = Field(description="The citation a paper preset reproduces, or null")
-    origin: str | None = Field(description="The installed package that registered it, or null")
+    origin: str | None = Field(description="The install's own folder it is read from, or null where it ships")
 
 
 class OptimizerRoster(StrictModel):
@@ -334,12 +336,11 @@ def optimizer_setup(
 
 def optimizer_roster(root: Root) -> OptimizerRoster:
     default = campaign_defaults()["optimization"]["optimizer"]
-    names = sorted(MANIFESTS.table, key=lambda n: (n != default, n))
-    origins = MANIFESTS.origins
     entries = []
-    for name in names:
+    for name in sorted(optimizer_names(root), key=lambda n: (n != default, n)):
         selected = select_optimizer(bench_choice(name), root)
-        origin = None if origins[name] == BUILT_IN else origins[name]
+        shipped = optimizer_directory(root, name).is_relative_to(optimizers_root())
+        origin = None if shipped else f"this install's optimizers/{name}/"
         entries.append(
             OptimizerEntry(name=name, version=selected.manifest.version, paper=selected.manifest.paper, origin=origin)
         )

@@ -17,7 +17,6 @@ from promptpotter.application.optimizer_contract import (
     Lineage,
     MeasuredRound,
     NodeContext,
-    PromptArity,
     Proposals,
     Ranking,
     Replay,
@@ -35,12 +34,12 @@ from promptpotter.application.optimizers.descriptors import (
     stat_fact,
 )
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
-from promptpotter.application.optimizers.paper_templates import child, shown, task_description
+from promptpotter.application.optimizers.rewrite import Rewrite, shown, task_description
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
+from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
@@ -94,6 +93,9 @@ def _prompt(ctx: NodeContext, individual: OptSearchPoint) -> str:
 
 def _score(score: float) -> str:
     return f"{score:.4f}"
+
+
+PARADIGM_SHIFT_FILLS = frozenset({"problem_description", "representatives"})
 
 
 def paradigm_shift_prompt(ctx: NodeContext, shown: Sequence[tuple[OptSearchPoint, float | None]]) -> str:
@@ -407,16 +409,13 @@ class LeviSeedKnobs(RewriteKnobs):
     )
 
 
-class LeviSeed(optimizer_contract.Proposer):
+class LeviSeed(Rewrite):
     """The seed pass `M_l.DIVERSESEED` (Alg. 1): the calibration round's arms."""
 
-    name: ClassVar[str] = "levi_seed"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
-    prompt_arity: ClassVar[PromptArity] = "one"
+    name = "levi_seed"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
-    variation_mode: ClassVar[VariationMode] = "llm"
+    fills: ClassVar[frozenset[str]] = PARADIGM_SHIFT_FILLS
     knobs: ClassVar[type[StrictModel]] = LeviSeedKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Target})
 
     def arms(self, selected: SelectedOptimizer) -> int:
         return selected.knobs_of(self.name, LeviSeedKnobs).n_diverse_seeds
@@ -428,21 +427,19 @@ class LeviSeed(optimizer_contract.Proposer):
         seeds: list[Proposal] = []
         for i in range(ctx.knobs(LeviSeedKnobs).n_diverse_seeds):
             raw = await calls.ask(paradigm_shift_prompt(ctx, shown), i)
-            proposal = child(ctx, node, [origin], raw, f"diverse seed {i + 1}")
+            proposal = self.child(ctx, node, [origin], raw, f"diverse seed {i + 1}")
             seeds.append(proposal)
             if not proposal.validation_failures:
                 shown.append((proposal.individual, None))
         return optimizer_contract.Proposals(seeds)
 
 
-class LeviParadigmShift(optimizer_contract.Proposer):
+class LeviParadigmShift(Rewrite):
     """The large model's route (§3.2, App. F)."""
 
-    name: ClassVar[str] = "levi_paradigm_shift"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
-    prompt_arity: ClassVar[PromptArity] = "one"
+    name = "levi_paradigm_shift"
     proposes: ClassVar[optimizer_contract.Proposing] = "adds"
-    variation_mode: ClassVar[VariationMode] = "llm"
+    fills: ClassVar[frozenset[str]] = PARADIGM_SHIFT_FILLS
     knobs: ClassVar[type[StrictModel]] = LeviParadigmShiftKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
@@ -481,7 +478,7 @@ class LeviParadigmShift(optimizer_contract.Proposer):
         held = {ind.id: ind for ind in ctx.read(Lineage).population}
         regions = [held[e.individual_id] for e in representatives]
         prompt = paradigm_shift_prompt(ctx, [(ind, e.score) for ind, e in zip(regions, representatives, strict=True)])
-        return child(
+        return self.child(
             ctx,
             ctx.read(Target).prompt_node,
             regions,
@@ -518,14 +515,14 @@ def _softmax_pick(elites: Sequence[LeviElite], temperature: float, rng: random.R
     return rng.choices(list(elites), weights=weights)[0]
 
 
-class LeviRefine(optimizer_contract.Proposer):
+class LeviRefine(Rewrite):
     """The small model's route (§3.2, Alg. 2 lines 9-10)."""
 
-    name: ClassVar[str] = "levi_refine"
-    kind: ClassVar[NodeKind] = NodeKind.LLM
-    prompt_arity: ClassVar[PromptArity] = "one"
+    name = "levi_refine"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
-    variation_mode: ClassVar[VariationMode] = "llm"
+    fills: ClassVar[frozenset[str]] = frozenset(
+        {"problem_description", "parent_score", "parent_prompt", "feedback_section", "inspirations_section"}
+    )
     knobs: ClassVar[type[StrictModel]] = LeviRefineKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
@@ -544,7 +541,7 @@ class LeviRefine(optimizer_contract.Proposer):
         node = ctx.read(Target).prompt_node
         return optimizer_contract.Proposals(
             [
-                child(ctx, node, [parent], raw, f"refine {parent.id[:6]}")
+                self.child(ctx, node, [parent], raw, f"refine {parent.id[:6]}")
                 for (parent, _), raw in zip(asked, replies, strict=True)
             ]
         )

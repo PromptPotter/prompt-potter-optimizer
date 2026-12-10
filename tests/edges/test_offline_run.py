@@ -19,7 +19,7 @@ pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
 
 def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
     # A toolkit edit keyed by no built-in would reuse the origins banked before it.
-    toolkit = "application/optimizers/paper_templates.py"
+    toolkit = "application/optimizers/rewrite.py"
     ran = {"application/optimizers/levi/members.py": [1]}
     (tmp_path / "levi").mkdir()
     (tmp_path / "levi" / f"{RAN_LINES}-1.json").write_text(json.dumps(ran), encoding="utf-8")

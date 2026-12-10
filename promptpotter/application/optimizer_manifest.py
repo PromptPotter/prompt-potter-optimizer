@@ -8,7 +8,6 @@ from typing import Any, Literal, NamedTuple, cast
 
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
-    MANIFESTS,
     NODE_MEMBERS,
     Adapter,
     BehaviourKeys,
@@ -29,7 +28,7 @@ from promptpotter.application.optimizer_contract import (
     Survivor,
     llm_nodes,
 )
-from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root
+from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmRole
@@ -713,17 +712,45 @@ def _carrying_knobs(schema: PipelineSchema, declared: PipelineManifest) -> Pipel
     return schema.model_copy(update={"declared_nodes": nodes})
 
 
+_OWN_OPTIMIZERS = Path("optimizers")
+
+
+def _folders(root: Root) -> dict[str, Path]:
+    """Each optimizer folder by its name, in reading order: a shipped name keeps its shipped folder,
+    and an install's own folder (`<home>/optimizers/<name>/`) serves a name none ships."""
+    tiers = (optimizers_root(), root.home / _OWN_OPTIMIZERS)
+    found = [d for tier in tiers if tier.is_dir() for d in sorted(tier.iterdir()) if (d / "pipeline.yaml").is_file()]
+    return {d.name: d for d in reversed(found)}
+
+
+def optimizer_names(root: Root) -> list[str]:
+    """Every optimizer *root* runs, by the name `optimization.optimizer` selects it by."""
+    return sorted(_folders(root))
+
+
+def optimizer_directory(root: Root, name: str) -> Path:
+    if (directory := _folders(root).get(name)) is None:
+        raise NotFoundError(f"No optimizer named {name!r}", code="optimizer_unknown")
+    return directory
+
+
 def manifest_file(root: Root, shipped: Path) -> Path:
     """The manifest *shipped* resolves from: *root*'s copy where its operator edits one."""
-    return root.shadow(Path("optimizers") / shipped.name / "pipeline.yaml", shipped / "pipeline.yaml")
+    return root.shadow(_OWN_OPTIMIZERS / shipped.name / "pipeline.yaml", shipped / "pipeline.yaml")
 
 
 def _located(root: Root, name: str) -> tuple[Path, PipelineManifest | ManifestSwitch]:
-    try:
-        shipped = MANIFESTS.get(name).directory
-    except PayloadInvalidError as exc:
-        raise NotFoundError(f"No optimizer named {name!r}", code="optimizer_unknown") from exc
-    return shipped, authored_manifest(manifest_file(root, shipped))
+    directory = optimizer_directory(root, name)
+    return directory, authored_manifest(manifest_file(root, directory))
+
+
+def _schemas(directory: Path) -> dict[str, Any]:
+    """A shipped folder's own registry; an install's folder binds only a reply model one ships for,
+    any other refused at selection by the node naming it (`pipeline_parsing.py::parse_manifest`)."""
+    if directory.is_relative_to(PACKAGE_ROOT):
+        return _read_schemas(directory / "resolved_schemas.json")
+    shipped = (d / "resolved_schemas.json" for d in optimizers_root().iterdir())
+    return {key: schema for path in shipped if path.is_file() for key, schema in _read_schemas(path).items()}
 
 
 def _directories(root: Root, name: str) -> tuple[Path, ...]:
@@ -746,7 +773,7 @@ def _whole(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
     shipped, authored = _located(root, name)
     if isinstance(authored, ManifestSwitch):
         raise _walk_refused(name, "a switch extends and swaps from whole manifests, never a switch.")
-    return authored, _read_schemas(shipped / "resolved_schemas.json")
+    return authored, _schemas(shipped)
 
 
 def _resolved(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:

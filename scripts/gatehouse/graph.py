@@ -318,17 +318,8 @@ CHECKS: tuple[Check, ...] = (
         mb=110,  # 88 Windows
         tier="commit",
         # Its imports stay below presentation, so `ts-types`' served contract is no input of its.
-        reads=(
-            *_BELOW_PRESENTATION,
-            *_REGENERATORS,
-            *code("scripts/build_optimizer_schemas.py"),
-            f"{EXAMPLE_PLUGIN_DIR}/",
-        ),
-        writes=(
-            "promptpotter/assets/optimizers/",
-            "promptpotter/assets/checkin/",
-            f"{EXAMPLE_PLUGIN_DIR}/example_optimizer/resolved_schemas.json",
-        ),
+        reads=(*_BELOW_PRESENTATION, *_REGENERATORS, *code("scripts/build_optimizer_schemas.py")),
+        writes=("promptpotter/assets/optimizers/", "promptpotter/assets/checkin/"),
     ),
     Check(
         "specs",

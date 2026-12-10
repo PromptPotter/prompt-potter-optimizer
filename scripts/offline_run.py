@@ -115,11 +115,17 @@ from promptpotter.application.maintenance.landing import check_every_treatment, 
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
     ESTIMATOR_CORPUS_MAX_BYTES,
-    MANIFESTS,
     NODE_MEMBERS,
     BehaviourKeys,
 )
-from promptpotter.application.optimizer_manifest import bench_choice, manifest_file, running_prompt, select_optimizer
+from promptpotter.application.optimizer_manifest import (
+    bench_choice,
+    manifest_file,
+    optimizer_directory,
+    optimizer_names,
+    running_prompt,
+    select_optimizer,
+)
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.read_params import DatasetCellsParams
@@ -2046,7 +2052,7 @@ def _rounds_are_the_folds(cycle: Path) -> None:
 def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
     out = {"estimator": BehaviourKeys.held().cell_estimator}
-    for name in sorted(MANIFESTS.table):
+    for name in optimizer_names(root):
         selected = select_optimizer(bench_choice(name), root)
         out[f"treatment:{name}"] = selected.treatment(
             frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
@@ -2069,10 +2075,8 @@ def behaviour_keys(homes: Mapping[str, Path]) -> bool:
     its full entry's home (*homes*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `True` where it moved,
     or where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what
     a run read off the file vouches for the run under the key it writes, so one run proves it."""
-    builtin = {
-        n for n in MANIFESTS.table
-        if MANIFESTS.get(n).directory.is_relative_to(PACKAGE_ROOT)
-    }  # fmt: skip
+    root = Root.from_env()
+    builtin = {n for n in optimizer_names(root) if optimizer_directory(root, n).is_relative_to(PACKAGE_ROOT)}
     held = BehaviourKeys.held()
     read = [*held.fingerprints.values(), held.estimator, *digests().values()]
     fingerprints = {n: f for n, f in held.fingerprints.items() if n in builtin}
@@ -2291,8 +2295,9 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
         for node, member in NODE_MEMBERS.table.items()
         if (source := Path(inspect.getfile(type(member)))).parent != _OPTIMIZERS
     }
+    root = Root.from_env()
     owners = {d for d in packages.values() if d} | {
-        d for n in MANIFESTS.table if (d := owned(MANIFESTS.get(n).directory))
+        d for n in optimizer_names(root) if (d := owned(optimizer_directory(root, n)))
     }
 
     def imports(files: Iterable[Path]) -> set[str]:
@@ -2306,7 +2311,7 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     shared = imports(Path(optimizers.__file__).parent.glob("*.py"))
     out = {}
     for name in names:
-        selected = select_optimizer(bench_choice(name), Root.from_env())
+        selected = select_optimizer(bench_choice(name), root)
         named = [packages.get(n) for n in selected.member_nodes] + [owned(d) for d in selected.directories]
         reached = shared | {d for d in named if d}
         todo = list(reached)
@@ -2733,7 +2738,7 @@ class Plan:
 
 
 def planned(tree: LastGreen, args: argparse.Namespace) -> Plan:
-    names = args.optimizer or sorted(MANIFESTS.table)
+    names = args.optimizer or optimizer_names(Root.from_env())
     kind = STRAIGHT if args.straight else FULL
     knobs = (f"--rounds={args.rounds}", f"--rows={args.rows}", f"--bench-trigger={args.bench_trigger}")
     reached = reached_keys(tree, names, controlled=False)
@@ -2859,9 +2864,17 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
             walls.ran(_wall_name(leg), time.monotonic() - started)
         return rc
 
+    home = Root.from_env()
+    # An optimizer no package ships runs from this install's own folder, laid into each leg's data root.
+    own = {n: d for n in optimizer_names(home) if not (d := optimizer_directory(home, n)).is_relative_to(PACKAGE_ROOT)}
+
     def spawn(leg: Leg, at: Path, *, into: Path | None = None) -> tuple[Leg, Path, Future[int]]:
         """*into* is the workspace whose data root it runs in: its own, unless named."""
         at.mkdir(parents=True)
+        if leg.optimizer in own:
+            shutil.copytree(
+                own[leg.optimizer], data_root(into or at) / "optimizers" / leg.optimizer, dirs_exist_ok=True
+            )
         argv = ["--child", leg.optimizer, f"--rounds={args.rounds}", *child_args, *leg.knobs]
         return leg, at, pool.submit(timed, leg, argv, at, data_root(into or at))
 
