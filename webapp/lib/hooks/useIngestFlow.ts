@@ -275,7 +275,7 @@ export function useIngestFlow({
     const id =
       chipId ?? threads.append(threadKey.current, { kind: "file", name: file.name, detail: null });
     setPhase({ stage: "uploading" });
-    const r = await opening.run("upload", () => commands["ingest-upload"](file, slug));
+    const r = await opening.run("upload", () => commands["ingest-upload"]({ file, slug: slug ?? null }));
     if (!alive()) return;
     if (!r.ok) {
       // The one refusal whose next step is a choice: it opens the collision card, not a failure line.

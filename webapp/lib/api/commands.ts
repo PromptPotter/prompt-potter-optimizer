@@ -2,36 +2,20 @@ import { encodeDescend, pathRoot, type CyclePath } from "../ids";
 import { reached } from "@/lib/read-cache";
 import { API, send, toApiError, versionsSaid } from "./client";
 import { mintIdempotencyKey } from "./errors";
-import type {
-  BrowserKind,
-  CommandPayloads,
-  CommandResponses,
-  VerifyReading,
+import {
+  BROWSER_BODIES,
+  type BrowserKind,
+  type CommandForms,
+  type CommandPayloads,
+  type CommandResponses,
+  type VerifyReading,
 } from "@/lib/api/types";
 
 export type VerifyStrategy = VerifyReading["strategy"];
 
-type JsonKind = BrowserKind & keyof CommandPayloads;
-
 // The id a send files under, minted before it, so its `cancel` can name it while it acts.
 export function mintCommandId(): string {
   return crypto.randomUUID();
-}
-
-// The body IS the kind's payload model, and the answer is its route's: neither is declared here.
-function json<K extends JsonKind>(kind: K) {
-  return async (payload: CommandPayloads[K], commandId?: string): Promise<CommandResponses[K]> => {
-    const r = await send(`${API}/commands/${kind}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Idempotency-Key": mintIdempotencyKey(),
-        ...(commandId ? { "Command-Id": commandId } : {}),
-      },
-      body: JSON.stringify(payload),
-    });
-    return acked<CommandResponses[K]>(r);
-  };
 }
 
 // A command is answered once the reads it moved stand where its write left them: so "applied"
@@ -44,58 +28,46 @@ async function acked<T>(r: Response): Promise<T> {
   return body;
 }
 
-// A file goes up as the form its route reads, so it has no JSON body to type.
-async function ingestUpload(file: File, slug?: string): Promise<CommandResponses["ingest-upload"]> {
-  const form = new FormData();
-  form.append("file", file);
-  if (slug) form.append("slug", slug);
-  const r = await send(`${API}/commands/ingest-upload`, {
+async function post(kind: string, body: BodyInit, headers: Record<string, string> = {}): Promise<unknown> {
+  const r = await send(`${API}/commands/${kind}`, {
     method: "POST",
-    headers: { "Idempotency-Key": mintIdempotencyKey() },
-    body: form,
+    headers: { "Idempotency-Key": mintIdempotencyKey(), ...headers },
+    body,
   });
-  return acked<CommandResponses["ingest-upload"]>(r);
+  return acked(r);
 }
 
-// Every kind whose `Press` claims the browser door, each by its one sender: tsc fails a claimed
-// kind with none, and a kind the browser does not claim has none to call.
-export const commands = {
-  "accept-terms": json("accept-terms"),
-  "archive-campaign": json("archive-campaign"),
-  cancel: json("cancel"),
-  "cancel-queued": json("cancel-queued"),
-  "set-limits": json("set-limits"),
-  "cleanup-empty-cycles": json("cleanup-empty-cycles"),
-  "compact-archive": json("compact-archive"),
-  "delete-account": json("delete-account"),
-  "delete-campaign": json("delete-campaign"),
-  "delete-cycle": json("delete-cycle"),
-  "discard-draft": json("discard-draft"),
-  "dismiss-bulletin": json("dismiss-bulletin"),
-  "edit-draft-campaign": json("edit-draft-campaign"),
-  "fork-cycle": json("fork-cycle"),
-  "held-out": json("held-out"),
-  "ingest-upload": ingestUpload,
-  "list-api-tokens": json("list-api-tokens"),
-  "mint-api-token": json("mint-api-token"),
-  "open-dataset-draft": json("open-dataset-draft"),
-  "open-origin-draft": json("open-origin-draft"),
-  "pause": json("pause"),
-  "remove-api-key": json("remove-api-key"),
-  "resolve-origin": json("resolve-origin"),
-  "revoke-api-token": json("revoke-api-token"),
-  "set-api-key": json("set-api-key"),
-  "rename-campaign": json("rename-campaign"),
-  "set-concurrent-cycles": json("set-concurrent-cycles"),
-  "set-sample-lookahead": json("set-sample-lookahead"),
-  "set-user-settings": json("set-user-settings"),
-  "skip-searchpoint": json("skip-searchpoint"),
-  "start-checkin": json("start-checkin"),
-  "start-run": json("start-run"),
-  "submit-arms": json("submit-arms"),
-  "unarchive-campaign": json("unarchive-campaign"),
-  "verify-candidate": json("verify-candidate"),
-} satisfies Record<BrowserKind, (...sent: never[]) => Promise<unknown>>;
+type BodyForm = (typeof BROWSER_BODIES)[BrowserKind];
+
+// One sender per way a route reads its body: the kind's payload model as JSON, or the form its
+// route's params name (a file rides it). tsc fails a body form the table names with none here.
+const SENDERS: { [B in BodyForm]: (kind: string) => (...sent: never[]) => Promise<unknown> } = {
+  json: (kind) => (payload: unknown, commandId?: string) =>
+    post(kind, JSON.stringify(payload), {
+      "Content-Type": "application/json",
+      ...(commandId ? { "Command-Id": commandId } : {}),
+    }),
+  form: (kind) => (fields: Record<string, Blob | string | null>) => {
+    const form = new FormData();
+    // An absent or empty field is the route's default, so it is not sent.
+    for (const [name, value] of Object.entries(fields)) if (value) form.append(name, value);
+    return post(kind, form);
+  },
+};
+
+// The body and the answer are the kind's generated types; neither is declared here.
+type Senders = {
+  [K in BrowserKind]: (typeof BROWSER_BODIES)[K] extends "form"
+    ? (form: CommandForms[K & keyof CommandForms]) => Promise<CommandResponses[K]>
+    : (payload: CommandPayloads[K & keyof CommandPayloads], commandId?: string) => Promise<CommandResponses[K]>;
+};
+
+// Every kind whose `Press` claims the browser door, each by the sender its body form names, folded
+// from the generated table: a newly claimed kind needs no row, an unclaimed one has none to call.
+export const commands = Object.fromEntries(
+  Object.entries(BROWSER_BODIES).map(([kind, body]) => [kind, SENDERS[body](kind)]),
+  // `Object.fromEntries` forgets which key holds which sender; the generated table fixes both.
+) as Senders;
 // A command is addressed like a read: the root hop, plus the `descend` tail below it.
 export function cycleAddress(path: CyclePath): {
   campaign_id: string;

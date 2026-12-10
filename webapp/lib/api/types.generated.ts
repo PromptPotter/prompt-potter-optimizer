@@ -5123,8 +5123,46 @@ export type Tone = (typeof TONES)[number];
 // Every command kind, in its table's order (domain/command_kinds.py::CommandKind).
 export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "head-to-head", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "set-concurrent-cycles", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "rename-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "list-api-tokens", "revoke-api-token"] as const;
 
-// Each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser).
-export type BrowserKind = "accept-terms" | "archive-campaign" | "cancel" | "cancel-queued" | "cleanup-empty-cycles" | "compact-archive" | "delete-account" | "delete-campaign" | "delete-cycle" | "discard-draft" | "dismiss-bulletin" | "edit-draft-campaign" | "fork-cycle" | "held-out" | "ingest-upload" | "list-api-tokens" | "mint-api-token" | "open-dataset-draft" | "open-origin-draft" | "pause" | "remove-api-key" | "rename-campaign" | "resolve-origin" | "revoke-api-token" | "set-api-key" | "set-concurrent-cycles" | "set-limits" | "set-sample-lookahead" | "set-user-settings" | "skip-searchpoint" | "start-checkin" | "start-run" | "submit-arms" | "unarchive-campaign" | "verify-candidate";
+// How each kind whose `Press` claims the browser door (domain/command_kinds.py::CommandKind.browser) posts its body:
+// read off its mounted route, so the browser folds its senders from this and types no kind.
+export const BROWSER_BODIES = {
+  "accept-terms": "json",
+  "archive-campaign": "json",
+  "cancel": "json",
+  "cancel-queued": "json",
+  "cleanup-empty-cycles": "json",
+  "compact-archive": "json",
+  "delete-account": "json",
+  "delete-campaign": "json",
+  "delete-cycle": "json",
+  "discard-draft": "json",
+  "dismiss-bulletin": "json",
+  "edit-draft-campaign": "json",
+  "fork-cycle": "json",
+  "held-out": "json",
+  "ingest-upload": "form",
+  "list-api-tokens": "json",
+  "mint-api-token": "json",
+  "open-dataset-draft": "json",
+  "open-origin-draft": "json",
+  "pause": "json",
+  "remove-api-key": "json",
+  "rename-campaign": "json",
+  "resolve-origin": "json",
+  "revoke-api-token": "json",
+  "set-api-key": "json",
+  "set-concurrent-cycles": "json",
+  "set-limits": "json",
+  "set-sample-lookahead": "json",
+  "set-user-settings": "json",
+  "skip-searchpoint": "json",
+  "start-checkin": "json",
+  "start-run": "json",
+  "submit-arms": "json",
+  "unarchive-campaign": "json",
+  "verify-candidate": "json",
+} as const;
+export type BrowserKind = keyof typeof BROWSER_BODIES;
 
 type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;
 // A body as sent: its required keys, every other one omittable at any depth.
@@ -5177,6 +5215,17 @@ export interface CommandPayloads {
   "unblock-email": CommandSent<UnblockEmailPayload, "email">;
   "verify-candidate": CommandSent<VerifyCandidatePayload, "campaign_id" | "cycle_id" | "candidate_id">;
   "withdraw-bulletin": CommandSent<WithdrawBulletinPayload, "bulletin_id">;
+}
+
+// Each form-posted kind's fields: its mounted route's body params (presentation/api/routers/commands.py).
+export interface CommandForms {
+  "ingest-upload": {
+    /** Any tabular file (delimited text in any encoding, JSON, JSONL, XLSX, XLS,
+     * ODS), read off its bytes; any columns. */
+    file: Blob;
+    /** Optional slug override. */
+    slug?: string | null;
+  };
 }
 
 // What each kind answers: its route's `response_model` (presentation/api/routers/commands.py).

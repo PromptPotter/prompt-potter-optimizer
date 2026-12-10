@@ -12,6 +12,7 @@ from annotationlib import Format, get_annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+from fastapi import UploadFile
 from fastapi.routing import APIRoute
 from processes import replace_changed
 from pydantic import BaseModel, SecretStr
@@ -74,17 +75,23 @@ def _array_of(member: typing.Any) -> str:
     return f"({rendered})[]" if " | " in rendered else f"{rendered}[]"
 
 
+# Each type that crosses as one TS type, matched by identity (an upload's file is a form's `Blob`).
+_SCALARS: tuple[tuple[typing.Any, str], ...] = (
+    (typing.Any, "unknown"),
+    (str, "string"),
+    (SecretStr, "string"),
+    (UploadFile, "Blob"),
+    (int, "number"),
+    (float, "number"),
+    (bool, "boolean"),
+    (type(None), "null"),
+)
+
+
 def _emit_type(annotation: typing.Any) -> str:
-    if annotation is typing.Any:
-        return "unknown"
-    if annotation is str or annotation is SecretStr:
-        return "string"
-    if annotation is int or annotation is float:
-        return "number"
-    if annotation is bool:
-        return "boolean"
-    if annotation is type(None):
-        return "null"
+    for scalar, rendered in _SCALARS:
+        if annotation is scalar:
+            return rendered
     if isinstance(annotation, typing.TypeAliasType):
         return _emit_type(annotation.__value__)
     if isinstance(annotation, typing.NewType):
@@ -276,22 +283,32 @@ def _emit_command_contract() -> str:
     routes = {
         route.path.removeprefix("/commands/"): route for route in commands_router.routes if isinstance(route, APIRoute)
     }
-    sent, answered = [], []
+    sent, formed, answered, bodies = [], [], [], []
     for kind in sorted(CommandKind):
         model = PAYLOAD_MODELS[kind]
         route = vars(routes[kind.value])
         answered.append(f"  {json.dumps(kind.value)}: {_emit_type(route['response_model'])};")
-        # A kind posted as a form has no JSON body to type.
-        if all(p.field_info.annotation is not model for p in route["dependant"].body_params):
+        params = route["dependant"].body_params
+        posted = "json" if any(p.field_info.annotation is model for p in params) else "form"
+        if kind.browser:
+            bodies.append(f"  {json.dumps(kind.value)}: {json.dumps(posted)},")
+        if posted == "form":
+            # A form's fields are its route's body params: a file is a `Blob`, a defaulted one omittable.
+            fields = [
+                _emit_field(p.name, p.field_info, p.field_info.annotation, omittable=not p.field_info.is_required())
+                for p in params
+            ]
+            formed.append(f"  {json.dumps(kind.value)}: {{\n" + textwrap.indent("\n".join(fields), "  ") + "\n  };")
             continue
         required = [name for name, info in _wire_fields(model) if info.is_required()]
         keys = " | ".join(json.dumps(name) for name in required) or "never"
         sent.append(f"  {json.dumps(kind.value)}: CommandSent<{_export(model)}, {keys}>;")
-    browser = " | ".join(json.dumps(kind.value) for kind in sorted(CommandKind) if kind.browser)
     return (
-        "// Each kind whose `Press` claims the browser door "
-        "(domain/command_kinds.py::CommandKind.browser).\n"
-        f"export type BrowserKind = {browser};\n\n"
+        "// How each kind whose `Press` claims the browser door "
+        "(domain/command_kinds.py::CommandKind.browser) posts its body:\n"
+        "// read off its mounted route, so the browser folds its senders from this and types no kind.\n"
+        "export const BROWSER_BODIES = {\n" + "\n".join(bodies) + "\n} as const;\n"
+        "export type BrowserKind = keyof typeof BROWSER_BODIES;\n\n"
         "type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T;\n"
         "// A body as sent: its required keys, every other one omittable at any depth.\n"
         "export type CommandSent<T, K extends keyof T> = { [P in K]: DeepPartial<T[P]> } & {\n"
@@ -300,6 +317,9 @@ def _emit_command_contract() -> str:
         "// Each JSON-posted kind's body IS its payload model "
         "(domain/command_payloads.py::PAYLOAD_MODELS).\n"
         "export interface CommandPayloads {\n" + "\n".join(sent) + "\n}\n\n"
+        "// Each form-posted kind's fields: its mounted route's body params "
+        "(presentation/api/routers/commands.py).\n"
+        "export interface CommandForms {\n" + "\n".join(formed) + "\n}\n\n"
         "// What each kind answers: its route's `response_model` "
         "(presentation/api/routers/commands.py).\n"
         "export interface CommandResponses {\n" + "\n".join(answered) + "\n}"
