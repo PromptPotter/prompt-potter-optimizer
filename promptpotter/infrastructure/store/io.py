@@ -474,23 +474,23 @@ def _atomic_replace(tmp: str, path: Path) -> None:
 CAMPAIGNS_DIR = "campaigns"
 CYCLES_DIR = "cycles"
 DRAFTS_DIR = "drafts"
-# Flat, off-registry and hash-keyed: nested in its owning cycle, a sandbox exceeds Windows' MAX_PATH.
-INNER_SANDBOXES_DIR = ".inner"
+# Flat, each inner tree named by its owner's path: nested in its owning cycle, a tree exceeds Windows' MAX_PATH.
+INNER_TREES_DIR = ".inner"
 # Beside `projects/`, never in it: no tenant walk can take an install's home for an account.
 ARCHIVE_HOMES_DIR = ".archives"
 # Under a workspace: its own ledger and active pointer, its head-to-heads.
 WORKSPACE_STATE_DIR = ".workspace"
-# A workspace, from the data root: an account's, or an inner sandbox's (`.inner/<key>/<tenant>`).
-WORKSPACE_SHAPES = (f"{PROJECTS_DIR}/*", f"{INNER_SANDBOXES_DIR}/*/*")
+# A workspace, from the data root: an account's, or an inner tree's (`.inner/<owner path>/<tenant>`).
+WORKSPACE_SHAPES = (f"{PROJECTS_DIR}/*", f"{INNER_TREES_DIR}/*/*")
 # Every subject a write stamps (`stamp`), from the data root, the nearest first: an account's
 # filings and drafts, a workspace, an install's archive home (a tenant's is its account), the jobs.
 _SUBJECT = re.compile(
     rf"(?:{PROJECTS_DIR}/[^/]+(?:/(?:{re.escape(WORKSPACE_STATE_DIR)}|{DRAFTS_DIR}))?"
-    rf"|{re.escape(INNER_SANDBOXES_DIR)}/[^/]+/[^/]+|{re.escape(ARCHIVE_HOMES_DIR)}/[^/]+"
+    rf"|{re.escape(INNER_TREES_DIR)}/[^/]+/[^/]+|{re.escape(ARCHIVE_HOMES_DIR)}/[^/]+"
     rf"|{JOBS_DIR})(?=/|$)"
 )
 _CAMPAIGN = re.compile(
-    rf"(?:{PROJECTS_DIR}/[^/]+|{re.escape(INNER_SANDBOXES_DIR)}/[^/]+/[^/]+)/{CAMPAIGNS_DIR}/[^/]+(?=/|$)"
+    rf"(?:{PROJECTS_DIR}/[^/]+|{re.escape(INNER_TREES_DIR)}/[^/]+/[^/]+)/{CAMPAIGNS_DIR}/[^/]+(?=/|$)"
 )
 # What a delete removes, by its PLACE from the data root it sits in (`_from_root`, the one placer),
 # never a segment's name: a campaign, a cycle (`cleanup-empty-cycles` keeps its campaign), a draft.

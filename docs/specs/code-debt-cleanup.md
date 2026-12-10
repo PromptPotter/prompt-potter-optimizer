@@ -127,21 +127,10 @@ and `landing.py::landing_key`; what it found is a row below).
   writes under an opened home on a read path, so any read a landing's plan adds would bring the dry-run write back.
   Root: a snapshot is written by a writer, never a read. **Re-test:** a dry-run that reads through the index leaves
   the data root's file list unchanged.
-- **A chain-lifting mint is told apart in two places** (x20-linewalk, 12-03): `cycle_state.py::CycleState.record_rounds`
-  and `read_model.py::_own_record` each write `sibling_cycle_id(parent) is None`. Root: the minted record says it.
-  **Re-test:** `git grep -c "sibling_cycle_id(parent) is None" -- promptpotter` 2 → 0.
 - **A fork's audit of a parent round reads the parent at its head** (x20-linewalk, 12-03, a symptom):
   `read_model.py::round_audits` reads the parent's audit as it stands now, not as of the fork's cut, so a parent that
   re-ran a round after the cut audits its re-run. **Re-test:** a fork's audit of a round below its cut is unchanged
   by the parent re-running that round.
-- **Single-caller store delegators stand where their caller sat outside the store chain** (x21-storeio, 12-03):
-  `campaign_store.py::CampaignStore`'s `arm_acts` and `dataset_names` each have one caller
-  (`evidence/head_to_head.py`, `hierarchy_listing.py`). Root: each folds into its caller. **Re-test:**
-  `git grep -cE "def (arm_acts|dataset_names)\b" -- promptpotter/infrastructure/store/campaign_store.py` 2 → 0.
-- **A one-statement archive wrapper called from outside the store chain** (x24-journal, 12-03; its
-  `CampaignStore` half closed by s1-store-walk): `MeasurementArchive.files_signature` forwards one statement to
-  `scoring/closed_rounds.py`, its one caller. Root: it folds into that caller. **Re-test:** `git grep -c "def
-  files_signature" -- promptpotter/infrastructure/store/measurement_archive.py` 1 → 0.
 - **A job names its workspace by an absolute path** (landing review, 12-04): the box log files `Job.workspace` as the
   home's absolute path, so `reset.py::_reaches` reads no reach on a root that moved (a restored backup, a clone), and
   a wipe there passes a queued job's workspace. The landing's proof on a clone therefore refuses any live job
@@ -166,11 +155,6 @@ and `landing.py::landing_key`; what it found is a row below).
   forwards `bound_ledger`, and `inner/tasks.py` and `spend_book.py` call through it. Root: the annotation states
   what the code returns, and callers call `bound_ledger`. **Re-test:** `git grep -n "int | None" --
   promptpotter/infrastructure/store/campaign_store.py` names no append; `def billing_ledger` is gone.
-- **The inner tree still says "sandbox"; an archive signature has one caller** (s1-store-walk, 12-09):
-  `store/io.py::INNER_SANDBOXES_DIR` and io.py's prose keep the old word after the tree became the inner tree named
-  by its owner path; `MeasurementArchive.files_signature`'s only caller is `scoring/closed_rounds.py`. Root: the
-  name says the inner tree; the signature lives with its reader. **Re-test:** `git grep -ci sandbox --
-  promptpotter/infrastructure/store/io.py` is 0; `files_signature` is defined where it is read.
 - **`reset` refuses on the files it exists to drop** (landing of 2e3e8619d, 12-09): after the scorer-presets step
   (7293087f → 59a58937, translating nothing), `reset --dry-run` and `land-data` both refused on 73 unloadable L4
   inner ledgers under `.promptpotter/.inner`. `landing.py::land` proves pending steps on a clone that loads every
@@ -969,10 +953,12 @@ never a copy of history.
   ledger's rounds, among the outer's own; the candidates' time lane hangs them under their host by the served
   `parent` chain, but their words name no host. Root: an inner step's served activity names its host arm and
   its inner round. **Re-test:** no step on an outer cycle's read says "Round N" for a round the outer did not run.
-- **A line's supersede chain is walked twice** (x14-reads, 12-02): `CampaignStore.line_to` reads
-  `successor_of` per hop beside the tree's `hierarchy_subtree.py::_superseding`. Root: one supersede walk
-  over the listed indexes. **Re-test:** `git grep -c "successor_of(" --
-  promptpotter/infrastructure/store/campaign_store.py` is 0.
+- **The tree re-derives a parent's supersede forks from its children** (x14-reads, 12-02; its line half closed
+  by store-callers): `hierarchy_subtree.py::_superseding` collects EVERY supersede-direction fork of a superseded
+  parent off the child indexes, a relation `cycle_index.py::line_ending_at` (the latest successor alone) does not
+  carry, while `CycleFacts.taken_forks` holds it and `CycleIndex` does not. Root: `CycleIndex` carries
+  `taken_forks` (check `data_root.py::KINDS` for a landing-key move first). **Re-test:**
+  `git grep -c "ForkDirection.SUPERSEDE" -- promptpotter/application/hierarchy_subtree.py` is 0.
 - **The account feed never re-asks an exhibit's reads when the host's store moves**: a follower's
   view stands still. Action: the feed's subject includes the exhibit's. **Re-test:** the host's
   round closes; the follower's dashboard moves without a reload.

@@ -12,6 +12,7 @@ from world import Shared, World, shared_run
 from edges.archive_world import _listed
 from edges.factories import archive_row, run_holding
 from promptpotter.application.bench.fork import cut_operator_fork, fork_edge
+from promptpotter.application.bench.line import line_spans
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
@@ -20,6 +21,7 @@ from promptpotter.application.initialization.stages import Inline
 from promptpotter.application.jobs.launcher.opening import deletable_stubs, supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import HierarchyParams, HierarchySubtreeParams
+from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.domain.command_kinds import MINT_FRESH, Door
 from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPayload
@@ -37,7 +39,7 @@ from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.rounds import ArmRecord
-from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.shared.errors import ConflictError
 
@@ -375,3 +377,32 @@ def test_a_superseded_cycle_offers_no_start_and_its_launch_door_refuses_one(worl
 
     with pytest.raises(ConflictError, match=fork.cycle_id):
         asyncio.run(launch())
+
+
+# The held-out area's width is the line's spend: each cycle the line ran through is read once,
+# oldest first, cut where its fork cut; a parent whose line a launch took back is no part of it.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_the_line_ending_at_a_cycle_reads_each_superseded_cycle_once_and_stops_where_a_launch_took_it_back(
+    world: World,
+) -> None:
+    ran = asyncio.run(world.campaign(rounds=2, rows=24, step_rounds=0))
+    stores, scorer, root = world.stores, ran.session.scoring.scorer, ran.hop
+
+    def superseding(parent: CycleHop) -> CycleHop:
+        asked = ForkCyclePayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, round=1, keep_rounds=True)
+        fork = cut_operator_fork(stores, asked, CycleStart())
+        supersede_parent(stores, fork)
+        return fork
+
+    first = superseding(root)
+    second = superseding(first)
+    assert stores.campaigns.run_state(root).runs_on == first.cycle_id, "a superseded cycle runs on no fork"
+    spans = line_spans(stores, scorer, second)
+    assert [s.cut_round for s in spans] == [None, 1, 1], "the line is not its three cycles, oldest first, each cut"
+    each = [closed_rounds(stores, hop, scorer, moment=None) for hop in (root, first, second)]
+    assert [s.rounds for s in spans] == each, "a span reads another cycle's rounds"
+    stores.campaigns.append(first, RunPhaseRecord(state=Running()))
+    assert stores.campaigns.run_state(first).runs_on is None, "guard: a launch took the line back"
+    assert [s.cut_round for s in line_spans(stores, scorer, second)] == [1], (
+        "the line runs through a parent whose launch took it back"
+    )

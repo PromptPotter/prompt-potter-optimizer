@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
+from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec
 from promptpotter.domain.opt_search_point import NodePrompt
@@ -124,6 +125,11 @@ class CycleMintedRecord(CycleRecord):
     def parent_cycle_dir(self, cycle_dir: Path) -> Path | None:
         """The ONE resolution of the parent this record names, from the dir of the cycle it mints."""
         return None if self.parent is None else Path(os.path.normpath(cycle_dir / self.parent))
+
+    @property
+    def cut_from_another_tree(self) -> bool:
+        """A fork whose parent is no sibling: its chain's rounds are its own record."""
+        return self.parent is not None and sibling_cycle_id(self.parent) is None
 
 
 class CycleFinalRecord(CycleRecord):

@@ -32,7 +32,6 @@ from promptpotter.domain.cycle_line import (
     line_concat,
     line_union,
 )
-from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
@@ -709,9 +708,7 @@ class CycleState:
         """The cycle's own record, as the lineage tree reads it: a sibling fork's lifted rounds are
         its parent's, so its own; a cycle cut from ANOTHER tree, its chain's."""
         minted = self.facts.minted
-        parent = None if minted is None else minted.parent
-        lifted = parent is not None and sibling_cycle_id(parent) is None
-        return self.value() if lifted else self.own_rounds()
+        return self.value() if minted is not None and minted.cut_from_another_tree else self.own_rounds()
 
     def dashboard(self) -> LiveDashboard | None:
         """`dashboard.json`: ``None`` before the first `RunWiringRecord`."""

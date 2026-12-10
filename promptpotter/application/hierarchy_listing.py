@@ -68,6 +68,7 @@ from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.dataset_access import definition_version
 from promptpotter.infrastructure.store.io import stamp_of
+from promptpotter.infrastructure.store.layout import dataset_of_campaign_id
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError
@@ -493,9 +494,10 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
     and each producer it holds, whose liveness and beat no write marks, and each definition its
     campaigns name, which no writer stamps (`dataset_access.py::definition_version`)."""
     jobs = JobRegistry.attach(stores.jobs_dir)
+    held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
     return (
         *stores.stamps(campaign_ids),
-        *(definition_version(stores, name) for name in stores.campaigns.dataset_names(campaign_ids)),
+        *(definition_version(stores, name) for name in sorted({dataset_of_campaign_id(cid) for cid in held})),
         *(
             (
                 job.job_id,

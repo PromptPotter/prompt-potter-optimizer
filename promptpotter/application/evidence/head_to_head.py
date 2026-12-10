@@ -36,7 +36,7 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_index import RunStatus
-from promptpotter.domain.cycle_state import LINE_SPEND
+from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND
 from promptpotter.domain.paired_reading import Measurand, MeasuredLift, ReadingState
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.scoring import Scorer
@@ -497,6 +497,7 @@ def _read(
         for run in launches
         if (start := epoch_seconds(run.started_at)) is not None and (end := epoch_seconds(run.finished_at)) is not None
     ]
+    left: list[ArmAct] = stores.campaigns.read(hop, ARM_ACTS)
     member = GuardMember(
         purpose=campaign.declaration.purpose,
         bench_set=bench_set,
@@ -506,7 +507,7 @@ def _read(
         bench_defaults_pin=campaign.declaration.spec.bench_defaults_pin,
         optimizer_models=tuple(optimizer_models),
         human_intervened=reading.human_intervened,
-        left_comparison=tuple(stores.campaigns.arm_acts(hop.campaign_id)),
+        left_comparison=tuple(left),
     )
     return _Entry(
         row=HeadToHeadRow(

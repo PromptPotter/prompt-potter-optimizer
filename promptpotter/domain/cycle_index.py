@@ -97,6 +97,16 @@ class CycleIndex(FrozenModel):
         return closed_after_origin([r.round for r in self.rounds])
 
 
+def line_ending_at(indexes: Iterable[CycleIndex], cycle_id: str) -> list[CycleIndex]:
+    """The supersede line ending at *cycle_id*, oldest first, off its campaign's *indexes*: each parent
+    still superseded by the cycle below it (a launch takes its line back)."""
+    by_id: dict[str | None, CycleIndex] = {index.cycle_id: index for index in indexes}
+    line = [by_id[cycle_id]]
+    while (up := by_id.get(line[0].parent_cycle_id)) is not None and up.superseded_by == line[0].cycle_id:
+        line.insert(0, up)
+    return line
+
+
 class RunStatus(FrozenModel):
     """How a run stands on a row: its phase, why it stopped, and the mark and words drawn for it."""
 

@@ -22,7 +22,7 @@ from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     CYCLES_DIR,
     DRAFTS_DIR,
-    INNER_SANDBOXES_DIR,
+    INNER_TREES_DIR,
 )
 from promptpotter.shared.identity import IdentityContext
 
@@ -118,11 +118,11 @@ def cycle_dir_for(tenant_root: WorkspaceDir, hop: CycleHop) -> Path:
 def inner_trees_dir(projects_root: Path) -> Path:
     """The flat registry of every inner tree, beside the account trees: takes the HOME's projects root (an inner
     tree's own ``projects_root`` is one of its entries)."""
-    return projects_root.parent / INNER_SANDBOXES_DIR
+    return projects_root.parent / INNER_TREES_DIR
 
 
 def in_inner_tree(path: PurePath) -> bool:
-    return INNER_SANDBOXES_DIR in path.parts
+    return INNER_TREES_DIR in path.parts
 
 
 # An inner tree is named by the path of the cycle that owns it, ids paired on the cycle-path grammar's one

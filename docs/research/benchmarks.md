@@ -107,7 +107,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   reading covers a different cell set from the two above and is not comparable.
 - L4 `run` C0 (`promptpotter-self.run__265c4d`, e8d97499f, 2026-11-18, rounds 0–2, $2.06 billed):
   **the inner search delivers no held-out lift, so no optimizer prompt can be ranked on it.** Of 45
-  inner runs (sandbox `inner_978bb669adfac9d8`, a fork counted once), 25 adopted; an adoption's
+  inner runs (inner tree `inner_978bb669adfac9d8`, a fork counted once), 25 adopted; an adoption's
   20-row bench delta is **+0.004** (SD 0.107, SE 0.021; 10 above the origin, 11 below, 4 equal),
   and the SD is the 20-row bench's own sampling noise at ~23% discordant rows. Every arm's per-run
   mean sits in [−0.050, +0.050]; round 1's best, +0.200 ± 0.443 logits, cleared nothing. The inner

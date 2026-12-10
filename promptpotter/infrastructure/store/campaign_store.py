@@ -1,7 +1,7 @@
 import logging
 import os
 import secrets
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from itertools import groupby
 from pathlib import Path, PurePosixPath
 from typing import Any, Unpack
@@ -15,7 +15,6 @@ from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.cycle_state import (
-    ARM_ACTS,
     CYCLE_FACTS,
     CYCLE_INDEX,
     OWN_ROUNDS,
@@ -67,7 +66,6 @@ from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     cycle_dir_for,
     dataset_id_prefix,
-    dataset_of_campaign_id,
     group_path,
     inner_tree_dir,
     inner_trees,
@@ -81,7 +79,6 @@ from promptpotter.infrastructure.store.read_model import (
     read_file,
     read_line,
     read_spans,
-    successor_of,
     supersede_line,
 )
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer, swap_pointer
@@ -159,7 +156,7 @@ class CampaignStore:
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self._commands.book().controls(self.subject(hop))
         state = derive_run_state(cycle_dir, hop, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
-        return state._replace(inner=self.inner, runs_on=successor_of(self.cycle_dir(hop)))
+        return state._replace(inner=self.inner, runs_on=self.read(hop, CYCLE_FACTS).superseded_by)
 
     def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
         """A run boundary: what the cycle's loop was asked and never took stands no more, less
@@ -347,12 +344,6 @@ class CampaignStore:
     def list_campaign_ids(self) -> list[str]:
         return sorted(p.name for p in self.iter_campaign_dirs())
 
-    def dataset_names(self, campaign_ids: Iterable[str] | None = None) -> list[str]:
-        """Each dataset a campaign here (of *campaign_ids*, where named) names, read off the ids:
-        no manifest is loaded."""
-        held = self.list_campaign_ids() if campaign_ids is None else campaign_ids
-        return sorted({dataset_of_campaign_id(cid) for cid in held})
-
     def list_campaigns(
         self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active"
     ) -> list[Campaign]:
@@ -465,10 +456,6 @@ class CampaignStore:
         """decisions.md § 0009: every act on an arm is admitted; *hop* is the arm's own line."""
         self.append(hop, ArmActRecord(act=act))
 
-    def arm_acts(self, campaign_id: str) -> list[ArmAct]:
-        """Off every cycle of the campaign: the arm is the campaign, whichever line an act ran on."""
-        return read_line(self.campaign_root_dir(campaign_id), ARM_ACTS)
-
     def standing_rounds(self, hop: CycleHop, *, moment: Moment | None) -> StandingRounds:
         return self.read(hop, STANDING_ROUNDS, moment=moment)
 
@@ -496,16 +483,6 @@ class CampaignStore:
         """The supersede chain from *hop*; *moment* walks it as it stood then."""
         line = supersede_line(self.cycle_dir(hop), moment)
         return [CycleHop(campaign_id=hop.campaign_id, cycle_id=d.name) for d in line]
-
-    def line_to(self, hop: CycleHop) -> list[CycleHop]:
-        """The supersede chain ending at *hop*, oldest first: `line` walked back."""
-        out = [hop]
-        while (index := self.load(out[0], moment=None)) is not None and (parent := index.parent_cycle_id) is not None:
-            up = CycleHop(campaign_id=hop.campaign_id, cycle_id=parent)
-            if successor_of(self.cycle_dir(up)) != out[0].cycle_id:
-                break
-            out.insert(0, up)
-        return out
 
     def live_cycle(self, hop: CycleHop, *, moment: Moment | None = None) -> CycleHop:
         return self.line(hop, moment=moment)[-1]

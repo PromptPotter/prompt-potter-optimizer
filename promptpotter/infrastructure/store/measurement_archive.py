@@ -441,9 +441,6 @@ class MeasurementArchive:
         held = tuple((key, *sigs[key]) for key in keys if key in sigs)
         return held or None
 
-    def files_signature(self, file_keys: Iterable[str]) -> tuple[Any, ...]:
-        return tuple(file_sig(self.cell_path(key)) for key in sorted(set(file_keys)))
-
     def cold_path(self, file_key: str) -> Path:
         return self.path(ArchiveFile.COLD, file_key)
 

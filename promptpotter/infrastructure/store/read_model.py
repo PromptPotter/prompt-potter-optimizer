@@ -37,7 +37,6 @@ from promptpotter.domain.cycle_line import (
     NamedSpan,
     RecordClasses,
 )
-from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
     GRADED_PASSES,
@@ -1261,26 +1260,20 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
     return [LedgerSpan(path, until) for path, until in widest.items()]
 
 
-def successor_of(cycle_dir: Path, moment: Moment | None = None) -> str | None:
-    """The fork a supersede moved *cycle_dir*'s line to; ``None`` where its line is its own."""
-    ledger = CycleLayout(cycle_dir).ledger
-    until = None if moment is None else moment.span(ledger).until
-    return LedgerIndex.of(ledger).live(CycleState, until).facts.superseded_by
-
-
 def supersede_line(cycle_dir: Path, moment: Moment | None = None) -> list[Path]:
     """THE supersede walk: *cycle_dir*, then each fork its line moved to, as of *moment*."""
     line = [cycle_dir]
-    while successor := successor_of(line[-1], moment):
+    while True:
+        ledger = CycleLayout(line[-1]).ledger
+        until = None if moment is None else moment.span(ledger).until
+        if not (successor := LedgerIndex.of(ledger).live(CycleState, until).facts.superseded_by):
+            return line
         line.append(cycle_dir.parent / successor)
-    return line
 
 
 def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
     minted = read_line(cycle_dir, CYCLE_FACTS).minted
-    parent = None if minted is None else minted.parent
-    lifted = parent is not None and sibling_cycle_id(parent) is None
-    return fork_chain(cycle_dir) if lifted else _own_ledger(cycle_dir)
+    return fork_chain(cycle_dir) if minted is not None and minted.cut_from_another_tree else _own_ledger(cycle_dir)
 
 
 # Each scope's resolver, by the name a line carries.
