@@ -12,14 +12,21 @@ function stamped<F extends Stamp>(raw: unknown): raw is F {
 
 // The one door both live channels (the account's feed, the viewed cycle's tail) open through. A
 // dropped stream reconnects by itself, and its first frames say what moved meanwhile; a refused one
-// (a 401, a 5xx) is closed for good and reopened on the reconnect beat. Returns its close.
+// (a 401, a 5xx) is closed for good and reopened on the reconnect beat. A hidden tab holds none (a
+// browser gives an HTTP/1.1 origin six connections, and every tab two streams): shown again it
+// reopens, and the same first frames catch it up. Returns its close.
 export function openLiveStream<F extends Stamp>(
   url: string,
   incident: IncidentContext,
   on: { frame(f: F): void; connected?(up: boolean): void },
 ): () => void {
-  let es!: EventSource;
+  let es: EventSource | null = null;
   let beat: ReturnType<typeof setTimeout> | undefined;
+  const shut = () => {
+    clearTimeout(beat);
+    es?.close();
+    es = null;
+  };
   const open = () => {
     const self = (es = new EventSource(url, { withCredentials: true }));
     self.onopen = () => on.connected?.(true);
@@ -44,9 +51,19 @@ export function openLiveStream<F extends Stamp>(
       if (self.readyState === EventSource.CLOSED) beat = setTimeout(open, RECONNECT_POLL_MS);
     };
   };
-  open();
+  const shown = () => {
+    if (!document.hidden) {
+      if (es === null) open();
+      return;
+    }
+    shut();
+    on.connected?.(false);
+  };
+  const paged = typeof document !== "undefined";
+  if (paged) document.addEventListener("visibilitychange", shown);
+  if (!paged || !document.hidden) open();
   return () => {
-    clearTimeout(beat);
-    es.close();
+    if (paged) document.removeEventListener("visibilitychange", shown);
+    shut();
   };
 }

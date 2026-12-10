@@ -7,7 +7,7 @@ import os
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from functools import partial
 from pathlib import Path
 from typing import ClassVar, NamedTuple
@@ -156,39 +156,62 @@ WEBAPP_BUNDLE = "webapp:bundle"
 REBUILD = "run `npm run build` in webapp/, then reload the page"
 
 
+type _Stats = dict[Path, tuple[int, int, int]]
+
+
+def _stats(paths: Iterable[Path]) -> _Stats:
+    return {path: (st.st_mtime_ns, st.st_size, st.st_ino) for path, st in ((p, p.stat()) for p in paths)}
+
+
+# Each checkout's answer beside the stat of every file and directory it read, taken before git hashed
+# them (a file added or removed moves its directory): while none moves it stands, and no git runs.
+_kept: dict[Path, tuple[_Stats, Reading]] = {}
+
+
 def webapp_bundle() -> Reading | None:
     """A checkout serves `webapp/out/` as last built, however old: a bundle built from other
     `webapp/` bytes than the checkout's is broken, refusing nothing. None where nothing is built."""
     checkout, served = source_checkout_root(), webapp_static_root()
     if checkout is None or not served.is_dir():
         return None
-    # The worktree's bytes as `webapp/vite.config.ts::webappTree` stamps them, in an index of its own
-    # copied from the checkout's, so only a file whose stat moved is hashed; its objects land in the
-    # scratch store over the checkout's, which the box's unit holds read-only.
+    try:
+        if (kept := _kept.get(checkout)) is not None and _stats(kept[0]) == kept[0]:
+            return kept[1]
+    except OSError:
+        _kept.pop(checkout, None)  # a path it read is gone: the answer moved
+    # The worktree's bytes as `webapp/vite.config.ts::webappTree` stamps them, in an index of its own copied from the
+    # checkout's, so only a file whose stat moved is hashed (every path git reads is statted, an empty directory and
+    # the ignore files included); its objects land in a scratch store over the checkout's, which the box holds read-only.
     with tempfile.TemporaryDirectory() as scratch:
         index = Path(scratch) / "index"
         git = partial(subprocess.run, cwd=checkout, capture_output=True, text=True, timeout=10)
         at = ["git", "rev-parse", "--path-format=absolute", "--git-path", "index", "--git-path"]
         try:
-            held, store = git([*at, "objects"], check=True).stdout.splitlines()
+            held, store = map(Path, git([*at, "objects"], check=True).stdout.splitlines())
+            exclude = store.with_name("info") / "exclude"  # beside `objects/`, in the common dir
+            ignored = git(["git", "ls-files", "-zoi", "--directory", "--exclude-standard", "--", "webapp"], check=True)
+            pruned = {checkout / name.rstrip("/") for name in ignored.stdout.split("\0") if name}
+            read = [held, served, served / BUILD_SOURCE, checkout, checkout / ".gitattributes", exclude.parent, exclude]
+            for top, subs, names in os.walk(checkout / "webapp"):
+                subs[:] = [sub for sub in subs if Path(top, sub) not in pruned]
+                read += [Path(top), *(Path(top, name) for name in names)]
+            stats = _stats(p for p in (*read, checkout / ".gitignore") if p.exists())
             shutil.copyfile(held, index)
             own = {"GIT_INDEX_FILE": str(index), "GIT_OBJECT_DIRECTORY": scratch}
-            git = partial(git, env={**os.environ, **own, "GIT_ALTERNATE_OBJECT_DIRECTORIES": store})
+            git = partial(git, env={**os.environ, **own, "GIT_ALTERNATE_OBJECT_DIRECTORIES": str(store)})
             git(["git", "add", "-A", "--", "webapp"], check=True)
             tree = git(["git", "write-tree", "--prefix=webapp/"], check=True).stdout.strip()
-        except subprocess.CalledProcessError as exc:
-            return Reading("unverified", f"no webapp/ tree to compare: {exc.stderr.strip()}")
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return Reading("unverified", f"no webapp/ tree to compare: {exc}")
+        except (OSError, subprocess.SubprocessError) as exc:  # a failed git says why on its stderr
+            return Reading("unverified", f"no webapp/ tree to compare: {getattr(exc, 'stderr', None) or exc}")
     try:
         built = json.loads((served / BUILD_SOURCE).read_text(encoding="utf-8")).get("webapp_tree")
     except OSError, ValueError, AttributeError:
         built = None
-    if built == tree:
-        return Reading("held", "built from this checkout's webapp/")
-    if built is None:
-        return Reading("broken", "the page carries no build stamp")
-    return Reading("broken", "the page was built from another webapp/ than this checkout's")
+    stamp = "carries no build stamp" if built is None else "was built from another webapp/ than this checkout's"
+    same = Reading("held", "built from this checkout's webapp/")
+    reading = same if built == tree else Reading("broken", f"the page {stamp}")
+    _kept[checkout] = (stats, reading)
+    return reading
 
 
 def stale_page() -> Said | None:
@@ -196,8 +219,7 @@ def stale_page() -> Said | None:
     bundle = webapp_bundle()
     if bundle is None or bundle.state != "broken":
         return None
-    label = "This page is out of date"
-    return Said(key=WEBAPP_BUNDLE, tone="warn", label=label, sub=f"{bundle.said}: {REBUILD}.")
+    return Said(key=WEBAPP_BUNDLE, tone="warn", label="This page is out of date", sub=f"{bundle.said}: {REBUILD}.")
 
 
 def _webapp_probe() -> Probe:
@@ -265,18 +287,14 @@ def standing(projects_root: Path) -> dict[str, HealthRecord]:
     return LedgerIndex.of(ledger).view(_LastProbes)
 
 
-def is_broken(projects_root: Path, name: str) -> bool:
-    last = standing(projects_root).get(name)
-    return last is not None and last.state == "broken"
-
-
 def sign_in_refused(root: Root, provider: str, why: str, refusal: SignInRefusal) -> SignInRefusal:
     """A sign-in the provider or its exchange turned down, filed once on the box's trail (nobody
     signed in yet, so it is the box's own to keep). Here, beside the probe it reads: no retry of
     the person's mends a provider the health check found refusing this server."""
     box = build_stores(registered_or_default_identity(root), root=root)
     record_refusal(box, subject=f"sign-in through {provider}: {why}")
-    return "signin_unavailable" if is_broken(box.projects_root, signin_probe(provider)) else refusal
+    last = standing(box.projects_root).get(signin_probe(provider))
+    return "signin_unavailable" if last is not None and last.state == "broken" else refusal
 
 
 # RFC 6749 § 4.1.2.1's closed set: a refusal is filed in these words, never the query's text.
