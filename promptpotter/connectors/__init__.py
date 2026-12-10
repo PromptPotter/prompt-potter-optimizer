@@ -63,7 +63,7 @@ def _builtins() -> Iterator[tuple[str, object]]:
 
 
 # The recursion's connector is the application's (`application/inner/spawn.py`), registered
-# where it completes its registries: this package imports nothing of it (`scripts/gate.py::_LAYERING`).
+# where it completes its registries: this package imports nothing of it (`scripts/gatehouse/layering.py::_LAYERING`).
 CONNECTORS = Registry(ENTRY_POINT_GROUP, _builtins, _validate)
 
 

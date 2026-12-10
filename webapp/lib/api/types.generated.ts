@@ -6440,7 +6440,7 @@ export const RECENT_STEP_S = 90;
 //  - decodeCyclePath('') is null here and () there. A CyclePath is non-empty by
 //    construction in the browser; in Python () is a real value meaning depth 1.
 //  - This decoder validates the charset inline; the Python one defers to
-//    descend_store, which must validate anyway because it also receives hops the
+//    inner_tree, which must validate anyway because it also receives hops the
 //    codec never produced. The browser has no such downstream boundary.
 export const CYCLE_PATH_HOP_SEP = "~";
 export const CYCLE_PATH_UNIT_SEP = "::";

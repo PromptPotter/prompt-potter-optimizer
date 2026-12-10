@@ -1,4 +1,5 @@
-// It does not build — `npm run e2e` builds once, since two servers start at once.
+// It does not build — `npm run e2e` builds once, since two servers start at once. `start.mjs` starts it
+// for a walk, `fake_issuer.ts` for its signed-in spec, each naming the port.
 
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, rmSync } from "node:fs";
@@ -6,7 +7,11 @@ import os from "node:os";
 import path from "node:path";
 import { PYTHON, PYTHON_ENV, REPO, WEBAPP } from "./python.mjs";
 
-const PORT = process.env.PP_E2E_PORT || "8123";
+const PORT = process.env.PP_E2E_PORT;
+if (!PORT) {
+  console.error("[e2e] serve.mjs needs PP_E2E_PORT");
+  process.exit(2);
+}
 
 // Auth posture is what tells the worlds apart, so it is an argument: an inherited or `.env` value would decide it unseen.
 const AUTH = process.argv.find((arg) => arg.startsWith("--auth="))?.slice("--auth=".length);

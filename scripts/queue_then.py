@@ -13,7 +13,7 @@ from processes import queue_behind_siblings
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         raise SystemExit("usage: queue_then.py LABEL COMMAND...")
-    queue_behind_siblings(argv[0])  # held to this process's end; the gate's own run passes through
+    queue_behind_siblings(argv[0])  # held to this process's end
     # Resolved as a shell would: on Windows an npm bin is `vitest.cmd`, which only PATHEXT finds.
     command, *args = argv[1:]
     return subprocess.run([shutil.which(command) or command, *args]).returncode

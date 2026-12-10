@@ -15,7 +15,7 @@ from promptpotter.application.maintenance.landing import complete_registries, en
 from promptpotter.config.paths import PROJECTS_DIR
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.infrastructure.store.io import rmtree_robust
-from promptpotter.infrastructure.store.layout import inner_sandboxes_dir
+from promptpotter.infrastructure.store.layout import inner_trees_dir
 from promptpotter.infrastructure.store.stores import build_stores
 
 
@@ -30,22 +30,15 @@ def main(argv: list[str]) -> int:
     if home == tmp or not home.is_relative_to(tmp):
         print(f"[e2e] REFUSING to replace {home} — the walk world must live under {tmp}.", file=sys.stderr)
         return 2
-    # A world is read only here, and a gate's `walk-world` build prunes every other world under the
-    # clone's lock (`scripts/gate.py::_walk_world`): the copy holds that lock too, or inherits its
-    # gate's hold.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-    from processes import queue_behind_siblings
-
-    queue_behind_siblings("a walk world's copy")
     if not source.is_dir():
-        print(f"[e2e] no workspace at {source} — run `python scripts/gate.py --only walk-world`", file=sys.stderr)
+        print(f"[e2e] no workspace at {source} — run `python scripts/gate.py --walk-world`", file=sys.stderr)
         return 2
     if home.exists():
         rmtree_robust(home)
     shutil.copytree(source, home / PROJECTS_DIR)
-    # An L4 cell's inner run sits in the sandbox registry beside the projects, never inside them.
-    if (sandboxes := inner_sandboxes_dir(source)).is_dir():
-        shutil.copytree(sandboxes, inner_sandboxes_dir(home / PROJECTS_DIR))
+    # An L4 cell's inner run sits in the inner-tree registry beside the projects, never inside them.
+    if (trees := inner_trees_dir(source)).is_dir():
+        shutil.copytree(trees, inner_trees_dir(home / PROJECTS_DIR))
     # An entry: its registries complete before its first write (`io.py::complete_durable`).
     complete_registries()
     root = entry_root()

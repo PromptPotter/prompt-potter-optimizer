@@ -26,7 +26,7 @@ def _clear(dst: Path) -> None:
 
 def stage_webapp() -> int:
     """The `.js` keeps its `sourceMappingURL` comments, one silent 404 in DevTools: never "fixed" by shipping the maps.
-    A `.built-*` file is the gate's stamp (`gate.py::Check.builds`), never the app's."""
+    A `.built-*` file is the gate's stamp (`scripts/gatehouse/graph.py::Check.builds`), never the app's."""
     _clear(_WEBAPP_DST)
     ignore = shutil.ignore_patterns("*.map", ".built-*")
     shutil.copytree(_WEBAPP_SRC, _WEBAPP_DST, ignore=ignore)

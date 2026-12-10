@@ -5,27 +5,28 @@ to [`../CLAUDE.md`](../CLAUDE.md) § Testing posture; this page is the runbook.
 
 ```bash
 cd webapp
-npm run e2e                 # build the app, then walk it (walk + cold)
+npm run e2e                 # build the app, then walk it (every project; spend skips without PP_E2E_SPEND)
 npm run e2e:fast            # skip the build — iterating on specs; a build of another webapp/ refuses to serve
 npm run e2e:watch           # the same, in a browser you can watch
 npm run e2e:ui              # step, time-travel, pick locators
-npx playwright test --project=touch -g "theme"   # one slice
+node e2e/start.mjs --project=touch -g "theme"   # one slice: every argument is `playwright test`'s
 ```
 
 First time on a machine: `npx playwright install chromium`.
 
-**`gate.py` runs `cold`, `touch` and `walk`**, the walk on a 390px touch phone (and at desktop width,
-the specs tagged `DESKTOP` alone) against the `walk-world` check's run
-(`scripts/gate.py::_playwright`); `spend` needs money. `walk` reads no operator campaign:
+**`gate.py` runs `cold`, `touch`, `walk` and `touch-writes`**, the walk on a 390px touch phone (and at desktop width,
+the specs tagged `DESKTOP` alone) against the walk entry `offline-run` builds
+(`scripts/gatehouse/e2e.py::playwright`, at `--workers=` its `PLAYWRIGHT_WIDTH`); `spend` needs money. `walk` reads no operator campaign:
 `PP_E2E_WALK_WORLD` (resolved to an absolute path, and set empty on every other server) names a run — potter's straight run, with the L4 fixture's outer campaign nested in its data root
-(`offline_run.py --straight --l4`), is what `gate.py --only walk-world` leaves
-at `.gate_cache/walk-world/<key>/potter/data`, under that check's own key so a world is walked only
-by a tree whose engine built it, and building one removes every other world beside it — and `walk_world.py` serves a throwaway copy of it (its projects and the inner runs' sandbox registry) whose
-account agreed to the live terms, with the `offline` backend. Unset, `playwright.config.ts` asks
+(`offline_run.py --straight --l4`), is what `gate.py --walk-world` leaves
+in the clone's leg store (`scripts/gatehouse/offline_legs.py::WALK_WORLDS`), keyed by the content its engine reads, so a
+world is walked only by a tree whose engine built it — and `walk_world.py` serves a throwaway copy of it (its projects and the inner runs' inner tree registry) whose
+account agreed to the live terms, with the `offline` backend. Unset, `start.mjs` asks
 `gate.py --walk-world` for this tree's world, which builds it when absent.
 
 **The backend is a posture too, argued like auth** (`serve.mjs --backend=offline|live`). A run
-without `spend` serves the throwaway world `offline`: `serve_app.py` answers every send of the server
+that does not spend (no `spend` project, or no `PP_E2E_SPEND`, without which its specs skip) serves the
+throwaway world `offline`: `serve_app.py` answers every send of the server
 with `scripts/offline_world.py::served` (`TERMNORM_ENDPOINTS` its `FakeBackend`, the model catalogue
 pinned empty, the optimizer `optimizer()`) and resolves no name, so a check-in reads one world on
 every machine and a refusing proxy changes no walk; a run Start launches holds the same world in its
@@ -36,17 +37,21 @@ TermNorm at :8000 once turned a CI-red spec green at the push hook.
 
 | Project | Workspace | Covers |
 |---|---|---|
-| `touch` | a copy of `PP_E2E_WALK_WORLD`, **read-only** | every view against real campaigns and rounds — the only world where Dashboard, Compare, Verify and Files have anything to draw — at 390px with `hasTouch` + `isMobile`, so `(pointer:coarse)` matches: the phone is the operator's surface. Issues no write. |
-| `walk` | the touch's | only the walk's specs tagged `world.ts::DESKTOP`, whose layout exists at desktop width alone (a sidebar beside its view, two columns); the phone skips them. |
-| `cold` | a throwaway `PROMPTPOTTER_HOME` | the zero-campaign path a new account meets: consent gate, empty reads, dataset picker. |
+| `touch` | a copy of `PP_E2E_WALK_WORLD`, **read-only** | every view against real campaigns and rounds — the only world where Dashboard, Compare, Verify and Files have anything to draw — at 390px with `hasTouch` + `isMobile`, so `(pointer:coarse)` matches: the phone is the operator's surface. Issues no write, so its tests run side by side (`fullyParallel`). |
+| `walk` | the touch's | only the walk's specs tagged `world.ts::DESKTOP`, whose layout exists at desktop width alone (a sidebar beside its view, two columns); the phone skips them. Side by side, as `touch`. |
+| `touch-writes` | the touch's | the one walk spec that writes, `walk/account.spec.ts`: its keys tab files `list-api-tokens`, a line in the workspace's `commands.jsonl` that moves the feed every open page re-reads. One test at a time, after `walk` and `touch` (its `dependencies`), so nothing reads the world while it writes. A new walk spec that POSTs goes here. |
+| `cold` | a throwaway `PROMPTPOTTER_HOME` | the zero-campaign path a new account meets: consent gate, empty reads, dataset picker. One test at a time: its server is stateful. |
 | `spend` | the same throwaway world | two campaigns taken to a measured round, each under `PP_E2E_BUDGET_USD`. **Real money** — `PP_E2E_SPEND=1`, and the dataset's backend must be up. `run.spec.ts` is the browser ingest path, `l4.spec.ts` the recursion; each spec's header states why it is minted the way it is. |
 
 Two servers rather than one, because `PROMPTPOTTER_HOME` is bound at import and one process
 cannot hold both. **Neither binds 8001** — that port is the operator's.
 
-**A run boots only the servers its projects need** (`playwright.config.ts::runs`, read off
-`--project`): `walk` or `touch` starts the walk server, `cold` and `spend` the throwaway one, and no
-`--project` at all — `npm run e2e` — starts both. No walk opens the operator's workspace.
+**One door starts the servers, outside Playwright** (`start.mjs`): `npm run e2e` and the gate both
+go through it. It boots only the servers its projects need, read off `--project`: `walk`, `touch` or
+`touch-writes` starts the walk server, `cold` and `spend` the throwaway one, and no `--project` at all starts both,
+each on a port the OS hands out. It waits until each answers health, with no timeout of its own (a
+server that exits first ends the walk, naming its log), then runs `playwright test` with its
+arguments, handing each project its server's URL. No walk opens the operator's workspace.
 
 **One spec inside `cold` brings a THIRD**, and it is not a fourth world: `onboarding-signed-in`
 needs an identity that is signed in and is not the host, which neither server above can produce
@@ -57,13 +62,12 @@ without it rather than inherit one.
 
 | Variable | Default | For |
 |---|---|---|
-| `PP_E2E_PORT` | `8123` | the walk server, started only when `walk` is among the projects run |
-| `PP_E2E_COLD_PORT` | `8124` | the throwaway server; the gate hands each run two free ports, and holds every core until both answer health |
 | `PP_E2E_FAKEAUTH_PORT` | `8125` | the auth-CLOSED server `onboarding-signed-in.spec.ts` raises for itself |
-| `PP_E2E_COLD_HOME` | `<tmp>/promptpotter-e2e` | where the throwaway world lives; it must sit under the system temp dir or `reset_world.py` refuses to wipe it |
+| `PP_E2E_COLD_HOME` | `<tmp>/promptpotter-e2e-<worktree>` | where the throwaway world lives, the worktree's own (`start.mjs` hands it to `world.ts`); it must sit under the system temp dir or `reset_world.py` refuses to wipe it; required beside `PP_E2E_COLD_BASE_URL` |
 | `PP_E2E_WALK_WORLD` | `gate.py --walk-world` | the run `walk` serves a copy of, at `PP_E2E_WALK_HOME`, with the `offline` backend; never reuses a server already up |
-| `PP_E2E_WALK_HOME` | `<tmp>/promptpotter-e2e-walk` | where that copy lives; the gate hands each run its own, so two gates never walk one copy |
-| `PP_E2E_BASE_URL` | — | walk a server already up (your `:8001`, a deployed box); the walk server then never starts |
+| `PP_E2E_WALK_HOME` | `<tmp>/promptpotter-e2e-walk-<worktree>` | where that copy lives, the worktree's own, so two checkouts never walk one copy |
+| `PP_E2E_BASE_URL` | the walk server's | walk a server already up (your `:8001`, a deployed box); the walk server then never starts |
+| `PP_E2E_COLD_BASE_URL` | the throwaway server's | the same door for `cold` and `spend`; `start.mjs` refuses it without `PP_E2E_COLD_HOME`, the home that server binds, which a spec stocks |
 | `PP_E2E_SPEND` | — | `1` arms the spend tier |
 | `PP_E2E_DATASET` | `email-tagging` | what the spend tier starts from; must be a dataset the ingest seam resolves rows for |
 | `PP_E2E_BUDGET_USD` | `0.05` | the spend tier's USD ceiling, applied DOWNWARD only — the account's own allowance often binds tighter |
@@ -75,7 +79,8 @@ without it rather than inherit one.
 
 The three caches
 [`config/paths.py::SHARED_CACHE_DIRS`](../../promptpotter/config/paths.py) names are
-content-addressed and survive the reset (`reset_world.py`), and **the optimizer's replies
+content-addressed and survive the reset (`reset_world.py`) with the landing key they were written at, so a
+landing's steps reach them; and **the optimizer's replies
 chain** — round 1's messages carry round 0's results — so with all three warm the same campaign
 re-runs to the same candidates, the same scores and the same winner, for nothing.
 

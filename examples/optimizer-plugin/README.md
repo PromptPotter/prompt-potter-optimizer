@@ -26,7 +26,7 @@ that registered the name. `GET /optimizers` serves the same origin.
 adjusts its knobs, at every entry point. At zero spend, from a PromptPotter checkout:
 
 ```bash
-PROMPTPOTTER_HOME=<scratch dir> python scripts/offline_run.py --optimizer example
+python scripts/offline_run.py --optimizer example --straight   # prints `leg example <entry>`
 ```
 
 The gate runs exactly this from a scratch venv (`scripts/gate.py --only optimizer-plugin`), so a

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The pinned venv's interpreter, the one `scripts/gate.py::_reexec_pinned` names: the clone's main
+# The pinned venv's interpreter, the one `scripts/gatehouse/environment.py::reexec_pinned` names: the clone's main
 # tree's `.venv` (`bin/python`, or `Scripts/python.exe` on Windows), which every worktree shares.
 
 root=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")

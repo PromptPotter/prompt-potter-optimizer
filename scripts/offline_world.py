@@ -777,18 +777,21 @@ class FakeBackend:
         # Whether every arm answers at the origin's skill, each cell its own draw: an A/A world,
         # where any arm a race cuts is cut falsely.
         self.even = False
-        # Whether a label asked in text is answered out of the reply form its scorer asks (bare, never bolded).
+        # Whether half the cells asked in text drop the reply form their scorer asks, burying their label in
+        # prose a fallback reads past: a format failure, its misses parted from its hits by the form.
         self.formless = False
         # The graph `/pipeline` serves, one pipeline walking every node in order.
         self.nodes: dict[str, dict[str, Any]] = {"llm_only": LLM_ONLY_NODE}
 
-    def _said(self, label: str, node: str, sent: dict[str, Any]) -> str:
+    def _said(self, label: str, node: str, sent: dict[str, Any], *, buried: bool) -> str:
         """A label as TermNorm hands it back: a call asked in one JSON slot gets the slot's value bare,
-        one asked in text the form `label_match` asks, bolded unless `formless` or the pipeline's ERROR."""
+        one asked in text the form `label_match` asks, bolded unless *buried* or the pipeline's ERROR."""
         served = parse_pipeline_response(self.declared()).get_node(node)
         if reply_slot(NodeCall.model_validate(sent), None if served is None else served.output_schema) is not None:
             return label
-        return label if self.formless or label == "ERROR" else f"**{label}**"
+        if buried:
+            return f"{label}, I think.\nThat is all."
+        return label if label == "ERROR" else f"**{label}**"
 
     def declared(self, *_: Any) -> dict[str, Any]:
         """The graph `/pipeline` serves: an in-process connector's `pipeline_declaration`."""
@@ -878,11 +881,14 @@ class FakeBackend:
         else:
             wrong = [lab for lab in labels if lab != gt] or [gt]
             label = wrong[draw("wrong", prompt, query) % len(wrong)]
+        buried = self.formless and draw("form", prompt, query) % 2 == 0
         return {
             "status": "success",
             "message": "ok",
             "data": {
-                "final_ranking": [{"candidate": self._said(label, terminal, node_cfg), "relevance_score": 1.0}],
+                "final_ranking": [
+                    {"candidate": self._said(label, terminal, node_cfg, buried=buried), "relevance_score": 1.0}
+                ],
                 "reasoning_trace": f"offline trace for k={k}",
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
                 "step_timings": {terminal: 1.0},

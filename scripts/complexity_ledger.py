@@ -13,7 +13,7 @@ A script and not a module of the package: it counts every layer, the suite and t
 contract beside them, none of which an installed wheel carries.
 
 Every row is a fold over each counted file's facts, and a file is read once per content: its facts
-are kept in the clone's cache by its path and git blob id (`_Facts`), so a file any tree held before
+are kept in the clone's cache by its path and git blob id (`Facts`), so a file any tree held before
 is never read again, and a kept fact folds as a fresh one does.
 """
 
@@ -37,7 +37,9 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
-from gate import _EXAMPLE_PLUGIN_DIR, SURFACE_LEDGER_READS, ladder, ladder_knots, piece_pairs, pieces
+from gatehouse.kit import EXAMPLE_PLUGIN_DIR
+from gatehouse.layering import ladder, ladder_knots, piece_pairs, pieces
+from gatehouse.surface_ledger import SURFACE_LEDGER_READS
 from processes import REPO, branch_base, clone_cache, clone_root, exclusive, git, replace_changed, run
 
 from promptpotter.shared.import_walk import import_statements
@@ -73,21 +75,21 @@ BASELINE = {
     "deferred_imports": 9,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
     "type_cycles": 6,
-    # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
+    # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
     "ladder_edges": 9,
-    # Imports against the seven pieces' order (`gate.py::_PIECES`), counted since 2026-12-09; it only
+    # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 401,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 11,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
-    # Properties of the schemas a client is served (`_served`, never a request body) that no surface
-    # reads by name, nor the config map by path (`_knob_names`).
-    "p_served": 129,
+    # Properties of the schemas a client is served (`_served`, never a request body) that no site
+    # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
+    "p_served": 34,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
-    "p_unread_fields": 18,
+    "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 13,
     # The rows each file naming most of them leaves out.
@@ -97,7 +99,7 @@ BASELINE = {
     "p_member": 12,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 272,
-    # `tests/test_*.py` — `tests/CLAUDE.md` names what each one owns.
+    # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
     "test_files": 10,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
@@ -117,10 +119,10 @@ _TESTS = "tests/"
 
 # What the browser is OFFERED — every property of every schema in the generated contract, so the
 # roster is the app's own answer and not a hand-kept list.
-_CONTRACT = "docs/specs/openapi.generated.json"
+CONTRACT = "docs/specs/openapi.generated.json"
 
-# The terminal's readers: the CLI, and the view builders that render only its lines.
-_CLI = f"{_PACKAGE}presentation/cli/"
+# The view builders that render only the terminal's lines: a model one walks whole (`model_fields`)
+# is read field by field (`_walked_fields`).
 _TERMINAL_VIEWS = tuple(
     f"{_PACKAGE}application/views/render/{name}.py" for name in ("answers", "evidence", "maintenance")
 )
@@ -155,8 +157,8 @@ def _listed(root: Path) -> dict[str, list[str]]:
             and ".generated." not in p.name
             and not any("test" in part for part in p.relative_to(webapp).parts)
         ),
-        "tests": named(sorted((root / _TESTS).glob("test_*.py"))),
-        "contract": [_CONTRACT],
+        "tests": named(sorted((root / _TESTS).rglob("test_*.py"))),
+        "contract": [CONTRACT],
     }
 
 
@@ -195,7 +197,7 @@ _FACTS = Path("surface-ledger", "files.json")
 _KEPT_TREES = 4
 
 
-class _Facts:
+class Facts:
     """The facts of the tree at *root*, each file read once per content: kept in *store* by the
     file's path and git blob id, under the counting code's own id, so a file any tree held before is
     never read again. A fact that reads more than its file (the module table, a roster, the files
@@ -264,7 +266,7 @@ def _facts(rel: str, path: Path) -> dict[str, Any]:
     """What one counted file holds, read in one pass: the contract's schemas, a test file's long
     tests, or the names a site reads and, in the package, a module's counts besides."""
     text = path.read_text(encoding="utf-8")
-    if rel == _CONTRACT:
+    if rel == CONTRACT:
         contract = json.loads(text)
         schemas = contract["components"]["schemas"]
         return {
@@ -328,7 +330,7 @@ def _enumerated(text: str, roster: list[_Spelling]) -> list[int]:
     ]
 
 
-def _enumerations(files: _Facts, sites: list[str], roster: list[_Spelling]) -> tuple[int, int]:
+def _enumerations(files: Facts, sites: list[str], roster: list[_Spelling]) -> tuple[int, int]:
     """The files among *sites* enumerating *roster*, and the entries each mirror leaves out: each a
     file's fact, kept per the roster it was read against."""
     spelled = json.dumps([[s.names, s.literal] for s in roster])
@@ -402,12 +404,12 @@ def _classes(path: Path) -> dict[str, Any]:
     return {"classes": classes, "imported": imported}
 
 
-def _module_classes(files: _Facts, cls: type) -> dict[str, Any]:
+def _module_classes(files: Facts, cls: type) -> dict[str, Any]:
     held: dict[str, Any] = files.of("classes", files.rel(Path(inspect.getfile(cls))), _classes)
     return held
 
 
-def _public_surface(files: _Facts, cls: type) -> set[str]:
+def _public_surface(files: Facts, cls: type) -> set[str]:
     """The public names *cls* answers to: its own and every package class's it inherits, less
     pydantic's own API, which a package override (`StrictModel.model_copy`) only re-types."""
     from pydantic import BaseModel
@@ -421,7 +423,7 @@ def _public_surface(files: _Facts, cls: type) -> set[str]:
     }
 
 
-def _count_handed(files: _Facts, cls: type) -> int:
+def _count_handed(files: Facts, cls: type) -> int:
     """*cls*'s public surface, and the public surface of each package class a public property or
     annotated attribute exposes — a member reaches through one as it reaches the context itself."""
     module = _module_classes(files, cls)
@@ -484,16 +486,33 @@ def _reads(rel: str, text: str) -> dict[str, list[str]]:
     }
 
 
-def _read_names(sites: dict[str, dict[str, Any]]) -> set[str]:
-    """By NAME, not by schema: a name read on any type counts as read on every schema declaring it,
-    and a whole-object dump (`JSON.stringify`, a copy button) reads nothing here."""
-    read: set[str] = set()
+_WAYS = ("reads", "destructured", "keywords")
+
+
+def _readers(sites: dict[str, dict[str, Any]]) -> dict[str, set[str]]:
+    """Each name, by the sites that read it (`.name`, `["name"]`, a destructured binding, a class
+    pattern's keyword); a whole-object dump (`JSON.stringify`, a copy button) reads nothing here."""
+    readers: collections.defaultdict[str, set[str]] = collections.defaultdict(set)
     for rel, facts in sites.items():
-        if rel.endswith((".ts", ".tsx")):
-            read.update(facts["destructured"], facts["reads"])
-        elif rel.startswith(_CLI) or rel in _TERMINAL_VIEWS:
-            read.update(facts["reads"])
-    return read
+        for name in (name for way in _WAYS for name in facts[way]):
+            readers[name].add(rel)
+    return readers
+
+
+def _served_unread(readers: dict[str, set[str]], package: dict[str, dict[str, Any]], contract: dict[str, Any]) -> int:
+    """A served schema's properties no site outside its declaring module reads, by NAME, not by
+    schema (a name read on any type counts on every schema declaring it), nor the config map by path
+    (`_knob_names`)."""
+    declaring: collections.defaultdict[str, set[str]] = collections.defaultdict(set)
+    for rel, facts in package.items():
+        for name in facts["classes"]:
+            declaring[name].add(rel)
+    knobs = _knob_names()
+    return sum(
+        prop not in knobs and not readers.get(prop, set()) - declaring[name]
+        for name in contract["served"]
+        for prop in contract["schemas"][name]
+    )
 
 
 _SCHEMA_REF = "#/components/schemas/"
@@ -612,17 +631,34 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
 }
 
 
+def _walked_fields(sites: dict[str, dict[str, Any]]) -> set[tuple[str, str]]:
+    """Every field of each model a terminal view walks whole (`model_fields`), and of every model
+    nested in it, as (model, field): the model a view function takes is read field by field."""
+    from pydantic import BaseModel
+
+    taken: list[object] = []
+    for rel in _TERMINAL_VIEWS:
+        if rel in sites and "model_fields" in sites[rel]["reads"]:
+            module = importlib.import_module(rel.removesuffix(".py").replace("/", "."))
+            for fn in vars(module).values():
+                if inspect.isfunction(fn) and fn.__module__ == module.__name__:
+                    hints = typing.get_type_hints(fn)
+                    taken += [t for t in hints.values() if isinstance(t, type) and issubclass(t, BaseModel)]
+    return {(m.__name__, name) for m in _models_within(taken) for name in m.model_fields}
+
+
 def _unread_fields(
     sites: dict[str, dict[str, Any]], schemas: dict[str, list[str]], recorded: list[object]
 ) -> list[tuple[str, str]]:
     """A declared field no production code reads by name (`.field`, `["field"]`, a destructured
-    binding, a class pattern's keyword), no stamp and no `_READ_UNSEEN` door: written and never
-    read."""
-    read = {name for facts in sites.values() for way in ("reads", "destructured", "keywords") for name in facts[way]}
+    binding, a class pattern's keyword) nor a terminal view walks whole (`_walked_fields`), no stamp
+    and no `_READ_UNSEEN` door: written and never read."""
+    read = {name for facts in sites.values() for way in _WAYS for name in facts[way]}
+    walked = _walked_fields(sites)
     return sorted(
         (model, name)
         for model, name in _declared_fields(schemas, recorded)
-        if name not in read and name not in _STAMPS and (model, name) not in _READ_UNSEEN
+        if name not in read and name not in _STAMPS and (model, name) not in walked.union(_READ_UNSEEN)
     )
 
 
@@ -802,7 +838,7 @@ def _source_counts(root: Path, modules: dict[str, dict[str, Any]]) -> dict[str, 
     }
 
 
-def _imports(files: _Facts) -> dict[str, list[list[Any]]]:
+def _imports(files: Facts) -> dict[str, list[list[Any]]]:
     """Each package module's import statements, as the files each names and whether it sits under
     ``TYPE_CHECKING``: kept per the module table, which names the files a name resolves to."""
     package = files.listed["package"]
@@ -840,9 +876,9 @@ def _type_cycles(statements: dict[str, list[list[Any]]]) -> int:
 
 
 def _edges_against(
-    files: _Facts, statements: dict[str, list[list[Any]]], order: Callable[[dict[str, set[str]]], tuple[Any, ...]]
+    files: Facts, statements: dict[str, list[list[Any]]], order: Callable[[dict[str, set[str]]], tuple[Any, ...]]
 ) -> int:
-    """The edges *order* (`gate.py::ladder` or `gate.py::pieces`) counts against it, its last answer,
+    """The edges *order* (`gatehouse/layering.py::ladder` or `::pieces`) counts against it, its last answer,
     over the package's imports, kept per everything it reads: those imports, the files it reads itself
     in the tree the gate counts (each `__init__.py`, for whether it holds code, and the example
     plugin's, a member), and the gate's own code."""
@@ -852,7 +888,7 @@ def _edges_against(
     }
     reads = [
         *(files.rel(REPO / rel) for rel in statements if rel.endswith("/__init__.py")),
-        *sorted(map(files.rel, (REPO / _EXAMPLE_PLUGIN_DIR).rglob("*.py"))),
+        *sorted(map(files.rel, (REPO / EXAMPLE_PLUGIN_DIR).rglob("*.py"))),
     ]
     gate = files.blob(files.rel(Path(inspect.getfile(order))))
     held = "\0".join([json.dumps(walked, sort_keys=True), *map(files.blob, reads), gate])
@@ -897,7 +933,7 @@ def member_knob_count() -> int:
     return sum(len(_walk(m.knobs)) for m in NODE_MEMBERS.table.values())
 
 
-def compute_ledger(files: _Facts) -> dict[str, int]:
+def compute_ledger(files: Facts) -> dict[str, int]:
     from promptpotter.application.config_map import KNOBS
     from promptpotter.application.maintenance.landing import complete_registries
     from promptpotter.application.optimizer_contract import NODE_MEMBERS, CycleRead, NodeContext
@@ -931,7 +967,6 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
     priced: collections.Counter[str] = collections.Counter()
     for member in NODE_MEMBERS.table.values():
         priced.update(member.priced_surface)
-    read = _read_names(sites) | _knob_names()
     imports = _imports(files)
 
     return {
@@ -951,7 +986,7 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
         "piece_edges": _edges_against(files, imports, pieces),
         "p_record": records,
         "p_record_drift": records_left_out,
-        "p_served": sum(prop not in read for name in contract["served"] for prop in schemas[name]),
+        "p_served": _served_unread(_readers(sites), package, contract),
         "p_unread_fields": len(_unread_fields(sites, schemas, _recorded_models())),
         "p_command": commands,
         "p_command_drift": commands_left_out,
@@ -963,7 +998,7 @@ def compute_ledger(files: _Facts) -> dict[str, int]:
     }
 
 
-def _format(ledger: dict[str, int], files: _Facts) -> str:
+def _format(ledger: dict[str, int], files: Facts) -> str:
     width = max(len(k) for k in ledger)
     rows = [f"  {k.ljust(width)}  {v:>6}  / {BASELINE.get(k, '-')}" for k, v in ledger.items()]
     listed = sum(map(len, files.listed.values()))
@@ -1049,7 +1084,7 @@ if __name__ == "__main__":
         for pair, edges in piece_pairs(pieces()[1]).items():
             print(f"{pair} ({len(edges)})", *(f"  {edge}" for edge in edges), sep="\n")
         raise SystemExit(0)
-    files = _Facts(REPO, clone_cache() / _FACTS)
+    files = Facts(REPO, clone_cache() / _FACTS)
     counted = compute_ledger(files)
     files.keep()
     if "--check" not in sys.argv[1:]:

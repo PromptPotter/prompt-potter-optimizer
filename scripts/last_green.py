@@ -24,6 +24,18 @@ OFFLINE_RUN_READS = (
     "scripts/last_green.py",
     "scripts/processes.py",
 )
+# What building the legs writes (`offline_run.py::behaviour_keys`): no leg's source, so a moved key
+# rebuilds none, and every engine reader runs after the check that writes them.
+LEG_OUTPUTS = ("promptpotter/assets/behaviour_keys.json", "promptpotter/assets/estimator_corpus.json")
+# The clone's leg store, in `processes.py::clone_cache`: each leg by the content it reaches.
+LEG_STORE = "legs"
+# In the leg store, so CI restores it with the legs: each check's and each leg's wall on its last
+# green build (`processes.py::Walls`), the gate's schedule and the leg pool's one order.
+WALLS = "walls.json"
+# Its kinds of entry, each a directory of it: a straight run alone; every leg beside it, standing on
+# its straight entry; the L4 leg nested into a copy of potter's straight entry; a controlled
+# comparison. The default run builds the last three beside every optimizer's straight entry, in its one pool.
+STRAIGHT, FULL, WALK, CONTROLLED_KIND = "straight", "full", "walk", "controlled"
 # Stamped by size and mtime, so a late reader is keyed on the file as it is when IT asks.
 _DIGESTS: dict[Path, tuple[tuple[int, int], bytes]] = {}
 
@@ -52,9 +64,14 @@ def file_digest(path: Path) -> bytes:
 
 
 def reads(rel: str, prefixes: Sequence[str]) -> bool:
-    inside = tuple(p for p in prefixes if not p.startswith("!"))
+    """`!prefix` reads everything outside it; `-prefix` reads nothing under it, whatever else names it;
+    `*suffix` reads every file ending in it, wherever it stands."""
+    inside = tuple(p for p in prefixes if not p.startswith(("!", "-", "*")))
     outside = tuple(p[1:] for p in prefixes if p.startswith("!"))
-    return rel.startswith(inside) or bool(outside and not rel.startswith(outside))
+    cut = tuple(p[1:] for p in prefixes if p.startswith("-"))
+    ending = tuple(p[1:] for p in prefixes if p.startswith("*"))
+    named = rel.startswith(inside) or rel.endswith(ending)
+    return not rel.startswith(cut) and (named or bool(outside and not rel.startswith(outside)))
 
 
 class LastGreen:
@@ -87,9 +104,8 @@ class LastGreen:
         code, listed = git("ls-files", "-co", "--exclude-standard", "-z")
         return None if code else cls(listed, clone_cache() / "greens.json")
 
-    def key(self, prefixes: Sequence[str], without: Sequence[str] = ()) -> str:
-        skipped = tuple(without)
-        sources = (rel for rel in self._files if reads(rel, prefixes) and not rel.startswith(skipped))
+    def key(self, prefixes: Sequence[str]) -> str:
+        sources = (rel for rel in self._files if reads(rel, prefixes))
         return digest(
             self._tools, *(rel.encode() + b"\0" + file_digest(REPO / rel) for rel in (*self._INSTALLED, *sources))
         ).hex()

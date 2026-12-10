@@ -17,6 +17,9 @@ permissions:
   contents: read
 
 jobs:
+  # Every verdict but the platform's, in one job: the offline worlds are built once, and every
+  # check reading one reads that build. Its caches are keyed by content (`uv.lock`,
+  # `package-lock.json`, Playwright's version); no verdict is carried from one commit to the next.
   check:
     runs-on: ubuntu-latest
 
@@ -26,74 +29,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      # `--frozen` is what makes CI reproducible: a dependency moves only when
-      # uv.lock is deliberately regenerated, never silently at install time.
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           enable-cache: true
-
-      # One step, and deliberately: `scripts/gate.py` is the single declaration of
-      # what this repo checks, so the desk and CI cannot drift apart. It also runs
-      # every check even after one fails — as named steps these masked each other,
-      # and each hidden failure cost another push to discover.
-      - name: Gate
-        run: uv run --frozen python scripts/gate.py --py
-
-  # The checks whose verdict is the platform's (`Check.platform_bound`), on Windows, the
-  # desk's platform: a push to main reads this run's word on its tip and runs nothing itself.
-  windows:
-    runs-on: windows-latest
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-
-      - name: Gate
-        run: uv run --frozen python scripts/gate.py --platform-bound
-
-  # The wheel is a shape we ship and never run. In a checkout `assets/webapp/` — a tree
-  # the wheel serves — is read by no dev run and no test, and `pyproject.toml`'s
-  # package-data list (delete it in a clean room and the wheel drops to ONE non-.py file)
-  # is load-bearing with nothing behind it. This job is the only place any of that is
-  # exercised.
-  wheel:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # All three jobs sync the same lock into the same cache key, so only `check` saves it;
-      # a second save loses the reservation race and warns on every push.
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-          save-cache: false
-
-      - name: Install dependencies
-        run: uv sync --extra dev --extra api --frozen
-
-      # `--no-webapp` deliberately: the dashboard export is the `webapp` job's subject,
-      # and building it again here would double this job's runtime to re-check it.
-      # build_release.py already verifies the ARTIFACT (required trees present, no
-      # credentials, no stray caches) and deletes a wheel that fails.
-      - name: Build the wheel
-        run: uv run python scripts/build_release.py --no-webapp
-
-      # It installs the wheel into a venv of its own and runs it outside the checkout.
-      - name: Install it elsewhere and run it
-        run: uv run python scripts/smoke_wheel.py dist/*.whl
-
-  webapp:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -101,38 +40,90 @@ jobs:
           cache: npm
           cache-dependency-path: webapp/package-lock.json
 
-      - name: Install dependencies
+      - name: Install webapp dependencies
         run: npm ci
         working-directory: webapp
 
-      # `npm run lint` carries --cache, and WRITING that cache costs more than
-      # linting without one — ~15s against ~10s on a cold full tree, against ~4s
-      # warm. A runner that never restores it pays the write every run and
-      # collects the read never, so the flag would be a regression here. Keyed
-      # per commit with a prefix restore: each run reads the newest cache and
-      # saves its own, and eslint re-lints whatever content actually moved.
+      # The `playwright` check walks the walk entry `offline-run` built through the API `e2e/serve.mjs`
+      # runs out of `.venv`. The browser is cached by the Playwright version `npm ci` installed;
+      # `--with-deps` still runs, because a bare runner has none of Chromium's shared libraries.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(npx playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+        working-directory: webapp
+
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: webapp/.eslintcache
-          key: eslint-${{ github.sha }}
-          restore-keys: eslint-
-
-      # The `playwright` check walks the `walk-world` check's run through the API
-      # `e2e/serve.mjs` runs out of `.venv`. The gate syncs `.venv` to its pinned
-      # extras itself, so that is this job's one sync. `--with-deps` because a
-      # bare runner has none of Chromium's shared libraries.
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          enable-cache: true
-          save-cache: false
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
         working-directory: webapp
 
-      # Same one list as the `check` job — the webapp half of it. Runs from the
-      # repo root; the checks that drive node cannot be changed by which
-      # interpreter launched them, and the one that drives Python finds `.venv`.
+      # The leg store holds each entry by the content it reaches (`offline_run.py::Stored`), so an
+      # entry restored from an earlier run of the PR is one this tree would build. A push to main
+      # restores none: its run builds every leg cold, the one proof of a clean build. The store holds
+      # the walls file the gate's schedule reads (`last_green.py::WALLS`), restored with it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: github.event_name == 'pull_request'
+        with:
+          path: .gate_cache/legs
+          key: legs-${{ runner.os }}-${{ github.sha }}
+          restore-keys: legs-${{ runner.os }}-
+
+      # One step, and deliberately: `scripts/gate.py` is the single declaration of what this repo
+      # checks, so the desk and CI cannot drift apart. It syncs `.venv` to its pinned extras itself
+      # (this job's one sync), and runs every check even after one fails: as named steps these
+      # masked each other, and each hidden failure cost another push to discover.
       - name: Gate
-        run: python3 scripts/gate.py --web
+        run: uv run --frozen --inexact python scripts/gate.py
+
+      # The wheel is a shape we ship and never run. In a checkout `assets/webapp/`, a tree the
+      # wheel serves, is read by no dev run and no test, and `pyproject.toml`'s package-data list
+      # (delete it in a clean room and the wheel drops to ONE non-.py file) is load-bearing with
+      # nothing behind it. These two steps are the only place any of that is exercised. The gate's
+      # `vite-build` left `webapp/out`, so the wheel carries the dashboard it ships with; the
+      # gate's venv holds every extra the build and the smoke read, so neither syncs.
+      # build_release.py verifies the ARTIFACT (required trees present, no credentials, no stray
+      # caches) and deletes a wheel that fails.
+      - name: Build the wheel
+        run: uv run --frozen --no-sync python scripts/build_release.py
+
+      # It installs the wheel into a venv of its own and runs it outside the checkout, where the
+      # dashboard must serve as the published wheel's does.
+      - name: Install it elsewhere and run it
+        run: uv run --frozen --no-sync python scripts/smoke_wheel.py dist/*.whl
+        env:
+          PROMPTPOTTER_SMOKE_EXPECT_WEBAPP: "1"
+
+  # The checks whose verdict is the platform's (`Check.platform_job`), on Windows, the
+  # desk's platform: a push to main reads this run's word on its tip and runs nothing itself.
+  # Two jobs side by side (`graph.py::PLATFORM_JOBS`): the suite, and the legs with their readers.
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [suite, legs]
+    name: windows (${{ matrix.job }})
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # It syncs the same lock as `check`, under its own OS's cache key.
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+
+      # As `check`'s: a PR run restores the leg store by content; main builds it cold.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: github.event_name == 'pull_request' && matrix.job == 'legs'
+        with:
+          path: .gate_cache/legs
+          key: legs-${{ runner.os }}-${{ github.sha }}
+          restore-keys: legs-${{ runner.os }}-
+
+      - name: Gate
+        run: uv run --frozen python scripts/gate.py --platform-bound ${{ matrix.job }}

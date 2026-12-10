@@ -100,7 +100,7 @@ harbor = [
     # import is function-local, so
     # `promptpotter.connectors` still loads without it and `preflight` fails naming this extra.
     #
-    # The gate's env always carries it (`scripts/gate.py::_PINNED_EXTRAS`), and it HOLDS WEBSOCKETS
+    # The gate's env always carries it (`scripts/gatehouse/environment.py::PINNED_EXTRAS`), and it HOLDS WEBSOCKETS
     # BELOW 16 there, which is expected rather than a conflict to fight: harbor -> supabase ->
     # realtime pins `websockets>=11,<16`, while `uvicorn[standard]` leaves it unpinned. Nothing
     # here requires >=16 (uvicorn wants >=10.4, and openai's realtime extra wants <16).
@@ -226,11 +226,11 @@ promptpotter = ["assets/datasets/CLAUDE.md"]  # its links resolve only in a chec
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
-testpaths = ["tests"]
+testpaths = ["tests/rules", "tests/edges"]
 pythonpath = ["tests", "scripts"]
-# Test files are named for the code they own (test_scoring, test_spend, test_archive)
-# under the standard `test_` prefix, so default discovery picks them up;
-# `conftest.py` (fixtures, not test fns) is excluded by the underscore prefix.
+# Test files sit under their tier, named for the production path they prove under the standard `test_`
+# prefix. A bare run takes the two tiers that need no leg; `tests/journeys/` judges the stored legs, so it
+# runs only when named (its gate check, `journeys`).
 addopts = "-q --tb=short --no-header"
 # A passing test's tree is deleted at its teardown, as a finished run's is: its ledgers' read models
 # then leave the process (`read_model.py::_registered`) instead of riding the rest of the suite.
@@ -267,8 +267,9 @@ module = [
     "promptpotter.application.optimizers.*",
     "promptpotter.application.bench.node_context",
     "example_optimizer.*",
-    "test_identity",
-    "test_scoring",
+    "edges.test_inner_tasks",
+    "edges.test_node_context",
+    "edges.test_escalation",
 ]
 disable_error_code = ["type-abstract"]
 
@@ -360,7 +361,7 @@ extend_exclude = [
     "examples/.*",  # each a distribution of its own, with its own dependency list
 ]
 # `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
-known_first_party = ["gate", "last_green", "offline_world", "processes"]
+known_first_party = ["gatehouse", "last_green", "offline_world", "processes"]
 
 [tool.deptry.per_rule_ignores]
 # CLI/tool deps — invoked by command, not imported.

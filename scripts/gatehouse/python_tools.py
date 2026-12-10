@@ -1,0 +1,87 @@
+"""The Python tools' checks: ruff, deptry, mypy, pytest."""
+
+import sys
+from collections.abc import Callable, Sequence
+
+from processes import REPO, Outcome, metered, run
+
+from gatehouse.kit import code, own_files, py
+from gatehouse.selection import Selection
+
+# This module and what it imports: what each check here runs.
+CODE = code("scripts/gatehouse/python_tools.py")
+# What each file's lint reads beside the file: moved, the whole tree is linted again.
+PY_FILES = own_files("", (".py", ".ipynb"), ("pyproject.toml", *CODE))
+
+
+def ruff(*argv: str) -> Callable[[Selection], Outcome]:
+    def check(sel: Selection) -> Outcome:
+        # Either way ruff's own discovery and `pyproject.toml`'s excludes are the one file set.
+        paths = (".",) if sel.narrowed is None else sel.narrowed
+        if not paths:
+            return 0, ""
+        return run(py("ruff", *argv, "--force-exclude", *paths), REPO)
+
+    return check
+
+
+def deptry(_: Selection) -> Outcome:
+    return run(py("deptry", "."), REPO)
+
+
+def pytest(*argv: str) -> Callable[[Selection], Outcome]:
+    def check(sel: Selection) -> Outcome:
+        if sel.narrowed == ():
+            return 0, ""
+        # The cap is the suite's, never the compiler's: whatever `__pycache__` a checkout starts with,
+        # every module it imports is bytecode before the job meters it. The suite rewrites and collects
+        # its own tests once, inside it.
+        group, metered.group = metered.group, None
+        code, out = run(py("compileall", "-q", "promptpotter", "scripts"), REPO)
+        if code:
+            return code, out
+        metered.group = group
+        return run(py("pytest", *(argv if sel.narrowed is None else sel.narrowed)), REPO)
+
+    return check
+
+
+# The tiers `pyproject.toml`'s `testpaths` names: what a bare `pytest` collects.
+_TIERS = ("tests/rules/", "tests/edges/")
+
+
+def moved_tests(changed: Sequence[str]) -> tuple[str, ...] | None:
+    """The suite's narrowing: where only the suite's own files moved, the test files that read one
+    (a test file itself, every test whose own imports or whose governing `conftest.py`'s hold a
+    moved file); any other file moving, production code or a fixture's data, is the whole suite."""
+    tests = sorted(p.relative_to(REPO).as_posix() for tier in _TIERS for p in (REPO / tier).rglob("test_*.py"))
+    # No test imports a conftest: each one's code reaches every test under its directory.
+    conftests = [p.relative_to(REPO).as_posix() for p in (REPO / "tests").rglob("conftest.py")]
+    hit: set[str] = set()
+    for path in changed:
+        if not path.startswith("tests/") or not path.endswith((".py", ".md")):
+            return None
+        if path.endswith(".md"):  # prose: no test reads it
+            continue
+        name = path.rpartition("/")[2]
+        dirs = tuple(c.removesuffix("conftest.py") for c in conftests if path in code(c))
+        under = [t for t in tests if t.startswith(dirs) or path in code(t)]
+        if not under and not (path.startswith(_TIERS) and name.startswith("test_")):
+            return None  # a helper no test imports by name, or one deleted: its readers cannot be told
+        hit.update(under)
+    return tuple(sorted(hit))
+
+
+_PLATFORMS = ("linux", "win32")
+
+
+def mypy(_sel: Selection) -> Outcome:
+    # Its files and search path are `pyproject.toml`'s, so a bare `mypy` checks what this does.
+    # mypy checks only the `sys.platform` branch it is told; a shared cache would evict per pass.
+    # The warm `.mypy_cache/` is TRUSTED: delete it only on a suspected false green against CI.
+    for platform in _PLATFORMS:
+        foreign = () if platform == sys.platform else ("--cache-dir", f".mypy_cache/{platform}")
+        rc, out = run(py("mypy", "--platform", platform, *foreign), REPO)
+        if rc:
+            return rc, f"as {platform}:\n{out}"
+    return 0, ""

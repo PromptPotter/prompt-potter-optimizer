@@ -4,7 +4,7 @@ Rules not derivable from the code. Root [`CLAUDE.md`](../../CLAUDE.md) holds the
 
 ## Code style
 
-- **A fault in `application/` and `domain/` is a value, never a log line**: raised, a run's typed record (`RoundWarningRecord.handled`), or a field of the row it failed; an `except` that answers nothing is a declared row (`scripts/gate.py::_DECLARED_SWALLOWS`). `logging` in the other layers; `print()` only where a human reads it (the CLI, terminal views, the server banner, first-run setup). In a live run every readout line goes through `ReadoutProjection._write`.
+- **A fault in `application/` and `domain/` is a value, never a log line**: raised, a run's typed record (`RoundWarningRecord.handled`), or a field of the row it failed; an `except` that answers nothing is a declared row (`scripts/gatehouse/faults.py::_DECLARED_SWALLOWS`). `logging` in the other layers; `print()` only where a human reads it (the CLI, terminal views, the server banner, first-run setup). In a live run every readout line goes through `ReadoutProjection._write`.
 - **Direct field access** — `dict[key]` for a guaranteed field, never `.get(key, fallback)`.
 
 ## Prose in the source

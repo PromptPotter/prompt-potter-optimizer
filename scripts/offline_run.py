@@ -2,7 +2,7 @@
 every network edge answered in-process, zero spend. What it is for, what it pins and how to read
 it: ``docs/developer/offline-run.md``.
 
-    PROMPTPOTTER_HOME=<dir> python scripts/offline_run.py [--optimizer NAME ...]
+    python scripts/offline_run.py [--optimizer NAME ...]     # each leg built once into the leg store
     python scripts/offline_run.py --digests
 """
 
@@ -34,18 +34,7 @@ from dataclasses import dataclass
 from math import isclose
 from pathlib import Path
 from statistics import fmean
-from typing import (
-    TYPE_CHECKING,
-    Annotated,
-    Any,
-    NamedTuple,
-    NoReturn,
-    TypeAliasType,
-    Union,
-    get_args,
-    get_origin,
-    get_type_hints,
-)
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn, TypeAliasType, Union, get_args, get_origin, get_type_hints
 
 # Its own tree, never the venv's editable one: a child's cwd is its workspace, so a relative
 # PYTHONPATH falls through to whichever tree installed the venv.
@@ -55,7 +44,19 @@ os.environ["RELEASE_CHECK"] = "false"
 
 import httpx
 import yaml
-from last_green import OFFLINE_RUN, OFFLINE_RUN_READS, LastGreen
+from last_green import (
+    CONTROLLED_KIND,
+    FULL,
+    LEG_OUTPUTS,
+    LEG_STORE,
+    OFFLINE_RUN,
+    OFFLINE_RUN_READS,
+    STRAIGHT,
+    WALK,
+    WALLS,
+    LastGreen,
+    digest,
+)
 from offline_world import (
     L2_STEER,
     LABELS,
@@ -74,7 +75,16 @@ from offline_world import (
     rendered,
     throttled_once,
 )
-from processes import REPO, RamBudget, end_children_with_this_process, long_path, queue_behind_siblings, replace_changed
+from processes import (
+    REPO,
+    RamBudget,
+    Walls,
+    clone_cache,
+    end_children_with_this_process,
+    exclusive,
+    long_path,
+    replace_changed,
+)
 from pydantic import BaseModel
 
 from promptpotter.application import optimizers
@@ -101,27 +111,24 @@ from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.landing import check_every_treatment, complete_registries, entry_root
+from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
     ESTIMATOR_CORPUS_MAX_BYTES,
     MANIFESTS,
     NODE_MEMBERS,
     BehaviourKeys,
-    RankingSelector,
 )
 from promptpotter.application.optimizer_manifest import bench_choice, manifest_file, running_prompt, select_optimizer
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
-from promptpotter.application.optimizers.race import PoBBKnobs
-from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
+from promptpotter.application.read_params import DatasetCellsParams
 from promptpotter.application.runner.entry import run_held
-from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.config.paths import MEASUREMENTS_DIR, PACKAGE_ROOT, PROJECTS_DIR, install_datasets_root
+from promptpotter.application.served_dashboard import ServedDashboard
+from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings, settings
-from promptpotter.domain.arm_reading import ArmReading, ScoreboardRow
+from promptpotter.domain.arm_reading import ScoreboardRow
 from promptpotter.domain.arms import candidate_label
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BenchScore, BenchTrigger
@@ -154,13 +161,10 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
-from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyRound, entries_under
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.paired_reading import ReadingState
-from promptpotter.domain.pass_kinds import PASSES
-from promptpotter.domain.phases import ERROR_CATEGORY_INFO, RunPhase, StopOutcome, StopReason, stop_reason_outcome
+from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
@@ -171,8 +175,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
-from promptpotter.domain.spend import SPEND_KIND_LABELS, Budget
-from promptpotter.domain.spend_rollup import StopSpend
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
@@ -186,24 +189,14 @@ from promptpotter.infrastructure.store.dataset_access import (
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.io import read_yaml, rmtree_robust, write_yaml
-from promptpotter.infrastructure.store.layout import (
-    ROUND_GLOB,
-    CycleLayout,
-    inner_cycle_ledgers,
-    inner_sandboxes_dir,
-    round_number,
-)
-from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, round_number
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import build_stores, descend_store
-from promptpotter.infrastructure.store.wallet_store import CHARGES_FILE
+from promptpotter.infrastructure.store.stores import build_stores, inner_tree
 from promptpotter.presentation.cli import main as cli_main
-from promptpotter.shared.errors import ErrorCategory
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.import_walk import imported_files
-from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
@@ -213,17 +206,28 @@ if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
 
 DATASET = "justlogic/d234"
-STAMP = "offline-run.json"
-# The key a workspace went green under, written last, so a killed or rewritten one holds none.
-GREEN = "green.key"
+# A leg store entry's last write, naming what it holds: an entry without it is a build cut short.
+BUILT = "built.json"
+# Per kind and owner, the newest built or read entries kept: a branch switched away and back finds its legs.
+STORE_KEPT = 3
+# Per kind and owner, its entries' names in the order they were last built or read, newest last.
+KEPT = "kept.json"
+# The CLI's legs (interrupted, diverged, gated, replicated) ride with this optimizer's full entry,
+# so what an entry holds is a function of its key, whichever optimizers a run asked for.
+CLI_HOST = "capo"
 TRACE = "trace.json"
 # What a leg's cycles served (`served_reads`), written beside its trace by the tree that ran it.
 SERVED = "served.json"
+# Each derived file's digest (`BehaviourTrace.derived`), filed beside the trace as the leg ends, so
+# `--against` reads either home as its run filed it, across a landing that moved a shape.
+DERIVED = "derived.json"
 # Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
 RAN_LINES = "ran-lines"
 CONTROLLED = ("controlled", "controlled-bare")
+# The controlled comparison's arms: one head-to-head, minted in one act.
+ARMS = ("potter", "capo", "gepa")
 RESUMED = "resumed"
 DIVERGED = "diverged"
 REBASED = "rebased"
@@ -344,12 +348,22 @@ def data_root(leg: Path) -> Path:
     return Path(long_path(leg / "data"))
 
 
+def leg_ledger_path(workspace: Path) -> Path:
+    """The one cycle's ledger a leg ran, off its own data root."""
+    (ledger,) = data_root(workspace).glob("projects/*/campaigns/*/cycles/*/.runtime/cycle_events.jsonl")
+    return ledger
+
+
+def leg_ledger(workspace: Path) -> list[dict[str, Any]]:
+    return _jsonl(leg_ledger_path(workspace))
+
+
 # The Ctrl+C contract is the pause and the resume, not the search: one round ends the cycle soonest.
 TERMINAL_ROUNDS = 1
 RESUME_APPENDS = ("phases", "run_phases", "arms", "rounds_entered", "standings")
 # Which of a round's cells a launch paid and which it replayed: a cell row's `cached`, under the
 # round picks that hold rows (`ROUND`).
-CELL_ROWS, ROW_SPLIT = ("cells", "panel_cells"), ("cached",)
+CELL_ROWS, ROW_SPLIT = ("cells",), ("cached",)
 LABEL = "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic"
 
 BENCH: dict[str, Any] = {"sp_budget_origin": 14, "dataset_split": {"bench": 10, "demo": 10, "tolerance": 0}}
@@ -492,8 +506,8 @@ def forked_at_init(stores: Stores, parent: CycleHop, fork: CycleHop) -> None:
     ]
     if [r["spend"] is not None for r in rebased] != [True]:
         raise SystemExit(f"offline run: the parent ended on {rebased}, not one REBASED with spend")
-    if producer_lock.cycle_held(layout.cycle_dir):
-        raise SystemExit("offline run: the fork left its parent's producer lock held")
+    if stores.campaigns.holder(parent) is not None:
+        raise SystemExit("offline run: the fork left a producer on its parent")
     last = layout.readout.read_text(encoding="utf-8").rstrip().splitlines()[-1]
     if fork.cycle_id not in last:
         raise SystemExit(f"offline run: the parent's readout ends {last!r}, naming no fork")
@@ -847,8 +861,8 @@ async def banked(
     decisions = extract(cycle, bench)
     # An L4 outer's inner campaigns, as a set keyed by each one's cell: cells measured at once land
     # in any order, and what a campaign decided is never what orders it.
-    nested = list(inner_sandboxes_dir(Root.from_env().projects_root).glob("*/*/campaigns/*/cycles/*"))
-    if len(inner := {_inner_key(c): extract(c, None) for c in nested}) != len(nested):
+    nested = _inner_runs(stores)
+    if len(inner := {cell: extract(c, None) for cell, c in nested}) != len(nested):
         raise SystemExit(f"offline run: {len(nested)} inner campaigns share {len(inner)} cells")
     if inner:
         decisions["inner"] = [inner[cell] for cell in sorted(inner)]
@@ -877,25 +891,6 @@ async def banked(
     return cycle
 
 
-def _moved(now: Any, then: Any, path: str, depth: int) -> list[str]:
-    """The paths, *depth* levels deep, where two traces' parts differ; a part one side lacks moved."""
-    if now == then:
-        return []
-    if depth and isinstance(now, dict) and isinstance(then, dict):
-        return [
-            moved
-            for key in sorted(now.keys() | then.keys())
-            for moved in _moved(now.get(key), then.get(key), f"{path}.{key}", depth - 1)
-        ]
-    if depth and isinstance(now, list) and isinstance(then, list) and len(now) == len(then):
-        return [
-            moved
-            for i, (a, b) in enumerate(zip(now, then, strict=True))
-            for moved in _moved(a, b, f"{path}[{i}]", depth - 1)
-        ]
-    return [path]
-
-
 @dataclass(frozen=True)
 class BehaviourTrace:
     """What one optimizer's run decided, canonical (`extract`), the race standings among them, and
@@ -921,23 +916,12 @@ class BehaviourTrace:
             dumped = json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False)
             (out / name).write_text(dumped + "\n", encoding="utf-8")
 
-    def moved(self, earlier: BehaviourTrace) -> list[str]:
-        def sent(name: str, now: dict[str, str], then: dict[str, str]) -> list[str]:
-            moved = [n for n in now.keys() | then.keys() if now.get(n) != then.get(n)]
-            return [f"{name} ({len(moved)} of {len(now)})"] if moved else []
-
-        return [
-            *(["world"] * (self.world != earlier.world)),
-            *_moved(self.decisions, earlier.decisions, "decisions", 2),
-            *sent("requests", self.requests, earlier.requests),
-            *sent("inner_requests", self.inner_requests, earlier.inner_requests),
-        ]
-
     def derived(self, workspace: Path) -> dict[str, dict[str, str]]:
-        """Its cycles' derived files as this tree's judge reads them, whatever tree ran them: a
-        digest stored at the run would compare two judges, and a judge fix would move every leg.
-        *workspace* holds the trace: its leg's own, or an output beside the data root of the leg
-        that ran it (`data_root`), as a controlled arm's is, so the nearest data root holds it."""
+        """Its cycles' derived files, read by the tree that ran them and filed as `DERIVED` as the
+        leg ends (`file_derived`): a home is compared as its run filed it, so a landing step that
+        moved a shape leaves an earlier home readable. *workspace* holds the trace: its leg's own,
+        or an output beside the data root of the leg that ran it (`data_root`), as a controlled
+        arm's is, so the nearest data root holds it."""
         leg = next(w for w in (workspace, *workspace.parents) if Path(data_root(w)).is_dir())
         found = list(Path(data_root(leg)).glob(f"projects/*/campaigns/*/cycles/{self.cycle}"))
         if len(found) != 1:
@@ -960,7 +944,6 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     )
     samples = synthetic_rows(rows)
     router = Router.idle()
-    # A rewind lands on a round holding a θ level, which only a ruler spanning the rows gives.
     llm = router.scripted(workspace / "requests", text_templates(config), samples, hardness=REBASE_HARDNESS)
     router.backend.nodes = {"llm_only": RENAMING_NODE}
     install_network(router)
@@ -1078,23 +1061,33 @@ def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> None
 
 
 async def hold_up_doors(stores: Stores, hop: CycleHop, line: list[CycleHop]) -> None:
-    """The line's warm ruler separates arms, so each door reads the promotion's hold off one
-    served round: the readouts of *line* name every hold the last close's series reads (a close's
-    round block reads its own), the embedded and MCP reads of *hop* serve it."""
+    """Each door reads a promotion's θ hold off one served round, or its ruler's withholding: the
+    readouts of *line* name every hold the last close's series reads (a close's round block reads
+    its own) and every caveat that withholds one, the embedded and MCP reads of *hop* serve it."""
     embedded = await answer_read(CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id), stores)
     assert isinstance(embedded, ServedDashboard), "the dashboard read serves the dashboard"
     asked = {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
     mcp = await HostSession(Caller(stores)).answer(CallTool(ReadKind.CYCLE_DASHBOARD, asked))
     readout = "".join(stores.campaigns.layout(at).readout.read_text("utf-8") for at in line)
-    served = [r.model_dump(mode="json", include={"hold_up"}) for r in embedded.rounds]
+    fields = {"hold_up", "hold_withheld"}
+    served = [r.model_dump(mode="json", include=fields) for r in embedded.rounds]
     hosted = json.loads(json.dumps(mcp.value))["rounds"]
-    if served != [{"hold_up": r["hold_up"]} for r in hosted]:
+    if served != [{k: r[k] for k in fields} for r in hosted]:
         raise SystemExit("offline run: the MCP and embedded doors read two holds")
-    held = [r.hold_up for r in embedded.rounds if r.hold_up is not None]
-    said = {"hold_up": bool(held), "held up": all(f"held up: the promotion holds {h.text} " in readout for h in held)}
+    promoted = [r for r in embedded.rounds if r.ending is not None and r.ending.moves_line]
+    held = [r.hold_up for r in promoted if r.hold_up is not None]
+    # A promotion serving no hold serves the caveat that withholds it, never null alone.
+    caveats = [r.hold_withheld for r in promoted if r.hold_up is None]
+    said = {
+        "promotion": bool(promoted),
+        "hold or caveat": None not in caveats,
+        "held up": all(f"held up: the promotion holds {h.text} " in readout for h in held),
+        "withheld": all(f"[{c.value}]" in readout for c in caveats if c is not None),
+    }
     if missing := [name for name, read in said.items() if not read]:
-        raise SystemExit(f"offline run: the separating round's doors read no {missing}")
-    print(f"hold read at every door: {len(held)} promotions held up")
+        raise SystemExit(f"offline run: the promoting rounds' doors read no {missing}")
+    named = sorted({c.value for c in caveats if c is not None})
+    print(f"hold read at every door: {len(held)} promotions held up, {len(caveats)} withheld {named}")
 
 
 async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
@@ -1248,7 +1241,6 @@ def left(stores: Stores) -> dict[str, Any]:
         "held": state.producer.attached or any(not job.released for job in jobs),
         "minted_config": mint.campaign_config is not None,
         "started": len(started),
-        "served_wrong": served_wrong(stores),
     }
 
 
@@ -1262,25 +1254,15 @@ def _commands(stores: Stores, subject: str) -> dict[CommandKind, list[CommandPay
     return out
 
 
-def interrupted(spawn_terminal: Callable[[Path, str, int], int], workspace: Path, interrupts: int) -> tuple[bool, str]:
+def interrupted(spawn_terminal: Callable[[Path, str, int], int], workspace: Path, interrupts: int) -> None:
+    """`new` under *interrupts* SIGINTs, then `resume`, each verb's exit code filed beside what it
+    left (`<verb>.exit`), and the data root as `new` left it copied into `new/`, where the resume
+    never writes: `tests/journeys/` reads all three."""
     workspace.mkdir()
-    if (rc := spawn_terminal(workspace, "new", interrupts)) != StopOutcome.PAUSED.exit_code:
-        return False, f"`new` under {interrupts} SIGINT exited {rc}, not as a pause does"
-    stopped = json.loads((workspace / "new.json").read_text(encoding="utf-8"))
-    if stopped["held"]:
-        return False, f"`new` exited 130 still holding its cycle or its slot ({stopped['state']})"
-    if interrupts == 1 and stopped["phase"] != RunPhase.PAUSED:
-        return False, f"one SIGINT left the cycle {stopped['phase']}, not paused"
-    if not stopped["minted_config"]:
-        return False, "the mint-campaign record carries no config"
-    if rc := spawn_terminal(workspace, "resume", 0):
-        return False, f"`resume` after {interrupts} SIGINT exited {rc}"
-    ended = json.loads((workspace / "resume.json").read_text(encoding="utf-8"))
-    if ended["phase"] != RunPhase.TERMINAL or ended["started"] != 1:
-        return False, f"`resume` left the cycle {ended['phase']} on {ended['started']} start-run"
-    if wrong := [*stopped["served_wrong"], *ended["served_wrong"]]:
-        return False, "\n  ".join(["served otherwise than filed", *wrong])
-    return True, f"exit 130 {stopped['phase']}, slot released; `resume` ran it to its end"
+    for verb, sent in (("new", interrupts), ("resume", 0)):
+        (workspace / f"{verb}.exit").write_text(f"{spawn_terminal(workspace, verb, sent)}\n", encoding="utf-8")
+        if verb == "new":
+            shutil.copytree(data_root(workspace), data_root(workspace / "new"))
 
 
 async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int) -> dict[str, tuple[Path, str]]:
@@ -1320,12 +1302,12 @@ async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int)
     return arms
 
 
-async def run_controlled(workspace: Path, arm_names: list[str], *, rounds: int, rows: int, foreign: bool) -> None:
+async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bool) -> None:
     subjects = []
     if foreign:
         _, cid = await run_one("potter", workspace, rounds=rounds, rows=rows, out=workspace / "foreign", framing=False)
         subjects.append(cid)
-    arms = await run_arms(workspace, arm_names, rounds=rounds, rows=rows)
+    arms = await run_arms(workspace, list(ARMS), rounds=rounds, rows=rows)
     subjects += [cid for _, cid in arms.values()]
     if foreign:
         # A capo campaign on the arms' origin, outside the head-to-head, minted after it.
@@ -1484,10 +1466,6 @@ def head_to_head_read(stores: Stores, arms: list[str], lone: str, beside: HeadTo
     if acted != [GuardState.UNCONTROLLED, GuardState.DIFFERS]:
         fail(f"read a rewound and a skipped arm as {acted}")
     print("head-to-head: a rewind takes an arm out, a skipped step reads as differing")
-
-
-def _graded(bench: dict[str, Any] | None) -> bool:
-    return bench is not None and bench["state"] == "read"
 
 
 FLOAT_DP = 6
@@ -1661,8 +1639,8 @@ PAIR: Pick = {
     "lift": One("headline.estimate", ESTIMATE), "side": "headline.side", "p": "headline.p_value",
 }  # fmt: skip
 ELECTION: Pick = {
-    "leading": "leading", "ending": "ending", "parent": "parent.arm", "electable": "electable",
-    "elects_on": "elects_on", "deciding": One("deciding_pair", PAIR),
+    "leading": "leading", "ending": "ending", "adopted": "adopted.arm", "electable": "electable",
+    "elects_on": "elects_on", "deciding": One("deciding_pair", PAIR), "stall": "stall",
     "fit": Each("fit", {
         "theta": "theta", "se": "theta_se", "caveat": "theta_caveat",
         "lift": One("lift", ESTIMATE), "vs_parent": One("vs_reference", PAIR),
@@ -1678,13 +1656,10 @@ ROUND: Pick = {
     "election": One("election", ELECTION),
     "health": {"grade": "health.grade", "cause": "health.cause"},
     "origin_panel": One("origin_panel", {
-        "reading": One("reading", {
-            "advance": "advance", "stall": "stall", "positions": "positions",
-            "lead": One("lead", PAIR), "vs_previous_pick": One("vs_previous_pick", PAIR),
-            "earlier": Each("earlier", PAIR),
-            "triggered": Each("triggered", {"trigger": "trigger", "reading": One("reading", PAIR)}),
-        }),
-        "raced": "raced",
+        "positions": "positions",
+        "lead": One("lead", PAIR), "vs_previous_pick": One("vs_previous_pick", PAIR),
+        "earlier": Each("earlier", PAIR),
+        "triggered": Each("triggered", {"trigger": "trigger", "reading": One("reading", PAIR)}),
     }),
     "arms": Each("arms", {
         "state": "state", "role": "role", "reason": "reason.kind",
@@ -1698,7 +1673,6 @@ ROUND: Pick = {
         "total": "total", "walked": "walked", "degraded": "degraded", "deprecated": "deprecated",
     }),
     "cells": Each("sheets.cells", Each("", ROW, by="position")),
-    "panel_cells": Each("sheets.panel", Each("", ROW)),
     "population": Each("optimizer_state.population", {
         "parents": "lineage.parent_ids", "changes": "lineage.changes_description",
     }),
@@ -1732,7 +1706,7 @@ LEDGER: dict[str, tuple[str, Pick]] = {
     # The close IS the election: one per round, read where it is held.
     "round_closed": ("elections", {
         "round": "round", "leading": "election.leading", "ending": "election.ending",
-        "parent": "election.parent.arm",
+        "adopted": "election.adopted.arm",
     }),
     "level_series": ("level_series", {
         "round": "round",
@@ -1850,19 +1824,20 @@ def _ranked(d: dict[str, Any]) -> list[ScoreboardRow]:
     return Round.model_validate({k: d[k] for k in Round.model_fields if k != "sheets"}).ranked()
 
 
-def _inner_key(cycle: Path) -> str:
-    """An inner campaign's cycle (`.inner/<key>/<tenant>/campaigns/<id>/cycles/<cycle>`) by its
+def _inner_runs(stores: Stores) -> list[tuple[str, Path]]:
+    """Each inner run a cycle of *stores* owns, down the one walk (`stores.py::inner_tree`), by its
     cell (`offline_world.py::inner_cell`)."""
-    stores = build_stores(default_identity(), root=Root(cycle.parents[6]), projects_root=cycle.parents[4])
-    return inner_cell(stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name))
+    trees = [inner_tree(stores, (outer,)) for outer in stores.campaigns.cycle_hops()]
+    return [
+        (inner_cell(tree, hop), tree.campaigns.cycle_dir(hop)) for tree in trees for hop in tree.campaigns.cycle_hops()
+    ]
 
 
 def _inner_ids(cycle: Path) -> dict[str, str]:
-    """Each inner run beside *cycle* by its cell (`_inner_key`, the asker its calls name), and each
+    """Each inner run beside *cycle* by its cell (`_inner_runs`, the asker its calls name), and each
     id it minted by that cell and its own label: an outer's files quote its inner runs' transcripts."""
     ids: dict[str, str] = {}
-    for inner in sorted(inner_sandboxes_dir(cycle.parents[4]).glob("*/*/campaigns/*/cycles/*")):
-        cell = _inner_key(inner)
+    for cell, inner in _inner_runs(build_stores(default_identity(), root=Root(cycle.parents[5]))):
         ids[cell] = cell
         for arm, label in _id_map(_jsonl(inner / ".runtime" / "cycle_events.jsonl")).items():
             ids[arm] = f"{cell} {label}"
@@ -2034,7 +2009,8 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, st
     ledgers = {c.name: _jsonl(c / ".runtime" / "cycle_events.jsonl") for c in cycle.parent.iterdir()}
     inner = _inner_ids(cycle)
     out: dict[str, dict[str, str]] = {}
-    for minted in sorted(cycle.parent.iterdir()):
+    # The cycles its trace served: one a leg mints past its trace (a controlled arm's fork) is no part of it.
+    for minted in sorted(c for c in cycle.parent.iterdir() if c.name in served):
         ledger = ledgers[minted.name]
         canon = Canon(inner | _id_map(ledger), forks)
         parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
@@ -2067,582 +2043,6 @@ def _rounds_are_the_folds(cycle: Path) -> None:
         raise SystemExit(f"offline run: {cycle.name}'s round files {filed} are not its fold's {own}")
 
 
-class FiledArm(NamedTuple):
-    """An arm of one round as its ledger's lines leave it: the cells its own walk was asked, and by
-    sample key each cell it holds: the answer it took, and whether that was a replay; of them,
-    those whose first line its race's catch-up drew."""
-
-    asked: int | None
-    cells: dict[str, tuple[str, bool]]
-    caught: set[str]
-
-
-def filed_arms(
-    lines: Iterable[dict[str, Any]],
-) -> tuple[dict[tuple[int, str], FiledArm], dict[tuple[int, str], FiledArm]]:
-    """The arms *lines* file, by round and key: those that stand, and those a later entry of their
-    round, or of one before it, displaced."""
-    stand: dict[tuple[int, str], FiledArm] = {}
-    displaced: dict[tuple[int, str], FiledArm] = {}
-    for line in lines:
-        match line["record_type"]:
-            case "round_entered" | "cycle_minted":
-                entered = line.get("round", line.get("cut_round"))
-                for at in [at for at in stand if entered is not None and at[0] >= entered]:
-                    displaced[at] = stand.pop(at)
-            case "arm" if line["state"]["role"] != MeasurementRole.PARENT:
-                at, asked = (line["round"], line["arm"]), line["state"].get("expected_samples")
-                stand[at] = stand.get(at, FiledArm(asked, {}, set()))._replace(asked=asked)
-            case "sample_scored" if (line["round"], line["individual_id"]) in stand and PASSES[line["role"]].arm:
-                row, held = line["result"], stand[line["round"], line["individual_id"]]
-                if line["draw"] == "catch_up" and row["sample_key"] not in held.cells:
-                    held.caught.add(row["sample_key"])
-                held.cells[row["sample_key"]] = (row["answer"], row["cached"])
-            case "round_closed":
-                # A restated round is filed by its close alone: its ledger walked none of its arms.
-                for key, state in line["arms"].items():
-                    if state["role"] == MeasurementRole.PARENT or (line["round"], key) in stand:
-                        continue
-                    closed = {k: (answer, cached) for k, answer, cached in line["cells"].get(key, ())}
-                    caught = set(line["caught"].get(key, ()))
-                    stand[line["round"], key] = FiledArm(state.get("expected_samples"), closed, caught)
-    return stand, displaced
-
-
-class WrittenBook(NamedTuple):
-    """The account's charge book as written: each bill by its call and part, each replay's meter
-    by its id, each hold by id."""
-
-    bills: dict[tuple[str, int], dict[str, Any]]
-    replays: dict[str, dict[str, Any]]
-    holds: dict[str, dict[str, Any]]
-
-    @classmethod
-    def of(cls, lines: list[dict[str, Any]]) -> WrittenBook:
-        bills = [line for line in lines if line["record_type"] == "bill"]
-        return cls(
-            {(bill["hold_id"], bill["part"]): bill for bill in bills},
-            {line["replay_id"]: line for line in lines if line["record_type"] == "replay_metered"},
-            {line["hold_id"]: line for line in lines if line["record_type"] == "hold"},
-        )
-
-    def bill(self, send: dict[str, Any]) -> dict[str, Any] | None:
-        """A sent part's bill; ``None`` on a replay, which no wallet paid."""
-        money = send["money"]
-        if money["record_type"] != "sent":
-            return None
-        return self.bills[money["hold_id"], money["part"]]
-
-    def hold_of(self, send: dict[str, Any]) -> str:
-        """The hold a send's price was filed under on the book: a sent part's call's, a replay's job's."""
-        money = send["money"]
-        filed = money if money["record_type"] == "sent" else self.replays[money["replay_id"]]
-        return str(filed["hold_id"])
-
-    def spawned_kind(self, hold_id: str) -> str:
-        """The kind the nearest spawned job hold above *hold_id* files its sends as."""
-        hold = self.holds[hold_id]
-        while not hold["spawned"]:
-            hold = self.holds[hold["parent"]]
-        return str(hold["resource"])
-
-
-class ServedCycle(NamedTuple):
-    """A cycle as its two doors serve it, its tree entry and its dashboard, beside the ledger lines
-    they are folded from as written: its own, its chain's (its parents' up to each fork's cut, then
-    its own) and those each L4 inner cycle of that chain filed; and the account's book."""
-
-    entry: HierarchyCycle
-    dashboard: ServedDashboard | WarmingDashboard
-    own: list[dict[str, Any]]
-    chain: list[dict[str, Any]]
-    nested: list[dict[str, Any]]
-    book: WrittenBook
-
-    def arms(self) -> Iterator[tuple[str, FiledArm | None, ArmReading | None]]:
-        """Each arm of it a door serves or its lines file, at each door: where, filed, served."""
-        address = self.entry.address
-        stand, displaced = filed_arms(self.own)
-        # A round below a fork's cut is its parent's line's, restated or not.
-        mint = next(line for line in self.own if line["record_type"] == "cycle_minted")
-        stand = {at: arm for at, arm in stand.items() if at[0] >= (mint["cut_round"] or 0)}
-        tree: dict[tuple[int, str], ArmReading] = {
-            (one.facts.reading.arm.round, one.facts.reading.arm.key): one.facts.reading
-            for step in self.entry.children
-            if isinstance(step, HierarchyRound)
-            for one in step.children
-        }
-        for n, key in sorted({*stand, *tree}):
-            filed = stand.get((n, key)) or displaced.get((n, key))
-            yield f"tree {address}/r{n}/{key}", filed, tree.get((n, key))
-        if isinstance(self.dashboard, WarmingDashboard):
-            return
-        # The round it stands in is served twice once it closes: as it was narrated, and as it closed.
-        rows: defaultdict[tuple[int, str], list[ArmReading]] = defaultdict(list)
-        live = self.dashboard.current_round
-        for one in live.candidates:
-            rows[live.round, one.reading.arm.key].append(one.reading)
-        for r in self.dashboard.rounds:
-            for closed in r.candidates:
-                rows[r.round, closed.reading.arm.key].append(closed.reading)
-        stand, _ = filed_arms(self.chain)
-        for n, key in sorted({*stand, *rows}):
-            for reading in rows.get((n, key), [None]):
-                yield f"dashboard {address}/r{n}/{key}", stand.get((n, key)), reading
-
-    def sends(self) -> Iterator[tuple[int, str, dict[str, Any], dict[str, Any] | None]]:
-        """Each send its spend counts, as filed: the round, the kind, the line, and a sent call's
-        bill on the account's book. An inner run's send is its outer's in the round its
-        `root_filing` names, at its spawned job hold's kind."""
-        for line in self.chain:
-            if line["record_type"] == "token_usage":
-                yield line["round"] or 0, line["money"]["kind"], line, self.book.bill(line)
-        for line in self.nested:
-            if line["record_type"] == "token_usage":
-                kind = self.book.spawned_kind(self.book.hold_of(line))
-                yield line["root_filing"]["round"] or 0, kind, line, self.book.bill(line)
-
-
-@dataclass(frozen=True)
-class ServedLeg:
-    """What a leg's stores serve, read once at every cycle's doors, an L4 outer's inner cycles
-    included, and the answers its archive files that carry a verdict: one that errored does only
-    where the error is charged to the configuration that answered."""
-
-    stores: Stores
-    campaigns: list[HierarchyCampaign]
-    cycles: list[ServedCycle]
-    verdicts: set[str]
-
-    @classmethod
-    async def read(cls, stores: Stores) -> ServedLeg:
-        held: dict[Path, list[dict[str, Any]]] = {}
-
-        def lines(ledger: Path) -> list[dict[str, Any]]:
-            if ledger not in held:
-                held[ledger] = _jsonl(ledger)
-            return held[ledger]
-
-        campaigns, cycles = [], []
-        book = WrittenBook.of(_jsonl(stores.charges.path))
-        for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
-            tree = await answer_read(HierarchySubtreeParams(address=campaign.campaign_id), stores)
-            assert isinstance(tree, HierarchyCampaign), "a campaign's address serves its entry"
-            for entry in entries_under(tree):
-                if isinstance(entry, HierarchyCampaign):
-                    campaigns.append(entry)
-                if not isinstance(entry, HierarchyCycle):
-                    continue
-                subject = Subject.parse_address(entry.address)
-                root = subject.path[0]
-                dashboard = await answer_read(
-                    CycleDashboardParams(campaign_id=root.campaign_id, cycle_id=root.cycle_id, descend=subject.descend),
-                    stores,
-                )
-                assert isinstance(dashboard, ServedDashboard | WarmingDashboard)
-                at = descend_store(stores, subject.inside).campaigns.layout(subject.path[-1])
-                spans = _chain(at.ledger, lines)
-                cycles.append(
-                    ServedCycle(
-                        entry,
-                        dashboard,
-                        lines(at.ledger),
-                        [line for ledger, cut in spans for line in lines(ledger)[:cut]],
-                        [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in lines(inner)],
-                        book,
-                    )
-                )
-        home = Root.from_env().projects_root.parent
-        on_disk = list(home.glob("**/cycles/*/.runtime/cycle_events.jsonl"))
-        assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
-        answers = home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
-        verdicts = {
-            row["answer"]
-            for path in answers
-            for row in _jsonl(path)
-            if row["error"] is None or ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged
-        }
-        return cls(stores, campaigns, cycles, verdicts)
-
-
-def _chain(ledger: Path, lines: Callable[[Path], list[dict[str, Any]]]) -> list[tuple[Path, int | None]]:
-    """The ledgers a cycle's chain reads, root first, each with the line its child was cut at."""
-    spans: list[tuple[Path, int | None]] = [(ledger, None)]
-    while True:
-        mint = next(line for line in lines(ledger) if line["record_type"] == "cycle_minted")
-        if mint["parent"] is None:
-            return spans
-        cycle = CycleLayout.of_ledger(ledger).cycle_dir
-        ledger = CycleLayout(Path(os.path.normpath(cycle / mint["parent"]))).ledger
-        spans.insert(0, (ledger, mint["forked_at_offset"]))
-
-
-def candidates_its_own(leg: ServedLeg) -> Iterator[str]:
-    """A campaign serves as its candidates those its own cycles' rounds hold: an L4 outer never
-    counts its inner runs'."""
-    for campaign in leg.campaigns:
-        deep = campaign.facts.deep
-        assert deep is not None, "the subtree read serves every campaign deep"
-        own = sum(len(r.children) for c in campaign.children for r in c.children if isinstance(r, HierarchyRound))
-        if deep.candidates != own:
-            yield f"{campaign.address} serves {deep.candidates} candidates, its own cycles hold {own}"
-
-
-def counted_as_drawn(leg: ServedLeg) -> Iterator[str]:
-    """An arm is served its own walk's cells and those its race caught it up on as its lines drew
-    them, and a count sentence exactly where it holds fewer of its own than it was asked or any
-    caught up."""
-    for cycle in leg.cycles:
-        for where, filed, reading in cycle.arms():
-            if filed is None or reading is None or reading.samples.scored is None:
-                continue
-            caught, asked = len(filed.caught), filed.asked
-            own = len(filed.cells) - caught
-            said = (asked is not None and own < asked) or caught > 0
-            served = (reading.samples.own, reading.samples.caught, reading.samples.count is not None)
-            if served != (own, caught, said):
-                yield f"{where} draws (own, caught, said) {(own, caught, said)}, served {served}"
-
-
-def closed_as_lined(leg: ServedLeg) -> Iterator[str]:
-    """Every cell a close holds of an arm its ledger walked is a `sample_scored` line of that arm,
-    round and walk, the cell its walk stopped on included."""
-    for cycle in leg.cycles:
-        lined: defaultdict[tuple[int, str], set[tuple[str, str]]] = defaultdict(set)
-        for line in cycle.own:
-            match line["record_type"]:
-                case "round_entered":
-                    for at in [at for at in lined if at[0] >= line["round"]]:
-                        del lined[at]
-                case "sample_scored" if line["walk"] is not None:
-                    row = line["result"]
-                    lined[line["round"], line["individual_id"]].add((row["sample_key"], row["answer"]))
-                case "round_closed":
-                    for key, cells in line["cells"].items():
-                        if (at := (line["round"], key)) not in lined:
-                            continue
-                        if unlined := {(k, a) for k, a, _ in cells} - lined[at]:
-                            yield f"{cycle.entry.address}/r{at[0]}/{key} closes {len(unlined)} unlined cells"
-
-
-def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
-    """A round's bill, by kind, is the sum of what its own sends filed as billed: a send without
-    one, a replay or a call our rate priced, adds nothing, and one nothing prices reads `≥`."""
-    for cycle in leg.cycles:
-        if isinstance(cycle.dashboard, WarmingDashboard):
-            continue
-        billed: defaultdict[tuple[int, str], float] = defaultdict(float)
-        tokens, unpriced = 0, False
-        for n, kind, send, bill in cycle.sends():
-            billed[n, kind] += 0.0
-            if bill is not None:
-                price, sent = bill["price"], send["input_tokens"] + send["output_tokens"]
-                billed[n, kind] += price["usd"] if price["read"] == "reported" else 0.0
-                tokens += sent
-                unpriced |= sent > 0 and price["read"] == "unread"
-        by_round, metered = cycle.dashboard.spend_by_round, cycle.dashboard.spend_metered
-        served: dict[tuple[int, str], float] = {
-            (n, kind): usd
-            for kind, series in zip(SPEND_KIND_LABELS, by_round.series, strict=True)
-            for n, usd in zip(by_round.rounds, series.billed_usd, strict=True)
-        }
-        where = cycle.entry.address
-        for at in sorted({*billed, *served}):
-            if not isclose(served.get(at, -1.0), billed.get(at, 0.0), abs_tol=1e-6):
-                yield f"{where} round {at[0]} {at[1]} billed {billed.get(at)}, served {served.get(at)}"
-        total = sum(billed.values())
-        if not isclose(metered.billed_usd, total, abs_tol=1e-6):
-            yield f"{where} billed {total} in all, served {metered.billed_usd}"
-        if metered.billed_tokens != tokens:
-            yield f"{where} was billed {tokens} tokens, served {metered.billed_tokens}"
-        if metered.bill.startswith("≥") is not unpriced:
-            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.bill}"
-
-
-def sends_name_their_arm(leg: ServedLeg) -> Iterator[str]:
-    """Every send filed inside a pass names the arm it measured, and every send an L4 inner run
-    filed names, in its root filing, the outer pass and arm whose cell the run measures."""
-    for cycle in leg.cycles:
-        for line in cycle.own:
-            if line["record_type"] == "token_usage" and line["role"] is not None and line["arm"] is None:
-                yield f"{cycle.entry.address}: a {line['role']} send of {line['node']} names no arm"
-        for line in cycle.nested:
-            if line["record_type"] == "token_usage" and line["root_filing"]["arm"] is None:
-                yield f"{cycle.entry.address}: an inner send of {line['node']} names no host arm"
-
-
-def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
-    """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
-    run's on its host), null where none was; the remainder every other send's, so with the arms it sums to
-    the round's bill; and where an arm's pass filed a send naming no arm, no arm's bill and no remainder."""
-
-    def near(a: list[float], b: list[float]) -> bool:
-        return all(isclose(x, y, abs_tol=1e-6) for x, y in zip(a, b, strict=True))
-
-    for cycle in leg.cycles:
-        if isinstance(cycle.dashboard, WarmingDashboard):
-            continue
-        nested = {id(line) for line in cycle.nested}
-        billed: defaultdict[tuple[int, str | None, str], float] = defaultdict(float)
-        filed: set[tuple[int, str | None]] = set()
-        unknown: set[int] = set()
-        for n, kind, send, bill in cycle.sends():
-            arm = send["root_filing"]["arm"] if id(send) in nested else send["arm"]
-            filed.add((n, arm))
-            role = send["role"]
-            if arm is None and (id(send) in nested or (role is not None and MeasurementRole(role).is_proposal)):
-                unknown.add(n)
-            if bill is not None and bill["price"]["read"] == "reported":
-                billed[n, arm, kind] += bill["price"]["usd"]
-        by_round = cycle.dashboard.spend_by_round
-        round_bill = {
-            (n, kind): usd
-            for kind, series in zip(SPEND_KIND_LABELS, by_round.series, strict=True)
-            for n, usd in zip(by_round.rounds, series.billed_usd, strict=True)
-        }
-        for r in cycle.dashboard.rounds:
-            where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in r.candidates}
-            served = [(c.reading.arm.key, c.reading.spend) for c in r.candidates]
-            if r.remainder is None:
-                if any(n == r.round for n, _ in filed):
-                    yield f"{where} filed sends, served no remainder"
-                continue
-            if r.round in unknown:
-                if r.remainder.unknown is None or any(spend is not None for _, spend in served):
-                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
-                continue
-            rest = [
-                sum(usd for (n, arm, k), usd in billed.items() if n == r.round and arm not in keys and k == kind)
-                for kind in SPEND_KIND_LABELS
-            ]
-            if (spent := r.remainder.spend) is None or not near(spent.billed_usd, rest):
-                yield f"{where} filed {rest} beyond its arms, served {spent}"
-                continue
-            for key, spend in served:
-                own = [billed[r.round, key, kind] for kind in SPEND_KIND_LABELS]
-                if (spend is None) != ((r.round, key) not in filed):
-                    yield f"{where}/{key} filed {'no' if (r.round, key) not in filed else 'a'} send, served {spend}"
-                elif spend is not None and not near(spend.billed_usd, own):
-                    yield f"{where}/{key} filed {own}, served {spend.billed_usd}"
-            parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]
-            summed = [sum(column) for column in zip(*parts, strict=True)]
-            whole = [round_bill.get((r.round, kind), 0.0) for kind in SPEND_KIND_LABELS]
-            if not near(summed, whole):
-                yield f"{where} serves its arms and remainder at {summed}, its round's bill at {whole}"
-
-
-def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
-    """An arm's served counts are the rows its round filed for it: the cells it holds, those of
-    them replayed, and those its archive files a verdict of."""
-    for cycle in leg.cycles:
-        for where, filed, reading in cycle.arms():
-            cells = [] if filed is None else list(filed.cells.values())
-            held = (
-                (len(cells), sum(replay for _, replay in cells)) if cells else (None, None),
-                sum(answer in leg.verdicts for answer, _ in cells),
-            )
-            served = None
-            if reading is not None:
-                n = 0 if reading.own is None else reading.own.n
-                served = ((reading.samples.scored, reading.samples.cached), n)
-            if served != held:
-                yield f"{where} files ((cells, replayed), verdicts) {held}, served {served}"
-
-
-def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
-    """A cycle is served stopped exactly as its ledger's last declared phase states it."""
-    for cycle in leg.cycles:
-        phases = [line for line in cycle.own if line["record_type"] == "run_phase"]
-        state = phases[-1]["state"] if phases else {"run_phase": None}
-        declared = None
-        if (reason := state.get("stop_reason")) is not None:
-            declared = (reason, state.get("cause"), state["detail"], phases[-1]["timestamp"])
-        for door, stop in (("tree", cycle.entry.state.stop), ("dashboard", cycle.dashboard.stop)):
-            served = None
-            if stop is not None:
-                said = stop.model_dump(mode="json")
-                served = (said["stop_reason"], said["cause"], said["detail"], said["at"])
-            if served != declared:
-                yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
-
-
-def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
-    """A head-to-head counts, for an arm, its pair and each contrast it joins, the bench rows of the
-    pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread."""
-    subjects: defaultdict[str, list[Subject]] = defaultdict(list)
-    for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
-        subjects[held.dataset_name].append(Subject(held.campaign_id))
-    # One table a dataset: no column reads an L4 outer and a target's campaign as one quantity.
-    tables = [table for of in subjects.values() if (table := subject_evidence(leg.stores, of).head_to_head) is not None]
-    filed: dict[tuple[str, str], set[str]] = {}
-    for cycle in leg.cycles:
-        campaign = Subject.parse_address(cycle.entry.address).campaign_id
-        for line in cycle.own:
-            # A pass a stop cut short is read nowhere, and a verify names no subject.
-            if line["record_type"] == "pass_graded" and line["state"] == "read" and line["subject"]:
-                sent = line["verification"]
-                rows = {key for key, answer, _ in sent["cells"] if answer in leg.verdicts}
-                filed[campaign, sent["sp_hash"]] = rows
-    selected: defaultdict[str, set[str]] = defaultdict(set)
-    for row in [row for table in tables for row in table.rows]:
-        origin, pick, pair = row.bench.origin, row.bench.selected, row.bench.vs_origin
-        if origin is None and pick is None and any(at[0] == row.campaign_id for at in filed):
-            yield f"{row.campaign_id} graded a bench pass, served none"
-        for reading, member in ((origin, pair.a), (pick, pair.b)):
-            if reading is None:
-                continue
-            rows = filed.get((row.campaign_id, reading.sp_hash), set())
-            if reading is pick:
-                selected[row.campaign_id] = rows
-            served = (reading.n, reading.n if member is None else member.n)
-            if served != (len(rows), len(rows)):
-                yield f"{row.campaign_id} {reading.arm.label} filed {len(rows)} bench rows, served (arm, pair) {served}"
-    for contrast in [contrast for table in tables for contrast in table.contrasts]:
-        arms = [*contrast.a.replicates, *contrast.b.replicates]
-        shared = set.intersection(*(selected[arm] for arm in arms))
-        n = None if contrast.lift is None else contrast.lift.estimate.n
-        if set(contrast.differences) != shared or n != (len(shared) if len(shared) > 1 else None):
-            yield f"{arms} share {len(shared)} filed bench rows, served {n}"
-
-
-def walked_once(leg: ServedLeg) -> Iterator[str]:
-    """A walk reads a cell once: past its round's last entry, no arm's lines file a (walk, draw,
-    cell) again once one carried a verdict; an errored attempt the configuration is not charged is
-    asked again (`turns.py::_Phase.owed_catch_ups`)."""
-    for cycle in leg.cycles:
-        read: set[tuple[int, str, int, str, str]] = set()
-        for line in cycle.own:
-            match line["record_type"]:
-                case "round_entered":
-                    read = {at for at in read if at[0] < line["round"]}
-                case "sample_scored" if line["walk"] is not None:
-                    row = line["result"]
-                    at = (line["round"], line["individual_id"], line["walk"], line["draw"])
-                    if (*at, row["sample_key"]) in read:
-                        yield f"{cycle.entry.address}/r{at[0]}/{at[1]} walk {at[2]} {at[3]} files {row['sample_key'][:8]} again"
-                    if row["error"] is None or ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged:
-                        read.add((*at, row["sample_key"]))
-
-
-def read_within_draw(leg: ServedLeg) -> Iterator[str]:
-    """A round's arms and its parent read no row past its draw: every arm walk opens on the whole
-    draw (`sample_total`), so the rows they read together number no more than it; the origin
-    panel's and the bench's reads are the round's past its draw, by design."""
-    for cycle in leg.cycles:
-        read: defaultdict[int, set[str]] = defaultdict(set)
-        drawn: dict[int, int] = {}
-        for line in cycle.own:
-            if line["record_type"] != "sample_scored" or line["role"] not in ("panel", "parent"):
-                continue
-            read[line["round"]].add(line["result"]["sample_key"])
-            if line["role"] == "panel" and line["draw"] == "own":
-                drawn[line["round"]] = max(drawn.get(line["round"], 0), line["sample_total"])
-        for rnd, total in drawn.items():
-            if len(read[rnd]) > total:
-                yield f"{cycle.entry.address}/r{rnd} read {len(read[rnd])} rows on a draw of {total}"
-
-
-def bought_within_ceiling(leg: ServedLeg) -> Iterator[str]:
-    """A round's arm walks and the parent's reads buy no more cells, unreplayed, than its wiring's
-    ceiling; its origin-panel reads (`panel_cells`) are unknown before the walk, so unasserted."""
-    for cycle in leg.cycles:
-        wired = [line for line in cycle.chain if line["record_type"] == "run_wiring"]
-        for line in cycle.own if wired else ():
-            if line["record_type"] == "round_closed" and line["round"] > 0:
-                walk = sum(not r for cells in line["cells"].values() for _, _, r in cells)
-                if walk > (ceiling := wired[-1]["round_walk_cells_ceiling"]):
-                    yield f"{cycle.entry.address}/r{line['round']} bought {walk} > {ceiling}"
-
-
-def ranked_crown(leg: ServedLeg) -> Iterator[str]:
-    """A round a ranking selector crowned files the rule it ranked by as what decided it, never
-    the race's pairing (`RankingSelector.select`)."""
-    root, campaigns = Root.from_env(), leg.stores.campaigns
-    selectors = {
-        held.campaign_id: select_optimizer(
-            cycle_config(leg.stores, campaigns.campaign_cycle(held.root_hop)).config.optimization, root
-        ).selector
-        for held in campaigns.list_campaigns(lifecycle="all")
-    }
-    # A member declares the protocol by subclassing it, which no `isinstance` reads.
-    ranks_by = {
-        held: selector.name for held, selector in selectors.items() if RankingSelector in type(selector).__mro__
-    }
-    ranked = {"state": ReadingState.RANKED.value, "a": None, "b": None}
-    for cycle in leg.cycles:
-        rule = ranks_by.get(Subject.parse_address(cycle.entry.address).campaign_id)
-        for line in cycle.own if rule else ():
-            election = line.get("election") if line["record_type"] == "round_closed" else None
-            if election and election["ending"] == RoundEnding.CROWNED.value:
-                said = {k: election["deciding_pair"][k] for k in (*ranked, "ranked_by")}
-                if said != ranked | {"ranked_by": rule}:
-                    yield f"{cycle.entry.address}/r{line['round']} crowned by {rule}, filed {said}"
-
-
-def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
-    """A nested address serves its entry in its top campaign's read: at the head, at the middle line of the top's
-    root ledger, and under the abort lens, which reads alike at every depth."""
-
-    async def read(address: str, at: int | None, lens: str | None) -> HierarchyCampaign | HierarchyCycle:
-        root = leg.stores.campaigns.campaign(Subject.parse_address(address).root_campaign_id).root_hop
-        at_cycle = None if at is None else Subject(root.campaign_id, root.cycle_id).address
-        params = HierarchySubtreeParams(address=address, at=at, at_cycle=at_cycle, lens=lens)
-        served = await answer_read(params, leg.stores)
-        assert isinstance(served, HierarchyCampaign | HierarchyCycle), "an address serves its entry"
-        return served
-
-    async def nested_in(address: str, at: int | None, lens: str | None) -> dict[str, str]:
-        # Digests, so no top tree stays held while its nested reads build theirs.
-        return {
-            e.address: stable_hash(e.model_dump(mode="json"))
-            for e in entries_under(await read(address, at, lens))
-            if isinstance(e, HierarchyCampaign | HierarchyCycle) and Subject.parse_address(e.address).inside
-        }
-
-    async def wrong() -> list[str]:
-        found: list[str] = []
-        hosts = {Subject.parse_address(c.address).root_campaign_id for c in leg.campaigns if c.parent is not None}
-        for held in [c for c in leg.stores.campaigns.list_campaigns(lifecycle="all") if c.campaign_id in hosts]:
-            middle = len(_jsonl(leg.stores.campaigns.layout(held.root_hop).ledger)) // 2
-            for at, lens in ((None, None), (middle, None), (None, "abort:all_off")):
-                for address, digest in (await nested_in(held.campaign_id, at, lens)).items():
-                    served = await read(address, at, lens)
-                    if stable_hash(served.model_dump(mode="json")) != digest:
-                        found.append(f"{address} at {at} under {lens} serves otherwise than its top read")
-        return found
-
-    yield from asyncio.run(wrong())
-
-
-INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
-    nested_reads_as_top,
-    candidates_its_own,
-    counted_as_drawn,
-    closed_as_lined,
-    walked_once,
-    read_within_draw,
-    round_bills_as_filed,
-    sends_name_their_arm,
-    arm_bills_as_filed,
-    cells_as_filed,
-    stop_as_declared,
-    bench_counts_as_filed,
-    bought_within_ceiling,
-    ranked_crown,
-)
-
-
-def served_wrong(stores: Stores) -> list[str]:
-    """What the leg's *stores* serve that the records on disk do not say, by invariant."""
-    leg = asyncio.run(ServedLeg.read(stores))
-    return [f"{rule.__name__}: {said}" for rule in INVARIANTS for said in rule(leg)]
-
-
-def held_to_its_records(stores: Stores) -> None:
-    if wrong := served_wrong(stores):
-        raise SystemExit("\n".join(["offline run: served otherwise than filed", *wrong]))
-
-
 def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
     out = {"estimator": BehaviourKeys.held().cell_estimator}
@@ -2664,9 +2064,9 @@ def cut_from_keys(hashed: Any, read: Iterable[str]) -> list[str]:
     return sorted({t for t in _HEX_TOKEN.findall(text) for v in read if v.startswith(t) or t.startswith(v)})  # fmt: skip
 
 
-def behaviour_keys(home: Path, names: Sequence[str]) -> bool:
+def behaviour_keys(homes: Mapping[str, Path]) -> bool:
     """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight-run trace in
-    *home*, naming it on a `wrote` or `unchanged` line (`gate.py::_rewrote`); `True` where it moved,
+    its full entry's home (*homes*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `True` where it moved,
     or where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what
     a run read off the file vouches for the run under the key it writes, so one run proves it."""
     builtin = {
@@ -2686,13 +2086,13 @@ def behaviour_keys(home: Path, names: Sequence[str]) -> bool:
             cut[key] = tokens
         return stable_hash(hashed)
 
-    for name in sorted(builtin.intersection(names)):
-        trace = BehaviourTrace.read(home / name)
-        material = [trace.decisions, trace.requests, unrun(name, home)]
-        fingerprints[name] = keyed(name, home / name, material, trace.requests)
+    for name in sorted(builtin.intersection(homes)):
+        trace = BehaviourTrace.read(homes[name] / name)
+        material = [trace.decisions, trace.requests, unrun(name, homes[name])]
+        fingerprints[name] = keyed(name, homes[name] / name, material, trace.requests)
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     corpus = corpus_file.read_text(encoding="utf-8")
-    if "potter" in names and (nested := home / "potter" / L4 / TRACE).is_file():
+    if "potter" in homes and (nested := homes["potter"] / "potter" / L4 / TRACE).is_file():
         inner = BehaviourTrace.read(nested.parent)
         fingerprint = keyed("estimator", nested.parent, inner.inner_half(), inner.inner_requests)
         # `stable_hash`'s own canonical form, so the key is the hash of the file a reader opens.
@@ -2723,7 +2123,7 @@ _OPTIMIZERS = PACKAGE_ROOT / "application" / "optimizers"
 
 
 def _toolkit(path: Path) -> bool:
-    """The optimizer toolkit, which no built-in's package holds and members import (`gate.py::_MEMBER_FENCE`)."""
+    """The optimizer toolkit, which no built-in's package holds and members import (`gatehouse/layering.py::_MEMBER_FENCE`)."""
     return path.parent == _OPTIMIZERS or path.is_relative_to(_OPTIMIZERS / "variation")
 
 
@@ -2859,8 +2259,11 @@ def ran_lines(workspace: Path, *, recursive: bool) -> defaultdict[str, set[int]]
     return ran
 
 
-def coverage_by_package(home: Path) -> list[str]:
-    ran = ran_lines(home, recursive=True)
+def coverage_by_package(homes: Iterable[Path]) -> list[str]:
+    ran: defaultdict[str, set[int]] = defaultdict(set)
+    for home in homes:
+        for name, lines in ran_lines(home, recursive=True).items():
+            ran[name] |= lines
     counted: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for path in PACKAGE_ROOT.rglob("*.py"):
         parts = path.relative_to(PACKAGE_ROOT).parts
@@ -2873,13 +2276,6 @@ def coverage_by_package(home: Path) -> list[str]:
         f"coverage {package}: {hit}/{n} function-body lines ran ({100 * hit // max(n, 1)}%)"
         for package, (hit, n) in sorted({**counted, "(all)": total}.items())
     ]
-
-
-def named_home() -> Path:
-    named = os.environ.get("PROMPTPOTTER_HOME")
-    if not named:
-        raise SystemExit("offline run: set PROMPTPOTTER_HOME to the directory it may write into")
-    return Path(named.removeprefix("\\\\?\\")).expanduser().resolve()
 
 
 def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
@@ -2906,7 +2302,7 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
                 hit.update(d for d in owners if target.startswith(d))
         return hit
 
-    # Only the optimizers package imports a member package (`gate.py::_IMPORTS_OPTIMIZER`).
+    # Only the optimizers package imports a member package (`gatehouse/layering.py::_IMPORTS_OPTIMIZER`).
     shared = imports(Path(optimizers.__file__).parent.glob("*.py"))
     out = {}
     for name in names:
@@ -2922,46 +2318,64 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     return out
 
 
-def optimizer_keys(kept: LastGreen, names: Sequence[str], *, controlled: bool) -> dict[str, str]:
-    # A controlled workspace runs several optimizers, so it reads every one.
+assert {
+    p.relative_to(REPO).as_posix() for p in (BEHAVIOUR_KEYS_FILE, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS)
+} == set(LEG_OUTPUTS), "`last_green.py::LEG_OUTPUTS` names what `behaviour_keys` writes"
+
+
+def reached_keys(tree: LastGreen, names: Sequence[str], *, controlled: bool) -> dict[str, str]:
+    """Per workspace of *names*, the key of the sources its optimizer reaches (a controlled run's
+    reads every one), less what a build writes (`LEG_OUTPUTS`), so a moved key rebuilds no leg."""
     skipped = {} if controlled else unreached(names)
-    # Its own output is no source: regenerating the keys reruns no optimizer.
-    keyed = BEHAVIOUR_KEYS_FILE.relative_to(REPO).as_posix()
-    return {name: kept.key(OFFLINE_RUN_READS, without=(*skipped.get(name, ()), keyed)) for name in names}
+    cut = {name: (*LEG_OUTPUTS, *skipped.get(name, ())) for name in names}
+    return {name: tree.key((*OFFLINE_RUN_READS, *(f"-{path}" for path in cut[name]))) for name in names}
 
 
-def still_green(home: Path, keys: dict[str, str]) -> set[str]:
-    # In the workspace, never the clone's store: another tree rewriting the shared home takes it.
-    stamps = {n: home / n / GREEN for n in keys}
-    return {n for n, k in keys.items() if stamps[n].is_file() and stamps[n].read_text("utf-8") == k}
+@dataclass(frozen=True)
+class Stored:
+    """One entry of the leg store (`last_green.py::LEG_STORE`, in the clone's cache): a home whose
+    `<home>/<workspace>/` holds legs as one run lays them out, built by *kind* (`STRAIGHT`, `FULL`,
+    `WALK`, `CONTROLLED_KIND`) under *key*, the content its owner reaches and the knobs it ran on.
+    Built once, under its lock, and read by every consumer; `BUILT`, written last, says it stands."""
 
+    kind: str
+    owner: str
+    key: str
 
-def holds_run(home: Path, run: str) -> bool:
-    try:
-        return bool(json.loads((home / STAMP).read_text(encoding="utf-8")).get("run") == run)
-    except OSError, ValueError:
-        return False
+    @classmethod
+    def of(cls, kind: str, owner: str, reached: str, knobs: Sequence[str]) -> Stored:
+        return cls(kind, owner, digest(reached.encode(), kind.encode(), *(k.encode() for k in knobs)).hex())
 
+    @property
+    def home(self) -> Path:
+        return Path(long_path(clone_cache() / LEG_STORE / self.kind / self.owner / self.key[:24]))
 
-def claim_home(home: Path, stamp: dict[str, object]) -> Path:
-    """Stamped before anything else is written, so a killed run leaves a claimable home."""
-    if home.is_dir() and any(home.iterdir()):
-        if not (home / STAMP).is_file():
-            raise SystemExit(f"offline run: {home} holds files and no {STAMP}; refusing to write")
-        rmtree_robust(home)
-    home.mkdir(parents=True, exist_ok=True)
-    (home / STAMP).write_text(json.dumps(stamp, indent=1) + "\n", encoding="utf-8")
-    return home
+    @property
+    def lock(self) -> Path:
+        return self.home.with_name(f"{self.home.name}.lock")
 
+    def built(self) -> bool:
+        return (self.home / BUILT).is_file()
 
-def prepared_home(home: Path, stamp: dict[str, object], due: Sequence[str], *, held: bool) -> None:
-    """*home* cleared for *due*'s workspaces."""
-    if held:
-        for name in due:
-            if (home / name).exists():
-                rmtree_robust(home / name)
-    else:
-        claim_home(home, stamp)
+    def file(self, workspaces: Sequence[str]) -> None:
+        stamp = {"offline": True, "note": LABEL, "kind": self.kind, "key": self.key, "workspaces": list(workspaces)}
+        (self.home / BUILT).write_text(json.dumps(stamp, indent=1) + "\n", encoding="utf-8")
+        self.used()
+
+    def used(self) -> None:
+        """Filed as its kind and owner's newest, as a build or a hit on it: the `STORE_KEPT` newest in
+        that order (`KEPT`) stand, and every other built entry beside them is evicted, so a filing
+        another tree or a copy left evicts no entry a run of this tree just read."""
+        owner = self.home.parent
+        with exclusive(owner / f"{KEPT}.lock"):
+            try:
+                order = list(json.loads((owner / KEPT).read_text(encoding="utf-8")))
+            except OSError, ValueError, TypeError:
+                order = []
+            kept = [*(name for name in order if name != self.home.name), self.home.name][-STORE_KEPT:]
+            replace_changed(owner / KEPT, json.dumps(kept) + "\n")
+            for old in (d for d in owner.iterdir() if (d / BUILT).is_file() and d.name not in kept):
+                rmtree_robust(old)
 
 
 def child_env() -> dict[str, str]:
@@ -2981,739 +2395,24 @@ def leg_env(root: Path) -> dict[str, str]:
     return {"PROMPTPOTTER_HOME": long_path(root), "BOX_KEY_FILE": box_key}
 
 
-def decided(workspace: Path, *, after: int) -> dict[str, Any]:
-    """Less what a resume legitimately moves: its init records, the checkouts it deleted, the round
-    it re-enters, and which of a round's cells it paid and which it replayed, by path (`CELL_ROWS`): a
-    cell answered before a pause inside a round replays on the resume. The harness's call counts
-    stay, so a resume that re-walked a banked round reads MOVED."""
-    doc = BehaviourTrace.read(workspace).decisions
-    kept = {k: v for k, v in doc["ledger"].items() if k not in RESUME_APPENDS}
-    rounds = [r for r in doc["rounds"] if r["round"] > after]
-    out: dict[str, Any] = unsplit({**doc, "ledger": kept, "rounds": rounds})
-    return out
-
-
-def unsplit(node: Any, key: str = "") -> Any:
-    """*node* less which of a round's cells a launch paid and which it replayed (`ROW_SPLIT`)."""
-    if isinstance(node, list):
-        return [unsplit(v) for v in node]
-    if not isinstance(node, dict):
-        return node
-    if key in CELL_ROWS:
-        return {
-            arm: [
-                {k: v for k, v in row.items() if k not in ROW_SPLIT} if isinstance(row, dict) else row for row in rows
-            ]
-            for arm, rows in node.items()
-        }
-    return {k: unsplit(v, k) for k, v in node.items()}
-
-
-def recombined(workspace: Path, host: str) -> int:
-    """Distinct lineages naming two parents whose *host* step moved a locus."""
-    found: set[str] = set()
-
-    def walk(node: Any) -> None:
-        if isinstance(node, dict):
-            steps = node.get("variations")
-            if (
-                len(node.get("parent_ids") or ()) == 2
-                and isinstance(steps, list)
-                and any(s["node"].endswith(f":{host}") and s["loci"] for s in steps)
-            ):
-                found.add(json.dumps(node, sort_keys=True))
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for value in node:
-                walk(value)
-
-    for path in data_root(workspace).glob("projects/*/campaigns/*/cycles/*/rounds/*.json"):
-        walk(json.loads(path.read_text(encoding="utf-8")))
-    return len(found)
-
-
-def crossed_legs(pause_after: int, by_l2: Path) -> bool:
-    """Prints the crossover legs' reading (*by_l2* the last of them); True where they held."""
-    straight, paused = (by_l2.parent / leg for leg in (CROSSED, f"{CROSSED}-{RESUMED}"))
-    hosted = {
-        "locus_crossover": recombined(straight, "locus_crossover"),
-        "l1_generate": recombined(straight, "l1_generate"),
-        "l2_context": recombined(by_l2, "l2_context"),
-    }
-    twins = [decided(at, after=pause_after) for at in (straight, paused)]
-    # A move of the bill alone is spend, read beside the record: a hole never replays.
-    # A stopped pass the resume sends again replays its cells and files again: each counts once.
-    cells = [twin.pop("harness")["backend_cells"] for twin in twins]
-    for twin in twins:
-        passes = twin["ledger"]["passes_graded"]
-        for graded in passes:
-            del graded["reserve_tokens"], graded["reserve_usd"]
-        twin["ledger"]["passes_graded"] = sorted({json.dumps(g, sort_keys=True) for g in passes})
-    same = twins[0] == twins[1]
-    # The origin's charged errors stand in the bar its first election read, which the resume replays.
-    charged = sum(
-        r["record_type"] == "arm" and r["round"] == 0 and '"PIPELINE"' in json.dumps(r) for r in leg_ledger(straight)
-    )
-    print(
-        f"potter: crossover on, two-parent arms recombined by host {hosted}; its origin charged "
-        f"{charged} pipeline errors; paused after round {pause_after} and resumed, decisions "
-        f"{'UNMOVED' if same else 'MOVED'} (backend cells {cells[0]} -> {cells[1]}); hosted by L2, "
-        f"rounds {(uneven := uneven_rounds(by_l2)) or 'NONE'} walked unevenly"
-    )
-    return all(hosted.values()) and same and charged > 0 and bool(uneven)
-
-
-def uneven_rounds(workspace: Path) -> list[int]:
-    """The rounds of a leg's line whose proposed arms walked apart: one ended its own walk early and
-    one stopped where its own was whole, the whole draw (no catch-up sends one past it). Only there
-    does a number read off another arm's walk differ from one read off the arm's own."""
-    walked: defaultdict[int, set[bool]] = defaultdict(set)
-    for (n, _), arm in filed_arms(leg_ledger(workspace))[0].items():
-        if asked := arm.asked or 0:
-            walked[n].add(len(arm.cells) < asked)
-    return [n for n, short in walked.items() if short == {True, False}]
-
-
-def less_heals(workspace: Path) -> dict[str, Any]:
-    """Less what a heal adds to a call: its sends, and the failed attempts the call records."""
-    doc = BehaviourTrace.read(workspace).decisions
-    calls = sorted(
-        ({**c, "repairs": None} for c in doc["ledger"]["optimizer_calls"]), key=lambda c: json.dumps(c, sort_keys=True)
-    )
-    harness = {k: v for k, v in doc["harness"].items() if k != "llm_calls"}
-    return {**doc, "ledger": {**doc["ledger"], "optimizer_calls": calls}, "harness": harness}
-
-
-def healed_leg(healed: Path) -> bool:
-    """Prints the healed leg's reading; True where it decided what potter's straight run did."""
-    potter = healed.parent
-    calls = BehaviourTrace.read(healed).decisions["ledger"]["optimizer_calls"]
-    moved = _moved(less_heals(healed), less_heals(potter), "decisions", 2)
-    print(
-        f"potter: {len(HEALS)} calls answered invalid healed, {sum(len(c['repairs'] or ()) for c in calls)} "
-        f"failed attempts recorded; decisions {'MOVED ' + ', '.join(moved) if moved else 'UNMOVED'}"
-    )
-    return not moved
-
-
-def unhealed_marks(workspace: Path) -> Counter[str]:
-    """Each parse failure the run recorded: L1's by round, a layer's warning, a child's refusal."""
-    doc = BehaviourTrace.read(workspace).decisions
-    marks = Counter(w["kind"] for w in doc["ledger"]["round_warnings"])
-    for r in doc["rounds"]:
-        if r["l1_parse_failure"] is not None:
-            marks[r["l1_parse_failure"]] += 1
-        for arm in r["arms"].values():
-            marks.update(arm["failures"] or [])
-    parse_failures = (PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING, "layer_parse_failure")
-    return Counter({mark: n for mark, n in marks.items() if mark in parse_failures})
-
-
-def unhealed_leg(name: str, unhealed: Path) -> bool:
-    """Prints the unhealed leg's reading; True where the run recorded each call's mark once."""
-    marks, owed = unhealed_marks(unhealed), Counter(mark for _, mark in UNHEALED[name].values())
-    print(
-        f"{name}: {len(UNHEALED[name])} calls answered invalid on every send, recorded "
-        f"{dict(sorted(marks.items()))}{'' if marks == owed else f' (owed {dict(owed)})'}"
-    )
-    return marks == owed
-
-
-def moved_against(home: Path, earlier: Path, names: Sequence[str]) -> list[str]:
-    """Per trace every leg of *names* wrote, which of its fields moved against *earlier*'s home,
-    then which of its derived files did; a leg the earlier run lacks has no base."""
-    said = []
-    for name in names:
-        legs = [home / name / TRACE, *(home / name).glob(f"*/{TRACE}")]
-        for trace in sorted(t for t in legs if t.is_file()):
-            leg = trace.parent.relative_to(home).as_posix()
-            if not (then := earlier / leg / TRACE).is_file():
-                said.append(f"{leg}: against {earlier}: no base")
-                continue
-            now, base = BehaviourTrace.read(trace.parent), BehaviourTrace.read(then.parent)
-            derived = derived_moved(now.derived(trace.parent), base.derived(then.parent))
-            verdicts = ["MOVED " + ", ".join(moved) if moved else "UNMOVED" for moved in (now.moved(base), derived)]
-            said.append(f"{leg}: against {earlier}: {verdicts[0]}; derived {verdicts[1]}")
-    return said
-
-
-def derived_moved(now: dict[str, dict[str, str]], then: dict[str, dict[str, str]]) -> list[str]:
-    """The derived files whose digest moved, by name; a cycle one side lacks, by its label."""
-    return sorted(
-        {
-            name if label in now and label in then else label
-            for label in now.keys() | then.keys()
-            for name in now.get(label, {}).keys() | then.get(label, {}).keys()
-            if now.get(label, {}).get(name) != then.get(label, {}).get(name)
-        }
-    )
-
-
-def read_straight(name: str, workspace: Path, *, leg: str = "") -> int:
-    """Prints the straight run's reading, *leg* naming a straight run beside it; nonzero where its
-    bench is ungraded, or a race that settles arms `locked_in` (`LOCKS_IN`) settled none."""
-    said = f"{name} {leg}" if leg else name
-    decisions = BehaviourTrace.read(workspace).decisions
-    ran = decisions["run"]
-    (cycle,) = (data_root(workspace) / PROJECTS_DIR).glob("*/campaigns/*/cycles/*")
-    locked = sum(arm["locked_at"] is not None for r in decisions["rounds"] for arm in r["arms"].values())
-    if name in LOCKS_IN:
-        print(f"{said}: its race settled {locked} arms locked_in{'' if locked else ' (owed 1+)'}")
-    bench = ran["bench"]
-    lift = None if bench is None else bench["vs_origin"]["lift"]
-    headline = (
-        f"{lift['value']:+.3f}"
-        if lift is not None
-        else "NO BENCH HEADLINE"
-        if bench is None
-        else f"none ({bench['vs_origin']['read']})"
-    )
-    print(f"{said}: {ran['stop_reason']}, bench lift {headline} -- {cycle}")
-    return int(not _graded(bench) or (name in LOCKS_IN and not locked))
-
-
-def seeded_leg(name: str, workspace: Path) -> bool:
-    """*name*'s straight run on a second seed, read as its straight run is."""
-    return not read_straight(name, workspace, leg=SEEDED)
-
-
-def even_leg(name: str, workspace: Path) -> bool:
-    """*name*'s race in an A/A world: the arms it cut of those it raced past the origin, every one
-    a false cut, read against the race's ε. ε bounds a posterior at each look, never the rate over
-    a walk's looks, so the reading decides nothing; a leg that raced no arm fails."""
-    epsilon = select_optimizer(bench_choice(name), Root.from_env()).knobs_of("pobb", PoBBKnobs).epsilon
-    raced = [arm for r in BehaviourTrace.read(workspace).decisions["rounds"][1:] for arm in r["arms"].values()]
-    if not raced:
-        print(f"{name} {EVEN}: FAILED -- no arm raced past the origin")
-        return False
-    cut = sum(arm["eliminated"] is not None for arm in raced)
-    over = " (ABOVE ε)" if cut / len(raced) > epsilon else ""
-    print(f"{name} {EVEN}: an A/A race cut {cut} of {len(raced)} arms, against ε {epsilon}{over}")
-    return True
-
-
-def _the_record(workspace: Path) -> dict[str, Any]:
-    """A trace's decisions less the bill: the harness's counts, and which walk paid a cell and which
-    replayed it (a cell the press bought ahead and no turn took replays on the arm's next walk)."""
-    decisions = BehaviourTrace.read(workspace).decisions
-    record: dict[str, Any] = unsplit({k: v for k, v in decisions.items() if k != "harness"})
-    return record
-
-
-def read_warm(name: str, pause_after: int, workspace: Path) -> bool:
-    """*name*'s warm run against the same pressed, and each paused inside a walk then resumed:
-    each reads the record the warm run filed, on a ruler that holds a level past round 1."""
-    home, failed = workspace.parent, 0
-    rows = {leg: rows_read(home / leg) for leg in (WARM, PRESSED, RESUMED, PRESSED_RESUMED)}
-    # Past round 1 (round 0 is the origin's) a ruler stands, so a race choosing rows by it never reads cold.
-    if cold := [leg for leg, read in rows.items() if "cold" in read[2:]]:
-        print(f"{name}: a warm leg chose its rows on a cold ruler past round 1: {cold} {rows}")
-        failed += 1
-    same_pressed = _the_record(home / PRESSED) == _the_record(home / WARM)
-    failed += not same_pressed
-    # The press reached the walk, and a cut wasted at most the press; both counts say one bill.
-    bill = PressBill.read(home / PRESSED)
-    billed = bill.depth == PRESS.cells and bill.most_wasted <= PRESS.cells
-    billed = billed and bill.discarded == bill.served
-    failed += not billed
-    sent = {leg: BehaviourTrace.read(home / leg) for leg in (WARM, PRESSED)}
-    # A press moves the bill, never the record: an optimizer request reading a cell the press bought
-    # past a close read the running campaign's banked spend as its memory.
-    asked = [n for n, h in sent[PRESSED].requests.items() if sent[WARM].requests.get(n) != h]
-    failed += bool(asked)
-    print(
-        f"{name}: pressed {PRESS.cells} cells x {PRESS.abreast} on a warm ruler "
-        f"(rows {sorted(set(rows[WARM]))}), backend cells "
-        f"{sent[WARM].decisions['harness']['backend_cells']} -> "
-        f"{sent[PRESSED].decisions['harness']['backend_cells']}, "
-        f"record {'UNMOVED' if same_pressed else 'MOVED'}, at depth {bill.depth} a walk wasted "
-        f"at most {bill.most_wasted}, {bill.discarded} discarded (dashboard {bill.served})"
-        f"{'' if billed else ' (NOT the press it was handed)'}"
-        f"{f', requests MOVED {sorted(asked)}' if asked else ', requests UNMOVED'}"
-    )
-    failed += resumed_leg(name, home, WARM, RESUMED, pause_after)
-    return not failed + resumed_leg(name, home, PRESSED, PRESSED_RESUMED, pause_after)
-
-
-def resumed_leg(name: str, home: Path, straight: str, leg: str, pause_after: int) -> int:
-    """*leg* paused inside a walk and resumed against its *straight* twin: the warm run's requests,
-    and its twin's decisions, backend cells, bills, priced keys and filed answers."""
-    again = decided(home / leg, after=pause_after)
-    same = decided(home / straight, after=pause_after) == again
-    traces = {at: BehaviourTrace.read(home / at) for at in (WARM, straight, leg)}
-    # A cell the press bought and no turn took is no memory of its campaign's, however it ended.
-    asked = sorted(n for n, h in traces[leg].requests.items() if traces[WARM].requests.get(n) != h)
-    # A cell the race took before the pause, past its opening draw included (potter's `informative`
-    # rows), is never bought again, and each is billed and priced once.
-    cells = [(traces[at].decisions["harness"]["backend_cells"], *bought(home / at)) for at in (straight, leg)]
-    # A cell filed as it arrived and banked at the pause is filed once, as its twin files it.
-    answers = [filed_answers(home / at) for at in (straight, leg)]
-    refiled = sorted(
-        f"{key[1][:8]} {answers[0][key]}->{answers[1][key]}"
-        for key in {*answers[0], *answers[1]}
-        if answers[0][key] != answers[1][key]
-    )
-    # Past the resume's re-entry each cell's walk and draw is filed as often as its twin files it,
-    # so each arm counts its own walk's cells and its catch-ups as its twin does.
-    lines = [walked_lines(home / at) for at in (straight, leg)]
-    redrawn = sorted(f"r{at[0]} {at[1][:8]}" for at in {*lines[0], *lines[1]} if lines[0].get(at) != lines[1].get(at))
-    same = same and cells[0] == cells[1] and not refiled and not asked and not redrawn
-    at, inside = stopped_at(home / leg, StopReason.PAUSED)
-    # Inside a round past the boundary, whose walk banked.
-    landed = inside and at > pause_after
-    where = f"inside round {at} past its banked walk" if inside else f"after round {at}"
-    print(
-        f"{name}: {leg} paused {where}{'' if landed else ' (NOT where its leg pauses)'} and "
-        f"resumed, decisions, requests, backend cells, bills, priced keys and filed answers "
-        f"{'UNMOVED' if same else 'MOVED'} ({cells[0]} -> {cells[1]}"
-        f"{f', requests MOVED {asked}' if asked else ''}"
-        f"{f', {len(refiled)} cells filed otherwise {refiled[:3]}' if refiled else ''}"
-        f"{f', {len(redrawn)} arms filed walk lines otherwise {redrawn[:3]}' if redrawn else ''})"
-    )
-    return int(not _graded(again["run"]["bench"]) or not same) + int(not landed)
-
-
-def arrived_leg(pause_after: int, workspace: Path) -> bool:
-    """Potter's rolling race read in arrival order, paused inside a walk and resumed: before the
-    pause some walk took a row ahead of one it sent earlier, and the resumed round reads first
-    every row the run filed, in that order (`turns.py::_ScoringPhase.filed_reads`). Its
-    record is never held to the unpaused run's: the pause cuts the walk where it was pressed."""
-    at, inside = stopped_at(workspace, StopReason.PAUSED)
-    sent: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
-    took: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
-    filed: list[tuple[str, int]] = []
-    reread: list[tuple[str, int]] | None = None
-    for record in leg_ledger(workspace):
-        match record.get("record_type"):
-            case "run_phase" if record["state"].get("stop_reason") == StopReason.PAUSED:
-                reread = []
-            case "sample_started" if reread is None and record.get("round"):
-                sent[record["round"], record["individual_id"]].append(record["position"])
-            case "sample_scored" if record.get("round") == at and record.get("role") != "bench":
-                (filed if reread is None else reread).append((record["individual_id"], record["position"]))
-            case "sample_scored" if reread is None and record.get("round"):
-                took[record["round"], record["individual_id"]].append(record["position"])
-    for one, position in filed:
-        took[at, one].append(position)
-    out_of_order = sum([p for p in sent[w] if p in took[w]] != took[w] for w in took)
-    replayed = reread is not None and reread[: len(filed)] == filed
-    landed = inside and at > pause_after
-    # A rolling race decides on each row returned, so a cut with calls out never waited for them.
-    cut_early = PressBill.read(workspace).discarded
-    print(
-        f"potter: arrival order, {out_of_order} walks read out of launch order, {cut_early} cells "
-        f"out at a cut, paused {'inside' if inside else 'after'} round {at} with {len(filed)} "
-        f"reads filed, the resume {'replayed them in order' if replayed else 'read them OTHERWISE'}"
-    )
-    return replayed and landed and out_of_order > 0 and cut_early > 0
-
-
-def capped_leg(workspace: Path) -> bool:
-    """`CAPPED`, its cap lowered under its sends out (`capping`), off its records (its cycle's
-    ledger, its account's charge book): the search stops `spend_budget` inside a round once what
-    settled, with the bench pass's set-aside, reaches the cap, short of it by less than its dearest
-    bill, past it by at most what the sends out at its last admission count. A send counts its
-    bill, or the bound it holds where nothing priced it; one its job closed unbilled, nothing. No
-    proof unless a stop on what a call out may cost could have tripped: the cap moved (its job's
-    hold held again) with two or more sends out, holding more than the room on what settled."""
-    ended = [r for r in leg_ledger(workspace) if r.get("record_type") == "run_phase"][-1]
-    if (reason := ended["state"].get("stop_reason")) != StopReason.SPEND_BUDGET:
-        print(f"potter: a cap lowered under calls out ended {reason}, NOT {StopReason.SPEND_BUDGET}")
-        return False
-    cap = ended["spend"]["cap"]["usd"]
-    at, inside = stopped_at(workspace, StopReason.SPEND_BUDGET)
-    jobs: set[str] = set()
-    sends: dict[str, dict[str, Any]] = {}
-    counts: dict[str, float] = {}
-    # What each bill states in dollars: one no price states, nothing.
-    billed: list[float] = []
-    aside: dict[str, float] = {}
-    out: list[str] = []
-    # The sends out once each admission is, in order.
-    admitted: list[list[str]] = []
-    # As the cap moved: the sends out, and what it counted.
-    moved: tuple[list[str], float] = ([], 0.0)
-    # At the set-aside's last release, the search's end: what the cap counted, and the admissions.
-    stop: tuple[float, int] = (0.0, 0)
-    (book,) = (data_root(workspace) / PROJECTS_DIR).glob(f"*/{CHARGES_FILE}")
-    for record in _jsonl(book):
-        key = record["hold_id"]
-        match record["record_type"]:
-            case "hold" if record["resource"] is None and key in jobs:
-                moved = (list(out), sum(counts.values()) + sum(aside.values()))
-            case "hold" if record["resource"] is None:
-                jobs.add(key)
-            case "hold" if record["node"] is None:
-                aside[key] = record["bound"]["usd"]
-            case "hold":
-                sends[key] = record
-                out.append(key)
-                admitted.append(list(out))
-            case "bill" if key in sends:
-                usd = record["price"]["usd"]
-                counts[key] = sends[key]["bound"]["usd"] if usd is None else usd
-                billed.append(0.0 if usd is None else usd)
-                out.remove(key)
-            case "release" if key in aside:
-                stop = (sum(counts.values()) + aside.pop(key), len(admitted))
-            case "release":
-                out = [h for h in out if sends[h]["parent"] != key]
-    counted, searched = stop
-    dearest = max(billed)
-    last = admitted[searched - 1]
-    owed: defaultdict[tuple[str, str], float] = defaultdict(float)
-    for h in last:
-        owed[sends[h]["key_source"], sends[h]["resource"]] += counts.get(h, 0.0)
-    under, then = moved
-    holding = sum(sends[h]["bound"]["usd"] for h in under)
-    could = len(under) > 1 and holding > cap - then
-    past = counted - cap
-    capped = could and inside and -past < dearest and past <= sum(owed.values()) + 1e-9
-    print(
-        f"potter: a cap lowered to ${cap:.4f} as {len(under)} sends out held ${holding:.4f} over "
-        f"${cap - then:.4f} of room, {reason} {'inside' if inside else 'after'} round {at} as its "
-        f"search counted ${counted:.4f} with the bench's set-aside, {past:+.4f} on the cap (its "
-        f"dearest bill ${dearest:.4f}); the {len(last)} sends out at its last admission, the last a "
-        f"{sends[last[-1]]['resource']} send, counted "
-        f"{', '.join(f'{p}/{k} ${usd:.4f}' for (p, k), usd in owed.items())}"
-        f"{'' if capped else ' -- NOT AS CAPPED'}"
-    )
-    return capped
-
-
-def unpriced_leg(workspace: Path) -> bool:
-    """`UNPRICED`, off its records: its OpenRouter sends report no cost, so each is priced at the
-    row of the host that served it on the route's listing, labelled so (`CallPrice.priced_by`) and
-    never billed: none stays held at its bound, its stop counts nothing unreported and bills plain,
-    never `≥`, and its readout names no unreported sum. Its served dashboard's bill is the child's
-    to hold (`round_bills_as_filed`), which fails on a rate-priced send it bills."""
-    ended = [r for r in leg_ledger(workspace) if r.get("record_type") == "run_phase"][-1]
-    stop = StopSpend.model_validate(ended["spend"])
-    (book,) = (data_root(workspace) / PROJECTS_DIR).glob(f"*/{CHARGES_FILE}")
-    # Its backend's cells report their cost, OpenRouter's sends none.
-    routed = [
-        price
-        for record in _jsonl(book)
-        if record["record_type"] == "bill"
-        and (price := record["price"])["provider"] == "openrouter"
-        and price["read"] != "reported"
-    ]
-    listed = [
-        price["usd"]
-        for price in routed
-        if price["read"] == "rate_priced" and str(price["priced_by"]).endswith("on OpenRouter's listing")
-    ]
-    unreported, bill = stop.cycle.unreported.usd_amount, stop.metered.bill
-    (readout,) = data_root(workspace).glob(f"{PROJECTS_DIR}/*/campaigns/*/cycles/*/readout.log")
-    said = re.search(r"\$[\d.]+ unreported", readout.read_text("utf-8")) is not None
-    plain = not unreported and not bill.startswith("≥") and not said
-    priced = bool(routed) and len(listed) == len(routed) and plain
-    print(
-        f"potter: a metered account, {len(listed)} of {len(routed)} OpenRouter sends that reported "
-        f"no cost priced ${sum(listed):.4f} off their host's listed row, its stop counting "
-        f"${unreported:.4f} unreported and billing {bill}, its readout "
-        f"{'NAMING' if said else 'naming no'} unreported sum"
-        f"{'' if priced else ' -- NOT PRICED OFF THE LISTING'}"
-    )
-    return priced
-
-
-def bought(workspace: Path) -> tuple[int, int]:
-    """A leg's sent parts (each call's `money`, billed on the account's book) and the keys it
-    priced, off its ledger."""
-    ledger = leg_ledger(workspace)
-    bills = sum((record.get("money") or {}).get("record_type") == "sent" for record in ledger)
-    return bills, sum(record.get("record_type") == "priced_key" for record in ledger)
-
-
-def filed_answers(workspace: Path) -> Counter[tuple[str, str]]:
-    """How many answers a leg's archive files per (configuration, sample)."""
-    cells = data_root(workspace).glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
-    return Counter((row["config_key"], row["sample_key"]) for path in cells for row in _jsonl(path))
-
-
-def walked_lines(workspace: Path) -> dict[tuple[int, str], Counter[tuple[int, str, str]]]:
-    """Each arm's walk lines as they stand, by round and arm: how often each (walk, draw, cell) is
-    filed past its round's last entry."""
-    stand: dict[tuple[int, str], Counter[tuple[int, str, str]]] = {}
-    for line in leg_ledger(workspace):
-        match line["record_type"]:
-            case "round_entered":
-                for at in [at for at in stand if at[0] >= line["round"]]:
-                    del stand[at]
-            case "sample_scored" if line["walk"] is not None:
-                held = stand.setdefault((line["round"], line["individual_id"]), Counter())
-                held[line["walk"], line["draw"], line["result"]["sample_key"]] += 1
-    return stand
-
-
-def leg_ledger_path(workspace: Path) -> Path:
-    """The one cycle's ledger a leg ran, off its own data root."""
-    (ledger,) = data_root(workspace).glob("projects/*/campaigns/*/cycles/*/.runtime/cycle_events.jsonl")
-    return ledger
-
-
-def leg_ledger(workspace: Path) -> list[dict[str, Any]]:
-    return _jsonl(leg_ledger_path(workspace))
-
-
-def graded_line(workspace: Path) -> tuple[list[str], Counter[str]]:
-    """A leg's line, the origin round 0 adopted and the individual each crowning election moved
-    to, and the bench cells it graded per individual, off its ledger."""
-    line: list[str] = []
-    graded: Counter[str] = Counter()
-    for record in leg_ledger(workspace):
-        match record.get("record_type"):
-            case "round_closed" if (election := record["election"]) and election["ending"] in (
-                RoundEnding.ADOPTED,
-                RoundEnding.CROWNED,
-            ):
-                line.append(election["leading"])
-            case "sample_scored" if record.get("role") == "bench":
-                graded[record["individual_id"]] += 1
-    return line, graded
-
-
-def adopted_leg(name: str, workspace: Path) -> bool:
-    """*name*'s warm line graded under `every_adoption`: one pass, of one width, per adoption of
-    the line, the origin's included, on the line `warm/` adopted, where `at_end` grades the origin
-    and the final selection alone."""
-    (line, graded), (warm_line, warm_graded) = (graded_line(workspace), graded_line(workspace.parent / WARM))
-    once = set(graded) == set(line) and len(set(graded.values())) == 1
-    held = line == warm_line and set(warm_graded) == {line[0], line[-1]}
-    print(
-        f"{name}: every adoption graded, {len(line)} adoptions, {len(graded)} passes of "
-        f"{sorted(set(graded.values()))} cells{'' if once else ' (NOT one per adoption)'}, at_end "
-        f"{len(warm_graded)}{'' if held else ' (NOT the origin and the final selection)'}"
-    )
-    return once and held
-
-
-def replicated_leg(name: str, workspace: Path) -> bool:
-    """*name*'s origin re-scored `REPLICATES` times at round 0: one noise band, filed once, over
-    exactly the rows round 0 recorded, each re-scored by every replicate, and stood beside the
-    recorded level of those rows."""
-    ledger = leg_ledger(workspace)
-    bands = [r for r in ledger if r.get("record_type") == "pass_graded" and r["verification"]["kind"] == "noise_floor"]
-    origin = bands[0]["verification"]["arm"]["key"] if bands else None
-    recorded = {
-        r["result"]["sample_key"]
-        for r in ledger
-        if r.get("record_type") == "sample_scored"
-        and r.get("round") == 0
-        and r.get("role") == "origin"
-        and r.get("individual_id") == origin
-    }
-    held = len(bands) == 1 and bool(recorded)
-    if held:
-        (band,) = bands
-        rows, reading = band["verification"]["sample_keys"], band["reading"] or {}
-        held = (
-            sorted(rows) == sorted(recorded)
-            and len(band["verification"]["cells"]) == REPLICATES * len(rows)
-            and len(reading.get("raw", ())) == REPLICATES
-            and (reading.get("recorded") or {}).get("n") == len(rows)
-        )
-    print(
-        f"{name}: a replicated origin filed {len(bands)} noise bands over {len(recorded)} recorded "
-        f"rows, {REPLICATES} replicates {'each' if held else 'NOT each'} re-scoring them"
-    )
-    return held
-
-
-def bench_refused_leg(workspace: Path) -> bool:
-    """`bench_paused_leg`'s twin, its resumed pass refused past the cells it replayed: the stopped
-    pass banks every cell the paused one held, and names what stopped it (bl3.B4)."""
-    stops = [
-        (v["arm"], (v["stop"] or {}).get("cause"), {c[0] for c in v["cells"]})
-        for r in leg_ledger(workspace)
-        if r.get("record_type") == "pass_graded" and (v := r["verification"])["kind"] == "bench"
-    ]
-    arm, _, banked = next((s for s in stops if s[1] == StopReason.PAUSED), (None, None, set()))
-    refused = [s for s in stops if s[0] == arm and s[1] not in {None, StopReason.PAUSED}]
-    held = bool(banked and refused) and banked <= refused[-1][2]
-    print(
-        f"potter: a refusal inside a resumed bench pass stopped it on "
-        f"{refused[-1][1] if refused else 'NOTHING'}, "
-        f"{'holding' if held else 'NOT holding'} every cell its paused pass banked"
-    )
-    return held
-
-
-def bench_paused_leg(workspace: Path) -> bool:
-    """Potter's warm run paused inside its end pass and resumed: the pass banks pending, stopped
-    by the pause on the cells it walked, and the resumed pass replays each of them and reads the
-    bench `warm/` read."""
-    passes = [
-        (r["state"], r["verification"])
-        for r in leg_ledger(workspace)
-        if r.get("record_type") == "pass_graded" and r["verification"]["kind"] == "bench"
-    ]
-    paused: dict[str, Any] = next((v for state, v in passes if state == "pending"), {})
-    width = max((len(v["cells"]) for _, v in passes), default=0)
-    banked = {c[0] for c in paused.get("cells", ())}
-    stopped = (paused.get("stop") or {}).get("cause") == StopReason.PAUSED and 0 < len(banked) < width
-    resumed = stopped and any(
-        state == "read" and v["arm"] == paused["arm"] and banked <= {c[0] for c in v["cells"] if c[2]}
-        for state, v in passes
-    )
-    # It names an arm by its label, never by the id first appearance on the ledger names.
-    bench = [decided(at, after=0)["run"]["bench"] for at in (workspace, workspace.parent / WARM)]
-    same = bench[0] == bench[1]
-    print(
-        f"potter: a pause inside a bench pass banked "
-        f"{len(banked)} of {width} cells "
-        f"{'stopped by it' if stopped else 'NOT as stopped by it'}, the resume "
-        f"{'replayed them' if resumed else 'bought them AGAIN'}, its bench "
-        f"{'UNMOVED' if same else 'MOVED'} from warm/"
-    )
-    return resumed and same
-
-
-def skipped_leg(name: str, twin: Path) -> bool:
-    """*name*'s skip stands at the depth it was pressed (`SKIP_AT`), and its *twin*, paused inside
-    the skipped walk and resumed, replays it there: the same standing skip, decisions, backend
-    cells, bills and priced keys. A replay recording no depth leaves the next resume skipping at zero."""
-    legs = (twin.parent / SKIPPED, twin)
-    complete_registries()
-    skips = [read_line(CycleLayout.of_ledger(leg_ledger_path(leg)).cycle_dir, STANDING_ROUNDS).skipped for leg in legs]
-    cells = [(BehaviourTrace.read(leg).decisions["harness"]["backend_cells"], *bought(leg)) for leg in legs]
-    same = decided(legs[0], after=0) == decided(legs[1], after=0)
-    at, inside = stopped_at(legs[1], StopReason.PAUSED)
-    held = list(skips[0].values()) == [SKIP_AT]
-    replayed = skips[0] == skips[1] and cells[0] == cells[1] and same
-    print(
-        f"{name}: a skip stands at {list(skips[0].values())} cells"
-        f"{'' if held else f' (NOT {SKIP_AT})'}, its twin paused "
-        f"{'inside' if inside else 'after'} round {at} and resumed, skip, decisions and cells "
-        f"{'UNMOVED' if replayed else f'MOVED ({skips[1]}, {cells[0]} -> {cells[1]})'}"
-    )
-    return held and replayed and inside
-
-
-def rows_read(workspace: Path) -> list[str]:
-    """The row choice each round's measure opened on, in ledger order (`MeasureOpened.rows`)."""
-    return [
-        act["rows"]
-        for record in leg_ledger(workspace)
-        if (act := record.get("act")) and act.get("act") == "measure_opened"
-    ]
-
-
-@dataclass(frozen=True)
-class PressBill:
-    """What a press bought past the record, off a leg's ledger and its dashboard: the deepest
-    look-ahead a round's walk sent at, the most cells one walk's cut discarded (sent, never
-    taken), and the discards the ledger and the dashboard each count."""
-
-    depth: int
-    most_wasted: int
-    discarded: int
-    served: int
-
-    @classmethod
-    def read(cls, workspace: Path) -> PressBill:
-        started: defaultdict[tuple[Any, ...], set[int]] = defaultdict(set)
-        scored: defaultdict[tuple[Any, ...], set[int]] = defaultdict(set)
-        depth = 0
-        for record in leg_ledger(workspace):
-            kind = record.get("record_type")
-            if kind not in ("sample_started", "sample_scored") or record.get("round") is None:
-                continue
-            walk = (record["round"], record.get("role"), record["individual_id"])
-            (started if kind == "sample_started" else scored)[walk].add(record["position"])
-            # The origin's walks and a pass sent at full speed (a bench or verify pass) race nothing.
-            raced = record["round"] > 0 and not PASSES[record["role"]].max_speed
-            if kind == "sample_started" and raced:
-                depth = max(depth, record["sample_lookahead"])
-        wasted = [len(sent - scored[walk]) for walk, sent in started.items()]
-        (cycle,) = (data_root(workspace) / PROJECTS_DIR).glob("*/campaigns/*/cycles/*")
-        dashboard = json.loads((cycle / "dashboard.json").read_text(encoding="utf-8"))
-        return cls(depth, max(wasted, default=0), sum(wasted), dashboard["sample_lookahead_discards"])
-
-
-def stopped_at(workspace: Path, reason: StopReason) -> tuple[int, bool]:
-    """The round its campaign stood in as it first stopped on *reason*, off its cycle's own ledger,
-    and whether the stop lay inside it: entered and not yet closed when the stop was declared."""
-    entered = closed = 0
-    for record in leg_ledger(workspace):
-        match record.get("record_type"):
-            case "round_entered":
-                entered = record["round"]
-            case "round_closed":
-                closed = record["round"]
-            case "run_phase" if record["state"].get("stop_reason") == reason:
-                return entered, closed != entered
-    raise SystemExit(f"offline run: {workspace} declares no {reason}")
-
-
-def said_leg(what: str, workspace: Path) -> bool:
-    """A leg saying its verdict on its log's last line that opens with its directory's name."""
-    lines = (workspace / "run.log").read_text(encoding="utf-8").splitlines()
-    said = next(ln for ln in reversed(lines) if ln.startswith(f"{workspace.name} "))
-    print(f"{workspace.parent.name}: {what}: {said}")
-    return True
-
-
-def diverged_leg(workspace: Path) -> bool:
-    print(f"{workspace.parent.name}: a resume diverged at run init forked, its parent REBASED")
-    return True
-
-
-def ran_green(_workspace: Path) -> bool:
-    """A leg whose check is a later leg's, or none: it held where it ran green."""
-    return True
-
-
 @dataclass(frozen=True)
 class Leg:
     """One process of the offline run: the optimizer whose script it runs, its directory under that
-    optimizer's workspace (its straight run's, `""`), the knobs it runs on, what a failure names, its
-    check over the directory it ran in (True where it held), and the sibling directories that check
-    reads, each of which must have run green. `main` spawns, counts and reads the run's table."""
+    optimizer's workspace (its straight run's, `""`), the knobs it runs on, and what its failure
+    names. Its directory is what a fact of `tests/journeys/` reads once the store files it."""
 
     optimizer: str
     dir: str
     knobs: tuple[str, ...]
     names: str
-    check: Callable[[Path], bool] = ran_green
-    reads: tuple[str, ...] = ()
-
-
-def read_legs(home: Path, ran: Sequence[tuple[Leg, Future[int]]], failed: dict[str, int]) -> None:
-    """Each leg of *ran* read in table order, its failure counted against its optimizer in *failed*;
-    a check beside a sibling that failed is not read."""
-    broken: set[tuple[str, str]] = set()
-    for leg, child in ran:
-        workspace = home / leg.optimizer / leg.dir
-        if rc := child.result():
-            print(f"{leg.optimizer}: {leg.names}: FAILED (exit {rc}) -- {workspace / 'run.log'}")
-            broken.add((leg.optimizer, leg.dir))
-        elif gone := [d for d in leg.reads if (leg.optimizer, d) in broken]:
-            print(f"{leg.optimizer}: {leg.names}: NOT READ, beside {gone}, which failed")
-        else:
-            failed[leg.optimizer] += not leg.check(workspace)
-            continue
-        failed[leg.optimizer] += 1
 
 
 def leg_table(
-    due: Sequence[str],
-    *,
-    controlled: bool,
-    first: str | None,
-    potter: bool,
-    unhealable: Sequence[str],
-    pause_after: int,
-    beside: bool,
+    due: Sequence[str], *, first: str | None, potter: bool, unhealable: Sequence[str], pause_after: int, beside: bool
 ) -> list[Leg]:
-    """The run's legs, in the order they are read: each optimizer's straight run, then (*beside*)
-    its warm legs and those beside them, *first*'s CLI legs, and potter's own where *potter*."""
-    table = [
-        Leg(name, "", (), "its straight run", ran_green if controlled else functools.partial(straight_leg, name))
-        for name in due
-    ]
+    """The run's legs: each optimizer's straight run, then (*beside*) its warm legs and those beside
+    them, *first*'s CLI legs, and potter's own where *potter*."""
+    table = [Leg(name, "", (), "its straight run") for name in due]
     if not beside:
         return table
     warmly = (f"--hardness={REBASE_HARDNESS}",)
@@ -3724,52 +2423,32 @@ def leg_table(
             Leg(name, WARM, warmly, "its warm run"),
             Leg(name, PRESSED, (*warmly, "--press"), "its warm run pressed"),
             Leg(name, RESUMED, (*warmly, walked), "its warm run resumed"),
-            Leg(
-                name,
-                PRESSED_RESUMED,
-                (*warmly, "--press", walked),
-                "its warm run pressed and resumed",
-                functools.partial(read_warm, name, pause_after),
-                (WARM, PRESSED, RESUMED),
-            ),
+            Leg(name, PRESSED_RESUMED, (*warmly, "--press", walked), "its warm run pressed and resumed"),
             Leg(name, SKIPPED, skip, "a skip"),
-            Leg(
-                name,
-                f"{SKIPPED}-{RESUMED}",
-                (*skip, "--skip-resumed"),
-                "a skip's resumed twin",
-                functools.partial(skipped_leg, name),
-                (SKIPPED,),
-            ),
-            Leg(
-                name,
-                EVERY,
-                (*warmly, "--bench-trigger=every_adoption"),
-                "every adoption graded",
-                functools.partial(adopted_leg, name),
-                (WARM,),
-            ),
+            Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
+            Leg(name, EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
         ]
         if name in LOCKS_IN:
-            table.append(Leg(name, SEEDED, ("--run-seed=1",), SEEDED, functools.partial(seeded_leg, name)))
+            table.append(Leg(name, SEEDED, ("--run-seed=1",), SEEDED))
         if name in POBB_RACES:
-            table.append(Leg(name, EVEN, ("--even",), "an A/A race", functools.partial(even_leg, name)))
+            table.append(Leg(name, EVEN, ("--even",), "an A/A race"))
         if name in unhealable:
-            unhealed = functools.partial(unhealed_leg, name)
-            table.append(Leg(name, UNHEALED_LEG, ("--unhealed",), "scripted unhealed calls", unhealed))
+            table.append(Leg(name, UNHEALED_LEG, ("--unhealed",), "scripted unhealed calls"))
     if first is not None:
         # A resume checks divergence only once a round past the origin closed; one leg stands for all.
         if pause_after:
-            diverged = (f"--pause-after={pause_after}", "--diverge")
-            table.append(Leg(first, DIVERGED, diverged, "a diverged resume", diverged_leg))
-        gate = functools.partial(said_leg, "the origin gate")
-        table.append(Leg(first, GATED, ("--gated",), "the origin gate", gate))
+            table.append(Leg(first, DIVERGED, (f"--pause-after={pause_after}", "--diverge"), "a diverged resume"))
+        table.append(Leg(first, GATED, ("--gated",), "the origin gate"))
         replicas = ("--rounds=1", f"--origin-replicates={REPLICATES}")
-        replicated = functools.partial(replicated_leg, first)
-        table.append(Leg(first, REPLICATED, replicas, "a replicated origin", replicated))
+        table.append(Leg(first, REPLICATED, replicas, "a replicated origin"))
     if "potter" in due:
         table += potter_legs(potter=potter, warmly=warmly, pause_after=pause_after)
     return table
+
+
+def paused_after(rounds: int) -> int:
+    """The round a pausing leg of a *rounds*-round run pauses after: the first past the origin."""
+    return min(1, rounds - 1)
 
 
 def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> list[Leg]:
@@ -3779,10 +2458,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     # Potter's warm line adopts past its origin, so its end pass grades a selection to pause in.
     benched = (*warmly, "--pause-in-bench")
     table = [
-        Leg("potter", BENCHED, benched, "a pause inside a bench pass", bench_paused_leg, (WARM,)),
-        Leg(
-            "potter", BENCH_REFUSED, (*benched, "--refuse-in-bench"), "a refusal inside a bench pass", bench_refused_leg
-        ),
+        Leg("potter", BENCHED, benched, "a pause inside a bench pass"),
+        Leg("potter", BENCH_REFUSED, (*benched, "--refuse-in-bench"), "a refusal inside a bench pass"),
     ]
     if not potter:
         return table
@@ -3793,87 +2470,28 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     # Its cells billed, so its cap binds: lowered where `--pause-in-walk` pauses, which a resume's
     # reread walk would never read.
     capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
-    forking = functools.partial(said_leg, "a line forking at every L2")
-    nested = functools.partial(said_leg, "an L4 campaign over inner runs")
-    crossed = (CROSSED, f"{CROSSED}-{RESUMED}")
+    paused = (l1_host, "--charged", f"--pause-after={pause_after}")
     return [
         *table,
         # Only potter's L2 proposes a fork.
-        Leg("potter", REBASED, ("--rebase",), "a line forking at every L2", forking),
+        Leg("potter", REBASED, ("--rebase",), "a line forking at every L2"),
         # Only potter's nodes answer structured, so only its calls climb the client's repair ladder.
-        Leg("potter", HEALED, ("--heal",), "scripted heals", healed_leg, ("",)),
+        Leg("potter", HEALED, ("--heal",), "scripted heals"),
         # The L4 fixture's outer and inner optimizer are potter's.
-        Leg("potter", L4, ("--l4",), "an L4 campaign", nested),
-        Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign", nested),
+        Leg("potter", L4, ("--l4",), "an L4 campaign"),
+        Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign"),
         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
-        Leg("potter", crossed[1], (l1_host, "--charged", f"--pause-after={pause_after}"), "crossover resumed"),
+        Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
-        Leg(
-            "potter",
-            f"{CROSSED}-l2",
-            (l2_host, *warmly),
-            "crossover hosted by L2",
-            functools.partial(crossed_legs, pause_after),
-            crossed,
-        ),
-        Leg("potter", ARRIVED, arrival, "arrival order", functools.partial(arrived_leg, pause_after)),
-        Leg("potter", CAPPED, capped, "a cap lowered under calls out", capped_leg),
-        Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account", unpriced_leg),
+        Leg("potter", f"{CROSSED}-l2", (l2_host, *warmly), "crossover hosted by L2"),
+        Leg("potter", ARRIVED, arrival, "arrival order"),
+        Leg("potter", CAPPED, capped, "a cap lowered under calls out"),
+        Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account"),
     ]
 
 
-def controlled_reading(home: Path, arm_names: Sequence[str]) -> str:
-    beside, bare = (home / name for name in CONTROLLED)
-    said = []
-    for arm in (f"arm-{name}" for name in arm_names):
-        # A reading: the foreign campaign's rows are in the version the head-to-head froze.
-        same = BehaviourTrace.read(beside / arm).decisions == (BehaviourTrace.read(bare / arm).decisions)
-        said.append(f"{arm}: decisions {'UNMOVED' if same else 'MOVED'} by the foreign campaign")
-    lines = (beside / "run.log").read_text(encoding="utf-8").splitlines()
-    return "\n".join([*said, *(line for line in lines if line.startswith(("arm ", "head-to-")))])
-
-
-_PROVEN_HOMES = """
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from pathlib import Path
-from promptpotter.application.maintenance.landing import plan_landing
-from promptpotter.infrastructure.store.root import Root
-for at, root in enumerate(sys.argv[2:]):
-    landing = plan_landing(Root.at(Path(root).parent), reset=False)
-    unknown = list(landing.unknown)
-    refused = [f"{u.path}: {u.why}" for u in (*landing.unloadable, *landing.caches)]
-    refused += [f"{u.path}: {u.why}" for u in landing.torn]
-    refused += [one.said for one in landing.rows]
-    if unknown or refused:
-        print(json.dumps([at, (
-            f"the run wrote what no data-root row names {unknown}, or what its row's reader "
-            f"refuses {refused}"
-        )]))
-"""
-
-
-def proven_homes(failed: dict[str, int], planned: Mapping[Path, str]) -> None:
-    """Once every leg ran green, a landing's plan over what each wrote (*planned*: a projects root
-    and the optimizer its leg ran): every file named by a row, loading as it shapes, and nothing for
-    the landing to drop. One process of its own plans them all, as a landing
-    does, so a state kind only an optimizer's import registers is refused here, its import paid once."""
-    if any(failed.values()):
-        return
-    roots = list(planned)
-    repo = str(Path(__file__).resolve().parents[1])
-    proof = [sys.executable, "-c", _PROVEN_HOMES, repo, *map(long_path, roots)]
-    proved = subprocess.run(proof, capture_output=True, text=True, check=False)
-    if proved.returncode:
-        raise SystemExit(f"offline run: the landing's own process failed: {proved.stderr.strip()}")
-    for line in proved.stdout.splitlines():
-        at, said = json.loads(line)
-        failed[planned[roots[at]]] += 1
-        print(f"{planned[roots[at]]}: a landing refuses {roots[at]}: {said}")
-
-
-def straight_leg(name: str, workspace: Path) -> bool:
-    return not read_straight(name, workspace)
+def _wall_name(leg: Leg) -> str:
+    return f"{leg.optimizer}/{leg.dir}"
 
 
 class Workers:
@@ -3997,9 +2615,7 @@ def run_child_leg(args: argparse.Namespace) -> None:
             return
         if args.child in CONTROLLED:
             asyncio.run(
-                run_controlled(
-                    workspace, args.optimizer, rounds=args.rounds, rows=args.rows, foreign=args.child == CONTROLLED[0]
-                )
+                run_controlled(workspace, rounds=args.rounds, rows=args.rows, foreign=args.child == CONTROLLED[0])
             )
         elif args.rebase:
             asyncio.run(run_rebasing(workspace, rounds=args.rounds, rows=args.rows))
@@ -4010,29 +2626,30 @@ def run_child_leg(args: argparse.Namespace) -> None:
         else:
             knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
             print(asyncio.run(run_one(args.child, workspace, **knobs))[0])
-    # Outside the trace: the lines a run ran are its own, never its check's.
-    held_to_its_records(build_stores(default_identity(), root=Root.from_env()))
+    file_derived(workspace)
 
 
-def main() -> int:
+def file_derived(workspace: Path) -> None:
+    """Beside each trace the leg wrote, its own and its arms', the digests of what its cycles derive."""
+    for trace in [workspace / TRACE, *workspace.glob(f"*/{TRACE}")]:
+        if trace.is_file():
+            derived = BehaviourTrace.read(trace.parent).derived(trace.parent)
+            (trace.parent / DERIVED).write_text(json.dumps(derived, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def parser() -> argparse.ArgumentParser:
+    """The run's flags: those picking which entries to build, then the hidden ones a leg reads."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument(
-        "--optimizer",
-        action="append",
-        help="default: every installed optimizer; under --controlled, the arms (potter, capo and gepa)",
+        "--optimizer", action="append", help="default: every installed optimizer, and the controlled entry beside them"
     )
     ap.add_argument("--rounds", type=int, default=4, help="budget.rounds per campaign; the interrupted legs run one")
     ap.add_argument("--rows", type=int, default=200, help="synthetic bank size")
     ap.add_argument("--digests", action="store_true", help="print the L4 identity digests")
     ap.add_argument(
-        "--controlled",
-        action="store_true",
-        help="run three arms of one head-to-head beside a foreign campaign, and without it",
-    )
-    ap.add_argument(
         "--straight",
         action="store_true",
-        help="each optimizer's straight run alone: no resumed, interrupted, gated or forked leg",
+        help="each optimizer's straight entry alone: no resumed, interrupted, gated or forked leg",
     )
     ap.add_argument(
         "--bench-trigger",
@@ -4041,9 +2658,7 @@ def main() -> int:
         help="`manual` runs every campaign as the default config does, fails on a bench cell "
         "sent before the pass is asked for, then asks for it",
     )
-    ap.add_argument(
-        "--against", type=Path, help="an earlier run's home: print per optimizer which fields of its trace moved"
-    )
+    ap.add_argument("--where", action="store_true", help="print each asked leg's store entry, built or not; build none")
     ap.add_argument(
         "--coverage", action="store_true", help="print, per package, the function-body lines every leg's process ran"
     )
@@ -4052,11 +2667,16 @@ def main() -> int:
         nargs="?",
         const=L4_E2E,
         choices=(L4_E2E, L4_PIN),
-        help="under --straight: an L4 campaign over inner runs on this `promptpotter-self` member "
-        f"(bare: {L4_E2E}, the browser walk's world), into potter's data root after its straight run",
+        help="under --straight: the walk entry, an L4 campaign over inner runs on this `promptpotter-self` "
+        f"member (bare: {L4_E2E}, the browser walk's world), into potter's data root after its straight run",
     )
     for flag, how in leg_flags():
         ap.add_argument(flag, **how, help=argparse.SUPPRESS)
+    return ap
+
+
+def main() -> int:
+    ap = parser()
     args = ap.parse_args()
     root = entry_root()
     if args.digests:
@@ -4071,119 +2691,236 @@ def main() -> int:
     if args.l4 and not (args.straight and "potter" in (args.optimizer or ["potter"])):
         ap.error("--l4 nests into potter's straight run: pass it with --straight")
 
-    asked = [f"--{k}={v}" for k, v in sorted(vars(args).items()) if v != ap.get_default(k)]
-    run = " ".join([OFFLINE_RUN, *(a for a in asked if not a.startswith("--against="))])
-    home = named_home()
     check_every_treatment(root)
-    arm_names = args.optimizer or ["potter", "capo", "gepa"]
-    names = list(CONTROLLED) if args.controlled else args.optimizer or sorted(MANIFESTS.table)
-    kept = LastGreen.open()
-    keys = {} if kept is None else optimizer_keys(kept, names, controlled=args.controlled)
-    held = holds_run(home, run)
-    green = still_green(home, keys) if held else set()
-    for name in sorted(green):
-        print(f"{name}: unchanged since green -- {home / name}")
-    due = [name for name in names if name not in green]
-    # Only a run under the default flags fingerprints the world, and only a controlled one runs no
-    # optimizer alone.
-    keying = not args.controlled and all(a.startswith(("--optimizer=", "--against=")) for a in asked)
-    if not due:
-        if args.against is not None:
-            print("\n".join(moved_against(home, args.against, names)))
-        return int(keying and behaviour_keys(home, names))
-    stamp: dict[str, object] = {"offline": True, "note": LABEL, "run": run, "workspaces": names}
-    queue_behind_siblings("offline_run")
-    prepared_home(home, stamp, due, held=held)
-    end_children_with_this_process()
+    if (tree := LastGreen.of_tree()) is None:
+        raise SystemExit("offline run: git lists no tree, so no leg has a key to stand under")
+    plan = planned(tree, args)
+    if args.where and (missing := unbuilt(plan.entries())):
+        print(f"offline run: the store holds no entry for {', '.join(missing)}: the gate's offline-run builds it")
+        return 1
+    t0 = time.monotonic()
+    failed = {} if args.where else build(tree, args, plan)
+    for name, entry in plan.entries().items():
+        print(f"leg {name} {entry.home}")
+    if args.where:
+        return 0
+    print(f"wall clock {time.monotonic() - t0:.0f}s")
+    if args.coverage:
+        print("\n".join(coverage_by_package({entry.home for entry in plan.entries().values()})))
+    if any(failed.values()):
+        return 1
+    # The keys are the build's output, written by the one door that builds every optimizer's legs
+    # (the gate's `offline-run`, which every engine reader runs after): no other run writes them.
+    keying = all(v == ap.get_default(k) for k, v in vars(args).items())
+    return int(keying and behaviour_keys({name: entry.home for name, entry in plan.asked.items()}))
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What a run asks the store for: per workspace its entry (*asked*), per workspace whose full
+    entry stands on a straight one that straight entry (*stands*), and the walk entry (*walk*),
+    potter's straight run with an L4 campaign nested in a copy of it. The default run asks every
+    optimizer's full entry, the controlled ones and the walk, so one pool builds every entry a
+    gate's reader reads."""
+
+    asked: dict[str, Stored]
+    stands: dict[str, Stored]
+    walk: Stored | None
+
+    def entries(self) -> dict[str, Stored]:
+        """Each entry a reader names, by the name `--where` prints it under (`leg <name> <home>`)."""
+        return self.asked | ({WALK: self.walk} if self.walk else {})
+
+
+def planned(tree: LastGreen, args: argparse.Namespace) -> Plan:
+    names = args.optimizer or sorted(MANIFESTS.table)
+    kind = STRAIGHT if args.straight else FULL
+    knobs = (f"--rounds={args.rounds}", f"--rows={args.rows}", f"--bench-trigger={args.bench_trigger}")
+    reached = reached_keys(tree, names, controlled=False)
+    asked = {n: Stored.of(kind, n, reached[n], knobs) for n in names}
+    default = kind == FULL and not args.optimizer
+    if default:
+        arms = reached_keys(tree, CONTROLLED, controlled=True)
+        asked |= {n: Stored.of(CONTROLLED_KIND, CONTROLLED_KIND, arms[n], knobs) for n in CONTROLLED}
+    l4 = f"--l4={args.l4 or L4_E2E}"
+    walk = Stored.of(WALK, "potter", reached["potter"], (*knobs, l4)) if default or args.l4 else None
+    stands = {n: Stored.of(STRAIGHT, n, reached[n], knobs) for n, e in asked.items() if e.kind == FULL}
+    return Plan(asked, stands, walk)
+
+
+def unbuilt(entries: Mapping[str, Stored]) -> list[str]:
+    """The names whose entry the store lacks; each it holds is filed as read (`Stored.used`), so a
+    reader's entry outlives the builds that follow it. A reader never builds: the gate's
+    `offline-run` does, before it."""
+    missing = [name for name, entry in entries.items() if not entry.built()]
+    for entry in (e for name, e in entries.items() if name not in missing):
+        entry.used()
+    return missing
+
+
+def build(tree: LastGreen, args: argparse.Namespace, plan: Plan) -> dict[str, int]:
+    """Every entry of *plan* the store lacks, and each straight entry one of them stands on, built in
+    one pool under their locks; per name `Plan.entries` gives, how many of its legs' processes
+    failed. An entry is filed (`Stored.file`) once every process of its legs exited 0, and only while
+    its sources still read as keyed: a build cut short or outrun by an edit leaves no `BUILT`, so the
+    next one starts it again. A straight entry is filed, and its lock dropped, as its straight run
+    ends, so another tree's build standing on it waits out that run alone. An entry the store holds
+    is filed as read (`unbuilt`). What it filed is judged by `tests/journeys/`, never here."""
+    asked, stands = plan.entries(), plan.stands
+    # A built entry is read as it stands, never behind a lock a sibling's build holds: only one this
+    # run may build is locked, and asked again under its lock.
+    every = {f"{STRAIGHT}:{n}": e for n, e in stands.items()} | asked
+    entries = sorted({every[n] for n in unbuilt(every)}, key=lambda e: e.home)
+    failed = dict.fromkeys(asked, 0)
+    with contextlib.ExitStack() as held:
+        locks = {entry: held.enter_context(contextlib.ExitStack()) for entry in entries}
+        for entry, lock in locks.items():
+            entry.home.parent.mkdir(parents=True, exist_ok=True)
+            lock.enter_context(exclusive(entry.lock))
+        due = [entry for entry in entries if not entry.built()]
+        if not due:
+            return failed
+        for entry in due:
+            if entry.home.exists():
+                rmtree_robust(entry.home)
+            entry.home.mkdir()
+        end_children_with_this_process()
+
+        def file_held(ran: Callable[[list[str]], bool], among: Mapping[str, Stored]) -> bool:
+            """Each due entry of *among* whose legs *ran*, filed and unlocked; none where its sources moved."""
+            if planned(tree, args) != plan:
+                print("offline run: its sources moved while it built, so it files no entry")
+                return False
+            for entry in due:
+                owned = [n for n, e in among.items() if e == entry]
+                if owned and ran(owned):
+                    entry.file(owned)
+                    locks[entry].close()
+            return True
+
+        legs = run_legs(args, due, plan, failed)
+        straight = next(legs)
+        standing = file_held(lambda owned: set(owned) <= straight, stands)
+        for _ in legs:  # the rest of the pool
+            pass
+        if standing:
+            file_held(lambda owned: not any(failed[n] for n in owned), asked)
+    return failed
+
+
+def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed: dict[str, int]) -> Iterator[set[str]]:
+    """The legs of the entries *due*, in one pool: each straight run into its straight entry, every
+    other leg into its full or controlled entry; once a straight run exited 0, its workspace is
+    copied into each entry standing on it, and the walk's L4 leg nested into potter's copy. Counts
+    each process that failed in *failed*, the walk's L4 leg under `WALK`; yields, once the straight runs ended and were copied, the
+    workspaces whose straight run exited 0, then runs the rest of the pool out."""
     # One workspace each: a shared archive and δ ruler let one optimizer's run move another's.
     child_args = ["--rows", str(args.rows), "--bench-trigger", args.bench_trigger]
-    if args.controlled:
-        child_args += [f"--optimizer={name}" for name in arm_names]
-    t0 = time.monotonic()
+    asked, stands, walk = plan.asked, plan.stands, plan.walk if plan.walk in due else None
+    # Each straight entry a run stands on: a full entry's, and potter's under the walk alone.
+    bases = stands | {n: e for n, e in asked.items() if e.kind == STRAIGHT}
+    pause_after = paused_after(args.rounds)
 
-    # The first optimizer's workspace holds the CLI's legs, and potter's its own: they run with it.
-    first = names[0]
-    legs = not (args.controlled or args.straight)
-    firsts = legs and first in due
-    pause_after = min(1, args.rounds - 1)
-    table = leg_table(
-        due,
-        controlled=args.controlled,
-        first=first if firsts else None,
-        # Potter's own legs need rounds past the one they pause at.
-        potter=pause_after > 0,
-        # Each script answers a call of the first two rounds invalid on every send.
-        unhealable=[name for name in due if name in UNHEALED] if args.rounds > 1 else [],
-        pause_after=pause_after,
-        beside=legs,
-    )
-    pool = ThreadPoolExecutor(RamBudget.read().offline_run_children(len(table) + len(INTERRUPTED) * firsts))
+    def table(kind: str) -> list[Leg]:
+        owned = [n for n, e in asked.items() if e.kind == kind and e in due]
+        full = kind == FULL
+        return leg_table(
+            owned,
+            first=CLI_HOST if full and CLI_HOST in owned else None,
+            # Potter's own legs need rounds past the one they pause at.
+            potter=pause_after > 0,
+            # Each script answers a call of the first two rounds invalid on every send.
+            unhealable=[n for n in owned if n in UNHEALED] if args.rounds > 1 else [],
+            pause_after=pause_after,
+            beside=full,
+        )
+
+    def workspace(leg: Leg) -> Path:
+        entry = stands[leg.optimizer] if not leg.dir and leg.optimizer in stands else asked[leg.optimizer]
+        return entry.home / leg.optimizer / leg.dir
+
+    # The pool takes its legs first in, first out, so the longest go first, by each one's last wall:
+    # queued last, a long leg holds the run's tail on a few workers while the rest idle.
+    walls = Walls.read(clone_cache() / LEG_STORE / WALLS)
+    began = time.monotonic()
+    straights = [Leg(n, "", (), "its straight run") for n, e in stands.items() if e in due]
+    straights = sorted([*straights, *table(STRAIGHT)], key=lambda leg: -walls.of(_wall_name(leg)))
+    rest = [leg for leg in table(FULL) if leg.dir] + table(CONTROLLED_KIND)
+    rest.sort(key=lambda leg: -walls.of(_wall_name(leg)))
+    cli = CLI_HOST in asked and asked[CLI_HOST].kind == FULL and asked[CLI_HOST] in due
+    width = len(straights) + len(rest) + len(INTERRUPTED) * cli + bool(walk)
+    pool = ThreadPoolExecutor(RamBudget.read().offline_run_children(width))
     workers = Workers()
 
-    # Each leg's projects root, by the optimizer it runs, for one landing plan once all have run.
-    planned: dict[Path, str] = {}
+    def timed(leg: Leg, argv: list[str], at: Path, root: Path) -> int:
+        """Its wall filed only where it exited 0: a failed leg's measures no build."""
+        started = time.monotonic()
+        if not (rc := workers.run(argv, at, root)):
+            walls.ran(_wall_name(leg), time.monotonic() - started)
+        return rc
 
-    def spawn(leg: Leg, *, into: Path | None = None) -> Future[int]:
-        """*into* is the leg whose data root it runs in: its own, unless named."""
-        (workspace := home / leg.optimizer / leg.dir).mkdir()
-        root = data_root(into or workspace)
-        planned.setdefault(root / PROJECTS_DIR, leg.optimizer)
+    def spawn(leg: Leg, at: Path, *, into: Path | None = None) -> tuple[Leg, Path, Future[int]]:
+        """*into* is the workspace whose data root it runs in: its own, unless named."""
+        at.mkdir(parents=True)
         argv = ["--child", leg.optimizer, f"--rounds={args.rounds}", *child_args, *leg.knobs]
-        return pool.submit(workers.run, argv, workspace, root)
+        return leg, at, pool.submit(timed, leg, argv, at, data_root(into or at))
 
-    def terminal(workspace: Path, verb: str, interrupts: int) -> int:
+    def ran(legs: Sequence[tuple[Leg, Path, Future[int]]], owner: str | None = None) -> None:
+        for leg, at, child in legs:
+            if rc := child.result():
+                print(f"{leg.optimizer}: {leg.names}: FAILED (exit {rc}) -- {at / 'run.log'}")
+                failed[owner or leg.optimizer] += 1
+
+    def terminal(at: Path, verb: str, interrupts: int) -> int:
         """A real CLI under Ctrl+C, in a process of its own."""
         flags = (f"--terminal={verb}", f"--interrupts={interrupts}")
-        child = [sys.executable, __file__, "--child", first, f"--rounds={TERMINAL_ROUNDS}"]
-        with (workspace / f"{verb}.log").open("w", encoding="utf-8") as out:
+        child = [sys.executable, __file__, "--child", CLI_HOST, f"--rounds={TERMINAL_ROUNDS}"]
+        with (at / f"{verb}.log").open("w", encoding="utf-8") as out:
             return subprocess.run(
                 [*child, *child_args, *flags],
-                cwd=workspace,
-                env=child_env() | leg_env(data_root(workspace)),
+                cwd=at,
+                env=child_env() | leg_env(data_root(at)),
                 stdout=out,
                 stderr=subprocess.STDOUT,
             ).returncode
 
-    # The real CLIs right behind the straight run whose workspace holds them, before any other worker:
-    # a terminal is a process of its own, so one queued behind the table runs beside the pool's idle
-    # workers, past the width the check's cap sizes.
-    ran = [(leg, spawn(leg)) for leg in table[:1]]
-    stopped = (
-        {count: pool.submit(interrupted, terminal, home / first / leg, count) for count, leg in INTERRUPTED.items()}
-        if firsts
-        else {}
-    )
-    ran += [(leg, spawn(leg)) for leg in table[1:]]
-    failed = dict.fromkeys(due, 0)
-    read_legs(home, ran, failed)
+    # The real CLIs right behind the straight runs, before any other worker: a terminal is a process
+    # of its own, so one queued behind the table runs beside the pool's idle workers, past the width
+    # the check's cap sizes.
+    first = [spawn(leg, workspace(leg)) for leg in straights]
+    stopped = []
+    if cli:
+        (host := asked[CLI_HOST].home / CLI_HOST).mkdir(parents=True, exist_ok=True)
+        stopped = [pool.submit(interrupted, terminal, host / leg, count) for count, leg in INTERRUPTED.items()]
+    second = [spawn(leg, workspace(leg)) for leg in rest]
+    ran(first)
+    held = {leg.optimizer for leg, _, _ in first if not failed[leg.optimizer]}
+    held |= {n for n, e in bases.items() if e not in due}
+    # A straight run stands, exited 0, before an entry standing on it reads it.
+    for name, base in stands.items():
+        if name in held and asked[name] in due:
+            shutil.copytree(base.home / name, asked[name].home / name, dirs_exist_ok=True)
     # After the straight run, never beside it: two processes would land one root at entry.
-    if args.l4 and failed.get("potter") == 0:
-        nested = functools.partial(said_leg, "an L4 campaign over inner runs")
-        nesting = Leg("potter", L4, (f"--l4={args.l4}",), "an L4 campaign", nested)
-        read_legs(home, [(nesting, spawn(nesting, into=home / "potter"))], failed)
-    for count, leg in stopped.items():
-        ok, said = leg.result()
-        failed[first] += not ok
-        print(f"{first}: `new` under {count} SIGINT: {said if ok else 'FAILED -- ' + said}")
+    walked: list[tuple[Leg, Path, Future[int]]] = []
+    if walk and "potter" in held:
+        shutil.copytree(bases["potter"].home / "potter", root := walk.home / "potter", dirs_exist_ok=True)
+        nested = Leg("potter", L4, (f"--l4={args.l4 or L4_E2E}",), "the walk's L4 campaign")
+        walked.append(spawn(nested, root / L4, into=root))
+    elif walk:
+        failed[WALK] += 1  # its straight run failed, so it has nothing to nest in
+    yield held
+    ran(second)
+    ran(walked, WALK)
+    for pair in stopped:
+        pair.result()
     # Each worker exits, retiring what its legs held, before the homes are landed.
     pool.shutdown()
     workers.close()
-    proven_homes(failed, planned)
-    if args.against is not None:
-        print("\n".join(moved_against(home, args.against, names)))
-    if args.controlled and not any(failed.values()):
-        print(controlled_reading(home, arm_names))
-    print(f"wall clock {time.monotonic() - t0:.0f}s")
-    if args.coverage:
-        print("\n".join(coverage_by_package(home)))
-    # Under the home its flags stamped, and only where the sources read the same as before it.
-    if kept is not None:
-        now = optimizer_keys(kept, due, controlled=args.controlled)
-        for name in (n for n in due if not failed[n] and keys[n] == now[n]):
-            (home / name / GREEN).write_text(keys[name], "utf-8")
-    if any(failed.values()):
-        return 1
-    return int(keying and behaviour_keys(home, names))
+    # The gate's `offline-run` wall is the default run's cold build, green: a hit or a part measures less.
+    cold = {*plan.entries().values(), *stands.values()} <= set(due)
+    if cold and not args.optimizer and not args.straight and not any(failed.values()):
+        walls.ran(OFFLINE_RUN, time.monotonic() - began)
+    walls.file()
 
 
 if __name__ == "__main__":

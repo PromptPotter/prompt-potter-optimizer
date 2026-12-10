@@ -9,10 +9,10 @@
     "lint": "eslint --cache --cache-strategy content",
     "typecheck": "tsc --noEmit",
     "test": "python ../scripts/queue_then.py npm-test vitest run",
-    "e2e": "npm run build && playwright test",
-    "e2e:fast": "playwright test",
-    "e2e:watch": "playwright test --headed",
-    "e2e:ui": "playwright test --ui"
+    "e2e": "npm run build && node e2e/start.mjs",
+    "e2e:fast": "node e2e/start.mjs",
+    "e2e:watch": "node e2e/start.mjs --headed",
+    "e2e:ui": "node e2e/start.mjs --ui"
   },
   "dependencies": {
     "@tanstack/react-virtual": "^3.13.26",

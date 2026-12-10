@@ -2,8 +2,9 @@
 # Block a commit that would fail CI. The check list lives in ONE place —
 # `scripts/gate.py` — and `--staged` is its pre-commit subset: the checks whose answer a
 # commit can change in seconds, scoped to what is actually staged and read off the index alone,
-# whatever the working tree holds besides (`gate.py::_proven_in`). The slow half (mypy,
-# pytest, the offline run, the webapp build and browser walk) is CI's, which the pre-push hook reads.
+# whatever the working tree holds besides (`scripts/gatehouse/doors.py::_proven_in`). The rest (mypy,
+# pytest, the surface ledger, doc claims, the specs regeneration, the offline run, the webapp build and
+# browser walk) is `--changed`'s and CI's, which the pre-push hook reads.
 #
 # Enable per-clone with: git config core.hooksPath .githooks
 

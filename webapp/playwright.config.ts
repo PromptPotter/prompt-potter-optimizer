@@ -1,67 +1,30 @@
-import { execFileSync } from "node:child_process";
-import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
-import { PYTHON, PYTHON_ENV, REPO } from "./e2e/python.mjs";
-import { COLD_HOME, DESKTOP, WALK_HOME } from "./e2e/world";
+import { DESKTOP } from "./e2e/world";
 
-// Two servers: cold and spend share a throwaway PROMPTPOTTER_HOME, which binds at import; walk reads a
-// copy of PP_E2E_WALK_WORLD (a run such as `scripts/offline_run.py` makes).
-
-const WALK_PORT = process.env.PP_E2E_PORT || "8123";
-const COLD_PORT = process.env.PP_E2E_COLD_PORT || "8124";
-
-// Unset, the world is this tree's, which the gate answers and builds when absent; stored in this
-// process's env, so Playwright's workers inherit it rather than ask again.
-function walkWorld(): string {
-  process.env.PP_E2E_WALK_WORLD ||= execFileSync(
-    PYTHON,
-    [path.join(REPO, "scripts", "gate.py"), "--walk-world"],
-    { cwd: REPO, encoding: "utf8", env: PYTHON_ENV, stdio: ["ignore", "pipe", "inherit"] },
-  ).trim();
-  return process.env.PP_E2E_WALK_WORLD;
+// The servers are started outside Playwright, by the one door a person and the gate share
+// (`e2e/start.mjs`), which hands each its URL: walk and touch read a copy of a walk world, cold and
+// spend a throwaway PROMPTPOTTER_HOME. Either may be set by hand to walk a server already up.
+const WALK_URL = process.env.PP_E2E_BASE_URL;
+const COLD_URL = process.env.PP_E2E_COLD_BASE_URL;
+if (!WALK_URL && !COLD_URL) {
+  throw new Error("no server to walk: run `node e2e/start.mjs` (or `npm run e2e`), which starts them");
 }
 
-// Set to walk a server already up; the walk server then never starts.
-const WALK_URL = process.env.PP_E2E_BASE_URL || `http://127.0.0.1:${WALK_PORT}`;
-const COLD_URL = `http://127.0.0.1:${COLD_PORT}`;
+const PHONE = {
+  ...devices["Desktop Chrome"],
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+  baseURL: WALK_URL,
+};
+// The one walk spec that writes: its keys tab files `list-api-tokens`, a line in the workspace's
+// command log that moves the feed every open page re-reads, so it walks after the read-only ones.
+const WRITES = /walk[/\\]account\.spec\.ts/;
 
-// `webServer` is per RUN, not per project: a cold-only run must never start the server reading the operator's workspace.
-const ASKED = process.argv.flatMap((arg, i, argv) => {
-  if (arg.startsWith("--project=")) return [arg.slice("--project=".length)];
-  if (arg !== "--project") return [];
-  const rest = argv.slice(i + 1);
-  const end = rest.findIndex((next) => next.startsWith("-"));
-  return end < 0 ? rest : rest.slice(0, end);
-});
-
-// Playwright's own matching: case-insensitive, `*` a wildcard, no `--project` meaning every one.
-function runs(project: string) {
-  const matches = (asked: string) =>
-    new RegExp(`^${asked.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`, "i").test(
-      project,
-    );
-  return ASKED.length === 0 || ASKED.some(matches);
-}
-
-// `spend` measures against the real backend, so a run holding it serves the throwaway world live.
-// Never a server already up: each binds a throwaway home it stocks at startup, which adopting one skips.
-function server(port: string, backend: "offline" | "live", env: Record<string, string>, world?: string) {
-  return {
-    command: `node e2e/serve.mjs --auth=off --backend=${backend}`,
-    url: `http://127.0.0.1:${port}/api/v1/health`,
-    timeout: 120_000,
-    stdout: "pipe" as const,
-    stderr: "pipe" as const,
-    // Set on EVERY server (Playwright hands each the whole shell env, so one left unset would inherit it).
-    // Absolute: the README starts in `webapp/`, `serve.mjs` spawns its helpers from the repo root.
-    env: { PP_E2E_PORT: port, PP_E2E_WALK_WORLD: world ? path.resolve(world) : "", ...env },
-  };
-}
-
+// The read-only walk runs as wide as the run asks (`--workers`; Playwright's default is half the
+// box's cores); a project over a stateful server walks one test at a time.
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: false,
-  workers: 1,
   forbidOnly: !!process.env.CI,
   // Every run, green too, leaves each spec's seconds in `test-results/durations.json`.
   reporter: [
@@ -81,7 +44,9 @@ export default defineConfig({
       // Only the specs whose layout exists at desktop width alone; the phone walks the rest.
       name: "walk",
       testMatch: /walk[/\\].*\.spec\.ts/,
+      testIgnore: WRITES,
       grep: new RegExp(DESKTOP.tag),
+      fullyParallel: true,
       // No project retries: a spec red then green on its retry is a defect, and the gate names it red.
       use: { ...devices["Desktop Chrome"], baseURL: WALK_URL },
     },
@@ -89,41 +54,32 @@ export default defineConfig({
       // The walk on a phone, the operator's surface: `hasTouch` + `isMobile` make `(pointer:coarse)` match.
       name: "touch",
       testMatch: /walk[/\\].*\.spec\.ts/,
+      testIgnore: WRITES,
       grepInvert: new RegExp(DESKTOP.tag),
-      use: {
-        ...devices["Desktop Chrome"],
-        viewport: { width: 390, height: 844 },
-        hasTouch: true,
-        isMobile: true,
-        baseURL: WALK_URL,
-      },
+      fullyParallel: true,
+      use: PHONE,
     },
     {
+      // One at a time, after both: nothing reads the walk world while it writes.
+      name: "touch-writes",
+      testMatch: WRITES,
+      grepInvert: new RegExp(DESKTOP.tag),
+      dependencies: ["walk", "touch"],
+      workers: 1,
+      use: PHONE,
+    },
+    {
+      // One at a time: its server is stateful (`PP_E2E_RESET` stocks it once, and a spec stocks it more).
       name: "cold",
       testMatch: /cold[/\\].*\.spec\.ts/,
+      workers: 1,
       use: { ...devices["Desktop Chrome"], baseURL: COLD_URL },
     },
     {
       name: "spend",
       testMatch: /spend[/\\].*\.spec\.ts/,
+      workers: 1,
       use: { ...devices["Desktop Chrome"], baseURL: COLD_URL },
     },
-  ],
-  webServer: [
-    ...((runs("walk") || runs("touch")) && !process.env.PP_E2E_BASE_URL
-      ? [
-          // A world is synthetic, so its backend is too.
-          server(WALK_PORT, "offline", { PROMPTPOTTER_HOME: WALK_HOME }, walkWorld()),
-        ]
-      : []),
-    ...(runs("cold") || runs("spend")
-      ? [
-          server(
-            COLD_PORT,
-            runs("spend") ? "live" : "offline",
-            { PROMPTPOTTER_HOME: COLD_HOME, PP_E2E_RESET: "1" },
-          ),
-        ]
-      : []),
   ],
 });
