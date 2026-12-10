@@ -728,10 +728,11 @@ _MINT_KIND = CycleMintedRecord.model_fields["record_type"].default.encode()
 
 
 class Log[R]:
-    """The appender of a folded log (`CycleEventLog`, `CommandLog`, `ChargeBook`); a leaf file no
-    fold reads keeps `io.py::append_jsonl`. *encode* is the row adapter, as the log's reader reads
-    a line back. A batch is one locked write, landing past the torn tail `io.py::appending` cuts;
-    *check* runs under that lock, so what it raises refuses the rows inside the write; and a
+    """The appender of each append-only file a decision is read off (`CycleEventLog`, `CommandLog`, `ChargeBook`,
+    `BoxLog`, the archive, the ruler, bank labels and cuts, consent); one shown and decided on by nothing (notices,
+    audits) or pruned by a rewrite (visits) keeps `io.py::append_jsonl`, whose spelling `model_line` is. *encode*
+    is the row adapter, as the log's reader reads a line back. A batch is one locked write, landing past the torn tail
+    `io.py::appending` cuts; *check* runs under that lock, so what it raises refuses the rows inside the write; and a
     batch holding a row *durable* names is fsynced before it returns."""
 
     def __init__(
@@ -759,6 +760,10 @@ class Log[R]:
 
 def ledger_log(path: Path) -> Log[CycleRecord]:
     return Log(path, _ledger_row)
+
+
+def model_line(row: BaseModel) -> bytes:
+    return json.dumps(row.model_dump(mode="json"), ensure_ascii=False).encode()
 
 
 def _ledger_row(record: CycleRecord) -> bytes:

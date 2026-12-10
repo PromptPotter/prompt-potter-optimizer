@@ -13,16 +13,9 @@ from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.dataset_access import definition_names
-from promptpotter.infrastructure.store.io import (
-    append_jsonl,
-    parse_yaml,
-    write_bytes,
-    write_json,
-    write_text,
-    write_yaml,
-)
+from promptpotter.infrastructure.store.io import parse_yaml, write_bytes, write_json, write_text, write_yaml
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
-from promptpotter.infrastructure.store.read_model import derived, file_sig, read_file, read_rows
+from promptpotter.infrastructure.store.read_model import Log, derived, file_sig, model_line, read_file, read_rows
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
 logger = logging.getLogger(__name__)
@@ -57,6 +50,8 @@ class BankCut(FrozenModel):
 class TenantDatasetStore:
     def __init__(self, base_dir: Path):
         self._base_dir = base_dir
+        self._labels = Log[BankLabel](base_dir / BANKS_DIR / LABELS_FILE, model_line)
+        self._cuts = Log[BankCut](base_dir / BANKS_DIR / CUTS_FILE, model_line)
 
     def committed_datasets_root(self) -> Path:
         return self._base_dir / "datasets"
@@ -67,9 +62,6 @@ class TenantDatasetStore:
 
     def list_slugs(self) -> list[str]:
         return definition_names(self.committed_datasets_root())
-
-    def _labels_path(self) -> Path:
-        return self._base_dir / BANKS_DIR / LABELS_FILE
 
     def _bank_path(self, digest: str) -> Path:
         return self._base_dir / BANKS_DIR / f"{validate_path_component(digest)}.json"
@@ -86,12 +78,11 @@ class TenantDatasetStore:
         """A label moves; no bank and no measurement filed under either hash is rewritten."""
         validate_dataset_name(label)
         if self.hash_of(label) != digest:
-            moved = BankLabel(label=label, dataset_hash=digest)
-            append_jsonl(self._labels_path(), moved.model_dump())
+            self._labels.append(BankLabel(label=label, dataset_hash=digest))
 
     def labels(self) -> dict[str, str]:
         """The last line naming a label is where it stands."""
-        return {row.label: row.dataset_hash for row in read_rows(self._labels_path(), BankLabel.model_validate_json)}
+        return {row.label: row.dataset_hash for row in read_rows(self._labels.path, BankLabel.model_validate_json)}
 
     def hash_of(self, label: str) -> str | None:
         return self.labels().get(label)
@@ -111,12 +102,11 @@ class TenantDatasetStore:
 
     def record_cut(self, source: str, bank: Bank) -> None:
         self.put_bank(bank)
-        cut = BankCut(source=source, dataset_hash=bank.dataset_hash)
-        append_jsonl(self._base_dir / BANKS_DIR / CUTS_FILE, cut.model_dump())
+        self._cuts.append(BankCut(source=source, dataset_hash=bank.dataset_hash))
 
     def cut(self, source: str) -> Bank | None:
         """The last line naming *source* is its cut."""
-        cuts = read_rows(self._base_dir / BANKS_DIR / CUTS_FILE, BankCut.model_validate_json)
+        cuts = read_rows(self._cuts.path, BankCut.model_validate_json)
         held = {row.source: row.dataset_hash for row in cuts}.get(source)
         return None if held is None else self.bank(held)
 

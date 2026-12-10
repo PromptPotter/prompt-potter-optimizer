@@ -187,6 +187,13 @@ and `landing.py::landing_key`; what it found is a row below).
   A claimant that dies holding its claim wakes its waiter only at the next release or a pause. Suspected root: the bell
   lives beside the subject it rings for; a waiter also wakes when the holder's lock dies. **Re-test:** two units
   with `PrivateTmp` on one store wake each other; killing a claimant wakes its waiter.
+- **`UserStore.consent_trail` spells the consent path beside `record`'s `Log`** (logs-on-log, 12-10): it builds
+  `self._base_dir / CONSENT_FILE` while `self._consent.path` holds it. **Re-test:** `git grep -c "CONSENT_FILE," --
+  promptpotter/infrastructure/store/user_store.py` 1 → 0.
+- **`RulerStore.fold` files a delta outside the lock** (logs-on-log, 12-10): `ruler_store.py::fold` reads the version
+  and rows, then appends, so two closes on one tenant each file against a version the other moved. Root: the delta
+  is computed under the write, `Log.append` taking rows made under its lock. **Re-test:** two concurrent folds on
+  one tenant file consecutive versions.
 
 ## 03 · Runner, round, bench
 

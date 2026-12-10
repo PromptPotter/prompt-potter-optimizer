@@ -5,8 +5,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from promptpotter.domain.ruler import RulerFold, RulerOwn, RulerReach, RulerRow, RulerScope
-from promptpotter.infrastructure.store.io import append_jsonl
-from promptpotter.infrastructure.store.read_model import line_view
+from promptpotter.infrastructure.store.read_model import Log, line_view, model_line
 from promptpotter.shared.errors import FileKind
 
 RULER_FILE = "ruler.jsonl"
@@ -33,6 +32,7 @@ class RulerStore:
 
     def __init__(self, tenant_dir: Path) -> None:
         self.path = tenant_dir / RULER_FILE
+        self._log = Log[RulerFold](self.path, model_line)
 
     def _folds(self) -> tuple[RulerFold | None, ...]:
         return line_view(self.path, _Folds)
@@ -58,4 +58,4 @@ class RulerStore:
         held = list({(a, key): (a, key, y) for a, key, y in rows if now.get((a, key)) != y}.values())
         if not held:
             return
-        append_jsonl(self.path, RulerFold(scope=scope, rows=held, campaign=campaign).model_dump(mode="json"))
+        self._log.append(RulerFold(scope=scope, rows=held, campaign=campaign))

@@ -7,8 +7,8 @@ from pydantic import Field
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.visit_device import Device
-from promptpotter.infrastructure.store.io import append_jsonl, write_json, write_lock
-from promptpotter.infrastructure.store.read_model import read_file, read_rows
+from promptpotter.infrastructure.store.io import write_json, write_lock
+from promptpotter.infrastructure.store.read_model import Log, model_line, read_file, read_rows
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError
 
 USER_FILE = "user.json"
@@ -48,6 +48,7 @@ class User(FrozenModel):
 class UserStore:
     def __init__(self, base_dir: Path) -> None:
         self._base_dir = base_dir
+        self._consent = Log[ConsentLine](base_dir / CONSENT_FILE, model_line)
 
     def _path(self) -> Path:
         return self._base_dir / USER_FILE
@@ -73,7 +74,7 @@ class UserStore:
         write_json(self._path(), user.model_dump())
 
     def record(self, line: ConsentLine) -> None:
-        append_jsonl(self._base_dir / CONSENT_FILE, line.model_dump(mode="json"))
+        self._consent.append(line)
 
     def consent_trail(self) -> list[ConsentLine]:
         return read_rows(self._base_dir / CONSENT_FILE, ConsentLine.model_validate_json)

@@ -1307,7 +1307,7 @@ class Appended(NamedTuple):
 
 
 def append_jsonl(path: Path, *rows: dict[str, Any]) -> Appended:
-    """THE appender of JSON rows: every row lands in one locked write."""
+    """A shown-only or prune-rewritten file's appender (`read_model.py::Log` takes the rest): one locked write."""
     lines = tuple(json.dumps(row, ensure_ascii=False).encode("utf-8") for row in rows)
     return Appended(lines, append_line(path, b"\n".join(lines)))
 
