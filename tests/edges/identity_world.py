@@ -15,6 +15,7 @@ from promptpotter.application.bench.cycle import RoundContext
 from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner import spawn
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import Campaign, Optimize, RunDeclaration
@@ -64,9 +65,11 @@ async def inner_seat(
                     cell,
                     inner_tree(stores, (owner,)),
                     Spawner(outer, "backend", 0, None, stores.campaigns.ledger(owner)),
-                ) as held,
-                held.closing,
-                launched(held, round_num=round_num) as ctx,
+                    [],
+                    spawn._spawn_provenance(cell, 0, cell_seat.id),
+                ) as (job_id, seated),
+                Opening.of(seated.store, job_id),
+                launched(seated, round_num=round_num) as ctx,
             ):
                 return ctx
 

@@ -108,7 +108,7 @@ from promptpotter.application.embedded_run import (
 from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
-from promptpotter.application.initialization.stages import Inline, Launched
+from promptpotter.application.initialization.stages import Inline, Launched, job_cycle
 from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
@@ -129,7 +129,7 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.read_params import DatasetCellsParams
-from promptpotter.application.runner.entry import run_held
+from promptpotter.application.runner.entry import run_job
 from promptpotter.application.served_dashboard import ServedDashboard
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -1381,8 +1381,9 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     )
     launched = forked.result
     assert isinstance(launched, Launched)
-    (held,) = launched.held
-    await run_held(held, readout_sink=print)
+    (launch,) = launched.inline
+    async with job_cycle(stores, launch.job_id) as forked_session:
+        await run_job(launch.job_id, forked_session, readout_sink=print)
     after = subject_evidence(stores, [Subject(c) for c in subjects]).head_to_head
     assert after is not None
     row = next(r for r in after.rows if r.campaign_id == cid)

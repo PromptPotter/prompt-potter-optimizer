@@ -23,12 +23,12 @@ from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.authored import campaign_file_block
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
-from promptpotter.application.initialization.stages import Inline, Launched
+from promptpotter.application.initialization.stages import Inline, Launched, job_cycle
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import arm_request, path_patch, set_pairs
 from promptpotter.application.read_params import CommandParams
-from promptpotter.application.runner.entry import run_held
+from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.render import answers
 from promptpotter.application.views.render.phase import refusal_text, render_completion
 from promptpotter.application.views.render.primitives import said_text
@@ -126,7 +126,7 @@ async def _launch(dispatcher: CommandDispatcher, payload: CommandPayload) -> Com
 async def _watch(dispatcher: CommandDispatcher, launched: Launched) -> CommandResult:
     """The run held here, watched to its end, Ctrl+C pausing it; a launch queued on a full machine says its place in
     line, as `machine-status` words it, and ends this process: its own starts it when a slot frees."""
-    if not launched.held:
+    if not launched.inline:
         (launch,) = launched.launches
         status = await asyncio.to_thread(machine_status, dispatcher.job_registry, identity=dispatcher.stores.identity)
         lines = [] if status.notice is None else [said_text(status.notice)]
@@ -135,12 +135,12 @@ async def _watch(dispatcher: CommandDispatcher, launched: Launched) -> CommandRe
             f"Withdraw it: python -m promptpotter cancel-queued {launch.job_id}"
         )
         return CommandResult(data=launch.model_dump(mode="json"), human="\n".join(lines))
-    (held,) = launched.held
-    # The render's session is the one held: under `--on-divergence fork`, the run's differs.
-    session, hop = held.opened(), held.hop
-    pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
-    with _ctrl_c(CommandDispatcher(session.store), [pause]):
-        _, ended = await run_held(held, readout_sink=functools.partial(print, flush=True))
+    (launch,) = launched.inline
+    # The render's session is the one opened: under `--on-divergence fork`, the run's differs.
+    async with job_cycle(dispatcher.stores, launch.job_id) as session:
+        pause = PauseCyclePayload(**dict(session.hop), reason="Ctrl+C")
+        with _ctrl_c(CommandDispatcher(session.store), [pause]):
+            _, ended = await run_job(launch.job_id, session, readout_sink=functools.partial(print, flush=True))
     return CommandResult(
         data={
             **ended.final.model_dump(),
@@ -389,11 +389,11 @@ async def cmd_resume(args: argparse.Namespace, dispatcher: CommandDispatcher) ->
         _confirm_steer(dispatcher, hop, payload.start.pipeline_overlay)
     try:
         launched = (await _launch(dispatcher, payload)).launch
-    except ConfigDriftError as drift:
-        launched = (await _launch(dispatcher, _fresh_mint(args, drift))).launch
-    else:
-        for held in launched.held:
+        for held in (launch.hop for launch in launched.inline if launch.hop is not None):
             after = "" if args.resume_from_round is None else f" from after round {args.resume_from_round}"
-            logger.info("Resuming cycle %s%s", held.hop.cycle_id, after)
-    # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
-    return await _watch(dispatcher, launched)
+            logger.info("Resuming cycle %s%s", held.cycle_id, after)
+        # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
+        return await _watch(dispatcher, launched)
+    except ConfigDriftError as drift:
+        # Refused where its cycle is opened, by this process (`job_cycle`): no round of it ran.
+        return await _watch(dispatcher, (await _launch(dispatcher, _fresh_mint(args, drift))).launch)

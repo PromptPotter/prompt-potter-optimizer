@@ -3,18 +3,20 @@ of its ceiling and no machine slot."""
 
 import asyncio
 from collections.abc import Sequence
+from contextlib import AsyncExitStack
 
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.initialization.mint import Hosted
-from promptpotter.application.initialization.stages import HeldLaunch, Inline
+from promptpotter.application.initialization.stages import Inline, job_cycle
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.read_params import CycleDashboardParams, ReadParams
 from promptpotter.application.release_notice import entry_line
-from promptpotter.application.runner.entry import run_held
+from promptpotter.application.runner.entry import run_job
 from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
@@ -118,8 +120,9 @@ async def run_campaign(
         )
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted(program, rows)))
     launched = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch
-    (held,) = launched.held  # a hosted launch is held
-    return await run_held(held, readout_sink=readout_sink)
+    (launch,) = launched.inline  # a hosted launch is this loop's to run
+    async with job_cycle(stores, launch.job_id, program=program) as session:
+        return await run_job(launch.job_id, session, readout_sink=readout_sink)
 
 
 async def run_head_to_head(
@@ -139,12 +142,19 @@ async def run_head_to_head(
     stores = await enter(stores)
     await _tell_release(readout_sink)
 
-    async def _run(held: HeldLaunch) -> tuple[Session, CycleResult]:
-        return await run_held(held, readout_sink=readout_sink)
+    async def _run(job_id: str) -> tuple[Session, CycleResult]:
+        async with job_cycle(stores, job_id) as session:
+            return await run_job(job_id, session, readout_sink=readout_sink)
 
     payload = MintHeadToHeadPayload(dataset_name=dataset_name, head_to_head=request, campaign_config=campaign_config)
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted()))
-    answer = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch
-    assert answer.admitted is not None, "a hosted head-to-head answers its admission"
-    ran = await answer.admitted.run_here(_run)
+    arms = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch.inline
+    async with AsyncExitStack() as unrun:
+        # A raise closes every arm after it, whose share no other process would ever hand back; an arm
+        # that ran has ended, and its exit here finds nothing to end.
+        for arm in arms:
+            assert arm.hop is not None, "a held arm names its cycle"
+            (held := await asyncio.to_thread(Opening.of, stores, arm.job_id)).owns(arm.hop)
+            unrun.push_async_exit(held)
+        ran = [await _run(arm.job_id) for arm in arms]
     return [(arm.arm_key, *run) for arm, run in zip(request.arms, ran, strict=True)]

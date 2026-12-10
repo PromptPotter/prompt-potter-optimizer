@@ -30,6 +30,7 @@ from promptpotter.domain.job import (
     JobHolder,
     LaunchCommand,
     LaunchMove,
+    LaunchState,
     PaidCall,
     ScoringPass,
     launch_campaign,
@@ -271,9 +272,6 @@ def admit_job(ask: LaunchAsk, opening: Opening) -> HeldBudget:
     lines, held_budget = admit(money, ask, job=job, campaign=share, on=on, drawn=drawn)
     stores.charges.file(*lines)
     job_registry.move(job.job_id, LaunchMove.ADMIT, granted=held_budget)
-    opening.held = held_budget
-    if ask.at is None:
-        opening.ask = ask
     return held_budget
 
 
@@ -281,9 +279,9 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     """THE LAND of a launch onto the cycle its stand cut or its open minted, under the admission gate its caller holds:
     its claim of *at*'s cycle at the share its ask was admitted at, and the reshare of its campaign's ceiling that
     claim stands in, in one write. Its reserve is the hold its ask filed, so LAND refuses nothing its ask holds."""
-    if opening.ask is None:
-        raise RuntimeError(f"job {opening.job_id} lands with no admission waiting on its cycle")
-    stores, job_registry, job, held = opening.stores, opening.job_registry, opening.job, opening.granted
+    stores, job_registry, job = opening.stores, opening.job_registry, opening.current
+    if job.state is not LaunchState.ADMITTED or (held := job.granted) is None:
+        raise RuntimeError(f"job {job.job_id} lands with no admission waiting on its cycle: it is {job.state}")
     opening.owns(at.hop)
     money, running = _account_read(stores, job_registry)
     share = campaign_share(stores, at.campaign, running)
@@ -291,7 +289,6 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     claim = Hold.claim(job.job_id, on.ledger, held.share)
     stores.charges.file(claim, *reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
     job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop, granted=held)
-    opening.ask = None
 
 
 def _ranked(arm: tuple[Opening, object], other: tuple[Opening, object]) -> int:

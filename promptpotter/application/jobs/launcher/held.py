@@ -1,5 +1,5 @@
-"""A held launch handed to its own process (`worker.py`), started with its job id alone: the worker reads all it
-runs on off its job (`Job.command`, `Job.granted`) and the install's roots."""
+"""A held job handed to its own process (`worker.py`), started with its job id alone: the worker reads all it
+runs on off its job (`Job.command`, `Job.hop`, `Job.granted`) and the install's roots."""
 
 import asyncio
 import contextlib
@@ -15,7 +15,9 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 async def spawn_job(opening: Opening, hop: CycleHop) -> asyncio.Task[None]:
     """*opening*'s job run in its own process on *hop*, returning only once that process holds the job:
     a spawner gone before that, its producer lock with it, would leave a job a reconciling read
-    releases under its child. Answers the task that ends when the process exits."""
+    releases under its child. Until a process takes the job nothing else will ever hand its slot back or stamp its
+    cycle: *opening*'s exit does, on a raise. Answers the task that ends when the process exits."""
+    opening.owns(hop)
     log_path = CycleLayout(opening.stores.campaigns.cycle_dir(hop)).job_log
     loop, job_id = asyncio.get_running_loop(), opening.job_id
     with open_append(log_path) as log:

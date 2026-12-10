@@ -288,7 +288,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     )  # fmt: skip
     step = StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, step_rounds=1)
     asked = await CommandDispatcher(stores, job_registry=machine).dispatch(CommandCall(step, door=Door.TERMINAL))
-    assert isinstance(asked.result, Launched) and not asked.result.held
+    assert isinstance(asked.result, Launched) and not asked.result.inline
     (queued,) = machine.list_queued()
     asks = _promoted(monkeypatch)
     await asyncio.to_thread(machine.release, running.job_id)

@@ -1,5 +1,4 @@
-"""A launch's run: a held launch's one entry (`run_held`), its line of cycles (`run_optimization`) and each
-cycle's close."""
+"""A launch's run: a job's one entry (`run_job`), its line of cycles (`run_optimization`) and each cycle's close."""
 
 import asyncio
 import contextlib
@@ -30,9 +29,8 @@ from promptpotter.application.initialization.open_cycle import (
     open_line_cycle,
 )
 from promptpotter.application.initialization.scoring_scope import session_scope
-from promptpotter.application.initialization.stages import HeldLaunch
 from promptpotter.application.jobs.launcher.admission import declare_round_allowance
-from promptpotter.application.jobs.launcher.opening import release_run
+from promptpotter.application.jobs.launcher.opening import Opening, release_run
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
 from promptpotter.application.runner.loop import run_round_loop
@@ -41,11 +39,12 @@ from promptpotter.application.session import Session, run_stop_record
 from promptpotter.config.paths import READOUT_POINTER
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import BenchCurve
+from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, RESUMED_FROM_ROUND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
-from promptpotter.domain.job import LaunchMove
+from promptpotter.domain.job import Job, LaunchMove
 from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
@@ -60,7 +59,9 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import CycleLayout
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
+from promptpotter.shared.errors import NotFoundError
 
 
 def close_cycle(
@@ -143,12 +144,13 @@ def declare_run_stop(session: Session, end: RunEnd, *, job_id: str) -> None:
 
 
 @contextmanager
-def launch_scope(session: Session) -> Iterator[None]:
-    """The launch's one scope (`run_scope.py`): round 0, outside every round the loop enters; a
-    cell's run nests its own inside the spawner's. Its control is its opener's (an L4 seat's), armed by `arm_run_controls`."""
+def launch_scope(session: Session, clock: LaunchClock) -> Iterator[None]:
+    """The launch's one scope (`run_scope.py`), on the *clock* its START took: round 0, outside every round the loop
+    enters; a cell's run nests its own inside the spawner's. Its control is its opener's (an L4 seat's), armed by
+    `arm_run_controls`."""
     with (
         scoped(
-            launch_clock=LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic()),
+            launch_clock=clock,
             pause=run_control(),
             round=0,
             ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))),
@@ -291,14 +293,16 @@ async def _run_line(
         entered.release()
 
 
-async def run_optimization(session: Session, *, mode: RunMode, entered: EnteredCycle) -> tuple[Session, CycleResult]:
+async def run_optimization(
+    session: Session, *, mode: RunMode, entered: EnteredCycle, clock: LaunchClock
+) -> tuple[Session, CycleResult]:
     """*session*'s cycle MUST be *entered* (`enter_cycle`): its ledger is the run scope's, bound
-    here before origin.
+    here before origin, on the *clock* its START took.
 
     Answers the session the run ENDED on: a fork run init or a rebase took is a cycle of its own.
     """
     try:
-        with launch_scope(session):
+        with launch_scope(session, clock):
             try:
                 origin, framing = await open_launch(session)
             except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
@@ -315,23 +319,41 @@ async def run_optimization(session: Session, *, mode: RunMode, entered: EnteredC
         entered.release()
 
 
-async def run_held(held: HeldLaunch, *, readout_sink: Callable[[str], None] | None) -> tuple[Session, CycleResult]:
-    """THE run of a held launch at every door, a job's own process and an inner seat's too: START, the run, its END,
-    the END being its opening's exit, which *held*'s stack holds. Where a person watches (*readout_sink*) the readout
-    pointer names its cycle first. Answers the session the run ENDED on (`run_optimization`). Its START and its hold
-    wait on gates, off the loop."""
-    session, opening = held.opened(), held.opening
-    if readout_sink is not None:
-        readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
-        # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.
-        with contextlib.suppress(OSError):
-            write_text(session.store.root.home / READOUT_POINTER, f"{readout}\n")
-    async with held.closing:
-        # Unstamped until its cycle is entered: nothing of this launch reached the cycle before, whose
-        # own producer may still be running it.
-        opening.owns(None)
-        await asyncio.to_thread(opening.job_registry.move, opening.job_id, LaunchMove.START)
+def job_run_mode(stores: Stores, job: Job) -> RunMode:
+    """How *job*'s run walks its line, as the command it acts for filed it; plainly where it acts for none (an L4
+    seat) or its kind asks no mode."""
+    if (command := job.command) is None:
+        return RunMode()
+    if (record := stores.commands.book().filing(command.command_id)) is None:
+        raise NotFoundError(f"the command {command.command_id} job {job.job_id} acts for is gone")
+    return record.payload.mode if isinstance(record.payload, StartRunPayload | ForkCyclePayload) else RunMode()
+
+
+def _start(stores: Stores, opening: Opening) -> tuple[LaunchClock, RunMode]:
+    """START: the launch's clock IS its job's START line, its monotonic read beside it."""
+    mode = job_run_mode(stores, opening.job)
+    if (job := opening.job_registry.move(opening.job_id, LaunchMove.START)) is None or job.started_at is None:
+        raise RuntimeError(f"job {opening.job_id} is gone before its START")
+    return LaunchClock(started_at=job.started_at, monotonic=time.monotonic()), mode
+
+
+async def run_job(
+    job_id: str, session: Session, *, readout_sink: Callable[[str], None] | None
+) -> tuple[Session, CycleResult]:
+    """THE run of a held job at every door, a job's own process and an inner seat's too, on the *session* its
+    opener bound (`stages.py::job_cycle`, a seat its own): START, the run, its END, the END being its exit, held from
+    here. Where a person watches (*readout_sink*) the readout pointer names its cycle first. Answers the session the
+    run ENDED on (`run_optimization`). Its START and its hold wait on gates, off the loop."""
+    # Unstamped until its cycle is entered: nothing of this launch reached the cycle before, whose own producer
+    # may still be running it.
+    async with await asyncio.to_thread(Opening.of, session.store, job_id) as opening:
+        if readout_sink is not None:
+            readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
+            # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.
+            with contextlib.suppress(OSError):
+                write_text(session.store.root.home / READOUT_POINTER, f"{readout}\n")
+        clock, mode = await asyncio.to_thread(_start, session.store, opening)
         entered = await asyncio.to_thread(enter_cycle, session, sink=readout_sink)
         # Anything raised from here fired OUTSIDE the runner's try, an interrupt aside: it stamps.
         opening.running_on(session.hop)
-        return await run_optimization(session, mode=held.request.mode, entered=entered)
+        return await run_optimization(session, mode=mode, entered=entered, clock=clock)

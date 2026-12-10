@@ -33,11 +33,11 @@ from promptpotter.application.datasets.authored import ConfigLayers, runnable_de
 from promptpotter.application.embedded_run import run_campaign, run_head_to_head
 from promptpotter.application.initialization.mint import CyclePlan, mint, resolve_cycle_plan
 from promptpotter.application.initialization.scoring_scope import arm_diagnostic_scoring
-from promptpotter.application.initialization.stages import Inline, Launched
+from promptpotter.application.initialization.stages import Inline, Launched, job_cycle
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_manifest import manifest_file, running_prompt, select_optimizer
-from promptpotter.application.runner.entry import run_held
+from promptpotter.application.runner.entry import run_job
 from promptpotter.config.paths import install_datasets_root, long_form
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -413,8 +413,9 @@ class World:
         )
         launched = dispatched.result
         assert isinstance(launched, Launched), launched
-        (held,) = launched.held
-        session, result = await run_held(held, readout_sink=None)
+        (launch,) = launched.inline
+        async with job_cycle(self.stores, launch.job_id) as opened:
+            session, result = await run_job(launch.job_id, opened, readout_sink=None)
         return self._ran(session, result)
 
     def edit_proposer(self) -> None:

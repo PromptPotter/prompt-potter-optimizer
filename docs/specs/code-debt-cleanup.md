@@ -214,9 +214,6 @@ read standing rounds off the ledger.
   reads the job's standing budget each time it is asked. Before, the runner laid it once at each round boundary, so
   a budget raised mid-round now binds inside that round. No leg moved. Decide whether a round reads one budget, and
   name it. **Re-test:** a fact that raises the budget mid-round and states which round reads the new value.
-- **`run_held` names three things** (launch-lines, 12-10): the run's entry, a run state and a code
-  (`domain/phases.py:415`, `shared/errors.py:129`). Root: one name per concept. **Re-test:**
-  `git grep -c "run_held" -- promptpotter` names one concept.
 - **A bench's state and its reading are returned apart** (x20-oneworld, 12-03): `domain/bench.py::bench_status`
   answers a state and a `vs_origin` that `state is READ` does not narrow, so `bench/line.py` asserts
   `isinstance(status, UnreadBench)` and `UnreadBench` cannot take the pair. Root: one sum type per reading, its
@@ -277,8 +274,8 @@ read standing rounds off the ledger.
   offline its `open_launch`, `open_cycle` and `close_init` total about 0.3 s and the landing stamps once
   per schema, so the wait sits on the backend's network edges (every symbol is present, but the box
   half is unchecked; bac873699, landing 41, changed the TermNorm term push, so that candidate's cost may
-  have moved). A detached resume opens its session once now, in its own process (w8-launch4,
-  `stages.py::HeldLaunch`). Action: time `probe_backend`,
+  have moved). Every resume opens its session once, in the process that runs its job
+  (`stages.py::job_cycle`); a fork opens its child once more, before its take. Action: time `probe_backend`,
   `served_pipeline`, `ensure_model_capabilities` and the term push on the box for one paused cycle, then
   drop whichever one a resume re-does. **Rides with:** box (it needs the box measured), whose Owns gain
   `initialization/open_cycle.py` and `initialization/wiring.py`. **Re-test:** time `start-run` → its `applied`
@@ -569,6 +566,28 @@ box log lines, appended under the gate, a cold read resuming from its checkpoint
 - **A faulted job is never filed ended** (x26-append, 12-04): `jobs/registry.py::JobRegistry.reap_orphans` skips it
   and `get` raises on it, so `machine-status` names it until a wipe, though it holds nothing. Root: the sweep ends a
   fault whose producer is gone. **Re-test:** the sweep files an end for a faulted job whose producer is gone.
+- **A host's resumed run has no fact for its program** (carriers-go, 12-10): `embedded_run.py::run_campaign` passes
+  `program` to `stages.py::job_cycle` at mint and resume; nothing in the suite reads it on a resume. Root: the hosted
+  world (`tests/world.py`) has no program knob. **Re-test:** one `dspy_child` fact reads the program on a resume.
+- **"Does this raise end an admitted run" is decided twice** (carriers-go, 12-10): `jobs/registry.py:323` off
+  `started_at`, `jobs/launcher/opening.py:67` off `_running`, process memory of a line the log already has (START).
+  Root: read it off START; the exit becomes a release by job id. **Re-test:** `git grep -c "_running" --
+  promptpotter/application/jobs/launcher/opening.py` is 0.
+- **`Opening.job` is a snapshot** (carriers-go, 12-10): `opening.py:35` holds the `Job` as admitted, and `current`
+  sits beside it because the snapshot goes stale at each move. Root: the exit holds a job id alone.
+- **A held job has no exit between its dispatch's answer and `job_cycle`** (carriers-go, 12-10): `stages.py::launched`
+  closes its guard on answering inline jobs and the caller reopens one at `job_cycle`; a crash between leaves a HELD
+  job to the sweep. Root: the mint runs in the job's process (the operator's call: it moves a REST mint's refusal
+  to the job's ended line; `LaunchRequest` and `Launched` go with it).
+- **`Launched.exits` has one reader** (carriers-go, 12-10): `cli/commands/launch.py`; a job's end is already a box
+  line.
+- **Nine test sites hand-build an `Opening`** (carriers-go, 12-10) to reach `admit_job`
+  (`tests/edges/test_admission_races.py` ×3, `conftest.py`, `test_account_spend.py`, `test_admission_holds.py`,
+  `test_ceiling_admission.py`, `test_cycle_holds.py`, `test_host_tasks.py`), beside the door `request_jobs(asks=…)`.
+- **The carry past a launch's ack is spelled at four doors** (carriers-go, 12-10): `routers/commands.py`,
+  `host_surface.py`, `cli/commands/launch.py`, `worker.py`.
+- **`stages.py` is named for stages its classes no longer are** (carriers-go, 12-10): it holds the request, the
+  answer, `hold` and `job_cycle`. Root: a rename with its doc rows.
 
 ## 07 · Config, pipeline, datasets
 

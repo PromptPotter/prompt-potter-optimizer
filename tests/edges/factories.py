@@ -29,13 +29,13 @@ from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import Hosted, run_spec
 from promptpotter.application.initialization.open_cycle import close_init, enter_cycle, open_launch
-from promptpotter.application.initialization.stages import HeldLaunch, Inline, LaunchRequest, MintAsk, admit
+from promptpotter.application.initialization.stages import Inline, LaunchRequest, MintAsk, admit, hold, job_cycle
 from promptpotter.application.jobs.launcher.admission import spawned_of
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.runner.entry import launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
-from promptpotter.application.session import Launch
+from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
@@ -57,7 +57,7 @@ from promptpotter.domain.records.passes import Draw, FoldBasisRecord, SampleScor
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Round
-from promptpotter.domain.run_handles import Spawner
+from promptpotter.domain.run_handles import LaunchClock, Spawner
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import GradedCell, MeasuredCell, WalkedCell
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget, KeySource, TokenUsageKind
@@ -71,6 +71,7 @@ from promptpotter.infrastructure.store.io import append_jsonl, read_yaml, write_
 from promptpotter.infrastructure.store.layout import inner_tree_dir
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
+from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -351,19 +352,20 @@ async def opened_round(
         stores=stores,
         job_registry=JobRegistry.attach(stores.jobs_dir),
     )
-    (held,) = await admitted.held()
-    async with held.closing, launched(held, round_num=round_num) as ctx:
-        yield ctx
+    (opening,) = admitted.openings
+    async with opening:
+        await hold(admitted)
+        async with job_cycle(stores, opening.job_id) as session, launched(session, round_num=round_num) as ctx:
+            yield ctx
 
 
 @asynccontextmanager
-async def launched(held: HeldLaunch, *, round_num: int) -> AsyncIterator[RoundContext]:
-    """Run init on a held cycle as its door opens it, round 0 closed (`loop.py::enter_round`):
+async def launched(running: Session, *, round_num: int) -> AsyncIterator[RoundContext]:
+    """Run init on a held job's cycle as its door opens it, round 0 closed (`loop.py::enter_round`):
     round *round_num*, held open inside the launch's scope."""
-    running = held.opened()
     entered = await asyncio.to_thread(enter_cycle, running)
     try:
-        with launch_scope(running):
+        with launch_scope(running, LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())):
             origin, framing = await open_launch(running)
             cycle, entered = await open_line(origin, framing, session=running, entered=entered, mode=RunMode())
             close_init(cycle)

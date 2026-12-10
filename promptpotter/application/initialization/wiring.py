@@ -186,9 +186,11 @@ async def _session(
 
 
 @asynccontextmanager
-async def bind_cycle_session(stores: Stores, at: CampaignCycle, dataset: RunnableDefinition) -> AsyncIterator[Session]:
+async def bind_cycle_session(
+    stores: Stores, at: CampaignCycle, dataset: RunnableDefinition, *, program: object | None = None
+) -> AsyncIterator[Session]:
     """Bound, never configured: a resume's drift refusal reads the schema before the config lands."""
-    async with _session(stores, dataset, CONNECTORS.get(at.campaign.connector)) as launch:
+    async with _session(stores, dataset, CONNECTORS.get(at.campaign.connector), program=program) as launch:
         yield launch.bound(at)
 
 

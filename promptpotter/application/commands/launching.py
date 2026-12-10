@@ -22,7 +22,15 @@ from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization.mint import assert_origin_ready
-from promptpotter.application.initialization.stages import ForkAsk, HeldLaunch, Launched, LaunchRequest, MintAsk, admit
+from promptpotter.application.initialization.stages import (
+    ForkAsk,
+    Launched,
+    LaunchRequest,
+    MintAsk,
+    admit,
+    hold,
+    job_cycle,
+)
 from promptpotter.application.jobs.launcher.admission import account_wallet, admitted_off_loop
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
@@ -192,24 +200,19 @@ async def _hand_over(
     door: Door,
     press: LookaheadPress | None,
     admitted: LaunchRequest,
-    holding: Awaitable[list[HeldLaunch]] | None = None,
+    holding: Awaitable[list[CycleHop]] | None = None,
 ) -> Launched:
     """*admitted* handed where its runs go (*holding*: a held step acting once the run is held, a
     fork's take on its parent; else its hold), its depth *press* filed as `set-sample-lookahead` on each cycle its runs
     now hold: before the walk's first cell, so an origin's cells are held ahead too."""
 
-    async def at_depth() -> list[HeldLaunch]:
-        held = await (holding or admitted.handed())
-        if press is None:
-            return held
-        async with AsyncExitStack() as pressing:
-            for launch in held:
-                pressing.push_async_exit(launch.closing)
-            for launch in held:
-                pressed = SetSampleLookaheadPayload.model_validate({**dict(launch.hop), **press.model_dump()})
+    async def at_depth() -> list[CycleHop]:
+        hops = await (holding or hold(admitted))
+        if press is not None:
+            for hop in hops:
+                pressed = SetSampleLookaheadPayload.model_validate({**dict(hop), **press.model_dump()})
                 await dispatcher.dispatch(CommandCall(pressed, door=door))
-            pressing.pop_all()
-        return held
+        return hops
 
     return await admitted.launched(at_depth())
 
@@ -279,7 +282,7 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
         if (after := payload.mode.from_round) is not None:
             stores.campaigns.rewind_enters(hop, after)
         dataset = campaign_dataset(stores, dispatched.at.campaign)
-        ask = LaunchRequest(dataset, payload.budget, dispatched.at, step_rounds=payload.step_rounds, mode=payload.mode)
+        ask = LaunchRequest(dataset, payload.budget, dispatched.at, step_rounds=payload.step_rounds)
         admitted = await _admitted(dispatched, ask)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
@@ -298,7 +301,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
         # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
         dataset = campaign_dataset(stores, at.campaign)
         fork = ForkAsk(at, payload, start)
-        request = LaunchRequest(dataset, payload.budget, fork, mode=payload.mode)
+        request = LaunchRequest(dataset, payload.budget, fork)
         admitted = await _admitted(dispatched, request)
         held = _held_fork(dispatched.dispatcher, at.hop, dispatched.door, admitted)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
@@ -308,21 +311,22 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
 async def _held_fork(
     dispatcher: CommandDispatcher, parent: CycleHop, door: Door, admitted: LaunchRequest
-) -> list[HeldLaunch]:
+) -> list[CycleHop]:
     """Its parent untouched until the fork's run is held: a refused fork minted nothing that stands, and leaves its
     parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its parent and the comparison,
-    BEFORE it is taken, so a fork that fails names no parent superseded; its opening's exit withdraws it."""
-    (held,) = await admitted.handed()
-    fork = held.opening.fork
+    BEFORE it is taken, so a fork that fails names no parent superseded; its opening's exit withdraws it. Its cycle
+    is opened once here, at every door, before its parent is touched: one its run could not open refuses the fork."""
+    held = await hold(admitted)
+    (opening,) = admitted.openings
+    async with job_cycle(dispatcher.stores, opening.job_id):
+        pass
+    fork = opening.fork
     assert fork is not None, "a fork's admission minted it"
-    async with AsyncExitStack() as closing:
-        closing.push_async_exit(held.closing)
-        # It spends the arm's ceiling and moves its parent, so the campaign leaves.
-        dispatcher.stores.campaigns.act(parent, ArmAct.FORK)
-        await _leave_parent(dispatcher, parent, fork, door)
-        await asyncio.to_thread(held.opening.take_fork)
-        closing.pop_all()
-    return [held]
+    # It spends the arm's ceiling and moves its parent, so the campaign leaves.
+    dispatcher.stores.campaigns.act(parent, ArmAct.FORK)
+    await _leave_parent(dispatcher, parent, fork, door)
+    await asyncio.to_thread(opening.take_fork)
+    return held
 
 
 async def _leave_parent(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop, door: Door) -> None:
@@ -358,7 +362,7 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
 
 
 async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Applier[Launched]:
-    """A host's arms answer at their admission, run in its own loop (`LaunchRequest.run_here`)."""
+    """A host's arms are held for its own loop to run, one after another (`embedded_run.py::run_head_to_head`)."""
     dispatcher, payload = dispatched.dispatcher, dispatched.payload
     stores, request, name = dispatcher.stores, payload.head_to_head, payload.dataset_name
 
@@ -366,7 +370,7 @@ async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Ap
         dataset = offered_dataset(stores, name)
         ask = MintAsk(ConfigLayers.of(dataset, payload.campaign_config), arms=request)
         admitted = await _admitted(dispatched, LaunchRequest(dataset, Budget(), ask))
-        return admitted.answer if admitted.hosted is not None else await admitted.launched()
+        return await admitted.launched()
 
     return Applier(_act, rides=Launched.withdraw)
 

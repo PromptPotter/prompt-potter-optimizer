@@ -1,7 +1,6 @@
 """A fork of a line (`commands/` `fork_cycle`, `domain/fork.py`): what it carries, refuses and leaves."""
 
 import asyncio
-import contextlib
 import dataclasses
 import json
 from typing import Any
@@ -324,11 +323,9 @@ def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(worl
         )
         launched = dispatched.result
         assert isinstance(launched, Launched)
-        (held,) = launched.held
+        (held,) = launched.inline
         # The journey asks what the held fork does to its parent, not what its run does next.
-        with contextlib.suppress(RuntimeError):
-            async with held.closing:
-                raise RuntimeError("the fork's run is not this journey's")
+        await asyncio.to_thread(queue.release, held.job_id)
 
     asyncio.run(forked())
     withdrawn = queue.get(parents_launch.job_id)

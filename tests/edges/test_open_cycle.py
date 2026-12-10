@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from typing import Any, NamedTuple
 from unittest.mock import Mock
 
@@ -32,6 +33,7 @@ from promptpotter.domain.phases import PauseCause, RunPhase, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import Budget
@@ -44,6 +46,7 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.clock import utcnow_iso
 
 pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
 
@@ -168,8 +171,11 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     unscored = launch.config.model_copy(update={"scoring": "no_such_helper(predicted)"})
     cycle = CycleConfig.laid(unscored, [])
     run_holding(launch.stores, launch.opened.hop)
+    clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
     with pytest.raises(ScoringFormulaError):
-        asyncio.run(run_optimization(bind_resolution(launch.opened, cycle), mode=RunMode(), entered=entered))
+        asyncio.run(
+            run_optimization(bind_resolution(launch.opened, cycle), mode=RunMode(), entered=entered, clock=clock)
+        )
     assert launch.let_go(), "a run whose exit unwound kept its ledger's projections or its cycle"
     assert not drained.called, "a run that raised drained its dashboard on the way out"
 

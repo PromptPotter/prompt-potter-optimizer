@@ -1,8 +1,9 @@
-"""A launch, one object through its stages: requested (`LaunchRequest`), admitted (its ``openings``),
-held (`HeldLaunch`), answered as one `Launched`: held here, detached to its own process, or queued."""
+"""A launch through its stages: requested (`LaunchRequest`), admitted (its ``openings``), held (`hold`: its cycle
+on disk, its job landed on it) and answered as one `Launched`, each job left to this process, detached to its own, or
+queued. Whoever runs a job opens its cycle off its lines (`job_cycle`) and runs it by its id (`entry.py::run_job`)."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
+from collections.abc import AsyncIterator, Coroutine
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -10,6 +11,7 @@ from typing import Any
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config
 from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, effective_config
 from promptpotter.application.datasets.draft_campaign import owned_draft
+from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.mint import (
     CyclePlan,
     Hosted,
@@ -54,7 +56,6 @@ from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand
 from promptpotter.domain.money_admit import LaunchAsk, Send
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_handles import Spawner
-from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
@@ -105,8 +106,6 @@ class LaunchRequest:
     budget: Budget
     cycle: CampaignCycle | ForkAsk | MintAsk
     step_rounds: int | None = None
-    # How its run walks a line that has rounds: a rewind or a divergence's answer.
-    mode: RunMode = field(default_factory=RunMode)
     # The command it acts for, which its jobs name (`Job.command`); ``None`` for an embedded or an inner run.
     command: LaunchCommand | None = None
     # Where a person or a host holds it in this process; a head-to-head's arms never are (`_here`).
@@ -127,7 +126,7 @@ class LaunchRequest:
 
     @property
     def _here(self) -> bool:
-        return self.inline is not None and self.arms is None
+        return self.inline is not None and (self.arms is None or self.hosted is not None)
 
     @property
     def at(self) -> CampaignCycle | None:
@@ -251,29 +250,19 @@ class LaunchRequest:
             refused.pop_all()
         return replace(self, plans=tuple(plans), closing=closing)
 
-    @asynccontextmanager
-    async def open(self) -> AsyncIterator[list[Session]]:
-        """Its cycles, one per opening: a campaign's bound and drift-checked, a mint's past its plans'
-        refusals; nothing before the slot is HELD touches a lone check-in's draft."""
+    async def minted(self) -> list[CycleHop]:
+        """Its cycles minted, one per opening, past its plans' refusals, and what the mint opened closed: nothing
+        before the slot is HELD touches a lone check-in's draft."""
         openings, cycle = self.openings, self.cycle
-        stores = openings[0].stores
-        assert not isinstance(cycle, ForkAsk), "a fork opens the child its `stand` cut"
-        if isinstance(cycle, CampaignCycle):
-            if self.plans:
-                yield [resumed_session(self.plans[0])]
-                return
-            assert self.dataset is not None, "a campaign's launch names its definition"
-            async with bind_cycle_session(stores, cycle, self.dataset) as bound:
-                yield [resumed_session(resolve_resume(bound, cycle.campaign, bound.bank.samples))]
-            return
+        assert isinstance(cycle, MintAsk), "a mint mints; a campaign's cycle is on disk"
         # A check-in's draft paid toward its first cycle, which adopts it.
         adopting = None if cycle.claim is None else cycle.claim.draft_id
         async with AsyncExitStack() as source:
-            plans = list(self.plans) or await self._plans(stores, source)
+            plans = list(self.plans) or await self._plans(openings[0].stores, source)
             minting = mint(
                 plans, openings=openings, task_text=cycle.task_text, adopting=adopting, campaign_id=cycle.campaign_id
             )
-            yield [c async for c in minting]
+            return [session.hop async for session in minting]
 
     @property
     def launches(self) -> list[LaunchedJob]:
@@ -292,71 +281,34 @@ class LaunchRequest:
                 else:
                     await opening.withdraw(exc)
 
-    async def held(self) -> list[HeldLaunch]:
-        return await hold(self, here=True)
-
-    async def handed(self) -> list[HeldLaunch]:
-        return await hold(self, here=self._here)
-
-    async def run_here[T](self, act: Callable[[HeldLaunch], Awaitable[T]]) -> list[T]:
-        async with self.closing:
-            return await run_each(await self.held(), act)
-
-    async def launched(self, holding: Coroutine[Any, Any, list[HeldLaunch]] | None = None) -> Launched:
-        """*holding* (`handed`, or a step acting once the runs are held) awaited where the runs go;
-        a queued one answers its place (`JobRegistry.promote`)."""
+    async def launched(self, holding: Coroutine[Any, Any, list[CycleHop]] | None = None) -> Launched:
+        """*holding* (`hold`, or a step acting once the runs are held) awaited, then each job detached to its own
+        process unless this one runs it; a queued one answers its place (`JobRegistry.promote`). A raise before a job
+        is handed on is its opening's exit: no other process would ever hand its share back."""
         if any(opening.job.queued for opening in self.openings):
             if holding is not None:
                 holding.close()
             self.release()
             return Launched(self.launches)
-        async with self.closing:
-            held = await (self.handed() if holding is None else holding)
-            exits = [] if self._here else await run_each(held, HeldLaunch.detach)
-        launches = [LaunchedJob.of(launch.opening.job, launch.hop) for launch in held]
-        return Launched(launches, held if self._here else [], exits)
-
-
-@dataclass(frozen=True, slots=True)
-class HeldLaunch:
-    """A launch past its admission, its cycle on disk. *session* is ``None`` where :meth:`detach`
-    hands it to its own process (`worker.py`), which reads all it runs on off its job."""
-
-    request: LaunchRequest
-    opening: Opening
-    hop: CycleHop
-    closing: AsyncExitStack
-    session: Session | None
-
-    def opened(self) -> Session:
-        if self.session is None:
-            raise RuntimeError(f"{self.hop} is opened in its own process, never here")
-        return self.session
-
-    async def detach(self) -> asyncio.Task[None]:
-        async with self.closing:
-            # Until a process takes the job, nothing else will ever hand its slot back or stamp its
-            # cycle: the opening's exit does, on a raise.
-            self.opening.owns(self.hop)
-            return await spawn_job(self.opening, self.hop)
-
-
-async def run_each[T](held: list[HeldLaunch], act: Callable[[HeldLaunch], Awaitable[T]]) -> list[T]:
-    """A raise closes every launch after it, whose share no other process would ever hand back."""
-    async with AsyncExitStack() as unrun:
-        for launch in held:
-            # One *act* closed is empty here: the stack closes only the launches it never reached.
-            unrun.push_async_exit(launch.closing)
-        return [await act(launch) for launch in held]
+        async with self.closing, AsyncExitStack() as unrun:
+            for opening in self.openings:
+                unrun.push_async_exit(opening)
+            hops = await (hold(self) if holding is None else holding)
+            held = list(zip(self.openings, hops, strict=True))
+            exits = [] if self._here else [await spawn_job(opening, hop) for opening, hop in held]
+            unrun.pop_all()
+        launches = [LaunchedJob.of(opening.job, hop) for opening, hop in held]
+        return Launched(launches, launches if self._here else [], exits)
 
 
 @dataclass(frozen=True, slots=True)
 class Launched:
-    """Every launch kind's one answer: ``held`` the runs held here, ``exits`` ending as each detached
-    run's process does; a Start answers at its *admitted* stage (`launching.py::launched`)."""
+    """Every launch kind's one answer: ``inline`` the jobs this process runs (`job_cycle`, `entry.py::run_job`),
+    ``exits`` ending as each detached run's process does; a Start answers at its *admitted* stage
+    (`launching.py::launched`)."""
 
     launches: list[LaunchedJob]
-    held: list[HeldLaunch] = field(default_factory=list)
+    inline: list[LaunchedJob] = field(default_factory=list)
     exits: list[asyncio.Task[None]] = field(default_factory=list)
     admitted: LaunchRequest | None = None
 
@@ -381,32 +333,37 @@ async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequ
     return await asyncio.to_thread(admitted)
 
 
-async def hold(request: LaunchRequest, *, here: bool) -> list[HeldLaunch]:
-    """THE way into held runs: past the queue and a lone run's money admission, then the cycles
-    opened through the one mint; an existing one is opened only *here*, never twice."""
-    openings = request.openings
-    closings = [AsyncExitStack() for _ in openings]
+async def hold(request: LaunchRequest) -> list[CycleHop]:
+    """THE way into held runs, under the exits its caller holds: past the queue and a lone run's money admission, each
+    job on its cycle on disk, one the one mint wrote or the one it asked. Nothing of a cycle stays open: whoever runs
+    the job opens it (`job_cycle`)."""
     try:
-        async with AsyncExitStack() as every:
-            for closing, opening in zip(closings, openings, strict=True):
-                closing.push_async_exit(opening)
-                every.push_async_exit(closing)
-            standing = request
-            if (lone := openings[0]).held is None:
-                standing = await admit_and_hold(request, lone)
-                if standing.at is not None and not here:
-                    every.pop_all()
-                    return [HeldLaunch(standing, lone, standing.at.hop, closings[0], None)]
-            # The opened cycle is what it reads back as, which a detached run rebuilds: a mint
-            # lays the one span it writes, a resume reads its line.
-            opened = await closings[0].enter_async_context(standing.open())
-            every.pop_all()
+        standing = request
+        if not (lone := request.openings[0]).current.admitted:
+            standing = await admit_and_hold(request, lone)
+        return [standing.at.hop] if standing.at is not None else await standing.minted()
     finally:
         request.release()
-    return [
-        HeldLaunch(standing, opening, session.hop, closing, session)
-        for opening, session, closing in zip(openings, opened, closings, strict=True)
-    ]
+
+
+@asynccontextmanager
+async def job_cycle(stores: Stores, job_id: str, *, program: object | None = None) -> AsyncIterator[Session]:
+    """THE opener of a held job's cycle, off its lines, in whichever process runs it (`entry.py::run_job`): its
+    campaign asked again here under its claim, its cycle bound on what its backend serves now and drift-checked as a
+    resume's, on a host's *program*. Until it is open a raise is the job's refusal (its exit), never the cycle's stop:
+    the cycle keeps the one it had."""
+    opening = await asyncio.to_thread(Opening.of, stores, job_id)
+    async with AsyncExitStack() as bound:
+        async with AsyncExitStack() as refused:
+            refused.push_async_exit(opening)
+            if (hop := opening.job.hop) is None:
+                raise RuntimeError(f"job {job_id} holds no cycle to open")
+            refuse_campaign(stores, (at := stores.campaigns.campaign_cycle(hop)).campaign)
+            dataset = campaign_dataset(stores, at.campaign)
+            session = await bound.enter_async_context(bind_cycle_session(stores, at, dataset, program=program))
+            session = resumed_session(resolve_resume(session, at.campaign, session.bank.samples))
+            refused.pop_all()
+        yield session
 
 
 def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) -> LaunchRequest:

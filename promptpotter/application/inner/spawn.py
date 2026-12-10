@@ -8,8 +8,15 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_spans
 from promptpotter.application.datasets.authored import ConfigLayers
-from promptpotter.application.initialization.mint import ConfigDriftError, CyclePlan, resolve_cycle_plan, resolve_resume
-from promptpotter.application.initialization.stages import HeldLaunch, LaunchRequest, MintAsk, admit
+from promptpotter.application.initialization.mint import (
+    ConfigDriftError,
+    CyclePlan,
+    mint,
+    resolve_cycle_plan,
+    resolve_resume,
+    resumed_session,
+)
+from promptpotter.application.initialization.stages import LaunchRequest, MintAsk, admit, admit_and_hold
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner.tasks import (
     InnerTasks,
@@ -23,7 +30,7 @@ from promptpotter.application.jobs.launcher.admission import admitted_off_loop, 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import resolved_overrides
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.runner.entry import run_held
+from promptpotter.application.runner.entry import run_job
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
@@ -206,7 +213,11 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
 
 
 @asynccontextmanager
-async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> AsyncIterator[HeldLaunch]:
+async def _open_seat(
+    cell: _InnerCell, store: Stores, spawner: Spawner, minted: list[CycleHop], spawned_by: dict[str, Any]
+) -> AsyncIterator[tuple[str, Session]]:
+    """The seat's job held on its cycle and the session it runs on, its own: its layers are its spawn context's,
+    never its job's. Until its run takes the job (`run_job`) a raise is its opening's exit."""
     ctx = cell.ctx
     # The campaign that exists decides, never an id its origin content derives: a drifted origin
     # reaches the drift refusal rather than a fresh root.
@@ -234,8 +245,18 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         seat = LaunchRequest(dataset, Budget(), opens, spawner=spawner, plans=(plan,))
         jobs = JobRegistry.attach(store.jobs_dir)
         admitted = await admitted_off_loop(lambda: admit(seat, stores=store, job_registry=jobs))
-        (held,) = await admitted.held()
-        yield held
+        (opening,) = admitted.openings
+        async with AsyncExitStack() as unrun:
+            unrun.push_async_exit(opening)
+            await admit_and_hold(admitted, opening)
+            if at is None:
+                (seated,) = [s async for s in mint([plan], openings=(opening,), campaign_id=cell.campaign_id)]
+            else:
+                seated = resumed_session(plan)
+            seated.store.campaigns.append(seated.hop, SpawnedRecord(spawned_by=SpawnedBy.model_validate(spawned_by)))
+            minted.append(seated.hop)
+            unrun.pop_all()
+        yield opening.job_id, seated
 
 
 async def _run_inner_campaign(
@@ -249,14 +270,9 @@ async def _run_inner_campaign(
     # Its own control and gauge over the spawner's this task copied: its pause hears every run enclosing it.
     control = RunControl(commands=store.commands, enclosing=cell.ctx.enclosing, acting=cell.ctx.acting)
     with scoped(memory=memory, spawner=spawner, pause=control, flight=None):
-        async with _open_seat(cell, store, spawner) as held, AsyncExitStack() as unrun:
-            # The seat's run ends inside: its opening's exit is its END.
-            unrun.push_async_exit(held.closing)
-            session = held.opened()
-            session.store.campaigns.append(session.hop, SpawnedRecord(spawned_by=SpawnedBy.model_validate(spawned_by)))
-            minted.append(session.hop)
-            unrun.pop_all()
-            ended, result = await run_held(held, readout_sink=None)
+        async with _open_seat(cell, store, spawner, minted, spawned_by) as (job_id, session):
+            # The seat's run ends inside: its exit is its END.
+            ended, result = await run_job(job_id, session, readout_sink=None)
             spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
             declared = ended.store.campaigns.last(ended.hop, RunPhaseRecord)
     assert declared is not None and declared.stop_reading is not None, "an inner run ends declared"

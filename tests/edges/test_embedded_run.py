@@ -12,9 +12,11 @@ from world import World
 from edges.factories import launched_bank
 from edges.identity_world import _INNER_NODES
 from promptpotter.application.embedded_run import run_campaign
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.connectors import termnorm
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.connector import BackendUnreachableError
+from promptpotter.domain.cycle_state import LAUNCH_CLOCKS
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
@@ -66,3 +68,15 @@ def test_an_embedded_launch_is_filed_as_its_command(world: World) -> None:
     asyncio.run(world.resume(ran.hop))
     filed = [record.kind for _, record in world.stores.commands.book().lines()]
     assert filed == [CommandKind.MINT_CAMPAIGN, CommandKind.START_RUN], f"an embedded launch went unfiled: {filed}"
+
+
+def test_a_launchs_clock_is_its_jobs_start_line(world: World) -> None:
+    # `runner/entry.py::run_job`: one start instant a launch, minted and resumed; the resume reads the mint's cycle.
+    ran = asyncio.run(world.campaign(rounds=0, rows=24))
+    asyncio.run(world.resume(ran.hop))
+    clocks = [clock.started_at for clock in world.stores.campaigns.read(ran.hop, LAUNCH_CLOCKS)]
+    jobs = JobRegistry.attach(world.stores.jobs_dir).list_all()
+    assert len(clocks) == 2, f"a mint and a resume banked {len(clocks)} launch clocks"
+    assert clocks == sorted(job.started_at for job in jobs if job.started_at), (
+        "a launch's clock started at another instant than its job's START line"
+    )

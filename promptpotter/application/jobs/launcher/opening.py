@@ -14,7 +14,6 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.job import Job, LaunchMove
-from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.phases import RunPhase, StopReason
 from promptpotter.domain.records.lineage import CycleSupersededRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -36,14 +35,17 @@ class Opening:
     job: Job
     # The fork its stand minted, untaken until `take_fork`.
     fork: CycleHop | None = None
-    # What its admission granted it, its share of its campaign's ceiling included.
-    held: HeldBudget | None = None
-    # An admission decided on no cycle on disk, filed at its LAND on the cycle its stand cuts or its open mints
-    # (`admission.py::land_admitted`).
-    ask: LaunchAsk | None = None
     _stamps: CycleHop | None = None
     _running: bool = False
     _handed: bool = False
+
+    @classmethod
+    def of(cls, stores: Stores, job_id: str) -> Self:
+        """A job's exit off its lines, in whichever process opens or runs it."""
+        job_registry = JobRegistry.attach(stores.jobs_dir)
+        if (job := job_registry.get(job_id)) is None:
+            raise RuntimeError(f"job {job_id} is gone from the box log")
+        return cls(stores, job_registry, job)
 
     @property
     def job_id(self) -> str:
@@ -89,10 +91,18 @@ class Opening:
         await self.__aexit__(type(exc), exc, exc.__traceback__)
 
     @property
+    def current(self) -> Job:
+        """Its job as its lines read now, under the gate its caller holds: `job` is what its ask answered."""
+        if (job := self.job_registry.get(self.job_id)) is None:
+            raise RuntimeError(f"job {self.job_id} is gone from the box log")
+        return job
+
+    @property
     def granted(self) -> HeldBudget:
-        if self.held is None:
+        """What its admission granted it, its share of its campaign's ceiling included, off its ADMIT or LAND line."""
+        if (granted := self.current.granted) is None:
             raise RuntimeError(f"job {self.job_id} is read before its admission granted it")
-        return self.held
+        return granted
 
     def owns(self, hop: CycleHop | None) -> None:
         """The cycle its job writes from here, which a raise stamps; ``None`` stamps none."""
