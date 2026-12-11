@@ -205,6 +205,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             budget=budget,
             optimizer_limits=list(selected.limits),
             defaults_drift=defaults_drift(
+                session.store,
                 session.campaign,
                 running=selected.treatment(
                     campaign_admits(campaign_config, session.bound_resolution.chain), session.store.block_packs
@@ -280,8 +281,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         base_url=client.base_url,
     )
     return replace(
-        session,
-        resolution=res,
+        session.on(res),
         pipeline_params=params,
         cell_identity={node: keys for node, keys in identity.items() if node in schema.running},
     )

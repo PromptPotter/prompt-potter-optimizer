@@ -18,7 +18,7 @@ interface Values {
   sample: number;
   candidate: { label: string; title?: string };
   // A cell's verdict with its grade, a sample's mean over its graded cells, or an arm's estimate;
-  // an unknown unit draws nothing.
+  // a cell of unknown unit draws nothing, a sample's mean without one reads unmeasured.
   fitness:
     | { cell: Pick<CellRow, "status" | "fitness">; unit: MeasurandUnit | null }
     | { mean: number | null; graded: number; unit: MeasurandUnit | null }
@@ -43,9 +43,8 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
     width: "6.5rem",
     cell: (v) => {
       if ("estimate" in v) return fmtEstimate(v.estimate) ?? PLACEHOLDER;
-      if (v.unit === null) return null;
-      if ("cell" in v) return <Verdict cell={v.cell} unit={v.unit} />;
-      if (v.mean === null) return <span className="ms-dim">{HIT_SPREAD_LABELS.unmeasured}</span>;
+      if ("cell" in v) return v.unit === null ? null : <Verdict cell={v.cell} unit={v.unit} />;
+      if (v.mean === null || v.unit === null) return <span className="ms-dim">{HIT_SPREAD_LABELS.unmeasured}</span>;
       return (
         <>
           <Fitness value={v.mean} unit={v.unit} /> <span className="ms-dim">of {v.graded}</span>

@@ -5,15 +5,14 @@ ride its `run_scope.py::RunScope`, the cycle it entered its `open_cycle.py::Ente
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
-from functools import cached_property
-from typing import Any
+from typing import Any, Self
 
-from promptpotter.application.datasets.authored import RunnableDefinition
+from promptpotter.application.datasets.authored import RunnableDefinition, default_laid
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.scoring.classification import build_degradation_checks
-from promptpotter.application.scoring.evaluators import SampleEvaluator, campaign_owners
+from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.application.scoring.judges.registry import build_evaluators
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
@@ -47,25 +46,26 @@ from promptpotter.shared.errors import ConflictError
 
 @dataclass(frozen=True)
 class ScorerSetup:
-    """Built whole once per session (`Session.scoring`); `{}` judges declares none, never "keep"."""
+    """What a launch bound to *graded* scores under, built whole once per bind (`Launch.on`); `{}`
+    judges declares none, never "keep"."""
 
+    graded: Resolution
     scorer: Scorer
     degradation_checks: tuple[StopRule, ...]
-    # One per declared term, built once per run so every judge validation precedes spend.
+    # One per declared term, built at the bind so every judge validation precedes spend.
     judges: tuple[SampleEvaluator, ...]
     # What `scorer`'s walks fold under on the session's chain, filed before their first row.
     basis: FoldBasis
 
 
-def scorer_setup(graded: Resolution, connector: Connector) -> ScorerSetup:
-    """What a session bound to *graded* scores under: a refused proof or judge raises here, before
-    the first spend that reads it."""
-    owners = campaign_owners(connector, graded.chain.observation_keys)
-    scorer = graded.proven_scorer(owners)
+def scorer_setup(graded: Resolution) -> ScorerSetup:
+    """A refused proof or judge raises here."""
+    scorer = graded.proven_scorer()
     return ScorerSetup(
+        graded=graded,
         scorer=scorer,
         degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
-        judges=build_evaluators(graded.cycle.config.judges, beside=owners),
+        judges=build_evaluators(graded.cycle.config.judges, beside=graded.owners),
         basis=FoldBasis.of(scorer, graded.chain),
     )
 
@@ -99,8 +99,8 @@ class Launch:
     dataset_name: str | None = None
     # Where `dataset_name` resolved at init, read; `None` where a launch measures no definition.
     dataset: RunnableDefinition | None = None
-    # What `wiring.py::bind_resolution` bound: it owns the schema; `None` until then.
-    resolution: Resolution | None = None
+    # What `on` bound (`wiring.py::bind_resolution`, a criterion lock): it owns the schema; `None` until then.
+    bound_scoring: ScorerSetup | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
     # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).
     cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -113,7 +113,7 @@ class Launch:
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
         minted = self.store.campaigns.read(hop, RESOLVED_RUN)
-        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "resolution"}
+        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "bound_scoring"}
         return Session(
             **launch
             | {
@@ -127,11 +127,20 @@ class Launch:
             drawn=drawn.restored(bank.samples),
         )
 
+    def on(self, res: Resolution) -> Self:
+        """THE bind of a launch to *res*: its scorer is proven and its judges are built here, where the
+        resolution meets its connector, so a refused term or judge raises before any spend reads it."""
+        return replace(self, bound_scoring=scorer_setup(res))
+
+    @property
+    def scoring(self) -> ScorerSetup:
+        if self.bound_scoring is None:
+            raise RuntimeError("this session is bound to no resolution: `bind_resolution` binds one.")
+        return self.bound_scoring
+
     @property
     def bound_resolution(self) -> Resolution:
-        if self.resolution is None:
-            raise RuntimeError("this session is bound to no resolution: `bind_resolution` binds one.")
-        return self.resolution
+        return self.scoring.graded
 
     @property
     def optimizer(self) -> ManifestSelection:
@@ -164,6 +173,7 @@ class Session(Launch):
             self.pipeline_read,
             experiment=self.backend_client.workload.experiment,
             model_floors=self.bound_resolution.model_floors,
+            default_laid=default_laid(self.campaign.declaration.spec),
         )
 
     def act(self, act: ArmAct) -> None:
@@ -205,12 +215,6 @@ class Session(Launch):
         if held is None or held.job.granted is None:
             raise RuntimeError(f"a run reads its grant only while a granted job holds {self.hop}")
         return held.job.granted
-
-    @cached_property
-    def scoring(self) -> ScorerSetup:
-        """Derived from its own resolution, once per session object: a `replace` with another
-        resolution (a criterion lock) is a new session that scores under its own."""
-        return scorer_setup(self.bound_resolution, self.backend_client.connector)
 
 
 def run_stop_record(session: Session, end: RunEnd, *, job_id: str | None) -> RunPhaseRecord:

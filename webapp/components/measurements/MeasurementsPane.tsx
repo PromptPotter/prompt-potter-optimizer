@@ -190,7 +190,14 @@ export function MeasurementsPane({
     ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
     `${samples.length} samples`,
     body ? `${body.total_measurements} graded cells` : null,
-    body?.mean_fitness != null ? `${fmtUnit(body.fitness_unit, body.mean_fitness)} mean fitness` : null,
+    // Cells no campaign's criterion grades: served counted, never graded here.
+    body?.ungraded_measurements ? `${body.ungraded_measurements} ungraded cells` : null,
+    // A campaign whose records could not be read: its cells are among the ungraded.
+    ...Object.entries(body?.unreadable_campaigns ?? {}).map(([id, why]) => `${id} unreadable (${why})`),
+    body && body.scale_thresholds.length > 1 ? `no ruler: thresholds ${body.scale_thresholds.join(" vs ")}` : null,
+    body?.fitness_unit && body.mean_fitness != null
+      ? `${fmtUnit(body.fitness_unit, body.mean_fitness)} mean fitness`
+      : null,
     `${body?.measured_samples ?? 0} measured · ${body?.unmeasured_samples ?? 0} unmeasured`,
   ]
     .filter(Boolean)

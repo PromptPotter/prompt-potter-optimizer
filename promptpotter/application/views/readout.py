@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
-from promptpotter.application.pipeline_resolve import resolved
+from promptpotter.application.pipeline_resolve import cycle_config, resolved
 from promptpotter.application.run_stop import ceiling_floor
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.session import Session
@@ -120,9 +120,9 @@ class ReadoutProjection(Projection):
     )
 
     def __init__(self, session: Session, *, sink: StatusFn | None) -> None:
-        self._stores, self._res = session.store, session.bound_resolution
+        self._stores = session.store
         self._sink = sink
-        self._schema = self._res.chain
+        self._schema = session.bound_resolution.chain
         self._display_tags = display_tags(self._schema)
         # The round's opening, whose proposer and parent its population's table reads.
         self._opened: ProposeOpened | None = None
@@ -299,7 +299,7 @@ class ReadoutProjection(Projection):
     def _stop_digest(self) -> None:
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
-        hop, config = self._bound.hop, self._res.cycle.config
+        hop, config = self._bound.hop, cycle_config(self._stores, self._bound.at).config
         for line in render_spend_breakdown(self._campaigns.spend(hop, LEDGER_SPEND).spend):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round and may have no scorer either.
@@ -323,14 +323,13 @@ class ReadoutProjection(Projection):
         """The closed rounds, folded once per standing set: the stop's audits, clocks and hard samples
         read one fold, and a re-close folds again."""
         stood = tuple(self._closes())
-        if self._folded is None or not (
-            len(self._folded[0]) == len(stood) and all(map(operator.is_, self._folded[0], stood, strict=True))
-        ):
+        held, rounds = self._folded or ((), None)
+        if rounds is None or not (len(held) == len(stood) and all(map(operator.is_, held, stood, strict=True))):
             # Off the records, where a launch that locks dials laid the locked one.
-            at = self._bound.at
-            scorer = resolved(self._stores, at).scorer
-            self._folded = (stood, closed_rounds(self._stores, at.hop, scorer, moment=None))
-        return self._folded[1]
+            scorer = resolved(self._stores, self._bound.at).scorer
+            rounds = closed_rounds(self._stores, self._bound.hop, scorer, moment=None)
+            self._folded = (stood, rounds)
+        return rounds
 
     def _audits(self) -> list[RoundAudit | None]:
         """Each closed round's audit, read off the cycle's ledger."""
@@ -528,7 +527,8 @@ class ReadoutProjection(Projection):
         for line in render_round_repairs(audit):
             self._write(line)
         self._write(render_advance_status(election, standing.rounds_without_advance))
-        if (target := self._res.cycle.config.optimization.halt_at_fitness) is not None:
+        knobs = cycle_config(self._stores, self._bound.at).config.optimization
+        if (target := knobs.halt_at_fitness) is not None:
             floor, reread = ceiling_floor(self._rounds())
             armed = "unarmed: no round re-read the adopted pick yet" if floor is None else f"{floor:.3f} bound"
             self._write(_node_line(f"Ceiling stop at {target:g}: {armed} ({reread} re-read cells)"))

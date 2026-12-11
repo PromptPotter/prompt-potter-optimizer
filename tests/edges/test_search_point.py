@@ -11,11 +11,11 @@ import pytest
 from factories import LAUNCHED_DATASET, defaulted_config, fact_root, samples, workspace
 from offline_world import Router
 from rules.identity_values import _GEOMETRY, _connector_config
-from world import mint_now
 
 from edges.factories import declaration_of, jumping_clock, launched_bank, revise_matcher
 from edges.identity_world import _INNER_NODES, _DeclaredLaunch, inner_seat
 from promptpotter.application.bench.task_context import checkin_output
+from promptpotter.application.commands.launching import framing_paid
 from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.datasets.authored import (
     campaign_framing,
@@ -223,7 +223,12 @@ def test_a_task_text_on_the_unframed_ablation_pays_no_framing_and_writes_none(
     built_stores.tenant_datasets.save_task_context("decl", TaskDecomposition(domain="claims"))
     unframed = declaration_of(opened, _connector_config(task_framing="off"), Optimize())
     plan = resolve_cycle_plan(opened, effective_config(unframed.spec), Optimize(), rows_30)
-    mint_now([plan], task_text="Sort these claims.")
+
+    async def launched() -> str | None:
+        async with framing_paid(plan.session, "Sort these claims.", adopting=None) as paid_on:
+            return paid_on
+
+    assert asyncio.run(launched()) is None, "a task text on the unframed ablation paid a check-in"
     assert committed_task_context(built_stores, opened.dataset) == TaskDecomposition(domain="claims"), (
         "a task text on the unframed ablation paid a check-in and overwrote the committed framing"
     )

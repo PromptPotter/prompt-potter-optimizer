@@ -86,7 +86,7 @@ function Walk({ roster }: { roster: CellsResponse }) {
         ) : (
           <span className="hsp-of">
             {roster.samples.length} rows, none measured here yet
-            {roster.mean_fitness != null ? ` · ${fmtUnit(roster.fitness_unit, roster.mean_fitness)} elsewhere` : ""}
+            {roster.fitness_unit && roster.mean_fitness != null ? ` · ${fmtUnit(roster.fitness_unit, roster.mean_fitness)} elsewhere` : ""}
           </span>
         )}
       </button>

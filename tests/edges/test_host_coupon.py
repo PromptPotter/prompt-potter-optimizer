@@ -52,7 +52,7 @@ from promptpotter.domain.job import CampaignLaunch, LaunchMove
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.money_admit import AllowanceState, ProviderSend, Send, sends_draw_coupon
 from promptpotter.domain.phases import CampaignPhase, PauseCause, StopReason
-from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.records.run_phase import PhaseRecord, RunPhaseRecord
@@ -469,6 +469,21 @@ def test_a_dollar_ceiling_admits_only_a_route_a_rate_prices(offline: Router) -> 
 
 
 @pytest.mark.usefixtures("run_bound")
+def test_a_task_keying_its_own_sends_is_fenced_by_the_providers_its_nodes_name() -> None:
+    """`application/free_tier.py::free_fence`: an account's own key frees the task its nodes send on it."""
+    user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
+    stores = _account_stores(issuer=_WEB, user=_other(user, "keyed"), spent=None, own_key="openrouter")
+    dspy = connectors.CONNECTORS.get("dspy")
+    for calls, fenced in (
+        ([NodeCall(model="m", provider="openrouter")], False),
+        ([NodeCall(model="m", provider="openrouter"), NodeCall(model="m", provider="anthropic")], True),
+        # Bound to no node, any provider may be sent on.
+        (None, True),
+    ):
+        fence = free_tier.free_fence(stores, dspy, calls)
+        assert fence is not None and fence.task is fenced, f"the fence read {calls} as fenced={not fenced}"
+
+
 def test_a_free_check_in_measures_on_twenty_cells_at_its_models_lowest_rung(free_fence: _FreeFence) -> None:
     boxed, _, _, _, schema, layered = free_fence
     assert (

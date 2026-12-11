@@ -15,7 +15,6 @@ from promptpotter.application.pipeline_resolve import (
     source_served,
 )
 from promptpotter.application.pipeline_responses import node_rows
-from promptpotter.application.scoring.evaluators import campaign_owners
 from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
     MATCHER_KEY,
@@ -115,7 +114,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         laid = draft_pipeline(stores, draft.patch(**changes, config=config), served)
         if "scoring" in sent:
             # Proven here, so a criterion no cell could be graded by is refused, never stored.
-            laid.proven_scorer(campaign_owners(served.connector, laid.chain.observation_keys))
+            laid.proven_scorer()
         changes["config"] = _narrowing_follows_schema(config, was, laid)
     if patch.raw_task_description is not None:
         changes["raw_task_description"] = patch.raw_task_description

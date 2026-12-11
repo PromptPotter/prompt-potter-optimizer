@@ -3848,8 +3848,15 @@
             "type": "array"
           },
           "fitness_unit": {
-            "$ref": "#/components/schemas/MeasurandUnit",
-            "description": "What every `fitness` here reads in: its scorer's."
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeasurandUnit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What every `fitness` here reads in: its scorer's. Null where no criterion grades a cell."
           },
           "mean_fitness": {
             "anyOf": [
@@ -3902,6 +3909,14 @@
             "title": "Samples",
             "type": "array"
           },
+          "scale_thresholds": {
+            "description": "Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start override beside its root's. A dataset scope holding more than one, or none, fits no ruler (`ruler.state` reads `not_fitted`): no rule picks among them.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Scale Thresholds",
+            "type": "array"
+          },
           "scope": {
             "enum": [
               "cycle",
@@ -3916,10 +3931,23 @@
             "title": "Total Measurements",
             "type": "integer"
           },
+          "ungraded_measurements": {
+            "description": "Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable (`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0.",
+            "title": "Ungraded Measurements",
+            "type": "integer"
+          },
           "unmeasured_samples": {
             "description": "`samples` whose `hit_spread` is `unmeasured`.",
             "title": "Unmeasured Samples",
             "type": "integer"
+          },
+          "unreadable_campaigns": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each campaign whose records this dataset scope could not read, by id, to the refusal code (`ledger_unreadable`): what it bought is counted in `ungraded_measurements`, graded under no criterion.",
+            "title": "Unreadable Campaigns",
+            "type": "object"
           }
         },
         "required": [
@@ -3931,6 +3959,9 @@
           "candidates",
           "cells",
           "total_measurements",
+          "ungraded_measurements",
+          "unreadable_campaigns",
+          "scale_thresholds",
           "fitness_unit",
           "mean_fitness",
           "never_hit",
@@ -5735,38 +5766,33 @@
         "additionalProperties": false,
         "description": "Something the run's declaration is a delta over moved since it was declared, so the launch\nruns today's value under the same declaration.",
         "properties": {
+          "bench": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MovedDefault"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bench"
+          },
           "declared": {
-            "$ref": "#/components/schemas/DefaultsPin"
+            "$ref": "#/components/schemas/Treatment"
           },
           "running": {
-            "$ref": "#/components/schemas/DefaultsPin"
-          }
-        },
-        "required": [
-          "declared",
-          "running"
-        ],
-        "title": "DefaultsDrift",
-        "type": "object"
-      },
-      "DefaultsPin": {
-        "additionalProperties": false,
-        "description": "What a declaration is a delta over, in two halves: the bench's defaults, which every arm of\na head-to-head shares, and its optimizer's whole treatment — manifest, behaviour and prompts —\nwhich differs by arm by design.",
-        "properties": {
-          "bench": {
-            "minLength": 1,
-            "title": "Bench",
-            "type": "string"
-          },
-          "treatment": {
             "$ref": "#/components/schemas/Treatment"
           }
         },
         "required": [
           "bench",
-          "treatment"
+          "declared",
+          "running"
         ],
-        "title": "DefaultsPin",
+        "title": "DefaultsDrift",
         "type": "object"
       },
       "DeleteAccountPayload": {
@@ -11849,6 +11875,29 @@
         ],
         "type": "string"
       },
+      "MovedDefault": {
+        "additionalProperties": false,
+        "description": "One leaf today's defaults lay other than the mint filed it; ``None`` where a side lays none.",
+        "properties": {
+          "filed": {
+            "title": "Filed"
+          },
+          "now": {
+            "title": "Now"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "filed",
+          "now"
+        ],
+        "title": "MovedDefault",
+        "type": "object"
+      },
       "NestedPipeline": {
         "additionalProperties": false,
         "properties": {
@@ -16914,6 +16963,7 @@
           "in_flight",
           "inner",
           "ledger_unreadable",
+          "log_criteria_differ",
           "machine_busy",
           "manifest_unreadable",
           "no_holdout",
@@ -17382,7 +17432,7 @@
                 "type": "null"
               }
             ],
-            "description": "Set where the bench defaults or the treatment the campaign's declaration is a delta over moved since it was declared, under an unchanged origin: this launch runs today's values."
+            "description": "Set where a leaf the bench defaults laid at the mint, or the treatment the campaign's declaration is a delta over, moved since, under an unchanged origin: this launch runs today's values. `bench` null: the mint filed no values, so what moved is unknown."
           },
           "display_metric": {
             "$ref": "#/components/schemas/DisplayMetric"
@@ -25410,7 +25460,7 @@
             "required": false,
             "schema": {
               "default": "dataset",
-              "description": "dataset=cross-campaign; campaign=the cycle holding the campaign's line (needs campaign_id); cycle=one cycle (needs both ids).",
+              "description": "dataset=cross-campaign, each measurement graded under its own campaign's criterion and refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line (needs campaign_id); cycle=one cycle (needs both ids).",
               "enum": [
                 "cycle",
                 "campaign",
@@ -25491,7 +25541,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Override the ranking key for this read; unset, the dataset's `CampaignConfig.hard_sample_order`. The resolved value comes back on `order`.",
+              "description": "Override the ranking key for this read; unset, the cycle's `CampaignConfig.hard_sample_order`, a dataset scope's `difficulty`. The resolved value comes back on `order`.",
               "title": "Order"
             }
           },

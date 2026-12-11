@@ -1,19 +1,21 @@
 import functools
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
-from typing import Any, Self, assert_never, get_args
+from typing import Any, NamedTuple, Self, assert_never, get_args
 
 from pydantic import BaseModel, ValidationError
 
 from promptpotter import connectors
-from promptpotter.application.config_map import KNOBS, bench_defaults_pin
+from promptpotter.application.config_map import KNOBS
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     DatasetDefinition,
     RunnableDefinition,
     dataset_experiment,
+    default_laid,
     effective_config,
+    load_dataset_campaign_config,
     runnable_definition,
     selected_config,
     with_node_templates,
@@ -27,9 +29,9 @@ from promptpotter.application.datasets.draft_campaign import (
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.datasets.tabular_ingest import closed_label_set
-from promptpotter.application.free_tier import free_fence, free_tier_layers, free_tier_overlay
+from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.application.scoring.evaluators import NameOwner, refuse_unowned_terms
+from promptpotter.application.scoring.evaluators import NameOwner, campaign_owners, refuse_unowned_terms
 from promptpotter.application.scoring.formula.compiler import (
     campaign_terms,
     compile_scorer,
@@ -80,8 +82,8 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import (
     DefaultsDrift,
-    DefaultsPin,
     MintLaid,
+    MovedDefault,
     PipelineRead,
     ScoringLockedRecord,
 )
@@ -103,6 +105,13 @@ from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 PARAM_LAYERS: tuple[ParamLayer, ...] = get_args(ParamLayer)[1:-1]
 
 
+class LaidParams(NamedTuple):
+    """What `ParamLayers.fold` lays: the params a subject runs with, and the fold that names each leaf's layer."""
+
+    params: PipelineParams
+    fold: Folded[ParamLayer]
+
+
 @dataclass(frozen=True)
 class ParamLayers:
     """What a subject's nodes run with, as ONE fold over `PARAM_LAYERS` in their declared order.
@@ -113,10 +122,10 @@ class ParamLayers:
     # Each layer's node document; `model_floor` and `output_contract` read the params laid before them.
     laid: Mapping[ParamLayer, Mapping[str, Any]] = field(default_factory=dict)
 
-    def fold(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
+    def fold(self) -> LaidParams:
         layers = [Layer(source, functools.partial(self._running, source)) for source in PARAM_LAYERS]
         folded = fold_layers(node_rule(self.schema), layers)
-        return self._params(folded.document), folded
+        return LaidParams(self._params(folded.document), folded)
 
     def _params(self, nodes: Mapping[str, Mapping[str, Any]]) -> PipelineParams:
         return PipelineParams().with_steps(list(self.schema.active_steps)).with_nodes(nodes)
@@ -184,6 +193,23 @@ def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> Pi
             }
         }
     )
+
+
+Route = tuple[str, str, tuple[str, ...] | None]
+
+
+def task_routes(pipeline_params: PipelineParams, schema: PipelineSchema) -> list[Route]:
+    """Each task node's model, and each model its axis offers: ``(model, provider, hosts)``."""
+    routes: dict[Route, None] = {}
+    for cfg in pipeline_params.nodes.values():
+        model, provider, hosts = cfg.model, cfg.provider, cfg.route_order
+        if model and provider:
+            routes[model, provider, tuple(hosts) if hosts else None] = None
+    for node in schema.running_nodes:
+        if node.provider and "model" in node.param_keys:
+            for model in schema.model_options(node):
+                routes[model, node.provider, None] = None
+    return list(routes)
 
 
 @dataclass(frozen=True)
@@ -304,8 +330,8 @@ def configured(point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
     """The one resolution of a point's params: what it lays, less a rendered prompt, as the fold's
     `evolved` layer (`ParamLayers`), each node keyed as the host it gets."""
     stripped = strip_rendered_prompt(point.pipeline_params).laid_nodes
-    folded, _ = ParamLayers(schema, {"evolved": stripped}).fold()
-    return point.model_copy(update={"pipeline_params": pin_default_routes(folded, schema)})
+    laid = ParamLayers(schema, {"evolved": stripped}).fold()
+    return point.model_copy(update={"pipeline_params": pin_default_routes(laid.params, schema)})
 
 
 def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineSchema:
@@ -325,7 +351,9 @@ def laid_config(
     account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
     folded = layers.folded()
     config, selected = selected_config(folded.document, stores.root)
-    fence = free_fence(stores, connector)
+    # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
+    calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
+    fence = free_fence(stores, connector, calls)
     if fence is not None and (tier := free_tier_layers(schema, fence)):
         folded = fold_layers(CAMPAIGN_RULE, tier, under=folded)
         config, selected = selected_config(folded.document, stores.root)
@@ -350,11 +378,25 @@ def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
     return laid_config(stores, source.layers, connector=source.connector, schema=None)[0]
 
 
-def defaults_drift(campaign: Campaign, *, running: Treatment) -> DefaultsDrift | None:
-    """The one answer to whether what the declaration is a delta over moved since its mint."""
-    declared = DefaultsPin(bench=campaign.declaration.spec.bench_defaults_pin, treatment=campaign.treatment)
-    now = DefaultsPin(bench=bench_defaults_pin(), treatment=running)
-    return None if now == declared else DefaultsDrift(declared=declared, running=now)
+def defaults_drift(stores: Stores, campaign: Campaign, *, running: Treatment) -> DefaultsDrift | None:
+    """The one answer to whether what the declaration is a delta over moved since its mint: each
+    leaf the defaults laid then against today's, and the treatment by part. It warns, never refuses."""
+    minted = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN)
+    bench: list[MovedDefault] | None = []
+    if minted is not None:
+        filed, now = minted.default_laid, default_laid(campaign.declaration.spec)
+        bench = (
+            None
+            if filed is None
+            else [
+                MovedDefault(path=path, filed=filed.get(path), now=now.get(path))
+                for path in sorted({*filed, *now})
+                if filed.get(path) != now.get(path)
+            ]
+        )
+    if bench == [] and running == campaign.treatment:
+        return None
+    return DefaultsDrift(bench=bench, declared=campaign.treatment, running=running)
 
 
 def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
@@ -411,12 +453,18 @@ class Resolution:
             self.grading, verifier_graded=self.verifier_graded, two_valued_observations=self.two_valued_observations
         )
 
-    def proven_scorer(self, owners: Sequence[NameOwner]) -> Scorer:
+    @property
+    def owners(self) -> tuple[NameOwner, ...]:
+        """Who holds a name of this campaign's cells beside its judges: its connector, on the chain as run."""
+        return campaign_owners(self.connector, self.chain.observation_keys)
+
+    def proven_scorer(self) -> Scorer:
         """`scorer`, each term it names held by an owner of this campaign's cells (`owners`, its
-        judges beside them): asked where the resolution meets its connector, before an answer is
-        filed under its grading, so `open_cell` compiles a grading proven once."""
+        judges beside them): asked where the resolution meets its connector (a launch's bind,
+        `session.py::Launch.on`; a draft's criterion patch), before an answer is filed under its
+        grading, so `open_cell` compiles a grading proven once."""
         judges = NameOwner("a judge of this campaign", frozenset(self.cycle.config.judges))
-        refuse_unowned_terms(self.scorer.terms, (*owners, judges))
+        refuse_unowned_terms(self.scorer.terms, (*self.owners, judges))
         refuse_gold_outside_contract(self.scorer.matcher, self.bank)
         return self.scorer
 
@@ -465,19 +513,20 @@ class Resolution:
         return closed_label_set(truths, n_rows=len(truths))
 
     @functools.cached_property
-    def _folded(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
+    def _laid(self) -> LaidParams:
         laid: dict[ParamLayer, Mapping[str, Any]] = {
             "dataset": laid_calls(self.read.dataset_overlay),
             "campaign": laid_calls(self.cycle.config.pipeline_overlay),
             "free_tier": self.read.laid.free_tier_overlay,
             "start": self.cycle.start_overlay,
             "evolved": self.evolved,
-            "origin_prompt": self._origin_prompt,
+            "origin_prompt": self.rendered_origin(),
         }
         return ParamLayers(self.schema, laid).fold()
 
-    @property
-    def _origin_prompt(self) -> dict[str, dict[str, str]]:
+    def rendered_origin(self) -> dict[str, dict[str, str]]:
+        """Its dataset's starting prompts, rendered on its own nodes: a field a node takes from no one and a
+        variable it places nowhere refuse here."""
         if self.prompted_by is None:
             return {}
         nodes = self.schema.prompt_nodes()
@@ -492,11 +541,11 @@ class Resolution:
 
     @property
     def params(self) -> PipelineParams:
-        return self._folded[0]
+        return self._laid.params
 
     @property
     def param_fold(self) -> Folded[ParamLayer]:
-        return self._folded[1]
+        return self._laid.fold
 
     @property
     def model_floors(self) -> dict[str, dict[str, Any]]:
@@ -517,6 +566,19 @@ class Resolution:
     @functools.cached_property
     def optimizer(self) -> ManifestSelection:
         return select_optimizer(self.cycle.config.optimization, self.root)
+
+    def fence(self, stores: Stores) -> FreeFence | None:
+        """The free tier's fence as the account stands now, asked of the nodes as laid."""
+        return free_fence(stores, self.connector, self.params.nodes.values())
+
+    @functools.cached_property
+    def routes(self) -> tuple[Route, ...]:
+        """THE roster of every route the run may send on: its task nodes', then its optimizer's llm nodes'."""
+        routes = dict.fromkeys(task_routes(self.params, self.chain))
+        for cfg in map(self.optimizer.node_config, self.optimizer.llm_nodes):
+            provider, model = cfg.answered_by()
+            routes[model, provider, tuple(cfg.route_order) if cfg.route_order else None] = None
+        return tuple(routes)
 
     @functools.cached_property
     def stamps(self) -> dict[tuple[str, ...], ParamLayer]:
@@ -545,22 +607,43 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     """*at*'s resolution off its records alone: its line, the bank its mint drew and its read."""
     hop = at.hop
     cycle = cycle_config(stores, at)
-    record = stores.campaigns.read(hop, RESOLVED_RUN)
     drawn = drawn_partition(stores.campaigns, hop)
     return Resolution(
         verifier_graded=drawn.verifier_graded,
         two_valued_observations=drawn.two_valued_observations,
-        recorded=FileUnreadableError(
-            FileKind.LEDGER,
-            path=f"campaigns/{hop.campaign_id}/cycles/{hop.cycle_id}",
-            reason="it holds no resolved run, which its mint appends before the campaign exists",
-        )
-        if record is None
-        else record.read,
+        recorded=_recorded_read(stores, hop),
         cycle=cycle,
         connector=connectors.CONNECTORS.get(at.campaign.connector),
         root=stores.root,
     )
+
+
+def _recorded_read(stores: Stores, hop: CycleHop) -> PipelineRead | FileUnreadableError:
+    if (record := stores.campaigns.read(hop, RESOLVED_RUN)) is not None:
+        return record.read
+    return FileUnreadableError(
+        FileKind.LEDGER,
+        path=f"campaigns/{hop.campaign_id}/cycles/{hop.cycle_id}",
+        reason="it holds no resolved run, which its mint appends before the campaign exists",
+    )
+
+
+def refuse_origin_as_resolved(stores: Stores, dataset: RunnableDefinition, name: str) -> bool:
+    """What a Start refuses of *dataset*'s origin on the graph it last resolved on, its newest campaign's root's
+    read: the scored node, a served node's displacement and each node's own fields are the run's
+    (`Resolution.rendered_origin`). ``False`` where no campaign of this account resolved *name*."""
+    if not (campaigns := stores.campaigns.list_campaigns(name, lifecycle="all")):
+        return False
+    Resolution(
+        verifier_graded=False,
+        two_valued_observations=frozenset(),
+        recorded=_recorded_read(stores, max(campaigns, key=lambda campaign: campaign.created_at).root_hop),
+        cycle=CycleConfig.laid(load_dataset_campaign_config(dataset), ()),
+        connector=dataset.owner,
+        root=stores.root,
+        prompted_by=dataset,
+    ).rendered_origin()
+    return True
 
 
 def declared_config(stores: Stores, campaign: Campaign) -> CycleConfig:

@@ -141,8 +141,8 @@ type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
     "file_unreadable", "graded", "head_to_head_busy", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
-    "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "machine_busy", "manifest_unreadable",
-    "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "quota_exceeded",
+    "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
+    "manifest_unreadable", "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "quota_exceeded",
     "resolver_not_owed", "resume_diverged", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]

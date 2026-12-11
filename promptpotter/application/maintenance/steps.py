@@ -1720,6 +1720,33 @@ def _filed_codes(tree: StepTree) -> None:
             tree.did["kept refusal(s) flattened to the refusal served"] += flattened
 
 
+# ---- r23: a drift names its laid leaves ---------------------------------------------------------------------------------
+
+
+def _drift_names_laid_leaves(tree: StepTree) -> None:
+    """A resolved run files the value of each leaf the defaults laid at its mint, and a wiring's drift names the
+    leaves that moved. The key the step leaves filed a hash of the defaults whole, which holds no value: a resolved
+    run reads `default_laid` null (unknown, counted), and a drift whose bench pin moved reads its leaves unknown."""
+
+    def leaves_named(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] == "resolved_run" and "default_laid" not in line:
+            line["default_laid"] = None
+            tree.did["resolved run(s) whose laid defaults read unknown: none filed"] += 1
+            return True
+        drift = line.get("defaults_drift") if line["record_type"] == "run_wiring" else None
+        if drift is None or "bench" in drift:
+            return False
+        declared, running = drift["declared"], drift["running"]
+        line["defaults_drift"] = {
+            "bench": [] if declared["bench"] == running["bench"] else None,
+            "declared": declared["treatment"],
+            "running": running["treatment"],
+        }
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", leaves_named)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -1842,4 +1869,5 @@ STEPS: tuple[Step, ...] = (
         "r04: a job names its arm seat and what its exit could not do; no file's shape",
     ),
     Step("55b5506b7a494050", "ef3160c3827c2b4d", "r17: a kept refusal is its refusal alone", _filed_codes),
+    Step("ef3160c3827c2b4d", "437e5045d3700d5a", "r23: a drift names its laid leaves", _drift_names_laid_leaves),
 )

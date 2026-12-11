@@ -71,8 +71,8 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
-from promptpotter.infrastructure.llm.capabilities import resolve_menu, snapshot_path
-from promptpotter.infrastructure.llm.model_catalogue import SHIPPED_CATALOGUE, host_catalogue, model_row
+from promptpotter.infrastructure.llm.capabilities import resolve_menu
+from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.io import read_json, read_yaml
 from promptpotter.infrastructure.store.read_model import Signature, file_sig
@@ -801,11 +801,9 @@ def _directories(root: Root, name: str) -> tuple[Path, ...]:
 
 
 def _stamps(root: Root, name: str) -> tuple[tuple[Path, Signature | None], ...]:
-    # Every file *name* resolves from, so an edit to what a switch extends re-resolves the switch;
-    # and what its llm nodes' floors read (`_effort_floors`).
+    # Every file *name* resolves from, so an edit to what a switch extends re-resolves the switch.
     paths = [manifest_file(root, directory) for directory in _directories(root, name)]
-    floors = (SHIPPED_CATALOGUE, host_catalogue(), snapshot_path())
-    return tuple((path, file_sig(path)) for path in (*paths, *floors))
+    return tuple((path, file_sig(path)) for path in paths)
 
 
 def _whole(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
@@ -862,8 +860,8 @@ def _llm(schema: PipelineSchema) -> list[PipelineNode]:
     return [n for n in schema.declared_nodes if n.kind is NodeKind.LLM]
 
 
-def _effort_floors(schema: PipelineSchema) -> dict[str, dict[str, str]]:
-    """Each llm node laying no ``reasoning_effort``, at the rung a pipeline node's floor is
+def _effort_floors(schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
+    """Each llm node laying no ``reasoning_effort``, with the rung a pipeline node's floor is
     (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
     any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
     measured = [
@@ -876,11 +874,7 @@ def _effort_floors(schema: PipelineSchema) -> dict[str, dict[str, str]]:
     ]
     routes = ((n.provider, str(n.current_config.model)) for n in measured)
     answering = schema.model_copy(update={"model_capabilities": resolve_menu(routes)})
-    return {
-        n.name: {"reasoning_effort": floor}
-        for n in measured
-        if (floor := answering.effort_floor(n, model=None)) is not None
-    }
+    return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n, model=None)) is not None)
 
 
 @functools.lru_cache(maxsize=32)
@@ -891,6 +885,7 @@ def _select(
     target: CallTarget,
     overlay_json: str,
     gate: ArmGateMode,
+    floors: tuple[tuple[str, str], ...] = (),
 ) -> ManifestSelection:
     declared, schemas = _resolved(root, name)
     manifest = declared.laid_over({}, target.model_dump())
@@ -904,8 +899,9 @@ def _select(
         raise ValueError(f"optimizer {name!r} declares {CHECKIN_NODE!r}, which the bench's check-in owns.")
     overlaid = manifest.laid_over(overlay)
     parsed = parse_manifest(overlaid, schemas)
-    if floors := _effort_floors(parsed):
-        parsed = parse_manifest(overlaid.laid_over(floors), schemas)
+    if floors:
+        laid = {node: {"reasoning_effort": floor} for node, floor in floors}
+        parsed = parse_manifest(overlaid.laid_over(laid), schemas)
     members = row_members(name, manifest.nodes)
     schema = _carrying_knobs(parsed, manifest, members)
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
@@ -1090,7 +1086,14 @@ def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
 def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
     name = choice.optimizer
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
-    return _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
+    unfloored = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
+    # The catalogue is read here, outside the cache, and what it floors is handed in.
+    floors = _effort_floors(unfloored.schema)
+    return (
+        _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate, floors)
+        if floors
+        else unfloored
+    )
 
 
 def steered_selection(base: ManifestSelection, choice: OptimizerChoice, steer: Steer) -> ManifestSelection:

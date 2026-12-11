@@ -44,9 +44,6 @@ from promptpotter.infrastructure.store.session_pointer import save_active_pointe
 
 async def open_launch(session: Session) -> tuple[Concluded, TaskDecomposition]:
     """Round 0's head before its walk, and its framing; it wires its job's grant (`Session.run_budget`)."""
-    # Read first, for its refusal: its proof and judges refuse before any spend, and every stop the
-    # launch can meet from here closes with it (`entry.py::close_cycle`).
-    session.scoring  # noqa: B018
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))

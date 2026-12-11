@@ -34,7 +34,7 @@ def _install(name: str) -> ResolvedDataset:
 
 
 def _folded(nodes: dict[str, Any], schema: PipelineSchema) -> dict[str, dict[str, Any]]:
-    return ParamLayers(schema, {"evolved": nodes}).fold()[0].laid_nodes
+    return ParamLayers(schema, {"evolved": nodes}).fold().params.laid_nodes
 
 
 def test_answering_in_text_sends_no_contract_to_answer_into() -> None:

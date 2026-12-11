@@ -3,7 +3,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
-from promptpotter.application.free_tier import free_fence, outside_free_tier, outside_free_tier_refusal
+from promptpotter.application.free_tier import outside_free_tier, outside_free_tier_refusal
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
 from promptpotter.application.session import Session
@@ -250,37 +250,14 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
         )
 
 
-Route = tuple[str, str, tuple[str, ...] | None]
-
-
-def task_routes(pipeline_params: PipelineParams, schema: PipelineSchema) -> list[Route]:
-    """Each task node's model, and each model its axis offers: ``(model, provider, hosts)``."""
-    routes: dict[Route, None] = {}
-    for cfg in pipeline_params.nodes.values():
-        model, provider, hosts = cfg.model, cfg.provider, cfg.route_order
-        if model and provider:
-            routes[model, provider, tuple(hosts) if hosts else None] = None
-    for node in schema.running_nodes:
-        if node.provider and "model" in node.param_keys:
-            for model in schema.model_options(node):
-                routes[model, node.provider, None] = None
-    return list(routes)
-
-
 def unpriced_routes(res: Resolution) -> list[str]:
-    """Every route a run may send on, the optimizer's too, that no rate prices — under the dollar
+    """Every route of the run's roster (`Resolution.routes`) that no rate prices — under the dollar
     ceiling it declares only. An unreachable price list refuses nothing here."""
     if res.cycle.config.optimization.budget.usd is None:
         return []
-    routes = dict.fromkeys(task_routes(res.params, res.chain))
-    selected = res.optimizer
-    for cfg in (selected.node_config(n) for n in selected.llm_nodes):
-        provider, model = cfg.answered_by()
-        hosts = cfg.route_order
-        routes[model, provider, tuple(hosts) if hosts else None] = None
     return [
         f"{model} ({provider})"
-        for model, provider, hosts in routes
+        for model, provider, hosts in res.routes
         if route_priced(model, provider, hosts=hosts) is False
     ]
 
@@ -297,18 +274,11 @@ def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
 
 
 def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
-    """A model id, the optimizer's too, that neither the catalogue nor the gateway's fetched list
-    holds, so every send on it fails: named with the nearest listed id."""
-    selected = res.optimizer
-    routes = dict.fromkeys(
-        [
-            *((model, provider) for model, provider, _ in task_routes(res.params, res.chain)),
-            *(selected.node_config(n).answered_by()[::-1] for n in selected.llm_nodes),
-        ]
-    )
+    """A model id of the run's roster (`Resolution.routes`) that neither the catalogue nor the gateway's
+    fetched list holds, so every send on it fails: named with the nearest listed id."""
     unlisted = [
         f"{model} ({provider})" + (f": did you mean {near}?" if near else "")
-        for model, provider in routes
+        for model, provider in dict.fromkeys((model, provider) for model, provider, _ in res.routes)
         if (near := unlisted_model(model, provider)) is not None
     ]
     if not unlisted:
@@ -324,12 +294,10 @@ def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | N
     """What a run's routes refuse, a model no list holds, one no rate prices, then a send the free tier does not list:
     the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
     refused = _unlisted_refusal(res) or unpriced_refusal(unpriced_routes(res))
-    if refused is not None or (fence := free_fence(stores, res.connector)) is None:
+    if refused is not None or (fence := res.fence(stores)) is None:
         return refused
-    config = res.cycle.config
-    calls = res.optimizer.model_calls(config.judges)
-    space = res.chain.narrow(config.optimizer_narrowing)
-    return outside_free_tier_refusal(outside_free_tier(calls, res.params, space, fence), fence.tier)
+    calls = res.optimizer.model_calls(res.cycle.config.judges)
+    return outside_free_tier_refusal(outside_free_tier(calls, res.params, res.chain, fence), fence.tier)
 
 
 async def probe_backend(

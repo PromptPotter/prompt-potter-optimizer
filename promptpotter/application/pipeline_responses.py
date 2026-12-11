@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
-from promptpotter.application.free_tier import free_fence, free_tier
+from promptpotter.application.free_tier import free_tier
 from promptpotter.application.optimizer_contract import KnobDraw, MintFacts
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -388,7 +388,7 @@ def _cycle_mint(stores: Stores, hop: CycleHop, res: Resolution) -> MintFacts | N
 def node_rows(stores: Stores, res: Resolution, *, steer_bound: bool = False) -> dict[str, list[NodeConfigParam]]:
     """*steer_bound*: whether a steer binds the reader to what `pickable` leaves it, a campaign
     read by an account without `campaign.babysit`; a draft sets what it permits, so none binds."""
-    free = (fence := free_fence(stores, res.connector)) is not None and fence.task
+    free = (fence := res.fence(stores)) is not None and fence.task
     return res.schema.node_config_schema(
         steer_bound=steer_bound, laid=res.param_fold, model_menu=_admitted_menu(res, free=free), declared=res.declared
     )

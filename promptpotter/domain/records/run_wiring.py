@@ -18,33 +18,34 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.treatment import Treatment
 
 
-class DefaultsPin(FrozenModel):
-    """What a declaration is a delta over, in two halves: the bench's defaults, which every arm of
-    a head-to-head shares, and its optimizer's whole treatment — manifest, behaviour and prompts —
-    which differs by arm by design."""
+class MovedDefault(FrozenModel):
+    """One leaf today's defaults lay other than the mint filed it; ``None`` where a side lays none."""
 
-    bench: str = Field(min_length=1)
-    treatment: Treatment
+    path: str
+    filed: Any
+    now: Any
 
 
 class DefaultsDrift(FrozenModel):
     """Something the run's declaration is a delta over moved since it was declared, so the launch
     runs today's value under the same declaration."""
 
-    declared: DefaultsPin
-    running: DefaultsPin
+    # The bench's defaults, leaf by leaf (`ResolvedRunRecord.default_laid` against today's); ``None``:
+    # the mint filed no value, so what moved is unknown, never nothing.
+    bench: list[MovedDefault] | None
+    # The optimizer's whole treatment, which differs by arm by design.
+    declared: Treatment
+    running: Treatment
 
     def moved(self) -> list[str]:
-        """``bench`` and each part of the treatment that moved."""
-        declared, running = self.declared, self.running
-        return [
-            *(["bench"] if declared.bench != running.bench else []),
-            *(
-                part
-                for part in Treatment.model_fields
-                if getattr(declared.treatment, part) != getattr(running.treatment, part)
-            ),
-        ]
+        """Each bench leaf that moved, filed → now, and each part of the treatment that did."""
+        bench = (
+            ["bench defaults unknown (minted before a mint filed them)"]
+            if self.bench is None
+            else [f"{leaf.path}: {leaf.filed!r} → {leaf.now!r}" for leaf in self.bench]
+        )
+        parts = [p for p in Treatment.model_fields if getattr(self.declared, p) != getattr(self.running, p)]
+        return [*bench, *parts]
 
 
 class BackendRevision(FrozenModel):
@@ -150,6 +151,9 @@ class ResolvedRunRecord(CycleRecord):
     experiment: dict[str, Any] | None
     # What the resolution read of a model card: the floor it laid per node (`Resolution.model_floors`).
     model_floors: dict[str, dict[str, Any]]
+    # By dotted path, the value of each leaf the defaults laid at the mint (`authored.py::default_laid`),
+    # FIRST wins; ``None``: minted before a mint filed them, so a resume's bench drift reads unknown.
+    default_laid: dict[str, Any] | None
     # The roster this launch resolved where it differs from the one standing, which still stands:
     # its rows are not comparable to the earlier ones. ``None``: the launch resolved the standing one.
     moved_panel: dict[str, Any] | None = None

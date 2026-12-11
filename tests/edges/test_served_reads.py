@@ -40,6 +40,7 @@ from promptpotter.application.read_params import (
     CycleEventsParams,
     DatasetCellsParams,
     EvidenceParams,
+    ReadParams,
 )
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.domain import arms as arms_module
@@ -381,7 +382,7 @@ def test_a_campaigns_views_stand_while_another_campaign_of_its_store_appends(wor
     adopted, (_, mounted, _) = world.adopt(displaced), displaced.made
     stores, elsewhere = adopted.stores, asyncio.run(adopted.minted())
     caller, campaign = Caller(stores), stores.campaigns.campaign(mounted.campaign_id)
-    views = {
+    views: dict[str, ReadParams] = {
         "evidence": EvidenceParams(subject=[f"campaign:{mounted.campaign_id}"]),
         "cells": DatasetCellsParams(name=campaign.dataset_name, scope="campaign", campaign_id=mounted.campaign_id),
         "dashboard": CycleDashboardParams(campaign_id=mounted.campaign_id, cycle_id=mounted.cycle_id),

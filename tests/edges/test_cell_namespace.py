@@ -83,7 +83,7 @@ def _judge_refuses(session: Session, name: str) -> bool:
     spec = JudgeSpec(name="sealqa", stages=[JudgeStage(role="grade", temperature=0.0, model="m", provider="openai")])
     config = defaulted_config({"optimization": {"degradation_threshold": 0.4}, "judges": {name: spec.model_dump()}})
     try:
-        scorer_setup(session.bound_resolution.configured_as(config), session.backend_client.connector)
+        scorer_setup(session.bound_resolution.configured_as(config))
     except ValueError:
         return True
     return False

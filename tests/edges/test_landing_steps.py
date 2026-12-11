@@ -251,6 +251,24 @@ def test_an_origin_start_refuses_fails_the_landing_named_until_its_step_walks_an
         assert [one.path.parent.name for one in proof.unproven] == ["served"], proof.tally
 
 
+async def test_an_origin_is_proven_on_the_graph_its_dataset_last_resolved_on(world: World) -> None:
+    """`maintenance/landing.py::_start_why`: the scored node and its fields are the run's, never the definition's."""
+    ran = await world.campaign(rounds=0)
+    campaign = ran.session.campaign
+    held = world.stores.tenant_datasets.dataset_dir(campaign.dataset_name)
+    # Its backend serves the graph: the definition names no node, so only the resolved run's read does.
+    write_yaml(held / "dataset.yaml", {"pipeline": {"connector": campaign.connector}})
+    for origin, refused in (
+        ({"llm_only": {"no_such_field": "x"}}, [held.name]),
+        # A node the run's graph does not fire takes no origin, as at Start.
+        ({"displaced": {"instruction": "x"}}, []),
+    ):
+        write_yaml(held / "origin.yaml", origin)
+        proof = await asyncio.to_thread(land, world.stores.root, reset=False, writes=False)
+        named = [] if proof.refused is None else [path.parent.name for path in proof.refused.paths]
+        assert named == refused and not proof.unproven, f"{origin}: {proof.said}"
+
+
 def test_a_step_states_how_each_archive_cell_was_asked_and_refuses_one_it_cannot_place(tmp_path: Path) -> None:
     schema = {"type": "object", "properties": {"answer": {"type": "string"}}}
     calls: dict[str, tuple[dict[str, Any], str]] = {  # its configuration's last call → its answered cell's slot
@@ -700,3 +718,31 @@ def test_a_step_refuses_a_kept_refusal_whose_code_no_group_holds_naming_its_line
     with pytest.raises(StepRefusedError, match=r"line 2 .*`zz_never_served`.*`Retired409`") as refused:
         list(translated(StepTree(tmp_path), _FILED_CODES))
     assert refused.value.path == log and log.read_bytes() == was, "a refused step wrote, or named another file"
+
+
+_DRIFT_NAMES_LEAVES = steps_from("ef3160c3827c2b4d", "437e5045d3700d5a", STEPS)
+
+
+def test_a_step_reads_a_mints_unfiled_defaults_unknown_and_a_moved_bench_pins_leaves_unknown(tmp_path: Path) -> None:
+    ledger = tmp_path / "projects/a/campaigns/c/cycles/x/.runtime/cycle_events.jsonl"
+    treatment = {"manifest": "m", "behaviour": "b"}
+
+    def wired(declared: str, running: str) -> dict[str, Any]:
+        pins = [{"bench": pin, "treatment": treatment} for pin in (declared, running)]
+        return {"record_type": "run_wiring", "defaults_drift": dict(zip(("declared", "running"), pins, strict=True))}
+
+    undrifted = '{"record_type":"run_wiring","defaults_drift":null}'
+    lines: list[dict[str, Any]] = [{"record_type": "resolved_run"}, wired("old", "new"), wired("same", "same")]
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text("".join(f"{line}\n" for line in (undrifted, *map(json.dumps, lines))), encoding="utf-8")
+    ((_step, said),) = translated(StepTree(tmp_path), _DRIFT_NAMES_LEAVES)
+    once = ledger.read_bytes()
+    kept, resolved, moved, by_part = once.decode().splitlines()
+    assert kept == undrifted, "a wiring that drifted nothing moved a byte"
+    assert json.loads(resolved) == {**lines[0], "default_laid": None}, resolved
+    assert "1 resolved run(s) whose laid defaults read unknown" in said, said
+    drifts = [json.loads(line)["defaults_drift"] for line in (moved, by_part)]
+    read: tuple[list[object] | None, ...] = (None, [])
+    assert drifts == [{"bench": bench, "declared": treatment, "running": treatment} for bench in read], drifts
+    ((_step, said),) = translated(StepTree(tmp_path), _DRIFT_NAMES_LEAVES)
+    assert "nothing to translate" in said and ledger.read_bytes() == once, "a second walk moved what the first left"

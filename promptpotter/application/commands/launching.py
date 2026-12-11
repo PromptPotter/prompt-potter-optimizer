@@ -7,6 +7,7 @@ from typing import Any
 
 from promptpotter.application import library
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config, operator_start
+from promptpotter.application.bench.task_context import checkin_output, run_checkin
 from promptpotter.application.commands.dispatcher import (
     Applier,
     CommandCall,
@@ -16,8 +17,13 @@ from promptpotter.application.commands.dispatcher import (
     DispatchedToDraft,
     Replaying,
 )
-from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, effective_config
-from promptpotter.application.datasets.draft_campaign import owned_draft
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    RunnableDefinition,
+    committed_task_context,
+    effective_config,
+)
+from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization.mint import (
@@ -41,6 +47,7 @@ from promptpotter.application.jobs.launcher.admission import (
     campaign_sends,
     draft_sends,
     land_admitted,
+    paid_call,
     refuse_as_busy,
     refuse_campaign,
     request_jobs,
@@ -48,7 +55,7 @@ from promptpotter.application.jobs.launcher.admission import (
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
 from promptpotter.application.jobs.reaper import sweep
-from promptpotter.application.optimizer_manifest import select_optimizer
+from promptpotter.application.optimizer_manifest import checkin_manifest, select_optimizer
 from promptpotter.application.pipeline_resolve import (
     ServedPipeline,
     cycle_config,
@@ -64,7 +71,7 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import ForkPreviewResponse, resolve_pipeline_for_campaign
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
-from promptpotter.application.session import Session
+from promptpotter.application.session import Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
@@ -98,7 +105,10 @@ from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSch
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
 from promptpotter.shared.identity import Asker, acting_principal, require_capability
@@ -341,9 +351,56 @@ class _Acting[P: CommandPayload]:
                 laid, config = laid_session(session, opened.layers)
                 plans = [resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples, origin_override=override)]
             await asyncio.to_thread(opened.land)
-            minting = mint(plans, openings=[self.opening], task_text=task_text, adopting=adopting)
-            (hop,) = [minted.hop async for minted in minting]
-            return hop
+            async with framing_paid(plans[0].session, task_text, adopting=adopting) as draft_id:
+                (hop,) = [minted.hop async for minted in mint(plans, openings=[self.opening], adopting=draft_id)]
+                return hop
+
+
+def description_owed(session: Launch, task_text: str | None) -> str | None:
+    """Its door's *task_text*, else its dataset's own while no framing is committed; none under `task_framing: off`."""
+    if session.bound_resolution.cycle.config.task_framing == "off":
+        return None
+    if task_text:
+        return task_text
+    if session.dataset is None or committed_task_context(session.store, session.dataset):
+        return None
+    return session.dataset.framing.description or None
+
+
+@asynccontextmanager
+async def framing_paid(session: Launch, task_text: str | None, *, adopting: str | None) -> AsyncIterator[str | None]:
+    """The draft a launch's mint adopts, for the block that mints: a Start's own (*adopting*, its turns decomposed its
+    task), else the one the decomposition it owes is paid on here, once, and committed to its dataset. Asked after
+    every refusal its plan owes, so a refused launch pays nothing; a raise inside the block discards the draft paid
+    on. Arms pay one at a time (`_arm_turn`), so the second reads the first's framing."""
+    description = description_owed(session, task_text) if adopting is None else None
+    if description is None:
+        yield adopting
+        return
+    assert session.dataset_name, "a framing commits to the dataset the session opened"
+    stores, draft_id = session.store, mint_draft_id()
+    make_dirs(stores.drafts.draft_dir(draft_id))
+    try:
+        provider = checkin_manifest(stores.root).config.answered_by()[0]
+        # Each prompt field the chain's prompt nodes declare, once per node declaring it.
+        fields = (f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields)
+        with scoped(ledger=draft_ledger(stores, draft_id)):
+            async with paid_call(stores=stores, bucket="checkin", provider=provider):
+                answer, _ = await run_checkin(
+                    response_model=checkin_output(fields),
+                    consultation_instruction="Return a JSON object with exactly these keys. Be concise and actionable.",
+                    user_content=(
+                        "The user has provided a raw context description. Parse it into "
+                        f"structured Layer 1 prompt fields.\n\nContext:\n{description}"
+                    ),
+                    stores=stores,
+                )
+        decomposed = {**answer.task_context.model_dump(), "raw_description": description}
+        stores.tenant_datasets.save_task_context(session.dataset_name, TaskDecomposition.from_dict(decomposed))
+        yield draft_id
+    except BaseException:
+        stores.drafts.discard(stores.drafts.hold(draft_id))
+        raise
 
 
 async def _reachable(stores: Stores, campaign: Campaign) -> None:

@@ -71,12 +71,6 @@ blocked root is asked before any free chain is picked):
   `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and
   refuses it as `unknown_param`, not as a held field. **Held:** whether the operator seat may write the output
   contract's prose. **Re-test:** an arm editing it either measures or is refused naming the held field.
-- **R23 — a dataset-level measurement log grades under its definition's unlocked criterion** (w11-runner census,
-  11-28; wr-scorer, 11-29): `views/measurement_log.py::LogUnder.dataset` grades off the definition's live config when
-  the scope names no cycle, so a dials definition is graded by the scorer no campaign ran, and there is no
-  `ScoringLockedRecord` to read: each campaign locks its own. The root is a decision of which scorer a cycleless
-  read serves. **Rides with:** W. **Re-test:** `LogUnder.dataset` still builds its scorer off the definition's
-  `config.scoring`.
 - **R24 — served fields the browser never reads** (narrowed by x18-unread, 12-03): `p_served` counts only the schemas
   a client is served (`complexity_ledger.py::_served`, never a request body), less what the config map reads by
   path. Of the 33 fields a person acts on, 13 are shown: the readings that say unknown or refused (the spend count's

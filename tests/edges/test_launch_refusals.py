@@ -32,7 +32,6 @@ from promptpotter.config.settings import settings
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
@@ -211,7 +210,8 @@ def test_a_gold_outside_its_matchers_contract_is_one_refusal_at_every_door_befor
     # Its run's header is said before its session binds; the refusal is the line after it.
     said = json.loads(capsys.readouterr().out.splitlines()[-1])
     assert said == value, "the terminal's `new` served it another way"
-    # The server's launch answers its job; the worker that takes it meets the bind, and files it.
+    # The server's launch answers its job; the worker that takes it meets the bind as it plans, before any mint,
+    # and its job ends on the refusal.
     monkeypatch.setattr(settings, "PROMPTPOTTER_AUTH", "off")
     machine = JobRegistry(fact_root().jobs_dir, capacity=lambda _: 1)
     monkeypatch.setattr(app.state, "job_registry", machine, raising=False)
@@ -221,17 +221,13 @@ def test_a_gold_outside_its_matchers_contract_is_one_refusal_at_every_door_befor
     posted = _sent(TestClient(app), CommandKind.MINT_CAMPAIGN, {"dataset_name": DATASET})
     assert posted.status_code == 200, posted.text
     asyncio.run(worker.work(asks[0]))
-    hop = machine.known(asks[0]).hop
-    assert hop is not None, "the launch's job names no cycle"
-    stop = world.records(hop)[-1].model_dump(mode="json")["state"]
-    assert (stop["stop_reason"], stop["detail"]) == (StopReason.INPUT_REFUSED, value["message"]), (
-        f"the REST launch's cycle stopped another way: {stop}"
-    )
-    # Its code outlives the stop's words: its job's END line files the refusal, which every door past the ask reads.
+    filed = machine.refusal(asks[0])
+    assert filed is not None and filed.model_dump(mode="json") == value, f"the REST launch's job ended on {filed}"
+    assert machine.known(asks[0]).hop is None, "a bank refused at the plan minted a cycle"
+    # Its job's END line files the refusal, which every door past the ask reads by its command.
     [standing] = read_command(world.stores, machine, posted.json()["command_id"]).standings
-    cycle_read = world.stores.campaigns.run_state(hop).refused_with
-    for door, served in (("its command's read", standing.refusal), ("its cycle's read", cycle_read)):
-        assert served is not None and served.model_dump(mode="json") == value, f"{door} served it uncoded: {served}"
+    served = standing.refusal
+    assert served is not None and served.model_dump(mode="json") == value, f"its command's read served {served}"
     listed = dataset_reading(world.stores, DATASET).refused
     assert listed is not None and listed.code == value["code"], f"the listing reads it startable: {listed}"
     assert (world.net.backend.sent, world.net.llm.sent) == ([], []), "a refused bank was sent"

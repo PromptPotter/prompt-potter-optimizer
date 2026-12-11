@@ -17,7 +17,7 @@ from pydantic import ConfigDict, Field, ValidationError
 from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
-from promptpotter.application.datasets.authored import read_dataset_definition
+from promptpotter.application.datasets.authored import read_dataset_definition, runnable_definition
 from promptpotter.application.datasets.prompts import proven_origin
 from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
@@ -41,6 +41,7 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.optimizers import builtin_members, rewrite
+from promptpotter.application.pipeline_resolve import refuse_origin_as_resolved
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry
@@ -257,7 +258,7 @@ class Landing(NamedTuple):
     on_clone: bool = False
     # A dry run's: the live process whose token refuses the landing itself while it holds (`land`).
     held_by: Path | None = None
-    # An account dataset's origin that loads, which no proof reads as Start does (`prompts.py::proven_origin`).
+    # An account dataset's origin that loads, which no campaign resolved and no proof reads as Start does (`_start_why`).
     unproven: tuple[Unloadable, ...] = ()
 
     @property
@@ -394,9 +395,10 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         if path not in gone and found is not None and path not in why_at:
             why_at[path] = unloadable_why(path, found)
             if found.kind is DATASET_ORIGIN and why_at[path] is None:
-                why_at[path], proven_at_start = _start_why(path)
+                why_at[path], proven_at_start = _start_why(root, path)
                 if not proven_at_start:
-                    unproven.append(Unloadable(path, found, "only its backend's graph names its scored node"))
+                    why = "no campaign resolved it, and only its backend's graph names its scored node"
+                    unproven.append(Unloadable(path, found, why))
     # A job file that does not load refuses the landing as a survivor: no run is asked about then.
     jobs = () if survivor_refuses else live_jobs(JobRegistry.attach(jobs_dir(projects_root)))
     unloadable: list[Unloadable] = []
@@ -490,12 +492,20 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
     return None
 
 
-def _start_why(path: Path) -> tuple[str | None, bool]:
-    """An account dataset's origin as Start reads it, beside its definition and scorer: why Start
-    refuses it, and whether a proof reads it at all (`prompts.py::proven_origin`)."""
+def _start_why(root: Root, path: Path) -> tuple[str | None, bool]:
+    """An account dataset's origin as Start reads it: on the graph its dataset last resolved on
+    (`pipeline_resolve.py::refuse_origin_as_resolved`), else off its definition alone, beside its scorer
+    (`prompts.py::proven_origin`). Why Start refuses it, and whether a proof reads it at all."""
+    # A workspace is an account's under the projects root, or an inner tree's one level deeper (`Scope.WORKSPACE`).
+    parts = path.relative_to(root.home).parts
+    depth = 2 if parts[0] == root.projects_root.name else 3
+    workspace, name = root.home.joinpath(*parts[:depth]), "/".join(parts[depth + 1 : -1])
+    stores = build_stores(default_identity(tenant_id=workspace.name), root=root, projects_root=workspace.parent)
     try:
-        definition = read_dataset_definition(tenant_dataset(path.parent.name, path.parent))
-        return None, definition is None or proven_origin(definition)
+        resolved = tenant_dataset(path.parent.name, path.parent)
+        if (definition := read_dataset_definition(resolved)) is None:
+            return None, True
+        return None, refuse_origin_as_resolved(stores, runnable_definition(resolved), name) or proven_origin(definition)
     # A scoring formula `ast` cannot parse raises its own error.
     except (PotterError, SyntaxError, *LOAD_ERRORS) as exc:
         return " ".join(f"{type(exc).__name__}: {exc}".split()), True

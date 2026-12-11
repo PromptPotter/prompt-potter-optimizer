@@ -575,13 +575,13 @@ async def minted_now(session: Launch, config: CampaignConfig) -> list[Session]:
 
 
 async def minted_plans(
-    plans: list[CyclePlan], *, task_text: str | None = None, adopting: str | None = None, campaign_id: str | None = None
+    plans: list[CyclePlan], *, adopting: str | None = None, campaign_id: str | None = None
 ) -> list[Session]:
     """*plans* through `initialization/mint.py::mint`, each as it lands, no job admitted."""
-    minting = mint(plans, task_text=task_text, adopting=adopting, campaign_id=campaign_id)
+    minting = mint(plans, adopting=adopting, campaign_id=campaign_id)
     return [cycle async for cycle in minting]
 
 
-def mint_now(plans: list[CyclePlan], *, task_text: str | None = None, campaign_id: str | None = None) -> list[Session]:
+def mint_now(plans: list[CyclePlan], *, campaign_id: str | None = None) -> list[Session]:
     """`minted_plans` for a fact outside any loop."""
-    return asyncio.run(minted_plans(plans, task_text=task_text, campaign_id=campaign_id))
+    return asyncio.run(minted_plans(plans, campaign_id=campaign_id))

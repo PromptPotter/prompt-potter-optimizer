@@ -16,6 +16,7 @@ from world import World, mint_now
 from edges.factories import seat_definitions, spend_book
 from edges.identity_world import _DECL, _MODELS, _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from promptpotter.application.bench.line import cycle_bench
+from promptpotter.application.datasets import authored
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.initialization import wiring
@@ -30,6 +31,7 @@ from promptpotter.connectors.dbllmbench import DbllmbenchPanel
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRefusedError, Optimize
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.cycle_state import DASHBOARD, RESOLVED_RUN
@@ -69,41 +71,46 @@ def test_a_minted_campaign_holds_its_declaration_and_no_drifted_origin_remints_i
     )
 
 
-def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
-    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
+def test_a_resume_over_moved_defaults_names_each_laid_leaf_that_moved_and_reads_an_unfiled_mint_unknown(
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # What it runs under says so on the record every launch writes.
-    stores = built_stores
-    declared = declared_launch.declared
-    opened, held_campaign = minted_root
-    CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
-    stale = held_campaign.model_copy(
-        update={
-            "declaration": declared.model_copy(
-                update={"spec": declared.spec.model_copy(update={"bench_defaults_pin": "older"})}
-            )
-        }
-    )
+    # What it runs under says so on the record every launch writes: a warning, never a refusal.
+    stores, declared = built_stores, declared_launch.declared
+    opened, held = minted_root
+    CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held.root_hop)))
+    budget = effective_config(declared.spec).optimization.budget
     running = select_optimizer(effective_config(declared.spec).optimization, fact_root())
     runs_under = running.treatment(
         campaign_admits(effective_config(declared.spec), opened.pipeline_read.declared_schema()), stores.block_packs
     )
-    drift = defaults_drift(stale, running=runs_under)
-    assert drift is not None and drift.moved() == ["bench"], (
-        "a moved bench defaults pin drifted nothing, or blamed another part"
-    )
-    for on_disk, served_drift in ((stale, drift), (held_campaign, None)):
-        declare_run_wiring(replace(opened, campaign=on_disk), effective_config(declared.spec).optimization.budget)
-        served = stores.campaigns.read(held_campaign.root_hop, DASHBOARD)
-        assert served is not None and served.defaults_drift == served_drift, (
-            "a launch past moved bench defaults served no drift, or one on its own served one"
-        )
+    assert defaults_drift(stores, held, running=runs_under) is None, "a resume on unmoved defaults drifted"
     # The optimizer's defaults are its whole treatment: a part moved under one declaration is named.
-    reshipped = held_campaign.treatment.model_copy(update={"manifest": "older"})
-    reshipped_drift = defaults_drift(held_campaign.model_copy(update={"treatment": reshipped}), running=runs_under)
-    assert reshipped_drift is not None and reshipped_drift.moved() == ["manifest"], (
-        "an optimizer whose manifest moved under one declaration drifted nothing, or blamed another part"
+    reshipped = held.model_copy(update={"treatment": held.treatment.model_copy(update={"manifest": "older"})})
+    by_part = defaults_drift(stores, reshipped, running=runs_under)
+    assert by_part is not None and by_part.moved() == ["manifest"], "a moved manifest drifted nothing, or blamed more"
+    moved = authored.defaults_config().model_dump(mode="json")
+    moved["optimization"]["elimination_n_min"] = 9
+    monkeypatch.setattr(authored, "defaults_config", lambda: CampaignConfig.model_validate(moved))
+    drift = defaults_drift(stores, held, running=runs_under)
+    assert drift is not None and drift.moved() == ["optimization.elimination_n_min: 6 → 9"], (
+        "a moved default-laid knob drifted nothing, or named another leaf than the one that moved"
     )
+    declare_run_wiring(opened, budget)
+    served = stores.campaigns.read(held.root_hop, DASHBOARD)
+    assert served is not None and served.defaults_drift == drift, "a launch past a moved default served no drift"
+    resolve_resume(opened, held, declared_launch.rows_30)  # the origin unmoved: it warns, and resumes
+    # A mint that filed no value (a line older than the step): the resume reads unknown, never unmoved.
+    filed = stores.campaigns.read(held.root_hop, RESOLVED_RUN)
+    assert filed is not None and filed.default_laid is not None, "the mint filed no laid default"
+    stores.campaigns.append(held.root_hop, filed.model_copy(update={"default_laid": None}))
+    monkeypatch.undo()
+    unknown = defaults_drift(stores, held, running=runs_under)
+    assert unknown is not None and unknown.bench is None and "unknown" in unknown.moved()[0], (
+        "a resume onto defaults nobody filed read them unmoved"
+    )
+    opened.record_resolved_run()
+    carried = stores.campaigns.read(held.root_hop, RESOLVED_RUN)
+    assert carried is not None and carried.default_laid is None, "a later launch filed today's defaults as the mint's"
 
 
 def test_a_resume_whose_origin_moved_refuses_naming_what_moved(

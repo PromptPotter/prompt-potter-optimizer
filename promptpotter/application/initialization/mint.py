@@ -6,19 +6,17 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from promptpotter.application.bench.task_context import commit_task_framing
 from promptpotter.application.config_map import bench_defaults_pin, measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     RunnableDefinition,
     campaign_framing,
-    committed_task_context,
     declare_run,
     draft_definition,
     effective_config,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context
-from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
+from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.wiring import (
@@ -27,10 +25,9 @@ from promptpotter.application.initialization.wiring import (
     init_services,
     laid_session,
 )
-from promptpotter.application.jobs.launcher.admission import land_admitted, paid_call
+from promptpotter.application.jobs.launcher.admission import land_admitted
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import MintFacts
-from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -84,10 +81,8 @@ from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
-from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, own_definition, write_own_definition
 from promptpotter.infrastructure.store.draft_store import DraftClaim
-from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, OperatorInputError
@@ -131,7 +126,7 @@ class CyclePlan:
     schema: PipelineSchema
     pipeline_params: PipelineParams
     origin: OptSearchPoint
-    # What the origin's render splices in, which a mint's check-in may commit after the refusals.
+    # What the origin's render splices in: its dataset's framing as filed, which a mint reads again.
     framing: TaskDecomposition
     # What the cycle's chain and scorer admit, which its pools draw and `treatment` hashes.
     admits: frozenset[Presumption]
@@ -300,7 +295,7 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
     drift = ConfigDriftError(
         campaign,
         current_hash=checked.origin_hash,
-        drift=defaults_drift(campaign, running=checked.treatment),
+        drift=defaults_drift(session.store, campaign, running=checked.treatment),
         floors_moved=[]
         if recorded is None
         else moved_leaves(recorded.model_floors, checked.session.bound_resolution.model_floors),
@@ -544,62 +539,22 @@ async def mint(
     plans: Sequence[CyclePlan],
     *,
     openings: Sequence[Opening] = (),
-    task_text: str | None = None,
     adopting: str | None = None,
     campaign_id: str | None = None,
 ) -> AsyncIterator[Session]:
-    """THE mint of a launch's campaigns, at every door, one per *openings*' job. A framing the dataset
-    still owes is paid once, on a draft ledger the first mint adopts or a refusal discards; a Start
-    *adopting* its draft and an L4 seat on its *campaign_id* frame nothing, so cells never race."""
+    """THE mint of a launch's campaigns, at every door, one per *openings*' job, each on its dataset's framing as
+    filed now: a launch pays the one its dataset owes once its plans passed their refusals
+    (`commands/launching.py::framing_paid`), on the draft the first mint is *adopting*."""
     assert campaign_id is None or len(plans) == 1, "a caller's campaign id names one cycle"
-    first = plans[0]
-    description = (
-        _description_to_decompose(first.session, task_text) if adopting is None and campaign_id is None else None
-    )
-    drafts = first.session.store.drafts
-    async with _record_held(plans, openings) as stored:
-        draft_id = None if description is None else mint_draft_id()
-        try:
-            if description is not None and draft_id is not None:
-                make_dirs(drafts.draft_dir(draft_id))
-                plans, adopting = await _framed(plans, description, draft_id), draft_id
-            minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, stored=stored, openings=openings)
-            # Each off the loop: one naming its job waits on the admission gate.
-            while (cycle := await asyncio.to_thread(next, minting, None)) is not None:
-                yield cycle
-        except BaseException:
-            if draft_id is not None:
-                drafts.discard(drafts.hold(draft_id))
-            raise
-
-
-def _description_to_decompose(session: Launch, task_text: str | None) -> str | None:
-    if session.bound_resolution.cycle.config.task_framing == "off":
-        return None
-    if task_text:
-        return task_text
-    if session.dataset is None or committed_task_context(session.store, session.dataset):
-        return None
-    return session.dataset.framing.description or None
-
-
-async def _framed(plans: Sequence[CyclePlan], description: str, draft_id: str) -> list[CyclePlan]:
-    session = plans[0].session
-    assert session.dataset_name, "a framing commits to the dataset the session opened"
-    with scoped(ledger=draft_ledger(session.store, draft_id)):
-        provider = checkin_manifest(session.store.root).config.answered_by()[0]
-        async with paid_call(stores=session.store, bucket="checkin", provider=provider):
-            await commit_task_framing(
-                session.store,
-                session.dataset_name,
-                description,
-                prompt_fields=(
-                    f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields
-                ),
-            )
-    return [
-        replace(plan, framing=campaign_framing(session.store, plan.cycle.config, session.dataset)) for plan in plans
+    plans = [
+        replace(plan, framing=campaign_framing(plan.session.store, plan.cycle.config, plan.session.dataset))
+        for plan in plans
     ]
+    async with _record_held(plans, openings) as stored:
+        minting = _mint_all(plans, adopting=adopting, campaign_id=campaign_id, stored=stored, openings=openings)
+        # Each off the loop: one naming its job waits on the admission gate.
+        while (cycle := await asyncio.to_thread(next, minting, None)) is not None:
+            yield cycle
 
 
 class OriginIncompleteError(OperatorInputError):

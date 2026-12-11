@@ -14,6 +14,7 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.cycle_reads import served_round
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.hierarchy_listing import entries_version
+from promptpotter.application.initialization import open_cycle
 from promptpotter.application.initialization.open_cycle import EnteredCycle, drain_cycle, enter_cycle
 from promptpotter.application.initialization.scoring_scope import verb_ledger
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
@@ -33,7 +34,6 @@ from promptpotter.domain.phases import PauseCause, RunPhase, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.records.run_phase import RunPhaseRecord
-from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -154,6 +154,10 @@ def test_a_build_that_raises_past_its_projections_checkout_lets_go_of_them(
     assert launch.let_go(), "a build that raised kept its ledger's projections or its cycle"
 
 
+class _WiringError(Exception):
+    """A fault of the run's own, raised as its launch opens."""
+
+
 def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     monkeypatch: pytest.MonkeyPatch, launch: _Launch, offline: Router
 ) -> None:
@@ -161,9 +165,9 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     drained = Mock()
     monkeypatch.setattr(DashboardCheckout, "drain", drained)
     offline.rates = {}
-    # A formula naming no scoring helper refuses inside the run, past its observers' build.
-    unscored = launch.config.model_copy(update={"scoring": "no_such_helper(predicted)"})
-    cycle = CycleConfig.laid(unscored, [])
+    # Its wiring's declaration raises inside the run, past its observers' build.
+    monkeypatch.setattr(open_cycle, "declare_run_wiring", Mock(side_effect=_WiringError))
+    cycle = CycleConfig.laid(launch.config, [])
     held = run_holding(launch.stores, launch.opened.hop, started=False)
     # Read as its job's exit opens: the stop that exit stamps checks the dashboard out through the store's own door.
     unwound: list[bool] = []
@@ -174,7 +178,7 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
         job_exit(opening, *raised)
 
     monkeypatch.setattr(Opening, "__exit__", exiting)
-    with pytest.raises(ScoringFormulaError):
+    with pytest.raises(_WiringError):
         asyncio.run(run_job(held, launch.stores, held_on(bind_resolution(launch.opened, cycle))))
     assert unwound == [False], "a run that raised drained its dashboard on the way out, or kept its projections"
 

@@ -5,10 +5,13 @@ from typing import ClassVar
 
 from pydantic import Field
 
+from promptpotter.domain.cell_rows import HardSampleOrder, HeatmapScope
 from promptpotter.domain.command_payloads import DESCEND_TAIL, CliSpelled, CycleAddressed
+from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.hierarchy import ListingLifecycle
+from promptpotter.domain.scoring import SampleStatus
 
 # The evidence read's default metric: the seed's own lift where the cells carry one, else fitness.
 MEASURAND = "measurand"
@@ -129,3 +132,52 @@ class CycleExportInput(CycleAddressed):
 
 class HeadToHeadPriceInput(CliSpelled):
     plan: HeadToHeadPlan = Field(description="The head-to-head plan (`HeadToHeadPlan`).")
+
+
+class DatasetCellsInput(CliSpelled):
+    cli_spellings: ClassVar[dict[str, str]] = {"descend": "--inside"}
+
+    name: DatasetName = Field(min_length=1, description="The dataset name")
+    limit: int = Field(default=50, ge=1, le=1000, description="Samples per page.")
+    max_unmeasured: int | None = Field(
+        default=None, ge=0, le=1000, description="Cap on unmeasured samples kept in the ranking; None = no trim."
+    )
+    scope: HeatmapScope = Field(
+        default="dataset",
+        description="dataset=cross-campaign, each measurement graded under its own campaign's criterion and "
+        "refused (`log_criteria_differ`) where those differ; campaign=the cycle holding the campaign's line "
+        "(needs campaign_id); cycle=one cycle (needs both ids).",
+    )
+    campaign_id: str | None = Field(
+        default=None, max_length=128, description="Required when scope is campaign or cycle."
+    )
+    cycle_id: str | None = Field(default=None, max_length=128, description="Required when scope=cycle.")
+    descend: str | None = Field(
+        default=None,
+        max_length=512,
+        description=f"{DESCEND_TAIL} Present, every scope is read from the inner tree; needs "
+        "campaign_id + cycle_id (the root hop) to walk from.",
+    )
+    order: HardSampleOrder | None = Field(
+        default=None,
+        description="Override the ranking key for this read; unset, the cycle's "
+        "`CampaignConfig.hard_sample_order`, a dataset scope's `difficulty`. The resolved value comes back on `order`.",
+    )
+    candidate_id: str | None = Field(
+        default=None,
+        description="Keep only this individual's cells (`CellCandidate.candidate_id`). A "
+        "campaign's candidates carry one; a dataset-scope column does not, so there it keeps "
+        "nothing.",
+    )
+    round: int | None = Field(
+        default=None,
+        description="Keep only this round's cells. A dataset-scope column carries no round, so there it keeps nothing.",
+    )
+    status: SampleStatus | None = Field(default=None, description="Keep only cells with this mark.")
+    at: int | None = Field(
+        default=None,
+        ge=0,
+        description="Replay scope=cycle to this line of the cycle's own ledger — the dashboard "
+        "route's `at`: the candidates named and the cells walked by then. Refused on any other "
+        "scope, which no single ledger offset addresses.",
+    )

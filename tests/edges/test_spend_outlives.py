@@ -29,6 +29,7 @@ from edges.spend_world import (
 )
 from promptpotter.application.account_activity import account_activity
 from promptpotter.application.bench.line import cycle_bench
+from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.datasets.draft_campaign import new_draft
@@ -509,14 +510,15 @@ def test_a_framing_paid_before_its_cycle_exists_stays_billed_past_its_refused_mi
         _pay(telemetry.billing_ledger("framing"), 0.03, input_tokens=500, output_tokens=200)
         raise OperatorInputError("refused after the framing", code="campaign_config_invalid")
 
-    monkeypatch.setattr(mint, "commit_task_framing", framed)
+    monkeypatch.setattr(launching, "run_checkin", framed)
+    plan = mint.resolve_cycle_plan(framing, effective_config(declared.spec), Optimize(), rows)
+
+    async def launched() -> None:
+        async with launching.framing_paid(plan.session, "frame this", adopting=None) as paid_on:
+            await minted_plans([plan], adopting=paid_on)
+
     with pytest.raises(PayloadInvalidError):
-        asyncio.run(
-            minted_plans(
-                [mint.resolve_cycle_plan(framing, effective_config(declared.spec), Optimize(), rows)],
-                task_text="frame this",
-            )
-        )
+        asyncio.run(launched())
     assert not draft_dirs(stores.campaigns.workspace), "an unminted framing left its ledger"
     assert account_usd() == pytest.approx(with_draft + 0.03), "a refused mint un-spent its framing"
 

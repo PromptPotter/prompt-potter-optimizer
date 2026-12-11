@@ -201,7 +201,23 @@ class CellsResponse(StrictModel):
     candidates: list[CellCandidate]
     cells: list[CellRow]
     total_measurements: int = Field(description="Graded cells across `samples`: the headline's denominator.")
-    fitness_unit: MeasurandUnit = Field(description="What every `fitness` here reads in: its scorer's.")
+    ungraded_measurements: int = Field(
+        description="Filed cells across `samples` no criterion grades, so no row or level holds them: their campaign "
+        "locked none yet, no campaign this account holds made them, or their campaign's ledger is unreadable "
+        "(`unreadable_campaigns`). A dataset scope's alone; a cycle's are 0."
+    )
+    unreadable_campaigns: dict[str, str] = Field(
+        description="Each campaign whose records this dataset scope could not read, by id, to the refusal code "
+        "(`ledger_unreadable`): what it bought is counted in `ungraded_measurements`, graded under no criterion."
+    )
+    scale_thresholds: list[int] = Field(
+        description="Each `elimination_n_min` a cycle that bought answers graded here runs on, a fork's start "
+        "override beside its root's. A dataset scope holding more than one, or none, fits no ruler (`ruler.state` "
+        "reads `not_fitted`): no rule picks among them."
+    )
+    fitness_unit: MeasurandUnit | None = Field(
+        description="What every `fitness` here reads in: its scorer's. Null where no criterion grades a cell."
+    )
     mean_fitness: float | None = Field(description="Mean graded fitness across those cells; null when none.")
     never_hit: int = Field(description="`samples` whose `hit_spread` is `never`.")
     partly_hit: int = Field(description="`samples` whose `hit_spread` is `partly`.")

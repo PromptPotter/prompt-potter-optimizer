@@ -10,7 +10,6 @@ from promptpotter.application.bench.llm_call import LLMCallContext, answer, rout
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -168,23 +167,4 @@ def checkin_call_context(stores: Stores) -> LLMCallContext:
         cache=stores.optimizer_reuse,
         clamp=None,
         seed=None,
-    )
-
-
-async def commit_task_framing(
-    stores: Stores, dataset_name: str, description: str, *, prompt_fields: Iterable[str]
-) -> None:
-    """*prompt_fields*: each the chain's prompt nodes declare, once per node declaring it."""
-    result, _ = await run_checkin(
-        response_model=checkin_output(prompt_fields),
-        consultation_instruction=("Return a JSON object with exactly these keys. Be concise and actionable."),
-        user_content=(
-            "The user has provided a raw context description. Parse it into "
-            "structured Layer 1 prompt fields.\n\n"
-            f"Context:\n{description}"
-        ),
-        stores=stores,
-    )
-    stores.tenant_datasets.save_task_context(
-        dataset_name, TaskDecomposition.from_dict({**result.task_context.model_dump(), "raw_description": description})
     )

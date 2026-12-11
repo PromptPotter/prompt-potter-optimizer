@@ -71,7 +71,6 @@ from promptpotter.application.origin_listing import (
     list_datasets,
     list_origins,
 )
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.pipeline_responses import (
     CampaignPipelineResponse,
     ConfigMapResponse,
@@ -86,17 +85,11 @@ from promptpotter.application.pipeline_responses import (
 )
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
-from promptpotter.application.views.measurement_log import CellsScope, LogUnder, cells_scope, measurement_log, open_cell
+from promptpotter.application.views.measurement_log import CellsScope, cells_scope, measurement_log, open_cell
 from promptpotter.application.views.render.export import ExportFiles
-from promptpotter.domain.cell_rows import Cell, CellsResponse, HardSampleOrder, HeatmapScope
+from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.command_kinds import ReadKind
-from promptpotter.domain.command_payloads import (
-    DESCEND_TAIL,
-    CampaignAddressed,
-    CommandAddressed,
-    CycleAddressed,
-    DraftAddressed,
-)
+from promptpotter.domain.command_payloads import CampaignAddressed, CommandAddressed, CycleAddressed, DraftAddressed
 from promptpotter.domain.cycle_paths import CyclePath, Subject, decode_cycle_path, parse_lens, parse_sample_ids
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.hierarchy import (
@@ -111,13 +104,13 @@ from promptpotter.domain.money_text import LifetimeSpend, budget_text
 from promptpotter.domain.read_inputs import (
     CycleDashboardInput,
     CycleExportInput,
+    DatasetCellsInput,
     EvidenceInput,
     HeadToHeadPriceInput,
     HierarchyInput,
 )
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import Said
-from promptpotter.domain.scoring import SampleStatus
 from promptpotter.domain.spend import Budget, KeySource, MoneyAxis
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.registry import providers
@@ -849,53 +842,15 @@ class DatasetPipelineParams(ReadParams, read=ReadKind.DATASET_PIPELINE, route="/
         return await resolve_pipeline_for_dataset(caller.stores, self.name)
 
 
-class DatasetCellsParams(ReadParams, read=ReadKind.DATASET_CELLS, route="/datasets/{name:path}/cells"):
+class DatasetCellsParams(
+    DatasetCellsInput,
+    ReadParams,
+    read=ReadKind.DATASET_CELLS,
+    route="/datasets/{name:path}/cells",
+    render="application.views.render.answers:measurement_log",
+):
     """The measurement log; under a filter, ``samples`` and ``candidates`` shrink to the ones
     holding a kept cell."""
-
-    name: DatasetName = Field(min_length=1, description="The dataset name")
-    limit: int = Field(default=50, ge=1, le=1000, description="Samples per page.")
-    max_unmeasured: int | None = Field(
-        default=None, ge=0, le=1000, description="Cap on unmeasured samples kept in the ranking; None = no trim."
-    )
-    scope: HeatmapScope = Field(
-        default="dataset",
-        description="dataset=cross-campaign; campaign=the cycle holding the campaign's line "
-        "(needs campaign_id); cycle=one cycle (needs both ids).",
-    )
-    campaign_id: str | None = Field(
-        default=None, max_length=128, description="Required when scope is campaign or cycle."
-    )
-    cycle_id: str | None = Field(default=None, max_length=128, description="Required when scope=cycle.")
-    descend: str | None = Field(
-        default=None,
-        max_length=512,
-        description=f"{DESCEND_TAIL} Present, every scope is read from the inner tree; needs "
-        "campaign_id + cycle_id (the root hop) to walk from.",
-    )
-    order: HardSampleOrder | None = Field(
-        default=None,
-        description="Override the ranking key for this read; unset, the dataset's "
-        "`CampaignConfig.hard_sample_order`. The resolved value comes back on `order`.",
-    )
-    candidate_id: str | None = Field(
-        default=None,
-        description="Keep only this individual's cells (`CellCandidate.candidate_id`). A "
-        "campaign's candidates carry one; a dataset-scope column does not, so there it keeps "
-        "nothing.",
-    )
-    round: int | None = Field(
-        default=None,
-        description="Keep only this round's cells. A dataset-scope column carries no round, so there it keeps nothing.",
-    )
-    status: SampleStatus | None = Field(default=None, description="Keep only cells with this mark.")
-    at: int | None = Field(
-        default=None,
-        ge=0,
-        description="Replay scope=cycle to this line of the cycle's own ledger — the dashboard "
-        "route's `at`: the candidates named and the cells walked by then. Refused on any other "
-        "scope, which no single ledger offset addresses.",
-    )
 
     def scoped(self, stores: Stores) -> CellsScope:
         return cells_scope(
@@ -911,19 +866,8 @@ class DatasetCellsParams(ReadParams, read=ReadKind.DATASET_CELLS, route="/datase
     def logged(self, cells: CellsScope) -> CellsResponse:
         """Resolved here, lazily: `validated` builds the scope on every poll, an unmoved one
         reads nothing more."""
-        store, hop = cells.art_store, cells.hop
-        if hop is None:
-            under = LogUnder.dataset(cells.stores, cells.name)
-        else:
-            at = store.campaigns.campaign_cycle(hop)
-            under = LogUnder(
-                drawn_partition(store.campaigns, hop),
-                resolved(store, at.campaign.root_cycle).scorer,
-                cycle_config(store, at).config,
-            )
         return measurement_log(
             cells,
-            under,
             limit=self.limit,
             max_unmeasured=self.max_unmeasured,
             order=self.order,

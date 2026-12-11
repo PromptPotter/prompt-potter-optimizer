@@ -190,11 +190,14 @@ def free_fence() -> _FreeFence:
     """A web account's fence on the box's keys and on its own key, and a check-in laid under it."""
     user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
     boxed = free_tier.free_fence(
-        _account_stores(issuer=_WEB, user=_other(user, "boxed"), spent=None), connectors.CONNECTORS.get("termnorm")
+        _account_stores(issuer=_WEB, user=_other(user, "boxed"), spent=None),
+        connectors.CONNECTORS.get("termnorm"),
+        None,
     )
     keyed = free_tier.free_fence(
         _account_stores(issuer=_WEB, user=_other(user, "keyed"), spent=None, own_key="openrouter"),
         connectors.CONNECTORS.get("termnorm"),
+        None,
     )
     assert boxed is not None and keyed is not None and boxed.task and keyed.task, (
         "a backend's cells, paid by the box whatever the account holds, left the tier's fence"

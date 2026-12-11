@@ -6,7 +6,7 @@ import pytest
 from factories import fact_root, pipeline_schema
 from pydantic import BaseModel, Field
 
-from promptpotter.application.datasets.authored import ConfigLayers, declare_run, effective_config
+from promptpotter.application.datasets.authored import ConfigLayers, declare_run, default_laid, effective_config
 from promptpotter.domain.campaign_config import CampaignConfig, refuse_code_defaults
 from promptpotter.domain.command_payloads import ArmRequest
 from promptpotter.domain.layer_fold import Folded, Lay, Layer, fold_layers, patch_between, rules_of
@@ -42,6 +42,33 @@ def test_a_declaration_lays_back_what_it_dropped_from_the_defaults() -> None:
         config = ConfigLayers.over_defaults(raw).config(fact_root())
         declared = declare_run(config, dataset_hash="d", connector="llm_only", bench_defaults_pin="p")
         assert effective_config(declared) == config, f"a raw null {knob} ran another value declared"
+
+
+def test_a_declaration_files_as_default_laid_only_the_leaves_it_names_none_of() -> None:
+    # A leaf the declaration names runs its own value whatever the defaults become: a resume's drift never reads it.
+    stated: list[tuple[dict[str, object], set[str]]] = [
+        ({}, set()),
+        ({"optimization": {"elimination_n_min": 9}}, {"optimization.elimination_n_min"}),
+        ({"optimization": {"budget": {"usd": 1.0}}}, {"optimization.budget.usd"}),
+        ({"optimization": {"budget": {"rounds": "unbounded"}}}, {"optimization.budget.rounds"}),
+        ({"optimization": {"call_target": {"model": "other/model"}}}, {"optimization.call_target.model"}),
+    ]
+    whole = default_laid(
+        declare_run(
+            ConfigLayers.over_defaults({}).config(fact_root()),
+            dataset_hash="d",
+            connector="llm_only",
+            bench_defaults_pin="p",
+        )
+    )
+    assert whole["optimization.elimination_n_min"] == 6 and whole["optimization.budget.rounds"] == 5, whole
+    for edit, named in stated:
+        config = ConfigLayers.over_defaults(edit).config(fact_root())
+        laid = default_laid(declare_run(config, dataset_hash="d", connector="llm_only", bench_defaults_pin="p"))
+        assert whole.keys() - laid.keys() == named, f"{edit} filed its own leaf as default-laid, or dropped another"
+        assert all(whole[path] == value for path, value in laid.items()), (
+            f"{edit} filed another value than the defaults'"
+        )
 
 
 class _Listed(BaseModel):

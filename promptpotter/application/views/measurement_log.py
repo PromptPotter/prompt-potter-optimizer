@@ -1,23 +1,23 @@
 """The measurement log and one cell opened; a cell is read from ONE place, the archive, and graded per read."""
 
 from collections import Counter
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
+from itertools import groupby
+from pathlib import Path
 from typing import Any, NamedTuple
 
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
-from promptpotter.application.datasets.authored import (
-    RunnableDefinition,
-    load_dataset_campaign_config,
-    runnable_definition,
-)
+from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
 from promptpotter.application.datasets.loaders import held_bank
 from promptpotter.application.intelligence.hard_sample_sorter import build_hard_samples, rank_hard_samples
 from promptpotter.application.intelligence.rasch import Observation, build_observations
-from promptpotter.application.pipeline_resolve import experiment_outside_run, graded_scorer
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, graded_scorer, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, cycle_bank
+from promptpotter.application.scoring.formula.compiler import DIALS_KEY
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
-from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer, Grading
+from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -34,7 +34,7 @@ from promptpotter.domain.cell_rows import (
     hit_spread,
 )
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
-from promptpotter.domain.cycle_state import STANDING_ROUNDS
+from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.fitness_fold import pooled_band
 from promptpotter.domain.pipeline_params import NodeCall
@@ -43,7 +43,6 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerReach, RulerScope
 from promptpotter.domain.scoring import (
     NO_CELLS,
-    CellSheet,
     GradedCell,
     PipelineData,
     SampleStatus,
@@ -58,7 +57,13 @@ from promptpotter.infrastructure.store.dataset_access import definition_version,
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError
+from promptpotter.shared.errors import (
+    BadRequestError,
+    ConflictError,
+    FileUnreadableError,
+    NotFoundError,
+    OperatorInputError,
+)
 
 _SPAN_KEYS = frozenset({"step_tokens", "step_timings", "terminal_node", "total_time"})
 
@@ -66,7 +71,6 @@ _PREDICTED_CHARS = 120
 
 # Each row beside the graded cell it shows, so a level folds the cell, never the row.
 ScopeCell = tuple[CellRow, GradedCell]
-ScopeCells = tuple[list[CellCandidate], list[ScopeCell], str | None]
 
 
 def _trim(text: object) -> str:
@@ -285,8 +289,76 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
     )
 
 
-def _dataset_view(stores: Stores, name: str, bank: Bank, scorer: Scorer, n_min: int) -> HardSamples:
+class _Makers(NamedTuple):
+    """A dataset scope's grading: it holds no criterion of its own, so each measurement reads under its maker's,
+    the campaign whose own walk bought it (`BOUGHT_ANSWERS`, its ledgers'; the archive names no filer)."""
 
+    # The one criterion those campaigns locked; ``None`` where none locked one.
+    scorer: Scorer | None
+    # The answers a campaign under it bought: every other one reads ungraded, never under the definition's.
+    graded: frozenset[str]
+    # Each `elimination_n_min` a cycle of those campaigns that bought answers runs on, sorted.
+    scale_thresholds: tuple[int, ...]
+    # Each campaign whose records could not be read, to its refusal code: what it bought is graded by no one.
+    unreadable: dict[str, str]
+
+
+def _campaign_made(
+    stores: Stores, hops: Sequence[CycleHop], answers: Collection[str]
+) -> tuple[Scorer, set[str], set[int]] | None:
+    """What one campaign made of *answers*: the criterion its root locked, the answers its cycles bought and each
+    buying cycle's own `elimination_n_min` (a fork's start may override its root's). ``None``: it bought none, or
+    its dials anchored no criterion yet."""
+    campaigns = stores.campaigns
+    buying = {hop: held for hop in hops if (held := campaigns.read(hop, BOUGHT_ANSWERS).intersection(answers))}
+    if not buying:
+        return None
+    res = resolved(stores, campaigns.campaign(hops[0].campaign_id).root_cycle)
+    if isinstance(res.cycle.config.scoring, dict) and DIALS_KEY in res.cycle.config.scoring:
+        return None
+    thresholds = {
+        cycle_config(stores, campaigns.campaign_cycle(hop)).config.optimization.elimination_n_min for hop in buying
+    }
+    return res.scorer, set().union(*buying.values()), thresholds
+
+
+def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Makers:
+    """Campaigns locked on different criteria refuse: no rule picks one, and a campaign scope reads each. One
+    whose records are unreadable refuses nothing: it is named, and what it bought stays ungraded."""
+    scorers: dict[str, Scorer] = {}
+    under: dict[str, list[str]] = {}
+    graded: set[str] = set()
+    thresholds: set[int] = set()
+    unreadable: dict[str, str] = {}
+    for campaign_id, hops in groupby(stores.campaigns.cycle_hops(), key=lambda hop: hop.campaign_id):
+        try:
+            made = _campaign_made(stores, list(hops), answers)
+        except FileUnreadableError as exc:
+            unreadable[campaign_id] = exc.code
+            continue
+        if made is None:
+            continue
+        scorer, bought, n_mins = made
+        scorers[scorer.id] = scorer
+        under.setdefault(scorer.id, []).append(campaign_id)
+        graded |= bought
+        thresholds |= n_mins
+    if len(under) > 1:
+        said = "; ".join(f"{scorer} graded {', '.join(ids)}" for scorer, ids in under.items())
+        raise ConflictError(
+            f"Dataset {name!r} holds measurements of campaigns locked on {len(under)} criteria, which no one log "
+            f"reads: {said}. Read one campaign's log (scope=campaign).",
+            code="log_criteria_differ",
+            details={"dataset_name": name, "campaigns_by_scorer": under},
+        )
+    return _Makers(next(iter(scorers.values()), None), frozenset(graded), tuple(sorted(thresholds)), unreadable)
+
+
+def _dataset_view(stores: Stores, name: str, bank: Bank, makers: _Makers) -> HardSamples:
+    """The scale of the campaigns' one criterion, fitted only where they share its threshold too."""
+    scorer, thresholds = makers.scorer, makers.scale_thresholds
+    if scorer is None:
+        return build_hard_samples((), None, frontier=None, slots=bank.position_of, cycle_id=None)
     scope = RulerScope(scorer=scorer.id, dataset=name)
     reach = RulerReach(version=stores.ruler.version(), own=None)
 
@@ -296,11 +368,13 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, scorer: Scorer, n_min: 
             for address, key, y in stores.ruler.rows(scope, reach)
             if key in bank.position_of
         ]
-        # No election reads this scale, so it judges no one.
-        judging = judging_ruler(stores.ruler, scope, reach, (), objective_id=scorer.id, n_min=n_min)
-        return build_hard_samples(observations, judging.ruler, frontier=None, slots=bank.position_of, cycle_id=None)
+        ruler = None
+        if len(thresholds) == 1:
+            # No election reads this scale, so it judges no one.
+            ruler = judging_ruler(stores.ruler, scope, reach, (), objective_id=scorer.id, n_min=thresholds[0]).ruler
+        return build_hard_samples(observations, ruler, frontier=None, slots=bank.position_of, cycle_id=None)
 
-    key = ("dataset_hard_samples", stores.ruler.path, scope, bank.dataset_hash, n_min)
+    key = ("dataset_hard_samples", stores.ruler.path, scope, bank.dataset_hash, thresholds)
     return derived(key, sig=reach.version, compute=build)
 
 
@@ -328,7 +402,10 @@ class _LeaderboardPage:
     order: HardSampleOrder
     ranked: list[int]
     """Page positions in served order; index + 1 IS each row's ``hard_sample_rank``."""
-    scorer: Scorer
+    scorer: Scorer | None
+    ungraded: int
+    scale_thresholds: tuple[int, ...]
+    unreadable: dict[str, str]
 
 
 def _selected(view: HardSamples, members: Collection[int], max_unmeasured: int | None, limit: int) -> list[int]:
@@ -337,55 +414,45 @@ def _selected(view: HardSamples, members: Collection[int], max_unmeasured: int |
     return _trim_unmeasured(selection, set(in_view), max_unmeasured)[:limit]
 
 
-class LogUnder(NamedTuple):
-    """What a log is read under, resolved once by its caller (`read_params.py::DatasetCellsParams`): the rows its scope
-    stands on (a cycle's draw, a dataset's bank), the scorer it grades with and the config its scale and order read."""
-
-    rows: PartitionRecord | Bank
-    scorer: Scorer
-    config: CampaignConfig
-
-    @classmethod
-    def dataset(cls, stores: Stores, name: str) -> LogUnder:
-        """No campaign and no draw: the definition's own declaration, read live."""
-        read = runnable_definition(resolve_dataset(stores, name))
-        bank = _dataset_bank(stores, read)
-        config = load_dataset_campaign_config(read)
-        scorer = graded_scorer(
-            Grading(scoring=config.scoring, judges=config.judges),
-            verifier_graded=bank.verifier_graded,
-            two_valued_observations=read.owner.two_valued_observations(experiment_outside_run(stores, read)),
-        )
-        return cls(bank, scorer, config)
-
-
 def _leaderboard_page(
-    cells: CellsScope, under: LogUnder, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None
+    cells: CellsScope, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None
 ) -> _LeaderboardPage:
-    """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit."""
+    """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit. A cycle reads off its
+    records, graded as its root is; a dataset, which no campaign scopes, under its measurements' makers."""
     art_store, hop = cells.art_store, cells.hop
-    rows_of, graded_under, config = under
-    if isinstance(rows_of, Bank):
-        n_min = config.optimization.elimination_n_min
-        view = _dataset_view(art_store, cells.name, rows_of, graded_under, n_min)
-        selected = _selected(view, range(len(rows_of.samples)), max_unmeasured, limit)
-        shown = {sid: rows_of.samples[sid] for sid in selected}
+    scorer: Scorer | None
+    if hop is None:
+        bank = _dataset_bank(cells.stores, runnable_definition(resolve_dataset(cells.stores, cells.name)))
+        with scoped(memory=OpenAt()):
+            populations = [
+                (entry, load_population(art_store, entry, bank)) for entry in list_populations(art_store, bank)
+            ]
+        makers = _dataset_makers(art_store, cells.name, {a.answer for _, answers in populations for a in answers})
+        scorer, thresholds, unreadable = makers.scorer, makers.scale_thresholds, makers.unreadable
+        view = _dataset_view(art_store, cells.name, bank, makers)
+        selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
+        shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, headline = _dataset_cells(art_store, graded_under, rows_of, wanted)
+        candidates, rows, ungraded = _dataset_cells(art_store.base_dir, populations, makers, wanted)
+        headline = None
+        # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
+        order = order or "difficulty"
     else:
-        assert hop is not None, "a draw is a cycle scope's"
-        rounds = closed_rounds(art_store, hop, graded_under, moment=None)
+        at = art_store.campaigns.campaign_cycle(hop)
+        scorer = resolved(art_store, at.campaign.root_cycle).scorer
+        config = cycle_config(art_store, at).config
+        drawn = drawn_partition(art_store.campaigns, hop)
+        rounds = closed_rounds(art_store, hop, scorer, moment=None)
         view = cycle_hard_samples(art_store, hop, rounds, config)
-        selected = _selected(view, rows_of.bank_ids, max_unmeasured, limit)
-        shown = _drawn_rows(cells, rows_of, selected)
+        selected = _selected(view, drawn.bank_ids, max_unmeasured, limit)
+        shown = _drawn_rows(cells, drawn, selected)
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, headline = _cycle_cells(art_store, hop, graded_under, wanted, cells.at)
+        candidates, rows, headline = _cycle_cells(art_store, hop, scorer, wanted, cells.at)
+        ungraded, thresholds, unreadable = 0, (config.optimization.elimination_n_min,), {}
+        order = order or config.hard_sample_order
 
     sorted_by, ranked = rank_hard_samples(
-        view,
-        wanted,
-        measured={shown[c.position].key for c, _ in rows if c.fitness is not None},
-        order=order or config.hard_sample_order,
+        view, wanted, measured={shown[c.position].key for c, _ in rows if c.fitness is not None}, order=order
     )
     return _LeaderboardPage(
         shown=shown,
@@ -395,13 +462,16 @@ def _leaderboard_page(
         headline=headline,
         order=sorted_by,
         ranked=[wanted[key] for key in ranked],
-        scorer=graded_under,
+        scorer=scorer,
+        ungraded=ungraded,
+        scale_thresholds=thresholds,
+        unreadable=unreadable,
     )
 
 
 def _cycle_cells(
     stores: Stores, hop: CycleHop, scorer: Scorer, wanted: Mapping[str, int], at: int | None
-) -> ScopeCells:
+) -> tuple[list[CellCandidate], list[ScopeCell], str | None]:
     """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is
     served once. The headline is the latest election's `ended_on`, a dataset scope's every column."""
     cycle_dir = cycle_dir_for(stores.base_dir, hop)
@@ -435,37 +505,40 @@ def _cycle_cells(
     return list(candidates.values()), cells, headline
 
 
-def _dataset_cells(stores: Stores, scorer: Scorer, bank: Bank, wanted: Mapping[str, int]) -> ScopeCells:
-    """A column is a CONFIGURATION's population: the archive names no individual or walk, so no ``RoleScope``."""
-    archive = stores.archive
-    sigs = archive.cell_signatures()
-    # A moved declaration moves the scale, so it never serves a sheet cached under the old one.
-    scale = (scorer.id, scorer.two_valued)
+def _dataset_cells(
+    home: Path, populations: list[tuple[ArchiveEntry, list[FiledAnswer]]], makers: _Makers, wanted: Mapping[str, int]
+) -> tuple[list[CellCandidate], list[ScopeCell], int]:
+    """A column is a CONFIGURATION's population: the archive names no individual or walk, so no ``RoleScope``.
+    Beside the columns, how many filed cells of the page no criterion grades. A population's sheet is graded once
+    per criterion and set of its makers' answers (an answer's cell never moves under its address)."""
     candidates: list[CellCandidate] = []
     cells: list[ScopeCell] = []
-    with scoped(memory=OpenAt()):
-        for entry in list_populations(stores, bank):
-            key = entry.config_key
+    ungraded = 0
+    scorer = makers.scorer
+    for entry, answers in populations:
+        key = entry.config_key
+        ungraded += sum(a.cell.sample_key in wanted and a.answer not in makers.graded for a in answers)
+        made = [a for a in answers if a.answer in makers.graded]
+        if scorer is None or not made:
+            continue
+        sheet = derived(
+            ("dataset_sheet", home, key, scorer.id),
+            sig=frozenset(a.answer for a in made),
+            compute=partial(scorer.sheet, [a.cell for a in made]),
+        )
+        if not sheet:
+            continue
+        candidates.append(CellCandidate(key=key, label=f"{entry.name} {key[:8]}", created_at=entry.created_at))
+        cells.extend(
+            (_row_cell(cell, key=key, position=wanted[cell.key]), cell) for cell in sheet if cell.key in wanted
+        )
+    return candidates, cells, ungraded
 
-            def grade(entry: ArchiveEntry = entry) -> CellSheet:
-                return scorer.sheet(answer.cell for answer in load_population(stores, entry, bank))
 
-            sheet = derived(
-                ("graded_population", archive.base_dir, key, bank.dataset_hash, *scale),
-                sig=archive.signature(entry, sigs),
-                compute=grade,
-            )
-            if not sheet:
-                continue
-            candidates.append(CellCandidate(key=key, label=f"{entry.name} {key[:8]}", created_at=entry.created_at))
-            cells.extend(
-                (_row_cell(cell, key=key, position=wanted[cell.key]), cell) for cell in sheet if cell.key in wanted
-            )
-    return candidates, cells, None
-
-
-def _level(cells: list[ScopeCell], scorer: Scorer) -> tuple[float | None, int]:
+def _level(cells: list[ScopeCell], scorer: Scorer | None) -> tuple[float | None, int]:
     """THE fold over a scope's cells, each column's standing cells pooled: its level and count."""
+    if scorer is None:
+        return None, 0
     columns: dict[str, list[GradedCell]] = {}
     for row, cell in cells:
         columns.setdefault(row.candidate, []).append(cell)
@@ -475,7 +548,6 @@ def _level(cells: list[ScopeCell], scorer: Scorer) -> tuple[float | None, int]:
 
 def measurement_log(
     cells: CellsScope,
-    under: LogUnder,
     *,
     limit: int,
     max_unmeasured: int | None,
@@ -485,7 +557,7 @@ def measurement_log(
     status: SampleStatus | None,
 ) -> CellsResponse:
     """A cycle scope's ``at`` replays its ledger to that line, under the ranking as it stands NOW."""
-    page = _leaderboard_page(cells, under, limit=limit, max_unmeasured=max_unmeasured, order=order)
+    page = _leaderboard_page(cells, limit=limit, max_unmeasured=max_unmeasured, order=order)
     shown = page.shown
 
     round_of = {c.key: c.round for c in page.candidates}
@@ -542,7 +614,7 @@ def measurement_log(
         scope=cells.scope,
         order=page.order,
         ruler=page.view.ruler,
-        fitness_unit=page.scorer.fitness_unit,
+        fitness_unit=None if page.scorer is None else page.scorer.fitness_unit,
         samples=samples,
         never_hit=spreads["never"],
         partly_hit=spreads["partly"],
@@ -552,5 +624,8 @@ def measurement_log(
         candidates=candidates,
         cells=[c for c, _ in kept],
         total_measurements=n,
+        ungraded_measurements=page.ungraded,
+        unreadable_campaigns=page.unreadable,
+        scale_thresholds=list(page.scale_thresholds),
         mean_fitness=level,
     )

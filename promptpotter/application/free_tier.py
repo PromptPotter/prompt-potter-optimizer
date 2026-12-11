@@ -1,7 +1,7 @@
 """The free tier: what a free account may run, read off its install's `free_tier.yaml`."""
 
 import functools
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -53,14 +53,15 @@ class FreeFence(NamedTuple):
     tier: FreeTier
 
 
-def free_fence(stores: Stores, connector: Connector) -> FreeFence | None:
-    """``None`` off the free tier (`on_free_tier`)."""
+def free_fence(stores: Stores, connector: Connector, calls: Iterable[NodeCall] | None) -> FreeFence | None:
+    """``None`` off the free tier (`on_free_tier`). The task is fenced where its cells, sending as its
+    nodes' *calls* name, draw the coupon; ``None`` binds no node, so any provider may be sent on."""
     if not on_free_tier(stores):
         return None
     keys = stores.api_keys.load()
+    named = providers() if calls is None else [connector.priced_as(call)[1] for call in calls]
     return FreeFence(
-        # Read before any node is laid, so a task that keys its own sends may send on any of them.
-        task=draws_coupon(cells_paid_by(stores, connector, providers())),
+        task=draws_coupon(cells_paid_by(stores, connector, named)),
         providers=frozenset(
             provider
             for provider in providers()
@@ -116,6 +117,11 @@ def free_tier_overlay(
     }
 
 
+def declared_call(config: CampaignConfig, node: PipelineNode) -> NodeCall:
+    """What *node* calls as declared, *config*'s own picks laid: read before the tier's layer."""
+    return node.current_config.model_copy(update=config.pipeline_overlay.get(node.name, NodeCall()).laid_keys())
+
+
 def _bounded_nodes(
     config: CampaignConfig, schema: PipelineSchema, tier: FreeTier
 ) -> Iterator[tuple[PipelineNode, str, dict[str, Any], Bounds]]:
@@ -125,7 +131,7 @@ def _bounded_nodes(
     first = next(iter(tier.task_models), None)
     for node in schema.declared_nodes:
         laid = config.pipeline_overlay.get(node.name, NodeCall()).laid_keys()
-        call = node.current_config.model_copy(update=laid)
+        call = declared_call(config, node)
         model = str(call.model)
         if model not in tier.task_models and "model" not in laid and first is not None:
             model, chosen = first, laid

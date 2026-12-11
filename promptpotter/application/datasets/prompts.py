@@ -83,7 +83,8 @@ def _scored_node(pipeline: Mapping[str, Any]) -> str | None:
 
 def proven_origin(dataset: DatasetDefinition) -> bool:
     """Its origin beside its scorer's form, as Start takes it (`refuse_scorers_field`), read off the
-    definition alone; ``False`` where only its backend's graph names the node the form is laid on."""
+    definition alone, where no campaign resolved it (`pipeline_resolve.py::refuse_origin_as_resolved`
+    reads one that did); ``False`` where only its backend's graph names the node the form is laid on."""
     if (held := held_form(dataset)) is None:
         return True
     if held.scored is None:

@@ -44,6 +44,7 @@ from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.read_inputs import (
     CycleDashboardInput,
     CycleExportInput,
+    DatasetCellsInput,
     EvidenceInput,
     HeadToHeadPriceInput,
     HierarchyInput,
@@ -128,6 +129,13 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
         "(derived at each read, not the file's `declared_phase`), why it is paused, the verb its admission offers, its "
         "rounds and spend. `--json` prints the body. Read-only, zero spend.",
         fields=CycleDashboardInput,
+    ),
+    ReadKind.DATASET_CELLS: ReadVerb(
+        "measurement-log",
+        help="A dataset's measurement log, the body `GET /datasets/{name}/cells` serves every door: its samples "
+        "ranked hardest first, each measurement graded under the campaign that bought it, the ungraded counted and "
+        "an unreadable campaign named. `--json` prints the body. Read-only, zero spend.",
+        fields=DatasetCellsInput,
     ),
     ReadKind.COMMAND: ReadVerb(
         "command",

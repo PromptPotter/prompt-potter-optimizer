@@ -24,6 +24,7 @@ from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.application.views.render.primitives import _table, said_text
+from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.command_payloads import CommandPayload, HeadToHeadRequest, MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyResponse
@@ -136,6 +137,19 @@ def dashboard(
     else:
         lines += [f"({admission.refusal.message})", *acts_line(admission.refusal.next_acts)]
     return CommandResult(data=dash.model_dump(mode="json"), human="\n".join(lines))
+
+
+def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) -> CommandResult:
+    level = "ungraded" if log.mean_fitness is None else f"mean fitness {log.mean_fitness:.3f} {log.fitness_unit}"
+    lines = [
+        f"{log.name} ({log.scope}, by {log.order}): {log.total_measurements} graded measurement(s), {level}; "
+        f"{log.ungraded_measurements} ungraded",
+        f"samples: {log.measured_samples} measured ({log.never_hit} never hit, {log.partly_hit} partly, "
+        f"{log.always_hit} always), {log.unmeasured_samples} unmeasured; ruler {log.ruler.state}",
+        *(f"unreadable campaign {campaign}: {reason}" for campaign, reason in log.unreadable_campaigns.items()),
+        *(f"{s.hard_sample_rank}. #{s.position} {s.hit_spread} n={s.n_measured} {s.query[:60]!r}" for s in log.samples),
+    ]
+    return CommandResult(data=log.model_dump(mode="json"), human="\n".join(lines))
 
 
 def machine_status(_params: ReadParams, status: MachineStatusResponse, caller: Caller) -> CommandResult:

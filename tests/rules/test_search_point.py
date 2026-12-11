@@ -40,7 +40,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
         ]
     )
 
-    sent = ParamLayers(schema).fold()[0]
+    sent = ParamLayers(schema).fold().params
 
     def identity(judges: dict[str, JudgeSpec]) -> dict[str, dict[str, Any]]:
         return identity_layer(None, None, None, judges, schema.active_steps, base_url="")

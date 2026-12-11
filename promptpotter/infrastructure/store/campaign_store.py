@@ -644,19 +644,22 @@ class CampaignStore:
         *,
         experiment: BaseModel | None,
         model_floors: dict[str, dict[str, Any]],
+        default_laid: dict[str, Any],
     ) -> None:
         """Appended whenever this launch resolves other than the chain holds: a moved panel is
-        banked as such, the landed roster standing (the readout says it at INIT's exit)."""
+        banked as such, the landed roster standing (the readout says it at INIT's exit), as the
+        mint's laid defaults do."""
         doc = None if experiment is None else experiment.model_dump(mode="json", exclude_unset=True)
         standing = self.read(hop, STANDING_ROSTER)
         held = None if standing is None else standing.experiment
+        last = self.read(hop, RESOLVED_RUN)
         record = ResolvedRunRecord(
             read=read,
             experiment=doc if held is None else held,
             model_floors=model_floors,
+            default_laid=default_laid if last is None else last.default_laid,
             moved_panel=doc if held is not None and doc not in (None, held) else None,
         )
-        last = self.read(hop, RESOLVED_RUN)
         if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(exclude={"timestamp"}):
             self.append(hop, record)
 

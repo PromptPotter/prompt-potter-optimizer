@@ -172,7 +172,7 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
     append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
     # The lock is the cycle's resolution from here, as `cycle_config` reads the record back.
     res = session.bound_resolution.configured_as(cycle.config.model_copy(update={"scoring": locked}))
-    cycle.session = session = replace(session, resolution=res)
+    cycle.session = session = session.on(res)
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
     cycle.reopen_difficulty()
     sheet = session.scoring.scorer.sheet(cell.facts for cell in read.rows)

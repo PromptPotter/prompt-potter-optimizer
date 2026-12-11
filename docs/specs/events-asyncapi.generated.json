@@ -1374,38 +1374,33 @@
         "additionalProperties": false,
         "description": "Something the run's declaration is a delta over moved since it was declared, so the launch\nruns today's value under the same declaration.",
         "properties": {
+          "bench": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MovedDefault"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bench"
+          },
           "declared": {
-            "$ref": "#/components/schemas/DefaultsPin"
+            "$ref": "#/components/schemas/Treatment"
           },
           "running": {
-            "$ref": "#/components/schemas/DefaultsPin"
-          }
-        },
-        "required": [
-          "declared",
-          "running"
-        ],
-        "title": "DefaultsDrift",
-        "type": "object"
-      },
-      "DefaultsPin": {
-        "additionalProperties": false,
-        "description": "What a declaration is a delta over, in two halves: the bench's defaults, which every arm of\na head-to-head shares, and its optimizer's whole treatment — manifest, behaviour and prompts —\nwhich differs by arm by design.",
-        "properties": {
-          "bench": {
-            "minLength": 1,
-            "title": "Bench",
-            "type": "string"
-          },
-          "treatment": {
             "$ref": "#/components/schemas/Treatment"
           }
         },
         "required": [
           "bench",
-          "treatment"
+          "declared",
+          "running"
         ],
-        "title": "DefaultsPin",
+        "title": "DefaultsDrift",
         "type": "object"
       },
       "DisplayMetric": {
@@ -2435,6 +2430,29 @@
           "buckets_line"
         ],
         "title": "MeteredSpend",
+        "type": "object"
+      },
+      "MovedDefault": {
+        "additionalProperties": false,
+        "description": "One leaf today's defaults lay other than the mint filed it; ``None`` where a side lays none.",
+        "properties": {
+          "filed": {
+            "title": "Filed"
+          },
+          "now": {
+            "title": "Now"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "filed",
+          "now"
+        ],
+        "title": "MovedDefault",
         "type": "object"
       },
       "NextAct": {
@@ -4117,7 +4135,7 @@
               }
             ],
             "default": null,
-            "description": "Set where the bench defaults or the treatment the campaign's declaration is a delta over moved since it was declared, under an unchanged origin: this launch runs today's values."
+            "description": "Set where a leaf the bench defaults laid at the mint, or the treatment the campaign's declaration is a delta over, moved since, under an unchanged origin: this launch runs today's values. `bench` null: the mint filed no values, so what moved is unknown."
           },
           "display_metric": {
             "$ref": "#/components/schemas/DisplayMetric"
