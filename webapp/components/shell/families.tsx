@@ -4,7 +4,6 @@ import type { FigureKey } from "@/lib/derivations";
 import { Pane, type Reading } from "@/components/ui";
 import { NodePane } from "@/components/node-surface/NodePane";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { HeatmapPane } from "@/components/dashboard/samples/HeatmapPane";
 import { OptimizerPane } from "@/components/pipeline/OptimizerPane";
 import { LeaderPane } from "@/components/searchpoint/LeaderPane";
 import { AccountView, CandidatesPane, ChatPane, ComparePane, FilesPane, SpendPane } from "./lazy-panes";
@@ -30,12 +29,13 @@ export const FAMILIES: Record<FamilyId, Family> = {
     body: () => <CandidatesPane />,
   },
   spend: { label: "Spend", reading: "plot", glances: ["spend"], body: () => <SpendPane /> },
-  heatmap: { label: "Heatmap", reading: "rows", glances: [], body: () => <HeatmapPane /> },
+  // Samples under the matrix lens: sample × candidate.
+  heatmap: { label: "Heatmap", reading: "rows", glances: [], body: () => <MeasurementsPane preset={{ groupBy: "matrix" }} /> },
   samples: {
     label: "Samples",
     reading: "rows",
     glances: [],
-    body: (key) => <MeasurementsPane preset={{ groupBy: "sample" }} cell={key} />,
+    body: (key) => <MeasurementsPane cell={key} />,
   },
   optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
   node: { label: "Node", reading: "document", glances: [], body: (key) => <NodePane nodeKey={key} /> },

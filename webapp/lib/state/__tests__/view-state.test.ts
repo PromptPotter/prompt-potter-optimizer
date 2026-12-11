@@ -10,23 +10,18 @@ import {
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 1_800_000_000_000;
 
-const entry = (over: Record<string, unknown> = {}) => ({ at: NOW, opened: ["row"], ...over });
+const entry = (over: Record<string, unknown> = {}) => ({ at: NOW, flipped: ["row"], ...over });
 
 describe("pruneStore", () => {
-  it("keeps a record from within the window", () => {
-    const store = { a: entry({ at: NOW - 13 * DAY }) };
+  it("keeps a record from within the 14-day window and drops one past it", () => {
+    const store = { a: entry({ at: NOW - 13 * DAY }), b: entry({ at: NOW - 15 * DAY }) };
     expect(Object.keys(pruneStore(store, NOW))).toEqual(["a"]);
   });
 
-  it("drops a record past the 14-day window", () => {
-    const store = { a: entry({ at: NOW - 15 * DAY }) };
-    expect(pruneStore(store, NOW)).toEqual({});
-  });
-
   it("starts a reshaped field at its default and keeps every other field", () => {
-    const store = { a: entry({ opened: "row", expandedLanes: ["x::y|cand"], toggled: ["row"] }) };
+    const store = { a: entry({ flipped: "row", expandedLanes: ["x::y|cand"], toggled: ["row"] }) };
     const kept = pruneStore(store, NOW).a;
-    expect(kept).not.toHaveProperty("opened");
+    expect(kept).not.toHaveProperty("flipped");
     expect(kept?.expandedLanes).toEqual(["x::y|cand"]);
     expect(kept).not.toHaveProperty("toggled");
   });
@@ -36,7 +31,7 @@ describe("pruneStore", () => {
       a: entry({ paging: { anchor: "c", pages: 2 }, beforeMaxSpeed: { cells: 2, abreast: 1 } }),
       b: { at: NOW, cells: { scope: "dataset", rankedBy: null } },
     };
-    expect(pruneStore(store, NOW)).toEqual({ a: { at: NOW, opened: ["row"] } });
+    expect(pruneStore(store, NOW)).toEqual({ a: { at: NOW, flipped: ["row"] } });
   });
 
   it("evicts the campaigns viewed least recently once over the cap, with every subject under them", () => {
@@ -60,7 +55,7 @@ describe("pruneStore", () => {
 describe("the keyed view store", () => {
   it("stores no measurement — every persisted field is an id, a flag, or a UI key", () => {
     expect([...STORED_FIELDS].sort()).toEqual(
-      ["expandedForLane", "expandedLanes", "maskOpen", "opened", "viewedPath", "viewedPick"].sort(),
+      ["expandedForLane", "expandedLanes", "maskOpen", "flipped", "viewedPath", "viewedPick"].sort(),
     );
   });
 

@@ -6,10 +6,6 @@
   padding: var(--space-12);
 }
 
-.ms-body.is-stale {
-  opacity: 0.6;
-}
-
 .ms-summary {
   margin: 0;
   color: var(--color-text-secondary);

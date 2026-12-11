@@ -52,7 +52,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R20 | env, home and public host read once | PARTLY | none yet · 3 rows | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | PARTLY | none yet · 5 rows | none | — |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
-| D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a, r26b) | hand-read states → 0 · 6 rows | none | — |
+| D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a–c) | hand-read states → 0 · 3 rows | none | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated.
@@ -1154,17 +1154,11 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
 ## R26 · webapp-v2 steps 2–5: every pane through `Pane` and `ReadState`
 
 **PARTLY** (r26a: read bodies in pipeline, node surface, ingest and the sidebar spend; the two greens · r26b: one
-`ui/Plot` for every mark on a shared axis, chart.js gone) · probe:
+`ui/Plot` for every mark on a shared axis, chart.js gone · r26c: every list of rows on `ui/Rows`, but Compare's
+tables) · probe:
 `git grep -cE 'readGap\(|\.status [!=]== "(idle|loading|ready|failed)"' -- webapp/components` less
-`ui/states.tsx`, `ui/Pane.tsx` and tests, to 0; 6 rows stand · keys: none.
+`ui/states.tsx`, `ui/Pane.tsx` and tests, to 0; 3 rows stand · keys: none.
 
-- **Four panes draw a stale body with no failure line** (S1c, 12-05): `components/ui/states.tsx::ReadState` says a
-  kept body's failure above it (I2), but `chat/HardSamplesPreview.tsx:19-41` reads `readGap` / `shownData` by hand
-  and draws the kept body alone under a failure. Root: it renders through `ReadState`. **Re-test:**
-  `git grep -cE "readGap\(" -- webapp/components/chat` is 0.
-- **With no root cycle the Files pick does nothing** (arc/v2-pane, 12-05): `files/FileTree.tsx`'s `filePick` setter
-  is silently inert. Root: the Files pane's subject is the viewed cycle, and with none it says so instead of offering
-  picks. **Re-test:** Files with no viewed cycle offers no inert pick.
 - **Compare's map falls back to the top campaign** (land/v2-a, 12-05): `compare/ChannelMap.tsx::ChannelMap` draws the
   subject's whole top campaign under the "cut" caption while a channel has no reading. Root: no reading draws the
   warming state (`LINEAGE_WARMING`), never a second source. **Re-test:** a channel whose reading has not landed draws
@@ -1178,10 +1172,6 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
   a `read_under` line on 9 cycles, `lens_value` on 22 candidates). Root: `lib/state/workspace.tsx::navigate` drops a
   lens equal to the viewed cycle's served criterion at the move. **Re-test:** the next read after such a move carries
   no `lens`.
-- **A Files spec skips instead of walking under a parallel walk** (g3-schedule, 12-09): `webapp/e2e/walk/
-  records.spec.ts:30` counts the tree's buttons without waiting, so under `fullyParallel` it reads 0 and skips.
-  Root: wait for the first entry before counting. **Re-test:** two walks skip only `compare.spec.ts`'s world-gated
-  test.
 
 ## Nits
 

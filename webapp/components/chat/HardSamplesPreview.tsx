@@ -1,147 +1,102 @@
-import { useMemo, useState } from "react";
-import { type DatasetItem, HIT_SPREAD_LABELS } from "@/lib/api/types";
-import { useCells } from "@/lib/hooks/useCells";
-import { shownData } from "@/lib/hooks/useRead";
+import { type CellsResponse, type DatasetItem, HIT_SPREAD_LABELS } from "@/lib/api/types";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { openView } from "@/lib/state/workspace";
+import { measured } from "@/components/measurements/columns";
 import { Roster } from "@/components/measurements/Roster";
-import { Said } from "@/components/ui";
-import { fmtSampleTag, fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { DataTable, Said, type Column } from "@/components/ui";
+import { fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { cx } from "@/lib/cx";
-
-const ROWS = 3;
-const NO_SAMPLES: DatasetItem[] = [];
 
 type SampleBucket = Exclude<DatasetItem["hit_spread"], "unmeasured">;
 
-export function HardSamplesPreview() {
-  const { read } = useCells({});
-  const body = shownData(read);
-  const items = useMemo(() => body?.samples ?? NO_SAMPLES, [body]);
-  const measured = body?.measured_samples ?? 0;
+// A place in the walk (or, at rest, in the served ranking) and the roster's sample there, if it lists one.
+type Place = { at: number; id: number; item: DatasetItem | undefined };
+
+const placeId = (p: Place) => `${p.at}:${p.id}`;
+
+// The roster as the run walks it: the sample being scored stays in view, and a press opens Samples.
+function Walk({ roster }: { roster: CellsResponse }) {
   const { dash } = useViewedDashboard();
-  const ranked = useMemo(() => items.map((it) => it.position), [items]);
-
   const walk = dash?.walk ?? null;
-  const running = walk != null;
-  const ids = running ? walk.ids : ranked;
-  const cursor = running ? walk.cursor : -1;
-  const walkKey = walk?.key ?? "";
+  const cursor = walk?.cursor ?? -1;
+  const held = walk ? (dash?.held_call ?? null) : null;
+  const byId = new Map(roster.samples.map((it) => [it.position, it]));
+  const places: Place[] = (walk?.ids ?? roster.samples.map((it) => it.position)).map((id, at) => ({ at, id, item: byId.get(id) }));
+  const measuredSamples = roster.measured_samples;
 
-  const [pinned, setPinned] = useState<number | null>(null);
-  const [prevKey, setPrevKey] = useState(walkKey);
-  if (walkKey !== prevKey) {
-    setPrevKey(walkKey);
-    setPinned(null);
-  }
-
-  const byId = useMemo(() => new Map(items.map((it) => [it.position, it])), [items]);
-
-  const maxStart = Math.max(0, ids.length - ROWS);
-  const follow = Math.min(maxStart, Math.max(0, cursor - 1));
-  const start = pinned == null ? follow : Math.min(maxStart, Math.max(0, pinned));
-  const step = (delta: number) => {
-    const next = Math.min(maxStart, Math.max(0, start + delta));
-    setPinned(next === follow ? null : next);
-  };
-
-  const rateOf = (id: number): { text: string; bucket: SampleBucket | null } => {
-    const it = byId.get(id);
-    if (it === undefined || !body) return { text: PLACEHOLDER, bucket: null };
-    const n = it.n_measured;
-    if (it.hit_spread === "unmeasured") return { text: HIT_SPREAD_LABELS.unmeasured, bucket: null };
-    return {
-      text: `${fmtUnit(body.fitness_unit, it.mean_fitness)} of ${n} ${n === 1 ? "try" : "tries"}`,
-      bucket: it.hit_spread,
-    };
-  };
-  const itemOf = (id: number): DatasetItem | undefined => byId.get(id);
-  const held = running ? (dash?.held_call ?? null) : null;
+  const columns: Column<Place>[] = [
+    {
+      id: "mark",
+      label: "",
+      width: "1.5em",
+      cell: (p) => (
+        <span className={cx("hsp-mark", `is-${toneAt(p.at, cursor)}`)} aria-hidden="true">
+          {MARKS[toneAt(p.at, cursor)]}
+        </span>
+      ),
+    },
+    measured("sample", (p: Place) => p.id),
+    measured("fitness", (p: Place) =>
+      p.item ? { mean: p.item.mean_fitness, graded: p.item.n_measured, unit: roster.fitness_unit } : { estimate: null },
+    ),
+    {
+      id: "place",
+      label: walk ? "Walk" : "Rank",
+      width: "minmax(8ch, 1fr)",
+      cell: (p) => (
+        <span className="hsp-tag" title={p.item?.query}>
+          {p.at === cursor && held !== null ? (
+            <Said tone={held.tone} label={held.label} detail={held.detail} />
+          ) : (
+            labelAt(p.at, cursor, p.item)
+          )}
+        </span>
+      ),
+    },
+  ];
 
   return (
-    <Roster>
-      {() => (
-    <div className="hsp">
-      <div className="hsp-walk">
-        <div className="hsp-nav">
-          <NavButton dir="up" onClick={() => step(-1)} disabled={start === 0} live={running} />
-          <span className="hsp-nav-line" aria-hidden="true" />
-          {pinned != null ? (
-            <button
-              type="button"
-              className="hsp-nav-home"
-              onClick={() => setPinned(null)}
-              aria-label={running ? "Back to the sample being scored" : "Back to the top"}
-              title={running ? "Back to the sample being scored" : "Back to the top"}
-            >
-              ◉
-            </button>
-          ) : null}
-          <span className="hsp-nav-line" aria-hidden="true" />
-          <NavButton
-            dir="down"
-            onClick={() => step(1)}
-            disabled={start >= maxStart}
-            live={running}
-          />
-        </div>
-
-        <ol className="hsp-rows">
-          {ids.slice(start, start + ROWS).map((id, i) => {
-            const at = start + i;
-            const rate = rateOf(id);
-            const item = itemOf(id);
-            return (
-              <li key={`${at}:${id}`} className={cx("hsp-row", `is-${toneAt(at, cursor)}`)}>
-                <span className="hsp-mark" aria-hidden="true">
-                  {MARKS[toneAt(at, cursor)]}
-                </span>
-                <span className="hsp-id">{fmtSampleTag(id)}</span>
-                <span className={cx("hsp-rate", rate.bucket && `is-${rate.bucket}`)}>
-                  {rate.text}
-                </span>
-                {at === cursor && held !== null ? (
-                  <span className="hsp-tag" title={item?.query}>
-                    <Said tone={held.tone} label={held.label} detail={held.detail} />
-                  </span>
-                ) : (
-                  <span className="hsp-tag" title={item?.query}>
-                    {labelAt(at, cursor, item)}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-
-        <button
-          type="button"
-          className="hsp-spread"
-          onClick={() => openView("samples")}
-          title={
-            measured > 0
-              ? `${measured} of ${items.length} rows measured in this scope - open Samples`
-              : `${items.length} rows - open Samples`
-          }
-        >
-          {body && measured > 0 ? (
-            <>
-              <SpreadLine bucket="never" n={body.never_hit} />
-              <SpreadLine bucket="partly" n={body.partly_hit} />
-              <SpreadLine bucket="always" n={body.always_hit} />
-            </>
-          ) : (
-            <span className="hsp-of">
-              {items.length} rows, none measured here yet
-              {body?.mean_fitness != null ? ` · ${fmtUnit(body.fitness_unit, body.mean_fitness)} elsewhere` : ""}
-            </span>
-          )}
-        </button>
-      </div>
+    <div className="hsp-walk">
+      <DataTable
+        className="hsp-rows"
+        ariaLabel={walk ? "The samples this run walks" : "The samples, hardest first"}
+        columns={columns}
+        rows={places}
+        getRowId={placeId}
+        activeRowId={places[cursor] ? placeId(places[cursor]) : null}
+        onRowClick={() => openView("samples")}
+        maxHeight="calc(4 * var(--rows-row))"
+      />
+      <button
+        type="button"
+        className="hsp-spread"
+        onClick={() => openView("samples")}
+        title={
+          measuredSamples > 0
+            ? `${measuredSamples} of ${roster.samples.length} rows measured in this scope - open Samples`
+            : `${roster.samples.length} rows - open Samples`
+        }
+      >
+        {measuredSamples > 0 ? (
+          <>
+            <SpreadLine bucket="never" n={roster.never_hit} />
+            <SpreadLine bucket="partly" n={roster.partly_hit} />
+            <SpreadLine bucket="always" n={roster.always_hit} />
+          </>
+        ) : (
+          <span className="hsp-of">
+            {roster.samples.length} rows, none measured here yet
+            {roster.mean_fitness != null ? ` · ${fmtUnit(roster.fitness_unit, roster.mean_fitness)} elsewhere` : ""}
+          </span>
+        )}
+      </button>
     </div>
-      )}
-    </Roster>
   );
+}
+
+// A preset of the viewed unit's roster: its states are `Roster`'s, a failed re-read said above the kept rows.
+export function HardSamplesPreview() {
+  return <Roster>{(roster) => <Walk roster={roster} />}</Roster>;
 }
 
 type Tone = "done" | "now" | "next" | "rank";
@@ -161,38 +116,6 @@ function labelAt(at: number, cursor: number, item: DatasetItem | undefined): str
   if (at < cursor) return "measured";
   if (at === cursor + 1) return "next in line";
   return "queued";
-}
-
-function NavButton({
-  dir,
-  onClick,
-  disabled,
-  live,
-}: {
-  dir: "up" | "down";
-  onClick: () => void;
-  disabled: boolean;
-  live: boolean;
-}) {
-  const label = live
-    ? dir === "up"
-      ? "Earlier in the walk"
-      : "Later in the walk"
-    : dir === "up"
-      ? "Higher-ranked rows"
-      : "Lower-ranked rows";
-  return (
-    <button
-      type="button"
-      className="hsp-nav-btn"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-    >
-      {dir === "up" ? "▲" : "▼"}
-    </button>
-  );
 }
 
 function SpreadLine({ bucket, n }: { bucket: SampleBucket; n: number }) {

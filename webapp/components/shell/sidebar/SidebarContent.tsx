@@ -78,9 +78,9 @@ export function SidebarContent() {
         </Empty>
       )}
       {loaded && shown.length > 0 && (
-        <ul className="sidebar-tree-list">
+        <div className="sidebar-tree-list">
           <ForestRows entries={shown} />
-        </ul>
+        </div>
       )}
     </div>
   );

@@ -12,7 +12,7 @@ import {
   tagLabel,
   tagValue,
 } from "@/lib/derivations";
-import { campaignAddressOf, encodeCyclePath, pathOfAddress } from "@/lib/ids";
+import { campaignAddressOf, encodeCyclePath, ownerOfAddress, pathOfAddress } from "@/lib/ids";
 import type {
   HierarchyCampaign,
   HierarchyCandidate,
@@ -22,16 +22,118 @@ import type {
   UnstartedCampaign,
 } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
-import { useDevice, useOpenRow } from "@/lib/state/view-state";
+import { useDevice } from "@/lib/state/view-state";
 import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
-import { HoverCard, ReadState, Said } from "@/components/ui";
+import { HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 import { CompareToggle } from "./CompareToggle";
 import { RowHoverCard } from "./RowHoverCard";
 
-// Every row starts closed; only the operator's press opens one (`view-state.ts::useOpenRow`).
+// Every row starts closed; only the operator's press opens one (`view-state.ts::flipRow`), kept
+// under its campaign.
+type SidebarNode = TreeNode<SidebarNode> &
+  (
+    | { kind: "origin"; group: RootGroup }
+    | { kind: "unstarted"; campaign: UnstartedCampaign }
+    | { kind: "run"; campaign: HierarchyCampaign }
+    | { kind: "inner"; campaign: InnerCampaignOutline }
+    | { kind: "cycle"; cycle: HierarchyCycle }
+    | { kind: "candidate"; cand: HierarchyCandidate }
+    | { kind: "retired"; group: RetiredGroup }
+    | { kind: "never-ran" }
+  );
+
+const under = (address: string) => ({ key: address, subject: ownerOfAddress(address) });
+
+// An open campaign, top-level or inner, reads its own subtree: mounted only while its row is open.
+const subtree = (address: string) => <RunSubtree address={address} />;
+
+// A campaign's own candidates are the dashboard's candidate window, so the tree stops above them
+// unless the preference asks; a self-optimization campaign opens regardless, since each of its
+// candidates CONTAINS inner runs.
+function listedNode(campaign: ListedCampaign, showCandidates: boolean): SidebarNode {
+  if (campaign.entry_kind === "unstarted") return { kind: "unstarted", campaign, key: campaign.address, subject: null };
+  const opens = showCandidates || hasTag(campaign, "self_optimization");
+  return { kind: "run", campaign, ...under(campaign.address), ...(opens ? { branch: subtree(campaign.address) } : {}) };
+}
+
+// A header, never a fold: closed, it would hide whole campaigns.
+function originNode(group: RootGroup, showCandidates: boolean): SidebarNode {
+  const [only] = group.campaigns;
+  if (only && group.campaigns.length === 1) return listedNode(only, showCandidates);
+  return {
+    kind: "origin",
+    group,
+    key: `origin:${group.rootCycleId}`,
+    subject: null,
+    starts: "header",
+    branch: group.campaigns.map((c) => listedNode(c, showCandidates)),
+  };
+}
+
+// Closed, an inner run draws its outline, with no card of its own; opened, it reads its own address.
+const innerNode = (campaign: InnerCampaignOutline): SidebarNode => ({
+  kind: "inner",
+  campaign,
+  ...under(campaign.address),
+  branch: subtree(campaign.address),
+});
+
+function candidateNode(cand: HierarchyCandidate): SidebarNode {
+  const inner = cand.children.map(innerNode);
+  return { kind: "candidate", cand, ...under(cand.address), ...(inner.length > 0 ? { branch: inner } : {}) };
+}
+
+function cycleNodes(cycle: HierarchyCycle): SidebarNode[] {
+  const rows = candidatesOf(cycle);
+  const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
+  const { live, retired } = splitRetired(rows);
+  return [
+    ...(rows.length === 0 ? [{ kind: "never-ran" as const, key: `${cycle.address}/never-ran`, subject: null }] : []),
+    ...live.map(candidateNode),
+    ...retired.map(
+      (group): SidebarNode => ({
+        kind: "retired",
+        group,
+        ...under(`${cycle.address}/retired/${group.branch}`),
+        branch: group.candidates.map(candidateNode),
+      }),
+    ),
+    ...unplaced.map(innerNode),
+  ];
+}
+
+// A campaign of one cycle draws that cycle's rows in its place.
+function campaignNodes(body: HierarchyCampaign): SidebarNode[] {
+  const [only] = body.children;
+  if (only && body.children.length === 1) return cycleNodes(only);
+  return body.children.map((cycle) => ({ kind: "cycle", cycle, ...under(cycle.address), branch: cycleNodes(cycle) }));
+}
+
+export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
+  const showCandidates = useDevice("treeShowCandidates");
+  const nodes = useMemo(
+    () => groupByRoot(entries).map((group) => originNode(group, showCandidates)),
+    [entries, showCandidates],
+  );
+  return <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />;
+}
+
+function RunSubtree({ address }: { address: string }) {
+  const tree = useLineageTree(address, true);
+  return (
+    <ReadState read={tree} subject="its candidates" className="sidebar-tree-empty">
+      {(root) => <CampaignBranch body={root} />}
+    </ReadState>
+  );
+}
+
+function CampaignBranch({ body }: { body: HierarchyCampaign }) {
+  const nodes = useMemo(() => campaignNodes(body), [body]);
+  return <TreeBranch nodes={nodes} />;
+}
 
 // The WHOLE path, not the leaf cycleId: `cycle_id` is an origin hash two campaigns can share. A
 // candidate picked on the viewed path selects no cycle row.
@@ -41,349 +143,233 @@ function useIsViewed(cycleAddress: string): boolean {
   return viewed != null && encodeCyclePath(viewed.path) === cycleAddress && pick === null;
 }
 
-export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
-  const groups = useMemo(() => groupByRoot(entries), [entries]);
+type RowProps<K extends SidebarNode["kind"]> = { node: Extract<SidebarNode, { kind: K }>; row: TreeRowAt };
+
+function SidebarRow({ node, row }: { node: SidebarNode; row: TreeRowAt }) {
+  switch (node.kind) {
+    case "origin":
+      return <OriginRow node={node} row={row} />;
+    case "unstarted":
+      return <UnstartedRow node={node} row={row} />;
+    case "run":
+      return <RunRow node={node} row={row} />;
+    case "inner":
+      return <InnerCampaignRow node={node} row={row} />;
+    case "cycle":
+      return <CycleRow node={node} row={row} />;
+    case "candidate":
+      return <CandidateRow node={node} row={row} />;
+    case "retired":
+      return <RetiredGroupRow node={node} row={row} />;
+    case "never-ran":
+      return (
+        <TreeRow row={row} className="sidebar-tree-empty">
+          Never ran
+        </TreeRow>
+      );
+  }
+}
+
+// The row's frame, spelled once: the family, its twist, and the button a press of the row lands on.
+function Family({
+  row,
+  press,
+  current,
+  className,
+  children,
+}: {
+  row: TreeRowAt;
+  press?: (() => void) | undefined;
+  current?: boolean;
+  className?: string | false | undefined;
+  children: ReactNode;
+}) {
   return (
-    <>
-      {groups.map((group) => (
-        <OriginRow key={group.rootCycleId} group={group} />
-      ))}
-    </>
+    <TreeRow row={row} press={press} current={current} className={cx("sidebar-tree-family", className)} twistClassName="sidebar-tree-twist">
+      {children}
+    </TreeRow>
   );
 }
 
-// A header, never a fold: closed, it would hide whole campaigns.
-function OriginRow({ group }: { group: RootGroup }) {
-  const { rootCycleId, label, campaigns } = group;
-  if (campaigns.length === 1) return <ListedRow campaign={campaigns[0]!} />;
+function OriginRow({ node, row }: RowProps<"origin">) {
+  const { rootCycleId, label, campaigns } = node.group;
   return (
-    <>
-      <div className="sidebar-tree-family origin-row">
-        <span className="sidebar-tree-item origin-label">
-          <HoverCard
-            content={`${campaigns.length} campaigns start from this same specification (${rootCycleId}), so their origin scores pool.`}
-            focusable
-          >
-            <span className="sidebar-tree-name">
-              spec {label}
-              <span className="sidebar-tree-kind">{campaigns.length} runs</span>
-            </span>
-          </HoverCard>
-        </span>
-      </div>
-      <ul className="sidebar-tree-children">
-        {campaigns.map((campaign) => (
-          <li key={campaign.address}>
-            <ListedRow campaign={campaign} />
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function ListedRow({ campaign }: { campaign: ListedCampaign }) {
-  return campaign.entry_kind === "unstarted" ? (
-    <UnstartedRow campaign={campaign} />
-  ) : (
-    <RunRow campaign={campaign} />
+    <Family row={row} className="origin-row">
+      <span className="sidebar-tree-item origin-label">
+        <HoverCard
+          content={`${campaigns.length} campaigns start from this same specification (${rootCycleId}), so their origin scores pool.`}
+          focusable
+        >
+          <span className="sidebar-tree-name">
+            spec {label}
+            <span className="sidebar-tree-kind">{campaigns.length} runs</span>
+          </span>
+        </HoverCard>
+      </span>
+    </Family>
   );
 }
 
 // No cycle, so no subtree to open and no line to compare: a tap reopens its check-in.
-function UnstartedRow({ campaign }: { campaign: UnstartedCampaign }) {
+function UnstartedRow({ node, row }: RowProps<"unstarted">) {
+  const { campaign } = node;
   const checkin = useCheckin();
   const selected = checkin?.draftId === campaign.address;
+  const press = () => navigate({ draftId: campaign.address });
   return (
     <RowHoverCard card={campaign}>
-      <div className={cx("sidebar-tree-family", selected && "selected")}>
+      <Family row={row} press={press} current={selected} className={selected && "selected"}>
         <button
           type="button"
+          tabIndex={-1}
           className="sidebar-tree-item"
-          onClick={() => navigate({ draftId: campaign.address })}
+          onClick={press}
           aria-current={selected ? "true" : undefined}
         >
           <CampaignRowLabel campaign={campaign} />
         </button>
         <CampaignMenu campaign={campaign} />
-      </div>
+      </Family>
     </RowHoverCard>
   );
 }
 
-function RunRow({ campaign }: { campaign: HierarchyCampaign }) {
+function RunRow({ node, row }: RowProps<"run">) {
+  const { campaign } = node;
+  const archived = campaign.facts.lifecycle === "archived";
+  // The row is its line: it opens whichever cycle the line stands on, and follows the next fork.
+  const selected = useIsViewed(campaign.facts.live_cycle);
+  const press = archived ? undefined : () => navigate({ campaign: campaign.address }, { resume: true });
   return (
-    <CampaignRow
-      campaign={campaign}
-      controls={
-        <>
-          <CompareToggle campaign={campaign} />
-          <CampaignMenu campaign={campaign} />
-        </>
-      }
-    >
-      <RunSubtree address={campaign.address} />
-    </CampaignRow>
+    <RowHoverCard card={campaign}>
+      <Family row={row} press={press} current={selected} className={cx(selected && "selected", archived && "archived")}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className="sidebar-tree-item"
+          onClick={press}
+          aria-current={selected ? "true" : undefined}
+          disabled={archived}
+        >
+          <CampaignRowLabel campaign={campaign} />
+        </button>
+        <CompareToggle campaign={campaign} />
+        <CampaignMenu campaign={campaign} />
+      </Family>
+    </RowHoverCard>
   );
 }
 
-// Mounted only while its row is open: an open campaign, top-level or inner, fetches its own subtree.
-function RunSubtree({ address }: { address: string }) {
-  const tree = useLineageTree(address, true);
-  return (
-    <ReadState read={tree} subject="its candidates" className="sidebar-tree-empty">
-      {(root) => <CampaignBody body={root} />}
-    </ReadState>
-  );
-}
-
-// Closed, an inner run draws its outline, with no card of its own; opened, it reads its own address.
-function InnerCampaignRow({ campaign }: { campaign: InnerCampaignOutline }) {
-  const { open, toggle } = useOpenRow(campaign.address);
+function InnerCampaignRow({ node, row }: RowProps<"inner">) {
+  const { campaign } = node;
   const viewed = useViewed();
   const pick = usePick();
   // The row is its line: any of its cycles viewed, no candidate picked.
   const selected = viewed != null && pick === null && campaignAddressOf(viewed.path) === campaign.address;
+  const press = () => navigate({ campaign: campaign.address }, { resume: true });
   return (
-    <>
-      <div className={cx("sidebar-tree-family", selected && "selected")}>
-        <Twist open={open} onClick={toggle} />
+    <Family row={row} press={press} current={selected} className={selected && "selected"}>
+      <button
+        type="button"
+        tabIndex={-1}
+        className="sidebar-tree-item"
+        onClick={press}
+        aria-current={selected ? "true" : undefined}
+      >
+        <span className="sidebar-tree-row">
+          <span className="sidebar-tree-name">{campaign.label}</span>
+          <span className="sidebar-tree-meta sidebar-tree-meta-marked">
+            <PhaseMark status={campaign.status} />
+            <span className="sidebar-tree-sub">{fmtAgo(campaign.span.last_at)}</span>
+          </span>
+        </span>
+      </button>
+      {campaign.caveat && (
+        <Said
+          tone={campaign.caveat.tone}
+          label={campaign.caveat.label}
+          detail={campaign.caveat.detail}
+          className="sidebar-tree-sub"
+        />
+      )}
+    </Family>
+  );
+}
+
+function CycleRow({ node, row }: RowProps<"cycle">) {
+  const { cycle } = node;
+  const selected = useIsViewed(cycle.address);
+  const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
+  const press = () => navigate({ path: pathOfAddress(cycle.address) }, { resume: true });
+  return (
+    <RowHoverCard card={cycle}>
+      <Family row={row} press={press} current={selected} className={selected && "selected"}>
         <button
           type="button"
+          tabIndex={-1}
           className="sidebar-tree-item"
-          onClick={() => navigate({ campaign: campaign.address }, { resume: true })}
+          onClick={press}
           aria-current={selected ? "true" : undefined}
         >
           <span className="sidebar-tree-row">
-            <span className="sidebar-tree-name">{campaign.label}</span>
+            <span className="sidebar-tree-name">{cycle.label}</span>
             <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-              <PhaseMark status={campaign.status} />
-              <span className="sidebar-tree-sub">{fmtAgo(campaign.span.last_at)}</span>
+              <PhaseMark status={cycle.state.status} />
+              <span title={lift}>{lift}</span>
             </span>
           </span>
         </button>
-        {campaign.caveat && (
-          <Said
-            tone={campaign.caveat.tone}
-            label={campaign.caveat.label}
-            detail={campaign.caveat.detail}
-            className="sidebar-tree-sub"
-          />
-        )}
-      </div>
-      {open && <RunSubtree address={campaign.address} />}
-    </>
+      </Family>
+    </RowHoverCard>
   );
 }
 
-function CampaignRow({
-  campaign,
-  controls,
-  children,
-}: {
-  campaign: HierarchyCampaign;
-  controls?: ReactNode;
-  children: ReactNode;
-}) {
-  const row = useOpenRow(campaign.address);
-  const showCandidates = useDevice("treeShowCandidates");
-  // A campaign's own candidates are the dashboard's candidate window, so the tree stops above them
-  // unless the preference asks; a self-optimization campaign opens regardless, since each of its
-  // candidates CONTAINS inner runs.
-  const opens = showCandidates || hasTag(campaign, "self_optimization");
-  const open = opens && row.open;
-  const archived = campaign.facts.lifecycle === "archived";
-  // The row is its line: it opens whichever cycle the line stands on, and follows the next fork.
-  const selected = useIsViewed(campaign.facts.live_cycle);
+function RetiredGroupRow({ node, row }: RowProps<"retired">) {
+  const n = node.group.candidates.length;
+  const [first] = node.group.candidates;
   return (
-    <>
-      <RowHoverCard card={campaign}>
-        <div className={cx("sidebar-tree-family", selected && "selected", archived && "archived")}>
-          {opens ? <Twist open={open} onClick={row.toggle} /> : null}
-          <button
-            type="button"
-            className="sidebar-tree-item"
-            onClick={() => navigate({ campaign: campaign.address }, { resume: true })}
-            aria-current={selected ? "true" : undefined}
-            disabled={archived}
-          >
-            <CampaignRowLabel campaign={campaign} />
-          </button>
-          {controls}
-        </div>
-      </RowHoverCard>
-      {open && children}
-    </>
-  );
-}
-
-function CampaignBody({ body }: { body: HierarchyCampaign }) {
-  const cycles = body.children;
-  return (
-    <ul className="sidebar-tree-children">
-      {cycles.length === 1 ? (
-        <CycleBody cycle={cycles[0]!} />
-      ) : (
-        cycles.map((cycle) => (
-          <li key={cycle.address}>
-            <CycleRow cycle={cycle} />
-          </li>
-        ))
-      )}
-    </ul>
-  );
-}
-
-function CycleRow({ cycle }: { cycle: HierarchyCycle }) {
-  const { open, toggle } = useOpenRow(cycle.address);
-  const selected = useIsViewed(cycle.address);
-  return (
-    <>
-      <RowHoverCard card={cycle}>
-        <div className={cx("sidebar-tree-family", selected && "selected")}>
-          <Twist open={open} onClick={toggle} />
-          <button
-            type="button"
-            className="sidebar-tree-item"
-            onClick={() => navigate({ path: pathOfAddress(cycle.address) }, { resume: true })}
-            aria-current={selected ? "true" : undefined}
-          >
-            <CycleRowLabel cycle={cycle} />
-          </button>
-        </div>
-      </RowHoverCard>
-      {open && (
-        <ul className="sidebar-tree-children">
-          <CycleBody cycle={cycle} />
-        </ul>
-      )}
-    </>
-  );
-}
-
-function CycleBody({ cycle }: { cycle: HierarchyCycle }) {
-  const rows = candidatesOf(cycle);
-  const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
-  const { live, retired } = splitRetired(rows);
-  return (
-    <>
-      {rows.length === 0 && <li className="sidebar-tree-empty">Never ran</li>}
-      {live.map((cand) => (
-        <li key={cand.address}>
-          <CandidateRow cand={cand} />
-        </li>
-      ))}
-      {retired.map((group) => (
-        <li key={group.branch}>
-          <RetiredGroupRow cycle={cycle} group={group} />
-        </li>
-      ))}
-      {unplaced.map((campaign) => (
-        <li key={campaign.address}>
-          <InnerCampaignRow campaign={campaign} />
-        </li>
-      ))}
-    </>
-  );
-}
-
-function Twist({ open, onClick }: { open: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      className="sidebar-tree-twist"
-      onClick={onClick}
-      aria-label={open ? "Collapse" : "Expand"}
-      aria-expanded={open}
-    >
-      {open ? "▼" : "▶"}
-    </button>
-  );
-}
-
-function CycleRowLabel({ cycle }: { cycle: HierarchyCycle }) {
-  const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
-  return (
-    <span className="sidebar-tree-row">
-      <span className="sidebar-tree-name">{cycle.label}</span>
-      <span className="sidebar-tree-meta sidebar-tree-meta-marked">
-        <PhaseMark status={cycle.state.status} />
-        <span title={lift}>{lift}</span>
-      </span>
-    </span>
-  );
-}
-
-function RetiredGroupRow({ cycle, group }: { cycle: HierarchyCycle; group: RetiredGroup }) {
-  const { open, toggle } = useOpenRow(`${cycle.address}/retired/${group.branch}`);
-  const n = group.candidates.length;
-  const [first] = group.candidates;
-  return (
-    <>
-      <div className="sidebar-tree-family retired">
-        <Twist open={open} onClick={toggle} />
-        <span className="sidebar-tree-item">
-          <span className="sidebar-tree-row">
-            <span className="sidebar-tree-name">
-              <span className="sidebar-tree-kind">⑂ {tagLabel(first ?? null, "superseded")}</span>
-            </span>
-            <span className="sidebar-tree-meta">
-              <span className="sidebar-tree-status">{`${n} attempt${n === 1 ? "" : "s"}`}</span>
-            </span>
+    <Family row={row} className="retired">
+      <span className="sidebar-tree-item">
+        <span className="sidebar-tree-row">
+          <span className="sidebar-tree-name">
+            <span className="sidebar-tree-kind">⑂ {tagLabel(first ?? null, "superseded")}</span>
+          </span>
+          <span className="sidebar-tree-meta">
+            <span className="sidebar-tree-status">{`${n} attempt${n === 1 ? "" : "s"}`}</span>
           </span>
         </span>
-      </div>
-      {open && (
-        <ul className="sidebar-tree-children">
-          {group.candidates.map((cand) => (
-            <li key={cand.address}>
-              <CandidateRow cand={cand} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+      </span>
+    </Family>
   );
 }
 
-function CandidateRow({ cand }: { cand: HierarchyCandidate }) {
-  const inner = cand.children;
-  const { open, toggle } = useOpenRow(cand.address);
+function CandidateRow({ node, row }: RowProps<"candidate">) {
+  const { cand } = node;
   const { isPicked, pick } = useSelectNode({ resume: true });
   const selected = isPicked(cand);
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
+  const press = () => pick(cand);
   return (
-    <>
-      <RowHoverCard card={cand}>
-        <div className={cx("sidebar-tree-family", selected && "selected", retired && "retired")}>
-          {inner.length > 0 ? <Twist open={open} onClick={toggle} /> : null}
-          <button
-            type="button"
-            className="sidebar-tree-item candidate-label"
-            onClick={() => pick(cand)}
-            aria-pressed={selected}
-          >
-            <span className="sidebar-tree-row">
-              <span className="sidebar-tree-name">
-                {cand.label}
-                {elected && <span className="sidebar-tree-kind">{tagLabel(cand, "verdict")}</span>}
-              </span>
-              {headline && <span className="sidebar-tree-meta">{headline.value}</span>}
+    <RowHoverCard card={cand}>
+      <Family row={row} press={press} current={selected} className={cx(selected && "selected", retired && "retired")}>
+        <button
+          type="button"
+          tabIndex={-1}
+          className="sidebar-tree-item candidate-label"
+          onClick={press}
+          aria-pressed={selected}
+        >
+          <span className="sidebar-tree-row">
+            <span className="sidebar-tree-name">
+              {cand.label}
+              {elected && <span className="sidebar-tree-kind">{tagLabel(cand, "verdict")}</span>}
             </span>
-          </button>
-        </div>
-      </RowHoverCard>
-      {open && inner.length > 0 && (
-        <ul className="sidebar-tree-children">
-          {inner.map((campaign) => (
-            <li key={campaign.address}>
-              <InnerCampaignRow campaign={campaign} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
+            {headline && <span className="sidebar-tree-meta">{headline.value}</span>}
+          </span>
+        </button>
+      </Family>
+    </RowHoverCard>
   );
 }

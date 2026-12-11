@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { CopyButton, HoverCard } from "@/components/ui";
+import { CopyButton, HoverCard, ReadState } from "@/components/ui";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { campaignStorageRead, configMapRead } from "@/lib/api";
 import {
@@ -63,7 +63,6 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
   const campaignId = campaign && campaign.parent === null ? campaign.address : null;
   const read = useRead(campaignId != null ? campaignStorageRead(campaignId) : null);
   const data = readyData(read);
-  const error = read.status === "failed";
   // Waits for the fold; latches true so closing it again keeps the answer.
   const [configAsked, setConfigAsked] = useState(false);
   const configMap = readyData(
@@ -140,10 +139,12 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
           <summary>
             <span>On disk</span>
             <span className="rowhover-fold-total">
-              {data ? fmtBytes(data.total) : error ? PLACEHOLDER : "…"}
+              {data ? fmtBytes(data.total) : PLACEHOLDER}
             </span>
           </summary>
-          {data && <LeafSplit bytes={data} />}
+          <ReadState read={read} subject="its size on disk">
+            {(bytes) => <LeafSplit bytes={bytes} />}
+          </ReadState>
         </details>
       )}
     </div>

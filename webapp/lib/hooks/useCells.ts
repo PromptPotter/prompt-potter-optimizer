@@ -28,13 +28,20 @@ interface Cells {
   setView: (view: SubjectView["cells"]) => void;
 }
 
+// The address of the cycle a preset's cells are read on: what their view is kept under.
+export function useCellsSubject(preset: CellsPreset | null): string | null {
+  const viewed = useViewed()?.path ?? null;
+  const path = preset?.path ?? viewed;
+  return path && encodeCyclePath(path);
+}
+
 // Every list of measured cells reads here: `useCells({})` is the viewed unit's roster, and a pane
 // naming the same preset shares its read.
 export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells {
   const viewedPath = useViewed()?.path ?? null;
   const leafDatasetName = useViewedDatasetName();
   const path = preset?.path ?? viewedPath;
-  const subject = path && encodeCyclePath(path);
+  const subject = useCellsSubject(preset);
   const view = useViewState(subject, "cells");
   const { scope, rankedBy } = view;
   const datasetName = preset?.datasetName ?? leafDatasetName;

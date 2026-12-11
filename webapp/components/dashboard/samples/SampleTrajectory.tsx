@@ -1,110 +1,54 @@
-import { useMemo, useState, type CSSProperties } from "react";
-import { type ServedRound, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
-import { SegmentedControl, Toolbar, ToolbarSpacer } from "@/components/ui";
-import { cx } from "@/lib/cx";
-import { type SelectMode, buildSorted, type SortedRounds } from "@/lib/derivations";
+import { useMemo, useState } from "react";
+import { type ServedRound, SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
+import { Matrix, SegmentedControl, Toolbar, ToolbarSpacer } from "@/components/ui";
+import { type SelectMode, buildSorted } from "@/lib/derivations";
+import { useViewedDashboard } from "@/lib/state/poll";
 import { SeriesView } from "./TrajectorySeriesView";
-
-// `columns` is the served `SampleCoverage.first_measured`.
-interface Props {
-  rounds: ServedRound[];
-  columns: readonly number[];
-}
-
-type ViewKind = "delta" | "series";
 
 // `adaptive_queue_mechanism.py` has a single objective; a variant needs a ServedRound field.
 const OBJECTIVE_LABEL = "by decision_information_gain";
 
-// 57x22px `.hs-mini-btn` minus its 3px padding.
-const MINI_BOX_W = 51;
-const MINI_BOX_H = 16;
-const MINI_GAP = 1;
-const MINI_MAX_TILE = 4;
+const NO_ROUNDS: ServedRound[] = [];
+const NO_COLUMNS: readonly number[] = [];
 
-// Shrink the tile GEOMETRY to fit, never a CSS scale — an overflowing tile vanishes silently.
-function miniTileSize(n: number): number {
-  if (n <= 0) return MINI_MAX_TILE;
-  for (let s = MINI_MAX_TILE; s > 1; s--) {
-    const cols = Math.floor((MINI_BOX_W + MINI_GAP) / (s + MINI_GAP));
-    const rows = Math.floor((MINI_BOX_H + MINI_GAP) / (s + MINI_GAP));
-    if (cols * rows >= n) return s;
-  }
-  return 1;
-}
+const VIEWS = [
+  { value: "moves", label: "Moves" },
+  { value: "series", label: "Series" },
+] as const;
 
-export function SampleTrajectoryMiniButton({
-  expanded,
-  rounds,
-  columns,
-  onToggle,
-}: Props & {
-  expanded: boolean;
-  onToggle: () => void;
-}) {
+// The viewed cycle's sample sets, round by sample: how each sample moved into, within or out of the
+// round's set. A sample a round did not hold draws no cell.
+export function SampleTrajectory() {
+  const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("moves");
+  const { dash } = useViewedDashboard();
+  const rounds = dash?.rounds ?? NO_ROUNDS;
+  // served: `SampleCoverage.first_measured`.
+  const columns = dash?.sample_coverage.first_measured ?? NO_COLUMNS;
   const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
-
-  const nRounds = sorted.rounds.length;
-  const summary = `Sample trajectory · ${nRounds} round${nRounds === 1 ? "" : "s"}`;
-  const tile = miniTileSize(nRounds * columns.length);
-
-  return (
-    <button
-      type="button"
-      className="hs-mini-btn"
-      aria-expanded={expanded}
-      aria-label={expanded ? "Collapse sample trajectory" : `Expand sample trajectory. ${summary}.`}
-      onClick={onToggle}
-      title={`${summary} — click to ${expanded ? "collapse" : "expand"}`}
-    >
-      <span
-        className="hs-mini-tiles"
-        aria-hidden="true"
-        style={{ "--hs-mini-tile": `${tile}px` } as CSSProperties}
-      >
-        {sorted.rounds.map((r, i) => {
-          const movements = sorted.movements[i]!;
-          return columns.map((sid) => {
-            const kind = movements.get(sid);
-            return (
-              <span
-                key={`${r.round}-${sid}`}
-                className={cx("hs-mini-cell", kind === undefined ? "absent" : `tone-${SAMPLE_MOVEMENT_TONE[kind]}`)}
-              />
-            );
-          });
-        })}
-      </span>
-    </button>
-  );
-}
-
-export function SampleTrajectory({ rounds, columns }: Props) {
-  const [view, setView] = useState<ViewKind>("delta");
-  const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
-
   if (sorted.rounds.length === 0) return null;
-
+  const at = new Map(sorted.rounds.map((r, i) => [String(r.round), sorted.movements[i]!]));
   return (
-    <section className="st-panel" aria-label="Sample trajectory">
+    <section aria-label="Sample trajectory">
       <Toolbar>
-        <span className="st-title">Sample trajectory</span>
+        <span className="ms-dim">Sample trajectory {OBJECTIVE_LABEL}</span>
         <ToolbarSpacer />
-        <span className="st-objective">{OBJECTIVE_LABEL}</span>
-        <SegmentedControl
-          ariaLabel="Sample trajectory view"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "delta", label: "Delta" },
-            { value: "series", label: "Series" },
-          ]}
-        />
+        <SegmentedControl ariaLabel="Sample trajectory view" value={view} onChange={setView} options={VIEWS} />
       </Toolbar>
-      {view === "delta" ? (
-        <DeltaView sorted={sorted} />
-      ) : (
+      {view === "series" ? (
         <SeriesView sorted={sorted} />
+      ) : (
+        <Matrix
+          ariaLabel="Sample trajectory, round by sample"
+          corner="Round"
+          rows={sorted.rounds.map((r) => ({ key: String(r.round), label: `R${r.round}` }))}
+          columns={columns.map((sid) => ({ key: String(sid), label: `s${sid}` }))}
+          cell={(round, sid) => {
+            const kind = at.get(round)?.get(Number(sid));
+            if (kind === undefined) return null;
+            return { label: `R${round} · s${sid} · ${SAMPLE_MOVEMENT_LABELS[kind]}`, mark: "·", tone: SAMPLE_MOVEMENT_TONE[kind] };
+          }}
+          maxHeight="40vh"
+        />
       )}
     </section>
   );
@@ -115,60 +59,14 @@ export function SampleTrajectorySeries({
   columns,
   selectMode = "measured",
   maxHeight = 200,
-}: Props & {
+}: {
+  rounds: ServedRound[];
+  // served: `SampleCoverage.first_measured`.
+  columns: readonly number[];
   selectMode?: SelectMode;
   maxHeight?: number;
 }) {
   const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
   if (sorted.rounds.length === 0) return null;
   return <SeriesView sorted={sorted} selectMode={selectMode} maxHeight={maxHeight} />;
-}
-
-function DeltaView({ sorted }: { sorted: SortedRounds }) {
-  return (
-    <div className="st-delta">
-      {sorted.rounds.map((r, i) => {
-        const bank = r.selection;
-        if (i === 0) {
-          return (
-            <Row key={r.round} label={`R${r.round}`}>
-              {bank.map((sid) => (
-                <span key={sid} className="st-sq kept">{sid}</span>
-              ))}
-            </Row>
-          );
-        }
-        const prev = new Set(sorted.rounds[i - 1]!.selection);
-        const curr = new Set(bank);
-        const drops = [...prev].filter((x) => !curr.has(x));
-        const adds = bank.filter((x) => !prev.has(x));
-        if (drops.length === 0 && adds.length === 0) {
-          return (
-            <Row key={r.round} label={`R${r.round}`}>
-              <span className="st-nochange">(no change)</span>
-            </Row>
-          );
-        }
-        return (
-          <Row key={r.round} label={`R${r.round}`}>
-            {drops.map((sid) => (
-              <span key={`d-${sid}`} className="st-sq drop" title={`dropped ${sid}`}>−{sid}</span>
-            ))}
-            {adds.map((sid) => (
-              <span key={`a-${sid}`} className={cx("st-sq", `tone-${SAMPLE_MOVEMENT_TONE.gained}`)} title={`added ${sid}`}>+{sid}</span>
-            ))}
-          </Row>
-        );
-      })}
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="st-delta-row">
-      <span className="st-row-label">{label}</span>
-      <span className="st-delta-cells">{children}</span>
-    </div>
-  );
 }

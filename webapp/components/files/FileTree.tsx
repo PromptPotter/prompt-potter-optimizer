@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { cx } from "@/lib/cx";
 import { filesRead } from "@/lib/api";
 import type { FileEntry, FilesResponse } from "@/lib/api/types";
 import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
 import { failureOf, useRead } from "@/lib/hooks/useRead";
-import { encodeCyclePath } from "@/lib/ids";
+import { fmtAgo, fmtBytes } from "@/lib/format";
 import { setViewState, useViewState } from "@/lib/state/view-state";
 import { useViewed } from "@/lib/state/workspace";
-import { Empty, FailureLine, ReadState } from "@/components/ui";
+import { Empty, FailureLine, ReadState, Tree, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 
 interface DirNode {
   dirs: Record<string, DirNode>;
@@ -17,8 +18,8 @@ interface FileLeaf {
   name: string;
   path: string;
   scope: string;
-  size?: number;
-  mtime?: string;
+  size: number;
+  mtime: string;
 }
 
 interface ScopedTree {
@@ -43,30 +44,42 @@ function buildTree(entries: FileEntry[]): ScopedTree {
       cur.dirs[seg] = child;
       cur = child;
     }
-    cur.files.push({
-      name,
-      path: e.path,
-      scope,
-      size: e.size,
-      mtime: e.mtime,
-    });
+    cur.files.push({ name, path: e.path, scope, size: e.size, mtime: e.mtime });
   }
   return tree;
 }
 
 export type FilePick = { scope: string; path: string };
 
-// The Files pane's one picked file, kept under the root cycle it lists, and its one writer.
+// The Files pane's one picked file, kept under the viewed cycle, and its one writer.
 export function useFilePick(): [FilePick | null, (f: FilePick | null) => void] {
-  const root = useViewed()?.root ?? null;
-  const cycle = root?.cycleId ? encodeCyclePath([{ campaignId: root.campaignId, cycleId: root.cycleId }]) : null;
-  return [useViewState(cycle, "filePick"), (f) => setViewState(cycle, { filePick: f })];
+  const subject = useViewed()?.address ?? null;
+  return [useViewState(subject, "filePick"), (f) => setViewState(subject, { filePick: f })];
 }
 
-export function FileTree({ campaignId, cycleId }: { campaignId: string | null; cycleId: string | null }) {
+// A folder starts open; its flip is kept under the viewed cycle, as the pick is.
+type FileNode = TreeNode<FileNode> & ({ kind: "dir"; label: string } | { kind: "file"; file: FileLeaf });
+
+// The listing is served in the order the disk was walked, so the names are ordered here: a served
+// order is the read's to give.
+function dirNodes(node: DirNode, scope: string, under: string, subject: string): FileNode[] {
+  const dirs = Object.entries(node.dirs).sort(([a], [b]) => a.localeCompare(b));
+  const files = node.files.slice().sort((a, b) => a.name.localeCompare(b.name));
+  return [
+    ...dirs.map(([name, child]): FileNode => {
+      const path = `${under}${name}/`;
+      return { kind: "dir", label: `${name}/`, key: `${scope}:${path}`, subject, starts: "open", branch: dirNodes(child, scope, path, subject) };
+    }),
+    ...files.map((file): FileNode => ({ kind: "file", file, key: `${scope}:${file.path}`, subject })),
+  ];
+}
+
+// With no viewed cycle the pane says so: there is no listing, so no pick is offered.
+export function FileTree() {
+  const viewed = useViewed();
   const registryFailure = failureOf(useRegistry().read);
   const pointerFailure = failureOf(useActivePointer().read);
-  const read = useRead(campaignId && cycleId ? filesRead(campaignId, cycleId) : null);
+  const read = useRead(viewed ? filesRead(viewed.root.campaignId, viewed.root.cycleId) : null);
   const netFailure = pointerFailure ?? registryFailure;
 
   return (
@@ -81,71 +94,50 @@ export function FileTree({ campaignId, cycleId }: { campaignId: string | null; c
         )
       }
     >
-      {(listing) => <FileScopes listing={listing} />}
+      {(listing) => viewed && <FileScopes listing={listing} subject={viewed.address} />}
     </ReadState>
   );
 }
 
 // The cycle scope is named by the cycle the listing served: a fork's own, never "the root".
-function FileScopes({ listing }: { listing: FilesResponse }) {
-  const tree = useMemo(() => buildTree(listing.entries), [listing.entries]);
+function FileScopes({ listing, subject }: { listing: FilesResponse; subject: string }) {
+  const nodes = useMemo(() => {
+    const tree = buildTree(listing.entries);
+    const scopes: [string, string, DirNode][] = [
+      ["cycle", `cycle ${listing.cycle_id}`, tree.cycle],
+      ["campaign", "campaign (telemetry)", tree.campaign],
+    ];
+    return scopes.flatMap(([scope, label, node]): FileNode[] => {
+      const branch = dirNodes(node, scope, "", subject);
+      return branch.length === 0 ? [] : [{ kind: "dir", label, key: `${scope}:`, subject, starts: "open", branch }];
+    });
+  }, [listing, subject]);
+  return <Tree ariaLabel="Files" nodes={nodes} Row={FileRow} />;
+}
+
+function FileRow({ node, row }: { node: FileNode; row: TreeRowAt }) {
+  if (node.kind === "file") return <FileLeafRow file={node.file} row={row} />;
   return (
-    <div>
-      <ScopeBlock label={`cycle ${listing.cycle_id}`} node={tree.cycle} scope="cycle" />
-      <ScopeBlock label="campaign (telemetry)" node={tree.campaign} scope="campaign" />
-    </div>
+    <TreeRow row={row} className="tree-dir">
+      {node.label}
+    </TreeRow>
   );
 }
 
-interface DirBlockProps {
-  name: string;
-  node: DirNode;
-  scope: string;
-  topLevel?: boolean;
-}
-
-function ScopeBlock({ label, node, scope }: Omit<DirBlockProps, "name" | "topLevel"> & { label: string }) {
-  if (Object.keys(node.dirs).length === 0 && node.files.length === 0) return null;
-  return <DirBlock name={label} node={node} scope={scope} topLevel />;
-}
-
-function DirBlock({ name, node, scope, topLevel }: DirBlockProps) {
-  const [selected, onSelect] = useFilePick();
-  const [collapsed, setCollapsed] = useState(false);
-  const dirs = Object.entries(node.dirs).sort(([a], [b]) => a.localeCompare(b));
-  const files = node.files.slice().sort((a, b) => a.name.localeCompare(b.name));
+function FileLeafRow({ file, row }: { file: FileLeaf; row: TreeRowAt }) {
+  const [picked, pick] = useFilePick();
+  const selected = picked?.scope === file.scope && picked.path === file.path;
   return (
-    <div className={`tree-node${collapsed ? " tree-collapsed" : ""}`}>
-      <button
-        type="button"
-        className="tree-dir"
-        aria-expanded={!collapsed}
-        onClick={() => setCollapsed((c) => !c)}
-      >
-        <span className="tree-arrow" aria-hidden="true">{collapsed ? "▸" : "▾"}</span>
-        {topLevel ? name : `${name}/`}
-      </button>
-      <div className="tree-children">
-        {dirs.map(([d, child]) => (
-          <DirBlock key={d} name={d} node={child} scope={scope} />
-        ))}
-        {files.map((f) => {
-          const isSelected = selected?.scope === f.scope && selected.path === f.path;
-          return (
-            <button
-              key={f.path}
-              type="button"
-              className={`tree-row${isSelected ? " selected" : ""}`}
-              title={f.path}
-              aria-label={`Open file ${f.name}`}
-              aria-current={isSelected ? "true" : undefined}
-              onClick={() => onSelect({ scope: f.scope, path: f.path })}
-            >
-              {f.name}
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <TreeRow
+      row={row}
+      press={() => pick({ scope: file.scope, path: file.path })}
+      current={selected}
+      className={cx("tree-row", selected && "selected")}
+    >
+      <span className="tree-name">{file.name}</span>
+      <span className="tree-note">
+        {fmtBytes(file.size)} · {fmtAgo(file.mtime)}
+      </span>
+    </TreeRow>
   );
 }

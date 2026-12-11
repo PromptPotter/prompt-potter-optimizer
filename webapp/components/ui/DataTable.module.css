@@ -6,11 +6,6 @@
   background: var(--color-background-primary);
 }
 
-.scroll {
-  overflow: auto;
-  position: relative;
-}
-
 .head {
   position: sticky;
   top: 0;
@@ -38,31 +33,23 @@
   text-overflow: ellipsis;
 }
 
-.body {
-  position: relative;
-  min-width: min-content;
-}
-
-.row,
-.group {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-}
-
 .row {
   display: grid;
   align-items: center;
   gap: var(--space-8);
   padding: 0 var(--space-10);
   border-bottom: 1px solid var(--color-border);
+  background: var(--color-background-primary);
   font-size: var(--text-sm);
 }
 
-.flow .row,
-.flow .group {
-  position: relative;
+/* The first column stays while the others scroll under it, wearing its row's ground. */
+.th:first-child,
+.td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: inherit;
 }
 
 .clickable {
@@ -71,11 +58,6 @@
 
 .clickable:hover {
   background: var(--color-background-hover);
-}
-
-/* Base's ring, drawn inside the row: a scroller clips one drawn outside it. */
-.clickable {
-  outline-offset: -2px;
 }
 
 .active,

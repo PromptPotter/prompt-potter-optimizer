@@ -3,12 +3,13 @@ import { renderMarkdownSafe } from "@/lib/markdown";
 import { cycleFileRead } from "@/lib/api";
 import type { FileContentResponse } from "@/lib/api/types";
 import { useRead } from "@/lib/hooks/useRead";
+import type { CyclePath } from "@/lib/ids";
 import { ReadState } from "@/components/ui";
 import { RoundFileView } from "./RoundFileView";
 
 interface Props {
-  campaignId: string | null;
-  cycleId: string | null;
+  // The cycle whose record the file is in.
+  path: CyclePath;
   selected: { scope: string; path: string };
 }
 
@@ -50,19 +51,9 @@ function viewerState(r: FileContentResponse): ViewerState {
   return { body: r.content, isMarkdown: false };
 }
 
-export function FileViewer({ campaignId, cycleId, selected }: Props) {
-  const ready = campaignId && cycleId ? { campaignId, cycleId, selected } : null;
-
-  const read = useRead(
-    ready
-      ? cycleFileRead(
-          [{ campaignId: ready.campaignId, cycleId: ready.cycleId }],
-          ready.selected.scope,
-          ready.selected.path,
-        )
-      : null,
-  );
-  const round = ready ? roundOfFile(ready.selected) : null;
+export function FileViewer({ path, selected }: Props) {
+  const read = useRead(cycleFileRead(path, selected.scope, selected.path));
+  const round = roundOfFile(selected);
 
   // Pane's detail names the file; the read says its size and kind.
   return (
@@ -73,7 +64,7 @@ export function FileViewer({ campaignId, cycleId, selected }: Props) {
             <p className="viewer-meta">
               {f.size} B • {f.content_type}
             </p>
-            <FileBody file={f} round={ready && round !== null ? { at: ready, n: round } : null} />
+            <FileBody file={f} path={path} round={round} />
           </>
         )}
       </ReadState>
@@ -81,22 +72,12 @@ export function FileViewer({ campaignId, cycleId, selected }: Props) {
   );
 }
 
-function FileBody({
-  file,
-  round,
-}: {
-  file: FileContentResponse;
-  round: { at: { campaignId: string; cycleId: string }; n: number } | null;
-}) {
+function FileBody({ file, path, round }: { file: FileContentResponse; path: CyclePath; round: number | null }) {
   const shown = useMemo(() => viewerState(file), [file]);
   if (round !== null) {
     return (
       <div className="viewer-body viewer-structured">
-        <RoundFileView
-          path={[{ campaignId: round.at.campaignId, cycleId: round.at.cycleId }]}
-          round={round.n}
-          raw={shown.body}
-        />
+        <RoundFileView path={path} round={round} raw={shown.body} />
       </div>
     );
   }

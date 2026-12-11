@@ -1,4 +1,3 @@
-import { useMemo, useState } from "react";
 import {
   type CellCandidate,
   type CellRow,
@@ -12,14 +11,16 @@ import {
 } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
 import { fmtLogits, fmtUnit, PLACEHOLDER } from "@/lib/format";
-import { cx } from "@/lib/cx";
-import { useCells, type CellsPreset } from "@/lib/hooks/useCells";
+import { fitnessStyle } from "@/lib/derivations";
+import { useCells, useCellsSubject, type CellsPreset } from "@/lib/hooks/useCells";
 import { shownData } from "@/lib/hooks/useRead";
+import { setViewState, useViewState, type SubjectView } from "@/lib/state/view-state";
 import { openView } from "@/lib/state/workspace";
 import {
   Chip,
   DataTable,
   IconMore,
+  Matrix,
   Menu,
   MenuCheck,
   MenuRadioGroup,
@@ -27,21 +28,28 @@ import {
   Pane,
   SegmentedControl,
   ToolbarSpacer,
+  tableItems,
+  useRowFlips,
   type Column,
+  type MatrixCell,
   type RowGroup,
 } from "@/components/ui";
-import { Fitness, OpenedCell, Verdict } from "./OpenedCell";
+import { SampleTrajectory } from "@/components/dashboard/samples/SampleTrajectory";
+import { measured } from "./columns";
+import { Fitness, OpenedCell } from "./OpenedCell";
 
-type GroupBy = "sample" | "candidate" | "none";
+type By = SubjectView["samples"]["by"];
 
+// `groupBy` fixes the arrangement: unset, it is the one the operator last chose on the cycle.
 interface MeasurementsPreset extends CellsPreset {
-  groupBy?: GroupBy;
+  groupBy?: By;
 }
 
-const GROUPS = [
+const ARRANGED = [
   { value: "sample", label: "Sample" },
   { value: "candidate", label: "Candidate" },
   { value: "none", label: "None" },
+  { value: "matrix", label: "Matrix" },
 ] as const;
 
 type StatusPick = CellStatus | "all";
@@ -108,94 +116,77 @@ export function MeasurementsPane({
   preset?: MeasurementsPreset;
   cell?: string | null;
 }) {
-  const [groupBy, setGroupBy] = useState<GroupBy>(preset.groupBy ?? "none");
-  const [status, setStatus] = useState<StatusPick>("all");
-  const [hideUnmeasured, setHideUnmeasured] = useState(false);
+  const subject = useCellsSubject(preset);
+  const shown = useViewState(subject, "samples");
+  const show = (patch: Partial<SubjectView["samples"]>) => setViewState(subject, { samples: { ...shown, ...patch } });
+  const by = preset.groupBy ?? shown.by;
+  const bySample = by === "sample" || by === "matrix";
 
-  const { datasetName, read, view, setView } = useCells(preset, status === "all" ? undefined : status);
+  const { datasetName, read, view, setView } = useCells(preset, shown.status ?? undefined);
   const body = shownData(read);
-  const { samples, candidates, cells, unit } = useMemo(
-    () => ({
-      samples: body?.samples ?? NO_SAMPLES,
-      candidates: body?.candidates ?? NO_CANDIDATES,
-      cells: body?.cells ?? NO_CELLS,
-      unit: body?.fitness_unit ?? null,
-    }),
-    [body],
-  );
+  const samples = (body?.samples ?? NO_SAMPLES).filter((it) => !bySample || !shown.hideUnmeasured || it.n_measured > 0);
+  const candidates = body?.candidates ?? NO_CANDIDATES;
+  const cells = body?.cells ?? NO_CELLS;
+  const unit = body?.fitness_unit ?? null;
+  const candidateOf = new Map(candidates.map((c) => [c.key, c]));
 
-  const candidateOf = useMemo(() => {
-    const m = new Map<string, CellCandidate>();
-    for (const c of candidates) m.set(c.key, c);
-    return m;
-  }, [candidates]);
+  // A group's header already names what every row under it shares, so its column is not picked.
+  const columns: Column<CellRow>[] = [
+    ...(by === "sample" ? [] : [measured("sample", (c: CellRow) => c.position)]),
+    ...(by === "candidate"
+      ? []
+      : [measured("candidate", (c: CellRow) => ({ label: candidateOf.get(c.candidate)?.label ?? PLACEHOLDER }))]),
+    measured("fitness", (c: CellRow) => ({ cell: c, unit })),
+    {
+      id: "predicted",
+      label: "Predicted",
+      width: "minmax(0, 3fr)",
+      cell: (c) => <span title={c.predicted}>{c.predicted || PLACEHOLDER}</span>,
+    },
+  ];
 
-  // A group's header already names what every row under it shares; fixed tracks, so each row's grid
-  // lines up with the header's, and the predicted answer takes what is left, truncated.
-  const columns = useMemo<Column<CellRow>[]>(() => {
-    const all: (Column<CellRow> & { id: GroupBy | "fitness" | "predicted" })[] = [
-      { id: "sample", label: "Sample", width: "5ch", cell: (c) => `s${c.position}` },
-      {
-        id: "candidate",
-        label: "Candidate",
-        width: "minmax(0, 10ch)",
-        cell: (c) => {
-          const label = candidateOf.get(c.candidate)?.label ?? PLACEHOLDER;
-          return <span title={label}>{label}</span>;
-        },
-      },
-      { id: "fitness", label: "Fitness", width: "6.5rem", cell: (c) => unit && <Verdict cell={c} unit={unit} /> },
-      {
-        id: "predicted",
-        label: "Predicted",
-        width: "minmax(0, 1fr)",
-        cell: (c) => <span title={c.predicted}>{c.predicted || PLACEHOLDER}</span>,
-      },
-    ];
-    return all.filter((c) => c.id !== groupBy);
-  }, [candidateOf, groupBy, unit]);
-
-  const groups = useMemo<RowGroup<CellRow>[] | undefined>(() => {
-    if (groupBy === "none" || unit === null) return undefined;
+  // Served rows bucketed under their sample or candidate, each bucket in the order served.
+  const under = (keyOf: (c: CellRow) => string) => {
     const by = new Map<string, CellRow[]>();
-    const keyOf = groupBy === "sample" ? (c: CellRow) => String(c.position) : (c: CellRow) => c.candidate;
-    for (const c of cells) {
-      const k = keyOf(c);
-      const list = by.get(k);
-      if (list) list.push(c);
-      else by.set(k, [c]);
+    for (const c of cells) by.set(keyOf(c), [...(by.get(keyOf(c)) ?? []), c]);
+    return by;
+  };
+  const groups = ((): RowGroup<CellRow>[] | null => {
+    if (unit === null) return null;
+    if (by === "sample") {
+      const rows = under((c) => String(c.position));
+      return samples.map((it) => {
+        const own = rows.get(String(it.position)) ?? [];
+        return { key: `sample:${it.position}`, header: <SampleHeader it={it} n={own.length} unit={unit} />, rows: own };
+      });
     }
-    if (groupBy === "sample")
-      return samples
-        .filter((it) => !hideUnmeasured || it.n_measured > 0)
-        .map((it) => {
-          const rows = by.get(String(it.position)) ?? [];
-          return { key: String(it.position), header: <SampleHeader it={it} n={rows.length} unit={unit} />, rows };
-        });
+    if (by !== "candidate") return null;
+    const rows = under((c) => c.candidate);
     return candidates.map((c) => {
-      const rows = by.get(c.key) ?? [];
-      return { key: c.key, header: <CandidateHeader c={c} n={rows.length} />, rows };
+      const own = rows.get(c.key) ?? [];
+      return { key: `candidate:${c.key}`, header: <CandidateHeader c={c} n={own.length} />, rows: own };
     });
-  }, [groupBy, cells, samples, candidates, hideUnmeasured, unit]);
+  })();
 
-  const walk = useMemo(
-    () => (groups ? groups.flatMap((g) => g.rows) : cells),
-    [groups, cells],
-  );
+  // Prev and next step over the rows the table draws: a folded group's are not among them.
+  const records = groups ? { groups } : { rows: cells };
+  const expandedByDefault = by !== "sample";
+  const { flipped } = useRowFlips(subject);
+  const walk = tableItems(records, cellId, flipped, expandedByDefault).flatMap((it) => (it.kind === "row" ? [it.row] : []));
   const openIdx = cell === null ? -1 : walk.findIndex((c) => c.answer === cell);
-  const activeRowId = openIdx >= 0 ? cellId(walk[openIdx]!) : null;
+  const opened = openIdx >= 0 ? walk[openIdx]! : null;
 
   const open = (c: CellRow) => openView("samples", c.answer);
 
   // The key the rows were ranked by, off the server's echo — never the pick, which moves first.
   const scope: HardSamplesScope = preset.scope ?? view.scope;
-  const ranked = groupBy === "sample" ? (body?.order ?? null) : null;
+  const ranked = bySample ? (body?.order ?? null) : null;
 
   // Every choice that moves the numbers below is named here, so none hides behind the ⋯ menu.
   const summary = [
     datasetName,
     HEATMAP_SCOPE_LABELS[scope],
-    groupBy === "none" ? null : `by ${groupBy}`,
+    by === "none" ? null : by === "matrix" ? "sample × candidate" : `by ${by}`,
     ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
     `${samples.length} samples`,
     body ? `${body.total_measurements} graded cells` : null,
@@ -205,7 +196,6 @@ export function MeasurementsPane({
     .filter(Boolean)
     .join(" · ");
 
-  const opened = openIdx >= 0 ? walk[openIdx]! : null;
   const detail = cell === null || unit === null ? null : {
     label: opened ? `Sample ${opened.position}` : "Sample",
     step: {
@@ -220,86 +210,129 @@ export function MeasurementsPane({
     children: <OpenedCell answer={cell} unit={unit} />,
   };
 
+  // The choices this mount offers: a preset's own are fixed, so they are not among them.
+  const choices = (close: () => void) => [
+    preset.groupBy === undefined && (
+      <MenuRadioGroup
+        key="by"
+        label="Group by"
+        value={by}
+        options={ARRANGED}
+        onChange={(v) => {
+          show({ by: v });
+          close();
+        }}
+      />
+    ),
+    preset.scope === undefined && (
+      <MenuRadioGroup
+        key="scope"
+        label="Data scope"
+        value={view.scope}
+        options={SCOPES}
+        onChange={(v) => {
+          setView({ ...view, scope: v });
+          close();
+        }}
+      />
+    ),
+    ranked && (
+      <MenuRadioGroup
+        key="order"
+        label="Rank samples by"
+        value={view.rankedBy ?? ranked}
+        options={ORDERS}
+        onChange={(v) => {
+          setView({ ...view, rankedBy: v });
+          close();
+        }}
+      />
+    ),
+    bySample && (
+      <MenuCheck key="unmeasured" on={shown.hideUnmeasured} onClick={() => show({ hideUnmeasured: !shown.hideUnmeasured })}>
+        Hide unmeasured
+      </MenuCheck>
+    ),
+  ].filter((choice) => choice !== false && choice !== null);
+
   const toolbar = (
     <>
-      <SegmentedControl ariaLabel="Cell status" value={status} onChange={setStatus} options={STATUSES} />
+      <SegmentedControl
+        ariaLabel="Cell status"
+        value={shown.status ?? "all"}
+        onChange={(v) => show({ status: v === "all" ? null : v })}
+        options={STATUSES}
+      />
       <ToolbarSpacer />
-      <Menu
-        renderTrigger={({ open, toggle }) => (
-          <Chip icon on={open} expanded={open} ariaLabel="More measurement options" onClick={toggle}>
-            <IconMore />
-          </Chip>
-        )}
-      >
-        {({ close }) => (
-          <>
-            <MenuRadioGroup
-              label="Group by"
-              value={groupBy}
-              options={GROUPS}
-              onChange={(v) => {
-                setGroupBy(v);
-                close();
-              }}
-            />
-            {preset.scope === undefined && (
-              <>
-                <MenuSep />
-                <MenuRadioGroup
-                  label="Data scope"
-                  value={view.scope}
-                  options={SCOPES}
-                  onChange={(v) => {
-                    setView({ ...view, scope: v });
-                    close();
-                  }}
-                />
-              </>
-            )}
-            {ranked && (
-              <>
-                <MenuSep />
-                <MenuRadioGroup
-                  label="Rank samples by"
-                  value={view.rankedBy ?? ranked}
-                  options={ORDERS}
-                  onChange={(v) => {
-                    setView({ ...view, rankedBy: v });
-                    close();
-                  }}
-                />
-              </>
-            )}
-            {groupBy === "sample" && (
-              <>
-                <MenuSep />
-                <MenuCheck on={hideUnmeasured} onClick={() => setHideUnmeasured((v) => !v)}>
-                  Hide unmeasured
-                </MenuCheck>
-              </>
-            )}
-          </>
-        )}
-      </Menu>
+      {choices(() => {}).length > 0 && (
+        <Menu
+          renderTrigger={({ open, toggle }) => (
+            <Chip icon on={open} expanded={open} ariaLabel="More measurement options" onClick={toggle}>
+              <IconMore />
+            </Chip>
+          )}
+        >
+          {({ close }) => choices(close).flatMap((choice, i) => (i === 0 ? [choice] : [<MenuSep key={i} />, choice]))}
+        </Menu>
+      )}
     </>
   );
+
+  const cellAt = new Map(by === "matrix" ? cells.map((c) => [cellId(c), c]) : []);
+  // One cell of the matrix: a graded one wears `fitnessStyle`'s shade and says its grade; an errored
+  // one is `x`, an unscored one `?`, and a pair nothing measured draws no cell.
+  const matrixCell = (position: string, candidate: string): MatrixCell | null => {
+    const c = cellAt.get(`${candidate}\u001f${position}`);
+    if (c === undefined || unit === null) return null;
+    const grade = c.fitness == null ? null : fmtUnit(unit, c.fitness);
+    return {
+      label: [candidateOf.get(candidate)?.label, `s${position}`, SAMPLE_STATUS_LABELS[c.status], grade].filter(Boolean).join(" · "),
+      mark: grade ?? (c.status === "ERR" ? "x" : "?"),
+      ...(c.fitness != null && { shade: fitnessStyle(c.fitness) }),
+      current: c.answer === cell,
+      press: () => open(c),
+    };
+  };
 
   // A 404 answers no cells yet: a landed read with none is the table's empty, never a wait.
   return (
     <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements">
-      <div className={cx("ms-body", read.status === "loading" && "is-stale")}>
+      <div className="ms-body">
         <p className="ms-summary">{summary}</p>
-        <DataTable
-          ariaLabel="Measured cells"
-          columns={columns}
-          rows={groups ? undefined : cells}
-          groups={groups}
-          getRowId={cellId}
-          activeRowId={activeRowId}
-          onRowClick={open}
-          expandedByDefault={groupBy !== "sample"}
-          empty="No measured cells here yet."
-        />
+        {by === "matrix" ? (
+          <Matrix
+            ariaLabel="Measured cells, sample by candidate"
+            corner="Sample"
+            rows={samples.map((it) => ({
+              key: String(it.position),
+              title: it.query,
+              label: (
+                <>
+                  <span className="ms-rank">#{it.hard_sample_rank}</span>
+                  <span className="ms-sid">s{it.position}</span>
+                  {unit && <Fitness value={it.mean_fitness} unit={unit} />}
+                </>
+              ),
+            }))}
+            columns={candidates.map((c) => ({ key: c.key, label: c.label, title: c.label }))}
+            cell={matrixCell}
+            empty="No measured cells here yet."
+          />
+        ) : (
+          <DataTable
+            ariaLabel="Measured cells"
+            columns={columns}
+            {...records}
+            subject={subject}
+            rowCount={body?.total_measurements}
+            getRowId={cellId}
+            activeRowId={opened && cellId(opened)}
+            onRowClick={open}
+            expandedByDefault={expandedByDefault}
+            empty="No measured cells here yet."
+          />
+        )}
+        {by === "matrix" && preset.path === undefined && <SampleTrajectory />}
       </div>
     </Pane>
   );

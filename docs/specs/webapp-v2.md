@@ -254,7 +254,9 @@ As of 2026-12-04:
 - the family rows as data (`shell/families.tsx`): label, reading, glances and body, with a masthead door for every
   family a column draws;
 - marks on a shared axis have one renderer, `ui/Plot` (SVG), on the axis `plot-axis.ts::plotAxis` derives from
-  served rows; chart.js is gone.
+  served rows; chart.js is gone;
+- every list of rows draws on `ui/Rows` through `ui/DataTable`, `ui/Matrix` or `ui/Tree`, but for Compare's tables.
+  The Heatmap is the matrix lens of Samples, and the Samples lens is kept in the view store.
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
 

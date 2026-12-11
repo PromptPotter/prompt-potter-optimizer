@@ -24,7 +24,6 @@
   .pipeline-stack{padding:0}
   .round-axis-label{display:none}
   .round-tab{min-width:30px;height:30px;min-height:30px;font-size:var(--text-xs)}
-  .hs-mini-btn{height:26px}
   .run-card{font-size:var(--text-sm)}
   .hsp-row{font-size:var(--text-xs);line-height:1.5}
   .hsp-spread{flex-direction:row;align-items:baseline;gap:var(--space-8);width:100%;justify-content:space-between;border-left:0;border-top:1px solid var(--color-border);padding:var(--space-4) 0 0}
@@ -42,10 +41,6 @@
 
   .account-body{padding:var(--space-18) var(--space-16) var(--space-14);gap:var(--space-12)}
   .login-button{padding:var(--space-14) var(--space-16);font-size:var(--text-md)}
-}
-
-@media (pointer:coarse){
-  .hs-mini-btn.resizable::after{opacity:1}
 }
 
 /* Gated on (pointer:coarse), not width: a touchscreen laptop gets the 44px floor too. The floor is the

@@ -24,11 +24,10 @@ test.describe("records", () => {
   test("Files opens a document without crashing the view", async ({ page, rich }) => {
     await open(page, `${rich.addr}/files`);
     const tree = page.locator("#view-files .tree-pane");
-    await expect(tree).toBeVisible();
-    const entries = tree.getByRole("button");
-    const n = await entries.count();
-    test.skip(n === 0, "this campaign has written no files yet");
-    await entries.first().click();
+    // A file is a row with nothing to fold; the first is waited for, never counted before it draws.
+    const file = tree.locator('[role="treeitem"]:not([aria-expanded])').first();
+    await expect(file).toBeVisible();
+    await file.click();
     await ready(page);
   });
 });

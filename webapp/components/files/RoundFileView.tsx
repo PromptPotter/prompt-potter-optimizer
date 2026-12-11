@@ -1,78 +1,36 @@
 import { useState } from "react";
-import { Badge, CardFrame, DataTable, FailureLine, Term, type Column } from "@/components/ui";
+import { Badge, DataTable, FailureLine, type Column } from "@/components/ui";
+import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { PairedLift } from "@/components/searchpoint/PairedLift";
-import type { PairedReading, ServedArm } from "@/lib/api/types";
+import { DISPLAY_METRIC_INFO, type ServedArm } from "@/lib/api/types";
 import { fmtEstimate, fmtSigned, fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
 import type { CyclePath } from "@/lib/ids";
 
 // A round FILE is the checkout of a served round: it renders that round, and the file only as raw text.
-function ArmLift({ reading }: { reading: PairedReading | null }) {
-  if (reading === null) return <>—</>;
-  return (
-    <PairedLift reading={reading}>
-      {({ estimate }) => fmtEstimate(estimate)}
-    </PairedLift>
-  );
-}
-
-function scoreboardColumns(arms: readonly ServedArm[]): Column<ServedArm>[] {
-  // The column takes its readings' one served name; where they differ, each row says its own.
-  const [only, ...others] = new Set(arms.flatMap(({ reading: s }) => s.vs_reference_name ?? []));
-  const shared = only !== undefined && others.length === 0 ? only : null;
-  return [
-    { id: "rank", label: "#", width: "3rem", cell: (r) => r.rank },
-    {
-      id: "candidate",
-      label: "Candidate",
-      width: "minmax(0, 3fr)",
-      cell: ({ reading: s }) => (
-        <span className="round-file-clip" title={s.changes_description}>
-          {s.changes_description || s.arm.label}
-        </span>
-      ),
-    },
-    {
-      id: "fitness",
-      label: "Fitness",
-      width: "6rem",
-      align: "end",
-      cell: ({ reading: s }) => fmtEstimate(s.own?.fitness) ?? PLACEHOLDER,
-    },
-    {
-      id: "composite",
-      label: "Composite",
-      width: "6rem",
-      align: "end",
-      cell: ({ reading: s }) => fmtEstimate(s.own?.composite) ?? PLACEHOLDER,
-    },
-    {
-      id: "lift",
-      label: (
-        <Term content="The candidate's blocked lift over the parent, with its 95% interval. An interval spanning 0 means the round could not separate them.">
-          Lift {shared}
-        </Term>
-      ),
-      width: "minmax(0, 2fr)",
-      cell: ({ reading: s }) => (
-        <>
-          <ArmLift reading={s.vs_reference} />
-          {shared === null && s.vs_reference_name && (
-            <span className="round-file-dim"> {s.vs_reference_name}</span>
-          )}
-        </>
-      ),
-    },
-    {
-      id: "win",
-      label: "Win",
-      width: "3rem",
-      cell: ({ reading: s }) => (s.election.selected ? <span className="pass">win</span> : ""),
-    },
-  ];
-}
+const SCOREBOARD: readonly Column<ServedArm>[] = [
+  measured("rank", (r: ServedArm) => r.rank),
+  measured("candidate", ({ reading: s }: ServedArm) => ({
+    label: s.changes_description || s.arm.label,
+    title: s.changes_description,
+  })),
+  measured("fitness", ({ reading: s }: ServedArm) => ({ estimate: s.own?.fitness })),
+  {
+    id: "composite",
+    label: DISPLAY_METRIC_INFO.composite.label,
+    width: "6rem",
+    cell: ({ reading: s }) => fmtEstimate(s.own?.composite) ?? PLACEHOLDER,
+  },
+  // Each row names the reference its lift was read against.
+  measured("lift", ({ reading: s }: ServedArm) => ({ reading: s.vs_reference, reference: s.vs_reference_name })),
+  {
+    id: "win",
+    label: "Win",
+    width: "3rem",
+    cell: ({ reading: s }) => (s.election.selected ? <span className="pass">win</span> : ""),
+  },
+];
 
 export function RoundFileView({
   path,
@@ -127,14 +85,18 @@ export function RoundFileView({
       </div>
 
       {doc && doc.candidates.length > 0 && (
-        <CardFrame title={<span>Scoreboard</span>} actions={<Badge>{doc.candidates.length}</Badge>}>
+        <>
+          <div className="round-file-summary-row">
+            <strong>Scoreboard</strong>
+            <Badge>{doc.candidates.length}</Badge>
+          </div>
           <DataTable
-            columns={scoreboardColumns(doc.candidates)}
+            columns={SCOREBOARD}
             rows={doc.candidates}
             getRowId={(r) => r.reading.arm.key}
             ariaLabel={`Round ${round} scoreboard`}
           />
-        </CardFrame>
+        </>
       )}
 
       {headline && (

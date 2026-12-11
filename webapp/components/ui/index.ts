@@ -25,3 +25,6 @@ export * from "./Toolbar";
 export * from "./ValueList";
 export * from "./VendorLogo";
 export * from "./DataTable";
+export * from "./Rows";
+export * from "./Matrix";
+export * from "./Tree";

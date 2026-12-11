@@ -1,5 +1,6 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type {
+  CellStatus,
   HardSampleOrder,
   HardSamplesScope,
   HierarchyCampaign,
@@ -14,8 +15,9 @@ import { createModuleStore } from "./module-store";
 // about: a campaign's own fields sit under its campaign address. Ids, flags and UI keys only —
 // never a measurement, a mask or a lens.
 export interface SubjectView {
-  // Sidebar rows the operator opened, under their campaign: every row starts closed.
-  opened: readonly string[];
+  // Rows flipped from their list's default, under the subject the list reads: a sidebar row
+  // starts closed, under its campaign; a Files folder starts open, under its cycle.
+  flipped: readonly string[];
   // The cycle and pick last chosen on the campaign (`address.ts::formatPick`'s spelling).
   viewedPath: string | null;
   viewedPick: string | null;
@@ -29,9 +31,12 @@ export interface SubjectView {
   paging: { anchor: string | null; pages: number };
   // The cycle's cell roster controls; `rankedBy` null reads the served order.
   cells: { scope: HardSamplesScope; rankedBy: HardSampleOrder | null };
+  // How the Samples pane arranges the cycle's cells, and which it draws: flat, grouped, or the
+  // sample × candidate matrix; a null status draws every one.
+  samples: { by: "none" | "sample" | "candidate" | "matrix"; status: CellStatus | null; hideUnmeasured: boolean };
   // The cycle's look-ahead as pressed before Max speed went on: switching it off returns there.
   beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
-  // The file the Files pane shows, under the root cycle it lists.
+  // The file the Files pane shows, under the viewed cycle it lists.
   filePick: { scope: string; path: string } | null;
 }
 
@@ -63,7 +68,7 @@ const flag = (x: unknown) => typeof x === "boolean";
 const count = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 
 const FIELDS: Fields<SubjectView> = {
-  opened: { initial: [], stored: strings },
+  flipped: { initial: [], stored: strings },
   viewedPath: { initial: null, stored: key },
   viewedPick: { initial: null, stored: key },
   expandedLanes: { initial: [], stored: strings },
@@ -71,6 +76,7 @@ const FIELDS: Fields<SubjectView> = {
   maskOpen: { initial: false, stored: flag },
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
   cells: { initial: { scope: "campaign", rankedBy: null }, stored: null },
+  samples: { initial: { by: "sample", status: null, hideUnmeasured: false }, stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
   filePick: { initial: null, stored: null },
 };
@@ -199,15 +205,34 @@ export function useViewState<K extends ViewField>(address: string | null, field:
   return store.useStore(select);
 }
 
-// A sidebar row's twist: open only once pressed, kept under its campaign.
-export function useOpenRow(row: string): { open: boolean; toggle: () => void } {
-  const owner = ownerOfAddress(row);
-  const opened = useViewState(owner, "opened");
-  const toggle = useCallback(() => {
-    const now = viewStateOf(owner).opened;
-    setViewState(owner, { opened: now.includes(row) ? now.filter((r) => r !== row) : [...now, row] });
-  }, [owner, row]);
-  return { open: opened.includes(row), toggle };
+// The one writer of a flip; a null subject keeps nothing.
+export function flipRow(subject: string | null, key: string): void {
+  const now = viewStateOf(subject).flipped;
+  setViewState(subject, { flipped: now.includes(key) ? now.filter((k) => k !== key) : [...now, key] });
+}
+
+// A list's flipped rows and its flip; a null subject keeps nothing, so its `flip` is null.
+export function useFlipped(subject: string | null): {
+  flipped: readonly string[];
+  flip: ((key: string) => void) | null;
+} {
+  const flipped = useViewState(subject, "flipped");
+  const flip = useCallback((key: string) => flipRow(subject, key), [subject]);
+  return { flipped, flip: subject === null ? null : flip };
+}
+
+// The flipped rows of a list whose rows sit under several subjects: a sidebar row under its campaign.
+export function useFlippedUnder(rows: readonly { key: string; subject: string | null }[]): ReadonlySet<string> {
+  const select = useCallback(
+    (s: { subjects: Store }) =>
+      rows
+        .filter((r) => r.subject !== null && s.subjects[r.subject]?.flipped?.includes(r.key) === true)
+        .map((r) => r.key)
+        .join("\n"),
+    [rows],
+  );
+  const joined = store.useStore(select);
+  return useMemo(() => new Set(joined === "" ? [] : joined.split("\n")), [joined]);
 }
 
 const loadedDevice = (): Partial<DeviceView> => storedOf(DEVICE_FIELDS, readStored(STORAGE_KEYS.device));
