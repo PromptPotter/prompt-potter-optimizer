@@ -8703,6 +8703,12 @@
         "additionalProperties": false,
         "properties": {
           "status": {
+            "description": "The box's verdict over every probe as last checked; the word alone",
+            "enum": [
+              "held",
+              "broken",
+              "unverified"
+            ],
             "title": "Status",
             "type": "string"
           },

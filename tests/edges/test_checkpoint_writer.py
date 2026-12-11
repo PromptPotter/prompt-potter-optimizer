@@ -112,7 +112,9 @@ def test_a_home_whose_checkpoints_take_no_write_reads_broken_and_its_appends_sti
     record = RoundWarningRecord(kind="layer_parse_failure", message="past")
     index.land(ledger_log(ledger).append(record), (record,))
     assert len(index.view(LedgerClock)) == len(ledger.read_bytes().splitlines()), "an append did not land"
+    assert health.FOLD_CHECKPOINTS in health.verdict(fact_root()).unverified, "a probe never read stood held"
     asyncio.run(health.check(fact_root()))
-    assert health.briefing(fact_root())[health.FOLD_CHECKPOINTS]["state"] == "broken", (
+    stands = health.verdict(fact_root())
+    assert stands.state == "broken" and health.FOLD_CHECKPOINTS in stands.broken, (
         "a home that takes no checkpoint reported it nowhere"
     )

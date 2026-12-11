@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 1 row | none | first: every chain pays it |
-| D 1 | R20 | env, home and public host read once | PARTLY | none yet · 3 rows | none | — |
+| D 1 | R20 | env, home and public host read once | PARTLY | none yet · 2 rows | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
 | D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a–c) | hand-read states → 0 · 3 rows | none | — |
@@ -691,7 +691,7 @@ start): [`gate-readings.md`](../operations/gate-readings.md).
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
-Lane D · **PARTLY** (`e8feb5f63`) · probe: none yet; 3 rows stand · keys: none · files: `health.py`, `cli/main.py`,
+Lane D · **PARTLY** (`e8feb5f63`) · probe: none yet; 2 rows stand · keys: none · files: `cli/main.py`,
 `datasets/authored.py`, `mcp/server.py`.
 
 - **The MCP door's host guard reads the CORS origins** (box landing, 11-28):
@@ -708,11 +708,6 @@ Lane D · **PARTLY** (`e8feb5f63`) · probe: none yet; 3 rows stand · keys: non
   Root: the install's public host is one fact that the guard and the CORS list both derive from, never
   a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
-- **A process's `Root` is built by hand past its door** (x16-envdoor, 12-03): `store/root.py::Root.pacings`
-  defaults to an uncapped book, so `health.py::_box` builds `Root(path)` with no install caps and a book of its own (a
-  job's process takes the caps through `Root.from_env`, `worker.py::work`). Root: `pacings` has no default; a door's
-  `Root` rides down. **Re-test:** `git grep -n "Root(" -- promptpotter | grep -v "Root()"` reads 0 outside `root.py`
-  and the doors.
 - **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
   is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
   `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are

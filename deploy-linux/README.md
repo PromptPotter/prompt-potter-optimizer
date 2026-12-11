@@ -451,7 +451,11 @@ webhooks one n8n Header Auth credential with that name and value.
 - **What accounts did, into your morning briefing** — `N8N_TRAIL_WEBHOOK_URL` in the **bot's**
   file; every half hour the bot POSTs the last 24 h of `/trail` lines plus the box's health
   (`promptpotter/application/notices.py::forward_trail_to_briefing`). Each send is the whole window, so an offline box
-  shows as an old `as_of`. The briefing cannot ask — that would be an inbound cross-tenant read.
+  shows as an old `as_of`. Its `verdict` is the box's one standing over every probe (`state`: `held`,
+  `broken` or `unverified`; the names under `broken` and `unverified`; `said`, the line to print; each
+  probe's own `state`, `said`, `since` and `fix` stand under `health`): a
+  receiver prints it, and reads an arrival as the box talking, never as the box well. `/api/v1/health`
+  serves the same word as `status`, as last checked. The briefing cannot ask — that would be an inbound cross-tenant read.
 - **The box's health** — `promptpotter health` runs every probe (`application/health.py::probes`:
   remote backends, each sign-in provider's view of `oidc.json`, each LLM key, and the operator
   channel itself, `channel:telegram`, broken on a refused token or a webhook holding the bot, which

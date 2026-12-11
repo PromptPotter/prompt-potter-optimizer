@@ -29,7 +29,8 @@ export interface NextAct {
 }
 
 export interface HealthResponse {
-  status: string;
+  /** The box's verdict over every probe as last checked; the word alone */
+  status: 'held' | 'broken' | 'unverified';
   timestamp: string;
   /** `APP_VERSION` — the browser's one source of it */
   version: string;
@@ -5401,7 +5402,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b60953853799c583";
+export const SERVED_CONTRACT = "0a2183513936c57a";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

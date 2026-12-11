@@ -23,7 +23,6 @@ from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
 from promptpotter.domain.cycle_line import RecordClasses
-from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.records.workspace import HealthReader, HealthRecord, HealthState
 from promptpotter.domain.said import Said
 from promptpotter.infrastructure.identity.accounts import build_identity_bundle
@@ -34,7 +33,7 @@ from promptpotter.infrastructure.llm.openai_compat import ProviderSpec
 from promptpotter.infrastructure.llm.registry import keyed_specs
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import build_stores
+from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.tls import tls_context
 
 
@@ -297,25 +296,22 @@ class _LastProbes:
 LEDGER_FOLDS = (_LastProbes,)
 
 
-def _box(projects_root: Path) -> WorkspaceDir:
+def _box(root: Root) -> Stores:
     """The box's own tenant: what fails for every account is kept where its host reads."""
-    root = Root(projects_root.parent)
-    return build_stores(registered_or_default_identity(root), root=root).base_dir
+    return build_stores(registered_or_default_identity(root), root=root)
 
 
-def standing(projects_root: Path) -> dict[str, HealthRecord]:
-    """Each probe's last change; no record reads as held."""
-    ledger = CycleEventLog.workspace_path(_box(projects_root))
-    return LedgerIndex.of(ledger).view(_LastProbes)
+def standing(root: Root) -> dict[str, HealthRecord]:
+    """Each probe's last read state; no record is a probe never read."""
+    return LedgerIndex.of(CycleEventLog.workspace_path(_box(root).base_dir)).view(_LastProbes)
 
 
 def sign_in_refused(root: Root, provider: str, why: str, refusal: SignInRefusal) -> SignInRefusal:
     """A sign-in the provider or its exchange turned down, filed once on the box's trail (nobody
     signed in yet, so it is the box's own to keep). Here, beside the probe it reads: no retry of
     the person's mends a provider the health check found refusing this server."""
-    box = build_stores(registered_or_default_identity(root), root=root)
-    record_refusal(box, subject=f"sign-in through {provider}: {why}")
-    last = standing(box.projects_root).get(signin_probe(provider))
+    record_refusal(_box(root), subject=f"sign-in through {provider}: {why}")
+    last = standing(root).get(signin_probe(provider))
     return "signin_unavailable" if last is not None and last.state == "broken" else refusal
 
 
@@ -344,18 +340,19 @@ class Checked(NamedTuple):
     reading: Reading
     # The change this check recorded, or None where the probe stood where it was.
     change: HealthRecord | None
+    # The probe had no standing before this check: its first held reading is no news.
+    first: bool
 
 
-def _recorded(projects_root: Path, probe: Probe, reading: Reading, last: HealthRecord | None) -> Checked:
-    """*reading* lands on the ledger where it changes *last*, its probe's standing; `unverified`
-    never does."""
-    was = last.state if last is not None else "held"
+def _recorded(root: Root, probe: Probe, reading: Reading, last: HealthRecord | None) -> Checked:
+    """*reading* lands on the ledger where it changes *last*, its probe's standing, or is its first;
+    `unverified` never does, so what was last read stands."""
     change: HealthRecord | None = None
     match reading.state:
-        case "held" | "broken" as state if state != was:
+        case "held" | "broken" as state if last is None or state != last.state:
             change = HealthRecord(probe=probe.name, state=state, said=reading.said, by=reading.by)
-            CycleEventLog.open_workspace(_box(projects_root)).append(change)
-    return Checked(probe, reading, change)
+            CycleEventLog.open_workspace(_box(root).base_dir).append(change)
+    return Checked(probe, reading, change, first=last is None)
 
 
 async def _read(probe: Probe, last: HealthRecord | None) -> Reading:
@@ -367,24 +364,21 @@ async def _read(probe: Probe, last: HealthRecord | None) -> Reading:
 
 
 async def check(root: Root) -> list[Checked]:
-    projects_root = root.projects_root
     roster = probes(root)
-    last = standing(projects_root)
+    last = standing(root)
     readings = await asyncio.gather(*(_read(probe, last.get(probe.name)) for probe in roster))
     return [
-        _recorded(projects_root, probe, reading, last.get(probe.name))
-        for probe, reading in zip(roster, readings, strict=True)
+        _recorded(root, probe, reading, last.get(probe.name)) for probe, reading in zip(roster, readings, strict=True)
     ]
 
 
-def poll_answered(projects_root: Path, token: str, refused: str | None) -> Checked:
+def poll_answered(root: Root, token: str, refused: str | None) -> Checked:
     """The admin bot's poll is its channel's one reader, so what it was answered is the channel's
     standing: a refusal stands until a poll is answered, which holds the channel again."""
     reading = Reading(
         "held" if refused is None else "broken", "polled" if refused is None else f"refused: {refused}", by="poll"
     )
-    last = standing(projects_root).get(_CHANNEL)
-    return _recorded(projects_root, _operator_channel(token), reading, last)
+    return _recorded(root, _operator_channel(token), reading, standing(root).get(_CHANNEL))
 
 
 def notice(checked: Checked) -> str | None:
@@ -393,7 +387,7 @@ def notice(checked: Checked) -> str | None:
         return None
     if checked.change.state == "broken":
         return f"⚠ {checked.probe.name} is BROKEN: {checked.reading.said}\nFix: {checked.probe.fix}"
-    return f"✓ {checked.probe.name} works again."
+    return None if checked.first else f"✓ {checked.probe.name} works again."
 
 
 def row(checked: Checked) -> str:
@@ -401,14 +395,36 @@ def row(checked: Checked) -> str:
     return f"{said}; fix: {checked.probe.fix}" if checked.reading.state == "broken" else said
 
 
+class Verdict(NamedTuple):
+    """The box's ONE standing over every probe: no receiver derives its own from a send arriving."""
+
+    state: HealthState
+    said: str
+    broken: list[str]
+    unverified: list[str]
+
+
 def briefing(root: Root) -> dict[str, dict[str, str | None]]:
-    """Every probe's standing state, since when, and its fix."""
-    last = standing(root.projects_root)
+    """Every probe's standing, what its read said, since when, and its fix; one never read is unverified."""
+    last = standing(root)
     return {
         probe.name: {
-            "state": last[probe.name].state if probe.name in last else "held",
-            "since": last[probe.name].timestamp if probe.name in last else None,
+            "state": read.state if read else "unverified",
+            "said": read.said if read else None,
+            "since": read.timestamp if read else None,
             "fix": probe.fix,
         }
         for probe in probes(root)
+        for read in [last.get(probe.name)]
     }
+
+
+def verdict(root: Root) -> Verdict:
+    """Broken where any probe stands so; unverified where none does and one was never read."""
+    rows = briefing(root)
+    broken, unverified = (sorted(n for n, row in rows.items() if row["state"] == word) for word in Verdict._fields[2:])
+    said = "; ".join(
+        f"{word}: {', '.join(names)}" for word, names in (("broken", broken), ("unverified", unverified)) if names
+    )
+    state: HealthState = "broken" if broken else "unverified" if unverified else "held"
+    return Verdict(state, said or "every check holds", broken, unverified)

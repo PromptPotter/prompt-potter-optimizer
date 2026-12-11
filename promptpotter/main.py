@@ -35,6 +35,7 @@ from promptpotter.config.paths import webapp_static_root
 from promptpotter.config.settings import APP_VERSION, auth_is_open, non_utf8_encoding, settings
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import CommandAcceptedBody
+from promptpotter.domain.records.workspace import HealthState
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import MAX_UPLOAD_BYTES, RequestBody, StrictModel
@@ -244,7 +245,7 @@ _health = APIRouter(tags=["Health"])
 
 
 class HealthResponse(StrictModel):
-    status: str
+    status: HealthState = Field(description="The box's verdict over every probe as last checked; the word alone")
     timestamp: str
     version: str = Field(description="`APP_VERSION` — the browser's one source of it")
     webapp: Said | None = Field(
@@ -253,10 +254,10 @@ class HealthResponse(StrictModel):
 
 
 @_health.get("/health")
-async def health_check() -> HealthResponse:
-    return HealthResponse(
-        status="healthy", timestamp=utcnow_iso(), version=APP_VERSION, webapp=await asyncio.to_thread(health.stale_page)
-    )
+async def health_check(request: Request) -> HealthResponse:
+    stands = await asyncio.to_thread(health.verdict, request.app.state.root)
+    page = await asyncio.to_thread(health.stale_page)
+    return HealthResponse(status=stands.state, timestamp=utcnow_iso(), version=APP_VERSION, webapp=page)
 
 
 class RouterMount(NamedTuple):

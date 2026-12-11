@@ -102,7 +102,7 @@ def tell_shutdown(root: Root, registry: JobRegistry) -> None:
 
 def tell_poll(root: Root, token: str, refused: str | None) -> None:
     """What the admin bot's poll was answered, told where it changes its channel's standing."""
-    _tell(root, health.poll_answered(root.projects_root, token, refused))
+    _tell(root, health.poll_answered(root, token, refused))
 
 
 def tell_power(root: Root, was: PowerLevel) -> PowerLevel:
@@ -136,6 +136,8 @@ def forward_trail_to_briefing(root: Root) -> bool:
             "window_hours": _TRAIL_WINDOW_H,
             "accounts": [{"who": account.who, "lines": trail_fields(account)} for account in trails],
             "unreadable": unreadable,
+            # The box's standing, which the receiver prints: an arrival says only that the box talks.
+            "verdict": health.verdict(root)._asdict(),
             "health": health.briefing(root),
         },
         what="Trail forward",

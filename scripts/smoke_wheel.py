@@ -176,7 +176,7 @@ def main() -> int:
         else:
             raise AssertionError(f"nothing answered at {base}/api/v1/health within 90s")
         assert status == 200, f"health answered {status}: {body[:300]!r}"
-        assert json.loads(body).get("status") == "healthy", f"health body: {body[:300]!r}"
+        assert json.loads(body).get("status") in ("held", "broken", "unverified"), f"health body: {body[:300]!r}"
 
         status, body, _ = _get(f"{base}/api/v1/hierarchy")
         assert status == 200, f"GET /api/v1/hierarchy answered {status}: {body[:300]!r}"
