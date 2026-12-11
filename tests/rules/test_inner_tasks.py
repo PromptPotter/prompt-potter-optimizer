@@ -10,6 +10,7 @@ from promptpotter.application.datasets.loaders import samples_from_dicts
 from promptpotter.application.inner.tasks import InnerTasks, ResolvedInnerPanel
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import DatasetSplit, partition_bank
+from promptpotter.domain.l4.cells import cell_key
 from promptpotter.domain.layer_fold import Folded
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import running_only
@@ -67,3 +68,11 @@ def test_an_l4_pool_seats_a_held_out_environment_out_of_the_pin() -> None:
     assert (environments.search, environments.bench) == ((drawn,), (seated,)), (
         "a held-out environment was drawn for the search"
     )
+
+
+def test_a_cells_key_moves_with_its_inner_matchers_revision_and_is_byte_equal_without_one() -> None:
+    # A cell's answer is its inner run's outcome, graded once: under another contract it is another cell.
+    # The first literal is the key as it read at d1526bc71, before a key named a revision.
+    for revisions, key in (({}, "42403582fd142b21"), ({"em_match": 2}, "5aeaef7fe47938fe")):
+        assert cell_key("root", 4, "t", revisions) == key, f"a seat whose inner formula holds {revisions}"
+    assert cell_key("root", 4, "t", {"em_match": 3}) != cell_key("root", 4, "t", {"em_match": 2})

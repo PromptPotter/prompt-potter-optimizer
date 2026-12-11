@@ -13,7 +13,7 @@ from offline_world import Router
 from rules.identity_values import _GEOMETRY, _connector_config
 from world import mint_now
 
-from edges.factories import declaration_of, jumping_clock, launched_bank
+from edges.factories import declaration_of, jumping_clock, launched_bank, revise_matcher
 from edges.identity_world import _INNER_NODES, _DeclaredLaunch, inner_seat
 from promptpotter.application.bench.task_context import checkin_output
 from promptpotter.application.config_map import bench_defaults_pin
@@ -230,7 +230,9 @@ def test_a_task_text_on_the_unframed_ablation_pays_no_framing_and_writes_none(
     )
 
 
-def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(built_stores: Stores, offline: Router) -> None:
+def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
+    built_stores: Stores, offline: Router, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A cell is keyed by what its seat's session loads and no other cell's: adding an inner dataset
     # re-keys no banked cell, and an edit to a seat dataset's `task.md` re-keys every seat on it alone.
     launched_bank(built_stores, offline, samples(80, "TRUE", query="claim "))
@@ -259,6 +261,12 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(built_stor
     assert keyed(deeper)[0]["seed-0"] != before["seed-0"], (
         "a deeper cell kept the shallow one's key, so its banked rows read as the deeper's"
     )
+    # A cell's answer is its inner run's outcome, graded once by the inner matcher and never re-graded.
+    with monkeypatch.context() as patched:
+        revise_matcher(patched, "label_match", revision=2)
+        assert keyed(panel)[0]["seed-0"] != before["seed-0"], (
+            "a cell banked under its inner matcher's old contract kept its key, so it replays as the revised grader's"
+        )
     other = {"kind": "seat", "id": "other", "inner_dataset": other_dataset}
     grown = {**panel, "tasks": [*seats, other]}
     after, grown_fingerprint = keyed(grown)

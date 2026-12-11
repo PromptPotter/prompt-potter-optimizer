@@ -7,6 +7,7 @@ import string
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
@@ -20,37 +21,27 @@ from promptpotter.shared.answer_text import (
     extract_last_boxed,
     extract_plan_block,
     extract_solution,
+    gold_number,
     span_number,
     text_list_items,
     text_list_rank,
 )
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.plugin_registry import Registry
 
 
-def _gsm8k_match(predicted: str, ground_truth: str) -> float:
-    gt = span_number(extract_gsm8k_number(ground_truth))
-    pred = span_number(extract_gsm8k_number(predicted))
-    return 1.0 if gt is not None and gt == pred else 0.0
+def _number_match(reply: Callable[[str], AnswerSpan]) -> Callable[[str, str], float]:
+    """The gold's number (`gold_number`) against the one *reply* reads, as the rationals they denote."""
+
+    def match(predicted: str, ground_truth: str) -> float:
+        gt = span_number(gold_number(ground_truth))
+        return 1.0 if gt is not None and gt == span_number(reply(predicted)) else 0.0
+
+    return match
 
 
 def _rr(k: int | None) -> float:
     return 1.0 / k if k else 0.0
-
-
-def _aime_match(predicted: str, ground_truth: str) -> float:
-    try:
-        gt = int(ground_truth.strip())
-    except ValueError, AttributeError:
-        return 0.0
-
-    pred_num = span_number(extract_boxed_number(predicted))
-    if pred_num is None:
-        return 0.0
-    try:
-        pred = int(pred_num)
-    except ValueError, OverflowError:
-        return 0.0
-    return 1.0 if pred == gt else 0.0
 
 
 def _list_rr(predicted: str, ground_truth: str) -> float:
@@ -116,9 +107,8 @@ def _squad_normalize(text: str) -> str:
 
 
 def _em_match(predicted: str, ground_truth: str) -> float:
-    """SQuAD's ``normalize_answer`` on both sides, read off the span ``label_match`` reads; a reply with no span misses."""
-    span = extract_last_bold(predicted).text
-    return 1.0 if span and _squad_normalize(span) == _squad_normalize(ground_truth) else 0.0
+    """SQuAD's ``normalize_answer`` on both sides, off the span ``label_match`` reads; no span misses a graded gold."""
+    return 1.0 if _squad_normalize(extract_last_bold(predicted).text) == _squad_normalize(ground_truth) else 0.0
 
 
 _MATH_TEXT_RE = re.compile(r"\\(?:text|textbf|mathrm|mbox)\{([^{}]*)\}")
@@ -318,7 +308,7 @@ def _number_answer(read: Callable[[str], AnswerSpan]) -> Callable[[str], AnswerS
         span = read(text)
         if (n := span_number(span)) is None:
             return span
-        return span._replace(text=str(int(n)) if n.is_integer() else str(n))
+        return span._replace(text=str(n) if n.is_integer() or "/" in span.text else str(float(n)))
 
     return answer
 
@@ -368,6 +358,9 @@ class Matcher:
     fields: Callable[[str, str], dict[str, bool]] | None = None
     # The grader it ports and each departure from it.
     ports: str
+    # Which contract this is, from 1: it rises when `score` or `answer` would read some gold and reply
+    # otherwise, so a reading keyed under another revision is another grader's (`contract_revisions`).
+    revision: int
 
     @property
     def note(self) -> str:
@@ -395,9 +388,10 @@ ENTRY_POINT_GROUP = "promptpotter.matchers"
 _BUILTIN: tuple[Matcher, ...] = (
     Matcher(
         name="label_match",
+        revision=1,
         score=_label_match,
-        gold="one label or short answer",
-        grades=_scalar,
+        gold="one label or short answer its own last bold span reads back: one line, no closing full stop",
+        grades=lambda gold: _scalar(gold) and _label_match(f"**{gold}**", gold) == 1.0,
         answer=extract_last_bold,
         reads="Scoring matches the LAST bolded span (the last **…** run) of the output, lowercased; an "
         "unbolded answer stays buried in the reasoning and scores as a miss.",
@@ -410,6 +404,7 @@ _BUILTIN: tuple[Matcher, ...] = (
     ),
     Matcher(
         name="fields_match",
+        revision=1,
         score=_fields_match,
         gold="a JSON object listing each graded field's accepted values",
         grades=lambda gold: _graded_fields(_json(gold)) is not None,
@@ -423,9 +418,10 @@ _BUILTIN: tuple[Matcher, ...] = (
     ),
     Matcher(
         name="em_match",
+        revision=2,
         score=_em_match,
-        gold="one answer span",
-        grades=_scalar,
+        gold="one answer span holding a word or a number, never a bare article (a, an, the) or punctuation alone",
+        grades=lambda gold: _scalar(gold) and bool(_squad_normalize(gold)),
         answer=extract_last_bold,
         reads="Scoring compares the LAST bolded span to the gold answer after SQuAD normalization "
         "(lowercased, punctuation and a/an/the removed, whitespace collapsed); a sentence around "
@@ -437,10 +433,11 @@ _BUILTIN: tuple[Matcher, ...] = (
         admits=_LAST_LINE,
         two_valued=True,
         ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
-        "the last bold span, else the last line",
+        "the last bold span, else the last line; a gold SQuAD normalization empties is not graded",
     ),
     Matcher(
         name="math_match",
+        revision=1,
         score=_math_match,
         gold="one LaTeX answer",
         grades=_scalar,
@@ -456,19 +453,22 @@ _BUILTIN: tuple[Matcher, ...] = (
     ),
     Matcher(
         name="gsm8k_match",
-        score=_gsm8k_match,
-        gold="a solution ending '#### N', or the number N",
-        grades=lambda gold: _scalar(gold) and span_number(extract_gsm8k_number(gold)) is not None,
+        revision=2,
+        score=_number_match(extract_gsm8k_number),
+        gold="a solution ending '#### N', or the number N alone: an integer, a decimal or a fraction p/q",
+        grades=lambda gold: gold_number(gold).form != "none",
         answer=_number_answer(extract_gsm8k_number),
         reads="Scoring reads the answer from the '#### N' field (else the last number in the text).",
         form="End with the final number on its own line as '#### 42'.",
         admits=_LAST_LINE,
         two_valued=True,
-        ports="openai/grade-school-math's '#### N' answer; departs: a reply without one falls back to its last number",
+        ports="openai/grade-school-math's '#### N' answer; departs: a reply without one falls back to its last "
+        "number, and a fraction p/q is the rational it denotes on both sides",
     ),
     Matcher(
         name="aime_match",
-        score=_aime_match,
+        revision=2,
+        score=_number_match(extract_boxed_number),
         gold="one integer",
         grades=lambda gold: gold.strip().removeprefix("-").isdigit(),
         answer=_number_answer(extract_boxed_number),
@@ -476,13 +476,15 @@ _BUILTIN: tuple[Matcher, ...] = (
         form="Put the answer in \\boxed{} on the last line — e.g. \\boxed{42}.",
         admits=_LAST_LINE,
         two_valued=True,
-        ports="the AIME integer read off the last box; departs: an unboxed reply falls back to its last number",
+        ports="the AIME integer read off the last box; departs: an unboxed reply falls back to its last number, "
+        "and a boxed decimal or fraction is read whole, never truncated to an integer",
     ),
     Matcher(
         name="list_rr",
+        revision=1,
         score=_list_rr,
-        gold="the one item an ordered list should hold",
-        grades=_scalar,
+        gold="the one item an ordered list should hold: one line that opens on no bullet and closes on no full stop",
+        grades=lambda gold: _scalar(gold) and _list_rr(gold, gold) == 1.0,
         answer=_list_answer,
         reads="Scoring looks for the held-out item in an ORDERED LIST, earlier scoring higher; bullets "
         "and '1.' are stripped, and prose around the list makes its own line an item.",
@@ -493,6 +495,7 @@ _BUILTIN: tuple[Matcher, ...] = (
     ),
     Matcher(
         name="meeting_plan_match",
+        revision=1,
         score=_meeting_plan_match,
         gold="a NaturalPlan meeting instance (constraints, dist_matrix, golden_plan)",
         grades=_object_of("constraints", "dist_matrix", "golden_plan"),
@@ -509,6 +512,7 @@ _BUILTIN: tuple[Matcher, ...] = (
     ),
     Matcher(
         name="blocksworld_plan_match",
+        revision=1,
         score=_blocksworld_plan_match,
         gold="a Blocksworld instance (below, goal)",
         grades=_object_of("below", "goal"),
@@ -523,6 +527,7 @@ _BUILTIN: tuple[Matcher, ...] = (
     ),
     Matcher(
         name="rr",
+        revision=1,
         score=_rr,
         gold="no gold text: the truth's rank among the backend's candidates",
         grades=None,
@@ -557,6 +562,23 @@ def fitting_matchers(truths: Sequence[str]) -> list[str]:
     truth is, and each reading no gold text (`Matcher.grades`)."""
     table = MATCHERS.table.items()
     return [name for name, m in table if m.grades is None or all(m.grades(truth) for truth in truths)]
+
+
+def refuse_gold_outside_contract(matcher: str | None, bank: Bank | None) -> None:
+    """RAISES where a row of *bank* holds a gold *matcher* does not grade (`Matcher.grades`), named by row:
+    asked where a run is bound and where a dataset is listed, so no such gold is ever compared."""
+    member = MATCHERS.table.get(matcher or "")
+    if member is None or member.grades is None or bank is None:
+        return
+    outside = [s.id for s in bank.samples if s.ground_truth is not None and not member.grades(s.ground_truth)]
+    if outside:
+        raise OperatorInputError(
+            f"`{matcher}` grades {member.gold}, and {len(outside)} of this bank's rows hold a "
+            f"gold it cannot tell from another answer (row ids {outside[:5]}): score it by a matcher whose gold "
+            "fits, or correct those rows.",
+            code="gold_outside_contract",
+            details={"matcher": matcher, "rows": outside[:5], "count": len(outside)},
+        )
 
 
 def drafted_matcher(running: str, truths: Sequence[str]) -> str:
@@ -594,16 +616,23 @@ def fitness_scale_of(per_sample: str, emitters: frozenset[str]) -> tuple[Measura
     return ("rate" if called in MATCHERS.table else "score"), _emits_two_valued(body, emitters)
 
 
-def matcher_of(per_sample: str | None) -> str | None:
-    """The one matcher a per-sample formula calls; ``None`` where it calls none, or several."""
-    if not per_sample:
-        return None
-    called = {
+def _called(per_sample: str | None) -> set[str]:
+    return {
         node.func.id
-        for node in ast.walk(_parsed(per_sample))
+        for node in (ast.walk(_parsed(per_sample)) if per_sample else ())
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS.table
     }
-    return called.pop() if len(called) == 1 else None
+
+
+def matcher_of(per_sample: str | None) -> str | None:
+    """The one matcher a per-sample formula calls; ``None`` where it calls none, or several."""
+    return called.pop() if len(called := _called(per_sample)) == 1 else None
+
+
+def contract_revisions(per_sample: str | None) -> dict[str, int]:
+    """Each matcher *per_sample* calls whose contract is past its first, by name: what a grader's id and an
+    L4 cell's key say beside the formula's text. A first contract is no entry, the id's one canonical form."""
+    return {name: held for name in sorted(_called(per_sample)) if (held := MATCHERS.get(name).revision) > 1}
 
 
 def _parsed(per_sample: str) -> ast.Expression:

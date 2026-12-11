@@ -13,7 +13,13 @@ from promptpotter.application.intelligence.rasch import responses_of
 from promptpotter.application.pipeline_resolve import graded_scorer
 from promptpotter.application.scoring.formula import compiler
 from promptpotter.application.scoring.formula.compiler import origin_anchors, parse_dials, realize_dials
-from promptpotter.application.scoring.formula.matchers import MATCHERS, drafted_matcher, fitting_matchers, matcher_of
+from promptpotter.application.scoring.formula.matchers import (
+    MATCHERS,
+    contract_revisions,
+    drafted_matcher,
+    fitting_matchers,
+    matcher_of,
+)
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.scoring.judges.registry import two_valued_terms
 from promptpotter.domain.archive_row import Grading
@@ -25,6 +31,7 @@ from promptpotter.domain.pipeline_schema import ANSWER_AS_TEXT, SCHEMA_TOGGLE_PA
 from promptpotter.domain.scoring import NO_RESULT, GradedCell, MeasuredCell, ScoringFormulaError, turn_scalars
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.hashing import stable_hash
 from rules.scoring_values import _LLM_ONLY
 
 _BLOCKSWORLD_GOLD = (
@@ -45,6 +52,87 @@ _MEETING_GOLD = (
 
 
 _SCORE = {name: m.score for name, m in MATCHERS.table.items()}
+
+
+# Golds a matcher has read as another answer: a choice letter, an article, bare punctuation, a fraction.
+_HOSTILE_GOLDS = ("A", "the", "An", ".", "1/3", "-1/2", "1,000", "3")
+# Each gold-reading matcher's reply form, stating one answer.
+_STATED = {
+    "label_match": "so **{}**",
+    "em_match": "so **{}**",
+    "math_match": "so \\boxed{{{}}}",
+    "gsm8k_match": "so\n#### {}",
+    "aime_match": "so \\boxed{{{}}}",
+    "list_rr": "{}",
+}
+
+
+def test_every_gold_a_matcher_grades_is_one_it_can_tell_apart() -> None:
+    graded = 0
+    for name, matcher in MATCHERS.table.items():
+        for gold in _HOSTILE_GOLDS:
+            if matcher.grades is None or not matcher.grades(gold):
+                continue
+            graded += 1
+            for said in _HOSTILE_GOLDS:
+                verdict = matcher.score(_STATED[name].format(said), gold)
+                assert verdict == (said == gold), f"{name} grades the gold {gold!r}, and read {said!r} as {verdict}"
+    assert graded > len(_HOSTILE_GOLDS), "the table graded next to nothing, so the rule proved nothing"
+    refused = {name: [g for g in _HOSTILE_GOLDS if not (MATCHERS.get(name).grades or bool)(g)] for name in _STATED}
+    assert refused == {
+        "label_match": ["."],
+        "em_match": ["A", "the", "An", "."],
+        "math_match": [],
+        "gsm8k_match": ["A", "the", "An", "."],
+        "aime_match": ["A", "the", "An", ".", "1/3", "-1/2", "1,000"],
+        "list_rr": [".", "-1/2"],
+    }, "a contract moved: a gold a matcher can tell apart is refused, or one it cannot is graded"
+
+
+# Each gold-reading matcher's verdicts on the hostile table, by the contract revision they were read at.
+_VERDICTS = {
+    ("label_match", 1): "d0894d33",
+    ("em_match", 2): "e1fc8e32",
+    ("math_match", 1): "15eb9b46",
+    ("gsm8k_match", 2): "8926575d",
+    ("aime_match", 2): "8926575d",
+    ("list_rr", 1): "ffd1b78c",
+}
+
+
+def test_a_matchers_verdicts_move_only_with_its_revision() -> None:
+    read: dict[tuple[str, int], str] = {}
+    for name, form in _STATED.items():
+        matcher = MATCHERS.get(name)
+        assert matcher.answer is not None
+        replies = [*(form.format(gold) for gold in _HOSTILE_GOLDS), ""]
+        scores = [[matcher.score(reply, gold) for reply in replies] for gold in _HOSTILE_GOLDS]
+        spans = [matcher.answer(reply).text for reply in replies]
+        read[name, matcher.revision] = stable_hash([*scores, spans], length=8)
+    assert read == _VERDICTS, (
+        "a matcher reads some gold and reply otherwise under the revision it declared: raise `Matcher.revision` "
+        "(its grader's id and its L4 cells' keys move with it), then pin the new digest"
+    )
+
+
+def test_a_graders_id_moves_with_a_called_matchers_revision_and_with_nothing_else() -> None:
+    # Literal ids, each as it read at d1526bc71 and as it reads now: the five shipped em_match and
+    # gsm8k_match definitions are these two formulas, and a first-revision matcher adds nothing.
+    for formula, at_base, now in (
+        ("em_match(predicted, ground_truth)", "auto_66a9370e", "auto_45f68503"),
+        ("gsm8k_match(predicted, ground_truth)", "auto_125d6728", "auto_2b67a27b"),
+        ("aime_match(predicted, ground_truth)", "auto_0b890704", "auto_ed0b6c74"),
+        ("label_match(predicted, ground_truth)", "auto_a303c3bb", "auto_a303c3bb"),
+        ("math_match(predicted, ground_truth)", "auto_909f51d4", "auto_909f51d4"),
+        ("list_rr(predicted, ground_truth)", "auto_22e5a782", "auto_22e5a782"),
+        ("rr(ground_truth_rank)", "auto_d35d8d00", "auto_d35d8d00"),
+    ):
+        read = compiler.auto_scorer_id(formula, None, judge_instrument=None)
+        moved = MATCHERS.get(formula.split("(")[0]).revision > 1
+        assert (read, read != at_base) == (now, moved), f"{formula} reads {read}, at d1526bc71 {at_base}"
+    both = "max(em_match(predicted, ground_truth), gsm8k_match(predicted, ground_truth))"
+    assert contract_revisions(both) == {"em_match": 2, "gsm8k_match": 2}, "a formula calling two names both"
+    assert contract_revisions("label_match(predicted, ground_truth)") == contract_revisions(None) == {}
 
 
 def _assert_graded(rows: tuple[tuple[Callable[..., Any], tuple[str, ...], float | None], ...]) -> None:
@@ -116,11 +204,22 @@ def test_the_aime_and_gsm8k_matchers_read_the_number_they_name() -> None:
             (aime, (r"First: \boxed{10}. Rechecking: \boxed{42}", "42"), 1.0),
             (aime, (r"\boxed{undefined} The answer is 42", "42"), 1.0),
             (aime, ("no numbers", "42"), 0.0),
+            # A boxed fraction or decimal is that number, never its last digits or its floor.
+            (aime, (r"\boxed{1/3}", "3"), 0.0),
+            (aime, (r"\boxed{42.7}", "42"), 0.0),
+            (aime, (r"\boxed{42.0}", "42"), 1.0),
             (gsm8k, ("#### 1,234", "#### 1234"), 1.0),
             (gsm8k, ("I calculated 99 but #### 42", "#### 42"), 1.0),
             (gsm8k, ("no numbers", "#### 42"), 0.0),
             (gsm8k, ("42.0", "#### 42"), 1.0),
             (gsm8k, ("#### 99", "#### 42"), 0.0),
+            # A fraction is the rational it denotes, on both sides: never its last number, never a rounding.
+            (gsm8k, ("**3**", "1/3"), 0.0),
+            (gsm8k, ("**0.3333**", "1/3"), 0.0),
+            (gsm8k, ("**1/3**", "1/3"), 1.0),
+            (gsm8k, ("#### 2/6", "1/3"), 1.0),
+            (gsm8k, ("#### 0.5", "-1/2"), 0.0),
+            (gsm8k, ("so 1/0", "0"), 1.0),
         )
     )
 
@@ -185,9 +284,9 @@ def test_the_exact_matcher_normalizes_as_squad_does_but_a_number_keeps_its_point
     _assert_graded(
         (
             (em, ("so it is **the Beatles**", "Beatles"), 1.0),
-            (em, ("**A.**", "a"), 1.0),
-            (em, ("", "a"), 0.0),
-            (em, ("**the**", "a"), 1.0),
+            (em, ("**A Beatles.**", "the beatles"), 1.0),
+            (em, ("", "Beatles"), 0.0),
+            (em, ("**the**", "Beatles"), 0.0),
             (em, ("**13**", "1.3"), 0.0),
             (em, ("**.5**", "-.5"), 0.0),
             (em, ("**-5 points.**", "-5 points"), 1.0),
@@ -295,6 +394,10 @@ def test_a_bank_drafts_the_matcher_whose_gold_fits_it() -> None:
         ("label_match", ["TRUE", "FALSE"], "label_match"),
         ("fields_match", ["TRUE", "FALSE"], "label_match"),
         ("em_match", ["Arthur's Magazine"], "em_match"),
+        # Choice letters hold an article, which the exact matcher cannot tell from an empty span.
+        ("em_match", ["A", "B"], "label_match"),
+        ("gsm8k_match", ["1/3", "#### 4"], "gsm8k_match"),
+        ("gsm8k_match", ["1/0"], "label_match"),
         ("label_match", [_MEETING_GOLD], "meeting_plan_match"),
         # A gold no member grades keeps the running one; one row off the shape fits it to none.
         ("label_match", ['{"tag": "billing"}'], "label_match"),

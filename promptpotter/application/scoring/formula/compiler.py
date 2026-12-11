@@ -8,7 +8,13 @@ from collections.abc import Callable, Iterable, Mapping
 from types import SimpleNamespace
 from typing import Any, NamedTuple
 
-from promptpotter.application.scoring.formula.matchers import MATCHERS, backend_rank, fitness_scale_of, matcher_of
+from promptpotter.application.scoring.formula.matchers import (
+    MATCHERS,
+    backend_rank,
+    contract_revisions,
+    fitness_scale_of,
+    matcher_of,
+)
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_terms import CELL_BOUND_NAMES, CELL_TERMS, CellTerm
@@ -353,15 +359,18 @@ def compile_scorer(
 
 
 def auto_scorer_id(per_sample: str | None, per_cell: str | None, *, judge_instrument: str | None) -> str:
-    """``per_cell`` and the judges are in the id: a δ ruler is fit on the grades cached under it."""
+    """``per_cell``, the judges and each called matcher's changed contract (`contract_revisions`) are in
+    the id: a δ ruler is fit on the grades cached under it."""
     if not per_sample:
         return DEFAULT_SCORER_ID
-    formula = {
+    formula: dict[str, object] = {
         "per_sample": per_sample,
         "per_cell": per_cell or None,
         "miss_cost_share": MISS_COST_SHARE if per_cell else None,
         "judge": judge_instrument,
     }
+    if revisions := contract_revisions(per_sample):
+        formula["matchers"] = revisions
     return f"auto_{stable_hash(formula, length=8)}"
 
 
@@ -461,3 +470,7 @@ def split_scoring_block(block: str | dict[str, str] | None, *, judge_instrument:
 
 def scoring_matcher(cfg: CampaignConfig) -> str | None:
     return matcher_of(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
+
+
+def scoring_revisions(cfg: CampaignConfig) -> dict[str, int]:
+    return contract_revisions(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)

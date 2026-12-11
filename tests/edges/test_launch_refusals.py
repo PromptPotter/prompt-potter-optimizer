@@ -1,29 +1,50 @@
 """A launch's refusals (`jobs/launcher/admission.py`): a served row, each static fact that dooms
 it, the model a schema is sent with."""
 
+import asyncio
+import json
+import sys
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
-from offline_run import campaign_config
+from factories import fact_root
+from fastapi.testclient import TestClient
+from offline_run import DATASET, campaign_config, stand_in_fetch, stated, synthetic_rows, text_templates
 from offline_world import Router, Said, completion
 from world import World
 
-from edges.factories import spend_book
+from edges.factories import revise_matcher, spend_book
+from edges.security_world import _promoted, _sent
 from edges.spend_world import _MESSAGES, _FreeFence, _Plan
-from promptpotter.application import free_tier
+from promptpotter.application import free_tier, worker
 from promptpotter.application.datasets import ingest
 from promptpotter.application.datasets.draft_build import draft_wire
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.draft_patch import patched_draft
+from promptpotter.application.datasets.startability import dataset_reading
+from promptpotter.application.embedded_run import run_campaign
+from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.config import paths
 from promptpotter.config.settings import settings
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.phases import StopReason
+from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.identity.accounts import build_identity_bundle
+from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.llm.base import ChatRequest
 from promptpotter.infrastructure.llm.capabilities import snapshot_path
 from promptpotter.infrastructure.llm.send_pacing import SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.main import app
+from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import PayloadInvalidError
 
 # ---------------------------------------------------------------------------
@@ -159,3 +180,77 @@ async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal(wor
     wire = draft_wire(world.stores, patched, served)
     code = wire.launch_refusal and wire.launch_refusal.code
     assert code == "model_unlisted", f"a draft on an unlisted id served {code}"
+
+
+# ---------------------------------------------------------------------------
+# A gold outside its matcher's contract is refused where the run is bound
+# ---------------------------------------------------------------------------
+
+_EM = "em_match(predicted, ground_truth)"
+
+
+@pytest.mark.usefixtures("served_home")
+def test_a_gold_outside_its_matchers_contract_is_one_refusal_at_every_door_before_any_send(
+    world: World, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # `em_match` hit a gold whose normal form is empty on every reply that normalized to nothing.
+    rows = synthetic_rows(96)  # the family's split holds out 80
+    with world.family() as held:
+        held["campaign"]["scoring"]["per_sample"] = _EM
+    # The terminal and the server read the install's tier, which is this home's here.
+    monkeypatch.setattr(paths, "install_datasets_root", lambda: world.stores.install_datasets_root)
+    stand_in_fetch(world.stores, [*rows[:7], rows[7].model_copy(update={"ground_truth": "A"}), *rows[8:]])
+    with pytest.raises(PayloadInvalidError) as raised:
+        asyncio.run(run_campaign(DATASET, stores=world.stores, budget=Budget(), mode=RunMode()))
+    value = Refusal.of(raised.value).model_dump(mode="json")
+    assert (value["code"], value["details"]["rows"]) == ("gold_outside_contract", [7]), value
+    monkeypatch.setattr(sys, "argv", ["promptpotter", "--json", "new", DATASET])
+    with pytest.raises(SystemExit):
+        cli_main.main()
+    # Its run's header is said before its session binds; the refusal is the line after it.
+    said = json.loads(capsys.readouterr().out.splitlines()[-1])
+    assert said == value, "the terminal's `new` served it another way"
+    # The server's launch answers its job; the worker that takes it meets the bind, and files it.
+    monkeypatch.setattr(settings, "PROMPTPOTTER_AUTH", "off")
+    machine = JobRegistry(fact_root().jobs_dir, capacity=lambda _: 1)
+    monkeypatch.setattr(app.state, "job_registry", machine, raising=False)
+    signed_in = build_identity_bundle(IdentityPaths(fact_root().projects_root))
+    monkeypatch.setattr(app.state, "identity_bundle", signed_in, raising=False)
+    asks = _promoted(monkeypatch)
+    posted = _sent(TestClient(app), CommandKind.MINT_CAMPAIGN, {"dataset_name": DATASET})
+    assert posted.status_code == 200, posted.text
+    asyncio.run(worker.work(asks[0]))
+    hop = machine.known(asks[0]).hop
+    assert hop is not None, "the launch's job names no cycle"
+    stop = world.records(hop)[-1].model_dump(mode="json")["state"]
+    assert (stop["stop_reason"], stop["detail"]) == (StopReason.INPUT_REFUSED, value["message"]), (
+        f"the REST launch's cycle stopped another way: {stop}"
+    )
+    listed = dataset_reading(world.stores, DATASET).refused
+    assert listed is not None and listed.code == value["code"], f"the listing reads it startable: {listed}"
+    assert (world.net.backend.sent, world.net.llm.sent) == ([], []), "a refused bank was sent"
+
+
+async def test_a_refused_bank_is_never_graded_and_the_same_bank_less_that_row_is(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    em = stated(config.model_copy(update={"scoring": {"per_sample": _EM}}))
+    score, graded = MATCHERS.table["em_match"].score, []
+
+    def spied(*said: Any) -> float:
+        graded.append(said)
+        return score(*said)
+
+    revise_matcher(monkeypatch, "em_match", score=spied)
+    rows = synthetic_rows(24)
+    world.net.scripted(world.scratch / "requests", text_templates(config), rows)
+    outside = rows[7].model_copy(update={"ground_truth": "A"})
+    for bank, refused in (([*rows[:7], outside, *rows[8:]], "gold_outside_contract"), ([*rows[:7], *rows[8:]], None)):
+        stand_in_fetch(world.stores, bank)
+        code = None
+        try:
+            await run_campaign(DATASET, em, stores=world.stores, budget=Budget(), mode=RunMode())
+        except PayloadInvalidError as exc:
+            code = exc.code
+        assert (code, bool(graded)) == (refused, refused is None), f"{len(bank)} rows: {code}, {len(graded)} graded"

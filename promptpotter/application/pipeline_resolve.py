@@ -36,7 +36,7 @@ from promptpotter.application.scoring.formula.compiler import (
     scoring_matcher,
     split_scoring_block,
 )
-from promptpotter.application.scoring.formula.matchers import MATCHERS, admits, reply_form
+from promptpotter.application.scoring.formula.matchers import MATCHERS, admits, refuse_gold_outside_contract, reply_form
 from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
@@ -417,6 +417,7 @@ class Resolution:
         filed under its grading, so `open_cell` compiles a grading proven once."""
         judges = NameOwner("a judge of this campaign", frozenset(self.cycle.config.judges))
         refuse_unowned_terms(self.scorer.terms, (*owners, judges))
+        refuse_gold_outside_contract(self.scorer.matcher, self.bank)
         return self.scorer
 
     def refuse_unrunnable(self, *, dataset: str, ships_prompts: bool) -> None:

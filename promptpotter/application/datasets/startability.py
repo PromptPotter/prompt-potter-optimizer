@@ -10,10 +10,17 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, assert_never
 
-from promptpotter.application.datasets.authored import DatasetDefinition, RunnableDefinition, runnable_definition
+from promptpotter.application.datasets.authored import (
+    DatasetDefinition,
+    RunnableDefinition,
+    load_dataset_campaign_config,
+    runnable_definition,
+)
 from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank, source_extra
 from promptpotter.application.datasets.origin_readiness import columns_confirmed
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
+from promptpotter.application.scoring.formula.compiler import scoring_matcher
+from promptpotter.application.scoring.formula.matchers import refuse_gold_outside_contract
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.bank import Bank, Sample
@@ -101,6 +108,7 @@ def dataset_reading(stores: Stores, name: str) -> DatasetReading:
         if _absent(dataset.owner.extra) is not None:
             return DatasetReading(None, StartBlock.MISSING_EXTRA)
         held = held_bank(stores, dataset)
+        refuse_gold_outside_contract(scoring_matcher(load_dataset_campaign_config(dataset)), held)
         block = _held_block(dataset, held)
     except BackendUnreachableError:
         return DatasetReading(None, StartBlock.BACKEND_UNREACHABLE)

@@ -10,10 +10,12 @@ import uuid
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
-from types import EllipsisType
+from types import EllipsisType, MappingProxyType
 from typing import Any
 
+import pytest
 from factories import LAUNCHED_DATASET, fake_connector, installed_family, pipeline_schema, priced, prompted, scorer_of
 from offline_run import stand_in_fetch, text_templates
 from offline_world import Asked, Router
@@ -35,6 +37,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.runner.entry import launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
+from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import PROJECTS_DIR, install_datasets_root, research_datasets_root
 from promptpotter.connectors.protocol import Connector
@@ -467,3 +470,10 @@ def minted_inner_tree(stores: Stores, owner_campaign_id: str, owner_cycle_id: st
 def seat_definitions(stores: Stores, seats: InnerCells) -> dict[str, RunnableDefinition]:
     """Each seat dataset's definition, as the panel reads it with its cells."""
     return {name: offered_dataset(stores, name) for name in seats.by_dataset}
+
+
+def revise_matcher(monkeypatch: pytest.MonkeyPatch, name: str, **declared: Any) -> None:
+    """The registered matcher *name* declaring another contract (its ``revision``, its ``score``) for one fact."""
+    table, origins = MATCHERS._loaded
+    revised = MappingProxyType({**table, name: replace(table[name], **declared)})
+    monkeypatch.setitem(vars(MATCHERS), "_loaded", (revised, origins))

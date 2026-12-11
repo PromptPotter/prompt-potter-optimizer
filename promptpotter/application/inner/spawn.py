@@ -31,6 +31,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner.entry import run_job
+from promptpotter.application.scoring.formula.compiler import scoring_revisions
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
@@ -208,7 +209,9 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
                 plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, {}), Optimize(), rows)
                 rounds = plan.cycle.config.optimization.budget.rounds
                 assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
-                keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest)
+                keys[seat.id] = cell_key(
+                    plan.cycle_id, rounds, plan.treatment.digest, scoring_revisions(plan.cycle.config)
+                )
     return panel.samples(keys)
 
 

@@ -1,4 +1,5 @@
 import re
+from fractions import Fraction
 from typing import Literal, NamedTuple
 
 # Whole: every matcher's answer span is read here, and a span reaches the prompt.
@@ -16,8 +17,10 @@ def tail(text: str, cap: int) -> str:
     return flat if len(flat) <= cap else "…" + flat[-cap:]
 
 
-GSM8K_ANSWER_RE = re.compile(r"####\s*(-?[\d,]+\.?\d*)")
-NUMBER_RE = re.compile(r"-?\d[\d,]*\.?\d*")
+# One number: an integer, a decimal or a fraction ``p/q`` (a zero ``q`` is no number), commas grouping digits.
+NUMBER_RE = re.compile(r"-?(?:\d[\d,]*\.?\d*|\.\d+)(?:/0*[1-9]\d*)?")
+GSM8K_ANSWER_RE = re.compile(rf"####\s*({NUMBER_RE.pattern})")
+_NUMERAL_MAX = 400  # Past it a numeral denotes no number: `int` refuses to parse one.
 BOXED_RE = re.compile(r"\\boxed\{([^{}]+)\}")
 _BOLD_RE = re.compile(r"\*\*([^*]+?)\*\*")
 _LIST_ITEM_RE = re.compile(r"^\s*(?:\d+\s*[.)]|[-*•])\s*")
@@ -72,32 +75,41 @@ def extract_solution(text: str) -> AnswerSpan:
     return AnswerSpan(tail.strip(), "in_form") if marker else NO_SPAN
 
 
+def _numeral(text: str, form: AnswerForm) -> AnswerSpan:
+    return AnswerSpan(text.replace(",", ""), form) if len(text) <= _NUMERAL_MAX else NO_SPAN
+
+
 def _last_number(text: str) -> AnswerSpan:
     matches = NUMBER_RE.findall(text)
-    return AnswerSpan(matches[-1].replace(",", ""), "fell_back") if matches else NO_SPAN
+    return _numeral(matches[-1], "fell_back") if matches else NO_SPAN
 
 
 def extract_gsm8k_number(text: str) -> AnswerSpan:
-    """The '#### N' field, else the last number; its text parses as a float unless ``none``."""
+    """A REPLY's '#### N' field, else its last number; its text is one number unless ``none``."""
     m = GSM8K_ANSWER_RE.search(text)
-    return AnswerSpan(m.group(1).replace(",", ""), "in_form") if m else _last_number(text)
+    return _numeral(m.group(1), "in_form") if m else _last_number(text)
 
 
 def extract_boxed_number(text: str) -> AnswerSpan:
-    """The last boxed number, else the last number; its text parses as a float unless ``none``."""
-    if boxed := BOXED_RE.findall(text):
-        number = boxed[-1].strip().replace(",", "")
-        try:
-            float(number)
-        except ValueError:
-            pass
-        else:
-            return AnswerSpan(number, "in_form")
+    """A REPLY's last box where it holds one number, else its last number; one number unless ``none``."""
+    if (boxed := BOXED_RE.findall(text)) and NUMBER_RE.fullmatch(number := boxed[-1].strip()):
+        return _numeral(number, "in_form")
     return _last_number(text)
 
 
-def span_number(span: AnswerSpan) -> float | None:
-    return None if span.form == "none" else float(span.text)
+def gold_number(text: str) -> AnswerSpan:
+    """A GOLD's number: the '#### N' field ending it, or the text where it is one number whole; never a last number."""
+    field = GSM8K_ANSWER_RE.search(text)
+    whole = (text[field.start(1) :] if field else text).strip()
+    return _numeral(whole, "in_form") if NUMBER_RE.fullmatch(whole) else NO_SPAN
+
+
+def span_number(span: AnswerSpan) -> Fraction | None:
+    """The rational a number span denotes: ``0.3333`` is not ``1/3``."""
+    if span.form == "none":
+        return None
+    numerator, _, denominator = span.text.partition("/")
+    return Fraction(numerator) / int(denominator or 1)
 
 
 def extract_last_boxed(text: str) -> str | None:

@@ -10,11 +10,15 @@ from typing import Any, NamedTuple
 
 import pytest
 from factories import fake_connector, measurement, scorer_of, sheet
+from offline_run import DATASET
 from offline_world import Router
 from rules.scoring_values import _LLM_ONLY, _objective
-from world import World
+from world import Shared, World
 
-from promptpotter.application.pipeline_resolve import drawn_partition, resolved
+from edges.factories import revise_matcher
+from promptpotter.application.intelligence.indexes.sample import SampleIndex
+from promptpotter.application.mask.load import mask_reading
+from promptpotter.application.pipeline_resolve import drawn_partition, graded_scorer, resolved
 from promptpotter.application.scoring.formula import compiler
 from promptpotter.application.scoring.formula.compiler import auto_scorer_id, origin_anchors, parse_dials, realize_dials
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
@@ -22,8 +26,11 @@ from promptpotter.domain.cell_fold import is_prior_dominated
 from promptpotter.domain.cell_terms import CELL_TERMS
 from promptpotter.domain.fitness_fold import cell_channels_of, compute_composite_fitness
 from promptpotter.domain.judges import JudgeSpec, JudgeStage, JudgeVerdict
+from promptpotter.domain.records.passes import PassGradedRecord, SampleScoredRecord
+from promptpotter.domain.ruler import RulerReach, RulerScope
 from promptpotter.domain.scoring import NO_RESULT, GradedCell, MeasuredCell, PipelineData, Scorer, ScoringFormulaError
 from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
+from promptpotter.infrastructure.store.archive_queries import sample_fold_rows
 
 
 class _WireCell(NamedTuple):
@@ -308,3 +315,56 @@ async def test_a_connectors_declaration_rides_the_draw_every_reader_compiles_und
         read = resolved(stores, stores.campaigns.campaign_cycle(session.hop))
     assert drawn.two_valued_observations == declared, "the draw filed another declaration"
     assert read.scorer.two_valued == opened, "a read off records compiled another scale"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_reading_filed_under_another_revision_is_never_read_as_this_graders(
+    world: World, line: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `compiler.py::auto_scorer_id` holds each called matcher's contract revision (`matchers.py::contract_revisions`).
+    # `line` ran under `label_match` at its first contract. Its next one reads every reply a miss.
+    adopted, (hop, was) = world.adopt(line), line.made
+    stores = adopted.stores
+    records = adopted.records(hop)
+    cells = [r.result.facts for r in records if isinstance(r, SampleScoredRecord)]
+    filed = stores.archive.answer(next(c.answer for c in cells if c.answer is not None))
+    assert filed is not None
+
+    def reader() -> Scorer:
+        """The grader a read compiles for a filed answer: its filed formula, under the matcher as it stands."""
+        return graded_scorer(filed.grading, verifier_graded=False, two_valued_observations=frozenset())
+
+    assert reader().id == was.id, "guard: the line's answers are filed under another formula than its grader's"
+    sheet = was.sheet(cells)
+    then = mask_reading(sheet, was)
+    revise_matcher(monkeypatch, "label_match", revision=2, score=lambda *_: 0.0)
+    now = reader()
+    assert now.id != was.id, "a matcher's changed contract kept its grader's id"
+
+    bank = stores.tenant_datasets.labelled(DATASET)
+    assert bank is not None
+    every = frozenset(bank.position_of.values())
+    for scorer in (was, now):
+        assert SampleIndex.ensure_for(stores, scorer=scorer, bank=bank, sample_ids=every) is not None
+        folded = sample_fold_rows(stores, dataset_hash=bank.dataset_hash)
+        assert folded and {row.fk for row in folded} == {scorer.id}, "the sample fold carried another grader's rows"
+
+    reach = RulerReach(version=stores.ruler.version(), own=None)
+    spans = {fold.scope for fold in stores.ruler._folds() if fold is not None}
+    assert {scope.scorer for scope in spans} == {was.id}, "guard: the line folded no ruler line under its grader"
+    for scope in spans:
+        assert stores.ruler.rows(scope, reach), "guard"
+        assert stores.ruler.rows(RulerScope(scorer=now.id, dataset=scope.dataset), reach) == [], (
+            "a δ fit under the revised grader read rows the old one graded"
+        )
+
+    passes = [r.verification for r in records if isinstance(r, PassGradedRecord)]
+    held = [p for p in passes if p.answers(p.sp_hash, p.sample_keys, was.id)]
+    assert held and not any(p.answers(p.sp_hash, p.sample_keys, now.id) for p in held), (
+        "a pass filed under the old grader answered for the revised one, so it is never re-read"
+    )
+
+    regraded = mask_reading(sheet, now)
+    assert then is not None and regraded is not None and then.fitness and regraded.fitness == 0.0, (
+        "a sheet graded under the old id was read as the revised grader's, never re-graded from its answers"
+    )

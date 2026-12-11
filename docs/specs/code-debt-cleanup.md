@@ -46,7 +46,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R19 | an identity names what was measured | OPEN | none yet · 6 rows | T | decided 12-11: each stratum seeded by its key |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | PARTLY | none yet · 5 rows | P (paid) | decided 12-11: critique sees task and prompt; lists capped; derived text untrusted |
-| C 6 | R28 | a matcher declares its contract | PARTLY | none yet · 2 rows | T unv. | — |
+| C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 17 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 8 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | none yet · 3 rows | none | — |
@@ -832,18 +832,10 @@ the operator). Its lead, L2's route: [`roadmap.md`](roadmap.md) § Optimizer tun
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 
-Lane C, beside R27 · **PARTLY** (`4ee6f5610`) · probe: none yet; 2 rows stand · keys: `MATCHERS` is fenced
-byte-equal for P; a matcher's fix re-grades its datasets (T unv.) · files: `scoring/matchers.py`.
-
-- **`em_match` hits on an empty normal form** (l4-seat-datasets recon, 12-09): `matchers.py::_squad_normalize`
-  strips the articles, so a gold of `A` (a multiple-choice letter) normalizes to the empty string, and so does any
-  bold span holding only an article or punctuation (`**The**`, `**.**`): `_em_match` scores 1.0. A choice dataset
-  graded by `em_match` reads false hits. Root: a gold whose normal form is empty is outside the matcher's declared
-  contract, refused at check-in and named, never compared. **Re-test:** `em_match("**The**", "A")` is refused or 0.0.
-- **`gsm8k_match` reads a fraction gold as its last number** (l4 seat wiring, 12-09; run on the desk): a reply of
-  `**3**` scores 1.0 against a gold of `1/3`, and `**0.3333**` scores 0.0. Any dataset with fraction golds is graded
-  wrong. Root: the matcher parses gold and reply as the numbers they denote, never the last digit run.
-  **Re-test:** `gsm8k_match("**3**", "1/3")` is 0.0 and `("**1/3**", "1/3")` is 1.0.
+Lane C, beside R27 · **DONE** · probe: `tests/rules/test_scoring_formula.py::test_every_gold_a_matcher_grades_is_one_it_can_tell_apart`,
+0 matchers failing; 0 rows stand · keys: a matcher's verdicts move only with its `Matcher.revision`, which is in the
+grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `aime_match`) · files:
+`scoring/formula/matchers.py`. The heading stands while `roadmap.md` and `induced-judge.md` cite it.
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 

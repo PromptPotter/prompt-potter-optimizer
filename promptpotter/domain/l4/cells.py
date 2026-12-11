@@ -62,12 +62,14 @@ class PinnedCell(FrozenModel):
         return cls(cell=seat, instrument=instrument)
 
 
-def cell_key(root_cycle_id: str, rounds: int, treatment: str) -> str:
+def cell_key(root_cycle_id: str, rounds: int, treatment: str, revisions: Mapping[str, int]) -> str:
     """The ONE cell key: the root cycle id its seat's origin mints under `Optimize` (its origin
     hash and measured address, so whatever its session loads), its depth (*rounds*, a budget the
-    root id addresses not, yet a deeper cell is another measurand) and the treatment digest it
-    mints. What reads it keys the outer identity alone (`spawn.py::_identity_config`)."""
-    return stable_hash([root_cycle_id, rounds, treatment])
+    root id addresses not, yet a deeper cell is another measurand), the treatment digest it mints
+    and its inner matchers' changed contracts (*revisions*, `matchers.py::contract_revisions`: a
+    cell's answer is its inner run's outcome, graded once and never re-graded at a read). What
+    reads it keys the outer identity alone (`spawn.py::_identity_config`)."""
+    return stable_hash([root_cycle_id, rounds, treatment, *([dict(revisions)] if revisions else [])])
 
 
 # Each inner llm node's prompt fields to the outer; `problem_description` and `answer_format` are
