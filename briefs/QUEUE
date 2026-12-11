@@ -3,3 +3,6 @@ definitions-open
 kind-row
 accept-knobs
 fork-ask
+node-document
+replayed-cell
+opening-exit
