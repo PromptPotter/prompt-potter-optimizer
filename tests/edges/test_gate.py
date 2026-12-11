@@ -14,12 +14,13 @@ from pathlib import Path
 import complexity_ledger
 import pytest
 import yaml
+from gate_upkeep import Walls
 from gatehouse import declared_extras, doors
 from gatehouse.graph import NAMED, Result, file_walls, over_cap, owed_readings
 from gatehouse.kit import PLATFORM_JOBS
 from gatehouse.python_tools import moved_tests
 from journeys.served_leg import ServedLeg, counted_as_drawn
-from processes import REPO, Walls
+from processes import REPO, run
 from world import Shared
 
 from promptpotter.domain.arm_reading import ArmSamples
@@ -164,3 +165,11 @@ def test_a_platform_job_ci_does_not_run_is_named(monkeypatch: pytest.MonkeyPatch
     assert declared_extras.ci_restated(ci) == []
     monkeypatch.setattr(declared_extras, "PLATFORM_JOBS", (*PLATFORM_JOBS, "e2e"))
     assert declared_extras.ci_restated(ci)
+
+
+# 9. A red check's output is its child's, read whole: a stderr filed after the stdout it explains
+# reads the cause after its effect.
+def test_a_child_says_its_lines_in_the_order_it_said_them() -> None:
+    said = "import sys\nfor s, w in ((sys.stdout, 'out1'), (sys.stderr, 'err'), (sys.stdout, 'out2')):\n"
+    said += "    print(w, file=s, flush=True)\nsys.exit(1)"
+    assert run([sys.executable, "-c", said], REPO) == (1, "out1\nerr\nout2")

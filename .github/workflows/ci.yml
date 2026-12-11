@@ -61,7 +61,7 @@ jobs:
         run: npx playwright install --with-deps chromium
         working-directory: webapp
 
-      # The leg store holds each entry by the content it reaches (`offline_run.py::Stored`), so an
+      # The leg store holds each entry by the content it reaches (`leg_store.py::Stored`), so an
       # entry restored from an earlier run of the PR is one this tree would build. A push to main
       # restores none: its run builds every leg cold, the one proof of a clean build. The store holds
       # the walls file the gate's schedule reads (`last_green.py::WALLS`), restored with it.
@@ -71,6 +71,16 @@ jobs:
           path: .gate_cache/legs
           key: legs-${{ runner.os }}-${{ github.sha }}
           restore-keys: legs-${{ runner.os }}-
+
+      # The surface ledger's kept facts, by blob id, and the merge-base's counts
+      # (`complexity_ledger.py::Facts`, `::_counted_at`): restored as the legs are, so a PR's
+      # `surface-ledger` reads only the files its diff changed.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: github.event_name == 'pull_request'
+        with:
+          path: .gate_cache/surface-ledger
+          key: surface-ledger-${{ runner.os }}-${{ github.sha }}
+          restore-keys: surface-ledger-${{ runner.os }}-
 
       # One step, and deliberately: `scripts/gate.py` is the single declaration of what this repo
       # checks, so the desk and CI cannot drift apart. It syncs `.venv` to its pinned extras itself

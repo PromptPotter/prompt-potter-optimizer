@@ -23,13 +23,16 @@ import os
 import tempfile
 import time
 
+from gate_upkeep import Walls, prune_caches, queue_behind_siblings
 from gatehouse.doors import prove_index, prove_subject, prove_tips, tree_is_index
 from gatehouse.environment import reexec_pinned
 from gatehouse.kit import PLATFORM_JOBS
 from gatehouse.offline_legs import WALK_WORLDS, walk_world_of
 from gatehouse.selection import Selection
-from last_green import LEG_STORE, OFFLINE_RUN, WALLS, LastGreen
-from processes import Walls, clone_cache, end_children_with_this_process, free_mb, prune_caches, queue_behind_siblings
+from last_green import OFFLINE_RUN, WALLS, LastGreen
+from leg_store import unvouched
+from metering import free_mb
+from processes import LEG_STORE, branch_base, clone_cache, end_children_with_this_process, git
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -85,6 +88,31 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def selected(staged: bool, changed: bool) -> Selection:
+    """The paths that moved: the tree's under `--changed`, the index's under `--staged`; none is all."""
+    if changed:
+        _, untracked = git("ls-files", "-o", "--exclude-standard")
+        moved = [path for row in _name_status("HEAD") for path in row[1:]]
+        fresh = [*filter(None, untracked.split("\n"))]
+        note = ""
+        if not moved and not fresh:
+            # A clean tree changed nothing since HEAD, so a committed link is read against
+            # where its branch left the line it was cut from.
+            ref, base = branch_base()
+            note = f"gate --changed: tree clean, reading against merge-base {base[:9]} with {ref}"
+            moved = [path for row in _name_status(base) for path in row[1:]]
+        return Selection((*moved, *fresh), note=note)
+    if not staged:
+        return Selection()
+    return Selection(tuple(path for row in _name_status("--cached") for path in row[1:]))
+
+
+def _name_status(against: str) -> list[list[str]]:
+    """``[status, path]``, or ``[status, old, new]`` for a rename: both sides moved."""
+    _, out = git("diff", against, "--name-status", "--diff-filter=ACMRD")
+    return [line.split("\t") for line in out.splitlines() if line]
+
+
 def main() -> int:
     # Tools print ✖ and →, which raise on a cp1252 console while REPORTING the failure.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
@@ -115,7 +143,7 @@ def main() -> int:
     if args.derived and args.against is None:
         parser.error("--derived judges equals-main, which reads the revision `--against` names")
 
-    sel = Selection.build(args.staged, args.changed)
+    sel = selected(args.staged, args.changed)
     if args.walk_world:
         sel = dataclasses.replace(sel, products=(str(WALK_WORLDS),))
     checks = query(args, sel)
@@ -164,10 +192,17 @@ def main() -> int:
     kept = sum(r.kept for r in results)
     unchanged = f", {kept} unchanged since green" if kept else ""
 
-    for r in failed:
-        print(f"\n--- {r.check.name} ---\n{r.out}")
+    # A parity's verdict is its lines, one per leg compared: said green as red, so a leg it did not
+    # compare is missed on the page and never silently.
+    for r in results:
+        if r.rc or (r.check.kind == "parity" and r.out):
+            print(f"\n--- {r.check.name} ---\n{r.out}")
     for owed in owed_readings([*((r.check, r.peak_mb) for r in results), *hosts]):
         print(f"cap reading owed: {owed}")
+    # Said by every gate that keeps a green: a changed gate builds the walk entry alone, so each
+    # default entry an edit moved is named here, never built to be found out.
+    if store is not None and (unbuilt := unvouched(store)):
+        print(unbuilt)
     busy = sum(r.secs for r in results)
     timed = f"{total:.1f}s ({busy:.1f}s of checks, at {free_at_start} MB free on {CORES} cores)"
     if failed:

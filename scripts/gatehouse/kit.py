@@ -1,10 +1,8 @@
 """What more than one check calls: a tool's argv, the tree walk, a regenerator's verdict, a probe."""
 
-import ast
-import functools
 import shutil
 import sys
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -19,58 +17,6 @@ EXAMPLE_PLUGIN_DIR = "examples/optimizer-plugin"
 # legs with what reads them.
 PlatformJob = Literal["suite", "legs"]
 PLATFORM_JOBS: tuple[PlatformJob, ...] = get_args(PlatformJob)
-# Where a bare import resolves: the scripts, and the suite's own modules (pytest's `pythonpath`).
-_IMPORT_ROOTS = ("scripts", "tests")
-
-
-def code(*files: str) -> tuple[str, ...]:
-    """Each file and every module of the import roots it imports, transitively: what a check
-    running that code reads, so an edit elsewhere in the gate keeps its green."""
-    held: dict[str, None] = {}
-    todo = list(files)
-    while todo:
-        if (rel := todo.pop()) in held:
-            continue
-        held[rel] = None
-        todo += _imported(rel)
-    return tuple(held)
-
-
-@functools.cache
-def _imported(rel: str) -> tuple[str, ...]:
-    """The import roots' files *rel* imports, read once per run: every check's `code` shares them."""
-    found: list[str] = []
-    for node in _statements(ast.parse((REPO / rel).read_text(encoding="utf-8")).body):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
-            names = [node.module, *(f"{node.module}.{alias.name}" for alias in node.names)]
-        else:
-            continue
-        found += [hit for name in names for hit in _module_files(name)]
-    return tuple(found)
-
-
-def _statements(nodes: Sequence[ast.AST]) -> Iterator[ast.AST]:
-    """Every statement, nested ones included: an import is one, so no expression is walked."""
-    for node in nodes:
-        yield node
-        for field in ("body", "orelse", "finalbody", "handlers", "cases"):
-            if isinstance(inner := getattr(node, field, None), list):
-                yield from _statements(inner)
-
-
-@functools.cache
-def _rooted() -> frozenset[str]:
-    """Every module file under the import roots, listed once: a lookup never probes the disk."""
-    return frozenset(p.relative_to(REPO).as_posix() for root in _IMPORT_ROOTS for p in (REPO / root).rglob("*.py"))
-
-
-def _module_files(name: str) -> list[str]:
-    """The file *name* imports from an import root, and each package `__init__.py` above it."""
-    parts = name.split(".")
-    stems = ("/".join((root, *parts[:depth])) for root in _IMPORT_ROOTS for depth in range(1, len(parts) + 1))
-    return [rel for stem in stems for rel in (f"{stem}.py", f"{stem}/__init__.py") if rel in _rooted()]
 
 
 def own_files(

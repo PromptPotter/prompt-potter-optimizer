@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | PARTLY | none yet · 5 rows | P (paid) | decided 12-11: critique sees task and prompt; lists capped; derived text untrusted |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 17 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 8 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 1 row | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | none yet · 3 rows | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
@@ -815,42 +815,22 @@ probe: none yet; 17 rows stand · keys: B (`WORLD` bumps once per landing that n
 
 ## R30 · The gate answers from what changed: a check keys on the blobs it reads, engine-free, and the engine's cold import is cheap
 
-Lane D, first, beside R29 · **PARTLY** · probe: none yet; 8 rows stand · keys: none · files: `scripts/gatehouse/`,
+Lane D, first, beside R29 · **PARTLY** · probe: none yet; 1 row stands · keys: none · files: `scripts/gatehouse/`,
 `scripts/processes.py`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import, vitest's
 start): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **Three gate modules are read by 28 of 31 checks** (gate-reads, 12-11): an edit to `scripts/processes.py`,
-  `gatehouse/kit.py` or `gatehouse/selection.py` selects nearly the whole gate. Root: each holds several concerns
-  every check imports whole. **Re-test:** an edit to one concern selects only the checks that read it.
-- **`surface-ledger` is fast only where its facts are kept** (x15-ledger, 12-03): CI's check job restores no
-  `.gate_cache/surface-ledger/`, so every run pays a cold count and the merge-base's; kept counts are never evicted;
-  `shared/import_walk.py::import_statements` resolves imports during the walk, so adding a file re-reads ~450 files'
-  imports; `scripts/gatehouse/layering.py::ladder` reads `__init__.py` and the plugin itself (spelling `examples/optimizer-plugin` beside
-  `EXAMPLE_PLUGIN_DIR`), so `_ladder_edges` keeps a second list of its reads; and `check` treats a ceiling left
-  above its count as unraised, so a later rise must raise it again, past the count. Root: CI caches the facts by
-  blob; a file's import fact is its raw statements; the ladder reads through the kept facts; a ceiling equals its
-  count. **Re-test:** CI's `surface-ledger` row under 10 s on a one-file diff.
-- **Keying the leg store starts the engine** (g6-loop-cost, 12-10): `reached_keys` needs `unreached`, which imports
-  the registries. Root: engine-free store keys. **Re-test:** a warm no-op gate imports no `promptpotter` module.
-- **The walk entry reruns potter's L4 leg, which the full entry also runs** (g6-loop-cost, 12-10): the walk nests
-  L4 in the straight root, and the full entry in its own. Root: one leg read by both (it touches `tests/journeys`
-  facts). **Re-test:** one L4 leg per cold build.
-- **A cold gate on 4 cores is CPU-bound behind the leg pool** (g6-loop-cost, 12-10).
-  - `offline-run` holds 3.42 slots, leaving one lane, so walk+playwright or pytest wait.
-  - The cold gate went 414 → 448 s on the cloud box at G6.
-  - Root: the legs share one pool budget with the gate, or the walk rides `offline-run`'s pool.
-  - **Re-test:** a cold `gate.py` on 4 cores is under the BASE wall.
-- **A second worktree's venv lacks the pinned extras** (s0-gate, 12-09, symptom): the gate built a worktree's `.venv`
-  without `cryptography` until `uv sync --all-extras`. Suspected root: the gate re-execs into the owner tree's
-  venv, so a worktree's own is never completed. **Re-test:** a fresh worktree's `gate.py --only pytest` imports
-  every pinned extra from its own venv.
-- **`shared/statistics.py` rebuilds no capo leg** (window-c, 12-10): a gate hole; an edit there moved capo's
-  decisions and no leg was rebuilt until a later link. Root: the leg store keys capo's legs on it. **Re-test:** an
-  edit to `shared/statistics.py` alone rebuilds capo's legs under `gate.py --changed`.
-- **A syntax error in a script a check reads crashes the gate** (gate-reads, 12-11):
-  `scripts/gatehouse/kit.py::_imported` runs `ast.parse` on every read script when `graph.py` is imported, so a
-  broken `scripts/build_specs.py` prints a traceback instead of a red `pytest`. Root: `code` assumes the files it
-  reads parse. **Re-test:** a syntax error in `scripts/build_specs.py` gives a named red under `--changed`.
+- **A cold gate on 4 cores is CPU-bound behind the leg pool** (g6-loop-cost, 12-10; r30b, 12-11).
+  - The pool reserved 3.36 of 4 slots whatever it built; it reserves 0.84 per process its plan runs at once
+    (`leg_store.py::at_once`): none where the store stands, 0.84 for a walk-alone build, 3.36 for a full build,
+    and 3.36 where no reach fact keys the plan, which is every engine edit until its build files one.
+  - So a full build still fills the box. A cold gate, every green cleared: 320.4 s at `8b05fe366`, 295.3 s at
+    r30b's tip (cloud, 4 cores, one run each, inside the box's drift), pytest 246 → 228 s beside the pool.
+  - Opening the box on an engine edit was built and cut: with 0.84 reserved there, twelve checks start beside
+    pytest's first 14 s and the changed gate read 202.6–203.7 s (4 runs) against 180.3–206.6 s at `8b05fe366`,
+    interleaved; with 3.36, 174.9–181.5 s against 177.6–201.0 s. The box drifts by as much: not shown either way.
+  - Not claimed: the desk's doubling of pytest beside the stack. 6.72 of 16 slots does not explain it.
+  - Root: the suite and the checks beside its start want more than 4 cores, unmeasured which check costs it.
+  - **Re-test:** a changed gate on 4 cores with 0.84 reserved on an engine edit is no slower, six interleaved runs.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
@@ -1073,13 +1053,6 @@ tables) · probe:
 - `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)
-- `scripts/offline_run.py`, `scripts/gatehouse/offline_legs.py` · `TRACE` / `DERIVED` defined in both → one
-  definition each, owned by `last_green.py` (R30)
-- `scripts/processes.py`, `scripts/last_green.py`, `scripts/complexity_ledger.py` · `git grep -cE
-  '"legs"|"surface-ledger"' -- scripts/processes.py scripts/last_green.py scripts/complexity_ledger.py` 4 → each
-  name once, at its def: each writer asks the table for its path (R30)
-- `scripts/processes.py` · `run` returns `out + err` → one pipe (`stderr=STDOUT`); a child interleaving both reads
-  in order (R30)
 - `paper/bbeh-comparison/bbeh_potter_runner.py` · pins `promptpotter==0.8.20`, imported by no gate check → names the
   release it runs against; a fix to it targets that release
 

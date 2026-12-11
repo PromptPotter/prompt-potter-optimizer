@@ -23,19 +23,24 @@ OFFLINE_RUN_READS = (
     "scripts/offline_world.py",
     "scripts/last_green.py",
     "scripts/processes.py",
+    # The pool's order and width (`gate_upkeep.py::Walls`, `metering.py::RamBudget`).
+    "scripts/gate_upkeep.py",
+    "scripts/leg_store.py",
+    "scripts/metering.py",
 )
 # What building the legs writes (`offline_run.py::behaviour_keys`): no leg's source, so a moved key
 # rebuilds none, and every engine reader runs after the check that writes them.
 LEG_OUTPUTS = ("promptpotter/assets/behaviour_keys.json", "promptpotter/assets/estimator_corpus.json")
-# The clone's leg store, in `processes.py::clone_cache`: each leg by the content it reaches.
-LEG_STORE = "legs"
 # In the leg store, so CI restores it with the legs: each check's and each leg's wall on its last
-# green build (`processes.py::Walls`), the gate's schedule and the leg pool's one order.
+# green build (`gate_upkeep.py::Walls`), the gate's schedule and the leg pool's one order.
 WALLS = "walls.json"
 # Its kinds of entry, each a directory of it: a straight run alone; every leg beside it, standing on
 # its straight entry; the L4 leg nested into a copy of potter's straight entry; a controlled
 # comparison. The default run builds the last three beside every optimizer's straight entry, in its one pool.
 STRAIGHT, FULL, WALK, CONTROLLED_KIND = "straight", "full", "walk", "controlled"
+# What each leg files beside its run: its behaviour (`offline_run.py::BehaviourTrace`) and each derived
+# file's digest, so `--against` reads either home as its run filed it, across a landing that moved a shape.
+TRACE, DERIVED = "trace.json", "derived.json"
 # Stamped by size and mtime, so a late reader is keyed on the file as it is when IT asks.
 _DIGESTS: dict[Path, tuple[tuple[int, int], bytes]] = {}
 

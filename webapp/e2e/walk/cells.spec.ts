@@ -62,7 +62,7 @@ async function outerServing(request: APIRequestContext): Promise<Found | null> {
 // A phone's sidebar is the list screen, never beside the view it drills from (responsive.spec).
 test("a seat cell drills into the inner run that measured it", DESKTOP, async ({ page, request }) => {
   const found = await outerServing(request);
-  // The walk world nests an L4 campaign (`offline_run.py::Plan.walk`), so a world without one is a failure.
+  // The walk world nests an L4 campaign (`leg_store.py::Plan.walk`), so a world without one is a failure.
   expect(found, "no campaign in this workspace serves a seat cell").not.toBeNull();
   const { outer, named, row: name } = found!;
   await open(page, `${hashOf(outer)}${DASHBOARD_VIEWS}`);

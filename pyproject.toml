@@ -361,7 +361,7 @@ extend_exclude = [
     "examples/.*",  # each a distribution of its own, with its own dependency list
 ]
 # `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
-known_first_party = ["gatehouse", "last_green", "offline_world", "processes"]
+known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "metering", "offline_world", "processes"]
 
 [tool.deptry.per_rule_ignores]
 # CLI/tool deps — invoked by command, not imported.

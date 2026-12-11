@@ -1,6 +1,8 @@
 """Rules of the offline run: what a member's behaviour key reads, what moves a derived file, an id cut from a
-held key (`scripts/offline_run.py::cut_from_keys`), and where the trace's canon places a short id
-(`scripts/offline_run.py::Canon`)."""
+held key (`scripts/offline_run.py::cut_from_keys`), where the trace's canon places a short id
+(`scripts/offline_run.py::Canon`), and its place in the gate: the interpreter a `--web` run builds it under
+(`scripts/gatehouse/graph.py::query`), the files its build writes (`scripts/last_green.py::LEG_OUTPUTS`), and
+the entries a journey is handed by path (`tests/journeys/conftest.py::legs_over`)."""
 
 import ast
 import dataclasses
@@ -8,8 +10,14 @@ from typing import Any
 
 import offline_run
 import pytest
+from gatehouse.graph import NAMED, _with_builders
 from gatehouse.offline_legs import derived_moved, trace_moved
-from offline_run import BehaviourTrace, Canon, _prose, _unvouched, cut_from_keys
+from journeys.conftest import legs_over
+from last_green import LEG_OUTPUTS, STRAIGHT
+from offline_run import SEEDED, BehaviourTrace, Canon, _prose, _unvouched, cut_from_keys, draws_material, straight_draws
+from processes import REPO
+
+from promptpotter.application.optimizer_contract import BEHAVIOUR_KEYS_FILE
 
 
 def test_a_members_import_keys_the_names_it_binds_never_its_module_path() -> None:
@@ -31,6 +39,19 @@ def test_a_members_import_keys_the_names_it_binds_never_its_module_path() -> Non
         for old, new in edits.items():
             source = source.replace(old, new)
         assert (key(source, ran) == key(base, ran)) is same, source
+
+
+def test_a_members_key_reads_every_straight_draw_of_it() -> None:
+    # Keyed on its first draw alone, CAPO's settled race (its second seed's) moved under an unmoved
+    # key, so no banked origin was voided by the move.
+    def draw(decisions: dict[str, Any]) -> BehaviourTrace:
+        return BehaviourTrace(world="w", decisions=decisions, requests={"l1_generate-0": "sent"}, cycle="c")
+
+    first, settled, moved = draw({"round": 1}), draw({"settled": 4}), draw({"settled": 3})
+    # One draw hashes as before a second was read: no other member's key moves.
+    assert draws_material([first], {}) == [first.decisions, first.requests, {}]
+    assert draws_material([first, settled], {}) != draws_material([first, moved], {})
+    assert [straight_draws(name) for name in ("capo", "potter")] == [("", SEEDED), ("",)]
 
 
 def test_a_derived_file_moves_on_what_it_says_never_on_a_clock() -> None:
@@ -90,3 +111,23 @@ def test_the_canon_refuses_an_id_the_run_did_not_mint() -> None:
                 canon.s(line)
         else:
             assert canon.s(line) == placed
+
+
+def test_a_web_gate_pulls_in_a_check_that_runs_in_the_pinned_venv() -> None:
+    # A `--web` gate asks no `py` check, yet playwright reads the walk world `offline-run` builds:
+    # with no pinned check among what it pulls in, the run re-execs nowhere and builds on any interpreter.
+    assert any(check.pinned for check in _with_builders([NAMED["playwright"]]))
+
+
+def test_the_legs_build_writes_only_the_files_no_leg_is_keyed_on() -> None:
+    # A file the build writes outside `LEG_OUTPUTS` is a source of the legs that wrote it: each build
+    # would move its own key and build again.
+    wrote = (BEHAVIOUR_KEYS_FILE, BEHAVIOUR_KEYS_FILE.parent / offline_run.ESTIMATOR_CORPUS)
+    assert {path.relative_to(REPO).as_posix() for path in wrote} == set(LEG_OUTPUTS)
+
+
+def test_a_journey_handed_its_entries_judges_those_alone() -> None:
+    # A check judging the one entry it built would else be judged on, or fail for, the default plan's.
+    for handed, names in ((["x=/a/home"], ["x"]), (["x=/a/home", "y=/b/home"], ["x", "y"])):
+        legs = legs_over(handed)
+        assert (list(legs.homes), legs.names(STRAIGHT)) == ([STRAIGHT], names), handed

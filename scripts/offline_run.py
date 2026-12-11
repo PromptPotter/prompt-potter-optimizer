@@ -34,7 +34,18 @@ from dataclasses import dataclass
 from math import isclose
 from pathlib import Path
 from statistics import fmean
-from typing import TYPE_CHECKING, Annotated, Any, NoReturn, TypeAliasType, Union, get_args, get_origin, get_type_hints
+from typing import (
+    TYPE_CHECKING,
+    Annotated,
+    Any,
+    Literal,
+    NoReturn,
+    TypeAliasType,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 # Its own tree, never the venv's editable one: a child's cwd is its workspace, so a relative
 # PYTHONPATH falls through to whichever tree installed the venv.
@@ -44,19 +55,28 @@ os.environ["RELEASE_CHECK"] = "false"
 
 import httpx
 import yaml
-from last_green import (
-    CONTROLLED_KIND,
-    FULL,
-    LEG_OUTPUTS,
-    LEG_STORE,
-    OFFLINE_RUN,
-    OFFLINE_RUN_READS,
-    STRAIGHT,
-    WALK,
-    WALLS,
-    LastGreen,
-    digest,
+from gate_upkeep import Walls
+from last_green import CONTROLLED_KIND, DERIVED, FULL, OFFLINE_RUN, STRAIGHT, TRACE, WALK, WALLS, LastGreen
+from leg_store import (
+    BENCH_TRIGGER,
+    CONTROLLED,
+    L4_E2E,
+    L4_PIN,
+    ROUNDS,
+    ROWS,
+    EntriesAsked,
+    Plan,
+    Reach,
+    Stored,
+    at_once,
+    file_keys,
+    file_reach,
+    needed,
+    planned,
+    unbuilt,
+    workspace_of,
 )
+from metering import OFFLINE_RUN_WIDEST, RamBudget
 from offline_world import (
     L2_STEER,
     LABELS,
@@ -77,9 +97,8 @@ from offline_world import (
     throttled_once,
 )
 from processes import (
+    LEG_STORE,
     REPO,
-    RamBudget,
-    Walls,
     clone_cache,
     end_children_with_this_process,
     exclusive,
@@ -213,26 +232,15 @@ if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
 
 DATASET = "justlogic/d234"
-# A leg store entry's last write, naming what it holds: an entry without it is a build cut short.
-BUILT = "built.json"
-# Per kind and owner, the newest built or read entries kept: a branch switched away and back finds its legs.
-STORE_KEPT = 3
-# Per kind and owner, its entries' names in the order they were last built or read, newest last.
-KEPT = "kept.json"
 # The CLI's legs (interrupted, diverged, gated, replicated) ride with this optimizer's full entry,
 # so what an entry holds is a function of its key, whichever optimizers a run asked for.
 CLI_HOST = "capo"
-TRACE = "trace.json"
 # What a leg's cycles served (`served_reads`), written beside its trace by the tree that ran it.
 SERVED = "served.json"
-# Each derived file's digest (`BehaviourTrace.derived`), filed beside the trace as the leg ends, so
-# `--against` reads either home as its run filed it, across a landing that moved a shape.
-DERIVED = "derived.json"
 # Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
 RAN_LINES = "ran-lines"
-CONTROLLED = ("controlled", "controlled-bare")
 # The controlled comparison's arms: one head-to-head, minted in one act.
 ARMS = ("potter", "capo", "gepa")
 RESUMED = "resumed"
@@ -300,7 +308,6 @@ L4 = "l4"
 # campaign on `DATASET`, in this world. `e2e` is the browser walk's; `pin` races its inner at the
 # family's pin (`research/datasets/promptpotter-self/pin/`).
 L4_FAMILY = "promptpotter-self"
-L4_E2E, L4_PIN = "e2e", "pin"
 # The inner benchmarks its search seats measure: two, so a round draws across them.
 L4_BENCHMARKS = (DATASET, "justlogic/d234-held")
 HEALED = "healed"
@@ -2070,11 +2077,28 @@ def cut_from_keys(hashed: Any, read: Iterable[str]) -> list[str]:
     return sorted({t for t in _HEX_TOKEN.findall(text) for v in read if v.startswith(t) or t.startswith(v)})  # fmt: skip
 
 
-def behaviour_keys(homes: Mapping[str, Path]) -> bool:
-    """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight-run trace in
-    its full entry's home (*homes*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `True` where it moved,
-    or where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what
-    a run read off the file vouches for the run under the key it writes, so one run proves it."""
+KeysVerdict = Literal["unchanged", "wrote", "refused"]
+
+
+def straight_draws(name: str) -> tuple[str, ...]:
+    """The legs that run *name* straight, by directory: its straight run, and where its race settles
+    an arm only on another draw (`LOCKS_IN`), that draw's (`SEEDED`)."""
+    return ("", SEEDED) if name in LOCKS_IN else ("",)
+
+
+def draws_material(draws: Sequence[BehaviourTrace], unvouched: Mapping[str, list[str]]) -> list[Any]:
+    """What a member's behaviour key hashes: each straight draw's decisions and requests, in the
+    order `straight_draws` names them, then the code its straight run cannot vouch for (`unrun`). A
+    path only a later draw walks is keyed by that draw's behaviour, so a move of it moves the key."""
+    return [*(part for trace in draws for part in (trace.decisions, trace.requests)), unvouched]
+
+
+def behaviour_keys(homes: Mapping[str, Path], walk: Path) -> KeysVerdict:
+    """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight draws
+    (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the L4 leg nested in the walk entry's
+    workspace (*walk*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
+    where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what a run
+    read off the file vouches for the run under the key it writes, so one run proves it."""
     root = Root.from_env()
     builtin = {n for n in optimizer_names(root) if optimizer_directory(root, n).is_relative_to(PACKAGE_ROOT)}
     held = BehaviourKeys.held()
@@ -2084,30 +2108,31 @@ def behaviour_keys(homes: Mapping[str, Path]) -> bool:
         fingerprints = {}
     cut: dict[str, list[str]] = {}
 
-    def keyed(key: str, workspace: Path, hashed: list[Any], sent: Iterable[str]) -> str:
-        texts = [(workspace / "requests" / n).read_text(encoding="utf-8") for n in sent]
+    def keyed(key: str, hashed: list[Any], sent: Mapping[Path, Iterable[str]]) -> str:
+        texts = [(at / "requests" / n).read_text(encoding="utf-8") for at, names in sent.items() for n in names]
         if tokens := cut_from_keys([hashed, texts], read):
             cut[key] = tokens
         return stable_hash(hashed)
 
     for name in sorted(builtin.intersection(homes)):
-        trace = BehaviourTrace.read(homes[name] / name)
-        material = [trace.decisions, trace.requests, unrun(name, homes[name])]
-        fingerprints[name] = keyed(name, homes[name] / name, material, trace.requests)
+        legs = (homes[name] / name / leg for leg in straight_draws(name))
+        draws = {at: BehaviourTrace.read(at) for at in legs}
+        material = draws_material(list(draws.values()), unrun(name, homes[name]))
+        fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()})
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     corpus = corpus_file.read_text(encoding="utf-8")
-    if "potter" in homes and (nested := homes["potter"] / "potter" / L4 / TRACE).is_file():
+    if (nested := walk / L4 / TRACE).is_file():
         inner = BehaviourTrace.read(nested.parent)
-        fingerprint = keyed("estimator", nested.parent, inner.inner_half(), inner.inner_requests)
+        fingerprint = keyed("estimator", inner.inner_half(), {nested.parent: inner.inner_requests})
         # `stable_hash`'s own canonical form, so the key is the hash of the file a reader opens.
         corpus = json.dumps(inner.inner_half(), sort_keys=True, separators=(",", ":"))
     if len(corpus.encode()) >= ESTIMATOR_CORPUS_MAX_BYTES:
         print(f"refused estimator: its corpus holds {len(corpus.encode()):,} bytes, past its bound")
-        return True
+        return "refused"
     if cut:
         for key, tokens in sorted(cut.items()):
             print(f"refused {key}: it hashes {tokens}, cut from a held key, so it is no fixpoint")
-        return True
+        return "refused"
     kept = BehaviourKeys(
         world=WORLD,
         fingerprints=dict(sorted(fingerprints.items())),
@@ -2120,7 +2145,7 @@ def behaviour_keys(homes: Mapping[str, Path]) -> bool:
         moved = replace_changed(path, content)
         print(f"{'wrote' if moved else 'unchanged'} {path.relative_to(REPO).as_posix()}")
         wrote |= moved
-    return wrote
+    return "wrote" if wrote else "unchanged"
 
 
 _OPTIMIZERS = PACKAGE_ROOT / "application" / "optimizers"
@@ -2321,66 +2346,6 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     return out
 
 
-assert {
-    p.relative_to(REPO).as_posix() for p in (BEHAVIOUR_KEYS_FILE, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS)
-} == set(LEG_OUTPUTS), "`last_green.py::LEG_OUTPUTS` names what `behaviour_keys` writes"
-
-
-def reached_keys(tree: LastGreen, names: Sequence[str], *, controlled: bool) -> dict[str, str]:
-    """Per workspace of *names*, the key of the sources its optimizer reaches (a controlled run's
-    reads every one), less what a build writes (`LEG_OUTPUTS`), so a moved key rebuilds no leg."""
-    skipped = {} if controlled else unreached(names)
-    cut = {name: (*LEG_OUTPUTS, *skipped.get(name, ())) for name in names}
-    return {name: tree.key((*OFFLINE_RUN_READS, *(f"-{path}" for path in cut[name]))) for name in names}
-
-
-@dataclass(frozen=True)
-class Stored:
-    """One entry of the leg store (`last_green.py::LEG_STORE`, in the clone's cache): a home whose
-    `<home>/<workspace>/` holds legs as one run lays them out, built by *kind* (`STRAIGHT`, `FULL`,
-    `WALK`, `CONTROLLED_KIND`) under *key*, the content its owner reaches and the knobs it ran on.
-    Built once, under its lock, and read by every consumer; `BUILT`, written last, says it stands."""
-
-    kind: str
-    owner: str
-    key: str
-
-    @classmethod
-    def of(cls, kind: str, owner: str, reached: str, knobs: Sequence[str]) -> Stored:
-        return cls(kind, owner, digest(reached.encode(), kind.encode(), *(k.encode() for k in knobs)).hex())
-
-    @property
-    def home(self) -> Path:
-        return Path(long_path(clone_cache() / LEG_STORE / self.kind / self.owner / self.key[:24]))
-
-    @property
-    def lock(self) -> Path:
-        return self.home.with_name(f"{self.home.name}.lock")
-
-    def built(self) -> bool:
-        return (self.home / BUILT).is_file()
-
-    def file(self, workspaces: Sequence[str]) -> None:
-        stamp = {"offline": True, "note": LABEL, "kind": self.kind, "key": self.key, "workspaces": list(workspaces)}
-        (self.home / BUILT).write_text(json.dumps(stamp, indent=1) + "\n", encoding="utf-8")
-        self.used()
-
-    def used(self) -> None:
-        """Filed as its kind and owner's newest, as a build or a hit on it: the `STORE_KEPT` newest in
-        that order (`KEPT`) stand, and every other built entry beside them is evicted, so a filing
-        another tree or a copy left evicts no entry a run of this tree just read."""
-        owner = self.home.parent
-        with exclusive(owner / f"{KEPT}.lock"):
-            try:
-                order = list(json.loads((owner / KEPT).read_text(encoding="utf-8")))
-            except OSError, ValueError, TypeError:
-                order = []
-            kept = [*(name for name in order if name != self.home.name), self.home.name][-STORE_KEPT:]
-            replace_changed(owner / KEPT, json.dumps(kept) + "\n")
-            for old in (d for d in owner.iterdir() if (d / BUILT).is_file() and d.name not in kept):
-                rmtree_robust(old)
-
-
 def child_env() -> dict[str, str]:
     """The env a leg's process starts under, its data root unnamed (`leg_env`)."""
     env = dict(os.environ)
@@ -2481,7 +2446,6 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         # Only potter's nodes answer structured, so only its calls climb the client's repair ladder.
         Leg("potter", HEALED, ("--heal",), "scripted heals"),
         # The L4 fixture's outer and inner optimizer are potter's.
-        Leg("potter", L4, ("--l4",), "an L4 campaign"),
         Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign"),
         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
         Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
@@ -2646,8 +2610,10 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--optimizer", action="append", help="default: every installed optimizer, and the controlled entry beside them"
     )
-    ap.add_argument("--rounds", type=int, default=4, help="budget.rounds per campaign; the interrupted legs run one")
-    ap.add_argument("--rows", type=int, default=200, help="synthetic bank size")
+    ap.add_argument(
+        "--rounds", type=int, default=ROUNDS, help="budget.rounds per campaign; the interrupted legs run one"
+    )
+    ap.add_argument("--rows", type=int, default=ROWS, help="synthetic bank size")
     ap.add_argument("--digests", action="store_true", help="print the L4 identity digests")
     ap.add_argument(
         "--straight",
@@ -2657,11 +2623,10 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--bench-trigger",
         choices=get_args(BenchTrigger),
-        default="at_end",
+        default=BENCH_TRIGGER,
         help="`manual` runs every campaign as the default config does, fails on a bench cell "
         "sent before the pass is asked for, then asks for it",
     )
-    ap.add_argument("--where", action="store_true", help="print each asked leg's store entry, built or not; build none")
     ap.add_argument(
         "--coverage", action="store_true", help="print, per package, the function-body lines every leg's process ran"
     )
@@ -2697,71 +2662,38 @@ def main() -> int:
     check_every_treatment(root)
     if (tree := LastGreen.of_tree()) is None:
         raise SystemExit("offline run: git lists no tree, so no leg has a key to stand under")
-    plan = planned(tree, args)
-    if args.where and (missing := unbuilt(plan.entries())):
-        print(f"offline run: the store holds no entry for {', '.join(missing)}: the gate's offline-run builds it")
-        return 1
+    names = optimizer_names(Root.from_env())
+    # The one fact a key needs from the engine, filed for every reader of this tree (`leg_store.py`).
+    file_reach(tree, reach := Reach(tuple(names), unreached(names)))
+    plan = planned(tree, asked_of(args), reach)
     t0 = time.monotonic()
-    failed = {} if args.where else build(tree, args, plan)
+    failed = build(tree, args, reach, plan)
     for name, entry in plan.entries().items():
         print(f"leg {name} {entry.home}")
-    if args.where:
-        return 0
     print(f"wall clock {time.monotonic() - t0:.0f}s")
     if args.coverage:
         print("\n".join(coverage_by_package({entry.home for entry in plan.entries().values()})))
     if any(failed.values()):
         return 1
-    # The keys are the build's output, written by the one door that builds every optimizer's legs
-    # (the gate's `offline-run`, which every engine reader runs after): no other run writes them.
-    keying = all(v == ap.get_default(k) for k, v in vars(args).items())
-    return int(keying and behaviour_keys({name: entry.home for name, entry in plan.asked.items()}))
+    # The keys are the build's output, written by the one door that builds every default entry (the
+    # gate's `offline-run`, which every engine reader runs after): no other run writes them, a
+    # changed gate's walk-alone build among them.
+    if not asked_of(args).default or plan.walk is None:
+        return 0
+    verdict = behaviour_keys({name: entry.home for name, entry in plan.asked.items()}, workspace_of(WALK, plan.walk))
+    if verdict != "refused":
+        # A fixpoint: a reader whose tracked keys equal these needs no run (`leg_store.py::stands`).
+        file_keys(plan)
+    return int(verdict != "unchanged")
 
 
-@dataclass(frozen=True)
-class Plan:
-    """What a run asks the store for: per workspace its entry (*asked*), per workspace whose full
-    entry stands on a straight one that straight entry (*stands*), and the walk entry (*walk*),
-    potter's straight run with an L4 campaign nested in a copy of it. The default run asks every
-    optimizer's full entry, the controlled ones and the walk, so one pool builds every entry a
-    gate's reader reads."""
-
-    asked: dict[str, Stored]
-    stands: dict[str, Stored]
-    walk: Stored | None
-
-    def entries(self) -> dict[str, Stored]:
-        """Each entry a reader names, by the name `--where` prints it under (`leg <name> <home>`)."""
-        return self.asked | ({WALK: self.walk} if self.walk else {})
+def asked_of(args: argparse.Namespace) -> EntriesAsked:
+    """What the run's flags ask the store for."""
+    optimizers = tuple(args.optimizer) if args.optimizer else None
+    return EntriesAsked(optimizers, args.straight, args.l4, args.rounds, args.rows, args.bench_trigger)
 
 
-def planned(tree: LastGreen, args: argparse.Namespace) -> Plan:
-    names = args.optimizer or optimizer_names(Root.from_env())
-    kind = STRAIGHT if args.straight else FULL
-    knobs = (f"--rounds={args.rounds}", f"--rows={args.rows}", f"--bench-trigger={args.bench_trigger}")
-    reached = reached_keys(tree, names, controlled=False)
-    asked = {n: Stored.of(kind, n, reached[n], knobs) for n in names}
-    default = kind == FULL and not args.optimizer
-    if default:
-        arms = reached_keys(tree, CONTROLLED, controlled=True)
-        asked |= {n: Stored.of(CONTROLLED_KIND, CONTROLLED_KIND, arms[n], knobs) for n in CONTROLLED}
-    l4 = f"--l4={args.l4 or L4_E2E}"
-    walk = Stored.of(WALK, "potter", reached["potter"], (*knobs, l4)) if default or args.l4 else None
-    stands = {n: Stored.of(STRAIGHT, n, reached[n], knobs) for n, e in asked.items() if e.kind == FULL}
-    return Plan(asked, stands, walk)
-
-
-def unbuilt(entries: Mapping[str, Stored]) -> list[str]:
-    """The names whose entry the store lacks; each it holds is filed as read (`Stored.used`), so a
-    reader's entry outlives the builds that follow it. A reader never builds: the gate's
-    `offline-run` does, before it."""
-    missing = [name for name, entry in entries.items() if not entry.built()]
-    for entry in (e for name, e in entries.items() if name not in missing):
-        entry.used()
-    return missing
-
-
-def build(tree: LastGreen, args: argparse.Namespace, plan: Plan) -> dict[str, int]:
+def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -> dict[str, int]:
     """Every entry of *plan* the store lacks, and each straight entry one of them stands on, built in
     one pool under their locks; per name `Plan.entries` gives, how many of its legs' processes
     failed. An entry is filed (`Stored.file`) once every process of its legs exited 0, and only while
@@ -2772,7 +2704,7 @@ def build(tree: LastGreen, args: argparse.Namespace, plan: Plan) -> dict[str, in
     asked, stands = plan.entries(), plan.stands
     # A built entry is read as it stands, never behind a lock a sibling's build holds: only one this
     # run may build is locked, and asked again under its lock.
-    every = {f"{STRAIGHT}:{n}": e for n, e in stands.items()} | asked
+    every = needed(plan)
     entries = sorted({every[n] for n in unbuilt(every)}, key=lambda e: e.home)
     failed = dict.fromkeys(asked, 0)
     with contextlib.ExitStack() as held:
@@ -2791,13 +2723,14 @@ def build(tree: LastGreen, args: argparse.Namespace, plan: Plan) -> dict[str, in
 
         def file_held(ran: Callable[[list[str]], bool], among: Mapping[str, Stored]) -> bool:
             """Each due entry of *among* whose legs *ran*, filed and unlocked; none where its sources moved."""
-            if planned(tree, args) != plan:
+            if planned(tree, asked_of(args), reach) != plan:
                 print("offline run: its sources moved while it built, so it files no entry")
                 return False
             for entry in due:
                 owned = [n for n, e in among.items() if e == entry]
                 if owned and ran(owned):
-                    entry.file(owned)
+                    for old in entry.file(owned, LABEL):
+                        rmtree_robust(old)
                     locks[entry].close()
             return True
 
@@ -2851,8 +2784,7 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
     rest = [leg for leg in table(FULL) if leg.dir] + table(CONTROLLED_KIND)
     rest.sort(key=lambda leg: -walls.of(_wall_name(leg)))
     cli = CLI_HOST in asked and asked[CLI_HOST].kind == FULL and asked[CLI_HOST] in due
-    width = len(straights) + len(rest) + len(INTERRUPTED) * cli + bool(walk)
-    pool = ThreadPoolExecutor(RamBudget.read().offline_run_children(width))
+    pool = ThreadPoolExecutor(RamBudget.read().offline_run_children(at_once(plan, due, OFFLINE_RUN_WIDEST)))
     workers = Workers()
 
     def timed(leg: Leg, argv: list[str], at: Path, root: Path) -> int:

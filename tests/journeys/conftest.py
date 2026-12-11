@@ -1,19 +1,19 @@
-"""The journey tier: each fact judges legs the leg store filed (`offline_run.py::Stored`), the
-entries the gate's `offline-run` builds (the full, controlled and walk ones) before this tier runs.
+"""The journey tier: each fact judges legs the leg store filed (`leg_store.py::Stored`), the
+entries the gate's `offline-run` builds (the full, controlled and walk ones) before this tier runs,
+or the straight entries a run hands it by path (`--entry NAME=HOME`).
 It builds none: an entry the store lacks fails the tier, naming it."""
 
 import asyncio
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import offline_run
 import pytest
-from last_green import WALK, LastGreen
+from last_green import STRAIGHT
+from leg_store import EntriesAsked, where, workspace_of
 from world import _tree_digest
 
 from journeys.served_leg import INVARIANTS, ServedLeg
-from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.config.paths import INSTALL_CACHE_DIR
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
@@ -46,20 +46,36 @@ class Legs:
                     yield from sorted(d for d in (home / name).glob(f"{depth}data") if (d / "projects").is_dir())
 
 
-@pytest.fixture(scope="session")
-def legs() -> Legs:
-    """The entries the default run asks (`offline_run.py::Plan`), as this tree's store holds them.
-    Its keys read the optimizers' manifests, so it enters as `offline_run.py::main` does."""
-    entry_root()
-    tree = LastGreen.of_tree()
-    assert tree is not None, "git lists no tree, so no leg has a key to stand under"
-    plan = offline_run.planned(tree, offline_run.parser().parse_args([]))
-    missing = offline_run.unbuilt(plan.entries())
-    assert not missing, f"the store holds no entry for {missing}: `gate.py --only offline-run` builds them"
+def pytest_addoption(parser: pytest.Parser) -> None:
+    # Registered because the tier is run by path, so this conftest loads at startup; a bare `pytest`
+    # (the rules and edges) never sees it.
+    parser.addoption(
+        "--entry",
+        action="append",
+        default=[],
+        metavar="NAME=HOME",
+        help="judge this straight entry alone (repeatable): a home laid out as a straight run lays it; no plan is read",
+    )
+
+
+def legs_over(handed: Sequence[str]) -> Legs:
+    """The legs a journey judges. Over the entries *handed* (`--entry NAME=HOME`), those homes alone,
+    each a straight entry's, and no plan is read: a check that built one entry of its own names it
+    (`gatehouse/optimizer_plugin.py`). None handed: the entries the default run asks
+    (`leg_store.py::Plan`), as this tree's store holds them, and one the store lacks fails the tier,
+    naming it (`leg_store.py::where`)."""
     homes: dict[str, dict[str, Path]] = {}
-    for name, entry in plan.entries().items():
-        homes.setdefault(entry.kind, {})[entry.owner if entry.kind == WALK else name] = entry.home
+    for name, _, home in (entry.partition("=") for entry in handed):
+        homes.setdefault(STRAIGHT, {})[name] = Path(home)
+    if not handed:
+        for name, entry in where(EntriesAsked()).items():
+            homes.setdefault(entry.kind, {})[workspace_of(name, entry).name] = entry.home
     return Legs(homes)
+
+
+@pytest.fixture(scope="session")
+def legs(request: pytest.FixtureRequest) -> Legs:
+    return legs_over(request.config.getoption("entry"))
 
 
 @pytest.fixture(scope="session")

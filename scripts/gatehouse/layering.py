@@ -1,12 +1,13 @@
 """The `layering` check: the import ladder, the seven pieces and the fences, which the surface ledger counts against."""
 
 import ast
+from dataclasses import dataclass
 from pathlib import Path
 
 from last_green import reads
 from processes import REPO, Outcome
 
-from gatehouse.kit import sources
+from gatehouse.kit import EXAMPLE_PLUGIN_DIR, sources
 from gatehouse.selection import Selection
 
 _OPTIMIZERS = REPO / "promptpotter/application/optimizers"
@@ -313,37 +314,59 @@ def _placed(rel: str, table: tuple[tuple[str, tuple[str, ...]], ...] = _LADDER) 
     return max(found)[1] if found else None
 
 
-def _without_code(path: Path) -> bool:
+def without_code(path: Path) -> bool:
     body = ast.parse(path.read_text(encoding="utf-8")).body
     return all(isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant) for s in body)
 
 
-def _package_imports() -> dict[str, set[str]]:
-    """Each package file's imported package files, named under `promptpotter/`, function bodies and
-    `TYPE_CHECKING` included: a layer a type crosses is crossed."""
+@dataclass(frozen=True)
+class Walked:
+    """What the ladder and the pieces read: each package file's imported package files, named under
+    `promptpotter/` (function bodies and `TYPE_CHECKING` included: a layer a type crosses is crossed);
+    the `__init__.py` files holding no code; and each example plugin file's package imports, named
+    from the repo. The surface ledger hands its kept facts (`complexity_ledger.py::_edges_against`)."""
+
+    imports: dict[str, set[str]]
+    bare: frozenset[str]
+    plugin: dict[str, set[str]]
+
+
+def plugin_files(root: Path = REPO) -> list[Path]:
+    return sources(root / EXAMPLE_PLUGIN_DIR, "*.py")
+
+
+def walked() -> Walked:
+    """This tree's, read off its files."""
     # A check runs in the pinned venv; this module's own imports also run under the bare one.
-    from promptpotter.shared.import_walk import imported_files
+    from promptpotter.shared.import_walk import imported_files, package_imports, package_modules
 
     package = REPO / "promptpotter"
-    return {
+    imports = {
         path.relative_to(package).as_posix(): {target.removeprefix("promptpotter/") for target in imported_files(path)}
         for path in sources(package, "*.py")
     }
+    bare = frozenset(rel for rel in imports if rel.endswith("__init__.py") and without_code(package / rel))
+    files = package_modules(REPO)
+    plugin = {
+        path.relative_to(REPO).as_posix(): {files[n].removeprefix("promptpotter/") for n in package_imports(path)}
+        for path in plugin_files()
+    }
+    return Walked(imports, bare, plugin)
 
 
-def _counted(walked: dict[str, set[str]]) -> set[str]:
-    """*walked*'s modules an import can end at. A package `__init__` holding no code is none: naming
+def _counted(walk: Walked) -> set[str]:
+    """*walk*'s modules an import can end at. A package `__init__` holding no code is none: naming
     a submodule names it too, and it runs nothing."""
-    return {rel for rel in walked if not (rel.endswith("__init__.py") and _without_code(REPO / "promptpotter" / rel))}
+    return set(walk.imports) - walk.bare
 
 
-def pieces(imports: dict[str, set[str]] | None = None) -> tuple[list[str], list[tuple[str, str]]]:
+def pieces(walk: Walked | None = None) -> tuple[list[str], list[tuple[str, str]]]:
     """The package's modules `_PIECES` does not place, and the imports against the piece order (each
     file pair once): those whose target sits in a piece after its source's."""
-    walked = _package_imports() if imports is None else imports
-    counted = _counted(walked)
+    walk = walk or walked()
+    counted = _counted(walk)
     piece = {rel: at for rel in counted if (at := _placed(rel, _PIECES)) is not None}
-    against = sorted((s, t) for s in piece for t in walked[s] if t in piece and piece[t] > piece[s])
+    against = sorted((s, t) for s in piece for t in walk.imports[s] if t in piece and piece[t] > piece[s])
     return sorted(counted - piece.keys()), against
 
 
@@ -356,20 +379,15 @@ def piece_pairs(edges: list[tuple[str, str]]) -> dict[str, list[str]]:
     return dict(sorted(rows.items(), key=lambda row: -len(row[1])))
 
 
-def ladder(imports: dict[str, set[str]] | None = None) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+def ladder(walk: Walked | None = None) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     """The package's modules `_LADDER` does not place; the imports leaving their layer; and the
     imports against the ladder (each file pair once), a member's being each one `_MEMBER_FENCE`
     bars."""
-    from promptpotter.shared.import_walk import package_imports, package_modules
-
-    walked = _package_imports() if imports is None else imports
-    counted = _counted(walked)
+    walk = walk or walked()
+    counted = _counted(walk)
     rank = {rel: at for rel in counted if (at := _placed(rel)) is not None}
-    edges = {rel: walked[rel] & counted for rel in counted}
-    files = package_modules(REPO)
-    for path in sources(REPO / "examples/optimizer-plugin", "*.py"):
-        named = {files[n].removeprefix("promptpotter/") for n in package_imports(path)}
-        edges[path.relative_to(REPO).as_posix()] = named & counted
+    edges = {rel: walk.imports[rel] & counted for rel in counted}
+    edges |= {rel: named & counted for rel, named in walk.plugin.items()}
     heads = [at for at, (name, _) in enumerate(_LADDER) if name in _LAYER_HEADS]
 
     def layer(rel: str) -> int:
@@ -413,16 +431,16 @@ def ladder_knots(edges: list[tuple[str, str]]) -> dict[str, list[str]]:
 
 
 def layering(_: Selection) -> Outcome:
-    imports = _package_imports()
+    walk = walked()
     hits = [
         f"{who or 'promptpotter/'}* must not import {' or '.join(banned)} — {source} imports {target}"
         for who, banned, exempt in _LAYERING
-        for source, targets in sorted(imports.items())
+        for source, targets in sorted(walk.imports.items())
         if source.startswith(who) and not (exempt and source.startswith(exempt))
         for target in sorted(targets)
         if target != "__init__.py" and reads(target, banned)
     ]
-    unplaced, crossings, _edges = ladder(imports)
+    unplaced, crossings, _edges = ladder(walk)
     hits += [f"{rel}: no `_LADDER` rank places it" for rel in unplaced] + crossings
-    hits += [f"{rel}: no `_PIECES` row places it" for rel in pieces(imports)[0]]
+    hits += [f"{rel}: no `_PIECES` row places it" for rel in pieces(walk)[0]]
     return (1, "\n".join(hits)) if hits else (0, "")

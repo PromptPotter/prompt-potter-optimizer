@@ -56,7 +56,9 @@ def advisories(_: Selection) -> Outcome:
             "repository's Security tab before cutting the release."
         )
     rc, out = run(
-        [gh, "api", "repos/{owner}/{repo}/dependabot/alerts?state=open", "--paginate", "-q", _ALERT_FIELDS], REPO
+        [gh, "api", "repos/{owner}/{repo}/dependabot/alerts?state=open", "--paginate", "-q", _ALERT_FIELDS],
+        REPO,
+        apart=True,
     )
     if rc:
         return rc, out or "gh could not read this repository's Dependabot alerts."

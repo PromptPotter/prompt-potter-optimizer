@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-from processes import queue_behind_siblings
+from gate_upkeep import queue_behind_siblings
 
 
 def main(argv: list[str]) -> int:

@@ -17,7 +17,7 @@ PLAYWRIGHT_WIDTH = max(1, min(4, (os.cpu_count() or 2) // 2))
 # The check's peak at that width: one measured line per platform, through its peaks at one worker and
 # at four, never one platform's base on another's slope. Windows meters its job's commit charge (the
 # desk, 16 cores: 1,344 MB at one worker, 2,076-2,103 at four over 4 runs, g4 and the verdict, 12-10);
-# off Windows the scheduler reads the tree's resident set (`processes.py::held_mb`), measured on
+# off Windows the scheduler reads the tree's resident set (`metering.py::held_mb`), measured on
 # 4-core Linux at 1,785-1,790 / 2,375-2,386 / 3,819-3,820 MB at widths 1 / 2 / 4 (g5, 12-10).
 _ONE_WORKER_MB, _WORKER_MB = (1344, 253) if sys.platform == "win32" else (1790, 677)
 PLAYWRIGHT_PEAK_MB = _ONE_WORKER_MB + (PLAYWRIGHT_WIDTH - 1) * _WORKER_MB

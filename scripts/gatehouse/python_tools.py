@@ -3,9 +3,10 @@
 import functools
 from collections.abc import Callable, Sequence
 
-from processes import MYPY_CACHE, REPO, Outcome, metered, run, tree_cache
+from processes import MYPY_CACHE, REPO, Outcome, run, tree_cache
 
-from gatehouse.kit import code, own_files, py
+from gatehouse.import_closure import code
+from gatehouse.kit import own_files, py
 from gatehouse.selection import Selection
 
 # This module and what it imports: what each check here runs.
@@ -53,11 +54,9 @@ def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
         # The cap is the suite's, never the compiler's: whatever `__pycache__` a checkout starts with,
         # every module it imports is bytecode before the job meters it. The suite rewrites and collects
         # its own tests once, inside it.
-        group, metered.group = metered.group, None
-        rc, out = run(py("compileall", "-q", "promptpotter", *scripts), REPO)
+        rc, out = run(py("compileall", "-q", "promptpotter", *scripts), REPO, unmetered=True)
         if rc:
             return rc, out
-        metered.group = group
         return run(py("pytest", *(argv if sel.narrowed is None else sel.narrowed)), REPO)
 
     return check

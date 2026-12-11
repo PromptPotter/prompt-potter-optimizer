@@ -8,7 +8,8 @@ from pathlib import Path
 
 from processes import REPO, Outcome, run
 
-from gatehouse.kit import WEBAPP, code, node, own_files
+from gatehouse.import_closure import code
+from gatehouse.kit import WEBAPP, node, own_files
 from gatehouse.selection import Selection
 
 # This module and what it imports: what each check here runs.

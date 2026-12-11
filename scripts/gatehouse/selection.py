@@ -1,9 +1,7 @@
-"""What a gate run reads off the tree: the paths that moved, and what each check is handed."""
+"""What each check is handed: the paths that moved and what the run asked. `gate.py::selected` reads
+it off the tree, so no check's code reads git through it."""
 
 from dataclasses import dataclass
-from typing import Self
-
-from processes import branch_base, git
 
 
 @dataclass(frozen=True)
@@ -24,27 +22,3 @@ class Selection:
     products: tuple[str, ...] | None = None
     # What reading the tree decided, said once the run is in its locked env (the re-exec reads it again).
     note: str = ""
-
-    @classmethod
-    def build(cls, staged: bool, changed: bool) -> Self:
-        if changed:
-            _, untracked = git("ls-files", "-o", "--exclude-standard")
-            moved = [path for row in _name_status("HEAD") for path in row[1:]]
-            fresh = [*filter(None, untracked.split("\n"))]
-            note = ""
-            if not moved and not fresh:
-                # A clean tree changed nothing since HEAD, so a committed link is read against
-                # where its branch left the line it was cut from.
-                ref, base = branch_base()
-                note = f"gate --changed: tree clean, reading against merge-base {base[:9]} with {ref}"
-                moved = [path for row in _name_status(base) for path in row[1:]]
-            return cls((*moved, *fresh), note=note)
-        if not staged:
-            return cls()
-        return cls(tuple(path for row in _name_status("--cached") for path in row[1:]))
-
-
-def _name_status(against: str) -> list[list[str]]:
-    """``[status, path]``, or ``[status, old, new]`` for a rename: both sides moved."""
-    _, out = git("diff", against, "--name-status", "--diff-filter=ACMRD")
-    return [line.split("\t") for line in out.splitlines() if line]

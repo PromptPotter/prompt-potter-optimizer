@@ -76,7 +76,7 @@ class EngineHost:
     def ask(self, asked: Hosted) -> Outcome:
         if self._child is None:
             self._child = self._opened.enter_context(
-                spawned([sys.executable, "-X", "utf8", "-c", _HOST], REPO, fed=True)
+                spawned([sys.executable, "-X", "utf8", "-c", _HOST], REPO, fed=True, apart=True)
             )
         child = self._child
         assert child.stdin is not None and child.stdout is not None and child.stderr is not None

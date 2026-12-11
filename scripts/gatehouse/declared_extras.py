@@ -1,6 +1,6 @@
 """The `extras` check: what a workflow or a script asks of the declarations it restates. Every extra
 a caller asks for is one `pyproject.toml` declares, and `ci.yml` restates the gate's
-`kit.py::PLATFORM_JOBS` as its Windows matrix and the leg store's path as its cache."""
+`kit.py::PLATFORM_JOBS` as its Windows matrix and the gate's stores' paths as its caches."""
 
 import ast
 import re
@@ -8,8 +8,7 @@ import tomllib
 from typing import Any
 
 import yaml
-from last_green import LEG_STORE
-from processes import GATE_CACHE, REPO, Outcome
+from processes import GATE_CACHE, LEG_STORE, REPO, SURFACE_LEDGER, Outcome
 
 from gatehouse.environment import PINNED_EXTRAS
 from gatehouse.kit import PLATFORM_JOBS
@@ -44,16 +43,18 @@ _CI = ".github/workflows/ci.yml"
 
 def ci_restated(ci: dict[str, Any]) -> list[str]:
     """Where *ci* (`ci.yml`, parsed) differs from what it restates: its `windows` matrix from
-    `PLATFORM_JOBS`, and each job's cache of the gate's clone cache from the leg store's path. The
-    path is spelled, never asked of git: a check at 0 MB spawns no process."""
+    `PLATFORM_JOBS`, and each job's cache of the gate's clone cache from the leg store's path (and the
+    surface ledger's, which a job may restore beside it). The path is spelled, never asked of git: a
+    check at 0 MB spawns no process."""
     store = f"{GATE_CACHE}/{LEG_STORE}"
+    kept = {store, f"{GATE_CACHE}/{SURFACE_LEDGER}"}
     said = []
     if (matrix := ci["jobs"]["windows"]["strategy"]["matrix"]["job"]) != list(PLATFORM_JOBS):
         said.append(f"{_CI}: the windows matrix {matrix} is not kit.py::PLATFORM_JOBS {list(PLATFORM_JOBS)}")
     for name, job in ci["jobs"].items():
         cached = [step.get("with", {}).get("path", "") for step in job["steps"] if "/cache@" in step.get("uses", "")]
-        for path in (p for p in cached if p.startswith(GATE_CACHE) and p != store):
-            said.append(f"{_CI}: {name} caches {path}, not the leg store {store}")
+        for path in (p for p in cached if p.startswith(GATE_CACHE) and p not in kept):
+            said.append(f"{_CI}: {name} caches {path}, none of the gate's stores {sorted(kept)}")
         if not any(p == store for p in cached):
             said.append(f"{_CI}: {name} restores no leg store ({store})")
     return said

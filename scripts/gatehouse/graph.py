@@ -14,20 +14,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from gate_upkeep import Walls
 from last_green import ENGINE_RUNTIME, LEG_OUTPUTS, OFFLINE_RUN, OFFLINE_RUN_READS, LastGreen, digest, reads
-from processes import (
-    OFFLINE_RUN_CAP_MB,
-    OFFLINE_RUN_WIDEST,
-    REPO,
-    MeteredGroup,
-    Outcome,
-    Walls,
-    close_group,
-    free_mb,
-    held_mb,
-    metered,
-    open_group,
-)
+from leg_store import at_once, needed, planned, read_reach
+from metering import OFFLINE_RUN_CAP_MB, OFFLINE_RUN_WIDEST, close_group, free_mb, held_mb, open_group
+from processes import REPO, MeteredGroup, Outcome, metered
 
 from gatehouse import web_tools
 from gatehouse.advisories import advisories, npm_audit, pip_audit
@@ -37,11 +28,20 @@ from gatehouse.doc_claims import doc_claims
 from gatehouse.e2e import PLAYWRIGHT_PEAK_MB, PLAYWRIGHT_WIDTH, playwright
 from gatehouse.engine_probes import EngineHost, Hosted, handler_tables, help_imports, refusal_words, schema_builds
 from gatehouse.faults import faults
+from gatehouse.import_closure import code
 from gatehouse.instruction_files import instruction_files
-from gatehouse.kit import EXAMPLE_PLUGIN_DIR, PlatformJob, code
+from gatehouse.kit import EXAMPLE_PLUGIN_DIR, PlatformJob
 from gatehouse.layering import layering
 from gatehouse.lockfile import lockfile
-from gatehouse.offline_legs import DEFAULT_ENTRIES, LEGS, WALK_WORLDS, equals_main, offline_run, served_values
+from gatehouse.offline_legs import (
+    DEFAULT_ENTRIES,
+    LEGS,
+    WALK_WORLDS,
+    entries_asked,
+    equals_main,
+    offline_run,
+    served_values,
+)
 from gatehouse.optimizer_plugin import optimizer_plugin
 from gatehouse.python_tools import JOURNEYS, PY_FILES, deptry, moved_tests, mypy, pytest, ruff, suite_code
 from gatehouse.regenerators import optimizer_schemas, specs, ts_types, vendor_marks
@@ -108,13 +108,19 @@ class Check:
     read_on: tuple[Platform, ...] = ("win32",)
     # `commit`: the pre-commit set, cheap and writing nothing a sibling gate reads, so a gate of
     # only these never queues; `landing` proves a landing: `--changed` leaves the product it reads
-    # to the landing, never a script it reads (`query`).
+    # to the landing, but for an edit under `changed_paths`.
     tier: Literal["commit", "edit", "landing"] = "edit"
+    # The path prefixes whose edit keeps a landing check under `--changed` (`query`): a script it
+    # reads, as each names its own module and that module's imports (`import_closure.py::code`), so a
+    # break there shows nowhere else. Its first other value is R18's `step-proof` row, which an edit
+    # to `application/maintenance/steps.py` keeps.
+    changed_paths: tuple[str, ...] = ("scripts/",)
     # The cores it keeps busy, its CPU-s over its wall measured alone (`time gate.py --only NAME`,
     # after `#`); the schedule starts none while the running ones keep every core busy. Kept: with no
     # limit, a full gate on 4-core Linux ran checks whose cpu/wall summed to 5.26 at once, over the
-    # cores for 31 s (g3-schedule, 2026-12-09).
-    slots: float = 1
+    # cores for 31 s (g3-schedule, 2026-12-09). A def reads them off the `Selection` the check is
+    # handed, as the schedule places it: a store builder's are its plan's (`_leg_pool_slots`).
+    slots: float | Callable[[Selection], float] = 1
     # Empty is the engine's prefixes; `!prefix` is everything outside one. A product it reads is
     # named by its directory (`builds`).
     reads: tuple[str, ...] = ()
@@ -162,6 +168,11 @@ class Check:
         standing = all((REPO / path.format(key=key)).exists() for path in self.builds)
         return key is not None and standing and store.holds(self.name, key)
 
+    def cores(self, sel: Selection) -> float:
+        """Its `slots` under *sel*: the number, or what its def answers for this run."""
+        said = self.slots
+        return said(sel) if callable(said) else said
+
 
 def _in_store(path: str) -> bool:
     return Path(path).is_relative_to(LEGS)
@@ -208,6 +219,18 @@ def _producers(check: Check, among: Sequence[Check]) -> tuple[Check, ...]:
 
 
 CORES = os.cpu_count() or 1
+
+
+def _leg_pool_slots(sel: Selection) -> float:
+    """The cores `offline-run` keeps busy under *sel*, off the plan it would build: 0.84 of one
+    (3.34 measured at four children) per process its pool runs at once (`leg_store.py::at_once`), so
+    none where every entry stands, and the widest pool's where the tree's plan is unknown."""
+    tree = LastGreen.of_tree()
+    if tree is None or (reach := read_reach(tree)) is None:
+        return 0.84 * OFFLINE_RUN_WIDEST
+    plan = planned(tree, entries_asked(sel), reach)
+    due = {entry for entry in needed(plan).values() if not entry.built()}
+    return 0.84 * at_once(plan, due, OFFLINE_RUN_WIDEST)
 
 
 @dataclass(frozen=True)
@@ -364,7 +387,7 @@ CHECKS: tuple[Check, ...] = (
         narrow=moved_tests,
         platform_job="suite",
     ),
-    # Every entry a leg reader reads into the leg store (`offline_run.py::Stored`), in one pool: every
+    # Every entry a leg reader reads into the leg store (`leg_store.py::Stored`), in one pool: every
     # optimizer's legs and the walk entry, or the walk alone where only its readers run
     # (`offline_legs.py::offline_run`). The store builds only the entries whose sources moved, so it
     # keeps no green of its own. The one door writing
@@ -377,7 +400,7 @@ CHECKS: tuple[Check, ...] = (
         offline_run,
         mb=OFFLINE_RUN_CAP_MB,  # Windows CI's line (`processes.py`)
         tier="landing",
-        slots=0.84 * OFFLINE_RUN_WIDEST,  # 3.34 at four children
+        slots=_leg_pool_slots,
         reads=_OFFLINE_LEGS,
         builds=(*_DEFAULT_LEGS, _WALK_LEGS),
         platform_job="legs",
@@ -627,7 +650,7 @@ def schedule(
     busy than the box has (their `slots`), so a check as wide as the box still starts beside a
     narrow one rather than waiting out every check started after it. Memory is counted once: what the box
     has available now already excludes what each running check holds, so a running check reserves
-    only its headroom, its cap less what its processes hold now (`processes.py::held_mb`, one table
+    only its headroom, its cap less what its processes hold now (`metering.py::held_mb`, one table
     read a pass, off the lock a finishing check takes; an unknown hold reserves the whole cap), and
     a check starts where its cap fits in what is available less every running check's headroom.
     One that does not fit is asked again on a beat as memory frees, not only as a check ends; one
@@ -652,6 +675,17 @@ def schedule(
     needs = {u: {p for c in members(u) for p in _producers(c, checks)} - set(members(u)) for u in units}
     moved, reading = threading.Condition(), threading.Lock()
     began = time.monotonic()
+    busy: dict[Check | Host, float] = {}
+
+    def handed(check: Check) -> Selection:
+        """*sel* as *check* reads it: its products those the other checks of this run read."""
+        return dataclasses.replace(sel, products=sel.products or _read_products(check, checks))
+
+    def slots(unit: Check | Host) -> float:
+        """The cores *unit* keeps busy, read once, as it first stands ready to be placed."""
+        if unit not in busy:
+            busy[unit] = unit.slots if isinstance(unit, Host) else unit.cores(handed(unit))
+        return busy[unit]
 
     def reserved_mb() -> int:
         """Every running check's cap less what it holds now; a group not yet open, or read unknown, its whole cap."""
@@ -676,8 +710,7 @@ def schedule(
 
     def execute(check: Check) -> None:
         assert not isinstance(check.run, Hosted), check.name  # its host answers it
-        asked = dataclasses.replace(sel, products=sel.products or _read_products(check, checks))
-        result = _execute(check, check.run, asked, store, groups, moved, reading)
+        result = _execute(check, check.run, handed(check), store, groups, moved, reading)
         with moved:
             filed(check, dataclasses.replace(result, began=running.pop(check)))
 
@@ -721,13 +754,13 @@ def schedule(
                 key=lambda u: (
                     -max(path_left[c] for c in members(u)),
                     -sum(waiting[c] for c in members(u)),
-                    -u.slots,
+                    -slots(u),
                     -u.mb,
                 ),
             ):
                 over = bool(running) and reserved + unit.mb > free
                 short = short or over
-                if over or sum(u.slots for u in running) >= CORES:
+                if over or sum(slots(u) for u in running) >= CORES:
                     continue
                 reserved += unit.mb
                 started.add(unit)
@@ -789,12 +822,6 @@ def _with_builders(checks: list[Check]) -> list[Check]:
     return pulled
 
 
-# A `--web` gate asks no `py` check, yet playwright reads the walk world `offline-run` builds:
-# what it pulls in must hold a pinned check, or the run re-execs nowhere.
-if not any(c.pinned for c in _with_builders([NAMED["playwright"]])):
-    raise RuntimeError("playwright pulls in no engine check, so a --web gate re-execs nowhere")
-
-
 def asked_kinds(args: argparse.Namespace) -> set[str]:
     selected = (("py", args.py), ("web", args.web), ("release", args.release), ("parity", args.against is not None))
     return {kind for kind, on in selected if on} or {"py", "web"}
@@ -814,14 +841,14 @@ def query(args: argparse.Namespace, sel: Selection) -> list[Check]:
         else [c for c in CHECKS if c.kind in asked_kinds(args) and (c.tier == "commit" or not args.staged)]
     )
     if sel.changed is not None and not asked:
-        # A check is kept by a changed path it reads; a landing check only by a script it reads, as
-        # each names its own module and that module's imports (`kit.py::code`): a break there shows
-        # nowhere else. `--staged` asks only commit checks, so it keeps each that reads a staged path.
+        # A check is kept by a changed path it reads; a landing check only by one under its
+        # `Check.changed_paths`. `--staged` asks only commit checks, so it keeps each that reads a
+        # staged path.
         checks = [
             c
             for c in checks
             if any(
-                reads(path, c.inputs() or ()) and (c.tier != "landing" or path.startswith("scripts/"))
+                reads(path, c.inputs() or ()) and (c.tier != "landing" or path.startswith(c.changed_paths))
                 for path in sel.changed
             )
         ]

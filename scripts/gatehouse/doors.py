@@ -117,7 +117,7 @@ def _ci_of(commit: str) -> str | None:
     line = '.[] | "\\(.status) \\(.conclusion) \\(.url)"'
     listed = ["gh", "run", "list", "--workflow", "CI", "--commit", commit, "--limit", "1"]
     try:
-        rc, out = run([*listed, "--json", "status,conclusion,url", "-q", line], REPO)
+        rc, out = run([*listed, "--json", "status,conclusion,url", "-q", line], REPO, apart=True)
     except FileNotFoundError:
         return "`gh` is not on PATH"
     if rc:

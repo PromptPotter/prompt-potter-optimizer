@@ -1,6 +1,7 @@
 """What a run decides with no operator in it: each straight run, on a second seed, in an A/A world,
 grading every adoption, replicating its origin, and the legs whose own run judged them."""
 
+from leg_store import L4_PIN
 from offline_run import (
     CLI_HOST,
     DIVERGED,
@@ -8,7 +9,6 @@ from offline_run import (
     EVERY,
     GATED,
     L4,
-    L4_PIN,
     LOCKS_IN,
     POBB_RACES,
     REBASED,
@@ -102,7 +102,7 @@ def test_a_leg_its_own_run_judges_says_its_verdict(legs: Legs) -> None:
     sees; the run's log ends on a line naming its directory. A diverged resume forks at run init."""
     said = [
         legs(CLI_HOST, GATED),
-        *(legs("potter", leg) for leg in (REBASED, L4, f"{L4}-{L4_PIN}")),
+        *(legs("potter", leg) for leg in (REBASED, f"{L4}-{L4_PIN}")),
         legs("potter", L4, kind="walk"),
     ]
     for at in said:

@@ -11,13 +11,20 @@ the old area sections and is superseded by the root it names, or by none.
 - **Pytest is the changed gate's wall, and doubles beside the stack** (gate-hubs draft, 12-11; R30): `gate.py --only
   pytest` · desk, 16 cores · 361 s alone, 753–1008 s inside a changed gate; each test file's import closure reaches
   88–91% of the package's 439 modules, so no sound narrowing exists on a product edit · owed: what pytest contends
-  on beside the other checks (CPU, disk or the memory budget's queue). **Re-test:** pytest's wall inside a changed
-  gate is within a quarter of its wall alone.
+  on beside the other checks (CPU, disk or the memory budget's queue) · 4-core Linux (r30b, 12-11, cloud, medians):
+  it does not double there, 169.2 s inside ÷ 173.9 s alone = 0.97 at `8b05fe366`, 173.9 ÷ 175.0 = 0.99 at r30b's
+  tip, where the changed gate builds the walk's two legs as at `8b05fe366`. **Re-test (the lander's, on the desk):**
+  pytest's wall inside a changed gate is within a quarter of its wall alone.
 - **A child's cold import is 9 % of the suite's wall** (tests-ask-what-they-read, 12-11; R30): the suite · 4-core
   Linux · six `World.vanished` children, the outage child and `stdio_host` wait 12.9 s of ~142 s on spawn → first
   line, each ~1.2–2.0 s of engine import · owed: the engine's cold import (`promptpotter/`), or the dead-run facts
   (`test_reaper.py:104, :106`, `test_exhibit.py:180`) reading one shared dead run. **Re-test:** the eight children's
-  wait, summed, under 5 % of the suite's wall.
+  wait, summed, under 5 % of the suite's wall. Measured (r30, 12-11, 4-core Linux): 13.6 s of 206.7 s (6.6 %); a
+  child's `import offline_world` is 1.07 s, its third-party share httpx 0.09 s (`offline_world.py`'s own) and numpy
+  0.06 s (`shared/statistics.py`, called, and a cut there moves capo's key); the rest is the package's own modules
+  (they stay at module scope) under `maintenance/landing.py` 0.89 s, `command_payloads` 0.09 s self (R01) and
+  `health.py` 0.19 s (R20). `mcp` (0.45 s) loads only under `promptpotter.main`, whose API serves it. Remaining
+  root: the shared dead run (`r29`).
 - **The suite is 6% slower on the desk and waits on its children's cold imports** (desk verdict and g4, 12-10; R30):
   `gate.py --only pytest`, cold · desk: 341 s at main, 361 s at release/next (3 runs each), 0.52 cpu/wall · Linux:
   the facts' own time equal (120 vs 119 s), 0.98 cpu/wall, 8 facts idle 14 s, each on a child paying ~1.2 s of
@@ -33,8 +40,10 @@ the old area sections and is superseded by the root it names, or by none.
 - **Vitest's start meets load inside the gate** (w7-gate; ed555eb60 dropped its in-gate guard; R30): `npm test` ·
   Windows desk · outside a gate it queues behind the clone's lock (`scripts/queue_then.py`); inside the gate its
   workers meet vitest's hard-coded 90 s start under every other check's load · suspected root: a foreign timeout,
-  which the gate lifts where it is set, as g3-schedule took out Playwright's `webServer`; never a hold on cores.
-  **Re-test:** five looping builders plus one gate on the Windows desk reap none.
+  which the gate lifts where it is set, as g3-schedule took out Playwright's `webServer`; never a hold on cores. Read
+  (r30, 12-11): vitest 4.1.12 hard-codes `START_TIMEOUT = 6e4` and `WORKER_START_TIMEOUT = 9e4`
+  (`dist/chunks/cli-api.*.js`), and no option lifts either, so the gate has nothing to pass. **Re-test (the lander's,
+  on the desk):** five looping builders plus one gate on the Windows desk reap none.
 - **The suite's memory peak rose 70 MB with the tier filing** (t1-test-tiers' landing, 12-09): pytest's peak ·
   desk: 488 MB (412–426 MB at the three gates before), so `gatehouse/graph.py`'s pytest cap went 460 → 540 · second
   reading (t1-tiers-2, cloud, 4 cores): 411 MB at base and at tip, so the move of the last area files adds nothing
@@ -53,7 +62,7 @@ the old area sections and is superseded by the root it names, or by none.
   · root unmeasured: no commit between the 237 measure and 4664e9b0b is named · owed, **Re-test:** bisect the peak
   between the 237 measure's commit and 4664e9b0b; the cap returns to 1.25× the peak once the rise is named.
 - **Most caps are Windows commit charge, reserved on Linux as resident set** (g5, 12-10): 17 checks, and
-  offline-run's line (`processes.py::_OFFLINE_RUN_CHILD_MB`), were read only on Windows; `journeys` and
+  offline-run's line (`metering.py::_OFFLINE_RUN_CHILD_MB`), were read only on Windows; `journeys` and
   `served-values` only on Linux, so the desk reserves them and names the reading owed
   (`scripts/gatehouse/graph.py::owed_readings`) · root: one measured line per platform where they differ, as
   playwright's now is · owed, **Re-test:** each check's peak beside its cap on both platforms.

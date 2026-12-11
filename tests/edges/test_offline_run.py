@@ -1,18 +1,22 @@
 """The offline run on disk: a toolkit file keys its members (`scripts/offline_run.py::unrun`), a world
 campaign's knob lays over the offline run's round (`scripts/offline_run.py::campaign_config`), the leg
-store keeps what a run last built or read (`scripts/offline_run.py::Stored`), and the default run asks
-every entry a reader reads (`scripts/offline_run.py::planned`)."""
+store keeps what a run last built or read (`scripts/leg_store.py::Stored`), and the default run asks
+every entry a reader reads (`scripts/leg_store.py::planned`)."""
 
 import ast
 import json
+import shutil
 from pathlib import Path
 
-import offline_run
+import leg_store
 import pytest
 from last_green import LastGreen
-from offline_run import RAN_LINES, ROUND_CELLS, Stored, _unvouched, campaign_config, parser, planned, unbuilt, unrun
+from leg_store import L4_E2E, EntriesAsked, Reach, Stored, planned, unbuilt
+from offline_run import RAN_LINES, ROUND_CELLS, _unvouched, campaign_config, unreached, unrun
 
+from promptpotter.application.optimizer_manifest import optimizer_names
 from promptpotter.config.paths import PACKAGE_ROOT
+from promptpotter.infrastructure.store.root import Root
 
 
 def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
@@ -36,12 +40,13 @@ def test_a_world_campaigns_knob_narrows_its_round_under_the_offline_runs_default
 
 def test_an_entry_a_run_read_outlives_the_builds_after_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # Evicted by build time, a tree's entry falls to another tree's builds between its build and its reader.
-    monkeypatch.setattr(offline_run, "clone_cache", lambda: tmp_path)
+    monkeypatch.setattr(leg_store, "clone_cache", lambda: tmp_path)
     read, *others = [Stored("full", "potter", f"{n}" * 24) for n in range(4)]
 
     def filed(entry: Stored) -> None:
         entry.home.mkdir(parents=True)
-        entry.file([entry.owner])
+        for old in entry.file([entry.owner], "a fact's entry"):
+            shutil.rmtree(old)
 
     filed(read)
     filed(others[0])
@@ -55,7 +60,9 @@ def test_the_default_run_asks_the_straight_and_walk_entries_the_walk_readers_rea
     # A reader naming an entry the gate's one pool did not build finds nothing, or a stale one.
     tree = LastGreen.of_tree()
     assert tree is not None
-    default = planned(tree, parser().parse_args([]))
-    walk = planned(tree, parser().parse_args(["--optimizer=potter", "--straight", "--l4"]))
+    names = optimizer_names(Root.from_env())
+    reach = Reach(tuple(names), unreached(names))
+    default = planned(tree, EntriesAsked(), reach)
+    walk = planned(tree, EntriesAsked(optimizers=("potter",), straight=True, l4=L4_E2E), reach)
     assert walk.walk is not None and default.walk == walk.walk
     assert default.stands["potter"] == walk.asked["potter"]

@@ -156,7 +156,7 @@ def _start(name: str, code: str, tenant: str | None) -> Child:
 
 def pytest_collection_finish(session: pytest.Session) -> None:
     """The dspy child starts here, while this process is still small, and computes beside the
-    first facts: the gate meters the two together (`scripts/processes.py::close_group`). A session
+    first facts: the gate meters the two together (`scripts/metering.py::close_group`). A session
     that runs no fact reading it starts none."""
     # The payers are named from the items that will run, `-k`'s deselection made.
     reading = [i for i in session.items if "dspy_child" in getattr(i, "fixturenames", ())]
