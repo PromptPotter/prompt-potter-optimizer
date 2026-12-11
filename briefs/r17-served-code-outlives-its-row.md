@@ -74,6 +74,13 @@ door re-raises** · **An unstartable dataset is a refused input** · **An inner 
 refusal share one string** · § Nits `promptpotter/shared/errors.py` (`SlugTakenError`, `RateLimitedError` pass
 `code=` through `super().__init__`).
 **WHAT STAYS OPEN OF THIS ROOT:** nothing.
+**ADDED 2026-12-11 (r28's landing left it, it is this root's):** a refusal raised at `open_launch` after the mint
+(`gold_outside_contract`, unowned terms; `runner/entry.py::run_job`) was filed as the cycle's `input_refused`
+stop with its sentence and NO code, so a detached launch's asker read no `Refusal`. r04 (landed `8bf920ffc`)
+types a launch's refusal on its job's END line. Probe first: a REST `mint_campaign` on a bank with one gold
+outside its contract. If its command reading serves the code `gold_outside_contract` at REST, the host task,
+the webapp and the terminal alike, say so and build nothing; if any door serves words without the code, close
+it here through the END line's one reader (no second path), with that fact at every door.
 **WAITS ON r04** (it cannot be harvested beside it). Measured at `d1526bc71`, r04 owns or rewrites: five of the
 bare raises (`jobs/interlock.py:39`, `jobs/registry.py:122`, `jobs/launcher/admission.py:247`,
 `infrastructure/store/command_log.py:378`, `commands/campaign_acts.py:195`); the kept refusal's writer and
