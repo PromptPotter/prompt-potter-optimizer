@@ -462,6 +462,9 @@ export interface BackendHealthResponse {
  * first. */
 export interface HierarchyResponse {
   entries: (HierarchyCampaign | UnstartedCampaign)[];
+  /** The campaigns no entry could be built for; under no filter, since theirs is
+   * unknown. */
+  unreadable: UnreadableEntry[];
   /** The attached cycles' addresses, in dock order. */
   docked: string[];
 }
@@ -542,6 +545,9 @@ export interface StopReading {
   cause: 'command' | 'enclosing' | 'interrupt' | 'cancelled' | 'step' | 'owed' | null;
   /** Who asked, or what its raiser said, in its own words. */
   detail: string;
+  /** Where a failed run raised, off the traceback its error filed; null where it
+   * filed none. */
+  site: string | null;
   at: string;
   /** SERVED: the stop as every door words it (`stop_said`). */
   said: string;
@@ -1047,6 +1053,8 @@ export interface CycleDeep {
   origin: string | null;
   /** The candidate a fork hangs from, if its line ran it, or null. */
   from_candidate: string | null;
+  /** Inner campaigns under it whose manifest is unreadable. */
+  unreadable_inner: UnreadableEntry[];
 }
 
 export interface LensShift {
@@ -1068,6 +1076,14 @@ export interface LensFork {
   parts: boolean;
   /** What applying the lens keeps and where it continues. */
   lede: Said;
+}
+
+/** A campaign whose manifest this build cannot read, listed by its directory:
+ * nothing else of it is known. */
+export interface UnreadableEntry {
+  campaign_id: string;
+  /** Why its manifest is unreadable, and its remedy. */
+  fault: string;
 }
 
 export interface HierarchyRound {
@@ -1132,8 +1148,9 @@ export interface CandidateFacts {
   donor: string | null;
   /** The loci the donor gave and none later rewrote. */
   donated_loci: string[];
-  /** Per other moved locus, the earlier candidate closest to it. */
-  gene_sources: GeneSource[];
+  /** Per other moved locus, the earlier candidate closest to it, as its proposal
+   * filed; null where it filed none. */
+  gene_sources: GeneSource[] | null;
   /** Its composite under the `score:` lens; null without one or verdict. */
   lens_value: number | null;
   /** Its rank by `lens_value` vs composite; null where either is. */
@@ -1310,8 +1327,9 @@ export interface MainLineStep {
 export interface GeneSource {
   /** The locus the child moved off its parent, as `node.key`. */
   locus: string;
-  /** The address of the candidate whose value it resembles. */
-  source: string;
+  /** The address of the candidate whose value it resembles; null where the tree
+   * lists none. */
+  source: string | null;
   /** 0 to 1, above the child's similarity to its parent. */
   similarity: number;
 }
@@ -2195,7 +2213,7 @@ export interface StampedEnvelope {
   /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
   contract: string;
   /** Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot. */
-  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_superseded' | 'decision' | 'error' | 'flight' | 'fold_basis' | 'health' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'spawned' | 'standing_budget' | 'token_usage' | 'tombstone' | 'untaken_bought' | 'stream_snapshot';
+  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_superseded' | 'decision' | 'error' | 'flight' | 'fold_basis' | 'gene_sources' | 'health' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'origin_bench_paired' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'spawned' | 'standing_budget' | 'token_usage' | 'tombstone' | 'untaken_bought' | 'stream_snapshot';
   /** Target cycle the frame describes; redundant with the channel address but
    * stamped per-frame for fan-in demux. */
   cycle_id: string;
@@ -2582,6 +2600,10 @@ export interface PairGuard {
    * of that head-to-head. */
   state: 'controlled' | 'uncontrolled' | 'differs';
   differs_on: ('instrument_id' | 'dataset_hash' | 'split' | 'bench_rows' | 'scorer_id' | 'models' | 'origin' | 'budget' | 'defaults' | 'optimizer_models' | 'human_intervened' | 'origin_reading')[];
+  /** Its campaigns' origins on one bench set, read against each other: `apart`
+   * beyond noise (a difference), `alike`, or `unread` where any such pair
+   * filed no reading; null where no two share a bench set. */
+  origins: 'alike' | 'apart' | 'unread' | null;
 }
 
 /** A cycle's spend: a bucket per spend kind, and the totals every consumer reads
@@ -4433,6 +4455,9 @@ export interface OriginListResponse {
   origins: OriginEntry[];
   /** Number of origins */
   total: number;
+  /** Campaigns whose manifest is unreadable: the origin each was minted from is
+   * unknown, so `origins` counts none. */
+  unreadable: UnreadableEntry[];
 }
 
 /** A MINTED origin, its id the mint's hash; a dataset no campaign ran is a
@@ -5329,7 +5354,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "662e617b0d9e1ee4";
+export const SERVED_CONTRACT = "67d0051e603b0de0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

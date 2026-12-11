@@ -10,7 +10,7 @@ from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt
-from promptpotter.domain.arms import ArmState, Cut, Measured, Proposed, Skipped
+from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Proposed, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -38,8 +38,8 @@ from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
-from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, row_basis
+from promptpotter.domain.paired_reading import ArmKey, PairedReading
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
@@ -51,6 +51,7 @@ from promptpotter.domain.records.lineage import (
     CycleFinalRecord,
     CycleMintedRecord,
     CycleSupersededRecord,
+    GeneSourcesRecord,
     LaunchClockRecord,
     SpawnedBy,
     SpawnedRecord,
@@ -62,6 +63,7 @@ from promptpotter.domain.records.passes import (
     BenchScoredRecord,
     CellBeatRecord,
     FoldBasisRecord,
+    OriginBenchPairedRecord,
     PassGradedRecord,
     SampleScoredRecord,
 )
@@ -76,12 +78,17 @@ from promptpotter.domain.records.rounds import (
     line_standing,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, ErrorRecord, Paused, PhaseRecord, RunPhaseRecord
-from promptpotter.domain.records.run_wiring import ResolvedRunRecord, RunWiringRecord, ScoringLockedRecord
+from promptpotter.domain.records.run_wiring import (
+    BenchOpenFold,
+    ResolvedRunRecord,
+    RunWiringRecord,
+    ScoringLockedRecord,
+)
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
-from promptpotter.domain.scoring import CellSheet, WalkedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.verification import BenchPass, BenchPasses, VerificationPass, VerifyReading
@@ -242,8 +249,8 @@ class StandingRounds(NamedTuple):
     submitted: dict[int, RoundProposedRecord]
     # An individual is an arm of every round that walked it: ``(round, key)`` is the join.
     arms: dict[tuple[int, ArmKey], StandingArm]
-    # Every pass no arm walks: a bench pass, an overlap top-up.
-    passes: dict[_Pass, dict[str, WalkedCell]]
+    # Every pass no arm walks (a bench pass, an overlap top-up), its rows by the walk fill as an arm's.
+    passes: dict[_Pass, CellSheet]
     # The δ scale's reading of the line at each close, banked beside it.
     series: dict[int, LevelSeries]
     # Keyed on the record's round STAMP, never ledger position: a round can close more than once.
@@ -251,11 +258,13 @@ class StandingRounds(NamedTuple):
     # The cells an operator's skip left a walk at, by ``(round, arm, walk)``: it stands as its
     # proposal does, past a re-entry.
     skipped: dict[tuple[int, ArmKey, int], int]
-    # The ordinal each arm's next walk in its round opens on: one past the last its opener filed.
+    # The ordinal each arm's next walk in its round opens on: one past the last its opener or a cell of it filed.
     walks: dict[tuple[int, ArmKey], int]
     # The open round's rows in the order its walks read them, which an ``arrival`` resume replays
     # (`turns.py::_ScoringPhase.filed_reads`): it stands past a re-entry, a leg that re-reads it extending it.
     reads: dict[int, list[tuple[ArmKey, int]]]
+    # Each proposed arm's gene sources as its round's proposal filed them; no entry = none filed (unread).
+    gene_sources: dict[tuple[int, ArmKey], list[GeneMatch]]
     # The first round the chain entered: its root's, or on an own read, the ledger's own first.
     entered: int | None = None
 
@@ -341,6 +350,7 @@ _RoundStep = (
     | RoundClosedRecord
     | RoundProposedRecord
     | ArmRecord
+    | GeneSourcesRecord
     | SampleScoredRecord
     | FoldBasisRecord
     | RunPhaseRecord
@@ -525,7 +535,7 @@ class CycleState:
         closes, live = self.standing.rounds, self.live
         restated = isinstance(record, RoundClosedRecord) and Narration.restates(record, closes, live)
         said = (
-            self.narration.read(self.at_offset, cast("NarratedRecord", record), closes, live)
+            self.narration.read(self.at_offset, cast("NarratedRecord", record), closes, live, self.filed_basis)
             if isinstance(record, Narration.records)
             else None
         )
@@ -563,7 +573,7 @@ class CycleState:
         for reading in benched:
             if isinstance(reading, BenchReading):
                 self._benched[reading.arm.round] = reading
-        self._dashboard.feed(record, self.narration, self.live or 0)
+        self._dashboard.feed(record, self.live or 0, self.filed_basis)
 
     def _audit(self, record: _Audited) -> None:
         rnd = self.live or 0
@@ -653,15 +663,20 @@ class CycleState:
             case ArmRecord():
                 self._frozen.pop((rnd, record.arm), None)
                 held.file_walk(rnd, record.arm, record.state)
+            case GeneSourcesRecord():
+                held.gene_sources.update({(rnd, key): sources for key, sources in record.arms.items()})
             case SampleScoredRecord():
                 # The arm's fold moved, so its frozen standing goes whether or not a cell was walked.
                 if (walking := record.arm) is not None:
                     self._frozen.pop((rnd, walking), None)
                     self._read(held.reads.setdefault(rnd, []), (walking, record.position))
-                # An arm's cells are its narrated rows (`Narration.walked`); a pass keeps each cell's last line.
-                elif (cell := _walked_cell(record)) is not None:
+                    # A reference read of a walking arm announces nothing: its cells alone file its ordinal.
+                    held.walks[rnd, walking] = max(held.walk(rnd, walking), (record.walk or 0) + 1)
+                # An arm's cells are its narrated rows (`Narration.walked`); a pass's stand by the same fill.
+                elif _walked_cell(record) is not None:
                     pass_ = (rnd, record.individual_id, record.role)
-                    held.passes.setdefault(pass_, {})[cell[0]] = cell
+                    line = row_basis(self.filed_basis, record).sheet([record.result])
+                    held.passes[pass_] = held.passes.get(pass_, NO_CELLS).filled_from(line)
             case _:
                 assert_never(record)
 
@@ -837,22 +852,6 @@ class LedgerSpend(NamedTuple):
     worked_s: float
 
 
-class BenchOpenFold:
-    """A bench pass's bracket: entered and not yet exited, the dashboard's running bench mark."""
-
-    records: ClassVar[RecordClasses] = (PhaseRecord,)
-
-    def __init__(self) -> None:
-        self._open = False
-
-    def feed(self, record: PhaseRecord) -> None:
-        if record.phase == CampaignPhase.BENCH:
-            self._open = record.step == "enter"
-
-    def value(self) -> bool:
-        return self._open
-
-
 class _PricedKeys:
     records: ClassVar[RecordClasses] = (PricedKeyRecord,)
 
@@ -933,6 +932,36 @@ STANDING_ROSTER: Line[ResolvedRunRecord | None, StandingRoster | None] = Line(
     _roster_then,
     CHAIN,
 )
+
+
+class Declared(NamedTuple):
+    last: RunPhaseRecord | None
+    # Where the error filed just before *last* raised (`CampaignStore.declare_stop` files the error first).
+    raised_in: str | None
+
+
+class _DeclaredFold:
+    """A ledger's last declaration, and the site of the error its run filed before declaring it."""
+
+    records: RecordClasses = (ErrorRecord, RunPhaseRecord)
+
+    def __init__(self) -> None:
+        self._held = Declared(None, None)
+        self._raised: str | None = None
+
+    def feed(self, record: ErrorRecord | RunPhaseRecord) -> None:
+        if isinstance(record, ErrorRecord):
+            self._raised = record.site
+            return
+        self._held, self._raised = Declared(record, self._raised), None
+
+    def value(self) -> Declared:
+        return self._held
+
+
+DECLARED: Line[Declared, Declared] = Line(
+    _DeclaredFold, lambda: Declared(None, None), lambda held, own, _: held if own.last is None else own, CYCLE
+)
 # Every act that ran the campaign's arm off its declared comparison, oldest first.
 ARM_ACTS: Line[list[ArmAct], list[ArmAct]] = Line(
     EachOf(ArmActRecord),
@@ -940,6 +969,14 @@ ARM_ACTS: Line[list[ArmAct], list[ArmAct]] = Line(
     lambda held, own, _: [*held, *own],
     CAMPAIGN,
     read=lambda acts: [record.act for record in acts.value()],
+)
+# Each origin bench pairing the campaign's lines filed, by the other campaign and the scorer it was read under: a later
+# filing of one pair stands over an earlier.
+ORIGIN_PAIRINGS: Line[list[OriginBenchPairedRecord], dict[tuple[str, str], PairedReading]] = Line(
+    EachOf(OriginBenchPairedRecord),
+    dict,
+    lambda held, own, _: held | {(record.other, record.scorer_id): record.reading for record in own},
+    CAMPAIGN,
 )
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
 LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)

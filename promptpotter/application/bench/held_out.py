@@ -128,10 +128,11 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
             f"{hop.campaign_id}/{hop.cycle_id} holds no closed round 0, so {banked.arm.label} has "
             "no origin to be read over."
         )
+    drawn = drawn_partition(stores.campaigns, hop)
     pairs = RoundPairs(
         path=(hop,),
-        instrument_id=drawn_partition(stores.campaigns, hop).instrument_id,
-        dataset_hash=None,
+        instrument_id=drawn.instrument_id,
+        dataset_hash=drawn.dataset_hash,
         measurands=tuple(grade_measurands(scorer)),
     )
     c0 = standing[0].origin

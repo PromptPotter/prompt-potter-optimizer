@@ -4,12 +4,22 @@ parent's tally, a crossed child's shots, a rewrite row's own data."""
 from collections import Counter
 
 import pytest
-from factories import PARENT, arm_state, fact_root, folder_of_rewrites, measurement, round_result, samples, sheet
+from factories import (
+    PARENT,
+    arm_state,
+    fact_root,
+    folder_of_rewrites,
+    ledger_records,
+    measurement,
+    round_result,
+    samples,
+    sheet,
+)
 from offline_world import Router, prompt_node
 
 from edges.factories import on_jumping_clock, opened_round, set_cycle, spend_book
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.bench.node_context import BenchContext
+from promptpotter.application.bench.node_context import BenchContext, measure_reference
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Children, Proposals, RoundSamples
 from promptpotter.application.optimizer_manifest import bench_choice, running_prompt, select_optimizer
 from promptpotter.application.optimizers.capo.members import ShotCrossover
@@ -27,11 +37,13 @@ from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.opt_search_point import Locus, NodePrompt, OptSearchPoint, Variation
 from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.measurement_context import MeasurementRole
 
 
 @on_jumping_clock
@@ -267,3 +279,29 @@ async def test_a_crossed_child_keeps_the_shots_its_parents_hold(built_stores: St
     assert child.individual.prompt(shots.node).shots and not child.validation_failures, (
         f"a crossed child was refused {[f.reason for f in child.validation_failures]}"
     )
+
+
+@on_jumping_clock
+async def test_a_reference_read_of_a_walking_proposal_files_its_cells_under_an_ordinal_no_walk_of_the_arm_holds(
+    built_stores: Stores, offline: Router
+) -> None:
+    # The parent re-proposed verbatim walks two cells as a panel arm, then is read as the round's reference.
+    async with opened_round(built_stores, offline, samples(4, "TRUE"), optimization={"optimizer": "potter"}) as ctx:
+        cycle = ctx.cycle
+        session, key = cycle.session, ArmKey(cycle.parent.id)
+        pool = list(session.drawn.search)
+        await measure_reference(ctx, cycle.parent, cycle.parent_point, pool[:2], role=MeasurementRole.PANEL)
+        read = await measure_reference(ctx, cycle.parent, cycle.parent_point, pool, role=MeasurementRole.PROPOSER)
+        campaigns = session.store.campaigns
+        cells = [
+            (r.position, r.walk)
+            for r in ledger_records(campaigns.layout(session.hop).ledger)
+            if isinstance(r, SampleScoredRecord) and r.round == 1 and r.arm == key
+        ]
+        opens_on = campaigns.standing_rounds(session.hop, moment=None).walk(1, key)
+    assert len(pool) == 4 and len(read.rows) == 4, f"vacuous: the reference read {len(read.rows)} of {len(pool)}"
+    at = session.bank.position_of
+    assert cells == [(at[s.key], 0) for s in pool[:2]] + [(at[s.key], 1) for s in pool[2:]], (
+        f"the reference read re-filed a cell or borrowed its panel walk's ordinal: {cells}"
+    )
+    assert opens_on == 2, f"the arm's next walk opens on {opens_on}, an ordinal its reference read's cells hold"

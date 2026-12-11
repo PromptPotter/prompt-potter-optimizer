@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ArmState
+from promptpotter.domain.arms import ArmState, GeneMatch
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
@@ -104,6 +104,8 @@ class CycleArm(NamedTuple):
     key: ArmKey
     state: ArmState
     reading: ArmReading
+    # Its gene sources as its round's proposal filed them; `None` where it filed none (unread).
+    gene_sources: list[GeneMatch] | None
 
 
 class CycleRoundsRead(NamedTuple):
@@ -155,6 +157,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
                 key,
                 held.state,
                 reading.on_line(line).model_copy(update={"verify": verify.get(key), "bench": bench.get((rnd, key))}),
+                standing.gene_sources.get((rnd, key)),
             )
         )
     numbers = sorted({rnd for rnd, _ in standing.arms} | set(standing.rounds))

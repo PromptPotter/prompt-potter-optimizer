@@ -23,8 +23,10 @@ class CampaignSurvey:
 
     def __init__(self, campaigns: CampaignStore) -> None:
         self._store = campaigns
-        self.campaigns = campaigns.list_campaigns(lifecycle="all")
-        self.faulted: dict[str, FileUnreadableError] = {}
+        walk = campaigns.walk_campaigns(lifecycle="all")
+        self.campaigns = walk.readable
+        # A campaign whose manifest is unreadable faulted before any ledger of it was asked.
+        self.faulted: dict[str, FileUnreadableError] = {u.campaign_id: u.fault for u in walk.unreadable}
 
     def standing(self, hop: CycleHop) -> StandingRounds | None:
         return self._read(hop, lambda: self._store.standing_rounds(hop, moment=None))

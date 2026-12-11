@@ -437,6 +437,13 @@
                 "title": "Rate Priced Usd",
                 "type": "number"
               },
+              "reasked_stops": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Reasked Stops",
+                "type": "array"
+              },
               "reasoning": {
                 "title": "Reasoning",
                 "type": "integer"
@@ -876,6 +883,13 @@
               "rate_priced_usd": {
                 "title": "Rate Priced Usd",
                 "type": "number"
+              },
+              "reasked_stops": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Reasked Stops",
+                "type": "array"
               },
               "reasoning": {
                 "title": "Reasoning",

@@ -1,6 +1,7 @@
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.round_health import (
@@ -61,6 +62,9 @@ def _collect_advisories(facts: MeasuredCell) -> set[str]:
     reached = facts.pipeline.terminal_node or UNKNOWN_STEP
     if not advisories and facts.errored:
         advisories.add(f"{reached}:error")
+    # A cut its node re-asked past is that attempt's, named beside the answer the re-ask landed.
+    for node, usage in facts.pipeline.step_tokens.items():
+        advisories.update(f"{node}:reasked_after_{stop}" for stop in usage.reasked_stops)
     # A refusal finishes ``stop`` with no warning: every other channel sees a plain MISS.
     if _REFUSAL_PATTERN.match(facts.predicted[:120]):
         advisories.add(f"{reached}:model_refusal")
@@ -184,7 +188,21 @@ def evidence_starved_node(rates: dict[str, float]) -> str | None:
     return max((n for n in rates if rates[n] >= EVIDENCE_STARVED_RATE), key=lambda n: rates[n], default=None)
 
 
-def _grade(counted: DegradationHealth, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
+class _Counted(NamedTuple):
+    """What a measured round's grade reads, counted before any health is built."""
+
+    samples: int
+    structural_count: int
+    hole_count: int
+    no_result_count: int
+    not_attempted: int
+    degraded_rate: float
+    consecutive_degraded_rounds: int
+    prior_clean_rounds: int
+    node_failure_rates: dict[str, float]
+
+
+def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
     """Ordered by severity, so a cause never masks one above it; every rate divides by the cells sent. Never add a
     PRECISION clause: a Wilson width is not a failure RATE, and grades every small-n round degraded."""
     sent = counted.samples
@@ -437,36 +455,40 @@ def compute_round_health(
     measured = sent > 0 and not (permanent and sent < (sent + not_attempted) * MEASURED_COVERAGE_FLOOR)
     # A hole can never be in the numerator: in the denominator it grades a round healthier the more it failed.
     classifiable = sent - holes
-    counted = DegradationHealth(
-        grade="unmeasured",
+    counted = _Counted(
         samples=sent,
         structural_count=structural,
         hole_count=holes,
         no_result_count=no_result,
         not_attempted=not_attempted,
-        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
-        unscored=sum(1 for r in results if r.grade.unscored is not None),
-        # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
-        last_error=next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None),
         degraded_rate=(structural + transient) / classifiable if measured and classifiable else 0.0,
         # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
         consecutive_degraded_rounds=1 + _trailing_degraded(prior_healths)
         if measured and structural + transient + holes > 0
         else 0,
         prior_clean_rounds=sum(1 for h in prior_healths if h.grade == "healthy"),
-        dominant_node=max(structural_nodes, key=lambda k: structural_nodes[k])
-        if measured and structural_nodes
-        else None,
         node_failure_rates={n: c / sent for n, c in failed_rows.items()} if measured else {},
-        node_warnings={step: list(by_code.values()) for step, by_code in warned.items()} if measured else {},
     )
+    grade: HealthGrade
+    cause: HealthCause | None
     if not measured:
         grade, cause = ("critical", "origin_unmeasured") if permanent else ("unmeasured", None)
     else:
         grade, cause = _grade(counted, permanent)
-    starved = evidence_starved_node(counted.node_failure_rates) if cause == "evidence_starved" else None
-    health = counted.model_copy(
-        update={"grade": grade, "cause": cause, **({"dominant_node": starved} if starved is not None else {})}
+    # The starved node over the structural one: it is what the grade names.
+    dominant = evidence_starved_node(counted.node_failure_rates) if cause == "evidence_starved" else None
+    if dominant is None and measured and structural_nodes:
+        dominant = max(structural_nodes, key=lambda k: structural_nodes[k])
+    health = DegradationHealth(
+        grade=grade,
+        cause=cause,
+        **counted._asdict(),
+        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
+        unscored=sum(1 for r in results if r.grade.unscored is not None),
+        # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
+        last_error=next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None),
+        dominant_node=dominant,
+        node_warnings={step: list(by_code.values()) for step, by_code in warned.items()} if measured else {},
     )
     if not (permanent and sheet.reads_right):
         return health, None

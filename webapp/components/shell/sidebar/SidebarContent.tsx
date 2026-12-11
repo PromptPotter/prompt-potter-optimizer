@@ -10,7 +10,7 @@ import { SidebarFilterPopover } from "./SidebarFilterPopover";
 
 export function SidebarContent() {
   const { status } = useAuth();
-  const { read, entries } = useRegistry();
+  const { read, entries, unreadable } = useRegistry();
   const filter = useDevice("listedFilter");
   const loaded = shownData(read) !== null;
   const failure = failureOf(read);
@@ -82,6 +82,16 @@ export function SidebarContent() {
           <ForestRows entries={shown} />
         </div>
       )}
+      {/* Under no filter: an unread manifest's dataset and lifecycle are unknown. */}
+      {loaded &&
+        unreadable.map((u) => (
+          <FailureLine
+            key={u.campaign_id}
+            failure={{ message: u.fault }}
+            lead={u.campaign_id}
+            className="sidebar-tree-note"
+          />
+        ))}
     </div>
   );
 }

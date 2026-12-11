@@ -1309,7 +1309,8 @@
                 "type": "null"
               }
             ],
-            "description": "Its count sentence: `value` the caption, `detail` the sentence."
+            "description": "Its count sentence: `value` the caption, `detail` the sentence.",
+            "readOnly": true
           },
           "expected": {
             "anyOf": [
@@ -2959,12 +2960,19 @@
             "title": "Donor"
           },
           "gene_sources": {
-            "description": "Per other moved locus, the earlier candidate closest to it.",
-            "items": {
-              "$ref": "#/components/schemas/GeneSource"
-            },
-            "title": "Gene Sources",
-            "type": "array"
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/GeneSource"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Per other moved locus, the earlier candidate closest to it, as its proposal filed; null where it filed none.",
+            "title": "Gene Sources"
           },
           "individual": {
             "description": "`OptSearchPoint.id`; not a key: it can be proposed again.",
@@ -5047,6 +5055,14 @@
             ],
             "description": "The round-0 arm its standing pairs against; null on a branch cut before.",
             "title": "Origin"
+          },
+          "unreadable_inner": {
+            "description": "Inner campaigns under it whose manifest is unreadable.",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableEntry"
+            },
+            "title": "Unreadable Inner",
+            "type": "array"
           }
         },
         "required": [
@@ -5054,7 +5070,8 @@
           "lens_shift",
           "lens_fork",
           "origin",
-          "from_candidate"
+          "from_candidate",
+          "unreadable_inner"
         ],
         "title": "CycleDeep",
         "type": "object"
@@ -7923,9 +7940,16 @@
             "type": "number"
           },
           "source": {
-            "description": "The address of the candidate whose value it resembles.",
-            "title": "Source",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address of the candidate whose value it resembles; null where the tree lists none.",
+            "title": "Source"
           }
         },
         "required": [
@@ -9022,10 +9046,19 @@
             },
             "title": "Entries",
             "type": "array"
+          },
+          "unreadable": {
+            "description": "The campaigns no entry could be built for; under no filter, since theirs is unknown.",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableEntry"
+            },
+            "title": "Unreadable",
+            "type": "array"
           }
         },
         "required": [
           "entries",
+          "unreadable",
           "docked"
         ],
         "title": "HierarchyResponse",
@@ -13528,11 +13561,20 @@
             "description": "Number of origins",
             "title": "Total",
             "type": "integer"
+          },
+          "unreadable": {
+            "description": "Campaigns whose manifest is unreadable: the origin each was minted from is unknown, so `origins` counts none.",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableEntry"
+            },
+            "title": "Unreadable",
+            "type": "array"
           }
         },
         "required": [
           "origins",
-          "total"
+          "total",
+          "unreadable"
         ],
         "title": "OriginListResponse",
         "type": "object"
@@ -13600,6 +13642,16 @@
         },
         "title": "OriginResolution",
         "type": "object"
+      },
+      "OriginsRead": {
+        "description": "How the origins of campaigns on one bench set read against each other, as their lines filed it\n(`OriginBenchPairedRecord`): `unread` where neither line filed a read pairing, never `alike`.",
+        "enum": [
+          "alike",
+          "apart",
+          "unread"
+        ],
+        "title": "OriginsRead",
+        "type": "string"
       },
       "OverlapReading": {
         "additionalProperties": false,
@@ -13780,6 +13832,17 @@
             "description": "The declared head-to-head read against; `None` where no campaign is an arm of one.",
             "title": "Head To Head Id"
           },
+          "origins": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OriginsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its campaigns' origins on one bench set, read against each other: `apart` beyond noise (a difference), `alike`, or `unread` where any such pair filed no reading; null where no two share a bench set."
+          },
           "sentence": {
             "description": "`state` in words, with what differs behind it.",
             "title": "Sentence",
@@ -13794,7 +13857,8 @@
           "sentence",
           "head_to_head_id",
           "state",
-          "differs_on"
+          "differs_on",
+          "origins"
         ],
         "title": "PairGuard",
         "type": "object"
@@ -17826,12 +17890,14 @@
               "error",
               "flight",
               "fold_basis",
+              "gene_sources",
               "health",
               "launch_clock",
               "level_series",
               "llm_call",
               "llm_call_progress",
               "llm_call_start",
+              "origin_bench_paired",
               "pass_graded",
               "phase",
               "priced_key",
@@ -18135,6 +18201,18 @@
             "title": "Said",
             "type": "string"
           },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a failed run raised, off the traceback its error filed; null where it filed none.",
+            "title": "Site"
+          },
           "stop_reason": {
             "anyOf": [
               {
@@ -18151,6 +18229,7 @@
           "stop_reason",
           "cause",
           "detail",
+          "site",
           "at",
           "said"
         ],
@@ -19247,6 +19326,27 @@
           "state"
         ],
         "title": "UnreadPair",
+        "type": "object"
+      },
+      "UnreadableEntry": {
+        "additionalProperties": false,
+        "description": "A campaign whose manifest this build cannot read, listed by its directory: nothing else of it is known.",
+        "properties": {
+          "campaign_id": {
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "fault": {
+            "description": "Why its manifest is unreadable, and its remedy.",
+            "title": "Fault",
+            "type": "string"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "fault"
+        ],
+        "title": "UnreadableEntry",
         "type": "object"
       },
       "UnstartedCampaign": {

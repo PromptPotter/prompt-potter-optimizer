@@ -10,6 +10,7 @@ from promptpotter.application.run_stop import kept_end, panel_gate_tripped, run_
 from promptpotter.application.runner.round import panel_gate_on
 from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.cycle_state import DECLARED
 from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import (
@@ -22,7 +23,9 @@ from promptpotter.domain.phases import (
     stop_said,
     worst_exit,
 )
+from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.domain.stop import RunEnd, StopLoop
+from promptpotter.infrastructure.run_state import read_run_state
 from promptpotter.shared.errors import PayloadInvalidError
 
 
@@ -40,6 +43,38 @@ def test_a_raise_ends_a_run_on_one_reading_of_its_stop_its_fault_and_its_owed_ca
         said = (end.reason, end.error is not None, end.cause, end.owed)
         assert said == (reason, faulted, cause, owed), f"{exc!r} ended its run as {said}"
     assert run_end(abort).detail == abort.detail, "a layer's stop lost its own words"
+
+
+def _falls_over() -> None:
+    raise RuntimeError("boom")
+
+
+def test_a_crashed_runs_stop_names_the_function_that_raised_off_the_error_filed_before_it() -> None:
+    # The stop said "boom" and no more: where it raised sat in a traceback no door served.
+    with pytest.raises(RuntimeError) as raised:
+        _falls_over()
+    end = run_end(raised.value)
+    assert end.error is not None
+    stop = RunPhaseRecord.stop(end.reason, detail=end.detail)
+    resumed, paused = RunPhaseRecord(state=Running()), RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.COMMAND)
+    # ledger lines → the site its declared stop reads
+    for lines, names_it in (([end.error, stop], True), ([end.error, stop, resumed, paused], False), ([stop], False)):
+        fold = DECLARED.fold()
+        for line in lines:
+            fold.feed(line)
+        declared = fold.value()
+        state = read_run_state(
+            last=declared.last,
+            raised_in=declared.raised_in,
+            claimed=None,
+            asked=None,
+            producing=False,
+            scoring=False,
+            graded=None,
+        )
+        assert state.stop is not None
+        site = state.stop.site
+        assert (site is not None and site.startswith("_falls_over (test_run_stop.py:")) is names_it, (lines, site)
 
 
 def test_a_refused_value_stops_in_its_writers_words() -> None:

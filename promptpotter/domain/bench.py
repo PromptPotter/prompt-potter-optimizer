@@ -49,8 +49,9 @@ class DatasetSplit(StrictModel):
     )
 
 
-def bench_split(sample_keys: Iterable[str]) -> CellSet:
-    return CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys), dataset_hash=None)
+def bench_split(sample_keys: Iterable[str], dataset_hash: str) -> CellSet:
+    """The bench split of the bank *dataset_hash* names (`PartitionRecord.dataset_hash`, the one record of a bank)."""
+    return CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys), dataset_hash=dataset_hash)
 
 
 @dataclass(frozen=True)
@@ -72,10 +73,6 @@ class BankPartition:
     @property
     def bank(self) -> tuple[Sample, ...]:
         return (*self.search, *self.bench, *self.demo)
-
-    @property
-    def bench_rows(self) -> CellSet:
-        return bench_split(s.key for s in self.bench)
 
 
 def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) -> BankPartition:

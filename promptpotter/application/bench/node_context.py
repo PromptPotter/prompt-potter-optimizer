@@ -40,7 +40,6 @@ from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
-from promptpotter.application.scoring.sample_measurement import interpolate_pipeline_params
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed, arm_name, walked_short
@@ -49,7 +48,7 @@ from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
-from promptpotter.domain.l4.proxies import inner_facts_of
+from promptpotter.domain.l4.proxies import nodes_banked
 from promptpotter.domain.opt_search_point import (
     OPERATOR_SOURCE,
     EvidenceGrounding,
@@ -64,7 +63,6 @@ from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSli
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
-from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
 from promptpotter.domain.records import CycleRecord
@@ -150,7 +148,8 @@ async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
 async def measure_reference(
     round_: RoundContext, individual: OptSearchPoint, sp: JobSearchPoint, cells: list[Sample], *, role: ArmRole
 ) -> ReadArm:
-    """A reference read is an arm of the round whoever asked; a re-read continues that arm's walk."""
+    """A reference read is an arm of the round whoever asked, and a walk of its own: its lines file under an
+    ordinal no walk of the arm holds."""
     cycle, rnd = round_.cycle, round_.round_num
     session = cycle.session
     key = ArmKey(individual.id)
@@ -158,12 +157,11 @@ async def measure_reference(
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     held = None if (walking := standing.arms.get((rnd, key))) is None else walking.state
     kept = NO_CELLS
-    # A proposed arm keeps its own state: a read of it adds only its cells' records, on its walk,
-    # and a cell that walk scored already is read off its row, never filed again.
-    if walking is None or isinstance(held, Proposed | None) or not held.role.is_proposal:
-        announce, ordinal = True, standing.walk(rnd, key)
-    else:
-        announce, ordinal = False, held.walk
+    # A proposed arm keeps its own state: a read of it adds only its cells' records, and a cell its
+    # walk scored already is read off its row, never filed again.
+    announce, ordinal = True, standing.walk(rnd, key)
+    if walking is not None and not isinstance(held, Proposed | None) and held.role.is_proposal:
+        announce = False
         kept = walking.rows.where(lambda cell: cell.scored and cell.key in {s.key for s in cells})
         cells = [s for s in cells if s.key not in {cell.key for cell in kept}]
     arm = measuring(
@@ -377,23 +375,11 @@ class BenchTarget(_BenchRead, Target):
                 # Read off the ledgers, never memory: Optimize and Compare read a replay's buyer alike.
                 answer, store = cell.facts.answer, self._cycle.session.store
                 buyer = None if answer is None else buying_cycle(store, answer)
-                self._inner_runs[seen] = read(client.workload, buyer, self._sent(cell), pipeline)
+                self._inner_runs[seen] = read(client.workload, buyer, pipeline)
             if (said := self._inner_runs[seen]) is not None:
                 return Transcript("INNER RUN", said)
         trace = pipeline.reasoning_trace
         return Transcript("MODEL REASONING", trace) if trace else None
-
-    def _sent(self, cell: GradedCell) -> tuple[Sample, PipelineParams] | None:
-        """The cell as its connector sent it, found by its content: the point that measured it,
-        laid over its row; ``None`` where it filed no answer the archive holds."""
-        session = self._cycle.session
-        archive = session.store.archive
-        filed = None if cell.facts.answer is None else archive.answer(cell.facts.answer)
-        entry = None if filed is None else archive.entry(filed.config_key, filed.dataset_hash)
-        if entry is None:
-            return None
-        sample = session.bank.samples[session.bank.position_of[cell.key]]
-        return sample, interpolate_pipeline_params(entry.pipeline_params, sample.model_dump())
 
     @property
     def schema(self) -> PipelineSchema:
@@ -448,13 +434,11 @@ class BenchTarget(_BenchRead, Target):
 
     @property
     def nodes_ran(self) -> frozenset[str] | None:
-        facts = [
-            facts
-            for rnd in self._cycle.rounds
-            for cell in rnd.results
-            if (facts := inner_facts_of(cell.facts.pipeline)) is not None
-        ]
-        return frozenset(n for f in facts for n in f.nodes_called) if facts else None
+        # A remote backend's cell stays unobserved: a node its reply leaves out may have answered from a cache.
+        if self._cycle.session.backend_client.connector.in_process_run is None:
+            return None
+        cells = (cell.facts.pipeline for rnd in self._cycle.rounds for cell in rnd.results)
+        return frozenset(node for pipeline in cells for node in nodes_banked(pipeline)) or None
 
 
 class BenchCalls(_BenchRead, Calls):

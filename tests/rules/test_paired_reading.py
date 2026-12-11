@@ -25,7 +25,13 @@ from promptpotter.application.bench.difficulty import JudgingRuler
 from promptpotter.application.bench.held_out import verify_reading
 from promptpotter.application.bench.line import pair_on_bench
 from promptpotter.application.datasets.authored import defaults_config
-from promptpotter.application.evidence.head_to_head import GuardDifference, GuardMember, GuardState, pair_guard
+from promptpotter.application.evidence.head_to_head import (
+    GuardDifference,
+    GuardMember,
+    GuardState,
+    OriginsRead,
+    pair_guard,
+)
 from promptpotter.application.intelligence.rasch import responses_of
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, grade_measurands, read_arms
 from promptpotter.domain.arms import ArmPosition, CutKind, walked_short
@@ -532,13 +538,8 @@ def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:
     ]
     in_run = InRunCells(rounds)
 
-    def origin_read(scope: RoleScope) -> dict[str, float | None]:
-        return {c.key: c.grade.fitness for c in in_run.sheet(origin_sp.id, scope)}
-
-    assert origin_read(RoleScope.DECISION) == {"k0": 1.0, "k1": 0.0, "k2": 0.0, "k3": 1.0}, (
-        "ONE set: the later reading of cell 2 stands"
-    )
-    assert origin_read(RoleScope.BENCH) == {}
+    origin_read = {c.key: c.grade.fitness for c in in_run.sheet(origin_sp.id)}
+    assert origin_read == {"k0": 1.0, "k1": 0.0, "k2": 0.0, "k3": 1.0}, "ONE set: the later reading of cell 2 stands"
     assert [cell.key for cell in rounds[1].sheet_of(origin_sp.id)] == ["k2", "k3"]
 
 
@@ -571,21 +572,24 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
     other_rows = CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k2"], dataset_hash="d")
     base = _guarded()
     assert base.bench_set is not None
-    for moved, read_apart, differs_on in (
-        ({}, False, []),
+    alike, unread = OriginsRead.ALIKE, OriginsRead.UNREAD
+    for moved, origins, differs_on in (
+        ({}, alike, []),
+        # No line filed the pair's origins: unread is served as itself, and differs on nothing read.
+        ({}, unread, []),
         (
             {"bench_set": base.bench_set.model_copy(update={"bench_rows": other_rows})},
-            False,
+            None,
             [GuardDifference.BENCH_ROWS],
         ),
-        ({"budget": Budget(usd=1.0)}, False, [GuardDifference.BUDGET]),
-        ({"bench_defaults_pin": "moved"}, False, [GuardDifference.DEFAULTS]),
-        ({"optimizer_models": ("other/model",)}, False, [GuardDifference.OPTIMIZER_MODELS]),
-        ({"human_intervened": True}, False, [GuardDifference.HUMAN_INTERVENED]),
-        ({}, True, [GuardDifference.ORIGIN_READING]),
+        ({"budget": Budget(usd=1.0)}, alike, [GuardDifference.BUDGET]),
+        ({"bench_defaults_pin": "moved"}, alike, [GuardDifference.DEFAULTS]),
+        ({"optimizer_models": ("other/model",)}, alike, [GuardDifference.OPTIMIZER_MODELS]),
+        ({"human_intervened": True}, alike, [GuardDifference.HUMAN_INTERVENED]),
+        ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING]),
     ):
-        guard = pair_guard([base, _guarded(**moved)], None, origin_read_apart=read_apart)
-        assert guard.differs_on == differs_on, f"{moved}, origin read apart {read_apart}"
+        guard = pair_guard([base, _guarded(**moved)], None, origins=origins)
+        assert (guard.differs_on, guard.origins) == (differs_on, origins), f"{moved}, origins read {origins}"
         assert guard.state is (GuardState.DIFFERS if differs_on else GuardState.UNCONTROLLED)
 
 

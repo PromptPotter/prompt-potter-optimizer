@@ -116,13 +116,29 @@ class ArmSamples(FrozenModel):
     cached_share: float | None = Field(description="`cached` over `scored`; null where either is, or `scored` is 0.")
     own: int | None = Field(description="Of `scored`, the cells its own walks drew. Null on an arm never measured.")
     caught: int | None = Field(description="Of `scored`, the cells its race caught it up on; null if never measured.")
-    # Null where its own walk took all it was asked and nothing was caught up; never whether a stop ended it.
-    count: Said | None = Field(description="Its count sentence: `value` the caption, `detail` the sentence.")
 
     @property
     def short(self) -> bool:
         """Its own walks drew fewer cells than its walk asked: a stop ended it, or none has yet."""
         return self.own is not None and self.expected is not None and self.own < self.expected
+
+    # Null where its own walk took all it was asked and nothing was caught up; never whether a stop ended it.
+    @computed_field(description="Its count sentence: `value` the caption, `detail` the sentence.")  # type: ignore[prop-decorator]
+    @property
+    def count(self) -> Said | None:
+        own, caught, expected, short = self.own, self.caught or 0, self.expected, self.short
+        if own is None or (not short and not caught):
+            return None
+        took = f"{own}/{expected}" if short else f"{own}"
+        asked = f" of the {expected} samples asked" if short else ""
+        more = f"; its race caught it up on {caught} more" if caught else ""
+        return Said(
+            key="arm_count",
+            tone="quiet",
+            label="Partial panel" if short else "Caught up",
+            value=f"{took} +{caught} caught" if caught else took,
+            detail=f"Its own walk took {own}{asked}{more}" + (" — a partial panel, not a verdict." if short else "."),
+        )
 
     @classmethod
     def of(cls, arm: ArmState, fold: ScoreSummary | None, caught: int) -> ArmSamples:
@@ -137,24 +153,7 @@ class ArmSamples(FrozenModel):
             cached_share=cached / scored if scored and cached is not None else None,
             own=own,
             caught=None if scored is None else caught,
-            count=None if own is None else _count(own, caught, expected),
         )
-
-
-def _count(own: int, caught: int, expected: int | None) -> Said | None:
-    short = expected is not None and own < expected
-    if not short and not caught:
-        return None
-    took = f"{own}/{expected}" if short else f"{own}"
-    asked = f" of the {expected} samples asked" if short else ""
-    more = f"; its race caught it up on {caught} more" if caught else ""
-    return Said(
-        key="arm_count",
-        tone="quiet",
-        label="Partial panel" if short else "Caught up",
-        value=f"{took} +{caught} caught" if caught else took,
-        detail=f"Its own walk took {own}{asked}{more}" + (" — a partial panel, not a verdict." if short else "."),
-    )
 
 
 class ArmElection(FrozenModel):

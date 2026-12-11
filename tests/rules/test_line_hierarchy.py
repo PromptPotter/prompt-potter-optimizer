@@ -42,10 +42,10 @@ def test_a_wait_is_said_once_and_again_only_where_what_it_says_moves() -> None:
             CellBeatRecord(round=1, arm=None, position=row, elapsed_s=10.0 * n, detail=detail)
             for n, detail in enumerate(details, 1)
         ]
-        lines = [narration.read(n, beat, {}, 1) for n, beat in enumerate(beats)]
+        lines = [narration.read(n, beat, {}, 1, None) for n, beat in enumerate(beats)]
         assert sum(line is not None for line in lines) == said, f"row {row}: a beat said its wait again"
     call = [LLMCallProgressRecord(call_id="c", node="l1", elapsed_s=10.0 * n) for n in range(1, 61)]
-    assert sum(narration.read(n, beat, {}, 1) is not None for n, beat in enumerate(call)) == 1
+    assert sum(narration.read(n, beat, {}, 1, None) is not None for n, beat in enumerate(call)) == 1
 
 
 def test_a_rewind_fork_asked_to_rewind_its_parent_too_refuses() -> None:

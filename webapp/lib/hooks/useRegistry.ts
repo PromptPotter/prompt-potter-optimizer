@@ -21,6 +21,8 @@ interface RegistryIndex {
   started: readonly HierarchyCampaign[];
   // The open check-ins, most recently edited first; each `address` is its draft id.
   unstarted: readonly UnstartedCampaign[];
+  // Campaigns whose manifest the server could not read: an id and its fault, no entry.
+  unreadable: HierarchyResponse["unreadable"];
   // An unstarted campaign is reached by its check-in, never an address here.
   byAddress: ReadonlyMap<string, RunEntry>;
   running: readonly HierarchyCycle[];
@@ -30,6 +32,7 @@ const EMPTY: RegistryIndex = {
   entries: [],
   started: [],
   unstarted: [],
+  unreadable: [],
   byAddress: new Map(),
   running: [],
 };
@@ -57,6 +60,7 @@ export function registryOf(body: HierarchyResponse | null): RegistryIndex {
     entries,
     started,
     unstarted: entries.filter((c): c is UnstartedCampaign => c.entry_kind === "unstarted"),
+    unreadable: body.unreadable,
     byAddress,
     running,
   };

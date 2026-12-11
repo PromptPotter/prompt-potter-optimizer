@@ -246,7 +246,7 @@ class Cycle:
             rounds = [self._seated, *rounds]
         self._rounds = rounds
         self._rounds_version += 1
-        self.in_run_cells = InRunCells(rounds, self.in_run_cells)
+        self.in_run_cells = InRunCells(rounds)
 
     def lay(self, rr: Round) -> Round:
         slot = next(i for i, held in enumerate(self._rounds) if held.round == rr.round)

@@ -4,7 +4,7 @@ import secrets
 from collections.abc import Sequence
 from itertools import groupby
 from pathlib import Path, PurePosixPath
-from typing import Any, Unpack
+from typing import Any, NamedTuple, Unpack
 
 from pydantic import BaseModel
 
@@ -31,6 +31,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
+from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.records import CycleRecord
@@ -86,6 +87,24 @@ from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind, FileUnreadableError, NotFoundError
 
 logger = logging.getLogger(__name__)
+
+
+class UnreadableCampaign(NamedTuple):
+    """A campaign directory whose manifest this build cannot read: its id is its directory's, and nothing else is known."""
+
+    campaign_id: str
+    fault: FileUnreadableError
+
+    def entry(self) -> UnreadableEntry:
+        return UnreadableEntry(campaign_id=self.campaign_id, fault=str(self.fault))
+
+
+class CampaignWalk(NamedTuple):
+    """THE walk of a store's campaigns: those it read, as asked, and every one it could not, whatever was asked
+    (an unread manifest's dataset and lifecycle are unknown, so no filter drops it)."""
+
+    readable: list[Campaign]
+    unreadable: list[UnreadableCampaign]
 
 
 class CycleIndexProjection(Projection):
@@ -344,16 +363,14 @@ class CampaignStore:
     def list_campaign_ids(self) -> list[str]:
         return sorted(p.name for p in self.iter_campaign_dirs())
 
-    def list_campaigns(
-        self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active"
-    ) -> list[Campaign]:
-        out: list[Campaign] = []
+    def walk_campaigns(self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active") -> CampaignWalk:
+        walk = CampaignWalk([], [])
         for cid in self.list_campaign_ids():
-            # A survey: one manifest this build cannot read must not hide the account's others.
+            # One manifest this build cannot read hides none of the account's others, and is a row of its own.
             try:
                 campaign = self.load_campaign(cid)
             except FileUnreadableError as exc:
-                logger.warning("%s", exc)
+                walk.unreadable.append(UnreadableCampaign(cid, exc))
                 continue
             if campaign is None:
                 continue
@@ -361,8 +378,15 @@ class CampaignStore:
                 continue
             if lifecycle != "all" and campaign.lifecycle_status != lifecycle:
                 continue
-            out.append(campaign)
-        return out
+            walk.readable.append(campaign)
+        return walk
+
+    def list_campaigns(
+        self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active"
+    ) -> list[Campaign]:
+        """The campaigns a reader folds over: an unreadable one enters no fold, and is listed by every listing
+        (`walk_campaigns`)."""
+        return self.walk_campaigns(dataset_name, lifecycle=lifecycle).readable
 
     def _release_pointer(self, campaign_id: str) -> None:
         """No cycle of *campaign_id* is taken: its command asked under `opening.py::destroying`."""

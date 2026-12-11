@@ -21,8 +21,8 @@ from promptpotter.domain.dashboard_rows import (
     sample_status,
     served_rounds,
 )
-from promptpotter.domain.fitness_fold import level_band
-from promptpotter.domain.narration import Narration
+from promptpotter.domain.fitness_fold import FoldBasis, level_band
+from promptpotter.domain.narration import Narration, row_basis
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
@@ -32,7 +32,7 @@ from promptpotter.domain.records.passes import CellBeatRecord, PassGradedRecord,
 from promptpotter.domain.records.provider import BackendWarningRecord, FlightRecord, FlightWaiting
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
 from promptpotter.domain.records.run_phase import Ended, ErrorRecord, PhaseRecord, RunPhaseRecord
-from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
+from promptpotter.domain.records.run_wiring import BackendRevision, BenchOpenFold, DefaultsDrift, RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import NodeBlock
 from promptpotter.domain.ruler import LevelSeries
@@ -287,6 +287,11 @@ class DashboardFold:
     def __init__(self) -> None:
         # Each with the live round it arrived under.
         self._unwired: list[tuple[_Dashboarded, int]] | None = []
+        self._bench = BenchOpenFold()
+        # The loop's own place, and the place inside the open bench bracket: the phase shown is the one
+        # the bracket's fold picks (`_show`), so a bracket's exit, or the wiring closing a dead one, restores nothing.
+        self._loop: tuple[CampaignPhase, str | None]
+        self._in_bench: tuple[CampaignPhase, str | None] = (CampaignPhase.BENCH, None)
         self.state: LiveDashboard
         self._launch()
 
@@ -296,7 +301,6 @@ class DashboardFold:
         self._samples: dict[ArmKey, list[WalkedSample]] = {}
         # By (individual, position): each open cell's query, arm, and whether it went out armed.
         self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None, bool]] = {}
-        self._around_bench: tuple[CampaignPhase, str | None] | None = None
         # The launch declared its end: no phase it enters past that moves the loop.
         self._ended = False
         # The open bench or verify bracket's rows so far.
@@ -310,7 +314,7 @@ class DashboardFold:
         self._open_phases: dict[str, str] = {}
         self._inner: CycleHop | None = None
 
-    def feed(self, record: CycleRecord, narration: Narration, live: int) -> None:
+    def feed(self, record: CycleRecord, live: int, basis: FoldBasis | None) -> None:
         """*record*, after its `CycleState`'s other parts took it, under its *live* round."""
         if not isinstance(record, _DASHBOARDED):
             return
@@ -322,10 +326,13 @@ class DashboardFold:
             # Folded under the state it opens: a check-in bills its cycle before Start.
             unwired, self._unwired = self._unwired, None
             for held, then in unwired:
-                self._take(held, narration, then)
-        self._take(record, narration, live)
+                self._take(held, then, basis)
+        self._take(record, live, basis)
 
-    def _take(self, record: _Dashboarded, narration: Narration, live: int) -> None:
+    def _take(self, record: _Dashboarded, live: int, basis: FoldBasis | None) -> None:
+        was_open = self._bench.value()
+        if isinstance(record, PhaseRecord | RunWiringRecord):
+            self._bench.feed(record)
         match record:
             case RunWiringRecord():
                 self._wiring(record)
@@ -335,7 +342,7 @@ class DashboardFold:
                 warned = [*self.state.recent_backend_warnings, record][-10:]
                 self.state.recent_backend_warnings = warned
             case PhaseRecord():
-                self._phase(record)
+                self._phase(record, was_open)
             case PassGradedRecord():
                 self._pass_graded(record)
             case RoundClosedRecord():
@@ -349,7 +356,7 @@ class DashboardFold:
                     record.sample_lookahead > 1 or record.sample_abreast != 1,
                 )
             case SampleScoredRecord():
-                self._sample_scored(record, narration, live)
+                self._sample_scored(record, live, basis)
             case FlightRecord():
                 self._flight = (record.out, record.allowed, record.most)
                 self._affordable = record.affordable
@@ -363,9 +370,8 @@ class DashboardFold:
             case LLMCallRecord():
                 self._open_calls.pop(record.call_id, None)
 
-    def _set_phase(self, phase: CampaignPhase, *, step: str | None = None) -> None:
-        self.state.phase = phase
-        self.state.optimizer_step = step
+    def _show(self) -> None:
+        self.state.phase, self.state.optimizer_step = self._in_bench if self._bench.value() else self._loop
 
     def _wiring(self, record: RunWiringRecord) -> None:
         # What each launch declares, and clears of what the last left.
@@ -373,6 +379,7 @@ class DashboardFold:
         for name in (*declared.model_fields_set, "phase", "optimizer_step"):
             setattr(self.state, name, getattr(declared, name))
         self.state.verification = self.state.orphaned()
+        self._loop = (self.state.phase, self.state.optimizer_step)
         self._launch()
 
     def _run_phase(self, record: RunPhaseRecord) -> None:
@@ -385,17 +392,21 @@ class DashboardFold:
         """The fold entered a round (a fork's mint enters its cut): its cells walk anew."""
         self._samples = {}
 
-    def _phase(self, record: PhaseRecord) -> None:
+    def _phase(self, record: PhaseRecord, was_open: bool) -> None:
         s = self.state
         act = record.act
-        if record.phase == CampaignPhase.BENCH and record.step == "enter":
-            # Stopped included: `held-out` opens a pass outside any run, and its exit hands the state back.
-            self._around_bench = (s.phase, s.optimizer_step)
-            self._set_phase(CampaignPhase.BENCH)
+        if self._bench.value() and not was_open:
+            # Stopped included: `held-out` opens a pass outside any run, and the loop's place stands under it.
+            self._in_bench = (CampaignPhase.BENCH, None)
         elif record.step == "enter" and not self._ended:
             # An optimizer's own phase (its llm node's) leaves the loop where it is, naming its step.
             phase = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
-            self._set_phase(phase, step=act.activity if isinstance(act, StepOpened) else None)
+            place = (phase, act.activity if isinstance(act, StepOpened) else None)
+            if self._bench.value():
+                self._in_bench = place
+            else:
+                self._loop = place
+        self._show()
         if isinstance(act, PassOpened):
             self._pass_rows = []
             self._mark(_opened(act.verification, act.arm, act.rows))
@@ -405,9 +416,6 @@ class DashboardFold:
         if record.phase == CampaignPhase.VERIFY and record.step == "exit":
             # A verify or a noise floor is graded inside its bracket; a bench pass after it.
             s.verification = s.orphaned(spare=MeasurementRole.BENCH)
-        if record.phase == CampaignPhase.BENCH and record.step == "exit" and (around := self._around_bench) is not None:
-            self._around_bench = None
-            self._set_phase(around[0], step=around[1])
 
     def _pass_graded(self, record: PassGradedRecord) -> None:
         self.state.series_moves += 1
@@ -441,7 +449,7 @@ class DashboardFold:
         held = [m for m in self.state.verification if (m.kind, m.arm.key) != (mark.kind, mark.arm.key)]
         self.state.verification = [*held, mark]
 
-    def _sample_scored(self, record: SampleScoredRecord, narration: Narration, live: int) -> None:
+    def _sample_scored(self, record: SampleScoredRecord, live: int, basis: FoldBasis | None) -> None:
         self._open_samples.pop((record.individual_id, record.position), None)
         # A beat names no cell: an inner run still open names itself again on its next beat.
         self._inner = None
@@ -456,8 +464,7 @@ class DashboardFold:
         for held in self.state.verification:
             if held.state == "running" and held.kind == record.role.value and held.arm.key == record.individual_id:
                 self._pass_rows.append(record.result)
-                basis = narration.basis_of(record)
-                sheet = basis.sheet(self._pass_rows)
+                sheet = row_basis(basis, record).sheet(self._pass_rows)
                 self._mark(held.scored_one(level_band(sheet, "fitness")))
                 return
 

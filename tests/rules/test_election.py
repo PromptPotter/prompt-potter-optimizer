@@ -23,7 +23,6 @@ from promptpotter.domain.round import InRunCells
 from promptpotter.domain.round_ending import RoundAdvance, RoundEnding, round_advance
 from promptpotter.domain.run_standing import declared_selection, line_reference
 from promptpotter.domain.scoring import CellSheet
-from promptpotter.shared.measurement_context import RoleScope
 from rules.scoring_values import _PAIRS
 
 
@@ -225,6 +224,6 @@ def test_a_survey_rounds_starts_and_reference_are_arms_and_its_matrix_their_cell
     )
     assert survey.results == starts[PARENT], "a held survey headlines its reference's cells"
     c1 = arm_key("c1")
-    assert [c.key for c in InRunCells([survey]).sheet(c1, RoleScope.DECISION)] == [c.key for c in starts[c1]], (
+    assert [c.key for c in InRunCells([survey]).sheet(c1)] == [c.key for c in starts[c1]], (
         "a decision reads a survey start off the same cells"
     )

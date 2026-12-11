@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
+from promptpotter.domain.arms import GeneMatch
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec
@@ -182,6 +183,15 @@ class ArmActRecord(CycleRecord):
 
     record_type: Literal["arm_act"] = "arm_act"
     act: ArmAct
+
+
+class GeneSourcesRecord(CycleRecord):
+    """ONE record per round's proposal: each proposed arm's gene sources as the one matcher
+    (`domain/arms.py::gene_sources`) read them off the line standing then, none where it matched none."""
+
+    record_type: Literal["gene_sources"] = "gene_sources"
+    round: int
+    arms: dict[ArmKey, list[GeneMatch]]
 
 
 class SpawnedRecord(CycleRecord):

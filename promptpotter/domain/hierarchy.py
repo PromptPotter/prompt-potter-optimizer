@@ -223,6 +223,16 @@ class CycleDeep(FrozenModel):
     lens_fork: LensFork | None = Field(description="Where a fork applying the lens or sample mask cuts, or null.")
     origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
     from_candidate: str | None = Field(description="The candidate a fork hangs from, if its line ran it, or null.")
+    unreadable_inner: list[UnreadableEntry] = Field(
+        description="Inner campaigns under it whose manifest is unreadable."
+    )
+
+
+class UnreadableEntry(FrozenModel):
+    """A campaign whose manifest this build cannot read, listed by its directory: nothing else of it is known."""
+
+    campaign_id: str
+    fault: str = Field(description="Why its manifest is unreadable, and its remedy.")
 
 
 class LensFork(FrozenModel):
@@ -311,7 +321,9 @@ class GeneSource(FrozenModel):
     """A candidate one locus of a child may have come from, other than its main."""
 
     locus: str = Field(description="The locus the child moved off its parent, as `node.key`.")
-    source: str = Field(description="The address of the candidate whose value it resembles.")
+    source: str | None = Field(
+        description="The address of the candidate whose value it resembles; null where the tree lists none."
+    )
     similarity: float = Field(description="0 to 1, above the child's similarity to its parent.")
 
 
@@ -330,7 +342,9 @@ class CandidateFacts(FrozenModel):
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
     donor: str | None = Field(description="Its crossover donor, last measured before it; null without one.")
     donated_loci: list[str] = Field(description="The loci the donor gave and none later rewrote.")
-    gene_sources: list[GeneSource] = Field(description="Per other moved locus, the earlier candidate closest to it.")
+    gene_sources: list[GeneSource] | None = Field(
+        description="Per other moved locus, the earlier candidate closest to it, as its proposal filed; null where it filed none."
+    )
     lens_value: float | None = Field(description="Its composite under the `score:` lens; null without one or verdict.")
     lens_rank_move: RankMove | None = Field(description="Its rank by `lens_value` vs composite; null where either is.")
     divergence: LineageDivergence | None = Field(description="On a crowned candidate the request's lens would replace.")
@@ -519,4 +533,7 @@ class HierarchyResponse(StrictModel):
     """Every campaign in one store: the unstarted first, then root-major and newest first."""
 
     entries: list[ListedCampaign]
+    unreadable: list[UnreadableEntry] = Field(
+        description="The campaigns no entry could be built for; under no filter, since theirs is unknown."
+    )
     docked: list[str] = Field(description="The attached cycles' addresses, in dock order.")

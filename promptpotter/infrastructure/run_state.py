@@ -4,9 +4,8 @@ launch's claim, the pause asked of it) and its holder: the job its claim names, 
 import time
 from pathlib import Path
 
-from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CYCLE_LIVENESS
+from promptpotter.domain.cycle_state import CYCLE_LIVENESS, DECLARED
 from promptpotter.domain.phases import (
     LaunchStage,
     PauseCause,
@@ -41,6 +40,7 @@ def _beating(cycle_dir: Path) -> bool:
 def read_run_state(
     *,
     last: RunPhaseRecord | None,
+    raised_in: str | None,
     claimed: LaunchStage | None,
     asked: PauseAsk | None,
     producing: bool,
@@ -68,7 +68,7 @@ def read_run_state(
     if scoring:
         run = RunState(RunPhase.PAUSED if asked is not None else RunPhase.SCORING, producer)
     elif last is not None and isinstance(last.state, Ended):
-        return RunState(RunPhase.TERMINAL, producer, stop=last.stop_reading)
+        return RunState(RunPhase.TERMINAL, producer, stop=last.stop_reading(raised_in))
     elif asked is not None or declared is RunPhase.PAUSED:
         run = RunState(RunPhase.PAUSED, producer)
     elif producer.state is ProducerState.HELD and last is not None and isinstance(last.state, ArmsGate):
@@ -79,12 +79,16 @@ def read_run_state(
         return run
     # A pass declares no stop: the pause it reads as is the one asked of it.
     if not scoring and last is not None and isinstance(last.state, Paused):
-        return run._replace(stop=last.stop_reading)
+        return run._replace(stop=last.stop_reading(raised_in))
     if asked is None:
         return run
     return run._replace(
         stop=StopReading(
-            stop_reason=None, cause=PauseCause.COMMAND, detail=f"pause by {asked.issued_by.display}", at=asked.at
+            stop_reason=None,
+            cause=PauseCause.COMMAND,
+            detail=f"pause by {asked.issued_by.display}",
+            site=None,
+            at=asked.at,
         )
     )
 
@@ -117,8 +121,10 @@ def derive_run_state(
     claimed = None if producing or holder is None or holder.job.job_id == own_job else holder.stage
     # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
     filed = None if producing or claimer is None else read_box(jobs_dir).refusals.get(claimer)
+    declared = read_line(cycle_dir, DECLARED)
     return read_run_state(
-        last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),
+        last=declared.last,
+        raised_in=declared.raised_in,
         claimed=claimed,
         asked=inbox.for_hold(hold).pause,
         producing=producing,

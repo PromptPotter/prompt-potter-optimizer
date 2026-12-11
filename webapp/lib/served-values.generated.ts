@@ -712,7 +712,8 @@ export const SERVED: ServedValues = {
    "lens_shift": null,
    "lens_fork": null,
    "origin": "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001",
-   "from_candidate": null
+   "from_candidate": null,
+   "unreadable_inner": []
   },
   DashboardCandidate: {
    "reading": {
@@ -879,6 +880,7 @@ export const SERVED: ServedValues = {
      "stop_reason": "rounds_budget",
      "cause": null,
      "detail": "",
+     "site": null,
      "at": "2026-01-01T00:00:06Z",
      "said": "Rounds budget reached"
     },
@@ -974,6 +976,7 @@ export const SERVED: ServedValues = {
        "stop_reason": "rounds_budget",
        "cause": null,
        "detail": "",
+       "site": null,
        "at": "2026-01-01T00:00:06Z",
        "said": "Rounds budget reached"
       },
@@ -1292,7 +1295,7 @@ export const SERVED: ServedValues = {
          "name": "bench_split",
          "basis": "declared",
          "id": "0000000000000059",
-         "dataset_hash": null,
+         "dataset_hash": "00000000000000000000000000000015",
          "size": 10
         },
         "instrument_id": "00000000000000000000000000000015",
@@ -1583,6 +1586,7 @@ export const SERVED: ServedValues = {
      "stop_reason": "rounds_budget",
      "cause": null,
      "detail": "",
+     "site": null,
      "at": "2026-01-01T00:00:06Z",
      "said": "Rounds budget reached"
     },
@@ -1901,7 +1905,7 @@ export const SERVED: ServedValues = {
        "name": "bench_split",
        "basis": "declared",
        "id": "0000000000000059",
-       "dataset_hash": null,
+       "dataset_hash": "00000000000000000000000000000015",
        "size": 10
       },
       "instrument_id": "00000000000000000000000000000015",
@@ -2179,6 +2183,7 @@ export const SERVED: ServedValues = {
     "stop_reason": "rounds_budget",
     "cause": null,
     "detail": "",
+    "site": null,
     "at": "2026-01-01T00:00:06Z",
     "said": "Rounds budget reached"
    },
@@ -2200,15 +2205,15 @@ export const SERVED: ServedValues = {
    "intervened": false
   },
   HierarchyStep: {
-   "address": "justlogic.d234__000011::cycle_000000000012/@1005",
+   "address": "justlogic.d234__000011::cycle_000000000012/@1008",
    "parent": "justlogic.d234__000011::cycle_000000000012",
    "entry_kind": "step",
    "facts": {
-    "offset": 1005,
+    "offset": 1008,
     "ts": "2026-01-01T00:00:02Z",
     "gap_before_s": 0.0,
     "activity": {
-     "key": "sample_scored-1005",
+     "key": "sample_scored-1008",
      "tone": "quiet",
      "label": "C1.1 · scoring 13/20",
      "value": null,
@@ -2325,7 +2330,8 @@ export const SERVED: ServedValues = {
        "lens_shift": null,
        "lens_fork": null,
        "origin": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
-       "from_candidate": null
+       "from_candidate": null,
+       "unreadable_inner": []
       }
      },
      "children": [
@@ -2592,7 +2598,8 @@ export const SERVED: ServedValues = {
      "lens_shift": null,
      "lens_fork": null,
      "origin": "promptpotter-self.e2e__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
-     "from_candidate": null
+     "from_candidate": null,
+     "unreadable_inner": []
     }
    },
    "children": [
@@ -3297,7 +3304,7 @@ export const SERVED: ServedValues = {
     "name": "bench_split",
     "basis": "declared",
     "id": "0000000000000059",
-    "dataset_hash": null,
+    "dataset_hash": "00000000000000000000000000000015",
     "size": 10
    },
    "instrument_id": "00000000000000000000000000000015",
@@ -3792,7 +3799,7 @@ export const SERVED: ServedValues = {
    "evidence_grounding": null
   },
   ServedDashboard: {
-   "at_offset": 2070,
+   "at_offset": 2075,
    "phase": "select",
    "round": 4,
    "rounds": [
@@ -4582,6 +4589,7 @@ export const SERVED: ServedValues = {
     "stop_reason": "rounds_budget",
     "cause": null,
     "detail": "",
+    "site": null,
     "at": "2026-01-01T00:00:06Z",
     "said": "Rounds budget reached"
    },

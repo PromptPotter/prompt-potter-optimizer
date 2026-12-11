@@ -205,11 +205,17 @@ def _lead(closes: Closes) -> str | None:
     return None if standing is None else standing.lead_line
 
 
+def row_basis(basis: FoldBasis | None, record: SampleScoredRecord) -> FoldBasis:
+    """The basis *record*'s row folds under: its walk filed one before its first row."""
+    assert basis is not None, f"a round {record.round} row lands before its fold basis"
+    return basis
+
+
 class Narration:
     """The ledger narrated once: each record kind's row, and the arms, labels and holds every row reads.
 
     Each announced arm's last state and the rows it walked are held by ``(round, key)``, folded on
-    read under the basis its walk filed; a re-read continues it.
+    read under the basis its walk filed (`CycleState.filed_basis`, handed in); a re-read continues it.
     """
 
     records: ClassVar[tuple[type[StrictModel], ...]] = get_args(NarratedRecord)
@@ -229,7 +235,6 @@ class Narration:
         self._bench: _BenchPass | None = None
         # The look-ahead last said: cells per candidate, candidates at once, whether it expires.
         self._window: tuple[int, LookaheadAbreast, bool] | None = None
-        self.basis: FoldBasis | None = None
         self._declared = 0
         self._launched = 0
         self._entered = 0
@@ -240,15 +245,19 @@ class Narration:
         (a fork's branch round): the round it restates, never a round of its own."""
         return record.round in closes or record.round != live
 
-    def read(self, sequence: int, record: NarratedRecord, closes: Closes, live: int | None) -> Narrated | None:
+    def read(
+        self, sequence: int, record: NarratedRecord, closes: Closes, live: int | None, basis: FoldBasis | None
+    ) -> Narrated | None:
         key = f"{record.record_type}-{sequence}"
-        if (line := self._line(key, record, closes, live)) is None:
+        if (line := self._line(key, record, closes, live, basis)) is None:
             return None
         tone, label, detail, lifetime, at, arm = line
         said = Said(key=key, tone=tone, label=label, detail=detail)
         return Narrated(said, lifetime, at, arm, self._declared, self._launched, self._entered)
 
-    def _line(self, key: str, record: NarratedRecord, closes: Closes, live: int | None) -> _Line | None:
+    def _line(
+        self, key: str, record: NarratedRecord, closes: Closes, live: int | None, basis: FoldBasis | None
+    ) -> _Line | None:
         """The table: one row per record kind."""
         match record:
             case LLMCallStartRecord():
@@ -264,11 +273,10 @@ class Narration:
             case ArmRecord():
                 return self._arm(record)
             case SampleScoredRecord():
-                return self._sample_scored(record)
+                return self._sample_scored(record, row_basis(basis, record))
             case SampleStartedRecord():
                 return self._lookahead(record)
             case FoldBasisRecord():
-                self.basis = record.basis
                 return None
             case PhaseRecord():
                 return self._phase(record)
@@ -327,7 +335,7 @@ class Narration:
         self._arms[record.round, record.arm] = held._replace(state=state)
         self._labels[record.arm] = record.state.label
 
-    def take(self, record: SampleScoredRecord) -> ArmKey | None:
+    def take(self, record: SampleScoredRecord, basis: FoldBasis) -> ArmKey | None:
         """The arm *record*'s cell continues; ``None`` for a pass no arm walks."""
         if (arm := record.arm) is None:
             return None
@@ -337,7 +345,6 @@ class Narration:
                 "announced: the SSE tail and the ray fold one file, so each file announces its arms"
             )
         if not _shown_stale(record.result):
-            basis = self.basis_of(record)
             caught, key, line = held.caught, record.result.key, basis.sheet([record.result])
             if record.draw == "own":
                 held = held._replace(own=held.own.filled_from(line))
@@ -348,10 +355,6 @@ class Narration:
                 held = held._replace(catch_ups=held.catch_ups.filled_from(line))
             self._arms[record.round, arm] = held._replace(basis=basis, fold=None, caught=caught)
         return arm
-
-    def basis_of(self, record: SampleScoredRecord) -> FoldBasis:
-        assert self.basis is not None, f"a round {record.round} row lands before its fold basis"
-        return self.basis
 
     def close(self, record: RoundClosedRecord, keys: Iterable[ArmKey]) -> None:
         """The statement is each arm's last record: its fold covers the reference reads too."""
@@ -410,7 +413,7 @@ class Narration:
         if isinstance(record.state, Running):
             self._launched += 1
         self._held.clear()
-        if (stop := record.stop_reading) is not None:
+        if (stop := record.stop_reading(None)) is not None:  # worded alone: a failed stop's line is its error's
             assert stop.stop_reason is not None, "a declared stop names its reason"
             if STOP_REASON_INFO[stop.stop_reason].outcome is StopOutcome.FAILED:  # its error's
                 return None
@@ -513,13 +516,13 @@ class Narration:
         tone: Tone = "success" if isinstance(arm, Cut | Measured) else "quiet"
         return _Line(tone, arm.label, detail or None, round=record.round, arm=record.arm)
 
-    def _sample_scored(self, record: SampleScoredRecord) -> _Line:
+    def _sample_scored(self, record: SampleScoredRecord, basis: FoldBasis) -> _Line:
         at = record.round
         self._waits.pop((at, record.arm, record.position), None)
         scored, total = (record.sample_idx or 0) + 1, record.sample_total
         count = f"{scored}/{total}" if total else None
         # A pass no arm walks (a bench pass, a verify) is no candidate of the round.
-        if (arm := self.take(record)) is not None:
+        if (arm := self.take(record, basis)) is not None:
             label = f"{self._labels[arm]} · scoring"
             composite = level_of(self._arms[at, arm].rows, "objective")
             level = None if composite is None else _level(composite, "score")
@@ -531,7 +534,6 @@ class Narration:
         tally = f"bench {scored}/{total or ('?' if rows is None else rows)}"
         if not _shown_stale(record.result):
             taken.append(record.result)
-        basis = self.basis_of(record)
         fitness = level_of(basis.sheet(taken), "fitness")
         so_far = None if fitness is None else _level(fitness, basis.fitness_unit)
         label = f"{candidate} · {tally}" if candidate else tally

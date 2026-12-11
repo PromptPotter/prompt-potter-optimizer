@@ -598,3 +598,49 @@ def test_a_step_refuses_a_job_whose_workspace_lies_under_no_home_naming_the_box_
         with pytest.raises(StepRefusedError, match="line 2 asks a job in") as refused:
             list(translated(StepTree(tmp_path), _BOX_LINES))
         assert refused.value.path == box and box.read_bytes() == was, "a refused step wrote, or named another file"
+
+
+_FACTS_FILED_ONCE = steps_from("9ab505120376e654", "93d406c1512eecb4", STEPS)
+
+
+def test_a_step_names_a_drawn_partitions_bench_rows_by_the_bank_its_own_record_files(tmp_path: Path) -> None:
+    ledger = tmp_path / "projects/a/campaigns/c/cycles/x/.runtime/cycle_events.jsonl"
+    rows = {"name": "bench_split", "basis": "declared", "id": "s", "dataset_hash": None, "size": 2}
+    drawn = {"record_type": "bank_partition", "dataset_hash": "bank", "bench_rows": rows}
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(f"{json.dumps(drawn)}\n", encoding="utf-8")
+    list(translated(StepTree(tmp_path), _FACTS_FILED_ONCE))
+    once = ledger.read_bytes()
+    assert json.loads(once)["bench_rows"] == {**rows, "dataset_hash": "bank"}, once
+    ((_step, said),) = translated(StepTree(tmp_path), _FACTS_FILED_ONCE)
+    assert "nothing to translate" in said, said
+    assert ledger.read_bytes() == once, "a second walk moved what the first left"
+
+
+def test_a_step_carries_a_bar_crowns_unread_leader_pairing_off_its_own_close_and_touches_no_other_line(
+    tmp_path: Path,
+) -> None:
+    ledger = tmp_path / "projects/a/campaigns/c/cycles/x/.runtime/cycle_events.jsonl"
+    unread = {"state": "pending", "scope": "decision", "ranked_by": None}
+
+    def close(rnd: int, ending: str, bar: str | None, leading: str | None, pairings: dict[str, object]) -> str:
+        election: dict[str, object] = {"ending": ending, "crowned_on": bar, "leading": leading, "reelection": None}
+        election |= {"vs_reference": pairings, "deciding_pair": None}
+        return json.dumps({"record_type": "round_closed", "round": rnd, "election": election}, separators=(",", ":"))
+
+    origin = close(0, "adopted", None, "c0", {})  # the check-in seat's: a leader, no bar, no pair
+    leaderless = close(1, "held", "paired_point", None, {})
+    held = close(2, "held", "paired_point", "c2", {"c2": unread, "c9": {"state": "read"}})
+    bare = close(3, "moved", "paired_point", "c3", {})
+    ledger.parent.mkdir(parents=True)
+    ledger.write_bytes(
+        "".join(f"{line}\n" for line in ('{"record_type":"x"}', origin, leaderless, held, bare)).encode()
+    )
+    ((_step, said),) = translated(StepTree(tmp_path), _FACTS_FILED_ONCE)
+    once = ledger.read_bytes()
+    _, *landed = once.decode().splitlines()
+    assert [json.loads(line)["election"]["deciding_pair"] for line in landed] == [None, None, unread, None], landed
+    assert [landed[0], landed[1], landed[3]] == [origin, leaderless, bare], "a close no bar's leader decided moved"
+    assert "1 close(s) left with no deciding pair" in said and "1 round_closed line(s) carried" in said, said
+    list(translated(StepTree(tmp_path), _FACTS_FILED_ONCE))
+    assert ledger.read_bytes() == once, "a second walk moved what the first left"

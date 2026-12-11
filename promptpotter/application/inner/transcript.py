@@ -107,7 +107,7 @@ def _head(hop: CycleHop, stop: StopReason, facts: InnerCellFacts, *, floored: bo
 class TranscriptUnread(StrEnum):
     """Why a cell's inner run reads nothing: each a fact of the record, never a guess at a cause."""
 
-    NO_ANSWER = "the cell filed no answer"
+    UNNAMED = "its row names no run"
     # A deleted buyer and another account's alike: neither is named.
     NO_BUYER = "no cycle this account holds bought its answer"
     GONE = "the inner tree of the cycle that bought its answer no longer holds the run"

@@ -26,12 +26,14 @@ from promptpotter.application.evidence.comparison import ComparabilityReason, co
 from promptpotter.application.evidence.grid import levels_by_subject
 from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.evidence.subjects import SubjectReading
+from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree
 from promptpotter.application.jobs.reaper import reclaim_orphan_inner_trees
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.library import LibraryAuthored, LibrarySnippet, library
 from promptpotter.application.maintenance.storage_report import workspace_storage
 from promptpotter.application.mask.load import load_mask_record
+from promptpotter.application.origin_listing import list_origins
 from promptpotter.application.pipeline_responses import resolve_pipeline_at
 from promptpotter.application.read_params import (
     CycleDashboardParams,
@@ -40,9 +42,11 @@ from promptpotter.application.read_params import (
     EvidenceParams,
 )
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.domain import arms as arms_module
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import EditDraftCampaignPayload, ForkStart
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import RECORD_ROUNDS
 from promptpotter.domain.draft_edit import EditDraftPatch, SnippetVersion
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, entries_under
 from promptpotter.domain.prompt_block import Authored, PromptPart, Snippet
@@ -213,6 +217,22 @@ async def test_a_steer_forks_prompt_edit_banks_the_version_it_supersedes(world: 
 # 4. A cycle stream's snapshot carries the served dashboard, and a record frame no body
 
 
+async def test_a_campaign_whose_manifest_is_unreadable_is_a_row_of_every_listing_beside_its_neighbours(
+    world: World,
+) -> None:
+    # Skipped into a log, a torn manifest hid its campaign from every door: its spend stood, its row nowhere.
+    kept, torn = await world.minted(), await world.minted()
+    stores = world.stores
+    (stores.campaigns.campaign_root_dir(torn.campaign_id) / "campaign.json").write_text("{", encoding="utf-8")
+    listing = list_hierarchy(
+        stores, inside=(), dataset=None, lifecycle="active", campaign_id=None, attached_only=False, depth=0
+    )
+    assert [u.campaign_id for u in listing.unreadable] == [torn.campaign_id], "the listing dropped it"
+    assert [e.address for e in listing.entries] == [Subject(kept.campaign_id).address], "it hid its neighbour"
+    assert [u.campaign_id for u in list_origins(stores).unreadable] == [torn.campaign_id], "the origins dropped it"
+    assert [c.campaign_id for c in stores.campaigns.list_campaigns(lifecycle="all")] == [kept.campaign_id]
+
+
 async def test_a_cycle_streams_snapshot_serves_the_dashboard_and_a_record_frame_none(world: World) -> None:
     # the snapshot parks the tail past its fold, so the record appended after it is the next frame
     hop = await world.minted()
@@ -274,6 +294,26 @@ def test_a_subtree_read_folds_descent_once_per_read_never_per_candidate(
     cycles = sum(isinstance(e, HierarchyCycle) for e in entries_under(tree))
     assert candidates > 2 * cycles, "guard: too few candidates to tell a fold per candidate"
     assert folds <= 2 * cycles, f"{folds} descent folds over {candidates} candidates"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_subtree_read_serves_each_arms_gene_sources_off_its_proposal_line_and_matches_none(
+    displaced: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Matched per read, a source moved with whoever polled and each poll re-ran the matcher over every text.
+    def matched(*_: object, **__: object) -> Any:
+        raise AssertionError("the subtree read built a matcher")
+
+    monkeypatch.setattr(arms_module, "SequenceMatcher", matched)
+    with displaced.reading() as stores:
+        tree = hierarchy_subtree(stores, Subject(displaced.made.parent.campaign_id).address, None, None, moment=None)
+        filed = stores.campaigns.read(displaced.made.parent, RECORD_ROUNDS, moment=None).gene_sources
+    descended = [
+        e for e in entries_under(tree) if isinstance(e, HierarchyCandidate) and e.facts.descends_from is not None
+    ]
+    assert descended and filed, "guard: no candidate descends, or no proposal filed its arms' sources"
+    unread = [e.address for e in descended if e.facts.gene_sources is None]
+    assert not unread, f"candidates whose proposal filed their sources read unread: {unread}"
 
 
 @pytest.mark.usefixtures("optimizing_memory")

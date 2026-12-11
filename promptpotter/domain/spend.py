@@ -81,6 +81,9 @@ class StepUsage:
     # The upstream host that answered, where `provider` names a gateway.
     served_by: str | None = None
     finish_reason: str | None = None
+    # Why each attempt the node re-asked past stopped, in order (`finish_reason` is its last attempt's); empty
+    # where its backend reports none, which is unknown, never "asked once".
+    reasked_stops: tuple[str, ...] = ()
     # The counts above sum every request the node sent; these left and reported no usage (a 5xx).
     unreported_attempts: int = 0
 

@@ -166,7 +166,7 @@ def test_a_lines_end_releases_its_jobs_hold_once_and_its_stop_counts_what_the_ru
         (stopped,) = [
             r
             for r in ledger_records(stores.campaigns.layout(hop).ledger)
-            if isinstance(r, RunPhaseRecord) and r.stop_reading is not None
+            if isinstance(r, RunPhaseRecord) and r.stop_reading(None) is not None
         ]
         stop, holder = stopped.spend, stores.campaigns.claimer(hop)
         assert stop is not None and holder is not None, "vacuous: the run stopped on no holder"

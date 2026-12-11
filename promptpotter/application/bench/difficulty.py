@@ -32,7 +32,6 @@ from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, mem
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.measurement_context import RoleScope
 
 # Not a knob: the ruler PoBB cuts with and the heatmap the operator reads must be the same scale.
 _RULER_GRADE = "A"
@@ -202,7 +201,7 @@ def _ended_on(rounds: Sequence[Round]) -> tuple[dict[int, str], dict[str, CellSh
     """By round, the individual it ended on, and each one's decision rows on the line."""
     ended: dict[int, str] = {rr.round: rr.election.ended_on for rr in rounds}
     walks = InRunCells(rounds)
-    return ended, {i: walks.sheet(i, RoleScope.DECISION) for i in set(ended.values())}
+    return ended, {i: walks.sheet(i) for i in set(ended.values())}
 
 
 def ruler_clock(session: Session) -> RulerReach:

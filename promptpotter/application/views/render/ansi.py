@@ -203,7 +203,8 @@ def render_round_verdict(
         out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}{comp_tag}")
     elif v.improved:
         # The reading the round was decided on, never the pick's own draw beside it.
-        decided = f"{headline} on its own draw" if pair is None else pair.decided_text
+        assert pair is not None, "a selector's crown files the pairing it was decided on"
+        decided = pair.decided_text
         out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {decided}{comp_tag}")
     elif ending is RoundEnding.MOVED:
         detail += ["the pick held", f"n={0 if fold is None else fold.total}"]

@@ -89,6 +89,8 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
     ]
     if arms:
         lines += ["", "head-to-head arms:", *arms]
+    if listing.unreadable:
+        lines += ["", "unreadable campaigns:", *(f"  {u.campaign_id}  {u.fault}" for u in listing.unreadable)]
     return CommandResult(data=listing.model_dump(mode="json"), human="\n".join(lines) or "No cycles match.")
 
 

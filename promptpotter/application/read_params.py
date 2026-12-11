@@ -958,8 +958,7 @@ class OriginsParams(ReadParams, read=ReadKind.ORIGINS, route="/origins"):
     """
 
     def answer(self, caller: Caller) -> OriginListResponse:
-        origins = list_origins(caller.stores)
-        return OriginListResponse(origins=origins, total=len(origins))
+        return list_origins(caller.stores)
 
 
 # The last model is declared above, so a row answered by none fails right here.

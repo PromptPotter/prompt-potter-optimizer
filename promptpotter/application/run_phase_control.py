@@ -5,10 +5,10 @@ from pathlib import Path
 
 from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.cycle_state import BenchOpenFold
 from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
+from promptpotter.domain.records.run_wiring import BenchOpenFold
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope

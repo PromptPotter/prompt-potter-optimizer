@@ -1,5 +1,7 @@
 """A phase's bracket and the runner's own declaration of the phase it is in."""
 
+import re
+from pathlib import PurePath
 from typing import Annotated, ClassVar, Literal
 
 from pydantic import Field
@@ -73,20 +75,24 @@ class RunPhaseRecord(CycleRecord):
             raise ValueError(f"a {stop_reason.value} stop pauses the cycle and names no cause")
         return cls(state=Paused(stop_reason=stop_reason, cause=cause, detail=detail), spend=spend)
 
-    @property
-    def stop_reading(self) -> StopReading | None:
-        """The stop it declares, as every door reads it; ``None`` where it declares none."""
+    def stop_reading(self, raised_in: str | None) -> StopReading | None:
+        """The stop it declares, as every door reads it, *raised_in* the site of the error filed before it
+        (`cycle_state.py::DECLARED`); ``None`` where it declares none."""
         state = self.state
-        return declared_stop(state, self.timestamp) if isinstance(state, Paused | Ended) else None
+        return declared_stop(state, self.timestamp, raised_in) if isinstance(state, Paused | Ended) else None
 
 
-def declared_stop(state: Paused | Ended, at: str) -> StopReading:
+def declared_stop(state: Paused | Ended, at: str, raised_in: str | None) -> StopReading:
     return StopReading(
         stop_reason=state.stop_reason,
         cause=state.cause if isinstance(state, Paused) else None,
         detail=state.detail,
+        site=raised_in,
         at=at,
     )
+
+
+_FRAME = re.compile(r'^  File "(?P<file>[^"]+)", line (?P<line>\d+), in (?P<function>.+)$', re.MULTILINE)
 
 
 class ErrorRecord(CycleRecord):
@@ -112,3 +118,12 @@ class ErrorRecord(CycleRecord):
     ) -> ErrorRecord:
         message, detail = fault_said(exc)
         return cls(kind=kind, message=message, detail=detail, traceback=traceback, stop_reason=stop_reason, round=round)
+
+    @property
+    def site(self) -> str | None:
+        """The frame that raised, as its traceback files it: `function (file:line)`; ``None`` where it filed none."""
+        frames = _FRAME.findall(self.traceback or "")
+        if not frames:
+            return None
+        file, line, function = frames[-1]
+        return f"{function} ({PurePath(file).name}:{line})"

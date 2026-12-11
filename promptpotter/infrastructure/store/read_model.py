@@ -1371,7 +1371,7 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[Indi
             open_rounds.setdefault(round_num, {})[key] = cells
     walks += [walk for arms in open_rounds.values() for walk in round_walks(arms)]
     walks += [
-        IndividualWalk(individual_id, frozenset({role}), list(taken.values()))
+        IndividualWalk(individual_id, frozenset({role}), taken.addresses())
         for (round_num, individual_id, role), taken in standing.passes.items()
         if round_num not in closed
     ]

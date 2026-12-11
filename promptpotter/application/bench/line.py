@@ -51,7 +51,6 @@ from promptpotter.domain.cycle_state import (
     LAUNCH_CLOCKS,
     LINE_SPEND,
     TIMELINES,
-    BenchOpenFold,
     wall_clock_of,
 )
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
@@ -61,8 +60,9 @@ from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
+from promptpotter.domain.records.passes import BenchScoredRecord, OriginBenchPairedRecord, PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
+from promptpotter.domain.records.run_wiring import BenchOpenFold
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.run_handles import LaunchClock
@@ -352,7 +352,7 @@ def read_curve(
     return BenchCurve(state=state, origin=level(origin), levels=[level(key) for key in standing], area=area, rows=rows)
 
 
-def _bench_member(pairs: RoundPairs, read: _ReadPass) -> MemberRows:
+def _bench_member(pairs: RoundPairs, read: _ReadPass, bank: str) -> MemberRows:
     bench_pass = read.bench_pass
     return pairs.member(
         bench_pass.arm.key,
@@ -361,7 +361,7 @@ def _bench_member(pairs: RoundPairs, read: _ReadPass) -> MemberRows:
         role=MeasurementRole.BENCH,
         cut=False,
         report=sum(1 for *_, replayed in bench_pass.cells if not replayed),
-        cell_set_id=bench_split(bench_pass.sample_keys).id,
+        cell_set_id=bench_split(bench_pass.sample_keys, bank).id,
     )
 
 
@@ -400,7 +400,7 @@ def read_bench(stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, li
         status = unread = bench_status(None if graded is None else graded.outcomes, **facts)
         vs_origin = UnreadPair(
             state=unread.state,
-            cell_set=None if passes is None else bench_split(passes.origin.sample_keys),
+            cell_set=None if passes is None else bench_split(passes.origin.sample_keys, line.drawn.dataset_hash),
             scope=RoleScope.BENCH,
             instrument_id=line.drawn.instrument_id,
         )
@@ -422,7 +422,7 @@ def _grade_line(stores: Stores, passes: BenchPasses, scorer: Scorer, line: Bench
     pairs = RoundPairs(
         path=(line.hop,),
         instrument_id=line.drawn.instrument_id,
-        dataset_hash=None,
+        dataset_hash=(bank := line.drawn.dataset_hash),
         measurands=tuple(grade_measurands(scorer)),
     )
     origin = read(passes.origin, reelection=None)
@@ -437,11 +437,11 @@ def _grade_line(stores: Stores, passes: BenchPasses, scorer: Scorer, line: Bench
         else read(selected_pass, reelection=line.run.reelection)
     )
     if isinstance(origin, _ReadPass) and isinstance(selected, _ReadPass):
-        a, b = _bench_member(pairs, origin), _bench_member(pairs, selected)
+        a, b = _bench_member(pairs, origin, bank), _bench_member(pairs, selected, bank)
         return _PairedLine(origin, selected, (a, b), pair_on_bench(pairs, a, b, sample_keys=passes.origin.sample_keys))
 
     def member(held: _PassReading | None) -> MemberRows | None:
-        return _bench_member(pairs, held) if isinstance(held, _ReadPass) else None
+        return _bench_member(pairs, held, bank) if isinstance(held, _ReadPass) else None
 
     return _UnpairedLine(origin, selected, (member(origin), member(selected)))
 
@@ -741,7 +741,39 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin_id
         reelection=None,
         reserve=Budget.amount(passes.reserve_usd, passes.reserve_tokens),
     )
+    _pair_origins(session, passes)
     return passes
+
+
+def _pair_origins(session: Session, passes: BenchPasses) -> None:
+    """As the line's origin bench pass banks, after its own line: its rows over each other campaign's origin pass
+    on the same drawn bench rows and instrument, under this line's scorer, filed once (`OriginBenchPairedRecord`).
+    Of two lines, the one banking second reads the first's pass, so a head-to-head pairs no bench itself."""
+    stores, scorer = session.store, session.scoring.scorer
+    drawn = drawn_partition(stores.campaigns, session.hop)
+    measurands = tuple(grade_measurands(scorer))
+
+    def member(hop: CycleHop, on: PartitionRecord, held: BenchPasses) -> MemberRows | None:
+        read = _read_pass(stores, held.origin, scorer, reelection=None, tolerance=held.tolerance, refused=held.refused)
+        pairs = RoundPairs(
+            path=(hop,), instrument_id=on.instrument_id, dataset_hash=on.dataset_hash, measurands=measurands
+        )
+        return _bench_member(pairs, read, on.dataset_hash) if isinstance(read, _ReadPass) else None
+
+    if (own := member(session.hop, drawn, passes)) is None:
+        return
+    pairs = RoundPairs(
+        path=(session.hop,), instrument_id=drawn.instrument_id, dataset_hash=drawn.dataset_hash, measurands=measurands
+    )
+    for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
+        if campaign.campaign_id == session.hop.campaign_id or (held := line_passes(stores, campaign)) is None:
+            continue
+        theirs = drawn_partition(stores.campaigns, campaign.root_hop)
+        if (theirs.instrument_id, theirs.bench_rows) != (drawn.instrument_id, drawn.bench_rows):
+            continue
+        if (other := member(campaign.root_hop, theirs, held)) is not None:
+            reading = pair_on_bench(pairs, other, own, sample_keys=passes.origin.sample_keys)
+            append_record(OriginBenchPairedRecord(other=campaign.campaign_id, scorer_id=scorer.id, reading=reading))
 
 
 class LaunchWord(NamedTuple):

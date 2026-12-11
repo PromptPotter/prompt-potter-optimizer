@@ -182,12 +182,14 @@ class _Accum:
 
 
 def campaigns_on_dataset(stores: Stores, dataset_name: str) -> list[str]:
-    """The campaigns measuring the bank *dataset_name* labels now, matched on the hash each manifest declares."""
+    """The campaigns measuring the bank *dataset_name* labels now, matched on the bank each drew."""
     digest = stores.tenant_datasets.hash_of(dataset_name)
+    if digest is None:
+        return []
     return [
         c.campaign_id
         for c in stores.campaigns.list_campaigns(lifecycle="all")
-        if digest is not None and c.declaration.spec.dataset_hash == digest
+        if drawn_partition(stores.campaigns, c.root_hop).dataset_hash == digest
     ]
 
 
@@ -499,13 +501,16 @@ def _member(spec: Subject, head: _Head, cycle: SubjectCycle) -> SubjectMember:
     point = head.point
     arm = ArmName(key=ArmKey(point.candidate_id), round=point.round, label=point.label)
     return SubjectMember(
-        _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id), masked=spec.samples is not None
+        _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id, cycle.dataset_hash),
+        masked=spec.samples is not None,
     )
 
 
-def _member_rows(path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id: str) -> MemberRows:
-    """A read of what its campaigns already paid for: a report member that bought nothing."""
-    pairs = RoundPairs(path=path, instrument_id=instrument_id, dataset_hash=None, measurands=())
+def _member_rows(
+    path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id: str, dataset_hash: str | None
+) -> MemberRows:
+    """A read of what its campaigns already paid for, on the bank its cycle drew: a report member that bought nothing."""
+    pairs = RoundPairs(path=path, instrument_id=instrument_id, dataset_hash=dataset_hash, measurands=())
     return pairs.member(arm.key, sheet, name=arm, role=None, cut=False, report=0)
 
 
@@ -804,7 +809,10 @@ def _campaign_edits(
             provenance=acc.provenance,
             reading=pair_subjects(
                 origin,
-                SubjectMember(_member_rows(address.path, acc.arm, acc.sheet, origin.rows.instrument_id), masked=False),
+                SubjectMember(
+                    _member_rows(address.path, acc.arm, acc.sheet, origin.rows.instrument_id, origin.rows.dataset_hash),
+                    masked=False,
+                ),
                 measurand,
             ),
         )

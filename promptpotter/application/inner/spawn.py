@@ -44,6 +44,7 @@ from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
 from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
 from promptpotter.domain.l4.proxies import (
     BENCH_ROWS_KEY,
+    INNER_CAMPAIGN_KEY,
     INNER_CELL_TERMS,
     INNER_REPORTED_KEYS,
     INNER_RESULT_KEY,
@@ -117,10 +118,15 @@ class _InnerCell(NamedTuple):
     host: MeasuredPass | None
 
 
-def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
+def _spawn_of(workload: InProcessWorkload) -> InnerSpawnContext:
     ctx: InnerSpawnContext | None = workload.spawn
     if ctx is None:
         raise RuntimeError("promptpotter connector: this run has no cycle to spawn an inner campaign under")
+    return ctx
+
+
+def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
+    ctx = _spawn_of(workload)
     cells = _cells(ctx)
     pinned = panel_cell(sample, cells.cells)
     arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
@@ -278,8 +284,10 @@ async def _run_inner_campaign(
             ended, result = await run_job(job_id, session, readout_sink=None)
             spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
             declared = ended.store.campaigns.last(ended.hop, RunPhaseRecord)
-    assert declared is not None and declared.stop_reading is not None, "an inner run ends declared"
-    return result, [rr for span in spans for rr in span.own], declared.stop_reading.said
+    # Its words alone: the site its error filed is its own run state's to serve.
+    stop = None if declared is None else declared.stop_reading(None)
+    assert stop is not None, "an inner run ends declared"
+    return result, [rr for span in spans for rr in span.own], stop.said
 
 
 def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
@@ -340,6 +348,7 @@ async def run_inner_cycle(
         INNER_RESULT_KEY: [f"inner:{query} {held}"],
         **inner_cell_report(inner_cell_facts(result), scored),
         **({} if result.final.curve is None else {BENCH_ROWS_KEY: result.final.curve.rows}),
+        INNER_CAMPAIGN_KEY: cell.campaign_id,
         # An inner campaign consumes its optimizer's ENTIRE outer config, so the stamp is its terminal.
         "terminal_node": _cells(cell.ctx).terminal(cell.cell),
         # No `step_tokens`: every call was billed as it settled, and returning it bills the cell twice.
@@ -386,35 +395,31 @@ def _forked_from(campaigns: CampaignStore, hop: CycleHop) -> CycleHop | None:
 
 
 def _ran_where(
-    workload: InProcessWorkload, buyer: CycleHop | None, sent: tuple[Sample, PipelineParams] | None
+    stores: Stores, buyer: CycleHop | None, campaign_id: str | None
 ) -> tuple[CampaignStore, CycleHop] | TranscriptUnread:
-    """The inner run the buying cycle's cell ran: in its own inner tree or, a fork minted in its asker's process,
-    in the tree of the cycle up its sibling chain that process entered (`session.py::retarget_inner_spawn`)."""
-    if sent is None:
-        return TranscriptUnread.NO_ANSWER
+    """The inner run the buying cycle's cell ran, named by its row (*campaign_id*): in its own inner tree or, a fork
+    minted in its asker's process, in the tree of the cycle up its sibling chain that process entered
+    (`session.py::retarget_inner_spawn`)."""
+    if campaign_id is None:
+        return TranscriptUnread.UNNAMED
     if buyer is None:
         return TranscriptUnread.NO_BUYER
-    cell = _resolve_inner_cell(workload, sent[0], promptpotter_wire_adapter(*sent))
     while buyer is not None:
-        campaigns = inner_tree(cell.ctx.stores, (buyer,)).campaigns
-        if (campaign := campaigns.load_campaign(cell.campaign_id)) is not None:
+        campaigns = inner_tree(stores, (buyer,)).campaigns
+        if (campaign := campaigns.load_campaign(campaign_id)) is not None:
             deleted = campaign.lifecycle_status == "deleted"
             return TranscriptUnread.GONE if deleted else (campaigns, campaigns.live_cycle(campaign.root_hop))
-        buyer = _forked_from(cell.ctx.stores.campaigns, buyer)
+        buyer = _forked_from(stores.campaigns, buyer)
     return TranscriptUnread.GONE
 
 
-def _cell_transcript(
-    workload: InProcessWorkload,
-    buyer: CycleHop | None,
-    sent: tuple[Sample, PipelineParams] | None,
-    pipeline: PipelineData,
-) -> str | None:
+def _cell_transcript(workload: InProcessWorkload, buyer: CycleHop | None, pipeline: PipelineData) -> str | None:
     """The cell's inner campaign, read where the cycle that bought its answer ran it."""
     scored, inner = outer_proxies_of(pipeline), inner_facts_of(pipeline)
     if scored is None or inner is None:
         return None
-    return inner_transcript(_ran_where(workload, buyer, sent), inner, floored=bool(scored.floored))
+    ran = _ran_where(_spawn_of(workload).stores, buyer, pipeline.cell_report.get(INNER_CAMPAIGN_KEY))
+    return inner_transcript(ran, inner, floored=bool(scored.floored))
 
 
 CONNECTOR = Connector(

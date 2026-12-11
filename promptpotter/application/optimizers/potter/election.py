@@ -150,7 +150,7 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
             if leading is not None and decided.ending.moves_line
             else ctx.read(Lineage).parent
         ],
-        # A crown is decided on a read pair: a leader its pairing never read was decided on none.
-        deciding_pair=pair if leading is not None and isinstance(pair := pairings[leading], ReadPair) else None,
+        # The leader's pairing, read or not: an unread one names why; a round naming no leader has none.
+        deciding_pair=None if leading is None else pairings[leading],
         crowned_on=knobs.crown,
     )

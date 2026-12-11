@@ -30,7 +30,10 @@ class SubjectMember(NamedTuple):
 
 
 def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> PairedReading:
-    pairs = RoundPairs(path=a.rows.address.path, instrument_id=a.rows.instrument_id, dataset_hash=None, measurands=())
+    held = a.rows
+    pairs = RoundPairs(
+        path=held.address.path, instrument_id=held.instrument_id, dataset_hash=held.dataset_hash, measurands=()
+    )
     return pairs.read(
         a.rows,
         b.rows,

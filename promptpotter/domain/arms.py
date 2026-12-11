@@ -1,12 +1,13 @@
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, TypedDict, get_args
 
 from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, fatal_validation_failures
-from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.paired_reading import ArmKey, ArmName
+from promptpotter.domain.opt_search_point import CandidateDelta, OptSearchPoint, candidate_delta
+from promptpotter.domain.paired_reading import ArmKey, ArmName, RoundArm
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import CellSheet, GradedCell, is_answer_collapsed
@@ -338,3 +339,72 @@ class PointContext:
                 "measured under: the pipeline schema, framing or demo pool has moved under it."
             )
         return sp
+
+
+# ---- where a child's moved loci may have come from, other than its main parent: matched once, as its round
+# proposes it, and filed (`records/lineage.py::GeneSourcesRecord`) ----
+
+
+class GeneMatch(FrozenModel):
+    """The earlier candidate one moved locus of a child most resembles, past its parent's value."""
+
+    locus: str = Field(description="The locus the child moved off its parent, as `node.key`.")
+    source: RoundArm = Field(description="The arm whose value it resembles, by the round that proposed it.")
+    similarity: float = Field(description="0 to 1, above the child's similarity to its parent.")
+
+
+def _length_bound(a: int, b: int) -> float:
+    """The most two texts of these lengths can share: `SequenceMatcher.real_quick_ratio`."""
+    return 2.0 * min(a, b) / (a + b) if a + b else 1.0
+
+
+def _similarity(a: object, b: object) -> float:
+    """Text by its matching blocks, shots by the keys they share, anything else equal or not."""
+    if isinstance(a, str) and isinstance(b, str):
+        return SequenceMatcher(None, a, b).ratio()
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        union = set(a) | set(b)
+        return len(set(a) & set(b)) / len(union) if union else 1.0
+    return 1.0 if a == b else 0.0
+
+
+def donated_loci(child: OptSearchPoint, delta: CandidateDelta) -> list[str]:
+    """What a variation of *child* donated and no later one rewrote: the act's record, never a value match."""
+    steps = child.lineage.variations
+    return [
+        name
+        for i, step in enumerate(steps)
+        for name in step.donated
+        if name in delta.names and not any(name in later.loci for later in steps[i + 1 :])
+    ]
+
+
+def gene_sources(child: OptSearchPoint, earlier: Mapping[str, tuple[RoundArm, OptSearchPoint]]) -> list[GeneMatch]:
+    """Per locus *child* moved off its main parent and no donor gave: the candidate of *earlier* (each
+    individual's newest arm before the child's round, by id) closest to it, where one is closer than the parent."""
+    parent_ids = child.lineage.parent_ids
+    if not parent_ids or (held := earlier.get(parent_ids[0])) is None:
+        return []
+    parent = held[1]
+    delta = candidate_delta(child, parent)
+    donated = donated_loci(child, delta) if len(parent_ids) > 1 and parent_ids[1] in earlier else []
+    mine, theirs = child.loci(), parent.loci()
+    others = [(arm, x.loci()) for id_, (arm, x) in earlier.items() if id_ not in (parent_ids[0], child.id)]
+    matches: list[GeneMatch] = []
+    for locus in delta.moved:
+        if locus.name in donated or (value := mine.get(locus)) is None:
+            continue
+        floor = 0.0 if locus not in theirs else _similarity(value, theirs[locus])
+        best: tuple[float, int, RoundArm] | None = None
+        for arm, loci in others:
+            if (other := loci.get(locus)) is None:
+                continue
+            # `real_quick_ratio`'s bound off the lengths alone: no matcher is built for a pair it rules out.
+            if isinstance(value, str) and isinstance(other, str) and _length_bound(len(value), len(other)) <= floor:
+                continue
+            alike = _similarity(value, other)
+            if alike > floor and (best is None or (alike, arm.round) >= best[:2]):
+                best = (alike, arm.round, arm)
+        if best is not None:
+            matches.append(GeneMatch(locus=locus.name, source=best[2], similarity=round(best[0], 3)))
+    return matches

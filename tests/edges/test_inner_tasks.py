@@ -4,6 +4,7 @@ the inner cells."""
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Any, NamedTuple
 
 import pytest
@@ -38,12 +39,15 @@ from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import experiment_outside_run, served_pipeline
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS
+from promptpotter.domain.l4.proxies import INNER_CAMPAIGN_KEY, nodes_banked
 from promptpotter.domain.opt_search_point import Locus, NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode
+from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.spend import StepUsage
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, ResolvedDataset, resolve_dataset
 from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
@@ -292,14 +296,17 @@ async def test_a_replayed_l4_cell_whose_buyers_tree_is_reclaimed_reads_unreadabl
 
 
 @on_jumping_clock
-async def test_an_l4_cell_that_filed_no_answer_reads_unreadable_saying_so(world: World, l4_outer: Shared) -> None:
+async def test_an_l4_cell_whose_row_names_no_run_reads_unreadable_saying_so(world: World, l4_outer: Shared) -> None:
     async with _l4_round(world.adopt(l4_outer)) as outer:
         client = outer.cycle.session.backend_client
         read = client.connector.cell_transcript
         assert read is not None, "guard"
         for cell in outer.cycle.rounds[0].results:
-            said = read(client.workload, None, None, cell.facts.pipeline)
-            assert said is not None and TranscriptUnread.NO_ANSWER in said, said
+            pipeline = cell.facts.pipeline
+            assert pipeline.cell_report[INNER_CAMPAIGN_KEY], "the row names no run: vacuous"
+            report = {k: v for k, v in pipeline.cell_report.items() if k != INNER_CAMPAIGN_KEY}
+            said = read(client.workload, None, replace(pipeline, cell_report=report))
+            assert said is not None and TranscriptUnread.UNNAMED in said, said
 
 
 @on_jumping_clock
@@ -363,3 +370,18 @@ async def test_an_l4_outer_offers_no_field_of_a_node_its_inner_cells_never_ran(w
     assert offered.node_param_keys() == schema.node_param_keys(), "an unobserved node roster narrowed the menu"
     assert not fields[1][plan] and plan not in held.node_param_keys(), "the menu offers a node no inner cell ran"
     assert fields[1]["l1_generate"], "the node that ran was held"
+
+
+def test_an_in_process_cell_names_the_nodes_it_banked_so_one_that_never_fired_offers_no_field() -> None:
+    first, second = (
+        PipelineNode(name=name, kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)
+        for name in ("draft", "revise")
+    )
+    schema = pipeline_schema([first, second])
+    ran = nodes_banked(PipelineData(terminal_node="draft", step_tokens={"draft": StepUsage()}))
+    assert ran == {"draft"}, f"the cell names a node its row files no call of: {ran}"
+    assert nodes_banked(PipelineData()) == frozenset(), "a row that reached no node named one"
+    offered = {n.name: n.open_prompt_fields for n in l1_target_schema(schema, ran).prompt_nodes()}
+    whole = {n.name: n.open_prompt_fields for n in l1_target_schema(schema, None).prompt_nodes()}
+    assert whole["revise"], "vacuous: the menu never offered the second node"
+    assert offered["draft"] and not offered["revise"], f"the menu offers a node no cell ran: {offered}"

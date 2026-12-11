@@ -85,7 +85,7 @@ def _where(subject: Subject) -> str:
 
 def _stop_line(inside: CyclePath, stop: BankedStop) -> TrailLine:
     subject = Subject.of((*inside, stop.hop))
-    said = f"{_where(subject)}: {declared_stop(stop.state, stop.at).said}"
+    said = f"{_where(subject)}: {declared_stop(stop.state, stop.at, None).said}"
     return TrailLine(stop.at, RUN_STOPPED, said, "", subject.root_campaign_id)
 
 

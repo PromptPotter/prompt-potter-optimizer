@@ -186,12 +186,12 @@ def test_a_reentered_rounds_arm_folds_only_its_new_walk(world: World, line: Shar
         rec for rec in adopted.records(hop) if isinstance(rec, RoundEnteredRecord) and rec.rewound and rec.round == 1
     ]
     folds.announce(walk)
-    folds.basis = FoldBasis.of(scorer, pipeline_schema([]))
-    folds.take(cell)
+    basis = FoldBasis.of(scorer, pipeline_schema([]))
+    folds.take(cell, basis)
     assert folds.fold(1, walk.arm) is not None, "guard"
     folds.enter(rewind.round, 1)
     with pytest.raises(LookupError):
-        folds.take(cell)
+        folds.take(cell, basis)
     folds.announce(walk)
     assert folds.fold(1, walk.arm) is None, "a re-announced arm folded the cells of the pass a rewind retracted"
 

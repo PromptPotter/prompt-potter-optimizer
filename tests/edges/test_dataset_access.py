@@ -233,7 +233,7 @@ def test_a_names_second_holder_blocks_no_campaign_or_origin(tiered: Stores) -> N
     assert sorted(entry.label for entry in sidebar.entries) == ["carded", "miscarded"], (
         "a campaign on a shadowing name failed the sidebar, or hid its neighbour"
     )
-    assert sorted(origin.dataset_name for origin in list_origins(tiered)) == ["carded", "miscarded"], (
+    assert sorted(origin.dataset_name for origin in list_origins(tiered).origins) == ["carded", "miscarded"], (
         "the origins survey dropped an origin whose name another tier also holds"
     )
 

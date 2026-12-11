@@ -34,7 +34,7 @@ from promptpotter.application.runner.measure import measure_overlap, measure_pop
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import ArmState, Measured, Proposal, is_leader_eligible
+from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, is_leader_eligible
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.command_payloads import SubmittedArm
@@ -45,7 +45,7 @@ from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClos
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, decision
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.round import Election, Round, RoundRows, round_document_digest
@@ -293,9 +293,25 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
     return opening
 
 
+def _standing_candidates(ctx: RoundContext) -> dict[str, tuple[RoundArm, OptSearchPoint]]:
+    """Each individual's newest valid arm a closed round before this one proposed, by id."""
+    return {
+        arm.individual.id: (RoundArm(round=rr.round, arm=key), arm.individual)
+        for rr in ctx.cycle.closed_rounds
+        if rr.round < ctx.round_num
+        for key, arm in rr.arms.items()
+        if arm.role.is_proposal and not arm.invalid
+    }
+
+
 def announce_population(ctx: RoundContext, opening: RoundOpening, population: Proposals) -> None:
+    arms = population.arms(ctx.round_num)
+    earlier = _standing_candidates(ctx)
     append_record(
-        *(ArmRecord(round=ctx.round_num, arm=key, state=arm) for key, arm in population.arms(ctx.round_num).items()),
+        *(ArmRecord(round=ctx.round_num, arm=key, state=arm) for key, arm in arms.items()),
+        GeneSourcesRecord(
+            round=ctx.round_num, arms={key: gene_sources(arm.individual, earlier) for key, arm in arms.items()}
+        ),
         PhaseRecord(
             phase=CampaignPhase.PROPOSE, step="exit", round=ctx.round_num, act=ProposeClosed(replayed=opening.replayed)
         ),

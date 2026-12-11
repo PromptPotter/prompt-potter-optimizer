@@ -313,6 +313,21 @@ def test_an_empty_answer_cut_at_the_ceiling_reads_truncated_without_an_advisory(
         assert set(classify_result(cell.facts).infra_codes) == codes, f"{finish} {said!r}"
 
 
+def test_a_cell_re_asked_past_a_cut_names_that_attempts_stop_in_its_steps_usage() -> None:
+    for step, named in (
+        ({"finish_reason": "stop", "reasked_stops": ["error"]}, {"llm_only:reasked_after_error"}),
+        ({"finish_reason": "stop"}, set()),
+    ):
+        cell = measurement(
+            0, 1.0, predicted="**TRUE**", pipeline_data={"terminal_node": "llm_only", "step_tokens": {"llm_only": step}}
+        )
+        usage = cell.facts.pipeline.step_tokens["llm_only"]
+        assert list(usage.reasked_stops) == step.get("reasked_stops", []), "the step's usage dropped its first stop"
+        assert usage.wire().get("reasked_stops", []) == step.get("reasked_stops", []), "the row files another stop"
+        read = classify_result(cell.facts)
+        assert set(read.advisory_codes) == named and not read.deprecates, f"{step}: {read}"
+
+
 def test_a_hole_is_neither_a_stop_nor_a_deprecated_row() -> None:
     # `scored_samples - total` would count both.
     def hole_row(sample_id: int, predicted: str = "TRUE", **extra: Any) -> GradedCell:

@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from functools import reduce
 from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
@@ -18,7 +18,7 @@ from promptpotter.domain.crowning_bar import CrowningStatistic
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
-from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk, by_individual, individual_cells
+from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
 from promptpotter.domain.round_ending import (
     NotSeparatedStall,
     Reelection,
@@ -28,7 +28,7 @@ from promptpotter.domain.round_ending import (
     round_advance,
 )
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, WalkedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import RoleScope
@@ -307,32 +307,17 @@ class Round(FrozenModel):
         return next((r for r in self.arm_readings() if r.arm.key == self.election.ended_on), None)
 
     def sheet_of(self, individual_id: str) -> CellSheet:
-        return InRunCells([self]).sheet(individual_id, RoleScope.DECISION)
+        return InRunCells([self]).sheet(individual_id)
 
 
 class InRunCells:
-    """Each round's walks, folded once: *held*'s rounds are reused, so a restated round re-folds alone."""
+    """Each round's graded rows as it holds them, a restated round in its number's place: every
+    in-run walk is a decision walk (`round_walks`), so no scope narrows them."""
 
-    def __init__(self, rounds: Sequence[Round], held: InRunCells | None = None) -> None:
-        kept = {} if held is None else held._rounds
-        self._rounds: dict[int, tuple[Round, dict[str, list[IndividualWalk[_SampleCell]]]]] = {
-            rr.round: kept[rr.round]
-            if rr.round in kept and kept[rr.round][0] is rr
-            else (rr, by_individual(round_walks({k: _by_sample(v) for k, v in rr.held_rows.cells.items()})))
-            for rr in rounds
-        }
+    def __init__(self, rounds: Sequence[Round]) -> None:
+        self._rounds = {rr.round: rr for rr in rounds}
 
-    def sheet(self, individual_id: str, scope: RoleScope) -> CellSheet:
-        walks = (w for _, keyed in self._rounds.values() for w in keyed.get(individual_id, ()))
-        folded = individual_cells(walks, scope)
-        if not folded:
-            return NO_CELLS
-        return replace(folded[0][2], cells=tuple(cell for _, cell, _ in folded)).standing()
-
-
-# The sheet it was read from: its scorer and that scorer's declaration ride the cell.
-type _SampleCell = tuple[str, GradedCell, CellSheet]
-
-
-def _by_sample(sheet: CellSheet) -> list[_SampleCell]:
-    return [(cell.key, cell, sheet) for cell in sheet]
+    def sheet(self, individual_id: str) -> CellSheet:
+        key = ArmKey(individual_id)
+        sheets = [rows for rr in self._rounds.values() if (rows := rr.held_rows.cells.get(key))]
+        return reduce(CellSheet.merged, sheets).standing() if sheets else NO_CELLS

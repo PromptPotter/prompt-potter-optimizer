@@ -79,9 +79,20 @@ assert set(_FACT_OF_KEY.values()) <= set(InnerCellFacts.model_fields)
 # The per-row matrix the held-out area reads (`BenchCurve.rows`), banked whole on the cell's row.
 BENCH_ROWS_KEY = "bench_rows"
 
+# The content id of the campaign the cell ran (`inner/spawn.py::inner_campaign_id`): what it is and the edits laid
+# on it, never where it ran, which its reader finds by the cycle that bought the answer.
+INNER_CAMPAIGN_KEY = "inner_campaign"
+
 # What the connector reports beside its terms (`Connector.reported_keys`).
-INNER_REPORTED_KEYS: tuple[str, ...] = (INNER_FACTS_KEY, BENCH_ROWS_KEY, "held_out_lift_se", "cost", "tokens")
-assert {*OUTER_PROXY_KEYS, *_FACT_OF_KEY, INNER_FACTS_KEY, BENCH_ROWS_KEY} == {
+INNER_REPORTED_KEYS: tuple[str, ...] = (
+    INNER_FACTS_KEY,
+    BENCH_ROWS_KEY,
+    INNER_CAMPAIGN_KEY,
+    "held_out_lift_se",
+    "cost",
+    "tokens",
+)
+assert {*OUTER_PROXY_KEYS, *_FACT_OF_KEY, INNER_FACTS_KEY, BENCH_ROWS_KEY, INNER_CAMPAIGN_KEY} == {
     *(t.name for t in INNER_CELL_TERMS),
     *INNER_REPORTED_KEYS,
 }, "a reported key is no term, fact or proxy, or one went unreported"
@@ -118,6 +129,15 @@ def inner_facts_of(pipeline: PipelineData) -> InnerCellFacts | None:
     if raw is None:
         return None
     return InnerCellFacts.model_validate({**raw, **{field: report.get(key) for key, field in _FACT_OF_KEY.items()}})
+
+
+def nodes_banked(pipeline: PipelineData) -> frozenset[str]:
+    """Each node an in-process cell's run banked a call of: its inner run's where it reports one (its terminal
+    there stamps the config it consumed, never a call), else the node it reached and each it was billed for."""
+    if (inner := inner_facts_of(pipeline)) is not None:
+        return frozenset(inner.nodes_called)
+    reached = () if pipeline.terminal_node is None else (pipeline.terminal_node,)
+    return frozenset((*reached, *pipeline.step_tokens))
 
 
 def outer_proxies_of(pipeline: PipelineData) -> OuterSampleProxies | None:

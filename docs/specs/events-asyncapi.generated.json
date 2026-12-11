@@ -479,7 +479,8 @@
                 "type": "null"
               }
             ],
-            "description": "Its count sentence: `value` the caption, `detail` the sentence."
+            "description": "Its count sentence: `value` the caption, `detail` the sentence.",
+            "readOnly": true
           },
           "expected": {
             "anyOf": [
@@ -4677,12 +4678,14 @@
               "error",
               "flight",
               "fold_basis",
+              "gene_sources",
               "health",
               "launch_clock",
               "level_series",
               "llm_call",
               "llm_call_progress",
               "llm_call_start",
+              "origin_bench_paired",
               "pass_graded",
               "phase",
               "priced_key",
@@ -4771,6 +4774,18 @@
             "title": "Said",
             "type": "string"
           },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a failed run raised, off the traceback its error filed; null where it filed none.",
+            "title": "Site"
+          },
           "stop_reason": {
             "anyOf": [
               {
@@ -4787,6 +4802,7 @@
           "stop_reason",
           "cause",
           "detail",
+          "site",
           "at",
           "said"
         ],

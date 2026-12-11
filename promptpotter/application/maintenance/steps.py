@@ -1635,6 +1635,51 @@ def _jobs_ask_under_their_home(tree: StepTree) -> None:
 
 
 # Every move of the landing key from v0.9.1's on, in order.
+# ---- r13: a fact is filed once ---------------------------------------------------------------------------------------
+
+
+def _crowns_file_their_leaders_pairing(tree: StepTree) -> None:
+    """A close whose bar-declaring selector named a leader files the pairing it read that leader on, whatever its
+    state: the key the step leaves filed one only where it was read. The close's own `vs_reference` holds it, so it
+    is carried from there as filed; a close holding none for its leader stays null (no reading filed) and is counted.
+    The origin's seat and a ranking selector declare no bar (`crowned_on` null), and a re-election restates its own."""
+
+    def pairing_carried(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_closed" or (election := line["election"]) is None:
+            return False
+        decided_on_a_bar = election["crowned_on"] is not None and election["reelection"] is None
+        if not decided_on_a_bar or election["leading"] is None or election["deciding_pair"] is not None:
+            return False
+        if (pairing := election["vs_reference"].get(election["leading"])) is None:
+            tree.did["close(s) left with no deciding pair: none filed for the leader"] += 1
+            return False
+        election["deciding_pair"] = copy.deepcopy(pairing)
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", pairing_carried)
+
+
+def _bench_rows_name_their_bank(tree: StepTree) -> None:
+    """A drawn partition's bench rows name the bank they are rows of, the record's own `dataset_hash`: the key the
+    step leaves filed them under none, and two campaigns compare on the set as filed."""
+
+    def bank_named(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "bank_partition" or line["bench_rows"]["dataset_hash"] == line["dataset_hash"]:
+            return False
+        line["bench_rows"]["dataset_hash"] = line["dataset_hash"]
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", bank_named)
+
+
+def _facts_filed_once(tree: StepTree) -> None:
+    """Each line carries what it filed. An origin bench pairing (`origin_bench_paired`) is filed for no pair of
+    passes already banked: reading one takes the archive's rows under a compiled scorer, which no line holds, so
+    such a pair reads unread."""
+    _crowns_file_their_leaders_pairing(tree)
+    _bench_rows_name_their_bank(tree)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -1747,5 +1792,8 @@ STEPS: tuple[Step, ...] = (
         "d4c452904aee18dc",
         "9ab505120376e654",
         "box-lines: an inner tree's workspace is one segment, whatever named it; no file's shape",
+    ),
+    Step(
+        "9ab505120376e654", "93d406c1512eecb4", "r13: a fact is filed once, on the line that made it", _facts_filed_once
     ),
 )

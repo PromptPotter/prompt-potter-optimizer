@@ -39,7 +39,7 @@ from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
+from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import Eliminator
@@ -153,7 +153,7 @@ def panel_triggers(rounds: Sequence[Round], n_min: int) -> list[tuple[LineStep, 
 
 
 def _report_rows(step: LineStep, held: InRunCells) -> CellSheet:
-    return held.sheet(step.opt_sp.id, RoleScope.REPORT)
+    return held.sheet(step.opt_sp.id)
 
 
 def _slots(rows: Iterable[GradedCell], position_of: Mapping[str, int]) -> list[int]:

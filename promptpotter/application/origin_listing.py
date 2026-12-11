@@ -3,6 +3,7 @@ from pydantic import Field
 from promptpotter.application.datasets.startability import dataset_reading, offered
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.dataset_start import StartBlock
+from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.dataset_access import DatasetTier, list_readable_datasets
@@ -56,9 +57,17 @@ class OriginEntry(StrictModel):
     created_at: str = Field(description="ISO 8601 — earliest campaign on this origin")
 
 
-def _campaigns_by_origin(stores: Stores) -> dict[str, list[Campaign]]:
+class OriginListResponse(StrictModel):
+    origins: list[OriginEntry] = Field(description="Runnable origins, newest first")
+    total: int = Field(description="Number of origins")
+    unreadable: list[UnreadableEntry] = Field(
+        description="Campaigns whose manifest is unreadable: the origin each was minted from is unknown, so `origins` counts none."
+    )
+
+
+def _by_origin(campaigns: list[Campaign]) -> dict[str, list[Campaign]]:
     by_origin: dict[str, list[Campaign]] = {}
-    for campaign in stores.campaigns.list_campaigns(None, lifecycle="active"):
+    for campaign in campaigns:
         by_origin.setdefault(campaign.origin_id, []).append(campaign)
     return by_origin
 
@@ -68,14 +77,15 @@ def _canonical(group: list[Campaign]) -> Campaign:
 
 
 def canonical_origin_campaign(stores: Stores, origin_id: str) -> Campaign | None:
-    group = _campaigns_by_origin(stores).get(origin_id)
+    group = _by_origin(stores.campaigns.list_campaigns(None, lifecycle="active")).get(origin_id)
     return _canonical(group) if group else None
 
 
-def list_origins(stores: Stores) -> list[OriginEntry]:
+def list_origins(stores: Stores) -> OriginListResponse:
     n_samples = {r.dataset.name: dataset_reading(stores, r.dataset.name).n_held for r in list_readable_datasets(stores)}
     out: list[OriginEntry] = []
-    for origin_id, group in _campaigns_by_origin(stores).items():
+    walk = stores.campaigns.walk_campaigns(None, lifecycle="active")
+    for origin_id, group in _by_origin(walk.readable).items():
         canonical = _canonical(group)
         # In reach only: its campaigns still list, each refusing a launch on the dataset it lost.
         if canonical.dataset_name not in n_samples:
@@ -99,12 +109,11 @@ def list_origins(stores: Stores) -> list[OriginEntry]:
                 created_at=canonical.created_at,
             )
         )
-    return sorted(out, key=lambda o: o.created_at, reverse=True)
-
-
-class OriginListResponse(StrictModel):
-    origins: list[OriginEntry] = Field(description="Runnable origins, newest first")
-    total: int = Field(description="Number of origins")
+    return OriginListResponse(
+        origins=sorted(out, key=lambda o: o.created_at, reverse=True),
+        total=len(out),
+        unreadable=[u.entry() for u in walk.unreadable],
+    )
 
 
 class DatasetIndexResponse(StrictModel):

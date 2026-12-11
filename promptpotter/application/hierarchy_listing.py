@@ -66,6 +66,7 @@ from promptpotter.domain.spend import UserSpend, calls_rate_priced
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.dataset_access import definition_version
 from promptpotter.infrastructure.store.io import stamp_of
 from promptpotter.infrastructure.store.layout import dataset_of_campaign_id
@@ -553,12 +554,13 @@ def list_hierarchy(
     leaf = inner_tree(stores, inside)
     # No manifest holds an open check-in, so the store is asked only after a stored lifecycle.
     stored: LifecycleFilter | None = None if lifecycle == "unstarted" else lifecycle
+    walk = CampaignWalk([], []) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
     built = [
         (
             campaign.root_cycle_id,
             campaign_entry(leaf, inside, campaign, campaign_cycle_reads(leaf, campaign, moment=None), depth=depth),
         )
-        for campaign in ([] if stored is None else leaf.campaigns.list_campaigns(dataset, lifecycle=stored))
+        for campaign in walk.readable
         if campaign_id in (None, campaign.campaign_id)
     ]
     rooted: dict[str, list[HierarchyCampaign]] = {}
@@ -582,4 +584,8 @@ def list_hierarchy(
     started = [entry for group in rooted.values() for entry in group]
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)
-    return HierarchyResponse(entries=[*unstarted, *started], docked=[cycle.address for cycle in attached])
+    return HierarchyResponse(
+        entries=[*unstarted, *started],
+        docked=[cycle.address for cycle in attached],
+        unreadable=[u.entry() for u in walk.unreadable if campaign_id in (None, u.campaign_id)],
+    )

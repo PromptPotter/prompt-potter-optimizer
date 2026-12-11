@@ -48,8 +48,9 @@ function descentLinks<N extends { label: string }>(
     const gave = donated.length > 0 ? donated.join(", ") : "no locus verbatim";
     links.push({ from: giver, variant: "donor", note: `donor ${giver.label} gave ${gave}` });
   }
-  for (const gene of genes) {
-    const source = nodeAt(gene.source);
+  // Unread sources (an arm whose proposal filed none) draw no gene link, as a source the tree lists no node for.
+  for (const gene of genes ?? []) {
+    const source = gene.source === null ? undefined : nodeAt(gene.source);
     if (source && source !== from && source !== giver) {
       const alike = fmtUnit("rate", gene.similarity);
       const note = `${gene.locus} resembles ${source.label} (${alike} alike)`;

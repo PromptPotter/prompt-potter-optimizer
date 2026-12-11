@@ -7,9 +7,8 @@ import math
 from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
-from difflib import SequenceMatcher
-from functools import cached_property, lru_cache
-from typing import Any, Literal, NamedTuple
+from functools import cached_property
+from typing import Literal, NamedTuple
 
 from promptpotter.application.hierarchy_listing import (
     CycleReads,
@@ -28,6 +27,7 @@ from promptpotter.application.hierarchy_listing import (
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
+from promptpotter.domain.arms import donated_loci
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
@@ -53,10 +53,11 @@ from promptpotter.domain.hierarchy import (
     InnerCycleOutline,
     MainLineStep,
     RoundFacts,
+    UnreadableEntry,
     entries_under,
     map_entries,
 )
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
+from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
@@ -211,7 +212,8 @@ class _Candidate:
     descends_from: _Candidate | None = None
     donor: _Candidate | None = None
     donated_loci: list[str] = field(default_factory=list)
-    gene_sources: list[GeneSource] = field(default_factory=list)
+    # Read off its round's proposal line, matched nowhere here; `None` where that line filed none (unread).
+    gene_sources: list[GeneSource] | None = None
 
     @property
     def round(self) -> int:
@@ -220,31 +222,6 @@ class _Candidate:
     @property
     def individual(self) -> OptSearchPoint:
         return self.arm.state.individual
-
-    @cached_property
-    def loci(self) -> dict[Locus, Any]:
-        return self.individual.loci()
-
-
-@lru_cache(maxsize=4096)
-def _text_ratio(a: str, b: str) -> float:
-    """Keyed by content: a live tree is rebuilt each poll over the same earlier texts."""
-    return SequenceMatcher(None, a, b).ratio()
-
-
-def _length_bound(a: int, b: int) -> float:
-    """The most two texts of these lengths can share: `SequenceMatcher.real_quick_ratio`."""
-    return 2.0 * min(a, b) / (a + b) if a + b else 1.0
-
-
-def _similarity(a: object, b: object) -> float:
-    """Text by its matching blocks, shots by the keys they share, anything else equal or not."""
-    if isinstance(a, str) and isinstance(b, str):
-        return _text_ratio(a, b)
-    if isinstance(a, tuple) and isinstance(b, tuple):
-        union = set(a) | set(b)
-        return len(set(a) & set(b)) / len(union) if union else 1.0
-    return 1.0 if a == b else 0.0
 
 
 def _descents(everyone: list[_Candidate]) -> None:
@@ -264,43 +241,21 @@ def _descents(everyone: list[_Candidate]) -> None:
 
 
 def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
-    """The candidate *c* descends from: its main (first parent), its donor (second), and the loci each gave."""
+    """The candidate *c* descends from: its main (first parent), its donor (second), the loci the donor gave,
+    and its gene sources as its round's proposal filed them (`GeneSourcesRecord`): nothing is matched here."""
     parent_ids = c.individual.lineage.parent_ids
     parent = earlier.get(parent_ids[0]) if parent_ids else None
     c.descends_from = parent
     if parent is None:
+        c.gene_sources = []
         return
-    mine, theirs = c.loci, parent.loci
-    delta = candidate_delta(c.individual, parent.individual)
     c.donor = earlier.get(parent_ids[1]) if len(parent_ids) > 1 else None
     if c.donor is not None:
-        # What a variation donated and no later one rewrote: the act's record, never a value match.
-        steps = c.individual.lineage.variations
-        c.donated_loci = [
-            name
-            for i, step in enumerate(steps)
-            for name in step.donated
-            if name in delta.names and not any(name in later.loci for later in steps[i + 1 :])
+        c.donated_loci = donated_loci(c.individual, candidate_delta(c.individual, parent.individual))
+    if (filed := c.arm.gene_sources) is not None:
+        c.gene_sources = [
+            GeneSource(locus=m.locus, source=c.read_in.address(m.source), similarity=m.similarity) for m in filed
         ]
-    for locus in delta.moved:
-        name = locus.name
-        if name in c.donated_loci or (value := mine.get(locus)) is None:
-            continue
-        floor = 0.0 if locus not in theirs else _similarity(value, theirs[locus])
-        found = []
-        for x in earlier.values():
-            if x is parent or x.individual.id == c.individual.id:
-                continue
-            if (other := x.loci.get(locus)) is None:
-                continue
-            # `real_quick_ratio`'s bound off the lengths alone: no matcher is built for a pair it rules out.
-            if isinstance(value, str) and isinstance(other, str) and _length_bound(len(value), len(other)) <= floor:
-                continue
-            if (alike := _similarity(value, other)) > floor:
-                found.append((alike, x.round, x))
-        if found:
-            alike, _, x = max(found, key=lambda f: (f[0], f[1]))
-            c.gene_sources.append(GeneSource(locus=name, source=x.address, similarity=round(alike, 3)))
 
 
 @dataclass
@@ -317,6 +272,8 @@ class _ListedCycle:
     candidates: list[_Candidate] = field(default_factory=list)
     # Inner campaigns no arm of one of its rounds asked for.
     unplaced: list[InnerCampaignOutline] = field(default_factory=list)
+    # Inner campaigns of its tree whose manifest is unreadable: no outline is built for one.
+    unreadable: list[UnreadableEntry] = field(default_factory=list)
     # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host.
     hangs_from: _Candidate | None = None
 
@@ -561,7 +518,9 @@ class _Build:
     def _inners(self, stores: Stores, inside: CyclePath, cycles: list[_ListedCycle], *, depth: int) -> None:
         for cycle in cycles if depth > 0 else ():
             tree = inner_tree(stores, (cycle.hop,))
-            for listed in tree.campaigns.list_campaigns(None, lifecycle="all"):
+            walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
+            cycle.unreadable = [u.entry() for u in walk.unreadable]
+            for listed in walk.readable:
                 if (hang := self._hang(tree, listed, cycle, cycles)) is None:
                     continue
                 nested = self._outline(tree, (*inside, cycle.hop), listed, hang, depth=depth - 1)
@@ -611,6 +570,7 @@ class _Build:
             lens_fork=None,
             origin=head.crown(0) if 0 in head.owner.candidates else None,
             from_candidate=None if cycle.index.fork is None or hung is None else hung.address,
+            unreadable_inner=cycle.unreadable,
         )
 
     def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> HierarchyCycle:

@@ -1,16 +1,18 @@
 """What a launch wired and run init resolved: the run's wiring, its locked scoring, its resolved pipeline."""
 
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import Field
 
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
+from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineSchema
 from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.treatment import Treatment
@@ -84,6 +86,25 @@ class RunWiringRecord(CycleRecord):
     defaults_drift: DefaultsDrift | None
     # `None` where the connector checks no revision; a drift is served, never refused (`wiring.py`).
     backend_revision: BackendRevision | None
+
+
+class BenchOpenFold:
+    """A bench pass's bracket: open from its enter to its exit, or to the next launch's wiring,
+    so a pass that died inside it reads closed once its run is launched again."""
+
+    records: ClassVar[tuple[type[CycleRecord], ...]] = (PhaseRecord, RunWiringRecord)
+
+    def __init__(self) -> None:
+        self._open = False
+
+    def feed(self, record: PhaseRecord | RunWiringRecord) -> None:
+        if isinstance(record, RunWiringRecord):
+            self._open = False
+        elif record.phase == CampaignPhase.BENCH:
+            self._open = record.step == "enter"
+
+    def value(self) -> bool:
+        return self._open
 
 
 class ScoringLockedRecord(CycleRecord):

@@ -3,7 +3,7 @@ from functools import cached_property
 from typing import Literal
 
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import BankPartition, DatasetSplit
+from promptpotter.domain.bench import BankPartition, DatasetSplit, bench_split
 from promptpotter.domain.paired_reading import CellSet
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records import CycleRecord
@@ -49,7 +49,7 @@ class PartitionRecord(CycleRecord):
             split=partition.split,
             search_ids=[s.id for s in partition.search],
             bench_ids=[s.id for s in partition.bench],
-            bench_rows=partition.bench_rows,
+            bench_rows=bench_split((s.key for s in partition.bench), dataset_hash),
             demo_ids=[s.id for s in partition.demo],
         )
 

@@ -34,8 +34,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY | none yet · 16 rows | L, B unv. | — |
-| B | R14 | a fault is a filed fact | OPEN | none yet · 4 rows | L unv. | beside R13 where files allow |
+| B 1 | R13 | a fact is filed once; state is its fold | PARTLY | none yet · 3 rows | L, B unv. | — |
+| B | R14 | a fault is a filed fact | OPEN | none yet · 2 rows | L unv. | beside R13 where files allow |
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | R13; decision: a run's budget read live |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | PARTLY | `code="…"` literals 145/56 | L | — |
@@ -319,42 +319,16 @@ two rows.
 
 ## R13 · A fact is filed once, on the run that made it; state is its fold
 
-Lane B, first · **PARTLY** (the walk fold, attempts and the answer→filer record are in) · probe: none yet; 16 rows
-stand · keys: L (record kinds); B unv. where a walk's ordinal reaches the trace · files: `domain/records/`,
+Lane B, first · **PARTLY** (the walk fold, attempts, the answer→filer record, the filed pairing, the bank on every
+pair and gene sources at proposal are in) · probe: none yet; 3 rows stand, each a cell or a crash naming what it
+bought · keys: L (record kinds); B unv. where a walk's ordinal reaches the trace · files: `domain/records/`,
 `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`, `bench/node_context.py`.
 
-- **An individual's walks are folded twice** (x20-pairrows, 12-03, a symptom; x21-evidence closed the `comparison.py`
-  half): `domain/round.py::InRunCells.sheet` in memory and `scoring/closed_rounds.py::walks_sheet` off the archive.
-  **Re-test:** `git grep -cE "individual_cells\(" -- promptpotter` 2 → 1.
-- **A reference read of a walking arm is no walk of its own** (x13-fold, 12-02):
-  `bench/node_context.py::measure_reference` never announces its read, so it inherits its panel walk's ordinal; x13-fold
-  stopped it re-filing that walk's cells, not the borrowed ordinal. Root: the reference read is a walk with its own
-  ordinal. **Re-test:** a re-proposed parent's reference read files lines under an ordinal no panel walk holds.
-- **A pass's standing cell is chosen by line order** (x13-fold, 12-02): `domain/cycle_state.py::StandingRounds.passes`
-  keeps `WalkedCell`s with no grade, so the last line wins, not `CellSheet.filled_from`. Root: passes are narrated as
-  graded rows like an arm's. **Re-test:** a pass cell refiled with a worse grade later stands on the graded fill.
-- **A crashed bench pass reads open forever** (x21-state, 12-03, a symptom): `cycle_state.py::BenchOpenFold` folds
-  the bench bracket on the own ledger and never resets, while `dashboard_fold.py::DashboardFold`'s bracket resets at
-  a wiring. A pass that dies inside its bracket leaves the cycle's bench open: a state the run can enter but not
-  report. Root: one bracket on the cycle fold, closed by the next wiring. **Re-test:** a world leg whose bench pass
-  crashes reads the bench closed after the resume's wiring.
 - **A crash on a connector that cannot cancel names no cell billed after it** (x19-walkend, 12-03, a symptom):
   `scoring/turns.py::_ScoringPhase.discard` names the cells its decided walks bought, but on a connector without
   `cancel_stops_billing` it waits out no call in flight, so a cell that bills later is never named. Suspected root:
   `run_walks` awaits `land` only on a pause or a budget stop. **Re-test:** a crash mid-walk on a non-cancelling
   connector names every cell its walks were billed for.
-- **`Narration.basis` restates `CycleState.filed_basis`** (x18-scorer, 12-03, a symptom): `domain/narration.py`
-  carries it, and `forked()` deep-copies it across a fork. Root: one fold clause. **Re-test:**
-  `git grep -n "basis" -- promptpotter/domain/narration.py` names no basis of its own.
-- **Potter's crown files nothing where its leader's pairing went unread** (x15-decided, 12-03):
-  `optimizers/potter/election.py` files `None` for the deciding pair there instead of the `UnreadPair` naming why, so
-  `views/render/ansi.py` keeps an "on its own draw" fallback; `domain/arm_reading.py::_count` spells `own < expected`
-  beside `ArmSamples.short`. Root: potter's crown files the unread pairing's reason, as `RankingSelector.select`
-  does; `_count` reads `short`. **Re-test:** `git grep -c "on its own draw" -- promptpotter/application/views` is 0.
-- **A round's health grade is stamped on, not derived** (x23-readings, 12-03, a symptom):
-  `results_health.py::compute_round_health` grades onto its one build by `model_copy`, while `DegradationHealth`'s
-  grade follows from its counts plus `permanent`. Root: grade and cause are functions of the stamped counts.
-  **Re-test:** `git grep -c "model_copy" -- promptpotter/domain/results_health.py` names no grade.
 - **An L4 outer cell replayed from the archive reads its arm's spend as unknown, not a measured $0** (S2a review,
   12-05).
   - An outer cell's row carries no `step_tokens` on purpose (`inner/spawn.py` ~:335): its inner sends were already
@@ -364,56 +338,19 @@ stand · keys: L (record kinds); B unv. where a walk's ordinal reaches the trace
   - Root: the outer row records what its inner run billed, without `cell_billing` billing it twice, so a replay
     files its measured $0.
   - **Re-test:** an L4 outer resumed over its archive serves each replayed arm `spend` $0, never null.
-- **A re-asked cell's first stop is off the connector's wire** (x17-benchrows, 12-03): `StepUsage.finish_reason`
-  is the last attempt's, so a cell re-asked after an `error` or `length` cut reads as a clean one past the client
-  (`LLMResponse.schema_repair_errors` holds the cut). Root: the step's usage carries its attempts' stops.
-  **Re-test:** a cell whose first attempt stopped on `error` names it in its step's usage.
-- **A cell's sent params are derived twice** (replayed-cell, 12-11): `bench/node_context.py::BenchTarget._sent`
-  re-derives them from the archive entry per cell, and `_ran_where` derives the content id again through the wire
-  adapter. Suspected root: the cell's own address carries the content id.
-- **A non-L4 campaign keeps its whole edit menu** (x16-l4menu, 12-03): an L4 outer offers a field only
-  where an inner cell's ledger banked a call of its node (`InnerCellFacts.nodes_called` →
-  `BenchTarget.nodes_ran`), but no other cell files the fact: core stamps `step_timings` for the terminal
-  alone (`scoring/sample_measurement.py`), so `nodes_ran` is `None` (unobserved) and the whole menu stays.
-  Root: core stamps each in-process node it ran. **Re-test:** a two-node in-process C0 whose second node
-  never fires offers none of its fields.
 - **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
   7730e2dab): `turns.py::_ScoringPhase.discard` files a returned-fresh cell untaken on every exit
   (`walk.py::file_untaken_bought`), but the inner connector cancels (`cancel_stops_billing`), and a cancelled cell
   reads no row (`walk.py::Walk.untaken_bought`); only `tests/edges/test_closed_rounds.py` presses past a cell, on a patched
   connector. **Rides with:** wave 6 (L4). **Re-test:** an L4 leg pressed past one outer cell discards one, and its
   ledger names it untaken.
-- **Evidence pairs carry no bank** (x15-key, 12-02): `evidence/read.py::_member_rows` and
-  `comparison.py::pair_subjects` pass `dataset_hash=None` though the subject now holds its bank, so a served pair's
-  `CellSet.dataset_hash` reads unknown (the instrument id, which prefixes the bank, already refuses a cross-bank
-  pair). And `campaigns_on_dataset` pools on the manifest's spec hash while a row reports its drawn partition's.
-  Root: one record of a bank; `_member_rows` takes `_CycleBasis.dataset_hash`. **Re-test:** `git grep -c
-  "dataset_hash=None" -- promptpotter/application/evidence` is 0.
-- **Head-to-head re-reads every pair's bench per GET** (w10-survey): `evidence/head_to_head.py::_read_apart`
-  reads each pair of graded rows once per request (every guard looks its pairs up), still a full
-  `bench/line.py::pair_on_bench` per pair per GET, and `_read` re-folds `standing_rounds` for the origin's
-  params and the pick's election. Root: "the same bench set read alike" is a banked fact of two passes,
-  filed when the later origin bench pass banks (a record kind), and the origin's params a fold clause on the
-  index. **Rides with:** the next record-kind step. **Re-test:** the GET calls `pair_on_bench` 0 times.
-- **The lineage subtree re-matches every moved locus per read**: `hierarchy_subtree.py::_descent` compares
-  each candidate's moved loci with every earlier candidate's by `SequenceMatcher` (~0.7 ms a 2.6k-char
-  pair), behind `_text_ratio`'s lru of 4096 that thrashes from ~90 candidates. On the offline L4 home (22
-  campaigns, 68 candidates, median text locus 142 chars) `_descents` is 0.8% of a 2.7 s head read; long real
-  prompts may rank it higher. Root: a candidate's gene sources are a fact filed once, on the ledger: a record kind.
-  **Rides with:** the next record-kind step.
-  **Re-test:** `git grep -c "lru_cache" -- promptpotter/application/hierarchy_subtree.py` is 0.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
 Lane B, beside R13 where files allow (its `opening.py` rows ride R04) · **OPEN** ·
-probe: none yet; 4 rows stand · keys: L unv. · files: `campaign_store.py`,
+probe: none yet; 2 rows stand · keys: L unv. · files: `campaign_store.py`,
 `jobs/launcher/opening.py`, `run_stop.py`.
 
-- **`list_campaigns` drops an unreadable manifest into a log** (hubs-2, 11-18):
-  `promptpotter/infrastructure/store/campaign_store.py::CampaignStore.list_campaigns` —
-  `logger.warning` then `continue`: the account holds a campaign no surface reports — the
-  survey has a typed unreadable row — **Rides with:** `area 02's chain` — **Re-test:** a
-  campaign with a corrupt manifest appears in the listing as unreadable.
 - **A withdrawn launch drops its stub delete's refusal** (wr4-hub, 11-29): `jobs/launcher/opening.py::withdraw`
   ignores the `(False, reason)` a refused or OSError stub delete returns, so a kept stub carries no note.
   Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
@@ -423,11 +360,6 @@ probe: none yet; 4 rows stand · keys: L unv. · files: `campaign_store.py`,
   `refusal-design.md` already names (a fork its withdrawal kept reads untaken, `opening.py::untaken_fork`, x26-fork).
   Root: the stamp rides the release's own write (`jobs/registry.py::JobRegistry.release`, its END line). **Rides with:**
   E1. **Re-test:** a stamp that fails leaves the claim reading its failure.
-- **A crashed run's stop names no site** (fx-day-b landing, 12-10): a resume that crashed on an unpickled model's
-  serializer served `stop.detail` "'MockValSer' object is not an instance of 'SchemaSerializer'" with `cause: null`,
-  so neither the readout nor the webapp said which write raised it. It took a cloud pass to find
-  `_stale_generation` → `RoundClosedRecord.model_dump`. Root: a crash's stop carries the raising frame, as a refusal
-  carries its code. **Re-test:** a run crashed in a known function serves that function in its stop.
 
 ## R15 · A stop is declared at one door and owns its cut
 
