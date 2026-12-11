@@ -16,7 +16,7 @@ from promptpotter.connectors.protocol import PanelRecipe
 from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.dataset_source import BANK_SEED, Source, SourceKind, stratified
-from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
+from promptpotter.domain.dataset_start import StartBlock, unstartable
 from promptpotter.domain.pipeline_schema import PipelineSchema, config_key
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import source_file, source_rows
@@ -280,7 +280,7 @@ def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     except OSError as fault:
         # The source's door: a hub or a repo this box cannot reach refuses by where it asked.
         asked = f"{src.kind.value} {src.repo}@{src.rev} ({type(fault).__name__})"
-        raise DatasetUnstartableError(dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked) from fault
+        raise unstartable(dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
     return bank
 

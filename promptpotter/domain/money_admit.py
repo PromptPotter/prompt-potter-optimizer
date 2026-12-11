@@ -32,10 +32,10 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.shared.errors import (
     BudgetUnenforceableError,
+    ConflictError,
     HostAllowanceExhaustedError,
     LaunchRefusalReason,
     NoApiKeyError,
-    PotterError,
     RateLimitedError,
     SendRefusedError,
 )
@@ -464,7 +464,7 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
             if (ours is None) != (theirs is None):
                 cycle = other.hop.cycle_id
                 unbounded = f"cycle {cycle}" if theirs is None else "this launch"
-                raise PotterError(
+                raise ConflictError(
                     code="campaign_ceiling_unshared",
                     message=(
                         f"Only one of this launch and cycle {cycle} holds a {axis} ceiling ({unbounded} runs with "
@@ -482,7 +482,7 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
             if beside != NOTHING_METERED
             else ". Raise"
         )
-        raise PotterError(
+        raise ConflictError(
             code="campaign_ceiling_held",
             message=(
                 f"This campaign's ceiling ({budget_text(ceiling)}) is used up: "
@@ -600,7 +600,7 @@ def admit(
         spawned = None
     else:
         if not money.holding(drawn.parent):
-            raise PotterError(
+            raise ConflictError(
                 code="spawner_ended",
                 message=f"The run spawning job {job.job_id} has ended: its hold draws nothing more.",
             )

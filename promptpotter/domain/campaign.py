@@ -267,13 +267,16 @@ LIFECYCLE_STATUS_LABELS: Worded[LifecycleStatus, str] = Worded(
 type LifecycleFilter = Literal["active", "archived", "deleted", "all"]
 
 
+type CampaignRefusalCode = Literal["campaign_not_active", "definition_unread", "connector_moved"]
+
+
 class CampaignRefusedError(ConflictError):
     """Every run and pass on its campaign is refused; its code is `refusal`'s. A job it ends reads
     refused however late it is asked (`jobs/registry.py::JobRegistry.release`)."""
 
-    def __init__(self, refusal: PassRefusal, message: str) -> None:
-        super().__init__(message, code=refusal.value)
-        self.refusal = refusal
+    def __init__(self, code: CampaignRefusalCode, message: str) -> None:
+        super().__init__(message, code=code)
+        self.refusal = PassRefusal(code)
 
 
 class CampaignEdit(TypedDict, total=False):

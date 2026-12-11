@@ -1,44 +1,36 @@
-import enum
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
-from typing import Self
+from typing import Literal
 
 from pydantic import ValidationError
 
 from promptpotter.domain.pool import PoolEntry, entry_id
 from promptpotter.domain.prompt_block import BlockPack, Cited, Presumption, Snippet, snippet_id
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.shared.errors import ConflictError, NotFoundError, validation_reason
 
 PACK_FILE = "pack.json"
 
 
-class PackRefusalKind(enum.StrEnum):
-    """What the shelf holds but does not serve, a whole pack or one snippet of the account's, while
-    the rest of the library serves on: its code, and its sentence's head. One text is one snippet."""
+#: What the shelf holds but does not serve, a whole pack or one snippet of the account's, while the
+#: rest of the library serves on: 409s, by the type (a code its group lacks fails `mypy` where the
+#: refusal is built). One text is one snippet.
+type PackRefusalKind = Literal["block_pack_invalid", "block_pack_collision", "block_pack_repeats", "block_snippet_held"]
 
-    said: str
-
-    def __new__(cls, code: str, said: str) -> Self:
-        kind = str.__new__(cls, code)
-        kind._value_ = code
-        kind.said = said
-        return kind
-
-    INVALID = "block_pack_invalid", "is refused: its pack.json is no pack"
-    COLLISION = ("block_pack_collision", "is refused: the install and this account both hold a pack of this name")
-    REPEATS = ("block_pack_repeats", "is refused: an install pack before it in name order holds one of its texts")
-    SNIPPET_HELD = (
-        "block_snippet_held",
-        "skips a snippet: an install pack holds its text, so it serves as that pack's snippet",
-    )
+# Each kind's sentence's head.
+_SAID: Mapping[PackRefusalKind, str] = {
+    "block_pack_invalid": "is refused: its pack.json is no pack",
+    "block_pack_collision": "is refused: the install and this account both hold a pack of this name",
+    "block_pack_repeats": "is refused: an install pack before it in name order holds one of its texts",
+    "block_snippet_held": "skips a snippet: an install pack holds its text, so it serves as that pack's snippet",
+}
 
 
 def shelf_refusal(kind: PackRefusalKind, name: str, facts: str) -> Refusal:
     """The shelf's one refusal: its row's head, then this instance's *facts*; `details` names the pack."""
-    return Refusal(code=kind.value, message=f"block pack {name!r} {kind.said}{facts}", details={"pack": name})
+    return Refusal(code=kind, message=f"block pack {name!r} {_SAID[kind]}{facts}", details={"pack": name})
 
 
 def _parsed(name: str, file: Path) -> BlockPack | Refusal:
@@ -46,7 +38,7 @@ def _parsed(name: str, file: Path) -> BlockPack | Refusal:
     try:
         return BlockPack.model_validate_json(file.read_bytes())
     except ValidationError as exc:
-        return shelf_refusal(PackRefusalKind.INVALID, name, f" ({validation_reason(exc, shown=3)}); fix or remove it")
+        return shelf_refusal("block_pack_invalid", name, f" ({validation_reason(exc, shown=3)}); fix or remove it")
 
 
 def _found(root: Path) -> list[str]:
@@ -88,7 +80,7 @@ class PackShelf:
     def _opened(self, name: str) -> BlockPack | Refusal:
         held = self._files(name)
         if len(held) > 1:
-            return shelf_refusal(PackRefusalKind.COLLISION, name, "; rename one")
+            return shelf_refusal("block_pack_collision", name, "; rename one")
         return _parsed(name, held[0])
 
     @cached_property
@@ -104,7 +96,7 @@ class PackShelf:
                 ids = [snippet_id(s.text) for s in opened.snippets]
                 if repeated := next((i for i in ids if i in holder), None):
                     opened = shelf_refusal(
-                        PackRefusalKind.REPEATS,
+                        "block_pack_repeats",
                         name,
                         f" (snippet {repeated}, pack {holder[repeated]!r}'s); remove it from one",
                     )
@@ -120,9 +112,7 @@ class PackShelf:
                 for s in opened.snippets:
                     if (sid := snippet_id(s.text)) in holder:
                         read.skipped.append(
-                            shelf_refusal(
-                                PackRefusalKind.SNIPPET_HELD, name, f" (snippet {sid}, pack {holder[sid]!r}'s)"
-                            )
+                            shelf_refusal("block_snippet_held", name, f" (snippet {sid}, pack {holder[sid]!r}'s)")
                         )
                     else:
                         kept.append(s)
@@ -154,7 +144,7 @@ class PackShelf:
         if opened is None:
             raise NotFoundError(f"no block pack {name!r}", code="block_pack_not_found")
         if isinstance(opened, Refusal):
-            raise ConflictError(opened.message, code=opened.code)
+            raise RefusalError(opened)
         return opened
 
     def written(self, name: str) -> BlockPack:
@@ -166,7 +156,7 @@ class PackShelf:
             return BlockPack(works={}, snippets=())
         opened = _parsed(name, file)
         if isinstance(opened, Refusal):
-            raise ConflictError(opened.message, code=opened.code)
+            raise RefusalError(opened)
         return opened
 
     def account_file(self, name: str) -> Path:

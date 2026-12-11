@@ -36,7 +36,7 @@ from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.infrastructure.holders import hold_released, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.read_model import Log, line_view
-from promptpotter.shared.errors import ConflictError, FileKind, PotterError
+from promptpotter.shared.errors import ConflictError, FileKind
 from promptpotter.shared.identity import Principal
 
 COMMAND_LOG_FILE = "commands.jsonl"
@@ -375,7 +375,7 @@ class CommandBook:
                 if event.idempotency_key != idempotency_key or event.subject != subject:
                     continue
                 if event.kind != kind or event.act_digest != act_digest:
-                    raise PotterError(
+                    raise ConflictError(
                         f"Key {idempotency_key!r} already names a {event.kind} command with "
                         f"another payload here; send this {kind} under a key of its own.",
                         code="idempotency_key_reused",

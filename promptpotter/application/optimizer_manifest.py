@@ -84,7 +84,7 @@ from promptpotter.shared.errors import (
     OperatorInputError,
     OptimizerOutputError,
     PayloadInvalidError,
-    PotterError,
+    ServerFaultError,
     unknown_slots_said,
 )
 from promptpotter.shared.hashing import normalized_module, stable_hash
@@ -699,7 +699,7 @@ def _refuse_unknown_slots(selected: ManifestSelection) -> None:
                 for field, text in template.prompt_fields().items()
                 if any("{{" + slot + "}}" in text for slot in unknown)
             ]
-            raise PotterError(f"{unknown_slots_said(node, unknown)} at {at}", code=FileKind.OPTIMIZER_PROMPT.code)
+            raise ServerFaultError(f"{unknown_slots_said(node, unknown)} at {at}", code="optimizer_prompt_invalid")
 
 
 def _refuse_couplings(selected: ManifestSelection) -> None:

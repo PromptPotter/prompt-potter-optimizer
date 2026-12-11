@@ -8,7 +8,7 @@ from functools import cache
 from importlib import metadata
 from typing import NamedTuple
 
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import UnprocessableError
 
 
 class Extra(StrEnum):
@@ -97,7 +97,7 @@ def install_hint(extra: Extra) -> str:
     return f'uv pip install "promptpotter[{extra}]"'
 
 
-class MissingExtraError(PotterError):
+class MissingExtraError(UnprocessableError):
     """An install defect, served 422: the webapp retries every 5xx as transient
     (`webapp/lib/api/client.ts::failureKind`), and no retry installs a package."""
 

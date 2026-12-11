@@ -47,7 +47,7 @@ from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, FR
 from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.layout import inner_trees_dir
 from promptpotter.infrastructure.store.stores import Stores, build_stores
-from promptpotter.shared.errors import CellUnscoreableError, PayloadInvalidError
+from promptpotter.shared.errors import CellFaultError, PayloadInvalidError
 from promptpotter.shared.identity import default_identity
 
 _INNER = "justlogic/d234"
@@ -126,10 +126,9 @@ def test_an_l4_override_moves_the_prompt_and_the_hash_of_every_preset(built_stor
 def test_an_arm_no_render_can_apply_is_banked_as_its_cells_fault(offline: Router) -> None:
     # At the seat's door, before its walk: never dropped to run the floor under the arm's name.
     unusable = {"l1_critique": {"layout": {"thinking_style": ["no_such_panel"]}}}
-    with pytest.raises(CellUnscoreableError) as cell_fault:
+    with pytest.raises(CellFaultError) as cell_fault:
         jumping_clock(inner_seat(workspace(default_identity("outer")), offline, "potter", unusable))
-    refused = cell_fault.value.__cause__
-    assert isinstance(refused, PayloadInvalidError) and refused.code == "optimizer_overlay"
+    assert cell_fault.value.kind == "optimizer_overlay", "the arm's fault banked no code of what refused it"
 
 
 def test_the_inner_campaign_id_separates_candidates_and_cells(built_stores: Stores) -> None:

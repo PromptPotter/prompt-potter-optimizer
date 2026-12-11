@@ -46,7 +46,14 @@ from promptpotter.infrastructure.holders import BoxLog, held_faults, in_flight
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.shared.clock import iso_z, utcnow_iso
-from promptpotter.shared.errors import ConflictError, FileKind, FileUnreadableError, PotterError
+from promptpotter.shared.errors import (
+    ConflictError,
+    FileKind,
+    FileUnreadableError,
+    PotterError,
+    ServerFaultError,
+    UnavailableError,
+)
 
 # How much of what a promoted process said before it died its refusal keeps.
 _LAST_WORDS_BYTES = 2000
@@ -125,7 +132,7 @@ class JobRegistry:
         """A launch ASKED: with a slot (``STARTING``) or a place in the queue."""
         with self.admission_gate():
             if (landing := self.landing()) is not None:
-                raise PotterError(
+                raise UnavailableError(
                     f"This box is landing code {landing[:12]} and admits nothing else until it "
                     "restarts on it. Nothing was started; launch again shortly.",
                     code="landing",
@@ -354,7 +361,10 @@ class JobRegistry:
         if ended is not None and self._refused(job):
             if launch_interrupted(ended):
                 ended = _withdrawn("stopped on request before it started")
-            said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended)))
+            said = Refusal.of(ended if isinstance(ended, PotterError) else ServerFaultError(str(ended)))
+        elif isinstance(ended, PotterError):
+            # The refusal that stamped its cycle's stop: the stop keeps its words, this line its code and details.
+            said = Refusal.of(ended)
         self._log.append(JobEnded(job_id=job_id, at=utcnow_iso(), refusal=said, undone=undone))
 
     def undone(self, job_id: str) -> str | None:

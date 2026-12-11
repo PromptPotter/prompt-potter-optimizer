@@ -9,7 +9,7 @@ describe("ProposeFromRows — a paid turn reads the draft's served refusal, as S
 
   it("a keyless upload's Propose is disabled beside its refusal", () => {
     const refusal = {
-      code: "no_api_key",
+      code: "no_api_key" as const,
       message: NO_KEY,
       details: {},
       next_acts: [],

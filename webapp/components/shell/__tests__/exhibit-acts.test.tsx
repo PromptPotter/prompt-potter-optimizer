@@ -75,7 +75,7 @@ function tree(campaignId: string, cycleId: string, filable: Filable[]) {
         offers: null,
         label: null,
         refusal: {
-          code: "read_only",
+          code: "read_only" as const,
           message: READ_ONLY,
           details: {},
           next_acts: [],

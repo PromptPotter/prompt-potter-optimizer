@@ -19,7 +19,6 @@ from promptpotter.domain.command_events import (
     CommandAckStatus,
     CommandEffect,
     CommandRecord,
-    KeptRefusal,
     draft_subject,
 )
 from promptpotter.domain.command_kinds import CommandKind, Door
@@ -35,6 +34,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
 from promptpotter.domain.phases import StopReason
+from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import rung_until
@@ -252,7 +252,7 @@ def _at_leaf[P: CyclePayload](payload: P, leaf: CycleHop) -> P:
 
 def _rejected(command_id: str, detail: str, refused: Exception) -> CommandAckRecord:
     """Its end keeps the refusal its door serves, where it is one."""
-    kept = KeptRefusal.of(refused) if isinstance(refused, PotterError) else None
+    kept = Refusal.of(refused) if isinstance(refused, PotterError) else None
     return CommandAckRecord(command_id=command_id, status="rejected", detail=detail, refusal=kept)
 
 

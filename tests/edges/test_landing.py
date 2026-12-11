@@ -45,7 +45,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.presentation.cli import main as cli_main
-from promptpotter.shared.errors import ConflictError, NotFoundError
+from promptpotter.shared.errors import NotFoundError, PotterError
 from promptpotter.shared.hashing import ADDRESS_HEX
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -142,7 +142,7 @@ def test_older_code_refuses_to_land_a_root_newer_code_landed_and_drops_nothing(b
     # A cache this code cannot read: a landing it ran would drop what the newer code wrote.
     fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
     write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
-    with pytest.raises(ConflictError, match=r"v999\.0\.0 landed it"):
+    with pytest.raises(PotterError, match=r"v999\.0\.0 landed it"):
         apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     assert fold.exists(), "older code dropped a file the newer code landed"
 
@@ -227,7 +227,7 @@ def test_a_landing_refuses_a_charge_book_whose_settle_another_writer_split(built
         booked(book, line)
     found = plan_landing(built_stores.root, reset=False)
     assert found.refused and [one.path for one in found.unloadable] == [book.path], "a book that does not fold landed"
-    with pytest.raises(ConflictError):
+    with pytest.raises(PotterError):
         apply_landing(built_stores.root, found)
     assert book.path.is_file(), "a landing dropped the money a book held"
 
@@ -367,7 +367,7 @@ def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writ
     for reset in (False, True):
         refused = plan_landing(stores.root, reset=reset)
         assert refused.refused and list(refused.unknown) == [stray], "a file no row names landed"
-        with pytest.raises(ConflictError):
+        with pytest.raises(PotterError):
             apply_landing(stores.root, refused)
     assert refused.reset is not None
     assert unread.events.is_file(), "a refused landing dropped run data"
@@ -378,7 +378,7 @@ def test_a_landing_refuses_run_data_no_reader_takes_and_drops_none_of_it(unread:
     root = unread.stores.root
     refused = plan_landing(root, reset=False)
     assert refused.refused and [one.path for one in refused.unloadable] == [unread.events], refused.said
-    with pytest.raises(ConflictError):
+    with pytest.raises(PotterError):
         apply_landing(root, refused)
     assert unread.events.is_file(), "a landing dropped run data unasked"
 

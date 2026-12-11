@@ -9,7 +9,7 @@ from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import NodeSpendBound
 from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import PipelineData
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import UnavailableError
 from promptpotter.shared.extras import MissingExtraError
 from promptpotter.shared.worded import Worded
 
@@ -33,7 +33,7 @@ def unit_count(n: int, unit: MeasuredUnit) -> str:
     return f"{n} {unit if n == 1 else unit_plural(unit)}"
 
 
-class BackendUnreachableError(PotterError):
+class BackendUnreachableError(UnavailableError):
     code = "backend_unreachable"
 
     def __init__(self, connector: str, backend_url: str, detail: str = "") -> None:

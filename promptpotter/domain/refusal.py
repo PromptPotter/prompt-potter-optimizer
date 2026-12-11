@@ -2,20 +2,20 @@
 `main.py::ErrorEnvelope`, MCP's error data and `tools/call` error result, the terminal's `--json`),
 each door only rendering it, and what a store holds beside what it serves."""
 
-from typing import Any
+from typing import Any, Never
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from promptpotter.domain.account_words import refusal_words
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import PotterError, served_status
+from promptpotter.shared.errors import FiledCode, PotterError, served_row
 
 
 class Refusal(FrozenModel):
     """A refusal as served: the rest of the answer it rides in serves on beside it."""
 
-    code: str = Field(description="The code a client branches on: the refusal's kind.")
+    code: FiledCode = Field(description="The code a client branches on: the refusal's kind.")
     message: str = Field(description="The sentence an operator reads, naming its remedy; never a verb or flag.")
     details: dict[str, Any] = Field(description="The refusal's facts, by name.")
     next_acts: tuple[NextAct, ...] = Field(
@@ -24,12 +24,6 @@ class Refusal(FrozenModel):
     notes: tuple[str, ...] = Field(
         default=(), description="What the refusal's path left past its sentence, each line as said."
     )
-
-    @field_validator("code")
-    @classmethod
-    def _served(cls, code: str) -> str:
-        served_status(code)
-        return code
 
     @classmethod
     def of(cls, refused: PotterError) -> Refusal:
@@ -45,10 +39,12 @@ class Refusal(FrozenModel):
         )
 
 
-class RefusalError(PotterError):
+class RefusalError(PotterError[Never]):
     """A kept `Refusal` raised as itself (a command's end read again): every door serves it whole,
-    its acts and notes with it, never a refusal rebuilt from its code and sentence."""
+    its acts and notes with it, under its filed code's status (`served_row`), a retired code's too."""
 
     def __init__(self, refusal: Refusal) -> None:
-        super().__init__(refusal.message, code=refusal.code, details=refusal.details)
-        self.refusal = refusal
+        super().__init__(refusal.message, details=refusal.details)
+        self.code, _status = served_row(refusal.code)
+        # A code no group holds is served as the fault it is, its sentence and facts as filed.
+        self.refusal = Refusal(**{**dict(refusal), "code": self.code})

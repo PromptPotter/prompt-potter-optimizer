@@ -38,7 +38,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | R13; decision: a run's budget read live |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
-| B 4 | R17 | a served code is a type | PARTLY | `code="…"` literals 145/56 | L | — |
+| B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | none yet · 4 rows | L | decided 12-11: charges and definitions survive a wipe |
 | C 1 | R23 | one `Resolution` reads a run | OPEN | none yet · 9 rows | B unv. | decision: a cycleless log's scorer |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decision: `answer_format` |
@@ -385,40 +385,8 @@ none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a cappe
 
 ## R17 · A served code is a type; a filed code outlives its row
 
-Lane B, after R16 · **PARTLY** (`65836bda5`) · probe: `git grep -cE 'code="[a-z_]+"' -- promptpotter` 145 / 56
-files · keys: L · files: `shared/errors.py`, `domain/refusal.py`, `main.py`, `command_events.py`.
-
-- **A served code no literal spells is proven only at runtime** (x14-refuse, 12-02; cut by served-code-rows,
-  12-11: a raise naming a code no group of `shared/errors.py::ServedCode` holds now fails `mypy`): what enters by
-  `shared/errors.py::served` still fails as a `ValueError` where it is built, namely a filed `Refusal.code` (a
-  `str`, so `main.py`'s three `Refusal(code=…)` too) and a `FileKind` row, whose tuple `mypy` checks against no
-  signature. Root: the wire's code is the union, with its landing key and step. **Re-test:** a scratch
-  `Refusal(code="no_such", …)` fails `mypy`.
-- **A 409 is raised bare where a catcher reads `ConflictError`** (served-code-rows, 12-11): `jobs/quota.py`,
-  `jobs/launcher/admission.py`, `money_admit.py` and `command_log.py` raise bare `PotterError` with a 409 code, so
-  `except ConflictError` (`presentation/cli/commands/launch.py`, `datasets/startability.py`) never sees them.
-  Root: the class is picked from the code's group. **Re-test:** no bare `PotterError` raise passes a `Served409`
-  literal.
-- **A retired code strands every home that filed it** (served-code-rows, 12-11): `domain/refusal.py::Refusal._served`
-  validates a filed code against today's table, so dropping a code refuses every box log and command log holding
-  it, with no step asked for. Root: a filed code outlives its row (a retired group, or a step at the retirement).
-  **Re-test:** a line filed under a since-removed code still reads.
-- **The error handler names a code no row holds** (served-code-rows, 12-11; read, not run): `main.py` builds a code
-  from `HTTPStatus(...).name`; a status with no row (406, 415) raises inside the handler. Root: the handler maps a
-  status to a declared code. **Re-test:** a 415 is served as a `Refusal`, not a 500.
-- **A kept refusal stores a status no door re-raises** (x23-land1, 12-03; filed by x23-land3):
-  `command_events.py::KeptRefusal` keeps and serves `http_status` beside its `Refusal`, but `KeptRefusal.raised`
-  has no caller, so the status is written for a re-raise that never happens. Root: the kept refusal is its
-  `Refusal` alone, its status derived from its code (`shared/errors.py::SERVED_STATUS`) where a door serves it.
-  **Re-test:** `git grep -n "def raised" -- promptpotter` names no `KeptRefusal` method.
-- **An unstartable dataset is a refused input** (x13-author, 12-02): `domain/dataset_start.py::DatasetUnstartableError`
-  subclasses the refusal though `BACKEND_UNREACHABLE` / `SOURCE_UNREACHABLE` / `MISSING_EXTRA` name no value anyone
-  wrote, so a mid-run `datasets/loaders.py::fetch_bank` outage stops `input_refused`. Root: unstartable is its own
-  error, not a refusal. **Re-test:** a source outage at a resume stops on no `*_refused` reason.
-- **An inner cell's fault and an operator refusal share one string** (x23-initwords, 12-03, a symptom):
-  `inner/spawn.py::_continue_inner_campaign` raises `CellUnscoreableError` with refusal prose that may reach the
-  outer optimizer. Root: the fault carries a code its reader words. **Re-test:**
-  `git grep -n "CellUnscoreableError(" -- promptpotter/application/inner/spawn.py`: none in it raises prose.
+Lane B · **DONE** (r17) · probe: bare `PotterError(` 0, a refusal class outside the status classes 0; no row
+stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
@@ -457,59 +425,14 @@ operator).
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
-Lane C, first · **OPEN** · probe: none yet; 9 rows stand · keys: B unv. (`_select` picks the optimizer a leg runs) ·
-files: `pipeline_resolve.py`, `preflight.py`, `optimizer_manifest.py::_select`, `initialization/wiring.py` · needs:
-the decision which scorer a cycleless log serves ([`roadmap.md`](roadmap.md) § Forks left to the operator).
+Lane C, first · **OPEN** · probe: none yet; 1 row stands · keys: B unv. (`_select` picks the optimizer a leg runs) ·
+files: `pipeline_resolve.py`, `preflight.py`, `optimizer_manifest.py::_select`, `initialization/wiring.py`.
 
-- **A run's routes are assembled twice, and selection caches I/O by hand-kept stamps** (x15-admit, 12-03):
-  `preflight.py::unpriced_routes` and `_unlisted_refusal` each gather the task routes plus the optimizer's llm nodes,
-  both now inside `route_refusal` (x16-conn), so one gather feeds both;
-  `optimizer_manifest.py::_select` is `lru_cache`d on file stamps that now carry the catalogue and the snapshot,
-  because the effort floor reads them. Root: `Resolution` holds the run's route roster; the floor reads the
-  catalogue the check-in already loaded. **Re-test:** `_stamps` names no catalogue file.
 - **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09): the
   gate's `definitions-open` opens a definition to its first row read, whole only where its graph is its own (4);
   a serving connector's graph is its backend's (9), and L4's derives from a panel whose resolve cuts each seat's
   bank (12, `inner/tasks.py`). Root: a seat's geometry off its declared `dataset_split`; a serving connector
   ships the schema it serves. **Re-test:** `gate.py --only definitions-open` prints no `short` line.
-- **A scorer's proof is a property read's side effect** (x18-scorer, 12-03): `initialization/open_cycle.py::open_launch`
-  and `initialization/scoring_scope.py::arm_diagnostic_scoring` read `session.scoring` (`# noqa: B018`) only so
-  `Resolution.proven_scorer` and the judge checks refuse before spend. Root: the proof is made where a resolution
-  meets its connector, `initialization/wiring.py::bind_resolution`. **Re-test:**
-  `git grep -c "noqa: B018" -- promptpotter` is 0.
-- **A log's scope is said twice** (x18-scorer, 12-03): `views/measurement_log.py::_leaderboard_page` branches
-  on `LogUnder.rows`' type while `CellsScope.hop` says the same (an `assert hop is not None`). Root: `CellsScope`
-  carries a typed scope (dataset or cycle) its `LogUnder` is built from. **Re-test:** no `assert hop is not
-  None` in `measurement_log.py`.
-- **A readout's stop digest reads the pre-lock resolution** (x18-scorer, 12-03, a symptom):
-  `views/readout.py::ReadoutProjection._stop_digest` reads the session's resolution held since `open_readout`;
-  a dials lock moves only `scoring`, so no shown value moves today. Root: it reads `cycle_config(stores, at)`
-  as `_rounds` reads `resolved`. **Re-test:** `_stop_digest` holds no resolution.
-- **The origin proof reads no served graph** (L4 pilot, 12-05): the landing reads each workspace origin beside its
-  definition and scorer's form as Start does (`landing.py::_start_why` → `datasets/prompts.py::proven_origin`), but
-  names the scored node off the definition alone: a served graph's (no walks of its own, a chain's last declaring no
-  `prompt_info`) is said `unproven`; a node the served graph alone fires (`PipelineNode.fired_on`) it assumes absent, so
-  one would be refused wrongly; and a served node's own fields (a stray, an unplaced variable) are read at Start alone.
-  Root: the landing reads the graph the dataset last resolved on (its last `resolved_run`'s `PipelineRead`).
-  **Re-test:** an origin setting a field its served scored node does not declare fails `land-data --dry-run`, named; one
-  on a node a served node's `fired_on` displaces passes.
-- **The free fence asks for every provider, not the ones the run's nodes name** (x18-dbpay, 12-03):
-  `free_tier.py::free_fence` reads `cells_paid_by(stores, connector, providers())` before any node is laid,
-  so a free-tier account is fenced unless it holds a key for every provider; `anthropic` joined
-  `providers()` with dbllmbench's payer. Root: the fence reads the providers the laid nodes name.
-  **Re-test:** a free-tier account holding keys for its task's providers, and no `anthropic` key, runs a
-  dspy task unfenced.
-- **A resume's defaults drift warns by part, not leaf** (EP 08, 12-02): `pipeline_resolve.py::defaults_drift`
-  compares `DefaultsPin` whole and refuses no resume now (`mint.py::resolve_resume`; untraced: an L4 seat's
-  `treatment.digest` in the outer origin hash), so a leaf the run never laid still warns. Root: it names the laid
-  leaves, as `moved_leaves` does. **Re-test:** a pin moving an unlaid leaf resumes with no drift warning.
-- **mint pays the decomposition itself, so the host door loads `bench/llm_call`** (w11-web3 census, 11-28;
-  x15-kern, 12-02): the framing helpers moved below the bench, but `initialization/mint.py::_framed` still calls
-  `bench/task_context.py::commit_task_framing` (mint its only caller), which imports `bench/llm_call.py`; the stdio
-  host fact in `tests/edges/test_host_surface.py` runs near its 2 s budget. Root: the decomposition is the check-in's mode,
-  priced at mint only because the cycle id hashes the framing; it could move to the check-in stage
-  (`datasets/origin_resolve.py`), which moves when the call is paid. **Re-test:**
-  `git grep -c "bench.task_context" -- promptpotter/application/initialization/mint.py` is 0.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
@@ -1042,8 +965,6 @@ tables) · probe:
   promptpotter` 2 → 0: `ReviewReading.check_ids` and its writer go
 - `promptpotter/application/optimizers/potter/knobs.py` · `EscalationKnobs.couplings` lists its knobs by hand → the
   rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
-- `promptpotter/shared/errors.py` · `SlugTakenError` and `RateLimitedError` pass `code=` through `super().__init__`
-  → a class attribute, as their siblings (R17)
 - `promptpotter/domain/head_to_head_plan.py` · `_Key` refuses `-` where `ArmRequest.arm_key` takes it → one key
   grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in

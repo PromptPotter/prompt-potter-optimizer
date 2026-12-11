@@ -8,7 +8,7 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import DiagnosticError, ErrorCategory, InputAuthor
+from promptpotter.shared.errors import DiagnosticError, ErrorCategory, InputAuthor, ServedCode
 from promptpotter.shared.worded import Worded
 
 
@@ -368,7 +368,7 @@ class RunPhaseInfo(NamedTuple):
 QUEUE_STARTS_ITSELF = "it starts by itself when a slot frees"
 
 
-def worded_refusal(code: str, said: str, *acts: NextAct) -> Refusal:
+def worded_refusal(code: ServedCode, said: str, *acts: NextAct) -> Refusal:
     return Refusal(code=code, message=said, details={}, next_acts=acts)
 
 

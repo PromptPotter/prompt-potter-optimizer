@@ -27,13 +27,15 @@ from promptpotter.application.optimizer_manifest import checkin_template
 from promptpotter.application.origin_listing import list_datasets, list_origins
 from promptpotter.application.pipeline_resolve import declared_config, experiment_outside_run
 from promptpotter.application.read_params import DatasetCellsParams
+from promptpotter.application.run_stop import run_end
 from promptpotter.application.views.measurement_log import cells_scope
 from promptpotter.config import paths
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import harbor as harbor_connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign_config import CycleConfig
-from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
+from promptpotter.domain.dataset_start import SourceUnreachableError, StartBlock
+from promptpotter.domain.phases import StopReason
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.identity import grants
 from promptpotter.infrastructure.store.dataset_access import (
@@ -54,10 +56,12 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import (
     ConflictError,
     DatasetAccessError,
+    ErrorCategory,
     FileUnreadableError,
     PayloadInvalidError,
     SlugTakenError,
 )
+from promptpotter.shared.extras import MissingExtraError
 from promptpotter.shared.identity import default_identity
 
 _TERMNORM = {"pipeline": {"connector": "termnorm"}}
@@ -167,7 +171,7 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
         fresh = startability.dataset_reading(built_stores, "hubfresh")
         assert fresh.block is StartBlock.MISSING_EXTRA, "an unheld bank listed as startable"
         hubfresh = runnable_definition(resolve_dataset(built_stores, "hubfresh"))
-        with pytest.raises(DatasetUnstartableError):
+        with pytest.raises(MissingExtraError):
             startability.checkin_bank(built_stores, hubfresh)
     assert not offline.unrouted, f"a refused fetch reached the hub: {offline.unrouted}"
     # A hub this box cannot reach refuses the check-in typed, naming where it asked: never a 500.
@@ -177,12 +181,15 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
             raise FileNotFoundError("Couldn't find 'org/repo' on the Hugging Face Hub")
 
         unreachable.setattr(loaders, "source_rows", no_hub)
-        with pytest.raises(DatasetUnstartableError) as refused:
+        with pytest.raises(SourceUnreachableError) as refused:
             startability.checkin_bank(built_stores, hubfresh)
     assert refused.value.details == {
         "reason": StartBlock.SOURCE_UNREACHABLE.value,
         "source": "hub org/repo@c2 (FileNotFoundError)",
+        "category": ErrorCategory.CONNECTION,
     }, "an unreachable hub was not refused by its source"
+    # The network's, no value anyone wrote: a run it ends (a resume's fetch) stops as a backend outage does.
+    assert run_end(refused.value).reason is StopReason.BACKEND_UNREACHABLE, run_end(refused.value).reason
 
 
 @pytest.fixture

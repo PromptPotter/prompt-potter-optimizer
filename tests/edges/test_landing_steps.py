@@ -18,8 +18,11 @@ from promptpotter.application.maintenance.migration import StepRefusedError, Ste
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
 from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, jobs_dir, optimizers_root
+from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.job import Job
+from promptpotter.domain.records.box import JobEnded
 from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round_ending import RoundAdvance
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.holders import read_box
@@ -644,3 +647,56 @@ def test_a_step_carries_a_bar_crowns_unread_leader_pairing_off_its_own_close_and
     assert "1 close(s) left with no deciding pair" in said and "1 round_closed line(s) carried" in said, said
     list(translated(StepTree(tmp_path), _FACTS_FILED_ONCE))
     assert ledger.read_bytes() == once, "a second walk moved what the first left"
+
+
+_FILED_CODES = steps_from("55b5506b7a494050", "ef3160c3827c2b4d", STEPS)
+
+
+def _kept(code: str, status: int) -> bytes:
+    """A rejected act's ack as the key the step leaves filed it: its status beside its refusal."""
+    refusal: dict[str, object] = {"code": code, "message": "m", "details": {}, "next_acts": [], "notes": []}
+    ack: dict[str, object] = {
+        "record_type": "command_ack",
+        "command_id": code,
+        "status": "rejected",
+        "detail": "",
+        "answer": None,
+    }
+    ack |= {"effect": {"kind": "none"}, "refusal": {"http_status": status, "refusal": refusal}}
+    return json.dumps(ack | {"timestamp": "2026-12-01T00:00:00Z"}).encode()
+
+
+def test_a_step_flattens_each_kept_refusal_whose_status_its_code_gives_back_and_a_second_walk_moves_no_byte(
+    tmp_path: Path,
+) -> None:
+    # `producer_live` is retired (a 409 then and now); `landing` was filed 409 and is a 503 today: named, never guessed.
+    other = b'{"record_type":"command",  "command_id":"a"}'
+    (log := tmp_path / "projects/ada/.workspace/commands.jsonl").parent.mkdir(parents=True)
+    log.write_bytes(b"\n".join((other, _kept("producer_live", 409), _kept("landing", 409), b"")))
+    ((_step, said),) = translated(StepTree(tmp_path), _FILED_CODES)
+    assert "2 kept refusal(s) flattened" in said and "commands.jsonl:3 `landing` filed 409, a 503 today" in said, said
+    first, *acks, _end = (once := log.read_bytes()).split(b"\n")
+    assert first == other, "a line that keeps no refusal moved a byte"
+    read = [CommandAckRecord.model_validate_json(ack).refusal for ack in acks]
+    assert [kept and kept.code for kept in read] == ["producer_live", "landing"], read
+    ((_step, said),) = translated(StepTree(tmp_path), _FILED_CODES)
+    assert "nothing to translate" in said and log.read_bytes() == once, "a second walk moved a byte"
+    # A box line holds no status: the step opens no box log, and a code no group holds reads as filed.
+    (box := tmp_path / "jobs" / BOX_LOG_FILE).parent.mkdir()
+    gone = {"code": "zz_never_served", "message": "m", "details": {}}
+    ended = {"event": "ended", "job_id": "j", "at": "2026-12-01T00:00:01Z", "refusal": gone}
+    box.write_bytes(json.dumps(ended).encode() + b"\n")
+    was = box.read_bytes()
+    list(translated(StepTree(tmp_path), _FILED_CODES))
+    assert box.read_bytes() == was and JobEnded.model_validate(ended).refusal == Refusal.model_validate(gone)
+
+
+def test_a_step_refuses_a_kept_refusal_whose_code_no_group_holds_naming_its_line_code_and_filed_status(
+    tmp_path: Path,
+) -> None:
+    (log := tmp_path / "projects/ada/.workspace/commands.jsonl").parent.mkdir(parents=True)
+    log.write_bytes(b"\n".join((_kept("producer_live", 409), _kept("zz_never_served", 409), b"")))
+    was = log.read_bytes()
+    with pytest.raises(StepRefusedError, match=r"line 2 .*`zz_never_served`.*`Retired409`") as refused:
+        list(translated(StepTree(tmp_path), _FILED_CODES))
+    assert refused.value.path == log and log.read_bytes() == was, "a refused step wrote, or named another file"

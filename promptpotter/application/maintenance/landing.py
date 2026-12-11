@@ -105,7 +105,7 @@ from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, PotterError
+from promptpotter.shared.errors import PotterError, UnavailableError
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.named_rows import walked
 
@@ -511,12 +511,12 @@ def _locks(data_root: Path, unit: Path) -> list[Path]:
     ]
 
 
-def _refusal(data_root: Path, refused: LandingRefusal) -> ConflictError:
+def _refusal(data_root: Path, refused: LandingRefusal) -> PotterError:
     named = [path.relative_to(data_root).as_posix() for path in refused.paths[:_NAMED]]
     more = len(refused.paths) - len(named)
     said = f" ({', '.join(named)}{f', and {more} more' if more else ''})" if named else ""
     remedy = f": {refused.remedy}" if refused.remedy else ""
-    return ConflictError(
+    return UnavailableError(
         f"refusing to land the data root {data_root}, having written nothing: {refused.why}{said}{remedy}.",
         code="data_root_unlanded",
         details={"paths": named, "count": len(refused.paths)},

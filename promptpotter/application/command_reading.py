@@ -111,7 +111,8 @@ def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
     left = "" if undone is None else f" ({undone})"
     if stop is not None and stop.stop_reason is not None and stop.at >= job.created_at:
         status, said, acts = _ended(job.what, stop.stop_reason, stop)
-        return _JobRead(status, said + left, acts)
+        # The refusal its run closed its cycle on, as its END line filed it: the stop's words keep no code.
+        return _JobRead(status, said + left, acts, refusal=jobs.refusal(job.job_id))
     if (refusal := jobs.refusal(job.job_id)) is not None:
         # Never STARTed and stopped on request (withdrawn from the queue, interrupted in its opening): a cancel.
         stopped = job.started_at is None and refusal.code == "command_cancelled"
@@ -245,7 +246,7 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
             case "cancelled":
                 status, said = "cancelled", f"{filed.kind}: cancelled"
             case "rejected" if end.refusal is not None:
-                refusal = end.refusal.refusal
+                refusal = end.refusal
                 status, said = _refused(filed.kind, refusal, stopped=refusal.code == PassStoppedError.code)
                 acts = refusal.next_acts
             case "rejected":

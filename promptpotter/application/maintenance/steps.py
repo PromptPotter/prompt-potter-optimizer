@@ -23,7 +23,7 @@ from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin
 from promptpotter.infrastructure.store.file_kinds import Scope
 from promptpotter.infrastructure.store.io import parse_yaml, probe_lock, rmtree_robust, yaml_text
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-from promptpotter.shared.errors import PotterError, is_error_result
+from promptpotter.shared.errors import FILED_STATUS, PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
 
 # Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner tree's.
@@ -1680,6 +1680,46 @@ def _facts_filed_once(tree: StepTree) -> None:
     _bench_rows_name_their_bank(tree)
 
 
+# ---- r17: a kept refusal is its `Refusal` alone -----------------------------------------------------------------------
+
+
+def _filed_codes(tree: StepTree) -> None:
+    """Each command-log ack that keeps its refusal beside the status it was served with keeps the refusal alone, where
+    today's table gives that status back for its code; every other line stands byte for byte, so a second walk writes
+    nothing. The filed status is the one record of what a door served, so it is dropped unread nowhere: a code no
+    group holds refuses, by its line (its whole fix is one literal in that status's retired group), and a code whose
+    group is another status's today is carried and named, since no literal mends it and its kept refusal is served
+    under its code's status from here on. A box line files no status: its code reads as filed."""
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        lines = tree.read(log).decode("utf-8").split("\n")
+        flattened = 0
+        for at, line in enumerate(lines, start=1):
+            try:
+                row = json.loads(line) if line.strip() else None
+            except ValueError as exc:
+                raise StepRefusedError(log, f"line {at} is not JSON: {exc}") from exc
+            if not isinstance(row, dict) or row.get("record_type") != "command_ack":
+                continue
+            if not isinstance(kept := row.get("refusal"), dict) or "http_status" not in kept:
+                continue
+            code, filed = kept["refusal"]["code"], kept["http_status"]
+            if (today := FILED_STATUS.get(code)) is None:
+                raise StepRefusedError(
+                    log,
+                    f"line {at} keeps a refusal filed {filed} under the code `{code}`, which no group of "
+                    f"`shared/errors.py` holds: add it to `Retired{filed}`",
+                )
+            if today != filed:
+                named = f"{log.relative_to(tree.home).as_posix()}:{at} `{code}` filed {filed}, a {today} today"
+                tree.did[f"kept refusal(s) served under their code's status of today ({named})"] += 1
+            row["refusal"] = kept["refusal"]
+            lines[at - 1] = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+            flattened += 1
+        if flattened:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+            tree.did["kept refusal(s) flattened to the refusal served"] += flattened
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -1801,4 +1841,5 @@ STEPS: tuple[Step, ...] = (
         "55b5506b7a494050",
         "r04: a job names its arm seat and what its exit could not do; no file's shape",
     ),
+    Step("55b5506b7a494050", "ef3160c3827c2b4d", "r17: a kept refusal is its refusal alone", _filed_codes),
 )

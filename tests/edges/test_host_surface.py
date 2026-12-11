@@ -59,7 +59,7 @@ from promptpotter.presentation.cli.commands.reads import rendered
 from promptpotter.presentation.cli.main import READ_VERBS, Arg, ReadVerb, build_parser, read_verb
 from promptpotter.presentation.mcp.server import _refused
 from promptpotter.shared.errors import (
-    SERVED_STATUS,
+    FILED_STATUS,
     BadRequestError,
     ConflictError,
     NotFoundError,
@@ -336,7 +336,7 @@ def test_a_served_from_round_act_pressed_through_the_api_is_admitted_by_its_payl
         headers={"Idempotency-Key": uuid.uuid4().hex},
     )
     # Past the payload, the address answers: no such campaign.
-    assert posted.status_code == SERVED_STATUS[NotFoundError.code], (
+    assert posted.status_code == FILED_STATUS[NotFoundError.code], (
         f"the served act's own value was refused by the payload it fills: {posted.json()}"
     )
 

@@ -19,7 +19,7 @@ from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.api.middleware.oidc import Resolved
-from promptpotter.shared.errors import OperatorInputError, PotterError, UnauthorizedError
+from promptpotter.shared.errors import OperatorInputError, PotterError, UnauthorizedError, UnavailableError
 from promptpotter.shared.identity import IdentityContext
 
 
@@ -27,7 +27,7 @@ def served_root(request: Request) -> Root:
     """The home the server landed at its start (`main.py::lifespan`); refused until it has."""
     root: Root | None = getattr(request.app.state, "root", None)
     if root is None:
-        raise PotterError("data root not landed", code="data_root_unlanded")
+        raise UnavailableError("data root not landed", code="data_root_unlanded")
     return root
 
 
@@ -59,7 +59,7 @@ IdentityDep = Annotated[IdentityContext, Depends(resolve_identity)]
 def get_job_registry(request: Request) -> JobRegistry:
     registry: JobRegistry | None = getattr(request.app.state, "job_registry", None)
     if registry is None:
-        raise PotterError("job registry not initialised", code="service_unavailable")
+        raise UnavailableError("job registry not initialised")
     return registry
 
 
@@ -70,7 +70,7 @@ def require_identity_bundle(request: Request) -> IdentityBundle:
     """The install's sign-in configuration, set at startup; refused until it is."""
     bundle: IdentityBundle | None = getattr(request.app.state, "identity_bundle", None)
     if bundle is None:
-        raise PotterError("identity backend not initialised", code="identity_not_initialised")
+        raise UnavailableError("identity backend not initialised", code="identity_not_initialised")
     return bundle
 
 

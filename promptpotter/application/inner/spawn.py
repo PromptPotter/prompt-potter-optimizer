@@ -68,7 +68,6 @@ from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, HEALED_HOLES, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
-from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.scoring import PipelineData
@@ -81,11 +80,13 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import (
+    CellFaultError,
     CellSendRefusedError,
     CellUnscoreableError,
     ErrorCategory,
     OperatorInputError,
     PayloadInvalidError,
+    cell_fault_said,
 )
 from promptpotter.shared.hashing import stable_hash
 
@@ -170,20 +171,16 @@ def _continue_inner_campaign(session: Launch, campaign: Campaign, train_data: Se
     hop = store.live_cycle(campaign.root_hop)
     run = session.store.campaigns.run_state(hop)
     if store.load(hop, moment=None) is None:
-        raise CellUnscoreableError(
-            f"its campaign {campaign.campaign_id} names successor {hop.cycle_id}, which has no index", spent={}
-        )
+        raise CellFaultError("successor_unindexed", {"campaign": campaign.campaign_id, "successor": hop.cycle_id})
     if not run.resumable:
-        raise CellUnscoreableError(
-            f"its campaign {campaign.campaign_id}/{hop.cycle_id} reads {run.run_phase} — another "
-            "producer owns it, and two runs writing one cycle is not a measurement",
-            spent={},
-        )
+        # Another producer owns it, and two runs writing one cycle is not a measurement.
+        facts = {"campaign": campaign.campaign_id, "cycle": hop.cycle_id, "run_phase": run.run_phase}
+        raise CellFaultError("producer_elsewhere", facts)
     bound = session.bound(CampaignCycle(campaign, hop.cycle_id))
     try:
         return resolve_resume(bound, campaign, train_data)
     except ConfigDriftError as refused:
-        raise CellUnscoreableError(str(refused), spent={}) from refused
+        raise CellFaultError(refused.code, refused.details) from refused
 
 
 def _cells(ctx: InnerSpawnContext) -> InnerCells:
@@ -242,7 +239,7 @@ async def _open_seat(
     # reaches the drift refusal rather than a fresh root.
     campaign = store.campaigns.load_campaign(cell.campaign_id)
     if campaign is not None and (refused := campaign_refusal(store, campaign)) is not None:
-        raise CellUnscoreableError(str(refused), spent={}) from refused
+        raise CellFaultError(refused.code, refused.details) from refused
     dataset = ctx.definitions[cell.dataset]
     async with init_services(dataset, stores=store) as session:
         train_data = _seat_rows(session, cell.dataset)
@@ -257,8 +254,8 @@ async def _open_seat(
         except PayloadInvalidError as refused:
             if refused.code != "optimizer_overlay":
                 raise
-            # The arm's fault, banked on its cell in the selection's own words, before anything is sent.
-            raise CellUnscoreableError(str(refused), spent={}) from refused
+            # The arm's fault, banked on its cell under the selection's code, before anything is sent.
+            raise CellFaultError(refused.code, refused.details) from refused
         # A spawner's run sends nothing of its own: each send is admitted by its book AND the ROOT's.
         declared = plan.cycle.config.optimization.budget
         armed = Budget() if at is None else store.campaigns.armed_budget(at)
@@ -288,7 +285,7 @@ async def _open_seat(
 
 async def _run_inner_campaign(
     cell: _InnerCell, minted: list[CycleHop], spawned_by: dict[str, Any]
-) -> tuple[CycleResult, list[Round], str]:
+) -> tuple[CycleResult, list[Round]]:
     """Runs in a FRESH task, so every ContextVar bound below is this cell's alone; the rounds its
     LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included."""
     store = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:])
@@ -301,11 +298,7 @@ async def _run_inner_campaign(
             # The seat's run ends inside: its exit is its END.
             ended, result = await run_job(job_id, store, act)
             spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
-            declared = ended.store.campaigns.last(ended.hop, RunPhaseRecord)
-    # Its words alone: the site its error filed is its own run state's to serve.
-    stop = None if declared is None else declared.stop_reading(None)
-    assert stop is not None, "an inner run ends declared"
-    return result, [rr for span in spans for rr in span.own], stop.said
+    return result, [rr for span in spans for rr in span.own]
 
 
 def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
@@ -338,7 +331,7 @@ async def run_inner_cycle(
             _run_inner_campaign(cell, minted, spawned_by), context=scope_context(measured=None)
         )
         try:
-            result, rounds, stopped = await inner_task
+            result, rounds = await inner_task
         except asyncio.CancelledError:
             if not inner_task.done():
                 inner_task.cancel()
@@ -349,7 +342,8 @@ async def run_inner_cycle(
             raise
         if result.end.reason not in HEALED_HOLES:
             break
-    said = f"its inner campaign {cell.campaign_id} stopped: {stopped}"
+    # Its reason alone: the words its stop filed are its own run state's to serve.
+    said = cell_fault_said("inner_stopped", {"campaign": cell.campaign_id, "reason": result.end.reason})
     if (refused := _REFUSALS.get(result.end.reason)) is not None:
         # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
         raise CellSendRefusedError(said, category=refused, spent={})

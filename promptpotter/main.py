@@ -6,7 +6,6 @@ import math
 import uuid
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager
-from http import HTTPStatus
 from typing import NamedTuple
 
 from fastapi import APIRouter, Depends, FastAPI, Request, Response
@@ -54,7 +53,15 @@ from promptpotter.presentation.api.routers.reads import READ_ROUTES, reads_route
 from promptpotter.presentation.mcp.server import HttpDoor
 from promptpotter.presentation.terminal.server_banner import render_server_banner
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import PotterError, RateLimitedError, graceful, served_status
+from promptpotter.shared.errors import (
+    PotterError,
+    RateLimitedError,
+    RetiredCode,
+    ServedCode,
+    TooLargeError,
+    graceful,
+    served_row,
+)
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -108,6 +115,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 class ErrorEnvelope(Refusal):
     """What every refusal and failure answers, whatever raised it: a refusal's `Refusal`, named by its log line."""
 
+    # The union, so the contract and the browser's types enumerate it; a filed row's is a string.
+    code: ServedCode | RetiredCode = Field(description="The code a client branches on: the refusal's kind.")
     error_id: str = Field(description="Names the server log line that holds this failure.")
 
 
@@ -157,13 +166,13 @@ def _error_response(
     request: Request,
     refused: Refusal,
     *,
-    status: int,
     headers: Mapping[str, str] | None = None,
     exc_info: bool = False,
     banked: bool = True,
 ) -> JSONResponse:
     error_id = uuid.uuid4().hex[:12]
-    code, details = refused.code, refused.details
+    details = refused.details
+    code, status = served_row(refused.code)
     reason = f"/{details['reason']}" if "reason" in details else ""
     # A refusal is the server doing its job, as loud as the access line it repeats; a 5xx is a failure.
     logger.log(
@@ -195,7 +204,6 @@ async def potter_error_handler(request: Request, exc: PotterError) -> JSONRespon
     return _error_response(
         request,
         Refusal.of(exc),
-        status=exc.http_status,
         headers=({"Retry-After": str(math.ceil(exc.retry_after_s))} if isinstance(exc, RateLimitedError) else None),
         banked=not isinstance(exc, RateLimitedError),
     )
@@ -219,20 +227,16 @@ async def routing_error_handler(request: Request, exc: HTTPException) -> JSONRes
     asked = request.url.path.removeprefix(_COMMANDS)
     if request.url.path.startswith(_COMMANDS) and asked not in CommandKind:
         unknown = f"No command kind {asked!r}; the kinds are {', '.join(CommandKind)}."
-        return _error_response(request, Refusal(code="command_kind_unknown", message=unknown, details={}), status=404)
-    return _error_response(
-        request,
-        Refusal(code=HTTPStatus(exc.status_code).name.lower(), message=exc.detail, details={}),
-        status=exc.status_code,
-        headers=exc.headers,
-    )
+        return _error_response(request, Refusal(code="command_kind_unknown", message=unknown, details={}))
+    code, _status = served_row(exc.status_code)
+    return _error_response(request, Refusal(code=code, message=exc.detail, details={}), headers=exc.headers)
 
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, _exc: Exception) -> JSONResponse:
     # `exc_info` logs the traceback beside the `error_id`, the only way back to it.
     return _error_response(
-        request, Refusal(code="internal_error", message="Internal server error", details={}), status=500, exc_info=True
+        request, Refusal(code="internal_error", message="Internal server error", details={}), exc_info=True
     )
 
 
@@ -405,7 +409,7 @@ class BodyBoundMiddleware:
             message = await receive()
             counted += len(message.get("body", b""))
             if counted > MAX_REQUEST_BYTES:
-                raise PotterError(_TOO_LARGE, code="too_large")
+                raise TooLargeError(_TOO_LARGE)
             return message
 
         await self.app(scope, bounded, send)
@@ -415,9 +419,7 @@ _TOO_LARGE = f"A request body holds at most {MAX_REQUEST_BYTES} bytes."
 
 
 def _too_large(scope: Scope) -> JSONResponse:
-    return _error_response(
-        Request(scope), Refusal(code="too_large", message=_TOO_LARGE, details={}), status=served_status("too_large")
-    )
+    return _error_response(Request(scope), Refusal(code="too_large", message=_TOO_LARGE, details={}))
 
 
 # Innermost of the stack, so the refusal carries every header the outer seams add.

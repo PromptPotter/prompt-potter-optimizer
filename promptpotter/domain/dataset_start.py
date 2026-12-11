@@ -2,7 +2,7 @@
 
 from enum import StrEnum
 
-from promptpotter.shared.errors import OperatorInputError
+from promptpotter.shared.errors import ErrorCategory, OperatorInputError, PotterError, SendRefusedError
 from promptpotter.shared.worded import Worded
 
 
@@ -31,11 +31,18 @@ START_BLOCK_WORDS: Worded[StartBlock, str] = Worded(
 assert START_BLOCK_WORDS.keys() == set(StartBlock)
 
 
-class DatasetUnstartableError(OperatorInputError):
-    code = "dataset_unstartable"
+class SourceUnreachableError(SendRefusedError):
+    """The network's, no value anyone wrote: a run it ends stops as a backend outage does, never refused."""
 
-    def __init__(self, name: str, block: StartBlock, *, source: str | None = None) -> None:
-        """*source* names where the rows were asked of, when that is what refused."""
-        said = START_BLOCK_WORDS[block] + (f" Asked of: {source}." if source else "")
-        details = {"reason": block.value} | ({"source": source} if source else {})
-        super().__init__(f"{name}: {said}", details=details)
+    code = "backend_unreachable"
+
+
+def unstartable(name: str, block: StartBlock, *, source: str | None = None) -> PotterError:
+    """Why *name* cannot start, raised by what blocked it: its definition's block is its operator's
+    422; an unreachable *source*, named by where its rows were asked of, is the network's 503. A
+    missing extra is the install's own error (`shared/extras.py::MissingExtraError`)."""
+    said = f"{name}: {START_BLOCK_WORDS[block]}" + (f" Asked of: {source}." if source else "")
+    details = {"reason": block.value} | ({"source": source} if source else {})
+    if block is StartBlock.SOURCE_UNREACHABLE:
+        return SourceUnreachableError(said, category=ErrorCategory.CONNECTION, details=details)
+    return OperatorInputError(said, code="dataset_unstartable", details=details)

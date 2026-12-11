@@ -16,7 +16,6 @@ from promptpotter.application.pipeline_resolve import cycle_config, draft_source
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRefusedError, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
@@ -95,20 +94,20 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
     can-run answer serves its `refusal` (`bench/line.py::BenchLine.refused`)."""
     if not campaign.active:
         return CampaignRefusedError(
-            PassRefusal.NOT_ACTIVE,
+            "campaign_not_active",
             f"campaign {campaign.campaign_id} is {campaign.lifecycle_status}, so nothing runs on "
             "it: restore it, or start a fresh campaign",
         )
     named, unread = _definition_read(stores, campaign.dataset_name)
     if unread is not None:
         return CampaignRefusedError(
-            PassRefusal.DEFINITION_UNREAD,
+            "definition_unread",
             f"campaign {campaign.campaign_id} runs on {campaign.dataset_name}, which reads as no "
             f"definition naming a connector, so nothing ran: {unread}",
         )
     if named != campaign.connector:
         return CampaignRefusedError(
-            PassRefusal.CONNECTOR_MOVED,
+            "connector_moved",
             f"campaign {campaign.campaign_id} was minted on {campaign.connector}, and "
             f"{campaign.dataset_name} now names {named}, so nothing ran: its measurements are "
             f"{campaign.connector}'s. Point {campaign.dataset_name} back at {campaign.connector}, "
@@ -250,9 +249,9 @@ def refuse_as_busy(job_registry: JobRegistry, job: Job) -> NoReturn:
     raise _machine_busy(job_registry)
 
 
-def _machine_busy(job_registry: JobRegistry) -> PotterError:
+def _machine_busy(job_registry: JobRegistry) -> ConflictError:
     oldest = next(iter(job_registry.list_running()), None)
-    return PotterError(
+    return ConflictError(
         "Every run slot on this machine is taken. Try again once one finishes.",
         code="machine_busy",
         details={

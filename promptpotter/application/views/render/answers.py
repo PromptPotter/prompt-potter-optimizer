@@ -31,7 +31,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import OperatorInputError, PotterError
+from promptpotter.shared.errors import OperatorInputError
 
 
 def bulletins(_params: ReadParams, read: AccountBulletins, _caller: Caller) -> CommandResult:
@@ -214,7 +214,7 @@ def head_to_head_command(mint: MintHeadToHeadPayload) -> str:
         return [(a.arm_key, r.declared_optimization(a)) for a in r.arms]
 
     if mint.campaign_config is not None or declared(back) != declared(request):
-        raise PotterError(f"no terminal line spells {mint.model_dump()}")
+        raise AssertionError(f"no terminal line spells {mint.model_dump()}")
     return shlex.join(["python", "-m", "promptpotter", *words])
 
 

@@ -18,6 +18,7 @@ from edges.factories import revise_matcher, spend_book
 from edges.security_world import _promoted, _sent
 from edges.spend_world import _MESSAGES, _FreeFence, _Plan
 from promptpotter.application import free_tier, worker
+from promptpotter.application.command_reading import read_command
 from promptpotter.application.datasets import ingest
 from promptpotter.application.datasets.draft_build import draft_wire
 from promptpotter.application.datasets.draft_campaign import owned_draft
@@ -226,6 +227,11 @@ def test_a_gold_outside_its_matchers_contract_is_one_refusal_at_every_door_befor
     assert (stop["stop_reason"], stop["detail"]) == (StopReason.INPUT_REFUSED, value["message"]), (
         f"the REST launch's cycle stopped another way: {stop}"
     )
+    # Its code outlives the stop's words: its job's END line files the refusal, which every door past the ask reads.
+    [standing] = read_command(world.stores, machine, posted.json()["command_id"]).standings
+    cycle_read = world.stores.campaigns.run_state(hop).refused_with
+    for door, served in (("its command's read", standing.refusal), ("its cycle's read", cycle_read)):
+        assert served is not None and served.model_dump(mode="json") == value, f"{door} served it uncoded: {served}"
     listed = dataset_reading(world.stores, DATASET).refused
     assert listed is not None and listed.code == value["code"], f"the listing reads it startable: {listed}"
     assert (world.net.backend.sent, world.net.llm.sent) == ([], []), "a refused bank was sent"

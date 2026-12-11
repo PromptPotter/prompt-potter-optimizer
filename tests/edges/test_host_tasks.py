@@ -51,7 +51,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.io import write_bytes
 from promptpotter.infrastructure.store.layout import cycle_dir_for
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NoApiKeyError, PotterError
+from promptpotter.shared.errors import ConflictError, NoApiKeyError, ServerFaultError
 from promptpotter.shared.identity import acting_principal
 
 pytestmark = pytest.mark.usefixtures("served_home")
@@ -168,7 +168,7 @@ def test_a_launch_whose_run_died_reads_failed_and_the_daily_quota_counts_only_wh
     assert quota.campaigns_today(caller.stores, registry, user_id) == 2
     for job, thrown, status in (
         (waiting, asyncio.CancelledError(), "cancelled"),
-        (slotted, PotterError("its probe failed"), "failed"),
+        (slotted, ServerFaultError("its probe failed"), "failed"),
     ):
         assert registry.stops(job.job_id, thrown) is None, "a launch that never ran read a run's stop"
         registry.release(job.job_id, thrown)
@@ -180,7 +180,7 @@ def test_a_launch_whose_run_died_reads_failed_and_the_daily_quota_counts_only_wh
     # Refused at its release after admission: no campaign minted, so it spent nothing.
     refused = launch()
     registry.move(refused.job_id, LaunchMove.ADMIT)
-    registry.release(refused.job_id, PotterError("its launch was refused"))
+    registry.release(refused.job_id, ServerFaultError("its launch was refused"))
     assert quota.campaigns_today(caller.stores, registry, user_id) == 1, (
         "the daily quota counted a launch that spent nothing, or lost one that did"
     )

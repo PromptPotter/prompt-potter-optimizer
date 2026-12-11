@@ -31,7 +31,7 @@ from promptpotter.application.read_params import (
 from promptpotter.application.served_dashboard import served_dashboard
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.checkin_draft import DatasetBasis
-from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandAckRecord, KeptRefusal
+from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandAckRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct
 from promptpotter.domain.command_payloads import (
     ArchiveCampaignPayload,
@@ -192,9 +192,7 @@ def test_a_scoped_reader_of_a_command_is_offered_only_the_acts_its_scope_files()
         CommandAckRecord(
             command_id=refused.command_id,
             status="rejected",
-            refusal=KeptRefusal(
-                http_status=409, refusal=Refusal(code="command_rejected", message="m", details={}, next_acts=(past,))
-            ),
+            refusal=Refusal(code="command_rejected", message="m", details={}, next_acts=(past,)),
         )
     )
     scoped = workspace(dataclasses.replace(_who("owner-1"), capabilities=frozenset({CAMPAIGN_CREATE_CAP})))

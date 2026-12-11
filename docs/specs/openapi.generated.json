@@ -6754,9 +6754,16 @@
         "description": "What every refusal and failure answers, whatever raised it: a refusal's `Refusal`, named by its log line.",
         "properties": {
           "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServedCode"
+              },
+              {
+                "$ref": "#/components/schemas/RetiredCode"
+              }
+            ],
             "description": "The code a client branches on: the refusal's kind.",
-            "title": "Code",
-            "type": "string"
+            "title": "Code"
           },
           "details": {
             "additionalProperties": true,
@@ -15581,6 +15588,33 @@
         "title": "ResolveOriginResponse",
         "type": "object"
       },
+      "Retired409": {
+        "enum": [
+          "job_unreadable",
+          "producer_live",
+          "queue_expired",
+          "queue_withdrawn",
+          "repair_refused"
+        ],
+        "type": "string"
+      },
+      "Retired422": {
+        "enum": [
+          "arms_unbound",
+          "mint_undeclared"
+        ],
+        "type": "string"
+      },
+      "RetiredCode": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Retired409"
+          },
+          {
+            "$ref": "#/components/schemas/Retired422"
+          }
+        ]
+      },
       "RevokeApiTokenPayload": {
         "additionalProperties": false,
         "description": "Revoke one of the caller's tokens: its next request is refused, and its open streams end.",
@@ -16782,6 +16816,226 @@
         "title": "ScoringPass",
         "type": "object"
       },
+      "Served400": {
+        "enum": [
+          "ambiguous_id",
+          "bad_request",
+          "command_door_refused",
+          "command_id_invalid",
+          "idempotency_key_missing",
+          "idempotency_key_too_long"
+        ],
+        "type": "string"
+      },
+      "Served401": {
+        "enum": [
+          "account_gone",
+          "credentials_doubled",
+          "host_bearer_refused",
+          "sign_in_required",
+          "token_malformed",
+          "token_revoked",
+          "token_unknown",
+          "unauthenticated"
+        ],
+        "type": "string"
+      },
+      "Served403": {
+        "enum": [
+          "accounts_full",
+          "read_only"
+        ],
+        "type": "string"
+      },
+      "Served404": {
+        "enum": [
+          "api_key_not_held",
+          "block_pack_not_found",
+          "bulletin_unknown",
+          "command_kind_unknown",
+          "command_target_not_found",
+          "draft_not_found",
+          "not_found",
+          "optimizer_unknown",
+          "provider_not_configured",
+          "provider_unknown",
+          "snippet_not_found",
+          "token_not_found"
+        ],
+        "type": "string"
+      },
+      "Served405": {
+        "const": "method_not_allowed",
+        "type": "string"
+      },
+      "Served406": {
+        "const": "not_acceptable",
+        "type": "string"
+      },
+      "Served409": {
+        "enum": [
+          "account_running",
+          "archive_writers",
+          "arm_halt_refused",
+          "arm_off_bench_set",
+          "arm_taken",
+          "bank_unreadable",
+          "banked_searchpoint_moved",
+          "block_pack_collision",
+          "block_pack_invalid",
+          "block_pack_repeats",
+          "block_snippet_held",
+          "box_log_unreadable",
+          "campaign_ceiling_held",
+          "campaign_ceiling_unshared",
+          "campaign_exists",
+          "campaign_not_active",
+          "campaign_roster_unreadable",
+          "command_cancelled",
+          "command_id_reused",
+          "command_log_unreadable",
+          "command_rejected",
+          "command_voided",
+          "config_drift",
+          "connector_moved",
+          "cycle_busy",
+          "cycle_minted_otherwise",
+          "definition_unread",
+          "diagnostic_refused",
+          "draft_held",
+          "export_unreadable",
+          "file_unreadable",
+          "graded",
+          "head_to_head_busy",
+          "held_elsewhere",
+          "host_undeletable",
+          "idempotency_key_acting",
+          "idempotency_key_reused",
+          "in_flight",
+          "inner",
+          "ledger_unreadable",
+          "machine_busy",
+          "manifest_unreadable",
+          "no_holdout",
+          "no_manifest",
+          "no_selection",
+          "origin_unscored",
+          "pass_stopped",
+          "quota_exceeded",
+          "resolver_not_owed",
+          "resume_diverged",
+          "roster_unpinned",
+          "ruler_unreadable",
+          "run_declined",
+          "run_detached",
+          "run_ending",
+          "run_held",
+          "run_queued",
+          "run_starting",
+          "run_stopping",
+          "selecting",
+          "slug_collision",
+          "spawner_ended",
+          "task_uncancellable",
+          "terms_version_stale",
+          "tokens_full",
+          "version_conflict"
+        ],
+        "type": "string"
+      },
+      "Served413": {
+        "const": "too_large",
+        "type": "string"
+      },
+      "Served415": {
+        "const": "unsupported_media_type",
+        "type": "string"
+      },
+      "Served422": {
+        "enum": [
+          "administered_by_host",
+          "api_key_malformed",
+          "archive_home_owned_by_install",
+          "arm_bench_unsplit",
+          "arm_unpriced",
+          "budget_unbounded",
+          "budget_unenforceable",
+          "budget_unpriced",
+          "bulletin_posted_by_host",
+          "campaign_config_invalid",
+          "cell_unpriced",
+          "concurrency_above_machine",
+          "concurrency_set_by_host",
+          "coupling_refused",
+          "dataset_not_found",
+          "dataset_panel_invalid",
+          "dataset_unstartable",
+          "extra_missing",
+          "fold_unexpressible",
+          "gold_outside_contract",
+          "host_allowance_exhausted",
+          "host_unsigned",
+          "ingest_failed",
+          "inner_cycle_unaddressed",
+          "model_below_reasoning_floor",
+          "model_unlisted",
+          "model_unpriced",
+          "no_api_key",
+          "not_on_free_tier",
+          "optimizer_overlay",
+          "optimizer_roster_open",
+          "optimizer_unfit_pipeline",
+          "origin_incomplete",
+          "pass_too_large",
+          "payload_invalid",
+          "pipeline_config_invalid",
+          "reasoning_effort_refused",
+          "reclaim_names_no_dataset",
+          "resume_declared",
+          "search_split_below_round",
+          "search_split_holds_no_round",
+          "snippet_unchanged",
+          "source_incomplete",
+          "spend_cap_below_round",
+          "token_scope_unheld",
+          "token_scope_unknown",
+          "unknown_provider",
+          "wire_key_unknown"
+        ],
+        "type": "string"
+      },
+      "Served429": {
+        "enum": [
+          "launch_contended",
+          "rate_limited"
+        ],
+        "type": "string"
+      },
+      "Served500": {
+        "enum": [
+          "context_overflow",
+          "data_root_exposed",
+          "internal_error",
+          "optimizer_prompt_invalid",
+          "request_too_large",
+          "sealed_keys_unopened",
+          "stored_config_invalid"
+        ],
+        "type": "string"
+      },
+      "Served503": {
+        "enum": [
+          "admission_gate_stuck",
+          "backend_unreachable",
+          "data_root_unlanded",
+          "identity_not_initialised",
+          "landing",
+          "resolver_failed",
+          "send_refused",
+          "service_unavailable"
+        ],
+        "type": "string"
+      },
       "ServedArm": {
         "additionalProperties": false,
         "description": "One arm as every round read serves it: its reading, its searchpoint and why it was refused.",
@@ -16943,6 +17197,49 @@
         ],
         "title": "ServedBulletin",
         "type": "object"
+      },
+      "ServedCode": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Served400"
+          },
+          {
+            "$ref": "#/components/schemas/Served401"
+          },
+          {
+            "$ref": "#/components/schemas/Served403"
+          },
+          {
+            "$ref": "#/components/schemas/Served404"
+          },
+          {
+            "$ref": "#/components/schemas/Served405"
+          },
+          {
+            "$ref": "#/components/schemas/Served406"
+          },
+          {
+            "$ref": "#/components/schemas/Served409"
+          },
+          {
+            "$ref": "#/components/schemas/Served413"
+          },
+          {
+            "$ref": "#/components/schemas/Served415"
+          },
+          {
+            "$ref": "#/components/schemas/Served422"
+          },
+          {
+            "$ref": "#/components/schemas/Served429"
+          },
+          {
+            "$ref": "#/components/schemas/Served500"
+          },
+          {
+            "$ref": "#/components/schemas/Served503"
+          }
+        ]
       },
       "ServedDashboard": {
         "additionalProperties": false,

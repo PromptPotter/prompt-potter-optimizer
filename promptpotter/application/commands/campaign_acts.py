@@ -3,7 +3,7 @@
 import asyncio
 import enum
 from collections.abc import Awaitable, Callable
-from typing import Any, Self, get_args
+from typing import Any, Final, Self, get_args
 
 from promptpotter.application import library
 from promptpotter.application.commands.dispatcher import Applier, Dispatched, DispatchedToDraft, Replaying
@@ -40,7 +40,13 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import strip_to_keepsake
-from promptpotter.shared.errors import ConflictError, OperatorInputError, OptimizerTimeoutError, PotterError
+from promptpotter.shared.errors import (
+    ConflictError,
+    OperatorInputError,
+    OptimizerTimeoutError,
+    PotterError,
+    UnavailableError,
+)
 
 
 async def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> Applier[object]:
@@ -132,7 +138,7 @@ async def discard_draft(dispatched: Dispatched[DiscardDraftPayload]) -> Applier[
 
 
 # The refusal of a turn no draft owes: a door that sent an empty answer reads it as "no turn".
-RESOLVER_NOT_OWED = "resolver_not_owed"
+RESOLVER_NOT_OWED: Final = "resolver_not_owed"
 
 
 class TurnFailure(enum.StrEnum):
@@ -192,7 +198,7 @@ async def resolve_origin(dispatched: DispatchedToDraft[ResolveOriginPayload]) ->
             raise
         except Exception as exc:
             cause = TurnFailure.of(exc)
-            raise PotterError(
+            raise UnavailableError(
                 f"{cause.said} It set nothing up; re-run the check-in to buy another turn.",
                 code="resolver_failed",
                 details={"cause": cause},

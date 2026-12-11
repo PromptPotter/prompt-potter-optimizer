@@ -110,23 +110,6 @@ class CommandRecord(FrozenModel):
 CommandEffect = Annotated[NoEffect | StandingEffect | DraftOpenedEffect | LaunchedEffect, Field(discriminator="kind")]
 
 
-class KeptRefusal(FrozenModel):
-    """An act's refusal as its door served it, kept on its end so any door reading the command
-    later serves it again, its status beside it: never rebuilt from a class name."""
-
-    http_status: int
-    refusal: Refusal
-
-    @classmethod
-    def of(cls, refused: PotterError) -> Self:
-        return cls(http_status=refused.http_status, refusal=Refusal.of(refused))
-
-    def raised(self) -> PotterError:
-        error = PotterError(self.refusal.message, code=self.refusal.code, details=self.refusal.details)
-        error.http_status = self.http_status
-        return error
-
-
 class CommandAckRecord(FrozenModel):
     """``applied`` = it HAPPENED; a loop command is ``accepted`` first, for the hold its
     `StandingEffect` names, and stays so if untaken until the run boundary ``voided`` it. ``cancelled``: its act was interrupted. A ``rejected``
@@ -139,7 +122,7 @@ class CommandAckRecord(FrozenModel):
     detail: str = ""
     effect: CommandEffect = Field(default_factory=NoEffect)
     answer: dict[str, Any] | None = None
-    refusal: KeptRefusal | None = None
+    refusal: Refusal | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     @model_validator(mode="after")

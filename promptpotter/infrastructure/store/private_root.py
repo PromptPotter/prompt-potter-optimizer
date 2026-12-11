@@ -6,13 +6,13 @@ import sys
 from pathlib import Path
 
 from promptpotter.infrastructure.store.io import file_stat
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import ServerFaultError
 
 _PRIVATE = 0o700
 _OTHERS = 0o077
 
 
-class DataRootExposedError(PotterError):
+class DataRootExposedError(ServerFaultError):
     code = "data_root_exposed"
 
     def __init__(self, root: Path, mode: int) -> None:

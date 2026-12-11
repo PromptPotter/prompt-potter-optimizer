@@ -4,9 +4,10 @@ import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, get_args
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, GetPydanticSchema, ValidationError
+from pydantic_core import core_schema
 
 #: The Account view's tabs, by key: a refusal whose remedy lives in one carries its key, and the
 #: layer serving the view words it (`domain/account_words.py::ACCOUNT_TAB_INFO`).
@@ -81,6 +82,21 @@ def cell_failure(
     return CellSendRefusedError(message, category=category, spent=spent)
 
 
+type CellFault = Literal["inner_stopped", "producer_elsewhere", "successor_unindexed"]
+
+
+def cell_fault_said(kind: ServedCode | RetiredCode | CellFault, facts: Mapping[str, object]) -> str:
+    """A cell's fault as the code that refused it, or its own kind, and its facts: the one wording a failed
+    cell banks, so no reader of it is handed the sentence an operator was served."""
+    return f"{kind}: " + ", ".join(f"{name}={value}" for name, value in facts.items())
+
+
+class CellFaultError(CellUnscoreableError):
+    def __init__(self, kind: ServedCode | RetiredCode | CellFault, facts: Mapping[str, object]) -> None:
+        super().__init__(cell_fault_said(kind, facts), spent={})
+        self.kind, self.facts = kind, facts
+
+
 # OpenRouter's (402 / 403), Anthropic's (400), OpenAI's 429 by its code (Gemini's limits say quota).
 _PROVIDER_CREDIT_REFUSAL = re.compile(
     r"requires more credits|[Ii]nsufficient credits|Key limit exceeded|credit balance is too low|insufficient_quota"
@@ -105,106 +121,214 @@ class PlainAct(BaseModel):
     reads: str = ""
 
 
-#: THE served codes, each by the status every door serves it with: a code is one row here, raised
-#: (`PotterError.http_status`) or served bare (`domain/refusal.py::Refusal`), and a code outside it
-#: refuses at its raise. A row holds no acts, which each refusal computes for itself.
-_SERVED_BY_STATUS = {
-    400: "ambiguous_id bad_request command_door_refused command_id_invalid idempotency_key_missing "
-    "idempotency_key_too_long",
-    401: "account_gone credentials_doubled host_bearer_refused sign_in_required token_malformed token_revoked "
-    "token_unknown unauthenticated",
-    403: "accounts_full read_only",
-    404: "api_key_not_held block_pack_not_found bulletin_unknown command_kind_unknown "
-    "command_target_not_found draft_not_found not_found optimizer_unknown provider_not_configured "
-    "provider_unknown snippet_not_found token_not_found",
-    405: "method_not_allowed",
-    409: "account_running archive_writers arm_halt_refused arm_off_bench_set arm_taken bank_unreadable "
-    "banked_searchpoint_moved block_pack_collision block_pack_invalid block_pack_repeats block_snippet_held "
-    "box_log_unreadable campaign_ceiling_held campaign_ceiling_unshared campaign_exists campaign_not_active campaign_roster_unreadable "
-    "command_cancelled command_id_reused command_log_unreadable command_rejected command_voided config_drift "
-    "connector_moved cycle_busy cycle_minted_otherwise definition_unread diagnostic_refused draft_held "
-    "export_unreadable file_unreadable graded head_to_head_busy held_elsewhere host_undeletable idempotency_key_acting "
-    "idempotency_key_reused in_flight inner ledger_unreadable machine_busy manifest_unreadable "
-    "no_holdout no_manifest no_selection origin_unscored pass_stopped quota_exceeded resolver_not_owed "
-    "resume_diverged roster_unpinned ruler_unreadable run_declined run_detached run_ending run_held run_queued "
-    "run_starting run_stopping selecting slug_collision spawner_ended task_uncancellable terms_version_stale "
-    "tokens_full version_conflict",
-    413: "too_large",
-    422: "administered_by_host api_key_malformed archive_home_owned_by_install arm_bench_unsplit arm_unpriced "
-    "budget_unbounded budget_unenforceable budget_unpriced bulletin_posted_by_host campaign_config_invalid "
-    "cell_unpriced concurrency_above_machine concurrency_set_by_host coupling_refused dataset_not_found "
-    "dataset_panel_invalid dataset_unstartable extra_missing fold_unexpressible gold_outside_contract "
-    "host_allowance_exhausted host_unsigned "
-    "ingest_failed inner_cycle_unaddressed model_below_reasoning_floor model_unlisted model_unpriced no_api_key "
-    "not_on_free_tier optimizer_overlay optimizer_roster_open optimizer_unfit_pipeline origin_incomplete "
-    "pass_too_large payload_invalid pipeline_config_invalid reasoning_effort_refused reclaim_names_no_dataset "
-    "resume_declared search_split_below_round search_split_holds_no_round snippet_unchanged source_incomplete "
-    "spend_cap_below_round token_scope_unheld token_scope_unknown unknown_provider wire_key_unknown",
-    429: "launch_contended rate_limited",
-    500: "context_overflow data_root_exposed internal_error optimizer_prompt_invalid "
-    "request_too_large sealed_keys_unopened stored_config_invalid",
-    503: "admission_gate_stuck backend_unreachable data_root_unlanded identity_not_initialised "
-    "landing resolver_failed send_refused service_unavailable",
+#: THE served codes, each spelled once, in the group named for the status every door serves it with,
+#: raised or bare (`domain/refusal.py::Refusal`): a raise naming a code no group holds fails `mypy`.
+# fmt: off
+type Served400 = Literal["ambiguous_id", "bad_request", "command_door_refused", "command_id_invalid",
+    "idempotency_key_missing", "idempotency_key_too_long"]
+type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_refused", "sign_in_required",
+    "token_malformed", "token_revoked", "token_unknown", "unauthenticated"]
+type Served403 = Literal["accounts_full", "read_only"]
+type Served404 = Literal["api_key_not_held", "block_pack_not_found", "bulletin_unknown", "command_kind_unknown",
+    "command_target_not_found", "draft_not_found", "not_found", "optimizer_unknown", "provider_not_configured",
+    "provider_unknown", "snippet_not_found", "token_not_found"]
+type Served405 = Literal["method_not_allowed"]
+type Served406 = Literal["not_acceptable"]
+type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused", "arm_off_bench_set", "arm_taken",
+    "bank_unreadable", "banked_searchpoint_moved", "block_pack_collision", "block_pack_invalid", "block_pack_repeats",
+    "block_snippet_held", "box_log_unreadable", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
+    "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
+    "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
+    "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
+    "file_unreadable", "graded", "head_to_head_busy", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
+    "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "machine_busy", "manifest_unreadable",
+    "no_holdout", "no_manifest", "no_selection", "origin_unscored", "pass_stopped", "quota_exceeded",
+    "resolver_not_owed", "resume_diverged", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
+    "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
+    "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
+type Served413 = Literal["too_large"]
+type Served415 = Literal["unsupported_media_type"]
+type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
+    "arm_bench_unsplit", "arm_unpriced", "budget_unbounded", "budget_unenforceable", "budget_unpriced",
+    "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced", "concurrency_above_machine",
+    "concurrency_set_by_host", "coupling_refused", "dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
+    "extra_missing", "fold_unexpressible", "gold_outside_contract", "host_allowance_exhausted", "host_unsigned", "ingest_failed",
+    "inner_cycle_unaddressed", "model_below_reasoning_floor", "model_unlisted", "model_unpriced", "no_api_key",
+    "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
+    "pass_too_large", "payload_invalid", "pipeline_config_invalid", "reasoning_effort_refused",
+    "reclaim_names_no_dataset", "resume_declared", "search_split_below_round", "search_split_holds_no_round",
+    "snippet_unchanged", "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
+    "unknown_provider", "wire_key_unknown"]
+type Served429 = Literal["launch_contended", "rate_limited"]
+type Served500 = Literal["context_overflow", "data_root_exposed", "internal_error", "optimizer_prompt_invalid",
+    "request_too_large", "sealed_keys_unopened", "stored_config_invalid"]
+type Served503 = Literal["admission_gate_stuck", "backend_unreachable", "data_root_unlanded",
+    "identity_not_initialised", "landing", "resolver_failed", "send_refused", "service_unavailable"]
+type ServedCode = (Served400 | Served401 | Served403 | Served404 | Served405 | Served406 | Served409 | Served413 |
+    Served415 | Served422 | Served429 | Served500 | Served503)
+#: A code this build raises no more, kept under the status it was served with: a home that filed it
+#: reads, and a kept refusal is served again as it was. Retiring a code MOVES its literal here from
+#: its served group; none is ever deleted.
+type Retired409 = Literal["job_unreadable", "producer_live", "queue_expired", "queue_withdrawn", "repair_refused"]
+type Retired422 = Literal["arms_unbound", "mint_undeclared"]
+type RetiredCode = Retired409 | Retired422
+# fmt: on
+#: A FILED code (`domain/refusal.py::Refusal.code`): typed where it is built, and on disk the string
+#: its door served then, checked against no table, so no code added, retired or forgotten moves the
+#: landing key or refuses a file.
+FiledCode = Annotated[ServedCode | RetiredCode, GetPydanticSchema(lambda _source, _handler: core_schema.str_schema())]
+_ROWS: Mapping[str, tuple[ServedCode | RetiredCode, int]] = {
+    code: (code, int(row.__name__[-3:]))
+    for group in (ServedCode, RetiredCode)
+    for row in get_args(group.__value__)
+    for code in get_args(row.__value__)
 }
-SERVED_STATUS: Mapping[str, int] = {
-    code: status for status, codes in _SERVED_BY_STATUS.items() for code in codes.split()
-}
+#: Every code a home may hold, by the status it is served with.
+FILED_STATUS: Mapping[str, int] = dict(_ROWS.values())
 
 
-def served_status(code: str) -> int:
-    if (status := SERVED_STATUS.get(code)) is None:
-        raise ValueError(f"{code!r} is served nowhere: declare its status in `SERVED_STATUS`")
-    return status
+def served_row(asked: str | int) -> tuple[ServedCode | RetiredCode, int]:
+    """THE answer where a refusal is served, total: a filed code and its status, or a status the
+    framework raised and its class's own code. One the table does not hold is this server's own
+    fault, logged by what was asked, never a status or a code guessed for it."""
+    row = _ROWS.get(asked) if isinstance(asked, str) else _STATUS_ROWS.get(asked)
+    if row is None:
+        logger.error("%r is in no group of the served table: served as this server's own fault", asked)
+        return _ROWS["internal_error"]
+    return row
 
 
-class PotterError(Exception):
-    http_status: int
-    code: str = "internal_error"
+class PotterError[C: ServedCode = ServedCode](Exception):
+    """Constructed nowhere: a refusal is raised by its status's class, the ones below, or a subclass
+    of one, so `except ConflictError` reads every 409. A class's own code is its class attribute."""
+
+    code: ServedCode | RetiredCode
 
     def __init__(
         self,
         message: str,
         *,
-        code: str | None = None,
+        code: C | None = None,
         details: dict[str, Any] | None = None,
         next_acts: tuple[PlainAct, ...] = (),
     ) -> None:
+        assert type(self) is not PotterError, "raise the refusal's status's class"
         super().__init__(message)
         if code is not None:
             self.code = code
         self.details: dict[str, Any] = details or {}
         self.next_acts = next_acts
-        self.http_status = served_status(self.code)
+
+    @property
+    def http_status(self) -> int:
+        return FILED_STATUS[self.code]
 
     @property
     def message(self) -> str:
         return str(self)
 
 
-class SendRefusedError(PotterError):
+class BadRequestError(PotterError[Served400]):
+    code: Served400 = "bad_request"
+
+
+class UnauthorizedError(PotterError[Served401]):
+    code: Served401 = "unauthenticated"
+
+
+class ForbiddenError(PotterError[Served403]):
+    code: Served403 = "read_only"
+
+
+class NotFoundError(PotterError[Served404]):
+    code: Served404 = "not_found"
+
+
+class MethodNotAllowedError(PotterError[Served405]):
+    code: Served405 = "method_not_allowed"
+
+
+class NotAcceptableError(PotterError[Served406]):
+    code: Served406 = "not_acceptable"
+
+
+class ConflictError(PotterError[Served409]):
+    code: Served409 = "version_conflict"
+
+
+class TooLargeError(PotterError[Served413]):
+    code: Served413 = "too_large"
+
+
+class UnsupportedMediaError(PotterError[Served415]):
+    code: Served415 = "unsupported_media_type"
+
+
+class UnprocessableError(PotterError[Served422]):
+    """A refused value is `PayloadInvalidError`'s, whose author's type is raised; a 422 no value
+    caused is a subclass of this one naming its code."""
+
+    code: Served422 = "payload_invalid"
+
+
+#: The act past every retryable refusal: the same ask, once its served wait passes.
+_RETRY = PlainAct(field="Retry-After", value="seconds to wait, then ask the same again")
+
+
+class RateLimitedError(PotterError[Served429]):
+    """It repeats as fast as it is asked, so the trail banks none of it (`main.py::_bank_refusal`)."""
+
+    code: Served429 = "rate_limited"
+
+    def __init__(self, message: str, *, retry_after_s: float, code: Served429 | None = None) -> None:
+        details = {"retry_after_s": round(retry_after_s, 3)}
+        super().__init__(message, code=code, details=details, next_acts=(_RETRY,))
+        self.retry_after_s = retry_after_s
+
+
+class ServerFaultError(PotterError[Served500]):
+    code: Served500 = "internal_error"
+
+
+class UnavailableError(PotterError[Served503]):
+    code: Served503 = "service_unavailable"
+
+
+#: Each status's class, whose own code is what a door serves for that status raised bare by the
+#: framework (`served_row`): every status group has exactly one.
+_STATUS_ROWS: Mapping[int, tuple[ServedCode | RetiredCode, int]] = {
+    _ROWS[raised.code][1]: _ROWS[raised.code]
+    for raised in (
+        BadRequestError,
+        UnauthorizedError,
+        ForbiddenError,
+        NotFoundError,
+        MethodNotAllowedError,
+        NotAcceptableError,
+        ConflictError,
+        TooLargeError,
+        UnsupportedMediaError,
+        UnprocessableError,
+        RateLimitedError,
+        ServerFaultError,
+        UnavailableError,
+    )
+}
+assert _STATUS_ROWS.keys() == {status for _code, status in _ROWS.values()}, "a status group has no class"
+
+
+class SendRefusedError(PotterError[Served422 | Served503]):
     """The run ENDS on the stop ``category`` maps to (``domain/phases.py::ERROR_CATEGORY_INFO``).
 
     ``tab`` is the Account tab its remedy lives in, as a KEY: each surface words it
     (`domain/account_words.py::refusal_words`), so no navigation wording rides the sentence."""
 
-    code = "send_refused"
+    code: Served422 | Served503 = "send_refused"
     tab: AccountTab | None = None
 
     def __init__(self, message: str, *, category: ErrorCategory, details: dict[str, Any] | None = None) -> None:
         super().__init__(message, details={"category": category, **(details or {})})
         self.category = category
-
-
-class BadRequestError(PotterError):
-    code = "bad_request"
-
-
-class UnauthorizedError(PotterError):
-    code = "unauthenticated"
-
-
-class NotFoundError(PotterError):
-    code = "not_found"
 
 
 class DatasetAccessError(NotFoundError):
@@ -219,15 +343,11 @@ class DatasetAccessError(NotFoundError):
         self.name = name
 
 
-class ConflictError(PotterError):
-    code = "version_conflict"
-
-
-class DiagnosticError(PotterError):
+class DiagnosticError(ConflictError):
     code = "diagnostic_refused"
 
 
-class CycleBusyError(PotterError):
+class CycleBusyError(ConflictError):
     code = "cycle_busy"
 
     def __init__(
@@ -252,19 +372,6 @@ class CycleBusyError(PotterError):
                 "started_at": started_at,
             },
         )
-
-
-#: The act past every retryable refusal: the same ask, once its served wait passes.
-_RETRY = PlainAct(field="Retry-After", value="seconds to wait, then ask the same again")
-
-
-class RateLimitedError(PotterError):
-    """It repeats as fast as it is asked, so the trail banks none of it (`main.py::_bank_refusal`)."""
-
-    def __init__(self, message: str, *, retry_after_s: float, code: str = "rate_limited") -> None:
-        details = {"retry_after_s": round(retry_after_s, 3)}
-        super().__init__(code=code, message=message, details=details, next_acts=(_RETRY,))
-        self.retry_after_s = retry_after_s
 
 
 class NoApiKeyError(SendRefusedError):
@@ -354,17 +461,16 @@ class InputAuthor(enum.StrEnum):
     BACKEND = "backend"
 
 
-class PayloadInvalidError(PotterError):
+class PayloadInvalidError(UnprocessableError):
     """A refused value; only its author's type is raised (`REFUSED_BY`), so no raise omits it."""
 
-    code = "payload_invalid"
     author: ClassVar[InputAuthor]
 
     def __init__(
         self,
         message: str,
         *,
-        code: str | None = None,
+        code: Served422 | None = None,
         details: dict[str, Any] | None = None,
         next_acts: tuple[PlainAct, ...] = (),
     ) -> None:
@@ -406,10 +512,11 @@ assert REFUSED_BY.keys() == set(InputAuthor)
 
 
 class SlugTakenError(ConflictError):
+    code = "slug_collision"
+
     def __init__(self, slug: str, suggested: str) -> None:
         super().__init__(
             f"A dataset named '{slug}' already exists. Suggested slug: {suggested}.",
-            code="slug_collision",
             details={"slug": slug, "suggested_slug": suggested},
         )
         self.slug = slug
@@ -484,36 +591,44 @@ _LANDED = (
 )
 
 
+class _FileRow(NamedTuple):
+    code: Served409 | Served500
+    remedy: str
+    acts: tuple[PlainAct, ...] = ()
+
+
 class FileKind(enum.Enum):
-    def __init__(self, code: str, remedy: str, acts: tuple[PlainAct, ...] = ()) -> None:
+    def __init__(self, code: Served409 | Served500, remedy: str, acts: tuple[PlainAct, ...] = ()) -> None:
         self.code = code
         self.remedy = remedy
         self.acts = acts
 
-    STORE = ("file_unreadable", "No reader repairs it.")
-    BANK = (
+    STORE = _FileRow("file_unreadable", "No reader repairs it.")
+    BANK = _FileRow(
         "bank_unreadable",
         "No reader repairs it: delete it, and a dataset with a source re-fetches it on its next start.",
     )
-    EXPORT = ("export_unreadable", "An export is disposable: re-run the cycle to export it.")
+    EXPORT = _FileRow("export_unreadable", "An export is disposable: re-run the cycle to export it.")
     # The landing refuses it, named, until a step translates it.
-    MANIFEST = ("manifest_unreadable", *_LANDED)
-    BOX_LOG = ("box_log_unreadable", *_LANDED)
+    MANIFEST = _FileRow("manifest_unreadable", *_LANDED)
+    BOX_LOG = _FileRow("box_log_unreadable", *_LANDED)
     # A line this build cannot read refuses every reader of its kind.
-    LEDGER = ("ledger_unreadable", *_LANDED)
+    LEDGER = _FileRow("ledger_unreadable", *_LANDED)
     # The account's: a line it cannot take refuses every command filed and every one read.
-    COMMAND_LOG = ("command_log_unreadable", *_LANDED)
+    COMMAND_LOG = _FileRow("command_log_unreadable", *_LANDED)
     # The tenant's δ ruler: a line it cannot take refuses every ruler read.
-    RULER = ("ruler_unreadable", *_LANDED)
+    RULER = _FileRow("ruler_unreadable", *_LANDED)
     # 500, not 422: the request was fine and the caller cannot fix a file the server persisted.
-    STORED_CONFIG = ("stored_config_invalid", "Fix the file.")
+    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file.")
     # An account's sealed keys (`wallet_store.py::TenantApiKeyStore`): no edit opens a seal.
-    SEALED_KEYS = (
+    SEALED_KEYS = _FileRow(
         "sealed_keys_unopened",
         "Restore the box key (`BOX_KEY_FILE`), or delete the account's api_keys.json and re-add its keys.",
     )
     # An optimizer prompt's manifest, the install's or the operator's copy shadowing it.
-    OPTIMIZER_PROMPT = ("optimizer_prompt_invalid", "Fix its template: it fills only the slots its node declares.")
+    OPTIMIZER_PROMPT = _FileRow(
+        "optimizer_prompt_invalid", "Fix its template: it fills only the slots its node declares."
+    )
 
 
 def unknown_slots_said(name: str, unknown: set[str]) -> str:
@@ -521,23 +636,19 @@ def unknown_slots_said(name: str, unknown: set[str]) -> str:
     return f"template {name!r} references unknown slot(s) {sorted(unknown)}"
 
 
-class FileUnreadableError(PotterError):
+class FileUnreadableError(PotterError[Served409 | Served500]):
     """Never a `ValueError`: a survey reads this type by name and lists its one subject unreadable."""
 
     def __init__(self, kind: FileKind, *, path: str, reason: str) -> None:
-        self.kind = kind
+        self.kind, self.code = kind, kind.code
         super().__init__(
             f"{path} is unreadable by this build ({reason}). {kind.remedy}",
             details={"path": path, "reason": reason},
             next_acts=kind.acts,
         )
 
-    @property
-    def code(self) -> str:  # type: ignore[override]  # derived from `kind`, its one holder
-        return self.kind.code
 
-
-class UngeneratedRequestError(PotterError):
+class UngeneratedRequestError(ServerFaultError):
     """A request refused before any generation: terminal, never resent, never billed."""
 
 
@@ -571,7 +682,7 @@ class ContextOverflowError(UngeneratedRequestError):
         )
 
 
-class ResumeDivergenceError(PotterError):
+class ResumeDivergenceError(ConflictError):
     """The run's DIVERGED stop, whose acts name the fork past it."""
 
     code = "resume_diverged"

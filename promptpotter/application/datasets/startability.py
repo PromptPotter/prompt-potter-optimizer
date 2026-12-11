@@ -27,7 +27,7 @@ from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import BackendUnreachableError
-from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
+from promptpotter.domain.dataset_start import StartBlock, unstartable
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
     dataset_not_found,
@@ -45,7 +45,7 @@ from promptpotter.shared.errors import (
     PotterError,
     fault_said,
 )
-from promptpotter.shared.extras import Extra, install_hint, installed
+from promptpotter.shared.extras import Extra, MissingExtraError, install_hint, installed, missing
 
 
 def offered(stores: Stores, name: str) -> bool:
@@ -122,14 +122,16 @@ def dataset_reading(stores: Stores, name: str) -> DatasetReading:
 
 def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     """The bank a check-in opens on, refused with the reason the listing serves."""
-    if _absent(dataset.owner.extra) is not None:
-        raise DatasetUnstartableError(dataset.name, StartBlock.MISSING_EXTRA)
+    if (extra := _absent(dataset.owner.extra)) is not None:
+        raise MissingExtraError(extra, missing(extra))
     held = held_bank(stores, dataset)
-    if (block := _held_block(dataset, held)) is not None:
-        raise DatasetUnstartableError(dataset.name, block)
+    if (block := _held_block(dataset, held)) is StartBlock.MISSING_EXTRA and (extra := source_extra(dataset)):
+        raise MissingExtraError(extra, missing(extra))
+    if block is not None:
+        raise unstartable(dataset.name, block)
     bank = fetch_bank(stores, dataset) if held is None else held
     if (block := _rows_block(bank)) is not None:
-        raise DatasetUnstartableError(dataset.name, block)
+        raise unstartable(dataset.name, block)
     return bank
 
 

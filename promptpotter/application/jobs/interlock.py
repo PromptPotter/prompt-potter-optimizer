@@ -11,7 +11,7 @@ from promptpotter.config.paths import ADMISSION_LOCK
 from promptpotter.config.settings import CODE_REVISION, LOCK_TIMEOUT
 from promptpotter.domain.records.box import Box
 from promptpotter.infrastructure.store.io import refuse_on_event_loop, take_lock
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import UnavailableError
 
 
 def landing_of(box: Box) -> str | None:
@@ -46,7 +46,7 @@ class AdmissionGate:
     def held(self, *, launching: bool) -> Iterator[None]:
         """A *launching* ask refuses past `LOCK_TIMEOUT`; work already admitted waits its turn."""
         refuse_on_event_loop("the admission gate")
-        stuck = PotterError(
+        stuck = UnavailableError(
             "The machine's admission gate is held by another process that has not "
             "released it. Nothing was started; retry shortly.",
             code="admission_gate_stuck",

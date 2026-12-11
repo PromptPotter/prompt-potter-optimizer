@@ -47,7 +47,7 @@ from promptpotter.application.read_params import PARAMS_FOR_READ, HierarchyParam
 from promptpotter.application.read_workers import off_loop
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.command_effects import LaunchAnswer
-from promptpotter.domain.command_events import CommandAckRecord, KeptRefusal
+from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind, filable
 from promptpotter.domain.command_payloads import (
     PAYLOAD_MODELS,
@@ -57,10 +57,10 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle
-from promptpotter.domain.refusal import RefusalError
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import rung_until
-from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import returned
 
 # A command tool's one argument beside its payload: what a retried call is recognised by.
@@ -484,12 +484,12 @@ class HostSession:
         tool = host_tool(read.kind)
         owned = await off_loop(owned_command, self.caller.stores, task_id)
         match owned.end:
-            case CommandAckRecord(refusal=KeptRefusal(refusal=refusal)):
+            case CommandAckRecord(refusal=Refusal() as refusal):
                 raise RefusalError(refusal)
             case CommandAckRecord(status="rejected", detail=detail):
-                raise PotterError(f"{read.kind}: {detail}")
+                raise ConflictError(f"{read.kind}: {detail}", code="command_rejected")
             case CommandAckRecord(status="cancelled" | "voided" as ended):
-                raise ConflictError(read.said, code=f"command_{ended}")
+                raise ConflictError(read.said, code="command_cancelled" if ended == "cancelled" else "command_voided")
         if tool.answers() is None:
             accepted = CommandAcceptedBody(command_id=task_id, subject=read.subject)
             return tool.name, HostAnswer(_jsonable(accepted))

@@ -58,7 +58,7 @@ from promptpotter.infrastructure.store.dataset_access import definition_version,
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, NotFoundError, OperatorInputError
+from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError
 
 _SPAN_KEYS = frozenset({"step_tokens", "step_timings", "terminal_node", "total_time"})
 
@@ -254,7 +254,7 @@ def _drawn_rows(cells: CellsScope, drawn: PartitionRecord, slots: list[int]) -> 
     """A cycle reads the bank it DREW, by hash, and only the rows a page shows."""
     rows = cells.stores.tenant_datasets.rows(drawn.dataset_hash, slots)
     if rows is None:
-        raise OperatorInputError(
+        raise ConflictError(
             f"This campaign drew its samples from a bank no longer held ({drawn.dataset_hash}).",
             code="campaign_roster_unreadable",
             details={"dataset_name": cells.name, "dataset_hash": drawn.dataset_hash},

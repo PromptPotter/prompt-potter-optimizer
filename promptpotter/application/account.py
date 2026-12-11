@@ -53,12 +53,12 @@ from promptpotter.infrastructure.store.user_store import (
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 from promptpotter.shared.errors import (
-    BadRequestError,
     ConflictError,
     FileUnreadableError,
+    ForbiddenError,
     NotFoundError,
     OperatorInputError,
-    PotterError,
+    UnauthorizedError,
 )
 from promptpotter.shared.identity import (
     DELEGABLE_CAPABILITIES,
@@ -128,7 +128,7 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
 )
 
 
-class AccountCeilingError(PotterError):
+class AccountCeilingError(ForbiddenError):
     """The box holds `Settings.MAX_ACCOUNTS` accounts, so no new one opens; an existing one is untouched."""
 
     code = "accounts_full"
@@ -595,7 +595,7 @@ def mint_token(stores: Stores, name: str, scope_names: Iterable[str]) -> MintedT
     host mints none, as every request would refuse it (`accounts.py::account_identity`). It is
     filed under who acts, so a delegate's dies with its grant (`accounts.py::_token_account`)."""
     if stores.identity.host:
-        raise BadRequestError(
+        raise UnauthorizedError(
             "The host acts through its own browser or terminal, never a bearer.",
             code="host_bearer_refused",
             next_acts=(NextAct(field="Cookie", value="the host's signed-in session"),),

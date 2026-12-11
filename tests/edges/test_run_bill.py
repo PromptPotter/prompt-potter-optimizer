@@ -60,6 +60,7 @@ from promptpotter.shared.errors import (
     CellHaltedError,
     CellSendRefusedError,
     CellUnscoreableError,
+    ConflictError,
     ErrorCategory,
     PayloadInvalidError,
     PotterError,
@@ -223,9 +224,10 @@ async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_
     ):
         await spawn.run_inner_cycle(workload, cell, {})
     assert len(rounds) == 3 and rounds[1] != rounds[2], f"no fork re-asked: {rounds}, {refused.value}"
-    assert "Insufficient credits" in str(refused.value), (
+    assert refused.value.category is ErrorCategory.PROVIDER_CREDIT, (
         "the outer cell read the stop off the cycle its run rebased from, not the one it ended on"
     )
+    assert "Insufficient credits" not in str(refused.value), "the cell's fault banked a sentence said to an operator"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -240,7 +242,7 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
     monkeypatch.setattr(run_entry, "enter_cycle", lambda *a, **_kw: opened.append(a))
 
     def _refused(*_a: object, **_kw: object) -> NoReturn:
-        raise PotterError("busy", code="machine_busy", details={"holding": "", "holder_user": "", "started_at": None})
+        raise ConflictError("busy", code="machine_busy", details={"holding": "", "holder_user": "", "started_at": None})
 
     monkeypatch.setattr(spawn, "request_jobs", _refused)
     with (
@@ -272,7 +274,7 @@ async def test_an_outer_cell_outlasts_its_inner_runs_holds_and_the_launch_clock_
             ran["out"] = True
         except asyncio.CancelledError:
             ran["cancelled"] = True
-        return cycle_result([], 0.0, []), [], "its rounds ran out"
+        return cycle_result([], 0.0, []), []
 
     monkeypatch.setattr(spawn, "_run_inner_campaign", _inner)
     workload, cell = _inner_seat(built_stores, inner_cells("potter"), opens=False)
