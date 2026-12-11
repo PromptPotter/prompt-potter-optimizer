@@ -31,7 +31,7 @@ from gatehouse.offline_legs import WALK_WORLDS, walk_world_of
 from gatehouse.selection import Selection
 from last_green import OFFLINE_RUN, WALLS, LastGreen
 from leg_store import unvouched
-from metering import free_mb
+from metering import free_mb, on_battery
 from processes import LEG_STORE, branch_base, clone_cache, end_children_with_this_process, git
 
 
@@ -168,6 +168,7 @@ def main() -> int:
         queue_behind_siblings(f"gate[{label}]")
         prune_caches()
     free_at_start = free_mb()
+    unplugged = on_battery()
 
     # `--staged` checks less than any key names, so it neither reads nor records a green, and CI
     # keeps none.
@@ -204,7 +205,9 @@ def main() -> int:
     if store is not None and (unbuilt := unvouched(store)):
         print(unbuilt)
     busy = sum(r.secs for r in results)
-    timed = f"{total:.1f}s ({busy:.1f}s of checks, at {free_at_start} MB free on {CORES} cores)"
+    # A wall read off the mains is the battery's, at its start or its end: said, or it reads as the tree's.
+    powered = ", on battery" * bool(unplugged or on_battery())
+    timed = f"{total:.1f}s ({busy:.1f}s of checks, at {free_at_start} MB free on {CORES} cores{powered})"
     if failed:
         print(
             "\nChange the failing fact where it is DECIDED, not where it shows. Green on rerun, or"

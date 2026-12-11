@@ -7,6 +7,7 @@ import re
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from processes import (
     _EXTENDED_LIMIT_INFORMATION,
@@ -173,6 +174,35 @@ def free_mb() -> int:
     else:
         with open("/proc/meminfo", encoding="ascii") as info:
             return next(int(line.split()[1]) >> 10 for line in info if line.startswith("MemAvailable:"))
+
+
+class _PowerStatus(ctypes.Structure):  # SYSTEM_POWER_STATUS
+    _fields_ = (
+        ("ac_line", ctypes.c_ubyte),  # 0 off the mains, 1 on it, 255 unknown
+        *((f"flag{i}", ctypes.c_ubyte) for i in range(3)),
+        *((f"seconds{i}", ctypes.c_ulong) for i in range(2)),
+    )
+
+
+def on_battery() -> bool | None:
+    """Whether the box runs off its battery, where the OS slows its cores: the same facts read 75 s on
+    the mains and 187-390 s off them (desk, 2026-12-11). `None` where the box does not say."""
+    if sys.platform == "win32":
+        status = _PowerStatus()
+        if not _kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return None if status.ac_line == 255 else status.ac_line == 0
+    else:
+        supplies = Path("/sys/class/power_supply").glob("*")
+        mains = [supply for supply in supplies if _one_line(supply / "type") == "Mains"]
+        return not any(_one_line(supply / "online") == "1" for supply in mains) if mains else None
+
+
+def _one_line(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="ascii").strip()
+    except OSError:
+        return None
 
 
 # What one unit of each fan-out commits: the slope of its check's job peak across widths, Windows CI's

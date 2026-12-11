@@ -14,7 +14,28 @@ the old area sections and is superseded by the root it names, or by none.
   on beside the other checks (CPU, disk or the memory budget's queue) · 4-core Linux (r30b, 12-11, cloud, medians):
   it does not double there, 169.2 s inside ÷ 173.9 s alone = 0.97 at `8b05fe366`, 173.9 ÷ 175.0 = 0.99 at r30b's
   tip, where the changed gate builds the walk's two legs as at `8b05fe366`. **Re-test (the lander's, on the desk):**
-  pytest's wall inside a changed gate is within a quarter of its wall alone.
+  pytest's wall inside a changed gate is within a quarter of its wall alone. Desk, 12-11 (i5-1340P: 4 fast cores
+  and 8 slow, 28 W): 401, 419 and 473 s inside changed gates with a 78–99 s leg build beside; 1088 s once, beside a
+  whole leg rebuild (539 s there, 281–369 s alone), then journeys and playwright. Six edge files alone, the same
+  facts each run: 75 s on the mains at 159 % processor performance, 135 s on the mains at 127 %, 187–390 s on the
+  battery at 79–96 % (`Get-Counter '\Processor Information(_Total)\% Processor Performance'`); pinned to the slow
+  cores 385 s, to the fast ones 218 s, both on the battery. So the desk's power source and throttle move one
+  wall 2.5× and more, and no reading above says which state it was taken in; the gate's last line now says
+  `on battery` (`metering.py::on_battery`). The rebuild's company re-read on the mains, the desk in use (a video
+  playing): two changed gates of 15 checks, 1601 and 1470 s; offline-run 788 and 614 s at 4.55 and 4.83 cpu/wall,
+  pytest 924 and 926 s from the 676th and 544th second, journeys 188 and 224 s, playwright 342 and 368 s. Sampled
+  every 10 s across the second: free memory 1.0 GB at its lowest and 2.3 on average, `Pages Input/sec` 136 on
+  average, no disk queue, 16–65 % of the 16 threads busy, processor performance 92–136 %. So neither memory nor
+  a full box: the clock falls as more cores work, and the same facts cost more CPU-s beside the stack (the
+  rebuild 1953 alone → 2965, pytest ~400 → 852). Pytest alone the same hour: 602 s. The desk idle, on the mains
+  (12-12, `aec673faf`): the whole gate with the legs rebuilt, as scheduled, 707 s; offline-run 401 s at 6.44
+  cpu/wall, pytest 702 s at 0.96, journeys 182 s, playwright 229 s; `pytest tests/edges tests/rules` alone 304 s.
+  So the desk's use and its battery made the 1470–1601 s walls, and the schedule did not: the rebuild alone
+  (281 s) then pytest alone (361 s) is 642 s before journeys and playwright start, no shorter than the two
+  together, so the rebuild admitted alone was not run. Pytest still doubles beside the rebuild on an idle desk
+  while holding a whole thread. A leg pool of six, not eight, does not give it back: 692 s, offline-run 422 s at
+  5.03, pytest 687 s; so a narrower pool is no fix, and which core pytest runs on was not read. The gate's wall
+  on this desk is its work: what shortens it is less of pytest, or a desk with more fast cores.
 - **A child's cold import is 9 % of the suite's wall** (tests-ask-what-they-read, 12-11; R30): the suite · 4-core
   Linux · six `World.vanished` children, the outage child and `stdio_host` wait 12.9 s of ~142 s on spawn → first
   line, each ~1.2–2.0 s of engine import · owed: the engine's cold import (`promptpotter/`), or the dead-run facts
