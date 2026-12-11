@@ -4,9 +4,10 @@ one stale-file warning where a projection cannot write."""
 import os
 import pickle
 import shutil
+import sys
 import threading
-from collections.abc import Callable
-from contextlib import AbstractContextManager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import IO, Any
 
@@ -68,9 +69,9 @@ def test_a_restart_after_an_append_folds_only_its_tail_and_a_rewritten_ledger_wh
     copy = ledger.with_name("copy")
     shutil.copyfile(ledger, copy)
     os.replace(copy, ledger)
-    assert cold() == whole and len(fed) == len(whole), "a ledger rewritten under a new inode resumed a checkpoint"
-    ledger.write_bytes(ledger.read_bytes()[: -len(line)] + line.replace(b'"x"', b'"y"'))
-    assert cold() == whole and len(fed) == len(whole), "a ledger whose last line changed resumed a checkpoint"
+    assert cold() == whole and len(fed) == 1, "a ledger copied under a new inode, every byte kept, refolded whole"
+    ledger.write_bytes(ledger.read_bytes()[: -2 * len(line)] + line.replace(b'"x"', b'"y"') + line)
+    assert cold() == whole and len(fed) == len(whole), "a ledger whose line at the mark changed resumed a checkpoint"
 
 
 def test_a_ledger_keeps_one_checkpoint_across_code_moves_and_its_delete_takes_it(
@@ -113,13 +114,48 @@ def test_a_checkpoint_write_racing_its_subjects_delete_leaves_no_checkpoint(
         assert kept is not None and not list(kept.parent.rglob("*.pickle")), f"a {gone} delete left a checkpoint"
 
 
-def _deleted_first(stores: Stores, hop: CycleHop, gone: str) -> Callable[[Path], AbstractContextManager[IO[bytes]]]:
-    def opened(path: Path) -> AbstractContextManager[IO[bytes]]:
-        if gone == "campaign":
-            stores.campaigns.delete_campaign(hop.campaign_id, keep_results=False)
-        else:
-            io.unlink_robust(stores.campaigns.ledger(hop))
-        return io.held_bytes(path)
+def test_a_subjects_delete_leaves_nothing_under_its_checkpoints_mirror(
+    built_stores: Stores, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    line = RoundWarningRecord(kind="layer_parse_failure", message="x").model_dump_json().encode() + b"\n"
+    # A second writer holding the checkpoint's lock through the unlink: Windows refuses to delete a held lock file.
+    cases = [("ledger", False), ("campaign", False), *([("ledger", True)] if sys.platform != "win32" else [])]
+    for n, (gone, held) in enumerate(cases):
+        built_stores.campaigns.mint_cycle(hop := CycleHop(campaign_id=f"swept__00000{n}", cycle_id="c0"))
+        ledger = built_stores.campaigns.ledger(hop)
+        with ledger.open("ab") as fh:
+            fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
+        LedgerIndex(ledger).view(CycleState)
+        with ledger.open("ab") as fh:
+            fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
+        mirror, index = io.checkpoints_of(ledger.parents[0 if gone == "ledger" else 3]), LedgerIndex(ledger)
+        with monkeypatch.context() as racing:
+            if held:
+                racing.setattr(read_model, "held_bytes", _deleted_first(built_stores, hop, gone, held=True))
+            index.view(CycleState)
+        if not held:
+            _delete(built_stores, hop, gone)
+        assert mirror is not None and not mirror.exists(), f"a {gone} delete left {mirror} standing"
+
+
+def _delete(stores: Stores, hop: CycleHop, gone: str) -> None:
+    if gone == "campaign":
+        stores.campaigns.delete_campaign(hop.campaign_id, keep_results=False)
+    else:
+        io.unlink_robust(stores.campaigns.ledger(hop))
+
+
+def _deleted_first(
+    stores: Stores, hop: CycleHop, gone: str, *, held: bool = False
+) -> Callable[[Path], AbstractContextManager[IO[bytes]]]:
+    @contextmanager
+    def opened(path: Path) -> Iterator[IO[bytes]]:
+        if not held:
+            _delete(stores, hop, gone)
+        with io.held_bytes(path) as fh:
+            if held:
+                _delete(stores, hop, gone)
+            yield fh
 
     return opened
 
@@ -195,6 +231,8 @@ def test_a_cold_cut_folds_on_from_the_round_close_its_checkpoint_keeps(
 ) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     ledger = stores.campaigns.ledger(hop)
+    # Refolded whole, so its checkpoint keeps a cut at every round close.
+    io.drop_checkpoints(ledger)
     LedgerIndex(ledger).view(CycleState)
     closes = [at for at, record in enumerate(ledger_records(ledger)) if isinstance(record, RoundClosedRecord)]
     until = closes[-1] + 2
@@ -211,6 +249,42 @@ def test_a_cold_cut_folds_on_from_the_round_close_its_checkpoint_keeps(
     assert fed == [until - 1], "a cold cut refolded the lines below the round close its checkpoint keeps"
     whole = folded(ledger, CycleState, start=None, until=until).told
     assert cut == whole, "a cut resumed from a kept close read another state"
+
+
+def test_a_checkpoints_writer_holds_what_its_head_names_and_an_old_cut_still_answers_from_its_frame(
+    world: World, line: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stores, (hop, _) = world.adopt(line).stores, line.made
+    ledger = stores.campaigns.ledger(hop)
+    index = LedgerIndex(ledger)
+    index.view(CycleState)
+    held: list[int] = []
+    for n in range(4):
+        with ledger.open("ab") as fh:
+            for k in range(read_model.CHECKPOINT_EVERY_LINES):
+                fh.write(RoundWarningRecord(kind="layer_parse_failure", message=f"{n}.{k}").model_dump_json().encode())
+                fh.write(b"\n")
+        index.view(CycleState)
+        frames, kept = index._frames, index._kept_of(index._feeder)
+        assert frames is not None and kept is not None
+        values = set(frames._values)
+        head = (*kept, index._mark._replace(inode=None), index._lines, index._start_of_kept())
+        held.append(len(values - frames.pickled(head).names))
+    # The filed head's own mark, made at its filing, is the one value it names that the state does not.
+    assert held == [1] * 4, f"a writer held values its folds dropped, after each head replacement: {held}"
+    closes = [at for at, record in enumerate(ledger_records(ledger)) if isinstance(record, RoundClosedRecord)]
+    fed: list[int] = []
+    real = read_model._Feeder.line
+
+    def counted(self: Any, at: int, raw: bytes) -> None:
+        fed.append(at)
+        real(self, at, raw)
+
+    with monkeypatch.context() as spied:
+        spied.setattr(read_model._Feeder, "line", counted)
+        cut = index.view(CycleState, closes[0] + 2, read=lambda state: state.told)
+    assert fed == [closes[0] + 1], "a cut at an old close refolded the lines below it after its head was replaced"
+    assert cut == folded(ledger, CycleState, start=None, until=closes[0] + 2).told, "an old cut read another state"
 
 
 def test_a_tail_takes_its_own_process_appends_without_reopening_the_file(

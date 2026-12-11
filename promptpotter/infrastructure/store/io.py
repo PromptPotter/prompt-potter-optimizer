@@ -342,17 +342,18 @@ def _retried[T](act: Callable[[], T], on: type[OSError] = PermissionError, mend:
     return act()
 
 
-def unlink_robust(path: Path) -> None:
-    def unlink() -> None:
-        with contextlib.suppress(FileNotFoundError):
-            path.unlink()
-            stamp(path)
+def _unlinked(path: Path) -> bool:
+    try:
+        os.unlink(long_form(path))
+    except FileNotFoundError:
+        return False
+    return True
 
-    _retried(unlink, mend=str(path))
-    # Its fold checkpoints go with it (`checkpoints_of`), after it: a checkpoint written since sees it gone.
-    if (kept := checkpoints_of(path.parent)) is not None:
-        for checkpoint in kept.glob(f"{glob.escape(path.name)}.*.pickle"):
-            unlink_robust(checkpoint)
+
+def unlink_robust(path: Path) -> None:
+    if _retried(partial(_unlinked, path), mend=str(path)):
+        stamp(path)
+    drop_checkpoints(path)
 
 
 def open_text_robust(path: Path) -> IO[str]:
@@ -363,7 +364,7 @@ def open_bytes_robust(path: Path) -> IO[bytes]:
     return _retried(lambda: open(long_form(path), "rb"))
 
 
-def rmtree_robust(path: Path) -> None:
+def _rmtree(path: Path) -> None:
     def _onexc(func: Callable[[str], object], target: str, exc: BaseException) -> None:
         # Gone already, as `unlink_robust` takes it: a move or a racing delete got there first.
         if isinstance(exc, FileNotFoundError):
@@ -377,10 +378,33 @@ def rmtree_robust(path: Path) -> None:
                 pass
         raise exc
 
-    # A subject's fold checkpoints go with it.
-    for tree in (path, *filter(None, [checkpoints_of(path)])):
-        _retried(partial(shutil.rmtree, long_form(tree), onexc=_onexc), on=OSError)
+    _retried(partial(shutil.rmtree, long_form(path), onexc=_onexc), on=OSError)
+
+
+def rmtree_robust(path: Path) -> None:
+    _rmtree(path)
+    drop_checkpoints(path)
     stamp(path)
+
+
+def drop_checkpoints(subject: Path) -> None:
+    """*subject*'s fold checkpoints gone, after it, so a checkpoint written since sees it gone: a directory's whole
+    mirror, a file's every checkpoint with its write lock, then each mirror directory left bare up to the home's
+    `FOLD_CHECKPOINTS_DIR`. A lock another handle holds, which Windows refuses to delete, is its holder's to take
+    once it lets go (`read_model.py::_Frames.write`)."""
+    if (placed := homed(subject)) is None:
+        return
+    kept, root = placed[0] / FOLD_CHECKPOINTS_DIR / placed[1], placed[0] / FOLD_CHECKPOINTS_DIR
+    if os.path.isdir(long_form(kept)):
+        _rmtree(kept)
+    for checkpoint in kept.parent.glob(f"{glob.escape(kept.name)}.*.pickle"):
+        _retried(partial(_unlinked, checkpoint), mend=str(checkpoint))
+        with contextlib.suppress(OSError):
+            os.unlink(long_form(checkpoint.with_name(write_lock_name(checkpoint.name))))
+    for bare in kept.parents:
+        if bare == root:
+            break
+        remove_bare_dir(bare)
 
 
 def checkpoints_of(path: Path) -> Path | None:
@@ -1186,7 +1210,8 @@ def probe_lock(path: Path) -> Iterator[bool]:
 
 
 def write_lock_name(name: str) -> str:
-    """Dot-named, which the cycle file listing skips; never retired, since making it per line is the cost."""
+    """Dot-named, which the cycle file listing skips; a ledger's is never retired, since making it per line is the
+    cost, and a fold checkpoint's goes with it (`drop_checkpoints`)."""
     return f".{name}.lock"
 
 
@@ -1317,7 +1342,8 @@ class FileMark(NamedTuple):
     """How far a line file was read, and what says a later handle is still that file."""
 
     end: int
-    # `None`: the file was absent, so whatever an append has put there since is all tail.
+    # The handle's, which a read stamps; `None` where none is known: the file was absent (`ABSENT`), so whatever an
+    # append has put there since is all tail, or a fold checkpoint carries the mark across processes.
     inode: int | None
     # The last line read, ending at `end`: an inode outlives its file, so a delete and a re-mint
     # pass every stat test, and only the bytes say the file is the one read.
@@ -1328,11 +1354,12 @@ ABSENT = FileMark(0, None)
 
 
 def holds_mark(fh: IO[bytes], mark: FileMark) -> bool:
-    """The one identity rule: *fh* is the file *mark* read, grown by appends alone."""
-    if mark.inode is None:
-        return True
+    """The one identity rule: *fh* is the file *mark* read, grown by appends alone, which only its bytes prove (`last`
+    at its offset). A mark naming an inode refuses any other before a read; one naming none, a fold checkpoint's, is
+    proved by the bytes alone, since a copy keeps every byte and no inode, and the read adopts the handle's
+    (`read_tail`)."""
     st = os.fstat(fh.fileno())
-    if st.st_ino != mark.inode or st.st_size < mark.end:
+    if mark.inode not in (None, st.st_ino) or st.st_size < mark.end:
         return False
     fh.seek(mark.end - len(mark.last))
     return fh.read(len(mark.last)) == mark.last
@@ -1357,8 +1384,8 @@ def read_tail(path: Path, mark: FileMark) -> Tail:
     """Every line past *mark* while the file is the one *mark* read; every line otherwise."""
     try:
         with open_bytes_robust(path) as f:
-            whole = mark.inode is None or not holds_mark(f, mark)
-            at = FileMark(0, os.fstat(f.fileno()).st_ino) if whole else mark
+            whole, inode = mark == ABSENT or not holds_mark(f, mark), os.fstat(f.fileno()).st_ino
+            at = FileMark(0, inode) if whole else mark._replace(inode=inode)
             f.seek(at.end)
             lines: list[bytes] = []
             for raw in complete_lines(f):

@@ -66,6 +66,7 @@ from promptpotter.infrastructure.store.io import (
     appending,
     checkpoints_of,
     complete_lines,
+    drop_checkpoints,
     file_stat,
     held_bytes,
     open_bytes_robust,
@@ -73,7 +74,6 @@ from promptpotter.infrastructure.store.io import (
     read_tail,
     ring,
     stat_optional,
-    unlink_robust,
 )
 from promptpotter.infrastructure.store.layout import (
     CycleLayout,
@@ -396,9 +396,33 @@ def _interned(obj: object) -> bool:
     return all(isinstance(item, _ATOMS) or _interned(item) for item in cast("tuple[object, ...]", obj))
 
 
-def _intern(number: int, obj: object) -> object:  # noqa: ARG001 -- a name a frame carries, read as `loaded`'s
-    """Named in an objects frame, resolved by `_Frames.loaded`'s unpickler, which files *obj* under *number*."""
-    raise AssertionError("a frame is read through `_Frames` alone")
+def _intern(number: int, obj: object) -> object:  # noqa: ARG001 -- a name a frame carries, read as `_unpickled`'s
+    """Named in an objects frame, resolved by `_unpickled`, which files *obj* under *number*."""
+    raise AssertionError("a frame is read through `_unpickled` alone")
+
+
+def _unpickled(raw: bytes, values: dict[int, object], numbers: dict[int, int], names: set[int]) -> Any:
+    """*raw* read against the table *values*, each number it names added to *names*, each value it interns filed in
+    *values* and *numbers*."""
+
+    def interned(number: int, obj: object) -> object:
+        values[number], numbers[id(obj)] = obj, number
+        return obj
+
+    class Reading(pickle.Unpickler):
+        def persistent_load(self, number: object) -> object:
+            names.add(cast("int", number))
+            return values[cast("int", number)]
+
+        def find_class(self, module: str, name: str) -> Any:
+            if (module, name) == (__name__, "_intern"):
+                return interned
+            found = super().find_class(module, name)
+            if isinstance(found, type) and issubclass(found, BaseModel) and not found.__pydantic_complete__:
+                found.model_rebuild()  # a deferred model met only unpickled serializes by inference: build it here
+            return found
+
+    return Reading(BytesIO(raw)).load()
 
 
 # A frame's kind, the byte before its length: the interned values first written there, a round close's cut, the head.
@@ -416,6 +440,15 @@ class _Trailer(NamedTuple):
     cuts: dict[int, tuple[int, int]]
 
 
+class _Pickled(NamedTuple):
+    """A fold state as `_Frames.pickled` pickled it: its bytes, the numbers they name, and its place in this writer's
+    order of pickles."""
+
+    raw: bytes
+    names: frozenset[int]
+    serial: int
+
+
 def _framed(fh: IO[bytes], kind: bytes, raw: bytes) -> int:
     """*raw* deflated at the fastest level: a fold's values repeat their field names and texts, a third the bytes."""
     packed = zlib.compress(raw, 1)
@@ -428,12 +461,24 @@ def _unframed(fh: IO[bytes]) -> tuple[bytes, bytes]:
     return kind, zlib.decompress(fh.read(size))
 
 
+def _read_objects(fh: IO[bytes], to: int, values: dict[int, object], numbers: dict[int, int]) -> None:
+    """Every objects frame from *fh*'s place to *to* read into the table: a frame names only values written before it."""
+    while fh.tell() < to:
+        kind, raw = _unframed(fh)
+        if kind == _OBJECTS:
+            _unpickled(raw, values, numbers, set())
+
+
 class _Frames:
     """A checkpoint file's frames, which a write adds to and never rewrites: an interned value (`_interned`) is pickled
     once into an objects frame under a number of this writer's own, and every frame after names it by that number, so a
     round close's cut costs what that close changed plus its folds' containers. The head alone is cut back and
     rewritten at each write. A writer adds only to the epoch it read, where its numbers name values written; one it
-    finds unreadable or remade starts the file afresh, every value it holds written again."""
+    finds unreadable or remade starts the file afresh, every value it holds written again.
+
+    The writer holds the values its last landed head names and those of every state pickled since, no others
+    (`_keep`): a value its folds dropped goes, and one met again is numbered and written again. A cut is read into a
+    table of its own, gone with the read."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -443,6 +488,9 @@ class _Frames:
         self._unwritten: dict[int, None] = {}
         self._next = int.from_bytes(os.urandom(4), "little") << 32
         self._epoch: int | None = None
+        # The numbers each state pickled since the last landed head names, by its serial; that head's serial.
+        self._naming: dict[int, frozenset[int]] = {}
+        self._serial = self._landed = 0
         # Guards the numbering, which a fold's pickle under its tail's lock and a write after it both move.
         self._held = threading.RLock()
         # Where this writer's read of the file's frames stopped: frames past it are another writer's.
@@ -456,15 +504,32 @@ class _Frames:
             self._unwritten[number] = None
         return number
 
-    def pickled(self, state: object) -> bytes:
+    def _keep(self, names: Iterable[int]) -> None:
+        """Under `_held`: every value but those numbered *names* dropped, its number with it in one step, since a
+        number keeps its value alive and so its id from naming another."""
+        self._values = {number: self._values[number] for number in names if number in self._values}
+        self._numbers = {id(obj): number for number, obj in self._values.items()}
+        self._unwritten = {number: None for number in self._unwritten if number in self._values}
+
+    def pickled(self, state: object) -> _Pickled:
         """*state* with every interned value in it named by its number."""
-        out = BytesIO()
+        out, names = BytesIO(), set[int]()
+
+        def named(obj: object) -> int | None:
+            if (number := self._numbers.get(id(obj))) is None:
+                if not _interned(obj):
+                    return None
+                number = self._number(obj)
+            names.add(number)
+            return number
+
         pickler = pickle.Pickler(out, pickle.HIGHEST_PROTOCOL)
-        numbers = self._numbers
-        pickler.persistent_id = lambda obj: numbers.get(id(obj)) or (self._number(obj) if _interned(obj) else None)  # type: ignore[method-assign]
+        pickler.persistent_id = named  # type: ignore[method-assign]
         with self._held:
             pickler.dump(state)
-        return out.getvalue()
+            self._serial += 1
+            self._naming[self._serial] = frozen = frozenset(names)
+            return _Pickled(out.getvalue(), frozen, self._serial)
 
     def _objects(self) -> tuple[bytes, set[int]]:
         """The unwritten values, each written whole where a frame first reaches it, its nested ones before it, and the
@@ -490,41 +555,17 @@ class _Frames:
             Writing(out, pickle.HIGHEST_PROTOCOL).dump([self._values[number] for number in list(self._unwritten)])
         return out.getvalue(), written
 
-    def loaded(self, raw: bytes) -> Any:
-        values, numbers = self._values, self._numbers
-
-        def interned(number: int, obj: object) -> object:
-            values[number], numbers[id(obj)] = obj, number
-            return obj
-
-        class Reading(pickle.Unpickler):
-            def persistent_load(self, number: object) -> object:
-                return values[cast("int", number)]
-
-            def find_class(self, module: str, name: str) -> Any:
-                if (module, name) == (__name__, "_intern"):
-                    return interned
-                found = super().find_class(module, name)
-                if isinstance(found, type) and issubclass(found, BaseModel) and not found.__pydantic_complete__:
-                    found.model_rebuild()  # a deferred model met only unpickled serializes by inference: build it here
-                return found
-
+    def loaded(self, raw: bytes, names: set[int] | None = None) -> Any:
+        """*raw* read against this writer's table, which its objects frames add to."""
         with self._held:
-            return Reading(BytesIO(raw)).load()
+            return _unpickled(raw, self._values, self._numbers, set() if names is None else names)
 
     def _read_past(self, fh: IO[bytes], to: int) -> None:
-        """Every value written in the frames before *to* past this writer's last read: a frame names only values
-        written before it."""
+        """Every value written in the frames before *to* past this writer's last read."""
         fh.seek(self._read)
-        while fh.tell() < to:
-            kind, raw = _unframed(fh)
-            if kind == _OBJECTS:
-                self.loaded(raw)
+        with self._held:
+            _read_objects(fh, to, self._values, self._numbers)
         self._read = max(self._read, to)
-
-    def _frame(self, fh: IO[bytes], start: int) -> Any:
-        fh.seek(start)
-        return self.loaded(_unframed(fh)[1])
 
     def _trailer(self, fh: IO[bytes]) -> _Trailer | None:
         try:
@@ -537,33 +578,41 @@ class _Frames:
         return trailer if trailer.code == _CODE else None
 
     def resumed(self) -> tuple[_Checkpoint, list[int]] | None:
-        """The head and the cuts' round closes, every value written before them read."""
+        """The head and the cuts' round closes, every value written before them read and those the head names kept."""
         if stat_optional(self.path) is None:
             return None
         with held_bytes(self.path) as fh:
             if (trailer := self._trailer(fh)) is None:
                 return None
             self._read_past(fh, trailer.head)
-            head = self._frame(fh, trailer.head)
-        self._epoch = trailer.epoch
+            fh.seek(trailer.head)
+            head = self.loaded(_unframed(fh)[1], names := set[int]())
+        with self._held:
+            self._epoch = trailer.epoch
+            self._keep(names)
         return cast("_Checkpoint", head), sorted(trailer.cuts)
 
     def cut(self, at: int) -> _Cut | None:
-        """The cut at round close *at*, its values read past this writer's last; ``None`` once the file is remade."""
+        """The cut at round close *at*, read with the objects frames before it into a table of its own; ``None`` once
+        the file is remade."""
         if stat_optional(self.path) is None:
             return None
         with held_bytes(self.path) as fh:
             if (trailer := self._trailer(fh)) is None or trailer.epoch != self._epoch or at not in trailer.cuts:
                 return None
-            self._read_past(fh, trailer.cuts[at][0])
-            return cast("_Cut", self._frame(fh, trailer.cuts[at][0]))
+            fh.seek(0)
+            _read_objects(fh, trailer.cuts[at][0], values := dict[int, object](), {})
+            return cast("_Cut", _unpickled(_unframed(fh)[1], values, {}, set()))
 
-    def write(self, cuts: list[tuple[int, bytes]], head: bytes, subject: Path) -> None:
+    def write(self, cuts: list[tuple[int, _Pickled]], head: _Pickled, subject: Path) -> None:
         """*cuts* and *head* after the values they name, whichever write lands first writing every value numbered by
-        then, so two writes of this process land in either order. Only while *subject* stands: its dir gone refuses the write (`io.py::_created`), and one landed past its own delete goes,
-        since that delete took its checkpoints before it landed (`unlink_robust`, `rmtree_robust`)."""
+        then; one whose head was pickled before the last landed head's is passed over, as that one stands for it. Only
+        while *subject* stands: its dir gone refuses the write (`io.py::_created`), and one landed past its own delete
+        goes with its lock, since that delete took its checkpoints before it landed (`io.py::drop_checkpoints`)."""
         try:
             with held_bytes(self.path) as fh:
+                if head.serial < self._landed:
+                    return
                 if (trailer := self._trailer(fh)) is None or trailer.epoch != self._epoch:
                     trailer = _Trailer(int.from_bytes(os.urandom(8), "little"), _CODE, 0, {})
                     with self._held:
@@ -575,30 +624,32 @@ class _Frames:
                 kept, at, (objects, written) = dict(trailer.cuts), trailer.head, self._objects()
                 if written:
                     at = _framed(fh, _OBJECTS, objects)
-                for close, raw in cuts:
+                for close, cut in cuts:
                     if close not in kept:
-                        kept[close] = (at, at := _framed(fh, _CUT, raw))
-                _framed(fh, _HEAD, head)
+                        kept[close] = (at, at := _framed(fh, _CUT, cut.raw))
+                _framed(fh, _HEAD, head.raw)
                 tail = pickle.dumps(tuple(_Trailer(trailer.epoch, _CODE, at, kept)))
                 fh.write(tail + len(tail).to_bytes(8, "little"))
+                with self._held:
+                    self._epoch, self._read, self._landed = trailer.epoch, at, head.serial
+                    for number in written:
+                        self._unwritten.pop(number, None)
+                    self._naming = {serial: names for serial, names in self._naming.items() if serial > head.serial}
+                    self._keep(head.names.union(*self._naming.values()))
         except NotFoundError:
             return
         except OSError as exc:
             logger.warning("fold checkpoint %s not written: %s", self.path, exc)
             return
-        with self._held:
-            self._epoch, self._read = trailer.epoch, at
-            for number in written:
-                self._unwritten.pop(number, None)
         if not subject.exists():
-            unlink_robust(self.path)
+            drop_checkpoints(subject)
 
 
 class _CheckpointedTail(_LineTail):
     """A line file's tail, which a cold process resumes from its ONE checkpoint, filed by the subject alone (its
     directory's path under its home, `io.py::checkpoints_of`, which its delete takes, its name and *name*): its *kept*
-    folds at a `FileMark`, which the file proves it still holds at the next read (`io.py::holds_mark`: its inode and the
-    line ending at that offset, never a clock), or it is read whole. Every `CHECKPOINT_EVERY_LINES` lines read past one,
+    folds at a `FileMark`, which the file proves it still holds at the next read (`io.py::holds_mark`: the line ending at
+    that offset, never an inode, which a copy of the home does not keep, or a clock), or it is read whole. Every `CHECKPOINT_EVERY_LINES` lines read past one,
     and at each round close, the next head replaces it in place, so a cold read folds fewer lines than that past the
     last; no line of the file is cut. Before the head, the file keeps the kept folds at each round close (`_cut`), read
     alone where a cut starts, each added once (`_Frames`). Only this process's code writes the home's cache, so its
@@ -644,7 +695,7 @@ class _CheckpointedTail(_LineTail):
         self._rebanked = False
         # The round closes the file keeps, and those folded since it was written, pickled as they stood.
         self._cuts = []
-        self._pending: list[tuple[int, bytes]] = []
+        self._pending: list[tuple[int, _Pickled]] = []
 
     def _refresh(self) -> None:
         super()._refresh()
@@ -671,7 +722,8 @@ class _CheckpointedTail(_LineTail):
         ):
             return
         self._rebanked = False
-        head: _Checkpoint = (*kept, self._mark, self._lines, self._start_of_kept())
+        # Its mark names no inode: a copy of the home keeps every byte and no inode (`io.py::holds_mark`).
+        head: _Checkpoint = (*kept, self._mark._replace(inode=None), self._lines, self._start_of_kept())
         try:
             data = self._frames.pickled(head)
         except (pickle.PicklingError, TypeError, AttributeError) as exc:
@@ -691,8 +743,9 @@ class _CheckpointedTail(_LineTail):
         ):
             return None
         try:
-            cut = self._frames.cut(at) if at not in pending else self._frames.loaded(pending[at])
+            cut = self._frames.cut(at) if at not in pending else self._frames.loaded(pending[at].raw)
         except KeyError, pickle.UnpicklingError, EOFError, OSError, zlib.error:
+            logger.warning("fold checkpoint %s: the cut at %d does not read; folding below it", self._frames.path, at)
             return None
         if cut is None:
             return None
