@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { useRound } from "@/lib/hooks/useRound";
-import { ARM_END_INFO, type ServedArm } from "@/lib/api/types";
+import { ARM_END_INFO, type MeasuredUnit, type ServedArm } from "@/lib/api/types";
 import type { CellsPreset } from "@/lib/hooks/useCells";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
@@ -10,8 +10,7 @@ import {
   Badge,
   CopyButton,
   Empty,
-  FailureLine,
-  Loading,
+  ReadState,
   SegmentedControl,
   Term,
   type Segment,
@@ -23,7 +22,7 @@ export function MeasurementRun({
 }: {
   round: number;
 }) {
-  const { dash, isLive } = useViewedDashboard();
+  const { read: dashRead, isLive } = useViewedDashboard();
   const viewed = useViewed();
   const pick = usePick();
   const viewedPath = viewed?.path ?? null;
@@ -47,39 +46,32 @@ export function MeasurementRun({
     ? candidates.filter((c) => c.reading.arm.key === candFilter)
     : candidates;
 
-  if (!dash || roundRead.status === "loading") {
-    return (
-      <Region>
-        <Loading className="samples-empty">Loading round {round}…</Loading>
-      </Region>
-    );
-  }
-  const unit = dash.measured_unit;
-  if (roundRead.status === "failed" && candidates.length === 0) {
-    return (
-      <Region>
-        <FailureLine
-          failure={roundRead.failure}
-          lead={`Could not load round ${round}.`}
-          className="samples-empty"
-        />
-      </Region>
-    );
-  }
-  if (candidates.length === 0) {
-    return (
-      <Region>
-        <Empty className="samples-empty">
-          {isLiveView && isLive
-            ? "No candidates running yet this round. They'll appear here as the optimizer scores them."
-            : `Round ${round} carries no candidates.`}
-        </Empty>
-      </Region>
-    );
-  }
-
+  // The unit is the dashboard's, the arms the round's: each read says its own state.
   return (
     <section className="opt-detail-samples" aria-label="What this step scored">
+      <ReadState read={dashRead} subject="this run's dashboard" className="samples-empty">
+        {(dash) => (
+          <ReadState read={roundRead} subject={`round ${round}`} className="samples-empty">
+            {() =>
+              candidates.length === 0 ? (
+                <Empty className="samples-empty">
+                  {isLiveView && isLive
+                    ? "No candidates running yet this round. They'll appear here as the optimizer scores them."
+                    : `Round ${round} carries no candidates.`}
+                </Empty>
+              ) : (
+                arms(dash.measured_unit)
+              )
+            }
+          </ReadState>
+        )}
+      </ReadState>
+    </section>
+  );
+
+  function arms(unit: MeasuredUnit) {
+    return (
+    <>
       <div className="rsv-filters">
         <div className="rsv-cand-strip">
           <SegmentedControl<string>
@@ -195,16 +187,9 @@ export function MeasurementRun({
         })}
       </div>
       <MeasurementsPane preset={{ ...preset, groupBy: "candidate" }} />
-    </section>
-  );
-}
-
-function Region({ children }: { children: ReactNode }) {
-  return (
-    <section className="opt-detail-samples" aria-label="What this step scored">
-      {children}
-    </section>
-  );
+    </>
+    );
+  }
 }
 
 // Its served end, never `0%`: an invalid arm holds no level.

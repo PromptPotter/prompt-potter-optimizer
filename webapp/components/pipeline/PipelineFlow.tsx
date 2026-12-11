@@ -8,7 +8,7 @@ import {
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
 import { nodeKey, type NodeScope } from "@/lib/address";
-import { readGap, shownData } from "@/lib/hooks/useRead";
+import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { closeView, openView, useViewedNode } from "@/lib/state/workspace";
@@ -16,7 +16,7 @@ import { useConnector } from "@/lib/hooks/useConnector";
 import { interiorNodes, layoutGrid, nodeModel, rowHopD, wrapAt } from "@/lib/derivations";
 import { reportIncident } from "@/lib/diagnostics";
 import { cssPx } from "@/lib/theme";
-import { FailureLine, Icon, pressable } from "@/components/ui";
+import { Icon, ReadState, Term, pressable } from "@/components/ui";
 import { cx } from "@/lib/cx";
 
 const EDGE_KINDS = Object.keys({
@@ -55,28 +55,18 @@ const LLM_ICON = (
   </Icon>
 );
 
-// Never fabricate a node here: a failed read would pass for a real single-LLM pipeline.
-function PipelinePlaceholder({ read }: { read: ReadResult<unknown> }) {
-  const gap = readGap(read);
-  const failure = gap?.status === "failed" ? gap.failure : null;
-  const loading = gap?.status === "loading";
-  const [value, hint] = failure
-    ? (["unavailable", undefined] as const)
-    : loading
-      ? (["loading…", undefined] as const)
-      : (["none", "No dataset bound to this campaign."] as const);
+// No node to draw: a read still out or failed is `ReadState`'s line, never a fabricated node, which a
+// failed read would pass off as a real single-LLM pipeline.
+function PipelineNone() {
   return (
-    <div
-      className="wf-hero-node"
-      aria-label={`Pipeline ${value}`}
-      title={hint}
-    >
+    <div className="wf-hero-node" aria-label="Pipeline none">
       <div className="head">
         <div className="ico">{LLM_ICON}</div>
         <div className="lbl">Pipeline</div>
       </div>
-      <div className="val">{value}</div>
-      <FailureLine failure={failure} />
+      <div className="val">
+        <Term content="No dataset bound to this campaign.">none</Term>
+      </div>
     </div>
   );
 }
@@ -488,12 +478,17 @@ export function PipelineFlow({ layer, inspector, nested, tone, bare = false }: P
   // The input IS the query in flight, when the run names one.
   const query = (layer.isLive && dash?.current_query_payload) || "Query";
   const interior = interiorNodes(view);
-  const box =
-    view == null || interior.length === 0 ? (
-      <PipelinePlaceholder read={read} />
-    ) : (
-      <PipelineBox view={view} layer={layer} compact={nested != null} />
-    );
+  const box = (
+    <ReadState read={read} subject="the pipeline" idle={<PipelineNone />}>
+      {() =>
+        view == null || interior.length === 0 ? (
+          <PipelineNone />
+        ) : (
+          <PipelineBox view={view} layer={layer} compact={nested != null} />
+        )
+      }
+    </ReadState>
+  );
 
   if (bare) return box;
 

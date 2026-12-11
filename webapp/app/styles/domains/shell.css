@@ -88,14 +88,13 @@
 .sidebar-tree-row{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--space-6);row-gap:1px;min-width:0;flex:1}
 .sidebar-tree-name{flex:1 1 60%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sidebar-tree-meta{flex:0 1 auto;font-size:var(--text-xs);color:var(--color-text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sidebar-tree-live{color:var(--color-success);margin-left:var(--space-4);font-size:var(--text-xs);vertical-align:middle}
 .sidebar-tree-status{text-transform:uppercase;letter-spacing:.04em;color:var(--color-text-secondary)}
 .sidebar-tree-meta-marked{display:inline-flex;align-items:baseline;gap:var(--space-6)}
 .sidebar-tree-mark{display:inline-block;min-inline-size:1em;text-align:center;font-size:var(--text-xs);line-height:1}
-.sidebar-tree-mark.tone-live{color:var(--color-success)}
+.sidebar-tree-mark.tone-live{color:var(--tone-ink)}
 .sidebar-tree-mark.tone-attention{color:var(--color-accent)}
 .sidebar-tree-mark.tone-quiet{color:var(--color-text-secondary)}
-.sidebar-tree-mark.tone-success{color:var(--color-success)}
+.sidebar-tree-mark.tone-success{color:var(--tone-ink)}
 .sidebar-tree-mark.tone-warn{color:var(--color-warn)}
 .sidebar-tree-mark.tone-danger{color:var(--color-danger)}
 .sidebar-tree-spend{flex:0 0 auto;font-family:var(--font-mono);font-variant-numeric:tabular-nums;color:var(--color-text-secondary)}
@@ -196,7 +195,7 @@
 .jobs-dock-item-cycle{color:var(--color-text-secondary);font-size:var(--text-sm);white-space:nowrap}
 .phase-chip{display:inline-flex;align-items:center;gap:var(--space-6);font-weight:600;font-size:var(--text-sm);color:var(--color-text-primary);white-space:nowrap}
 .phase-dot{width:8px;height:8px;border-radius:50%;background:var(--color-text-secondary)}
-.tone-live .phase-dot,.tone-success .phase-dot{background:var(--color-success)}
+.tone-live .phase-dot,.tone-success .phase-dot{background:var(--tone-ink)}
 .tone-attention .phase-dot{background:var(--color-accent)}
 .tone-warn .phase-dot{background:var(--color-warn)}
 .tone-danger .phase-dot{background:var(--color-danger)}

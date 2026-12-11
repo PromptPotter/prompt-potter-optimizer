@@ -63,6 +63,18 @@ td:first-child{color:var(--color-text-primary);font-weight:500}
   --tone-glyph: "⛔";
   --tone-ink: var(--color-danger);
 }
+/* Two greens: a run in flight and a run that ended. Each inks its marks; words beside them keep the text ink. */
+.tone-live {
+  --tone-ink: var(--color-live);
+}
+.tone-success {
+  --tone-ink: var(--color-success);
+}
+.tone-attention,
+.tone-warn,
+.tone-danger {
+  --tone-words: var(--tone-ink);
+}
 /* A narrated row's glyph at every tone, as `domain/said.py::GLYPH` writes it in a log. */
 .tone-mark::before {
   content: var(--tone-glyph, "·");
@@ -90,7 +102,7 @@ td:first-child{color:var(--color-text-primary);font-weight:500}
   color: var(--tone-ink);
 }
 .said-value {
-  color: var(--tone-ink, var(--color-text-primary));
+  color: var(--tone-words, var(--color-text-primary));
 }
 .note-empty code,
 .note-lede code,

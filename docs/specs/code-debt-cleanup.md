@@ -52,7 +52,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R20 | env, home and public host read once | PARTLY | none yet · 3 rows | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | PARTLY | none yet · 5 rows | none | — |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
-| D 3 | R26 | every pane through `Pane` and `ReadState` | OPEN (unpaused 12-11) | none yet · 11 rows | none | decision: two tones |
+| D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a) | hand-read states → 0 · 8 rows | none | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated.
@@ -1153,23 +1153,18 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
 
 ## R26 · webapp-v2 steps 2–5: every pane through `Pane` and `ReadState`
 
-**PAUSED** · probe: none yet; 11 rows stand · keys: none · needs: the design decision on the two green tones
-([`roadmap.md`](roadmap.md) § Forks left to the operator). Its reading, the hidden running dot:
-[`gate-readings.md`](../operations/gate-readings.md).
+**PARTLY** (r26a: read bodies in pipeline, node surface, ingest and the sidebar spend; the two greens) · probe:
+`git grep -cE 'readGap\(|\.status [!=]== "(idle|loading|ready|failed)"' -- webapp/components` less
+`ui/states.tsx`, `ui/Pane.tsx` and tests, to 0; 8 rows stand · keys: none.
 
 - **Spend's chart draws no key** (webapp-v2 step 1, 12-05): `dashboard/scoring/SpendPane.tsx` asks for
   `legend: { display: true }`, but `webapp/lib/chart.ts` never registers chart.js's Legend plugin, so the stacked
   kinds wear inks nothing names. Root: the Plot step's one legend from the series registry. **Re-test:** the Spend
   lane names each ink.
 - **Four panes draw a stale body with no failure line** (S1c, 12-05): `components/ui/states.tsx::ReadState` says a
-  kept body's failure above it (I2), but `pipeline/PipelineFlow.tsx:60`, `node-surface/NodeConfigEditor.tsx:236`,
-  `pipeline/NodeKnobsPanel.tsx:86-94` and `chat/HardSamplesPreview.tsx:19-41` read `readGap` / `shownData` by hand
-  and draw the kept body alone under a failure. Root: each renders through `ReadState`. **Re-test:**
-  `git grep -cE "readGap\(" -- webapp/components/pipeline webapp/components/node-surface webapp/components/chat` is 0.
-- **`ReadState` reads a 404's ready-null answer as loading forever** (arc/v2-pane, 12-05): Samples routes around it
-  through Pane's own read gap (`MeasurementsPane`). Root: `components/ui/states.tsx::ReadState` maps a ready-null 404
-  to its gone or empty state, and the route-around goes (S1c's fix pass owns `states.tsx`). **Re-test:** a Samples
-  read that 404s shows a word, never a spinner.
+  kept body's failure above it (I2), but `chat/HardSamplesPreview.tsx:19-41` reads `readGap` / `shownData` by hand
+  and draws the kept body alone under a failure. Root: it renders through `ReadState`. **Re-test:**
+  `git grep -cE "readGap\(" -- webapp/components/chat` is 0.
 - **With no root cycle the Files pick does nothing** (arc/v2-pane, 12-05): `files/FileTree.tsx`'s `filePick` setter
   is silently inert. Root: the Files pane's subject is the viewed cycle, and with none it says so instead of offering
   picks. **Re-test:** Files with no viewed cycle offers no inert pick.
@@ -1185,14 +1180,6 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
   every node's editor from the static `startPrompts`, so committing a second node's prompt drops the first's edit,
   and its snippet versions follow the last patch. Root: the fork host re-seeds `point` from its own edit.
   **Re-test:** two nodes' edits committed in turn both reach `ForkStart.origin_prompts`.
-- **A steer fork's config rows start unlocked** (x15-nodeui, 12-03): `node-config.ts::configRows` (values mode) seeds
-  every row `locked: false` whatever `movable_by` says, so the fork's lock glyphs and its node lock disagree. Root:
-  `configRows` seeds `locked` from the served flags. **Re-test:** a steer fork's held param renders locked.
-- **An open menu covers the masthead's glance on a 375px phone** (x21-landbc, 12-03, a symptom): the bench figure's
-  served sentence ("BENCH FITNESS 0.50 → 0.50", x21-printer) wraps the glance to a fourth row, so the account view's
-  tabs menu, anchored to its trigger (`components/ui/overlay.ts::useAnchored`), opens over "Open Spend", "Open Candidates" and
-  "Open Leader". Root: an open menu claims the taps it covers (a scrim) or flips away from controls. **Re-test:**
-  `node e2e/start.mjs e2e/walk/responsive.spec.ts:40 --project=touch` green.
 - **A lens equal to the viewed cycle's served criterion is still sent** (S1, 12-04, accepted then): a `;lens=`
   surviving a move into a cycle whose criterion it equals re-scores the whole deep tree (4.28 s vs 3.51 s on :8001,
   a `read_under` line on 9 cycles, `lens_value` on 22 candidates). Root: `lib/state/workspace.tsx::navigate` drops a

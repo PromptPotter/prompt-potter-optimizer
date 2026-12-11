@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { readGap, readyData, shownData, useRead } from "@/lib/hooks/useRead";
+import { readyData, useRead } from "@/lib/hooks/useRead";
 import { optimizerRosterRead } from "@/lib/api";
 import {
   type DraftCampaignWire,
@@ -23,15 +23,14 @@ import {
 } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import type { DraftEdit } from "@/lib/hooks/useIngestFlow";
-import { useViewed } from "@/lib/state/workspace";
 import {
   Badge,
   Button,
   Chip,
   ChipGroup,
   Empty,
+  ReadState,
   FailureLine,
-  Loading,
   Term,
 } from "@/components/ui";
 import { KnobValue } from "@/components/node-surface/NodeConfigEditor";
@@ -69,7 +68,6 @@ const ENTRIES_INLINE = 8;
 const ENTRIES_FIRST = 10;
 
 export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => void } = {}) {
-  const editable = onApply != null;
   // A SPARSE patch: the server merges it onto the draft's overlay key by key.
   const onChange: OnChange = onApply
     ? (patch) => onApply({ config: { optimization: { nodes: patch } } })
@@ -83,36 +81,27 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
         onApply({ config: { optimization: { nodes: { [node]: { config: { [key]: null } } } } } })
     : undefined;
   const read = useConnector();
-  const served = shownData(read);
-  const viewed = useViewed();
-  const campaignId = viewed?.root.campaignId ?? null;
   const rosterRead = useRead(optimizerRosterRead());
 
-  if (!editable && !campaignId) {
-    return <Empty className="mech-empty">Select a campaign to see its optimizer&apos;s knobs.</Empty>;
-  }
-  const gap = readGap(read);
-  if (gap?.status === "failed") {
-    return (
-      <FailureLine
-        failure={gap.failure}
-        lead="Could not load the optimizer's knobs."
-        className="mech-empty"
-      />
-    );
-  }
-  if (served === null) {
-    return <Loading className="mech-empty">Reading the optimizer&apos;s knobs…</Loading>;
-  }
+  // Idle is no campaign and no check-in viewed: a draft is the read's own transport (`useConnector`).
   return (
-    <KnobGroups
-      optimizer={served.optimizer}
-      setup={served.optimizer_setup}
-      entry={readyData(rosterRead)?.optimizers.find((o) => o.name === served.optimizer)}
-      onChange={onChange}
-      onReset={onReset}
-      onToggle={onToggle}
-    />
+    <ReadState
+      read={read}
+      subject="the optimizer's knobs"
+      className="mech-empty"
+      idle={<Empty className="mech-empty">Select a campaign to see its optimizer&apos;s knobs.</Empty>}
+    >
+      {(served) => (
+        <KnobGroups
+          optimizer={served.optimizer}
+          setup={served.optimizer_setup}
+          entry={readyData(rosterRead)?.optimizers.find((o) => o.name === served.optimizer)}
+          onChange={onChange}
+          onReset={onReset}
+          onToggle={onToggle}
+        />
+      )}
+    </ReadState>
   );
 }
 

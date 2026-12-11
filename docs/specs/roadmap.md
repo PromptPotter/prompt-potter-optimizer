@@ -100,8 +100,6 @@ blocked root is asked before any free chain is picked):
   its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a
   reader shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or
   the fields are gone.
-- **R26 — `.tone-live` and `.tone-success` are one green** (EP 08, 12-02): a live run and a finished one read alike.
-  Root: design (`/design`). **Re-test:** the two tones differ.
 - **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
   extras (`dispatch/layout.py::NODE_LAYOUTS["l1_critique"]`) carry neither. It clusters failures without the task's
   framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:

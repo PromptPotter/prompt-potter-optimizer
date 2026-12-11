@@ -87,11 +87,11 @@ export function configRows(
     const seed = asObj(valuesSeed[n]);
     return params.map((p): ConfigRow => {
       const inSeed = mode === "values" && p.key in seed;
-      const row = { ...p, node: n, text: rowText(p, inSeed ? seed[p.key] : p.value), inSeed };
+      // The lock is the served flag in both modes: a steer fork's held param starts held.
+      const locked = p.movable_by.length === 0;
+      const row = { ...p, node: n, text: rowText(p, inSeed ? seed[p.key] : p.value), inSeed, locked };
       // A values row offers the whole menu: a fork may be steered off the permitted set (babysat taint).
-      return mode === "search-space"
-        ? { ...row, allowed: p.permitted, locked: p.movable_by.length === 0 }
-        : { ...row, allowed: p.options, locked: false };
+      return { ...row, allowed: mode === "search-space" ? p.permitted : p.options };
     });
   });
 }

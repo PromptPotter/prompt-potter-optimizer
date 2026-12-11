@@ -1,25 +1,20 @@
-import { Term } from "@/components/ui";
+import { ReadState, Term } from "@/components/ui";
 import { couponRead } from "@/lib/api";
+import type { CouponStatus } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { cssPct, fmtUnit } from "@/lib/format";
-import { shownData, useRead } from "@/lib/hooks/useRead";
+import { useRead } from "@/lib/hooks/useRead";
 
+// An anon reads no spend: its read stays idle, and idle draws nothing (I4).
 export function AccountSpend() {
-  const read = useRead(couponRead());
+  return (
+    <ReadState read={useRead(couponRead())} subject="your spend" className="account-spend-muted">
+      {(data) => <Spend data={data} />}
+    </ReadState>
+  );
+}
 
-  if (read.status === "idle") return null;
-  const data = shownData(read);
-  if (data == null) {
-    return (
-      <div className="account-spend">
-        <span className="account-spend-label">Spend</span>
-        <span className="account-spend-muted">
-          {read.status === "loading" ? "…" : "unavailable"}
-        </span>
-      </div>
-    );
-  }
-
+function Spend({ data }: { data: CouponStatus }) {
   const host = data.host_key_spend;
   const own = data.own_key_spend;
   const fill = data.used_share;

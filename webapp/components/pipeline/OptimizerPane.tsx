@@ -25,7 +25,8 @@ import { RoundAxis } from "./RoundAxis";
 export function OptimizerPane() {
   const [knobsOpen, setKnobsOpen] = useState(false);
   const clashes = useKnobClashes();
-  const clashCount = clashes.active?.length ?? 0;
+  // Null until the clash check lands; its failure is said in the dialog, `KnobClashes`'s read state.
+  const clashCount = clashes.active?.length ?? null;
   const { dash, isLive } = useViewedDashboard();
   const runState = figureOf(useViewedCycle(), "state");
   const active = dash?.active ?? null;
@@ -54,12 +55,12 @@ export function OptimizerPane() {
       )}
       <Button
           variant="ghost"
-          className={cx("workflow-mech", clashCount > 0 && "has-clash")}
+          className={cx("workflow-mech", clashCount !== null && clashCount > 0 && "has-clash")}
           aria-haspopup="dialog"
           aria-expanded={knobsOpen}
           aria-label={
-            clashes.read.status === "failed"
-              ? "Optimizer knobs — the clash check did not load"
+            clashCount === null
+              ? "Optimizer knobs — the clash check has not read"
               : clashCount > 0
                 ? `Optimizer knobs — ${clashCount} clash${clashCount === 1 ? "" : "es"} in this config`
                 : "Optimizer knobs"
@@ -68,7 +69,9 @@ export function OptimizerPane() {
           onClick={() => setKnobsOpen(true)}
         >
           <IconSliders />
-          {clashCount > 0 ? <span className="workflow-mech-count">{clashCount}</span> : null}
+          {clashCount !== null && clashCount > 0 ? (
+            <span className="workflow-mech-count">{clashCount}</span>
+          ) : null}
       </Button>
     </>
   );

@@ -76,6 +76,8 @@
   /* The -bg / -border fills derive here and re-resolve per theme: :root and [data-theme] are both <html>. */
   --status-tint:0.12; --status-edge:0.35;
   --color-success:#10b981; --color-success-rgb:16,185,129;
+  /* A run in flight: a lighter green than the gain green, never colour alone (its glyph and pulse). */
+  --color-live:#6ee7b7; --color-live-rgb:110,231,183; --color-live-text:var(--color-live);
   --color-danger:#C53030;  --color-danger-rgb:197,48,48;
   --color-warn:#f59e0b;    --color-warn-rgb:245,158,11;
   --color-new:#3b82f6;     --color-new-rgb:59,130,246;

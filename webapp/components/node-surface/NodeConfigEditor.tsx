@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   type CapabilityMenu,
   type DraftPatch,
@@ -7,7 +7,7 @@ import {
   type ParamIntent,
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
-import { CommitInput, FailureLine, HoverCard, Switch, Term, ValueList } from "@/components/ui";
+import { CommitInput, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { fmtUnit, PLACEHOLDER } from "@/lib/format";
 import {
@@ -21,9 +21,7 @@ import {
   type ConfigMode,
   type ConfigRow,
 } from "@/lib/derivations";
-import { readGap } from "@/lib/hooks/useRead";
 import { useStableContent } from "@/lib/stable";
-import type { ReadResult } from "@/lib/read-cache";
 import { useNodeSchema, type PipelineAt } from "@/lib/hooks/useConnector";
 import type { NodeScope } from "@/lib/address";
 
@@ -75,8 +73,24 @@ export function NodeConfigEditor(props: {
   }
 
   const drawn = (r: ConfigRow) => r.kind !== "prompt" && !keysAskedElsewhere?.includes(r.key);
+  // What this node runs is the pipeline read's: unknown while it is out or failed, never empty.
+  const stands = (body: () => ReactNode) => (
+    <ReadState
+      read={read}
+      subject="what this campaign runs"
+      idle={
+        <div className="config-editor">
+          <small className="config-hint">
+            No campaign bound, so there is no resolved pipeline to read this node from.
+          </small>
+        </div>
+      }
+    >
+      {body}
+    </ReadState>
+  );
   if (!rows.some(drawn)) {
-    return <EmptyConfig read={read} schema={declared} node={node} />;
+    return stands(() => <EmptyConfig schema={declared} node={node} />);
   }
 
   const persist = (next: ConfigRow[], marks: ReadonlySet<string>) => {
@@ -135,7 +149,7 @@ export function NodeConfigEditor(props: {
   const { model: pickedModel, caps } = pickedRoute(rows, modelCapabilities);
   const lockable = (r: ConfigRow) => narrowChannel && drawn(r) && r.lockable;
 
-  return (
+  return stands(() => (
     <div className={cx("config-editor", compact && "is-compact")}>
       {rows.map((r, i) => {
         if (!drawn(r)) return null;
@@ -218,42 +232,25 @@ export function NodeConfigEditor(props: {
         </details>
       ) : null}
     </div>
-  );
+  ));
 }
 
 function EmptyConfig({
-  read,
   schema,
   node,
 }: {
-  read: ReadResult<unknown>;
   schema: Record<string, NodeConfigParam[]> | null;
   node: string | undefined;
 }) {
   const scoped = node !== undefined && schema !== null ? schema[node] : undefined;
   const declared = node !== undefined ? scoped : Object.values(schema ?? {}).flat();
   const subject = node !== undefined ? "node" : "pipeline";
-  const gap = readGap(read);
-  if (gap?.status === "failed") {
-    return (
-      <div className="config-editor">
-        <FailureLine
-          failure={gap.failure}
-          lead="The campaign's pipeline could not be read, so what this node runs is unknown — not empty."
-        />
-      </div>
-    );
-  }
   const said =
-    gap?.status === "loading"
-      ? "Resolving what this campaign runs…"
-      : gap?.status === "idle"
-          ? "No campaign bound, so there is no resolved pipeline to read this node from."
-          : node !== undefined && schema !== null && scoped === undefined
-            ? `The served pipeline declares no node called ${node}.`
-            : declared && declared.length > 0
-              ? `Every param on this ${subject} is a prompt field — the prompt editor below is where they are.`
-              : `This ${subject} declares no params.`;
+    node !== undefined && schema !== null && scoped === undefined
+      ? `The served pipeline declares no node called ${node}.`
+      : declared && declared.length > 0
+        ? `Every param on this ${subject} is a prompt field — the prompt editor below is where they are.`
+        : `This ${subject} declares no params.`;
   return (
     <div className="config-editor">
       <small className="config-hint">{said}</small>

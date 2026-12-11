@@ -23,6 +23,10 @@
   --status-tint:0.18; --status-edge:0.45;
   --color-success:#1a8265;
   --color-success-rgb:26,130,101;
+  /* The widest lift a 3:1 mark allows here; no lighter green reaches 4.5:1 as words, so live words take the text ink. */
+  --color-live:#288c6e;
+  --color-live-rgb:40,140,110;
+  --color-live-text:var(--color-text-primary);
   --color-warn:#55251D;
   --color-warn-rgb:85,37,29;
   --color-new:#1D4ED8;

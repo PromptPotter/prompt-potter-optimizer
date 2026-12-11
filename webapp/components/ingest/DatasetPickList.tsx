@@ -11,7 +11,7 @@ import { refusalText } from "@/lib/derivations";
 import { fmtAgo, fmtUnit, PLACEHOLDER } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import type { ReadResult } from "@/lib/read-cache";
-import { Button, FailureLine } from "@/components/ui";
+import { Button, FailureLine, ReadState } from "@/components/ui";
 
 export function DatasetPickList({
   drafts,
@@ -42,20 +42,6 @@ export function DatasetPickList({
       () => commands["discard-draft"]({ draft_id: draftId }),
       () => onDiscarded(draftId),
     );
-  const ready = datasetsRead.status === "ready" && originsRead.status === "ready";
-  const origins = originsRead.status === "ready" ? originsRead.data.origins : [];
-  const datasets = datasetsRead.status === "ready" ? datasetsRead.data.datasets : [];
-  if (ready && drafts.length === 0 && origins.length === 0 && datasets.length === 0) {
-    return (
-      <div className="chat-msg ai ingest-picklist">
-        <p>
-          Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
-          Excel or OpenDocument. Any column names work.
-        </p>
-      </div>
-    );
-  }
-
   const originMeta = (o: OriginEntry): string => {
     const acc = o.origin_fitness == null ? "" : ` · ${fmtUnit("score", o.origin_fitness)}`;
     return `${o.n_campaigns} campaign${o.n_campaigns === 1 ? "" : "s"}${acc}`;
@@ -94,14 +80,18 @@ export function DatasetPickList({
         </div>
       ) : null}
 
-      {!ready && datasetsRead.status !== "failed" && originsRead.status !== "failed" ? (
-        <p role="status" aria-live="polite">
-          Loading your origins and datasets…
-        </p>
-      ) : null}
-      {datasetsRead.status === "failed" ? <FailureLine failure={datasetsRead.failure} /> : null}
-      {originsRead.status === "failed" ? <FailureLine failure={originsRead.failure} /> : null}
-
+      {/* Each read says its own state; the welcome needs both lists, so they nest. */}
+      <ReadState read={originsRead} subject="your origins">
+        {({ origins }) => (
+          <ReadState read={datasetsRead} subject="your datasets">
+            {({ datasets }) =>
+              drafts.length === 0 && origins.length === 0 && datasets.length === 0 ? (
+                <p>
+                  Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
+                  Excel or OpenDocument. Any column names work.
+                </p>
+              ) : (
+                <>
       {origins.length > 0 ? (
         <div className="ingest-picklist-group">
           <span className="ingest-picklist-head">Origins</span>
@@ -155,6 +145,12 @@ export function DatasetPickList({
           </ul>
         </div>
       ) : null}
+                </>
+              )
+            }
+          </ReadState>
+        )}
+      </ReadState>
     </div>
   );
 }

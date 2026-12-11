@@ -88,4 +88,27 @@ describe("NodeConfigEditor — a steer edit keys on its base's content", () => {
     answer();
     await waitFor(() => expect(screen.getByText("🔒")).toBeTruthy());
   });
+
+  it("in values mode (a steer fork), a served param nothing moves starts locked", async () => {
+    render(
+      <InWorkspace>
+        <NodeConfigEditor
+          mode="values"
+          pipelineAt={AT}
+          scope="target"
+          overlay={{}}
+          node="n"
+          readOnly={false}
+          compact={undefined}
+          modelCapabilities={undefined}
+          onApply={undefined}
+          onNarrowing={() => {}}
+          onChange={() => {}}
+          keysAskedElsewhere={undefined}
+        />
+      </InWorkspace>,
+    );
+    expect(await screen.findByText("🔒")).toBeTruthy();
+    expect(screen.queryByText("🔓")).toBeNull();
+  });
 });

@@ -71,9 +71,11 @@ function EntryList({
   const datasets = useRead(datasetIndexRead());
   const origins = useRead(originsRead());
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  const originList = readyData(origins);
+  const datasetList = readyData(datasets);
   const counts =
-    datasets.status === "ready" && origins.status === "ready"
-      ? `${count(origins.data.origins.length, "origin")} · ${count(datasets.data.datasets.length, "dataset")}`
+    originList && datasetList
+      ? `${count(originList.origins.length, "origin")} · ${count(datasetList.datasets.length, "dataset")}`
       : "origins and datasets";
   return (
     <details

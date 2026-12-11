@@ -1,4 +1,4 @@
-import { HoverCard, Term } from "@/components/ui";
+import { HoverCard, ReadState, Term } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 import { connectorReachability, interiorNodes } from "@/lib/derivations";
@@ -14,9 +14,7 @@ export function ConnectorInspector() {
   const served = shownData(read);
   const connector = served?.connector ?? null;
   const selfOpt = served?.self_optimization ?? false;
-  // Before the pipeline lands, the other backends are listed only once its read has failed.
-  const others = served || read.status === "failed" ? backend.others : [];
-  const { health } = backend;
+  const { health, others } = backend;
   // Only a remote wire has a connection to secure.
   const remote = backend.active?.execution === "remote_http";
   const unset = remote && !backend.active?.configured;
@@ -39,8 +37,12 @@ export function ConnectorInspector() {
           : health.detail;
   const interior = interiorNodes(served?.view ?? null);
 
+  // The card's state line is its pipeline read's; the backends below are their own read, listed whatever it says.
   const pop = (
     <div role="group" aria-label="Connector state">
+      <ReadState read={read} subject="this campaign's connector" idle={null}>
+        {() => null}
+      </ReadState>
       <div className="connector-pop-head">
         <span className="dot" />
         <span className="name">{connector ?? PLACEHOLDER}</span>

@@ -9,7 +9,7 @@ import {
   promptFieldsPatch,
   withSnippet,
 } from "@/lib/derivations";
-import { useRead } from "@/lib/hooks/useRead";
+import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { CyclePath } from "@/lib/ids";
 import { PromptSegments } from "./PromptSegments";
 import type { NodeScope } from "@/lib/address";
@@ -86,7 +86,8 @@ export function PromptFieldsEditor({
   }
   // Every library snippet, the account's banked edits among them, is read back out of the text.
   const libraryState = useRead(libraryRead());
-  const library = libraryState.status === "ready" ? libraryState.data : null;
+  // Framing only, drawn nowhere: a revalidating library keeps the snippets it framed.
+  const library = shownData(libraryState);
   const served = useMemo<KnownSnippet[]>(
     () =>
       library === null

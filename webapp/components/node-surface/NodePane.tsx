@@ -4,6 +4,7 @@ import {
   type NodePrompt,
   type OptimizerNodePrompt,
   type NodeBlock,
+  type RoundAudit,
   NODE_KIND_INFO,
   type PipelineViewNode,
 } from "@/lib/api/types";
@@ -13,14 +14,25 @@ import { draftPrompts, interiorNodes, type ObserveSubject } from "@/lib/derivati
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
-import { readGap, shownData } from "@/lib/hooks/useRead";
+import { shownData } from "@/lib/hooks/useRead";
+import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useSearchpointRead, type SearchpointRead } from "@/lib/hooks/useSearchpointRead";
 import { useRound } from "@/lib/hooks/useRound";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
 import { fmtSecs, fmtUnit, fmtValue, PLACEHOLDER } from "@/lib/format";
-import { CopyButton, Empty, FailureLine, Loading, Pane, SegmentedControl, Term, ToolbarSpacer } from "@/components/ui";
+import {
+  CopyButton,
+  Empty,
+  FailureLine,
+  Loading,
+  Pane,
+  ReadState,
+  SegmentedControl,
+  Term,
+  ToolbarSpacer,
+} from "@/components/ui";
 import { NodeSurface } from "./NodeSurface";
 import type { EditSubject } from "./PromptFieldsEditor";
 import { MeasurementRun } from "./MeasurementRun";
@@ -135,6 +147,12 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
 
   return (
     <Pane toolbar={toolbar}>
+      <ReadState
+        read={read}
+        subject="this node's pipeline"
+        idle={<Empty>No campaign or check-in is viewed, so no pipeline holds this node.</Empty>}
+      >
+        {() => (
       <section className={cx("bnode", isOptimizer && "bnode-wide")}>
         {node && <p className="bnode-role">{roleLine(node)}</p>}
 
@@ -163,15 +181,17 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
         {/* `viewedRound == null` is no campaign (setup), not "did not fire this round". */}
         {isOptimizer && viewedRound != null && (
           <RunSection
+            id={id}
             kind={servedKind}
-            block={block}
+            audit={audit}
+            liveBlock={block}
             round={viewedRound}
-            loading={audit.status === "loading"}
-            kindLoading={readGap(read)?.status === "loading"}
             inFlight={isLiveNow}
           />
         )}
       </section>
+        )}
+      </ReadState>
     </Pane>
   );
 }
@@ -259,6 +279,13 @@ function TargetProgram({
   }
 
   const cfg = observed.cfg;
+  const unmeasured = (
+    <p className="detail-note">
+      {isLive
+        ? "Scoring in progress — the resolved spec appears when the round closes."
+        : "No measured searchpoint yet."}
+    </p>
+  );
 
   return (
     <>
@@ -273,57 +300,50 @@ function TargetProgram({
           />
         </div>
       )}
-      {cfg ? (
-        <>
-          <NodeSurface
-            node={node}
-            point={{ origin_prompts: cfg.prompts, pipeline_overlay: {} }}
-            overlay={cfg.config}
-            modelCapabilities={modelCapabilities}
-            label={cfg.label}
-            mode="values"
-          />
-          {Object.keys(cfg.prompts).length === 0 && (
-            <p className="detail-note">
-              The optimizer has not changed this node&apos;s prompt — it still runs the
-              one its dataset shipped.
-            </p>
-          )}
-        </>
-      ) : observed.read.status === "failed" ? (
-        <FailureLine
-          failure={observed.read.failure}
-          lead="Could not read this searchpoint."
-          className="detail-note"
-        />
-      ) : (
-        <p className="detail-note">
-          {observed.read.status === "loading"
-            ? "Loading the searchpoint…"
-            : isLive
-              ? "Scoring in progress — the resolved spec appears when the round closes."
-              : "No measured searchpoint yet."}
-        </p>
-      )}
+      <ReadState read={observed.read} subject="this searchpoint" className="detail-note" idle={unmeasured}>
+        {() =>
+          cfg ? (
+            <>
+              <NodeSurface
+                node={node}
+                point={{ origin_prompts: cfg.prompts, pipeline_overlay: {} }}
+                overlay={cfg.config}
+                modelCapabilities={modelCapabilities}
+                label={cfg.label}
+                mode="values"
+              />
+              {Object.keys(cfg.prompts).length === 0 && (
+                <p className="detail-note">
+                  The optimizer has not changed this node&apos;s prompt — it still runs the
+                  one its dataset shipped.
+                </p>
+              )}
+            </>
+          ) : (
+            unmeasured
+          )
+        }
+      </ReadState>
     </>
   );
 }
 
 // Dispatch on the served `kind`, never block shape: an unfired LLM node has a measurement node's.
 // Only an LLM call leaves an audit block, so any other kind has no run to show.
+// The round on show is read from its audit; the dashboard's own round (`audit` idle) serves its blocks in `liveBlock`.
 function RunSection({
+  id,
   kind,
-  block,
+  audit,
+  liveBlock,
   round,
-  loading,
-  kindLoading,
   inFlight,
 }: {
+  id: string;
   kind: PipelineViewNode["kind"] | null;
-  block: NodeBlock | null;
+  audit: ReadResult<RoundAudit | null>;
+  liveBlock: NodeBlock | null;
   round: number;
-  loading: boolean;
-  kindLoading: boolean;
   inFlight: boolean;
 }) {
   if (kind != null && kind !== "measurement" && kind !== "llm") return null;
@@ -331,24 +351,18 @@ function RunSection({
     <>
       <hr className="setup-preview-divider" />
       {kind == null ? (
-        kindLoading ? (
-          <Loading className="opt-detail-empty">Reading the optimizer manifest…</Loading>
-        ) : (
-          <Empty className="opt-detail-empty">This node is not in the served pipeline.</Empty>
-        )
+        <Empty className="opt-detail-empty">This node is not in the served pipeline.</Empty>
       ) : kind === "measurement" ? (
         <MeasurementRun round={round} />
       ) : (
-        <CallRun block={block} round={round} loading={loading} inFlight={inFlight} />
-      )}
-
-      {block && (
-        <footer className="opt-detail-footer">
-          <details className="opt-detail-disclosure">
-            <summary>raw block</summary>
-            <pre className="opt-detail-pre">{fmtValue(block, { pretty: true })}</pre>
-          </details>
-        </footer>
+        <ReadState
+          read={audit}
+          subject={`round ${round}'s audit trail`}
+          className="opt-detail-empty"
+          idle={<CallRun block={liveBlock} round={round} inFlight={inFlight} />}
+        >
+          {(doc) => <CallRun block={doc.nodes[id] ?? null} round={round} inFlight={inFlight} />}
+        </ReadState>
       )}
     </>
   );
@@ -357,12 +371,10 @@ function RunSection({
 function CallRun({
   block,
   round,
-  loading,
   inFlight,
 }: {
   block: NodeBlock | null;
   round: number;
-  loading: boolean;
   inFlight: boolean;
 }) {
   const templateFields = Object.entries(block?.input.template_fields ?? {});
@@ -420,11 +432,7 @@ function CallRun({
       )}
 
       {!block ? (
-        loading ? (
-          <Loading className="opt-detail-empty">Loading this round&apos;s audit trail…</Loading>
-        ) : (
-          <Empty className="opt-detail-empty">This node has not fired in any cached round yet.</Empty>
-        )
+        <Empty className="opt-detail-empty">This node has not fired in any cached round yet.</Empty>
       ) : (
         <>
           {variants && variants.length > 0 && <L1Variants variants={variants} arms={arms} />}
@@ -500,6 +508,12 @@ function CallRun({
               </section>
             )}
           </div>
+          <footer className="opt-detail-footer">
+            <details className="opt-detail-disclosure">
+              <summary>raw block</summary>
+              <pre className="opt-detail-pre">{fmtValue(block, { pretty: true })}</pre>
+            </details>
+          </footer>
         </>
       )}
     </>

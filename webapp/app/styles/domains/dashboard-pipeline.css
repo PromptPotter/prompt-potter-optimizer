@@ -1,6 +1,5 @@
-@keyframes wf-running-pulse{0%,100%{box-shadow:0 0 0 0 rgba(var(--color-success-rgb),0)}50%{box-shadow:0 0 14px 1px rgba(var(--color-success-rgb),0.35)}}
 .workflow-status{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono)}
-.workflow-status.is-running{color:var(--color-success)}
+.workflow-status.is-running{color:var(--color-live-text)}
 .workflow-status:empty{display:none}
 
 .round-axis{display:flex;align-items:center;gap:var(--space-8);flex:0 1 auto;min-width:0}
@@ -11,7 +10,7 @@
 .round-tab:hover{color:var(--color-text-primary);border-color:var(--color-text-secondary)}
 .round-tab.active{background:var(--color-accent);color:var(--color-text-on-accent);border-color:var(--color-accent);font-weight:600}
 .round-tab-live{padding:0 var(--space-10);font-weight:600;gap:var(--space-6)}
-.round-tab-live-dot{width:6px;height:6px;border-radius:50%;background:var(--color-success);box-shadow:0 0 4px var(--color-success);display:inline-block;animation:round-tab-live-pulse 1.6s ease-in-out infinite}
+.round-tab-live-dot{width:6px;height:6px;border-radius:50%;background:var(--color-live);box-shadow:0 0 4px var(--color-live);display:inline-block;animation:round-tab-live-pulse 1.6s ease-in-out infinite}
 @keyframes round-tab-live-pulse{0%,100%{opacity:.5}50%{opacity:1}}
 .workflow-graph{background:var(--color-background-tertiary);background-image:radial-gradient(circle,var(--color-border) 1px,transparent 1px);background-size:24px 24px;width:100%;display:flex;align-items:center;justify-content:center}
 .workflow-mech{display:inline-flex;padding:2px var(--space-6);line-height:1;color:var(--color-text-secondary)}
@@ -19,7 +18,7 @@
 .workflow-mech.has-clash{color:var(--color-warn);gap:var(--space-4);align-items:center}
 .workflow-mech-count{font-size:var(--text-xs);font-weight:600;font-variant-numeric:tabular-nums}
 /* Also read by the pipeline renderer's dots, locks and frames below. */
-@keyframes pulse-active{0%,100%{filter:drop-shadow(0 0 7px rgba(var(--color-success-rgb),0.52))}50%{filter:drop-shadow(0 0 14px rgba(var(--color-success-rgb),0.85))}}
+@keyframes pulse-active{0%,100%{filter:drop-shadow(0 0 7px rgba(var(--color-live-rgb),0.52))}50%{filter:drop-shadow(0 0 14px rgba(var(--color-live-rgb),0.85))}}
 .pipeline-zoom{display:flex;align-items:center;gap:var(--space-4);flex-shrink:0;margin-right:var(--space-8)}
 .pipeline-zoom-btn{
   display:inline-flex;align-items:center;justify-content:center;
@@ -55,14 +54,7 @@
 .wf-hero-end{min-width:0;padding:var(--space-10) var(--space-14)}
 .wf-hero-node .val{font-size:var(--text-md);font-weight:500;color:var(--color-text-primary);font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
 .wf-hero-node.llm .val{color:var(--color-accent);align-self:center;text-align:center;max-width:220px}
-.wf-hero-node.llm.active{border-color:var(--color-success);box-shadow:0 0 7px rgba(var(--color-success-rgb),0.55);animation:pulse-active 1.6s ease-in-out infinite}
-.wf-hero-node.llm.running{
-  border-color:var(--color-success-border);
-  background:linear-gradient(180deg,rgba(var(--color-success-rgb),0.16) 0%,rgba(var(--color-success-rgb),0.04) 100%);
-  box-shadow:0 0 28px rgba(var(--color-success-rgb),0.22),inset 0 1px 0 rgba(255,255,255,0.05)
-}
-.wf-hero-node.llm.running .val{color:var(--color-success)}
-.wf-hero-node.llm.scoring{animation:wf-running-pulse 2s ease-in-out infinite}
+.wf-hero-node.llm.active{border-color:var(--color-live);box-shadow:0 0 7px rgba(var(--color-live-rgb),0.55);animation:pulse-active 1.6s ease-in-out infinite}
 .wf-hero-arrow{
   flex:1 0 40px;max-width:180px;min-width:40px;height:2px;position:relative;margin:0 -1px;
   background:linear-gradient(90deg,transparent 0%,var(--color-accent) 18%,var(--color-accent) 82%,transparent 100%);
@@ -144,7 +136,7 @@
 .wf-hero-multi-node .node{fill:var(--color-accent);stroke:var(--color-accent);stroke-width:1;filter:drop-shadow(0 0 4px var(--color-accent-glow));transition:transform .15s,filter .15s}
 .wf-hero-multi-node:hover .node{transform-box:fill-box;transform-origin:center;transform:scale(1.18)}
 .wf-hero-multi-node .node.selected{filter:drop-shadow(0 0 7px var(--color-accent-glow)) drop-shadow(0 0 11px var(--color-accent-glow))}
-.wf-hero-multi-node .node.active{fill:var(--color-success);stroke:var(--color-success);filter:drop-shadow(0 0 7px rgba(var(--color-success-rgb),0.55));animation:pulse-active 1.6s ease-in-out infinite}
+.wf-hero-multi-node .node.active{fill:var(--color-live);stroke:var(--color-live);filter:drop-shadow(0 0 7px rgba(var(--color-live-rgb),0.55));animation:pulse-active 1.6s ease-in-out infinite}
 .wf-hero-multi-node .node-lock .body{fill:var(--color-text-secondary)}
 .wf-hero-multi-node .node-lock .shackle{fill:none;stroke:var(--color-text-secondary);stroke-width:1.5;stroke-linecap:round}
 .wf-hero-multi-node .node-lock.is-open .body,
@@ -153,7 +145,7 @@
 .wf-hero-multi-node:hover .node-lock .shackle{stroke:var(--color-text-secondary)}
 .wf-hero-multi-node .node-reach{fill:none;stroke:var(--color-accent);stroke-width:1.1;opacity:.55}
 .wf-hero-multi-node:hover .node-reach{opacity:.9}
-.wf-hero-multi-node .node-reach.active{stroke:var(--color-success);opacity:.95}
+.wf-hero-multi-node .node-reach.active{stroke:var(--color-live);opacity:.95}
 .wf-hero-multi-node .node-nest .frame{fill:none;stroke:var(--color-text-secondary);stroke-width:1.4}
 .wf-hero-multi-node .node-nest .inner{fill:var(--color-text-secondary);opacity:.7}
 .wf-hero-multi-node .node-nest.selected .frame{stroke:var(--color-accent)}
@@ -161,8 +153,8 @@
 .wf-hero-multi-node:hover .node-nest .frame{stroke:var(--color-text-secondary)}
 .wf-hero-multi-node:hover .node-nest .inner{fill:var(--color-text-secondary)}
 /* Last, so running outranks selected/hover. */
-.wf-hero-multi-node .node-nest.active .frame{stroke:var(--color-success)}
-.wf-hero-multi-node .node-nest.active .inner{fill:var(--color-success)}
+.wf-hero-multi-node .node-nest.active .frame{stroke:var(--color-live)}
+.wf-hero-multi-node .node-nest.active .inner{fill:var(--color-live)}
 .wf-hero-multi-node .node-nest.active{animation:pulse-active 1.6s ease-in-out infinite}
 .wf-hero-multi-node .node.kind-measurement{fill:var(--color-text-secondary);stroke:var(--color-text-secondary);filter:drop-shadow(0 0 3px rgba(var(--color-accent-rgb),0.25))}
 .wf-hero-multi-node .node.kind-tool{fill:var(--color-accent);opacity:.85}

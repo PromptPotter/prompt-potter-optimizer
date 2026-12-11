@@ -51,6 +51,16 @@ describe("ReadState", () => {
     );
   });
 
+  it("says a read that landed null (a 404 its descriptor expects) is gone, never a wait", () => {
+    render(
+      <ReadState read={{ status: "ready", data: null }} subject="the list">
+        {() => "body"}
+      </ReadState>,
+    );
+    expect(screen.getByRole("status").textContent).toBe("Nothing answers for the list.");
+    expect(screen.getByRole("status").getAttribute("aria-busy")).toBeNull();
+  });
+
   it("renders the empty node for empty data, the children otherwise", () => {
     const { rerender } = view({ status: "ready", data: [] });
     expect(screen.getByText("Nothing yet.")).toBeTruthy();
