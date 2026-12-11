@@ -1805,7 +1805,7 @@
                 "type": "string"
               },
               "workspace": {
-                "pattern": "^(projects|\\.inner/[A-Za-z0-9_.-]+(~[A-Za-z0-9_.-]+)+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]$",
+                "pattern": "^(projects|\\.inner/[A-Za-z0-9_.~-]+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]$",
                 "title": "Workspace",
                 "type": "string"
               }

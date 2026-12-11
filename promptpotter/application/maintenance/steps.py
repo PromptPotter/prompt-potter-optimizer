@@ -1598,7 +1598,7 @@ def _key_window_2(tree: StepTree) -> None:
 # ---- 302cc714 → c3870e7f: box-lines, a job's workspace is filed under its home -------------------------------------
 
 # A workspace under a home, as the key this step enters files it (`domain/job.py::HomeWorkspace` then).
-_HOME_WORKSPACE = re.compile(r"(projects|\.inner/[A-Za-z0-9_.-]+(~[A-Za-z0-9_.-]+)+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+_HOME_WORKSPACE = re.compile(r"(projects|\.inner/[A-Za-z0-9_.~-]+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
 
 
 def _under_its_home(workspace: object) -> str | None:
@@ -1742,5 +1742,10 @@ STEPS: tuple[Step, ...] = (
         "c3870e7f5298550d",
         "d4c452904aee18dc",
         "landing: the key hashes each shipped member's knobs (a defaulted one too) and data model; no file's shape",
+    ),
+    Step(
+        "d4c452904aee18dc",
+        "9ab505120376e654",
+        "box-lines: an inner tree's workspace is one segment, whatever named it; no file's shape",
     ),
 )

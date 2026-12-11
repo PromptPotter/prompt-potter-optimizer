@@ -113,11 +113,10 @@ class LaunchCommand:
 JobHolder = Annotated[CampaignLaunch | ScoringPass | PaidCall, Field(discriminator="kind")]
 
 # A job's workspace as its asked line files it: its POSIX path under the home, an account's (`projects/<tenant>`) or an
-# L4 inner tree's (`.inner/<owner path>/<tenant>`), so a home that moved (a restored backup, a landing's clone) still
-# reads it. Nothing else is admitted, at the write and at the fold.
-HomeWorkspace = Annotated[
-    str, Field(pattern=r"^(projects|\.inner/[A-Za-z0-9_.-]+(~[A-Za-z0-9_.-]+)+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]$")
-]
+# L4 inner tree's (`.inner/<owner path>/<tenant>`: one segment, whatever named it, since the log keeps a job past its
+# tree), so a home that moved (a restored backup, a landing's clone) still reads it. Nothing else is admitted, at the
+# write and at the fold.
+HomeWorkspace = Annotated[str, Field(pattern=r"^(projects|\.inner/[A-Za-z0-9_.~-]+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]$")]
 
 
 def under_home(workspace: WorkspaceDir) -> str:

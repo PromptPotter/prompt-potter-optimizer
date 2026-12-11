@@ -569,16 +569,18 @@ def test_a_step_files_each_jobs_workspace_under_its_home_whichever_os_and_home_w
         r"C:\Users\ada\.promptpotter\projects\ada": "projects/ada",
         "/srv/potter/projects/projects": "projects/projects",
         f"/srv/projects/home/.inner/{inner}/ada": f".inner/{inner}/ada",
+        # An inner tree named before its owner path was (`inner_<hash>`), its tree long gone: the log keeps its jobs.
+        "\\\\?\\C:\\Users\\ada\\.promptpotter\\.inner\\inner_0f13e222be69b86f\\default": ".inner/inner_0f13e222be69b86f/default",
     }
     ended = b'{"event": "ended",  "job_id": "j0", "at": "2026-12-01T00:00:01Z", "refusal": null}'
     lines = [json.dumps(_asked(f"j{at}", was)).encode() for at, was in enumerate(held)]
     (box := tmp_path / "elsewhere" / "jobs" / BOX_LOG_FILE).parent.mkdir(parents=True)
     box.write_bytes(b"\n".join((*lines, ended, b"")))
     ((_step, said),) = translated(StepTree(tmp_path / "elsewhere"), _BOX_LINES)
-    assert "3 asked line(s) re-rooted under the home" in said, said
+    assert "4 asked line(s) re-rooted under the home" in said, said
     folded = read_box(box.parent)
     assert [job.workspace for job in folded.jobs.values()] == list(held.values()) and not folded.faults, folded.faults
-    assert box.read_bytes().split(b"\n")[3:] == [ended, b""], "a line that asks no job moved a byte"
+    assert box.read_bytes().split(b"\n")[4:] == [ended, b""], "a line that asks no job moved a byte"
     # A log that asks no job is not rewritten: its bytes stand, whatever wrote them.
     box.write_bytes(ended + b"\r\n")
     ((_step, said),) = translated(StepTree(tmp_path / "elsewhere"), _BOX_LINES)
@@ -589,7 +591,7 @@ def test_a_step_refuses_a_job_whose_workspace_lies_under_no_home_naming_the_box_
     tmp_path: Path,
 ) -> None:
     (box := tmp_path / "jobs" / BOX_LOG_FILE).parent.mkdir()
-    for workspace in ("/tmp/elsewhere", "/srv/potter/projects/ada/campaigns", "/srv/.inner/untreed/ada"):
+    for workspace in ("/tmp/elsewhere", "/srv/potter/projects/ada/campaigns", "/srv/.inner/ada"):
         lines = (_asked("j0", "/srv/potter/projects/ada"), _asked("j1", workspace))
         box.write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
         was = box.read_bytes()
