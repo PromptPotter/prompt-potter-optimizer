@@ -85,7 +85,7 @@ export function defines(brand: Brand): Record<string, string> {
 
 // The `webapp/` bytes a build read, as a git tree of the worktree in an index of its own copied from
 // the checkout's, so only a file whose stat moved is hashed: the tree the server names
-// (`application/health.py::webapp_bundle`); null outside git.
+// (`application/webapp_bundle.py::webapp_bundle`); null outside git.
 const BUILD_SOURCE = "build-source.json";
 function webappTree(): string | null {
   const scratch = mkdtempSync(path.join(tmpdir(), "pp-stamp-"));

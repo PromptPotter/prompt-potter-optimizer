@@ -4,7 +4,8 @@ under the gate every destroyer holds (`jobs/launcher/opening.py::destroying`).""
 from contextlib import ExitStack
 from typing import NamedTuple
 
-from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal, sign_in
+from promptpotter.application import health
+from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal, record_refusal, sign_in
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
@@ -37,6 +38,35 @@ def claim_box(root: Root, *, user_id: str, email: str | None) -> str | None:
             return accounts.claim_default(projects_root=root.projects_root, user_id=user_id, email=email)
     except CycleBusyError:
         return f"a run holds a cycle under {terminal.base_dir}: pause it or let it end, then sign in"
+
+
+def sign_in_refused(root: Root, provider: str, why: str, refusal: SignInRefusal) -> SignInRefusal:
+    """A sign-in the provider or its exchange turned down, filed once on the box's trail (nobody
+    signed in yet, so it is the box's own to keep), and answered by the provider's health standing:
+    no retry of the person's mends a provider the health check found refusing this server."""
+    record_refusal(health.box_stores(root), subject=f"sign-in through {provider}: {why}")
+    last = health.standing(root).get(health.signin_probe(provider))
+    return "signin_unavailable" if last is not None and last.state == "broken" else refusal
+
+
+# RFC 6749 § 4.1.2.1's closed set: a refusal is filed in these words, never the query's text.
+_PROVIDER_ERRORS = frozenset(
+    {
+        "invalid_request",
+        "unauthorized_client",
+        "access_denied",
+        "unsupported_response_type",
+        "invalid_scope",
+        "server_error",
+        "temporarily_unavailable",
+    }
+)
+
+
+def provider_refused(root: Root, provider: str, error: str) -> SignInRefusal:
+    """The provider's `?error=` on a flow that checked out, in the RFC's words or one fixed word."""
+    word = error if error in _PROVIDER_ERRORS else "unrecognized_error"
+    return sign_in_refused(root, provider, f"the provider returned {word}", "provider_returned_error")
 
 
 class SignedIn(NamedTuple):

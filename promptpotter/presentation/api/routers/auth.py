@@ -9,7 +9,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Path, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from promptpotter.application import account, browser_sign_in, health
+from promptpotter.application import account, browser_sign_in
 from promptpotter.domain.visit_device import device_of
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.oidc import (
@@ -134,7 +134,7 @@ async def callback(
     error = request.query_params.get("error")
     if error:
         return _redirect_with_error(
-            await asyncio.to_thread(health.provider_refused, served_root(request), provider, error)
+            await asyncio.to_thread(browser_sign_in.provider_refused, served_root(request), provider, error)
         )
     code = request.query_params.get("code")
     if not code:
@@ -144,7 +144,7 @@ async def callback(
         identity = await client.exchange_code(code=code, nonce=nonce)
     except (CodeExchangeError, IDTokenInvalidError) as exc:
         refused = await asyncio.to_thread(
-            health.sign_in_refused, served_root(request), provider, str(exc), "code_exchange_failed"
+            browser_sign_in.sign_in_refused, served_root(request), provider, str(exc), "code_exchange_failed"
         )
         return _redirect_with_error(refused)
 

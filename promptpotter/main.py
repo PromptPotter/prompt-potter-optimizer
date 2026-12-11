@@ -22,7 +22,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.routing import Mount
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from promptpotter.application import health, notices
+from promptpotter.application import health, notices, webapp_bundle
 from promptpotter.application.account import record_refusal
 from promptpotter.application.commands.dispatcher import command_answer
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER
@@ -256,7 +256,7 @@ class HealthResponse(StrictModel):
 @_health.get("/health")
 async def health_check(request: Request) -> HealthResponse:
     stands = await asyncio.to_thread(health.verdict, request.app.state.root)
-    page = await asyncio.to_thread(health.stale_page)
+    page = await asyncio.to_thread(webapp_bundle.stale_page)
     return HealthResponse(status=stands.state, timestamp=utcnow_iso(), version=APP_VERSION, webapp=page)
 
 

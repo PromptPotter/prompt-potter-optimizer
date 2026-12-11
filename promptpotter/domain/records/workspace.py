@@ -1,6 +1,6 @@
 """Records on the WORKSPACE ledger: a deleted cycle's tombstone, a probe's health, an account's events."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 from pydantic import Field
 
@@ -45,6 +45,14 @@ HealthState = Literal["held", "broken", "unverified"]
 
 # Who read a standing: its probe, or the admin bot's poll, whose refusal stands until a poll answers.
 HealthReader = Literal["probe", "poll"]
+
+
+class ProbeReading(NamedTuple):
+    """What one read of a health probe answered."""
+
+    state: HealthState
+    said: str
+    by: HealthReader = "probe"
 
 
 class HealthRecord(CycleRecord):

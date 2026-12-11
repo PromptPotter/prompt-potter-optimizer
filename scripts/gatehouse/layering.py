@@ -141,6 +141,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                     "path_patch",
                     "read_params",
                     "read_workers",
+                    "webapp_bundle",
                 )
             ),
         ),
@@ -294,7 +295,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_modules(_APP, "served_dashboard", "hierarchy_listing", "hierarchy_subtree", "pipeline_responses"),
             *_modules(_APP, "account_activity", "app_visits", "backend_listing", "browser_sign_in", "bulletins"),
             *_modules(_APP, "command_reading", "cycle_addressing", "cycle_files", "cycle_reads", "first_run"),
-            *_modules(_APP, "head_to_head_price", "notices", "origin_listing", "release_notice"),
+            *_modules(_APP, "head_to_head_price", "notices", "origin_listing", "release_notice", "webapp_bundle"),
             "presentation/",
             "main.py",
             "__main__.py",
