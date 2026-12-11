@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
+from typing import Annotated, Any, Literal, NamedTuple, Self, TypedDict, Unpack, get_args, overload
 
 from pydantic import Field, model_validator
 
@@ -195,6 +195,21 @@ class PassOutcome(NamedTuple):
     reads_before: int | None
 
 
+class PairedOutcomes(NamedTuple):
+    """A line whose two passes both read, so its pair stands on them."""
+
+    origin: PassOutcome
+    selected: PassOutcome
+
+
+class UnpairedOutcomes(NamedTuple):
+    """A line with no pair: a pass read nothing, or the selection's is not banked (`None`). Both
+    passes reading here is refused by `UnreadBench`'s state."""
+
+    origin: PassOutcome
+    selected: PassOutcome | None
+
+
 class LiveCycleRun(NamedTuple):
     selecting: bool
     # A scoring pass's own lock holds the cycle, a held-out pass's or a verify's.
@@ -318,41 +333,49 @@ class UnreadBench(_BenchStanding):
 type BenchStatus = Annotated[ReadBench | UnreadBench, Field(discriminator="state")]
 
 
-def bench_status(
-    *,
-    trigger: BenchTrigger,
-    bench_size: int,
-    on_live_cycle: bool,
-    inner: bool,
-    refused: PassRefusal | None,
-    held_by: str | None,
-    origin: PassOutcome | None,
-    selected: PassOutcome | None,
-    run: LiveCycleRun,
-    files: bool,
-) -> BenchStatus:
-    """*refused* is the campaign's own refusal, the one admission refuses a pass with; *files* is
-    whether its reader may file the pass (`command_kinds.py::filable`): else it is offered none."""
+class BenchLineFacts(TypedDict):
+    """What `bench_status` reads of a line beside its passes."""
+
+    trigger: BenchTrigger
+    bench_size: int
+    on_live_cycle: bool
+    inner: bool
+    # The campaign's own refusal: admission refuses a pass with the same word.
+    refused: PassRefusal | None
+    held_by: str | None
+    run: LiveCycleRun
+    # Whether its reader may file the pass (`command_kinds.py::filable`): else it is offered none.
+    files: bool
+
+
+@overload
+def bench_status(passes: UnpairedOutcomes | None, /, **line: Unpack[BenchLineFacts]) -> UnreadBench: ...
+@overload
+def bench_status(passes: PairedOutcomes, /, **line: Unpack[BenchLineFacts]) -> BenchStatus: ...
+def bench_status(passes: PairedOutcomes | UnpairedOutcomes | None, /, **line: Unpack[BenchLineFacts]) -> BenchStatus:
+    """*passes* is ``None`` where the line banked none; only a pair reads, and only on its live cycle."""
+    run, held_by = line["run"], line["held_by"]
     subject: BenchSubject | None = None
     decided: PassOutcome | None = None
+    selected = None if passes is None else passes.selected
     outcome = None if run.ending is None else stop_reason_outcome(run.ending)
     unsent = (
         ReadingState.NOT_ASKED
-        if trigger == "manual"
+        if line["trigger"] == "manual"
         else ReadingState.PENDING
         if outcome is None or outcome is StopOutcome.PAUSED
         else ReadingState.RUN_FAILED
         if outcome is StopOutcome.FAILED
         else ReadingState.NOT_ASKED
     )
-    if not on_live_cycle:
+    if not line["on_live_cycle"]:
         state = ReadingState.HELD_ELSEWHERE
-    elif not bench_size:
+    elif not line["bench_size"]:
         state = ReadingState.NO_HOLDOUT
-    elif origin is None:
+    elif passes is None:
         state = unsent
-    elif origin.state is not ReadingState.READ:
-        state, subject, decided = origin.state, "origin", origin
+    elif passes.origin.state is not ReadingState.READ:
+        state, subject, decided = passes.origin.state, "origin", passes.origin
     elif selected is None:
         # No round past the origin selected anyone, so no selection's pass is owed: only a failed run says more.
         nothing_selected = unsent is not ReadingState.RUN_FAILED and not run.rounds_closed
@@ -362,15 +385,16 @@ def bench_status(
         subject = None if state is ReadingState.READ else "selected"
 
     refusal: PassRefusal | None = None
+    inner, files = line["inner"], line["files"]
     if not files:
         refusal = PassRefusal.READ_ONLY
     elif inner:
         refusal = PassRefusal.INNER
-    elif not on_live_cycle:
+    elif not line["on_live_cycle"]:
         refusal = PassRefusal.NO_MANIFEST if held_by is None else PassRefusal.HELD_ELSEWHERE
-    elif refused is not None:
-        refusal = refused
-    elif not bench_size:
+    elif line["refused"] is not None:
+        refusal = line["refused"]
+    elif not line["bench_size"]:
         refusal = PassRefusal.NO_HOLDOUT
     elif run.pass_open:
         refusal = PassRefusal.IN_FLIGHT

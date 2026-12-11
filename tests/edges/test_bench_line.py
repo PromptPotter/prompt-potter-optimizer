@@ -194,6 +194,10 @@ def test_a_bench_line_reads_the_pick_it_holds_or_says_why_it_reads_nothing() -> 
     _check_bench_row(stores, spent, {}, stop, True, None, (0.0, [None]), "selected")
     refused = {"origin_stop": _BENCH_REFUSED}
     _check_bench_row(stores, refused, {}, stop, True, None, (None, [1.0]), "origin")
+    # Passes read off another cycle than the line's holder (`head_to_head.py`'s read): the pair
+    # reads while the status says the line is held elsewhere.
+    held = ReadingState.HELD_ELSEWHERE
+    _check_bench_row(stores, {}, {"held_by": "cyc_beside"}, held, False, 1.0, (0.0, [1.0]), None)
 
 
 def _adopting(rnd: int, individual: OptSearchPoint | None) -> Round:

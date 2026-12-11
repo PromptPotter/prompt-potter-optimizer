@@ -670,14 +670,13 @@ def cycle_result(
         scorer_id="",
         headline=BENCH_HEADLINE,
         status=bench_status(
+            None,
             trigger="at_end",
             bench_size=0,
             on_live_cycle=True,
             inner=False,
             refused=None,
             held_by=None,
-            origin=None,
-            selected=None,
             run=LiveCycleRun(
                 selecting=False,
                 passing=False,
