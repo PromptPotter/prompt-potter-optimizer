@@ -8,7 +8,7 @@ A module lives by what it IS: `api/` the wire, `state/` one provider or store pe
 
 | Surface | Reached by | Sole source for |
 |---|---|---|
-| `dashboard.json` | `lib/state/poll.tsx` → `useViewedDashboard()` | in-flight `current_round` + `rounds[]`: FitnessChart and the SPEND breakdown |
+| `dashboard.json` | `lib/state/poll.tsx` → `useViewedDashboard()` | in-flight `current_round` + `rounds[]`: the candidates' bars and the SPEND breakdown |
 | `/hierarchy` | `lib/hooks/useRegistry.ts` | every surface that lists, switches, docks or heads a run |
 | `/hierarchy/{address}` | `lib/state/lineage.tsx` | the genealogy at any depth, a campaign's at its own address (`ids.ts::campaignAddressOf`), an inner run's never carved from its outer's; a moment moves the viewed campaign's read alone, every other campaign's is read at its head |
 | `/campaigns/{id}/cycles/{id}/rounds/{n}` | `lib/hooks/useRound.ts` | the round, filed or not yet (`RoundView.unfiled`); `round_NNNN.json` only as raw text in Files |
@@ -28,7 +28,7 @@ A module lives by what it IS: `api/` the wire, `state/` one provider or store pe
 
 ## Viewed identity — one address (CyclePath)
 
-**"What am I looking at?" is `viewed`, owned by `lib/state/workspace.tsx`; no surface keeps a second or re-derives a hop**, and a surface reads `useViewed()` and the address's other slices itself, never a callback handed down; the writers (`navigate`, `setViewKeys`, `pickCandidate`, `openView`…) are module functions, and `WorkspaceListener` is the one mount that reads the hash. Display re-roots to the LEAF hop; ingest and Files stay on the ROOT. A command is addressed by the whole path; whether a kind acts on an inner run is the server's. **The deep link is the whole address in the HASH** (a static export has no SPA fallback), spelled in `Subject`'s hierarchy grammar (`address.ts`), and the view keys (round, sample set, observe, lens, tree, metrics, overlap) ride it as `;name=value`, written through `workspace.tsx::setViewKeys` alone; `ids.ts::encodeCyclePath` is also the server's `?descend=` format, byte-exact. **The one candidate pick is `workspace.tsx::usePick`**, its one writer `workspace.tsx::pickCandidate`; one 95% band per channel, a bar-chart channel declared once in `components/candidates/series.ts`.
+**"What am I looking at?" is `viewed`, owned by `lib/state/workspace.tsx`; no surface keeps a second or re-derives a hop**, and a surface reads `useViewed()` and the address's other slices itself, never a callback handed down; the writers (`navigate`, `setViewKeys`, `pickCandidate`, `openView`…) are module functions, and `WorkspaceListener` is the one mount that reads the hash. Display re-roots to the LEAF hop; ingest and Files stay on the ROOT. A command is addressed by the whole path; whether a kind acts on an inner run is the server's. **The deep link is the whole address in the HASH** (a static export has no SPA fallback), spelled in `Subject`'s hierarchy grammar (`address.ts`), and the view keys (round, sample set, observe, lens, tree, metrics, overlap, cost, spend) ride it as `;name=value`, written through `workspace.tsx::setViewKeys` alone; `ids.ts::encodeCyclePath` is also the server's `?descend=` format, byte-exact. **The one candidate pick is `workspace.tsx::usePick`**, its one writer `workspace.tsx::pickCandidate`; one 95% band per channel, a bar-chart channel declared once in `components/candidates/series.ts`.
 
 ## Reads and failure
 

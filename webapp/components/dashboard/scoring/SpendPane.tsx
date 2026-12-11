@@ -1,65 +1,115 @@
-import { memo } from "react";
-import { Bar } from "react-chartjs-2";
-import type { ChartOptions } from "chart.js";
-import { CHART_DEFAULTS, ensureChartRegistered } from "@/lib/chart";
-import { seriesColor, useThemeVersion } from "@/lib/theme";
-import { ChartReading, Empty, Pane, ReadState, useChartReading } from "@/components/ui";
+import { memo, useMemo } from "react";
+import { Button, Empty, Pane, Plot, ReadState, SegmentedControl, type PlotLane } from "@/components/ui";
+import type { ViewKeys } from "@/lib/address";
+import type { ServedDashboard } from "@/lib/api/types";
+import { costBills, costSeries, type CostSlot } from "@/components/candidates/series";
+import { plotAxis, type AxisSlot, type PlotAxis } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
+import { setViewKeys, useKeys } from "@/lib/state/workspace";
 
-ensureChartRegistered();
+const GRAINS = [
+  { value: "round", label: "Per round", hint: "A round's bill, stacked by kind across its candidates." },
+  { value: "candidate", label: "Per candidate", hint: "Each candidate's own bill, and what its round billed beyond its arms." },
+] as const;
 
-// How the bill splits by round, as served (`SpendByRound`); the bill itself is the masthead's SPEND.
+// The cost lane on *axis*, whose i-th slot is `slots[i]`: the served bill at the address's grain,
+// every word of its reading the server's (`SpendByRound.readings`, `BilledSpend.reading`,
+// `RoundRemainder.unknown`).
+export function costLane(
+  dash: ServedDashboard,
+  axis: PlotAxis,
+  slots: readonly CostSlot[],
+  { costPerCandidate, costDocked }: ViewKeys,
+): PlotLane {
+  const spend = dash.spend_by_round;
+  const bills = costBills(dash);
+  const said = (i: number): string => {
+    const slot = slots[i];
+    const label = axis.slots[i]?.label ?? "";
+    if (!slot || slot.round === null) return label;
+    const round = dash.rounds.find((r) => r.round === slot.round);
+    if (!costPerCandidate) {
+      const billed = spend.readings[spend.rounds.indexOf(slot.round)];
+      return `R${slot.round} · ${billed ?? "no call filed"}`;
+    }
+    const rest = round?.remainder;
+    const own = slot.arm === null ? null : (bills.get(`${slot.round}/${slot.arm}`)?.spend ?? null);
+    return [
+      `${label} · ${own?.reading ?? rest?.unknown ?? "no call filed"}`,
+      ...(rest?.spend ? [`R${slot.round} beyond its arms ${rest.spend.reading}`] : []),
+    ].join(" · ");
+  };
+  return {
+    key: "cost",
+    label: "Spend",
+    sub: costPerCandidate ? "per candidate" : "per round",
+    control: (
+      <>
+        {costDocked && (
+          <Button variant="ghost" onClick={() => setViewKeys({ costPerCandidate: !costPerCandidate })}>
+            {costPerCandidate ? "Per round" : "Per candidate"}
+          </Button>
+        )}
+        <Button variant="ghost" onClick={() => setViewKeys({ costDocked: !costDocked })}>
+          {costDocked ? "Split out" : "Dock under the bars"}
+        </Button>
+      </>
+    ),
+    series: costSeries(dash, axis, slots, costPerCandidate),
+    axisLabels: true,
+    current: null,
+    said,
+    reading: said,
+  };
+}
+
+// The served rounds as the cost lane's own axis: each round's arms in served order, a round no arm
+// is served of one slot of its own, so a bill is never dropped for want of a bar.
+function costAxis(dash: ServedDashboard): { axis: PlotAxis; slots: CostSlot[] } {
+  const arms = new Map(dash.rounds.map((r) => [r.round, r.candidates.map((c) => c.reading.arm)]));
+  const live = dash.current_round;
+  if (!arms.has(live.round) && live.candidates.length > 0) arms.set(live.round, live.candidates.map((c) => c.reading.arm));
+  const rounds = [...new Set([...dash.spend_by_round.rounds, ...arms.keys()])].sort((a, b) => a - b);
+  const laid = rounds.flatMap((round): (AxisSlot & CostSlot)[] => {
+    const own = arms.get(round) ?? [];
+    return own.length > 0
+      ? own.map((arm) => ({ key: `r${round}/${arm.key}`, round, label: arm.label, arm: arm.key }))
+      : [{ key: `r${round}`, round, label: `R${round}`, arm: null }];
+  });
+  return { axis: plotAxis(laid), slots: laid };
+}
+
+// How the bill splits, as served (`SpendByRound`, each arm's `ArmReading.spend`); the bill itself is
+// the masthead's SPEND. The same lane docks under the candidates' bars (`;spend=docked`).
 export const SpendPane = memo(function SpendPane() {
   const { dash, read } = useViewedDashboard();
-  useThemeVersion();
-  const spend = dash?.spend_by_round;
-  const rounds = spend?.rounds ?? [];
-  const { at, events, frame } = useChartReading(rounds.length);
-
-  const labels = rounds.map(String);
-  // A kind's ink is its place in the served order, every kind served.
-  const datasets = (spend?.series ?? []).map((s, ink) => ({
-    label: s.label,
-    data: s.billed_usd,
-    backgroundColor: seriesColor(ink),
-    borderWidth: 0,
-  }));
-
-  const options: ChartOptions<"bar"> = {
-    ...CHART_DEFAULTS,
-    ...events,
-    plugins: {
-      legend: { display: true, labels: { boxWidth: 10, font: { size: 10 } } },
-    },
-    scales: {
-      x: { stacked: true, ticks: { font: { size: 9 } }, grid: { display: false } },
-      y: { stacked: true, ticks: { font: { size: 9 } } },
-    },
-  };
-
-  const readings = spend?.readings ?? [];
-  // The served sentence where nothing billed: an empty axis says nothing.
+  const keys = useKeys();
+  const laid = useMemo(() => (dash ? costAxis(dash) : null), [dash]);
   return (
-    <Pane>
+    <Pane
+      toolbar={
+        <SegmentedControl
+          ariaLabel="Spend grain"
+          options={GRAINS}
+          value={keys.costPerCandidate ? "candidate" : "round"}
+          onChange={(grain) => setViewKeys({ costPerCandidate: grain === "candidate" })}
+        />
+      }
+    >
       <ReadState
         read={read}
         subject="this run’s spend"
         empty={({ spend_by_round: { empty } }) => (empty === null ? null : <Empty>{empty}</Empty>)}
       >
-        {() => (
-          <div>
-            <div className="chart-frame" {...frame}>
-              <Bar
-                data={{ labels, datasets }}
-                options={options}
-                aria-label="Spend per round, stacked by the buckets that round carried"
-              />
-            </div>
-            <ChartReading hint="Hover, tap or press ← → on the chart to read a round's bill.">
-              {at === null ? null : (readings[at] ?? null)}
-            </ChartReading>
-          </div>
-        )}
+        {(served) =>
+          laid && (
+            <Plot
+              axis={laid.axis}
+              hint="Hover, press or ← → the lane to read a bill."
+              lanes={[costLane(served, laid.axis, laid.slots, keys)]}
+            />
+          )
+        }
       </ReadState>
     </Pane>
   );

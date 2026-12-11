@@ -1,8 +1,8 @@
 import { lazy, Suspense, type ComponentType } from "react";
 import { Loading, Pane } from "@/components/ui";
 
-// Every surface that draws a chart, and the chat, files, compare and account panes, loads on first
-// use: chart.js stays out of the first-paint chunk.
+// Every surface that draws a plot, and the chat, files, compare and account panes, loads on first
+// use, out of the first-paint chunk.
 const loadChat = () => import("@/components/chat/ChatPane");
 const loadFiles = () => import("@/components/files/FilesPane");
 const loadCompare = () => import("@/components/compare/ComparePane");

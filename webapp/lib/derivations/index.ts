@@ -10,6 +10,7 @@ export * from "./node-config";
 export * from "./paired-reading";
 export * from "./pipeline-layout";
 export * from "./pipeline-nodes";
+export * from "./plot-axis";
 export * from "./prompt-fields";
 export * from "./prompt-segments";
 export * from "./round-timeline";

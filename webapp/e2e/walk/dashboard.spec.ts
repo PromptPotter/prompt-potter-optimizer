@@ -41,8 +41,9 @@ test.describe("dashboard", () => {
   test("the round charts draw, and survive a poll", async ({ page }) => {
     await page.locator("#view-spend").scrollIntoViewIfNeeded();
     // Sit through a poll: the spend map arrives on the wire, not at mount.
-    const chart = page.getByRole("region", { name: "Spend", exact: true }).locator("canvas[aria-label^='Spend per round']");
-    await expect(chart).toBeVisible();
+    const lane = page.locator("#view-spend").getByRole("slider", { name: "Spend" });
+    await expect(lane).toBeVisible();
+    await expect(lane.locator("[data-series] path").first()).toBeAttached();
     await page.waitForTimeout(6000);
     await ready(page);
   });
@@ -57,8 +58,10 @@ test.describe("dashboard", () => {
     await expect(panel.getByRole("spinbutton", { name: "Round cap in rounds" })).toHaveValue(/^[1-9]\d*$/);
   });
 
-  test("every canvas is named for a screen reader", async ({ page }) => {
-    const unnamed = await page.locator("canvas:not([aria-label]):not([aria-hidden='true'])").count();
-    expect(unnamed, "a <canvas> is on screen with no accessible name").toBe(0);
+  test("every chart is named for a screen reader", async ({ page }) => {
+    // A chart is a Plot's lanes: each a named region, and each one read at a cursor a named slider.
+    await expect(page.locator("#view-candidates").getByRole("slider").first()).toBeVisible();
+    const unnamed = await page.locator("[role='slider']:not([aria-label]), canvas").count();
+    expect(unnamed, "a lane is on screen with no accessible name, or a <canvas> drew one").toBe(0);
   });
 });

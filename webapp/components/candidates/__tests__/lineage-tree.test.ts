@@ -19,7 +19,6 @@ import {
   pairedRow,
   BOTTOM_PAD,
   FIRST_ROW_Y,
-  NODE_ROW_Y,
   ROW_H,
   type PairedRow,
 } from "../lineage-tree";
@@ -542,7 +541,7 @@ function spine(
   return rows;
 }
 
-// As chart.js's `offset:true` category scale produces them.
+// As `plot-axis.ts::plotAxis` derives them.
 const centers = (n: number): number[] =>
   Array.from({ length: n }, (_, i) => (i + 0.5) / n);
 const paired = (rows: readonly PairedRow[], cs = centers(rows.length)) =>
@@ -678,19 +677,6 @@ describe("layout, paired under the bars", () => {
 
     expect(g.nodes.map((n) => n.key)).toEqual(rows.map((r) => r.key));
     expect(g.nodes.map((n) => n.xf)).toEqual(cs);
-  });
-
-  it("refuses to draw when the rows and the bar categories disagree", () => {
-    const rows = spine([
-      { round: 0, n: 1, winner: 0 },
-      { round: 1, n: 2, winner: 0 },
-    ]);
-    const g = paired(rows, centers(rows.length - 1));
-
-    expect(g.nodes).toEqual([]);
-    expect(g.beams).toEqual([]);
-    expect(g.stubs).toEqual([]);
-    expect(g.height).toBe(NODE_ROW_Y + 3 + BOTTOM_PAD);
   });
 
   it("draws no edge from a parent the strip does not hold", () => {

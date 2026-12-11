@@ -1,7 +1,6 @@
 export * from "./Badge";
 export * from "./Button";
 export * from "./Card";
-export * from "./ChartReading";
 export * from "./Chip";
 export * from "./CommitInput";
 export * from "./CopyButton";
@@ -11,8 +10,7 @@ export * from "./HeartIcon";
 export * from "./Hearts";
 export * from "./HoverCard";
 export * from "./icons";
-export * from "./IntervalRow";
-export * from "./Lanes";
+export * from "./Plot";
 export * from "./Menu";
 export * from "./Pane";
 export * from "./Popover";

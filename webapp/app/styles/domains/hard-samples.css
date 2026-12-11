@@ -25,22 +25,10 @@
 .st-sq.tone-warn{color:var(--color-warn);border-color:var(--color-warn-border);background:var(--color-warn-bg)}
 .st-sq.absent{background:var(--color-background-tertiary);border-color:var(--color-border);color:transparent}
 .st-row-label{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary);width:38px;flex-shrink:0;text-align:right;padding-right:var(--space-6);line-height:26px}
-.st-col-header{border:none;background:transparent;color:var(--color-text-secondary)}
 .st-delta{display:flex;flex-direction:column;gap:var(--space-4)}
 .st-delta-row{display:flex;align-items:flex-start;gap:var(--space-4);flex-wrap:wrap}
 .st-delta-cells{display:flex;flex-wrap:wrap;gap:3px}
 .st-nochange{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary);line-height:26px}
-.st-series{overflow-x:auto;padding-bottom:var(--space-4)}
-.st-series.scrollable{overflow-y:auto}
-.st-series-inner{display:inline-flex;flex-direction:column;gap:3px;min-width:fit-content}
-.st-series-row{display:flex;gap:3px}
-.st-series-cells{display:flex;gap:3px}
-.st-series-cell{cursor:pointer}
-.st-series-cell:hover{outline:1px solid var(--color-accent);outline-offset:-1px}
-.st-legend{display:flex;flex-wrap:wrap;gap:var(--space-12);margin-top:var(--space-6);padding-left:42px}
-.st-legend-item{display:inline-flex;align-items:center;gap:var(--space-4)}
-.st-legend-swatch{width:12px;height:12px;font-size:0}
-.st-legend-label{font-size:var(--text-xs);color:var(--color-text-secondary);font-family:var(--font-mono)}
 .st-hover{--hovercard-max-w:300px;--hovercard-max-h:260px;font-family:var(--font-mono)}
 .st-hover-head{font-size:var(--text-xs);color:var(--color-text-secondary);margin-bottom:var(--space-6)}
 .st-hover-chips{display:flex;flex-wrap:wrap;gap:3px}

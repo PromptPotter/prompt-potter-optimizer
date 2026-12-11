@@ -3,8 +3,7 @@ import {
   CANDIDATE_SERIES,
   activeSeries,
   partialPanel,
-  seriesColumn,
-  whiskerBands,
+  plotSeries,
   type SeriesCtx,
 } from "../series";
 import type { ArmReading, VerificationMark } from "@/lib/api/types";
@@ -51,14 +50,14 @@ const ctx = (over: Partial<SeriesCtx> = {}): SeriesCtx => ({
   ...over,
 });
 
-const spec = (key: string) => CANDIDATE_SERIES.find((s) => s.key === key)!;
+const column = (key: string, views: CandidateBar[]) => views.map(CANDIDATE_SERIES.find((s) => s.key === key)!.valueOf);
 
 describe("a missing value draws blank, never as a measurement", () => {
   const started = [bar({ own: { ...own(0.5), composite: null } })];
 
   it("draws a null level blank, never 0 — not even on a bar whose scoring has begun", () => {
     for (const key of ["composite", "mask", "overlap", "verify"]) {
-      expect(seriesColumn(spec(key), started)).toEqual([null]);
+      expect(column(key, started)).toEqual([null]);
     }
   });
 
@@ -88,11 +87,11 @@ describe("a missing value draws blank, never as a measurement", () => {
       },
       { overlap: OVERLAP },
     );
-    expect(seriesColumn(spec("fitness"), [v])).toEqual([0.7]);
-    expect(seriesColumn(spec("overlap"), [v])).toEqual([0.5]);
+    expect(column("fitness", [v])).toEqual([0.7]);
+    expect(column("overlap", [v])).toEqual([0.5]);
     // 0.25, not 3/6: the served share, never the two counts beside it divided here.
-    expect(seriesColumn(spec("cached"), [v])).toEqual([0.25]);
-    expect(seriesColumn(spec("cached"), [bar()])).toEqual([null]);
+    expect(column("cached", [v])).toEqual([0.25]);
+    expect(column("cached", [bar()])).toEqual([null]);
   });
 });
 
@@ -100,7 +99,7 @@ const OVERLAP = { arm: { round: 1, label: "C1.1", key: "a" }, rate: 0.5, unit: "
 
 describe("the series facts the chart cannot re-derive", () => {
   it("keeps provenance a line, drawn last", () => {
-    const lines = CANDIDATE_SERIES.filter((s) => s.kind === "line");
+    const lines = CANDIDATE_SERIES.filter((s) => s.mark === "line");
     expect(lines.map((s) => s.key)).toEqual(["cached"]);
     expect(CANDIDATE_SERIES.at(-1)?.key).toBe("cached");
   });
@@ -132,7 +131,7 @@ describe("what is on screen", () => {
 describe("the confidence band", () => {
   it("draws the served band only on the bar that produced it", () => {
     const anchors = (c: Partial<SeriesCtx>) =>
-      whiskerBands(ctx(c)).map((b) => b.anchor);
+      plotSeries(ctx(c)).flatMap((sr) => (sr.lo ? [sr.key] : []));
     expect(anchors({})).toEqual(["fitness"]);
     const both: Partial<SeriesCtx> = {
       displayMetric: "composite",
@@ -165,13 +164,13 @@ describe("the confidence band", () => {
       bar({ own: own(0.75) }, { verify, bench: running }),
       bar({ own: own(0.6) }),
     ];
-    expect(seriesColumn(spec("verify"), views)).toEqual([0.5, null]);
-    expect(seriesColumn(spec("bench"), views)).toEqual([0.4, null]);
-    const bands = whiskerBands(ctx({ metrics: new Set(), views }));
+    expect(column("verify", views)).toEqual([0.5, null]);
+    expect(column("bench", views)).toEqual([0.4, null]);
+    const bands = plotSeries(ctx({ metrics: new Set(), views })).map(({ key, lo, hi }) => ({ key, lo, hi }));
     expect(bands).toEqual([
-      { anchor: "verify", lo: [0.2, null], hi: [0.8, null] },
+      { key: "verify", lo: [0.2, null], hi: [0.8, null] },
       // A pass in flight has a running level and no band yet.
-      { anchor: "bench", lo: [null, null], hi: [null, null] },
+      { key: "bench", lo: [null, null], hi: [null, null] },
     ]);
   });
 });

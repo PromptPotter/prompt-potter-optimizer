@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { labelStep, unclutteredLabels, type LabelBox } from "../chart";
+import { labelStep, unclutteredLabels, type LabelBox } from "../plot-axis";
 
 const box = (x: number, rank: number, y = 0): LabelBox => ({ x, y, w: 20, h: 10, rank });
 

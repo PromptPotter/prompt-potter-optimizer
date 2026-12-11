@@ -17,10 +17,6 @@ function seriesToken(index: number): string {
   return `--chart-series-${(index % SERIES_SLOTS) + 1}`;
 }
 
-export function seriesColor(index: number): string {
-  return getCss(seriesToken(index));
-}
-
 export function seriesVar(index: number): string {
   return `var(${seriesToken(index)})`;
 }

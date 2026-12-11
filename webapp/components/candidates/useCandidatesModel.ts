@@ -1,6 +1,5 @@
-import { useCallback, useMemo, useState } from "react";
-import { activeSeries, type SeriesCtx } from "./series";
-import { type PlotGeometry, geomEqual } from "./FitnessChart";
+import { useCallback, useMemo } from "react";
+import type { SeriesCtx } from "./series";
 import { useCandidateBars } from "./useCandidateBars";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { candidateSubject, withMask } from "@/lib/api/reads";
@@ -42,7 +41,9 @@ export function useCandidatesModel(dash: ServedDashboard) {
   const { history, overlap, coverage, sampleUniverse, viewedNode, areCycles, views } =
     useCandidateBars(overlay.index);
 
-  const maskOpen = useViewState(campaignId, "maskOpen");
+  // The drawn campaign's own (`pathCampaign`), as its lanes are: an inner run's panel is not its outer's.
+  const drawnOn = overlay.tree?.address ?? null;
+  const maskOpen = useViewState(drawnOn, "maskOpen");
   const served = useServedCriterion();
   const cellTerms = useCellTerms();
   // Both editors, the Lens menu and the criterion panel, write the one key.
@@ -60,11 +61,6 @@ export function useCandidatesModel(dash: ServedDashboard) {
     path: viewedPath,
     displayMetric,
   });
-
-  const [plot, setPlot] = useState<PlotGeometry | null>(null);
-  const onGeometry = useCallback((g: PlotGeometry) => {
-    setPlot((prev) => (geomEqual(prev, g) ? prev : g));
-  }, []);
 
   const onSelect = useCallback(
     (v: CandidateBar | null) => {
@@ -136,10 +132,6 @@ export function useCandidatesModel(dash: ServedDashboard) {
     }),
     [metrics, maskOpen, lens, showCache, rung, views, overlapBasis, dash.bench_line_n, displayMetric],
   );
-  const legend = useMemo(
-    () => activeSeries(seriesCtx).filter((s) => s.metric == null),
-    [seriesCtx],
-  );
 
   const compareOn = !!compareKey && comparing.hasSubject(compareKey);
   const toggleCompare = () => {
@@ -171,14 +163,12 @@ export function useCandidatesModel(dash: ServedDashboard) {
     candidates,
     metric,
     forkedFrom,
-    plot,
-    onGeometry,
     onSelect,
     onFreeHierarchy,
     selectedKey,
     viewedAddress: viewed?.address ?? null,
     maskOpen,
-    setMaskOpen: (open: boolean) => setViewState(campaignId, { maskOpen: open }),
+    setMaskOpen: (open: boolean) => setViewState(drawnOn, { maskOpen: open }),
     served,
     lens,
     setLens,
@@ -195,7 +185,6 @@ export function useCandidatesModel(dash: ServedDashboard) {
     overlapDisabled,
     stepOverlap,
     seriesCtx,
-    legend,
     hasCompareKey: compareKey != null,
     compareOn,
     compareDisabled: !compareKey || !campaignId,

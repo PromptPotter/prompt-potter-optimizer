@@ -93,12 +93,14 @@ describe("parseAddress round trip", () => {
       ),
     ],
     [
-      "the arrangement: a freed tree, the shown metrics, the overlap hidden",
+      "the arrangement: a freed tree, the shown metrics, the overlap hidden, the cost lane per candidate and docked",
       at({ path: PATH, pick: null, at: null }, DEFAULT_VIEWS, {
         ...NO_KEYS,
         treeFreed: true,
         metrics: ["composite"],
         overlapHidden: true,
+        costPerCandidate: true,
+        costDocked: true,
       }),
     ],
     [
@@ -117,7 +119,7 @@ describe("parseAddress round trip", () => {
 });
 
 describe("keysAfter keeps the lens and the arrangement within their root campaign", () => {
-  const kept = { lens: "score:cost", treeFreed: true, metrics: ["composite" as const], overlapHidden: true };
+  const kept = { lens: "score:cost", treeFreed: true, metrics: ["composite" as const], overlapHidden: true, costPerCandidate: true, costDocked: true };
   const lensed = at({ path: PATH, pick: null, at: null }, DEFAULT_VIEWS, { ...NO_KEYS, round: 2, ...kept });
   const fork = [{ campaignId: "justlogic__cf67b3", cycleId: "cycle_ee7bb41_fork_9a2f" }];
 

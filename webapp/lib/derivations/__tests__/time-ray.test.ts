@@ -155,10 +155,6 @@ describe("placeSteps — a step under the bar or the round it is served on", () 
       ["Round 3 holds", true],
     ]);
   });
-
-  it("places nothing while the chart's centers lag its rows", () => {
-    expect(place([item({ ts: at(0), round: 0, arm: "a0" })], [0.5])).toEqual([]);
-  });
 });
 
 describe("fmtGap", () => {

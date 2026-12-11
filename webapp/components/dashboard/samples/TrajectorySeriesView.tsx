@@ -1,8 +1,9 @@
-import { HoverCard, pressable } from "@/components/ui";
-import { cx } from "@/lib/cx";
+import { useMemo } from "react";
+import { HoverCard, Plot, PlotCell, pressable, type PlotLane } from "@/components/ui";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import {
   orderAtStep,
+  plotAxis,
   sameSampleSet,
   seedFromOrder,
   type SelectMode,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/derivations";
 import { fmtSampleTag } from "@/lib/format";
 import { SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
+import { wordKeys } from "@/lib/api/words";
 
 interface Step {
   round: number;
@@ -19,6 +21,10 @@ interface Step {
   selectMode: SelectMode;
 }
 
+const TILE_PX = 29;
+
+// Each round a cell lane on the samples' axis: a tile is the sample's place in that round's order,
+// toned by how it moved since the round before (served: `SAMPLE_MOVEMENT_TONE`).
 export function SeriesView({
   sorted,
   selectMode = "measured",
@@ -29,61 +35,65 @@ export function SeriesView({
   maxHeight?: number;
 }) {
   const { columns } = sorted;
+  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid) }))), [columns]);
+  const ids: PlotLane = {
+    key: "id",
+    label: "id",
+    cell: (c) => <PlotCell bare>{columns[c]}</PlotCell>,
+    current: null,
+    said: () => "",
+  };
+  const lanes = sorted.rounds.map((r, i): PlotLane => {
+    const pos = sorted.positions[i]!;
+    const prev = i > 0 ? sorted.positions[i - 1]! : null;
+    const movements = sorted.movements[i]!;
+    const total = r.selection.length;
+    return {
+      key: String(r.round),
+      label: `R${r.round}`,
+      current: null,
+      said: () => "",
+      cell: (c) => {
+        const sid = columns[c];
+        const kind = sid === undefined ? undefined : movements.get(sid);
+        const p = sid === undefined ? undefined : pos.get(sid);
+        if (sid === undefined || kind === undefined || p === undefined) return <PlotCell absent>·</PlotCell>;
+        const pp = prev?.get(sid);
+        const moved = pp !== undefined && pp !== p ? `${SAMPLE_MOVEMENT_LABELS[kind]}: pos ${pp} → ${p}` : SAMPLE_MOVEMENT_LABELS[kind];
+        const step: Step = { round: r.round, selection: r.selection, sampleId: sid, position: p, selectMode };
+        return (
+          <HoverCard className="st-hover" content={<StepOrderCard step={step} />}>
+            <PlotCell
+              tone={SAMPLE_MOVEMENT_TONE[kind]}
+              aria-label={`Sample ${sid}, round ${r.round}, position ${p} of ${total}. ${moved}. Hover for the sample order at this step; click to compare fitness on the samples up to here.`}
+              {...pressable(() => setViewKeys({ samples: seedFromOrder(orderAtStep(r.selection, sid, p), selectMode) }))}
+            >
+              {p}
+            </PlotCell>
+          </HoverCard>
+        );
+      },
+    };
+  });
 
   return (
-    <div
-      className={cx("st-series", maxHeight != null && "scrollable")}
-      style={maxHeight != null ? { maxHeight } : undefined}
-    >
-      <div className="st-series-inner">
-        <div className="st-series-row">
-          <span className="st-row-label">id</span>
-          <span className="st-series-cells">
-            {columns.map((sid) => (
-              <span key={sid} className="st-sq st-col-header">{sid}</span>
-            ))}
-          </span>
-        </div>
-        {sorted.rounds.map((r, i) => {
-          const pos = sorted.positions[i]!;
-          const prev = i > 0 ? sorted.positions[i - 1]! : null;
-          const movements = sorted.movements[i]!;
-          const total = r.selection.length;
-          return (
-            <div key={r.round} className="st-series-row">
-              <span className="st-row-label">R{r.round}</span>
-              <span className="st-series-cells">
-                {columns.map((sid) => {
-                  const kind = movements.get(sid);
-                  const p = pos.get(sid);
-                  if (kind === undefined || p === undefined) {
-                    return <span key={sid} className="st-sq absent">·</span>;
-                  }
-                  const pp = prev?.get(sid);
-                  const titleNote =
-                    pp !== undefined && pp !== p
-                      ? `${SAMPLE_MOVEMENT_LABELS[kind]}: pos ${pp} → ${p}`
-                      : SAMPLE_MOVEMENT_LABELS[kind];
-                  const step: Step = { round: r.round, selection: r.selection, sampleId: sid, position: p, selectMode };
-                  return (
-                    <HoverCard key={sid} className="st-hover" content={<StepOrderCard step={step} />}>
-                      <span
-                        className={cx("st-sq", `tone-${SAMPLE_MOVEMENT_TONE[kind]}`, "st-series-cell")}
-                        aria-label={`Sample ${sid}, round ${r.round}, position ${p} of ${total}. ${titleNote}. Hover for the sample order at this step; click to compare fitness on the samples up to here.`}
-                        {...pressable(() =>
-                          setViewKeys({ samples: seedFromOrder(orderAtStep(r.selection, sid, p), selectMode) }),
-                        )}
-                      >
-                        {p}
-                      </span>
-                    </HoverCard>
-                  );
-                })}
-              </span>
-            </div>
-          );
-        })}
-        <Legend />
+    // Tiles keep their size: a wide matrix scrolls, never squeezes.
+    <div style={{ overflow: "auto", ...(maxHeight != null && { maxHeight }) }}>
+      <div style={{ minWidth: columns.length * TILE_PX + 44 }}>
+        <Plot
+          compact
+          axis={axis}
+          hint=""
+          lanes={[ids, ...lanes]}
+          keys={[
+            ...wordKeys(SAMPLE_MOVEMENT_LABELS).map((kind) => ({
+              key: kind,
+              mark: <PlotCell tone={SAMPLE_MOVEMENT_TONE[kind]} />,
+              label: SAMPLE_MOVEMENT_LABELS[kind],
+            })),
+            { key: "absent", mark: <PlotCell absent />, label: "not in bank" },
+          ]}
+        />
       </div>
     </div>
   );
@@ -121,23 +131,5 @@ function StepOrderCard({ step }: { step: Step }) {
         {isLoaded ? "loaded in fitness ✓" : `click to compare fitness on ${seedSet.length} samples`}
       </div>
     </>
-  );
-}
-
-function Legend() {
-  const swatch = (className: string, label: string) => (
-    <span className="st-legend-item">
-      <span className={cx("st-legend-swatch", className)} />
-      <span className="st-legend-label">{label}</span>
-    </span>
-  );
-  return (
-    <div className="st-legend">
-      {swatch("st-sq new", `${SAMPLE_MOVEMENT_LABELS.new} / ${SAMPLE_MOVEMENT_LABELS.readded}`)}
-      {swatch(cx("st-sq", `tone-${SAMPLE_MOVEMENT_TONE.gained}`),SAMPLE_MOVEMENT_LABELS.gained)}
-      {swatch("st-sq lost", SAMPLE_MOVEMENT_LABELS.lost)}
-      {swatch("st-sq kept", SAMPLE_MOVEMENT_LABELS.kept)}
-      {swatch("st-sq absent", "not in bank")}
-    </div>
   );
 }

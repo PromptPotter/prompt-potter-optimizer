@@ -8,15 +8,9 @@ import {
   ROUND_ADVANCE_INFO,
   THETA_CAVEAT_INFO,
 } from "@/lib/api/types";
-import {
-  Badge,
-  IntervalRow,
-  intervalDomain,
-  Term,
-  type IntervalDomain,
-} from "@/components/ui";
+import { Badge, PlotRows, Term, type PlotRow } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { readPaired } from "@/lib/derivations";
+import { paddedDomain, readPaired } from "@/lib/derivations";
 import { fmtEstimate, fmtLogits, sideTone } from "@/lib/format";
 
 type Crown = {
@@ -55,23 +49,21 @@ function AdvanceBadge({ advance }: { advance: RoundAdvance }) {
   );
 }
 
-function CrownRow({ d, domain, latest }: { d: Crown; domain: IntervalDomain; latest: boolean }) {
+// A round's crown as one lane of the rotated plot: its lift and interval, toned by its side.
+function crownRow(d: Crown, latest: boolean): PlotRow {
   const { lift } = d;
   const value = lift ? fmtEstimate(lift.estimate) : d.unread;
-  return (
-    <IntervalRow
-      className={cx(lift && sideTone(lift.side), latest && "ov-latest")}
-      label={`r${d.round}`}
-      title={`${d.label ?? "no leader"} — round ${d.round}`}
-      value={value}
-      domain={domain}
-      point={lift?.estimate.value ?? null}
-      lo={lift?.estimate.ci_lo ?? null}
-      hi={lift?.estimate.ci_hi ?? null}
-      reference={0}
-      ariaLabel={`Round ${d.round}: ${value}, ${ROUND_ADVANCE_INFO[d.advance].label}`}
-    />
-  );
+  return {
+    key: String(d.round),
+    className: cx(lift && sideTone(lift.side), latest && "ov-latest"),
+    label: `r${d.round}`,
+    title: `${d.label ?? "no leader"} — round ${d.round}`,
+    value,
+    point: lift?.estimate.value ?? null,
+    lo: lift?.estimate.ci_lo ?? null,
+    hi: lift?.estimate.ci_hi ?? null,
+    said: `Round ${d.round}: ${value}, ${ROUND_ADVANCE_INFO[d.advance].label}`,
+  };
 }
 
 export const OuterSignalPanel = memo(function OuterSignalPanel() {
@@ -83,7 +75,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
   // ONE axis across rounds, zero on it: per-round auto-scaling hides the tightening.
   const domain = useMemo(
     () =>
-      intervalDomain([
+      paddedDomain([
         0,
         ...crowns.flatMap(({ lift }) =>
           lift ? [lift.estimate.ci_lo ?? lift.estimate.value, lift.estimate.ci_hi ?? lift.estimate.value] : [],
@@ -123,11 +115,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
               <>was not read over the adopted on its round&rsquo;s draw: {latest.unread}.</>
             )}
           </p>
-          <div className="ov-interval-rows">
-            {crowns.map((d) => (
-              <CrownRow key={d.round} d={d} domain={domain} latest={d === latest} />
-            ))}
-          </div>
+          <PlotRows className="ov-interval-rows" domain={domain} reference={0} rows={crowns.map((d) => crownRow(d, d === latest))} />
           {precision ? (
             <p className="note-lede">
               Each cell was measured to ±{fmtLogits(precision.estimation_sd)}; the cells landed ±

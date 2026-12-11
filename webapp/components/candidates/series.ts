@@ -1,11 +1,16 @@
 import {
   CANDIDATE_SERIES_WORDS,
+  DISPLAY_METRIC_INFO,
   type CandidateSeries,
   type CandidateSeriesWords,
   type DisplayMetric,
+  type MeasurandUnit,
+  type ServedDashboard,
   type VerificationMark,
 } from "@/lib/api/types";
-import { barLevel } from "@/lib/derivations";
+import type { PlotSeries } from "@/components/ui";
+import { barLevel, type PlotAxis } from "@/lib/derivations";
+import { seriesVar } from "@/lib/theme";
 import type { CandidateBar } from "@/lib/types";
 
 type SeriesKey = DisplayMetric | CandidateSeries;
@@ -29,10 +34,14 @@ interface SeriesSpec {
   words?: CandidateSeriesWords;
   // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
   count?: (ctx: SeriesCtx) => number | null;
+  // A `--token` name: the Plot inks with its `var()`, never a resolved colour.
   ink: (ctx: SeriesCtx) => string;
-  // A mark is a diamond at its candidate's slot: a check on the bar, never a second bar.
-  kind: "bar" | "line" | "mark";
-  mark?: { of: (v: CandidateBar) => VerificationMark | null; filled: boolean };
+  grain: "slot" | "round";
+  // The value axis it is read on: every level here is a share of 1, on the fitness axis.
+  unit: MeasurandUnit;
+  // A point is a diamond at its candidate's slot: a check on the bar, never a second bar.
+  mark: PlotSeries["mark"];
+  check?: { of: (v: CandidateBar) => VerificationMark | null; filled: boolean };
   valueOf: (v: CandidateBar) => number | null;
   applies: (ctx: SeriesCtx) => boolean;
 }
@@ -58,7 +67,9 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     key: "fitness",
     metric: "fitness",
     ink: metricInk("fitness"),
-    kind: "bar",
+    grain: "slot",
+    unit: DISPLAY_METRIC_INFO.fitness.unit,
+    mark: "bar",
     valueOf: (v) => barLevel("fitness", v),
     applies: (c) => c.metrics.has("fitness"),
   },
@@ -66,7 +77,9 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     key: "composite",
     metric: "composite",
     ink: metricInk("composite"),
-    kind: "bar",
+    grain: "slot",
+    unit: DISPLAY_METRIC_INFO.composite.unit,
+    mark: "bar",
     valueOf: (v) => barLevel("composite", v),
     applies: (c) => c.metrics.has("composite"),
   },
@@ -74,7 +87,9 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     key: "mask",
     words: CANDIDATE_SERIES_WORDS.mask,
     ink: () => "--series-counterfactual",
-    kind: "bar",
+    grain: "slot",
+    unit: "score",
+    mark: "bar",
     valueOf: (v) => (v.reading ? v.node.facts.lens_value : null),
     applies: (c) => c.showMask,
   },
@@ -83,7 +98,9 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     words: CANDIDATE_SERIES_WORDS.overlap,
     count: (c) => c.overlapBasis,
     ink: () => "--color-overlap",
-    kind: "bar",
+    grain: "slot",
+    unit: "score",
+    mark: "bar",
     valueOf: (v) => (v.reading ? (v.overlap?.rate ?? null) : null),
     applies: (c) =>
       c.showOverlap && c.views.some((v) => v.reading !== null && v.overlap?.rate != null),
@@ -92,8 +109,10 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     key: "verify",
     words: CANDIDATE_SERIES_WORDS.verify,
     ink: () => "--color-accent",
-    kind: "mark",
-    mark: { of: verifyOf, filled: false },
+    grain: "slot",
+    unit: "score",
+    mark: "point",
+    check: { of: verifyOf, filled: false },
     valueOf: (v) => markLevel(verifyOf(v)),
     applies: (c) => c.views.some((v) => markLevel(verifyOf(v)) != null),
   },
@@ -102,8 +121,10 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     words: CANDIDATE_SERIES_WORDS.bench,
     count: (c) => c.benchBasis,
     ink: () => "--color-accent",
-    kind: "mark",
-    mark: { of: benchOf, filled: true },
+    grain: "slot",
+    unit: "score",
+    mark: "point",
+    check: { of: benchOf, filled: true },
     valueOf: (v) => markLevel(benchOf(v)),
     applies: (c) => c.views.some((v) => markLevel(benchOf(v)) != null),
   },
@@ -111,57 +132,113 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     key: "cached",
     words: CANDIDATE_SERIES_WORDS.cached,
     ink: () => "--color-cache",
-    kind: "line",
+    grain: "slot",
+    unit: "score",
+    mark: "line",
     valueOf: (v) => v.reading?.samples.cached_share ?? null,
     applies: (c) => c.showCache,
   },
 ];
 
-const BY_KEY = new Map(CANDIDATE_SERIES.map((s) => [s.key as string, s]));
-
-export function seriesByKey(key: string): SeriesSpec | undefined {
-  return BY_KEY.get(key);
-}
-
 export function activeSeries(ctx: SeriesCtx): SeriesSpec[] {
   return CANDIDATE_SERIES.filter((s) => s.applies(ctx));
-}
-
-export function seriesColumn(
-  spec: SeriesSpec,
-  views: readonly CandidateBar[],
-): (number | null)[] {
-  // A null level draws blank, never 0: no reading is not a reading of nothing.
-  return views.map(spec.valueOf);
 }
 
 // served: a walk still measuring, or one stopped short of its panel, holds less than its panel.
 export const partialPanel = (v: CandidateBar): boolean =>
   v.reading?.state === "measuring" || v.reading?.walked_short === true;
 
-export interface WhiskerBand {
-  anchor: SeriesKey;
-  lo: (number | null)[];
-  hi: (number | null)[];
+// What the Plot draws of the registry under `ctx`: each applying series' column in served order, its
+// 95% band where one is served (the fitness bar's own interval, a check's), a short panel's bar hollow.
+export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
+  const { views } = ctx;
+  const hollow = views.map(partialPanel);
+  return activeSeries(ctx).map((spec) => {
+    const { check } = spec;
+    const band = check
+      ? (v: CandidateBar) => check.of(v)?.level ?? null
+      : spec.key === "fitness"
+        ? (v: CandidateBar) => v.reading?.own?.fitness ?? null
+        : null;
+    const count = spec.count?.(ctx);
+    return {
+      key: spec.key,
+      label: `${spec.words?.legend ?? spec.key}${count == null ? "" : ` · ${count}`}`,
+      // A metric's bar is named by its toggle in the toolbar.
+      named: spec.metric == null,
+      hint: spec.words?.hint,
+      ink: `var(${spec.ink(ctx)})`,
+      grain: spec.grain,
+      unit: spec.unit,
+      mark: spec.mark,
+      // A null level draws blank, never 0: no reading is not a reading of nothing.
+      values: views.map(spec.valueOf),
+      ...(band && { lo: views.map((v) => band(v)?.ci_lo ?? null), hi: views.map((v) => band(v)?.ci_hi ?? null) }),
+      filled: check?.filled,
+      dashed: spec.mark === "line",
+      hollow: spec.mark === "bar" ? hollow : undefined,
+    };
+  });
 }
 
-export function whiskerBands(ctx: SeriesCtx): WhiskerBand[] {
-  const bands: WhiskerBand[] = [];
-  if (ctx.metrics.has("fitness")) {
-    bands.push({
-      anchor: "fitness",
-      lo: ctx.views.map((v) => v.reading?.own?.fitness?.ci_lo ?? null),
-      hi: ctx.views.map((v) => v.reading?.own?.fitness?.ci_hi ?? null),
-    });
+// A slot of the cost lane as its bill is addressed: the round it ran in and its arm's key
+// (`reading.arm.key`); a slot of no arm (a run's bar, a round no arm is served of) holds no bill.
+export interface CostSlot {
+  round: number | null;
+  arm: string | null;
+}
+
+export type CostBill = { spend: ServedDashboard["rounds"][number]["candidates"][number]["reading"]["spend"] };
+
+// Each served arm's own bill by `round/arm`: a filed round's, and the live round's so far.
+export function costBills(dash: ServedDashboard): Map<string, CostBill> {
+  const rows = [...dash.rounds.flatMap((r) => r.candidates), ...dash.current_round.candidates];
+  return new Map(rows.map(({ reading }) => [`${reading.arm.round}/${reading.arm.key}`, { spend: reading.spend }]));
+}
+
+export const COST_REMAINDER_KEY = "cost-remainder";
+
+// The cost rows, one per served kind in served order, its ink its place. Per round: the round's
+// bill, a stacked band across its candidates. Per candidate: each arm's own bill as served (none
+// filed is unknown, never $0; a served 0 is a measured zero), and beside them the round's remainder
+// as its own outlined mark: the calls its arms share are the round's, split nowhere.
+export function costSeries(
+  dash: ServedDashboard,
+  axis: PlotAxis,
+  slots: readonly CostSlot[],
+  perCandidate: boolean,
+): PlotSeries<MeasurandUnit>[] {
+  const { rounds, series } = dash.spend_by_round;
+  const kind = (k: number, label: string) => ({ key: `cost-${k}`, label, ink: seriesVar(k), unit: "usd" as const, mark: "stack" as const });
+  if (!perCandidate) {
+    return series.map((sr, k) => ({
+      ...kind(k, sr.label),
+      grain: "round",
+      values: axis.rounds.map(({ round }) => sr.billed_usd[rounds.indexOf(round)] ?? null),
+    }));
   }
-  for (const spec of CANDIDATE_SERIES) {
-    const mark = spec.mark;
-    if (!mark || !spec.applies(ctx)) continue;
-    bands.push({
-      anchor: spec.key,
-      lo: ctx.views.map((v) => mark.of(v)?.level?.ci_lo ?? null),
-      hi: ctx.views.map((v) => mark.of(v)?.level?.ci_hi ?? null),
-    });
-  }
-  return bands;
+  const bills = costBills(dash);
+  const own = slots.map((slot) => (slot.arm === null ? null : (bills.get(`${slot.round}/${slot.arm}`) ?? null)));
+  const rest = axis.rounds.map(({ round }) => dash.rounds.find((r) => r.round === round)?.remainder ?? null);
+  return [
+    ...series.map((sr, k) => ({
+      ...kind(k, sr.label),
+      grain: "slot" as const,
+      values: own.map((bill) => bill?.spend?.billed_usd[k] ?? null),
+      unknown: own.map((bill, i) => slots[i]?.arm != null && !bill?.spend),
+    })),
+    {
+      key: COST_REMAINDER_KEY,
+      label: "beyond its arms",
+      hint: "What a round billed beyond its arms' own: the calls they share, and every pass on no arm of it. It is the round's, never split among them.",
+      ink: "var(--color-text-secondary)",
+      unit: "usd",
+      grain: "round",
+      mark: "bar",
+      outline: true,
+      // The served bill's kinds, stacked into the one mark the round draws.
+      values: rest.map((r) => (r?.spend ? r.spend.billed_usd.reduce((a, b) => a + b, 0) : null)),
+      unknown: rest.map((r) => r !== null && r.spend === null),
+    },
+  ];
 }

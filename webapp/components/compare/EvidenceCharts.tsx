@@ -1,44 +1,17 @@
-import { memo } from "react";
-import { Bar, Line } from "react-chartjs-2";
+import { memo, useMemo } from "react";
 import type { Estimate, Evidence, SubjectReading, WinnerChainPoint } from "@/lib/api/types";
 import { maskedSubject } from "@/lib/api/reads";
-import {
-  ChartReading,
-  DataTable,
-  Empty,
-  IntervalRow,
-  intervalDomain,
-  type Column,
-  type IntervalDomain,
-  useChartReading,
-} from "@/components/ui";
+import { DataTable, Empty, Plot, PlotRows, type Column, type PlotRow, type PlotSeries } from "@/components/ui";
 import { cx } from "@/lib/cx";
+import { paddedDomain, plotAxis } from "@/lib/derivations";
 import { fmtBand, fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
-
-import { CHART_DEFAULTS, ensureChartRegistered } from "@/lib/chart";
-import { cssPx, getCss, seriesColor, seriesVar, useThemeVersion } from "@/lib/theme";
-
-ensureChartRegistered();
+import { seriesVar } from "@/lib/theme";
 
 export type CompareView = "grouped" | "overlaid" | "lines" | "merged";
 
-function axisScales(title: string, stacked: boolean) {
-  const tick = { color: getCss("--color-text-secondary") };
-  return {
-    x: { stacked, ticks: tick },
-    y: {
-      stacked,
-      ticks: tick,
-      title: {
-        display: true,
-        text: title,
-        align: "end" as const,
-        color: getCss("--color-text-secondary"),
-        font: { size: cssPx("--text-xs") },
-      },
-    },
-  };
-}
+// How a view arranges the subjects' marks on the cell axis: bars side by side, stacked on one
+// another (the view its picker calls Stacked), or a line each.
+const VIEW_MARK: Record<Exclude<CompareView, "merged">, PlotSeries["mark"]> = { grouped: "bar", overlaid: "stack", lines: "line" };
 
 export const EvidenceCharts = memo(function EvidenceCharts({
   evidence,
@@ -47,11 +20,11 @@ export const EvidenceCharts = memo(function EvidenceCharts({
   evidence: Evidence;
   view: CompareView;
 }) {
-  useThemeVersion();
   const cells = evidence.metric.covered_cells;
-  const series = evidence.subjects;
-  const axis = evidence.metric.spec.axis_label;
-  const { at, events, frame } = useChartReading(cells.length);
+  const { spec } = evidence.metric;
+  // A cell is keyed by its whole query, which no part of names alone: the axis counts cells in
+  // served order, and the reading line names the one at the cursor.
+  const axis = useMemo(() => plotAxis(cells.map((cell, i) => ({ key: cell, round: null, label: `#${i + 1}` }))), [cells]);
 
   // Merged before the empty guard: it needs no shared cell.
   if (view === "merged") {
@@ -64,66 +37,30 @@ export const EvidenceCharts = memo(function EvidenceCharts({
     );
   }
 
-  const datasets = series.map((s, i) => ({
+  const series = evidence.subjects.map((s, i): PlotSeries => ({
+    key: s.key,
     label: s.label,
-    data: cells.map((cell) => s.values[cell] ?? null),
-    borderColor: seriesColor(i),
-    backgroundColor: seriesColor(i),
-    borderWidth: view === "lines" ? 1.5 : 0,
-    pointRadius: view === "lines" ? 2.5 : 0,
-    tension: 0.25,
+    // `SeriesLegend` names each subject's ink, beside its mask and its ruler.
+    named: false,
+    ink: seriesVar(i),
+    unit: spec.unit,
+    grain: "slot",
+    mark: VIEW_MARK[view],
+    // A cell a subject did not reach draws blank, never 0.
+    values: cells.map((cell) => s.values[cell] ?? null),
   }));
-
-  // A cell is keyed by its whole query, which no part of names alone: the axis counts cells in
-  // served order, and the reading line below names the one under the pointer.
-  const labels = cells.map((_, i) => `#${i + 1}`);
-  const cell = at === null ? undefined : cells[at];
-  const reading = (
-    <ChartReading hint="Hover, tap or press ← → on the chart to read a cell.">
-      {cell === undefined
-        ? null
-        : `${cell} · ${series
-            .map((s) => `${s.label} ${fmtMetric({ ...evidence.metric.spec, value: s.values[cell] })}`)
-            .join(" · ")}`}
-    </ChartReading>
-  );
-
-  if (view === "lines") {
-    return (
-      <>
-        <div className="cmp-canvas" {...frame}>
-          <Line
-            aria-label={`${axis} across ${cells.length} cells, one line per subject`}
-            data={{ labels, datasets }}
-            options={{
-              ...CHART_DEFAULTS,
-              ...events,
-              plugins: { legend: { display: false } },
-              scales: axisScales(axis, false),
-            }}
-          />
-        </div>
-        {reading}
-      </>
-    );
-  }
+  const said = (i: number) => {
+    const cell = cells[i];
+    if (cell === undefined) return "";
+    return `${cell} · ${evidence.subjects.map((s) => `${s.label} ${fmtMetric({ ...spec, value: s.values[cell] })}`).join(" · ")}`;
+  };
 
   return (
-    <>
-      <div className="cmp-canvas" {...frame}>
-        <Bar
-          aria-label={`${axis} across ${cells.length} cells, one bar per subject`}
-          data={{ labels, datasets }}
-          options={{
-            ...CHART_DEFAULTS,
-            ...events,
-            plugins: { legend: { display: false } },
-            scales: axisScales(axis, view === "overlaid"),
-          }}
-        />
-      </div>
-      {reading}
-    </>
+    <Plot
+      axis={axis}
+      hint="Hover, press or ← → the lane to read a cell."
+      lanes={[{ key: "cells", label: spec.axis_label, sub: `${cells.length} cells`, series, axisLabels: true, current: null, said, reading: said }]}
+    />
   );
 });
 
@@ -185,7 +122,7 @@ export function Coverage({ evidence }: { evidence: Evidence }) {
 
 function Merged({ evidence }: { evidence: Evidence }) {
   const rows = evidence.subjects;
-  const domain = intervalDomain(
+  const domain = paddedDomain(
     [...rows, ...rows.flatMap((r) => r.winner_chain ?? [])].flatMap(({ estimate: e }) =>
       e === null ? [] : [e.ci_lo ?? e.value, e.value, e.ci_hi ?? e.value],
     ),
@@ -196,76 +133,51 @@ function Merged({ evidence }: { evidence: Evidence }) {
     );
   }
   return (
-    <div className="ov-interval-rows">
-      {rows.map((r, i) => (
-        <div key={r.key}>
-          <MergedRow
-            label={r.label}
-            title={r.key}
-            row={r}
-            domain={domain}
-            ink={seriesVar(i)}
-            className={cx(r.comparable === false && "cmp-row-muted")}
-          />
-          {r.winner_chain?.map((p: WinnerChainPoint) => (
-            <MergedRow
-              key={`${r.key}|${p.round}|${p.candidate_id}`}
-              label={`r${p.round} ${p.label}`}
-              title={p.candidate_id}
-              row={p}
-              domain={domain}
-              ink={seriesVar(i)}
-              className="cmp-row-nested"
-            />
-          ))}
-        </div>
-      ))}
-    </div>
+    <PlotRows
+      className="ov-interval-rows"
+      domain={domain}
+      rows={rows.flatMap((r, i) => [
+        mergedRow(r.key, r.label, r.key, r, seriesVar(i), cx(r.comparable === false && "cmp-row-muted")),
+        ...(r.winner_chain ?? []).map((p: WinnerChainPoint) =>
+          mergedRow(`${r.key}|${p.round}|${p.candidate_id}`, `r${p.round} ${p.label}`, p.candidate_id, p, seriesVar(i), "cmp-row-nested"),
+        ),
+      ])}
+    />
   );
 }
 
-function MergedRow({
-  label,
-  title,
-  row,
-  domain,
-  ink,
-  className,
-}: {
-  label: string;
-  title: string;
-  row: { estimate: Estimate | null; n_cells: number | null };
-  domain: IntervalDomain;
-  ink: string;
-  className: string;
-}) {
+// A subject, or a winner of its chain, as one lane of the rotated plot.
+function mergedRow(
+  key: string,
+  label: string,
+  title: string,
+  row: { estimate: Estimate | null; n_cells: number | null },
+  ink: string,
+  className: string,
+): PlotRow {
   const value = fmtMetric(row.estimate);
   const interval = fmtBand(row.estimate) ?? PLACEHOLDER;
   const cells = fmtCells(row.n_cells);
-  return (
-    <IntervalRow
-      className={className}
-      label={label}
-      title={title}
-      value={
-        <>
-          {value}
-          <span className="l4-subtle">
-            {" "}
-            {interval} · {cells}
-          </span>
-        </>
-      }
-      domain={domain}
-      point={row.estimate?.value ?? null}
-      lo={row.estimate?.ci_lo ?? null}
-      hi={row.estimate?.ci_hi ?? null}
-
-      pointInk={ink}
-      intervalInk="var(--color-ci)"
-      ariaLabel={`${label}: ${value} ${interval} over ${cells}`}
-    />
-  );
+  return {
+    key,
+    className,
+    label,
+    title,
+    value: (
+      <>
+        {value}
+        <span className="l4-subtle">
+          {" "}
+          {interval} · {cells}
+        </span>
+      </>
+    ),
+    point: row.estimate?.value ?? null,
+    lo: row.estimate?.ci_lo ?? null,
+    hi: row.estimate?.ci_hi ?? null,
+    ink,
+    said: `${label}: ${value} ${interval} over ${cells}`,
+  };
 }
 
 export function SeriesLegend({

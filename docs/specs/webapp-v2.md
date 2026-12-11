@@ -252,7 +252,9 @@ As of 2026-12-04:
 - `ui/Pane`, the one frame of every view: the column's title, one toolbar row, one close (an open detail's first),
   a read's state through `ReadState`, and one detail slot, beside the body or in its place under `--bp-md`;
 - the family rows as data (`shell/families.tsx`): label, reading, glances and body, with a masthead door for every
-  family a column draws.
+  family a column draws;
+- marks on a shared axis have one renderer, `ui/Plot` (SVG), on the axis `plot-axis.ts::plotAxis` derives from
+  served rows; chart.js is gone.
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
 

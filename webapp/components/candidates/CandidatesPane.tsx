@@ -1,14 +1,16 @@
-import { memo, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
 import { useCellTerms } from "@/lib/hooks/useConnector";
 import { usePickedCandidate } from "@/lib/hooks/usePickedCandidate";
-import { FitnessChart } from "./FitnessChart";
-import { DendrogramStrip } from "./DendrogramStrip";
+import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
+import { plotSeries } from "./series";
 import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidatesModel, type CandidatesModel } from "./useCandidatesModel";
-import { Empty, HoverCard, Lanes, Loading, Pane, ReadState, Said } from "@/components/ui";
+import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
+import { barValueLabel, plotAxis } from "@/lib/derivations";
+import { fmtUnit } from "@/lib/format";
 import { Criterion } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
@@ -19,44 +21,10 @@ import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
-import { pickCandidate, setViewKeys } from "@/lib/state/workspace";
+import { pickCandidate, setViewKeys, useKeys } from "@/lib/state/workspace";
+import { costLane } from "@/components/dashboard/scoring/SpendPane";
 import { TreePairing } from "./TreePairing";
-import { TimeLane, useTimeLane } from "./TimeLane";
-
-function FitnessLegend({ model: m }: { model: CandidatesModel }) {
-  const { legend, seriesCtx } = m;
-  if (legend.length === 0) return null;
-  return (
-    <div className="fitness-legend">
-      {legend.map((s) => {
-        const hint = s.words?.hint;
-        const count = s.count?.(seriesCtx);
-        const item = (
-          <>
-            <span
-              className={cx(
-                "swatch",
-                s.kind === "line" && "line",
-                s.kind === "mark" && "mark",
-                s.mark?.filled && "filled",
-              )}
-              style={{ "--ink": `var(${s.ink(seriesCtx)})` } as CSSProperties}
-            />
-            {s.words?.legend}
-            {count == null ? "" : ` · ${count}`}
-          </>
-        );
-        return hint ? (
-          <HoverCard key={s.key} content={hint} focusable>
-            {item}
-          </HoverCard>
-        ) : (
-          <span key={s.key}>{item}</span>
-        );
-      })}
-    </div>
-  );
-}
+import { stepsLane, useTimeLane } from "./TimeLane";
 
 // How the origin reads as a start, where its round says so.
 const OriginStart = memo(function OriginStart({ dash }: { dash: ServedDashboard }) {
@@ -125,8 +93,26 @@ const CANDIDATES = "this run’s candidates";
 function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const m = useCandidatesModel(dash);
   const { views, maskOpen, drilled } = m;
-  const lane = useTimeLane(views, m.plot);
+  // The one x-axis, derived from the bars' own rows: a run drawn as a bar holds no round.
+  const axis = useMemo(
+    () => plotAxis(views.map((v) => ({ key: v.key, round: v.reading ? v.reading.arm.round : null, label: v.label }))),
+    [views],
+  );
+  const lane = useTimeLane(views, axis);
+  const tree = usePairedTree(views, axis);
+  const series = useMemo(() => plotSeries(m.seriesCtx), [m.seriesCtx]);
+  const keys = useKeys();
+  // Docked, the cost lane reads on the bars' own axis: a bar's bill is its arm's, joined on `arm.key`.
+  const cost = useMemo(
+    () =>
+      keys.costDocked && !m.areCycles
+        ? [costLane(dash, axis, views.map((v) => ({ round: v.reading?.arm.round ?? null, arm: v.reading?.arm.key ?? null })), keys)]
+        : [],
+    [dash, axis, views, keys, m.areCycles],
+  );
   const picked = usePickedCandidate();
+  const pickedSlot = views.findIndex((v) => v.key === m.selectedKey);
+  const standing = views.findIndex((v) => v.reading !== null && v.node.facts.stands);
 
   return (
     <Pane
@@ -144,43 +130,48 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       <div className={cx("fitness-body", (m.treeFreed || maskOpen) && "box-full", maskOpen && "mask-open")}>
         {m.pickedSet && <SampleSetControl rounds={m.history} coverage={m.coverage} overlap={m.overlap} unit={m.unit} />}
         <div className="fitness-chart-wrap">
-          {/* A canvas with no reading to draw says so, never paints blank (I1). */}
+          {/* Lanes with no reading to draw say so, never stand blank (I1). */}
           {views.every((v) => v.reading === null) && (
             <Empty className="lineage-empty">
               {CANDIDATES_EMPTY_WORDS[views.length === 0 ? "no_candidates" : "no_reading"]}
             </Empty>
           )}
-          {/* One x-axis: the canvas's bar centers place the tree's nodes and the steps alike. */}
-          <Lanes
-            plot={m.plot}
+          <Plot
+            axis={axis}
             playhead={lane.placed[lane.k]?.x ?? null}
+            hint="Hover, press or ← → a lane to read it here."
             lanes={[
               {
                 key: "fitness",
                 label: "Fitness",
                 sub: "per candidate",
-                control: <FitnessLegend model={m} />,
-                bleed: true,
-                body: (
-                  <FitnessChart
-                    ctx={m.seriesCtx}
-                    divergenceBoundary={m.divergenceBoundary}
-                    inFlightIndices={m.inFlightIndices}
-                    selectedKey={m.selectedKey}
-                    onSelect={m.onSelect}
-                    onGeometry={m.onGeometry}
-                  />
-                ),
+                series,
+                axisLabels: true,
+                // served: each arm's `samples.count` caption; a run's bar holds none.
+                captions: views.map((v) => v.reading?.samples.count?.value ?? null),
+                crown: standing < 0 ? null : standing,
+                pulse: m.inFlightIndices,
+                rule: m.divergenceBoundary,
+                current: pickedSlot < 0 ? null : pickedSlot,
+                onPick: (i) => m.onSelect(i === pickedSlot ? null : (views[i] ?? null)),
+                said: (i) => {
+                  const v = views[i];
+                  return v ? `${v.label} — ${barValueLabel(m.metric, v)}` : "";
+                },
+                reading: (i) =>
+                  [views[i]?.label, ...series.flatMap((sr) => (sr.values[i] == null ? [] : [`${sr.label} ${fmtUnit(sr.unit, sr.values[i])}`]))].join(" · "),
               },
+              ...cost,
               {
                 key: "lineage",
                 label: "Lineage",
                 sub: m.treeFreed ? "freed below" : "what each continues",
                 control: <TreePairing freed={m.treeFreed} setFreed={m.setTreeFreed} candidates={m.candidates} />,
+                height: tree.height,
                 body: !drilled && !m.treeFreed && (
                   <DendrogramStrip
+                    geo={tree}
                     views={views}
-                    plot={m.plot}
                     metric={m.metric}
                     pickedAddress={m.selectedKey}
                     onSelect={m.onSelect}
@@ -188,8 +179,10 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                     onFreeHierarchy={m.onFreeHierarchy}
                   />
                 ),
+                current: null,
+                said: () => "",
               },
-              { key: "timeline", label: "Timeline", sub: "every step", body: <TimeLane lane={lane} /> },
+              stepsLane(lane),
             ]}
           />
         </div>

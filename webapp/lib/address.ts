@@ -99,6 +99,10 @@ export interface ViewKeys {
   metrics: DisplayMetric[] | null;
   // The overlap reading hidden where a round serves one (`;overlap=off`).
   overlapHidden: boolean;
+  // The cost lane's grain: a round's bill across its band, or each candidate's own (`;cost=candidate`).
+  costPerCandidate: boolean;
+  // The cost lane docked under the candidates' bars, on their axis (`;spend=docked`).
+  costDocked: boolean;
 }
 
 export const NO_KEYS: ViewKeys = {
@@ -109,11 +113,13 @@ export const NO_KEYS: ViewKeys = {
   treeFreed: false,
   metrics: null,
   overlapHidden: false,
+  costPerCandidate: false,
+  costDocked: false,
 };
 
 // The keys a move within the root campaign keeps: the lens and the arrangement.
-export function campaignKeys({ lens, treeFreed, metrics, overlapHidden }: ViewKeys): ViewKeys {
-  return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden };
+export function campaignKeys({ lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
+  return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked };
 }
 
 function rootOf(subject: ViewedSubject): string | null {
@@ -191,6 +197,8 @@ export function formatAddress({ subject, views, keys }: Address): string {
   if (keys.treeFreed) named.push("tree=freed");
   if (keys.metrics !== null) named.push(`metrics=${keys.metrics.join(",")}`);
   if (keys.overlapHidden) named.push("overlap=off");
+  if (keys.costPerCandidate) named.push("cost=candidate");
+  if (keys.costDocked) named.push("spend=docked");
   return `#/${[segs.join("/"), ...named].join(";")}`;
 }
 
@@ -289,6 +297,8 @@ export function parseAddress(hash: string): Address | RefusedAddress {
       keys.lens = lens;
     } else if (name === "tree" && value === "freed") keys.treeFreed = true;
     else if (name === "overlap" && value === "off") keys.overlapHidden = true;
+    else if (name === "cost" && value === "candidate") keys.costPerCandidate = true;
+    else if (name === "spend" && value === "docked") keys.costDocked = true;
     else if (name === "metrics") {
       const metrics = metricsOf(value);
       if (metrics === null) return MALFORMED;

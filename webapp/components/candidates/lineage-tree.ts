@@ -13,7 +13,7 @@ import { type CyclePath, pathOfAddress } from "@/lib/ids";
 import { fmtUnit } from "@/lib/format";
 import type { CandidateBar } from "@/lib/types";
 
-// The lineage tree, laid out two ways: PAIRED under the candidates bar chart, x-aligned on the bars
+// The lineage tree, laid out two ways: PAIRED under the candidates' bars, x-aligned on the bars
 // whose order it is (`DendrogramStrip`), and FREED as the stand-alone forest of lanes (`Forest`).
 // Both draw one derivation, `descentLinks`: what each drawn individual descends from, among the drawn.
 
@@ -138,10 +138,6 @@ function paired(rows: readonly PairedRow[], centers: readonly number[]): PairedL
   const stubs: PairedStub[] = [];
   const beams: PairedBeam[] = [];
 
-  // react-chartjs-2 updates in an effect, so rows can lead the chart's centers by a frame.
-  if (rows.length === 0 || rows.length !== centers.length) {
-    return { nodes, stubs, beams, height: FLOOR_H };
-  }
   rows.forEach((r, i) => nodes.push({ ...r, xf: centers[i]!, y: NODE_ROW_Y }));
 
   // A repair re-measures without re-minting, so an address may repeat: the first bar draws it.

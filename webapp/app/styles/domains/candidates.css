@@ -3,25 +3,9 @@
 .cand-crumb:hover{color:var(--color-text-primary)}
 .cand-forest-toggle{display:inline-flex;align-items:center;gap:3px}
 .cand-view-count{font-size:var(--text-xs);font-weight:700;line-height:1;font-family:var(--font-mono)}
-.fitness-legend{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-14);margin-left:auto;font-family:var(--font-mono)}
-.time-lane{display:block;cursor:pointer;touch-action:pan-y;overflow:visible}
-.time-lane-mark{stroke:var(--color-text-secondary);fill:var(--color-text-secondary);stroke-width:1.5;r:1.5}
-.time-lane-mark.tone-success{stroke:var(--color-accent);fill:var(--color-accent);r:3}
-.time-lane-mark.tone-warn{stroke:var(--color-warn);fill:var(--color-warn);r:3}
-.time-lane-mark.tone-danger{stroke:var(--color-danger-border);fill:var(--color-danger-border);r:3}
-.time-lane-mark.is-elsewhere{opacity:.4}
-.time-lane-mark.is-picked{stroke-width:3;opacity:1;r:4.5}
-.time-lane-unread{fill:var(--color-background-secondary)}
 .time-lane-reading{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-4) var(--space-8);font-size:var(--text-xs)}
 .time-lane-when,.time-lane-empty{color:var(--color-text-secondary);font-size:var(--text-xs);font-variant-numeric:tabular-nums}
-.fitness-legend .swatch{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:var(--space-4);vertical-align:middle;background:var(--ink)}
-.fitness-legend .swatch.mark{width:7px;height:7px;border-radius:0;transform:rotate(45deg);background:transparent;border:1.4px solid var(--ink)}
-.fitness-legend .swatch.mark.filled{background:var(--ink)}
-.fitness-legend .swatch.line{width:16px;height:0;border-radius:0;background:transparent;border-top:1.5px dashed var(--ink)}
 
-/* No horizontal padding or border: the SVG viewport must BE the chart's plot area, so percentage x lands on the bar centres. */
-.cand-dendro{width:100%;box-sizing:border-box}
-.cand-dendro-svg{display:block;overflow:visible}
 .cand-dendro-hit{cursor:pointer}
 .cand-dendro-hitarea{fill:transparent}
 .cand-dendro-dot{stroke-width:1.25;transition:r .12s,fill .12s}

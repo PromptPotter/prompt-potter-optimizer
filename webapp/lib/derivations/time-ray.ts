@@ -79,7 +79,7 @@ interface Slot {
 // pass); else its round's band (a hold, a parent re-measured, an election); any other (a pause, the
 // stop, a round's hold before it has a bar, an inner step of no host) joins the first band still
 // running at its time, else the last. An inner run's round is its own ledger's. A slot spreads its
-// steps in served order. Rows and centers out of step (the chart lags a frame) place nothing.
+// steps in served order. `centers` are the bars' own (`plot-axis.ts::plotAxis`).
 export function placeSteps(
   steps: readonly RayStep[],
   bars: readonly LaneBar[],
@@ -87,7 +87,7 @@ export function placeSteps(
   rootKey: string,
   parentOf: (address: string) => string | null,
 ): PlacedStep[] {
-  if (bars.length === 0 || bars.length !== centers.length) return [];
+  if (bars.length === 0) return [];
   const column = new Map(bars.map((b, i) => [b.key, i]));
   const half = Math.min(0.5, ...centers.slice(1).map((c, i) => (c - centers[i]!) / 2));
   const barOf = (s: RayStep): number | undefined => {
