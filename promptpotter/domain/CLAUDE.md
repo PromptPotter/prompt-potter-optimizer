@@ -11,6 +11,7 @@ No I/O, no async (`scripts/gatehouse/layering.py::_LADDER`). Every model inherit
 - **`spend.py::TokenAccount` IS the carrier**: never hand-convert it at a call site.
 - **`deprecated` names the fatal-warning sample lifecycle only** (`is_deprecated`, `CellFold.deprecated`), never a back-compat shim: do not delete it as one.
 - **A command kind is ONE `command_kinds.py::CommandKind` row** (here because the lazy CLI `--help` and a ledger fold cannot import the dispatcher), below every model a payload carries, so an act (`NextAct`) names its kind by the row: its payload model declares the kind (`command_payloads.py::PAYLOAD_MODELS`), and its `Row` holds every other per-kind fact (`handler`, `capability`, `press`, `replay`, `run_actions`, …), which every surface derives its verbs and rules from, never a table of its own; spec, TS types and `BrowserKind` are generated, and a kind the browser presses takes no hand-written sender (`webapp/lib/api/commands.ts::commands` folds `BROWSER_BODIES`).
+- **Target for a record:** a pass that measures is one record with an arm; no record holds a value another derives; no field without a reader.
 
 ## Tolerance is scoped by what a payload is FOR
 

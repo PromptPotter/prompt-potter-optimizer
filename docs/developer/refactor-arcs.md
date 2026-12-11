@@ -1,6 +1,6 @@
 # Refactor arcs — sizing, landing, reviewing, stopping
 
-A refactor arc closes rows of [`../specs/code-debt-cleanup.md`](../specs/code-debt-cleanup.md) in the
+A refactor arc closes a root of [`../specs/code-debt-cleanup.md`](../specs/code-debt-cleanup.md) and its rows in the
 order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person or by agents.
 
 ## Size
@@ -11,7 +11,7 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
   reshapes.
 - **A census comes before the briefs.** Every holder of each fact a link touches is listed repo-wide;
   a row whose holders reach past the link's files moves the link's edge or waits for the chain that
-  owns them. A row filed in passing names its chain or the reason it is held.
+  owns them. A row filed in passing names its root.
 - **Scope and every decision are settled before the first build.** One that surfaces mid-arc is asked
   before the next build, never built ahead of the answer.
 - **An arc owns its files.** Arcs that run together touch disjoint files, or name the one they share;
@@ -32,7 +32,7 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
 - **A row that moves a treatment digest lands with the chain that owns its file**, with decisions and
   requests equal to main, before the next paid run.
 - **One independent review covers each landing before main.** One fix pass on the batch branch fixes
-  every INTRODUCED finding; each PRE-EXISTING one becomes a ledger row; no second review round.
+  every INTRODUCED finding; each PRE-EXISTING one becomes a ledger row under its root; no second review round.
 
 ## Review
 

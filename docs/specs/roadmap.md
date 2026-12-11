@@ -29,7 +29,87 @@ Direction: [`backbone-v2.md`](backbone-v2.md); what is left of it is ordered bel
 **Block picker:** the pool pick already rides the draft. What is left: earned blocks offered at
 check-in, their lift and n kept, the origin field's snippet ids served, the provenance chip.
 
-**Forks left to the operator** (taste and policy; a chain leaves each as it stands): the
+### Forks left to the operator
+
+**Forks that block a debt root** (each names the root of [`code-debt-cleanup.md`](code-debt-cleanup.md) it blocks; a
+blocked root is asked before any free chain is picked):
+
+- **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
+  REST mint's refusal to the job's ended line (no ledger row of its own; R04's first row states it).
+- **R05 — the wipe of `cycle_minted` lines (DECIDED 2026-12-11: yes):** one kind for a fork's ask and its start freezes the served row menu on
+  the mint; its data is a wipe (no row of its own; R05's first row states it).
+- **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
+- **R22 and R27 — the crown / `pool_parent` / `stops_on` defaults (DECIDED 2026-12-11: they stand)** (no ledger row of its own).
+- **R01 — the CLI prints a last claim's `refused:` beside `next: start`** (EP 08, 12-02): `views/render/answers.py`'s
+  `cycles` and `dashboard` print `RunAdmission.refused_with` (how the cycle's last claim ended) while
+  `domain/hierarchy.py::RunAdmission.of` still offers the act it may bar. **Held:** a decision, whether a last
+  claim's refusal withholds the offer. **Re-test:** a refused draft's `cycles` names no act its refusal bars.
+- **R15 — a run's budget is read live, where it was laid per round boundary** (launch-lines, 12-10):
+  `Session.run_budget` reads the job's standing budget each time it is asked. Before, the runner laid it once at each
+  round boundary, so a budget raised mid-round now binds inside that round. No leg moved. Decide whether a round
+  reads one budget, and name it. **Re-test:** a fact that raises the budget mid-round and states which round reads
+  the new value.
+- **R18 — a run-data wipe takes an account's own dataset definitions** (desk landing, 12-09): `data_root.py`'s
+  "dataset definition" row (`datasets/**/dataset.yaml`) is filed as run data, so `land-data --reset` dropped the
+  desk's own (thirteen in the 12-04 desk backup), `bbh-word-sorting-8b` among them (now in the research tier). On the
+  box the same wipe drops every user's uploaded definitions. Open: whether a definition is a survivor beside users,
+  keys and grants ([`../decisions.md`](../decisions.md) § 0011); decided before the box landing. **Re-test:**
+  `land-data --reset --dry-run` on a root holding one tenant definition names it kept or names the decision dropping
+  it.
+- **R18 — a run-data wipe drops the account's charges** (s2-holders recon, 12-09): `data_root.py::CHARGES` is filed
+  `Fate.RUN`, so `reset.py::plan_reset` drops the charge book with the run files, while `reset.py`'s own docstring
+  says "the account's charges hold its spend". A billed number is erased by a wipe, against architecture §0.
+  Unchecked: whether a spend cap or the wallet reads the book, so that a wipe also resets them. Root: the book is the
+  account's, a survivor. **Re-test:** `reset` on a home with charges keeps `CHARGES_FILE` byte for byte.
+- **R19 — equal-size strata draw one permutation** (l4 seat wiring, 12-09): `dataset_source.py::stratified` shuffles
+  each stratum with a fresh `random.Random(seed)`, so strata of one size take the same indices. Where rows align
+  across strata (GSM-Plus's perturbation types of one seed problem), a bank of N strata is N views of the same
+  problems and the bench shares them with the search pool. Root: each stratum's draw is seeded by the seed and its
+  key. Moves every stratified bank. **Re-test:** two equal-size strata draw different index orders.
+- **R21 — an authored arm cannot reach `l1_generate.answer_format`** (authored trec round 1, 12-10, a symptom): the
+  inner schema omits the held field entirely (`dispatch/layout.py:29`, `bundle.py::L1_HELD_PROMPT_FIELDS`). So
+  `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and
+  refuses it as `unknown_param`, not as a held field. **Held:** whether the operator seat may write the output
+  contract's prose. **Re-test:** an arm editing it either measures or is refused naming the held field.
+- **R23 — a dataset-level measurement log grades under its definition's unlocked criterion** (w11-runner census,
+  11-28; wr-scorer, 11-29): `views/measurement_log.py::LogUnder.dataset` grades off the definition's live config when
+  the scope names no cycle, so a dials definition is graded by the scorer no campaign ran, and there is no
+  `ScoringLockedRecord` to read: each campaign locks its own. The root is a decision of which scorer a cycleless
+  read serves. **Rides with:** W. **Re-test:** `LogUnder.dataset` still builds its scorer off the definition's
+  `config.scoring`.
+- **R24 — served fields the browser never reads** (narrowed by x18-unread, 12-03): `p_served` counts only the schemas
+  a client is served (`complexity_ledger.py::_served`, never a request body), less what the config map reads by
+  path. Of the 33 fields a person acts on, 13 are shown: the readings that say unknown or refused (the spend count's
+  unreported part, the unpriced-token buckets, a model's efforts, the provider cache, the coverage exclusions). 20
+  wait on the operator's call on their phone rendering, or are deleted at the server: θ and its ruler, an
+  estimate's se, a winner's standing, an overlap's triggers. The rest have an engine reader beyond an echo, so each
+  leaves the served view by a served model of its own or a sentence built server-side:
+  `VerifySaturated.already_measured`, `ProducerReading.silent_for_s`, `RepairAttempt.broke`, `PairGuard.controlled`,
+  `NoiseBand.fresh_fitness`, `PassGradedRecord`'s reserves, and the like (`complexity_ledger.py::_unread_fields`
+  names some by hand). `DashboardFacts.defaults_drift` is served and shown nowhere: a masthead reader. **Rides
+  with:** webd. **Re-test:** `p_served` is 0.
+- **R24 — `ProjectionEnvelope.sequence` is served and read by no one; a stream frame's sequence has no client**
+  (x22-tree, 12-03; x18-unread, 12-03, a symptom; one fact, filed twice in the ledger): the step window's
+  description promised that a live frame de-duplicates on (cycle, offset), but no client does this:
+  `useCycleEvents.ts` reads no `sequence`, so the gap recovery `stable-api.md` documents has no client. Root: the
+  stream envelope serves a field no reader uses. Either the webapp de-duplicates on it, or the field goes; served
+  values stay served until the final-shape UI (operator). **Re-test:** `complexity_ledger.py`'s `p_unread_fields`
+  is 0; the hook resumes from the last sequence it read.
+- **R24 — `RankAgreement` serves two fields nothing reads** (x24-readings2b, 12-03, a symptom):
+  `evidence/comparison.py::RankAgreement` serves `df` and `kendall_w`, which no webapp or package reader names; only
+  its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a
+  reader shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or
+  the fields are gone.
+- **R26 — `.tone-live` and `.tone-success` are one green** (EP 08, 12-02): a live run and a finished one read alike.
+  Root: design (`/design`). **Re-test:** the two tones differ.
+- **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
+  extras (`dispatch/layout.py::NODE_LAYOUTS["l1_critique"]`) carry neither. It clusters failures without the task's
+  framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:
+  decide what the critique judges against and place it on its floor. **Re-test:** a rendered `l1_critique` call's
+  `template_fields` name both, or the layout's comment says why not. With it: the list caps and the fencing
+  (`TrustedText`), R27's rows.
+
+**Taste and policy** (a chain leaves each as it stands): the
 visits analytics (**Decided 2026-11-27:** they stay in this repo) · whether resume
 re-executes members against the content caches instead of checking validity (≈−1.2k lines; blocked
 today by evictable caches, operator inputs fed back and §0.5's fork-on-divergence; **Decided
@@ -305,6 +385,21 @@ round.
      1.00, and widening it re-keys.
    - *Free first:* `evidence --subject campaign:<id>` on a finished control sizes all of the above.
 
+**Leads** (moved from the debt ledger, 2026-12-11; each enters it again only under a named root):
+
+- **The warm gate counts no se_δ**: θ now reads each δ under its SE (`DeltaRuler.entries`), but the
+  young-ruler joint MAP still shrinks δ̂ inward (slope 0.30 at 3 individuals per cell) and the warm
+  gate warms on row counts alone. Root: δ by MML, or the warm gate reads se_δ. **Rides with:** readings' successor.
+- **L2's route is undecided after four runaways** (L4 pilot 12-05; outer, 12-08; debt root R27, potter's wire):
+  `l2_context` on minimax-m3.1-flash (via Together and via OpenRouter) billed its whole token cap for a few hundred
+  chars, each visible JSON one `}` short with `\n  ,\n` drift between fields. A repair attempt now files
+  `reasoning_chars` (y1-rows, 12-09), so a runaway says whether its tokens came back as reasoning. Seat C0 at the L4
+  pin (12-09), route pinned `['Together']`, `reasoning_effort: low`: two runaways billed 8,000 output tokens (the
+  cap) for 525 and 548 visible chars with `reasoning_tokens` 0 and `reasoning_chars` null; the one reask read, same
+  host, took 287. The billed tokens are in no field the reply returns. Next: attribute one payload by block and send
+  it to a second host of the model. **Rides with:** the authored round's L2 probe. **Re-test:** one runaway payload
+  read by block on two hosts.
+
 ## L4 closure
 
 What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
@@ -552,7 +647,7 @@ Open: per-step difficulty under a testlet model, each step's term banked as its 
 a declared step as a NODE, so `campaign_config.exclude_nodes` selects steps.
 
 - **Scorer presets** ([#102](https://github.com/PromptPotter/prompt-potter-optimizer/issues/102), the debt is
-  [`code-debt-cleanup.md`](code-debt-cleanup.md) § 04): a scorer is a registered member declaring its whole contract,
+  [`code-debt-cleanup.md`](code-debt-cleanup.md) § R28): a scorer is a registered member declaring its whole contract,
   as an optimizer is, and every reader asks it.
 - **Induced judge** ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101),
   [`induced-judge.md`](induced-judge.md)): a judge induced from a labelled dataset grades a generation campaign that

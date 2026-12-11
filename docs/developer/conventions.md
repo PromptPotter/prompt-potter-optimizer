@@ -34,7 +34,7 @@ Rules not derivable from the code. Root [`CLAUDE.md`](../../CLAUDE.md) holds the
 
 ## Reviewing
 
-Ask in order: what enforces the fitness contract (bounded, subset-invariant, candidate-varying)? where does missing data become a plausible number? what is unbounded? what fact has two owners? Report only after call sites are traced and bodies read, and fix it in the pass that found it; only blocked or multi-arc work is filed ([`../specs/code-debt-cleanup.md`](../specs/code-debt-cleanup.md)).
+Ask in order: what enforces the fitness contract (bounded, subset-invariant, candidate-varying)? where does missing data become a plausible number? what is unbounded? what fact has two owners? Report only after call sites are traced and bodies read, and fix it in the pass that found it; only blocked or multi-arc work is filed, under its root ([`../specs/code-debt-cleanup.md`](../specs/code-debt-cleanup.md)).
 
 **Not debt:** UI placeholders naming themselves; per-injection `char_cap`; the `application/intelligence/ ↮ application/bench/` split; abstract/`Protocol` bodies; guards at external-input sites; validators on `extra='forbid'` config models; a private helper with one caller in the same file.
 

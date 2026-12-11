@@ -29,8 +29,8 @@ The check-in offers step 1 as a tool when a dataset holds examples and the task 
 ## Same picture as the scorer presets
 
 The task differs from optimizing against a truth: it is open generation, and a reply must be new. The machinery is
-the same. The induced judge is one more scorer member under the contract that `code-debt-cleanup.md` § 04 ("A scorer
-is a tuple in code that each reader re-rules") gives every scorer:
+the same. The induced judge is one more scorer member under the contract that `code-debt-cleanup.md` § R28 ("A matcher
+declares its contract and refuses a gold outside it") gives every scorer:
 - the gold it grades: exemplars, no per-row truth;
 - the reply form it asks;
 - the grader it ports: here, the campaign that induced it, with its held-out accuracy.

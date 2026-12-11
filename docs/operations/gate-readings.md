@@ -1,0 +1,223 @@
+# Gate readings — measurements, flakes and sightings
+
+One line each: the command, the platform, the reading, what is owed. Nothing here is debt: a reading enters
+[`code-debt-cleanup.md`](../specs/code-debt-cleanup.md) only when a root is named (its rule 5); a line that names a
+root (R<n>) is that root's evidence. The per-test budgets are [`tests/CLAUDE.md`](../../tests/CLAUDE.md) § Budget per
+test. A line goes when its owed reading is taken and acted on; a line's "Rides with: area NN's chain" tag names
+the old area sections and is superseded by the root it names, or by none.
+
+## The gate and the suite
+
+- **Pytest is the changed gate's wall, and doubles beside the stack** (gate-hubs draft, 12-11; R30): `gate.py --only
+  pytest` · desk, 16 cores · 361 s alone, 753–1008 s inside a changed gate; each test file's import closure reaches
+  88–91% of the package's 439 modules, so no sound narrowing exists on a product edit · owed: what pytest contends
+  on beside the other checks (CPU, disk or the memory budget's queue). **Re-test:** pytest's wall inside a changed
+  gate is within a quarter of its wall alone.
+- **A child's cold import is 9 % of the suite's wall** (tests-ask-what-they-read, 12-11; R30): the suite · 4-core
+  Linux · six `World.vanished` children, the outage child and `stdio_host` wait 12.9 s of ~142 s on spawn → first
+  line, each ~1.2–2.0 s of engine import · owed: the engine's cold import (`promptpotter/`), or the dead-run facts
+  (`test_reaper.py:104, :106`, `test_exhibit.py:180`) reading one shared dead run. **Re-test:** the eight children's
+  wait, summed, under 5 % of the suite's wall.
+- **The suite is 6% slower on the desk and waits on its children's cold imports** (desk verdict and g4, 12-10; R30):
+  `gate.py --only pytest`, cold · desk: 341 s at main, 361 s at release/next (3 runs each), 0.52 cpu/wall · Linux:
+  the facts' own time equal (120 vs 119 s), 0.98 cpu/wall, 8 facts idle 14 s, each on a child paying ~1.2 s of
+  engine import (`world.py::World.vanished` ×5, `tests/conftest.py::stdio_host`, `edges/test_send_hold.py`) · half
+  the desk's wall is waiting; root unmeasured on Windows · owed, **Re-test:** per-fact wall − cpu on the desk, at
+  both trees.
+- **Child-process facts idle the parent ~5 s** (tw-v, tw-v2; R30): `-X importtime` · the API-start child (2.7 s) and
+  the stdio host (2.4 s) run serially (`tests/conftest.py::dspy_child` now starts at collection's end and runs
+  beside the first facts); each peaks at 160–165 MB, so overlapping them breaks pytest's 435 MB cap; no extra is
+  loaded by a boot that never calls it: `promptpotter.main` takes 2.6 s (`application/health.py` 0.82 s, `mcp`
+  mounted at `/mcp` 0.64 s), and the CLI 0.45–0.68 s (`domain/command_kinds.py` 0.40–0.58 s) · door: fewer models
+  built at import. **Rides with:** wave 6. **Re-test:** each child's wall is under 1.5 s.
+- **Vitest's start meets load inside the gate** (w7-gate; ed555eb60 dropped its in-gate guard; R30): `npm test` ·
+  Windows desk · outside a gate it queues behind the clone's lock (`scripts/queue_then.py`); inside the gate its
+  workers meet vitest's hard-coded 90 s start under every other check's load · suspected root: a foreign timeout,
+  which the gate lifts where it is set, as g3-schedule took out Playwright's `webServer`; never a hold on cores.
+  **Re-test:** five looping builders plus one gate on the Windows desk reap none.
+- **The suite's memory peak rose 70 MB with the tier filing** (t1-test-tiers' landing, 12-09): pytest's peak ·
+  desk: 488 MB (412–426 MB at the three gates before), so `gatehouse/graph.py`'s pytest cap went 460 → 540 · second
+  reading (t1-tiers-2, cloud, 4 cores): 411 MB at base and at tip, so the move of the last area files adds nothing
+  · third (g4, cloud): the suspect (session-scoped `edges/conftest.py` fixtures `line`, `displaced`, `origin_forks`)
+  is refuted, every session fixture holds 0.3 MB at the suite's end (deep size) · the desk verdict (12-10): 417 →
+  440 MB, main against release/next · owed: the peak per fixture scope, by `tracemalloc` over `pytest tests/edges`,
+  and the cap re-derived from it. **Re-test:** `tracemalloc` top allocations at the last fact.
+- **The desk's pytest peak is unmeasured since the checkpoint's writer was bounded** (launch-lines landing, 12-10):
+  the desk's full pytest peak rose 481 → 541 MB across s3c and the cap went 540 → 595 (`scripts/gatehouse/graph.py`);
+  the writer now holds only what its head names (`read_model.py::_Frames._keep`), which took a cold read of the
+  offline walk home from 68.5 to 43.8 MB · owed, **Re-test:** the desk's pytest peak returns near 481 and the cap
+  with it.
+- **`walk-world`'s peak rose ~60 MB unexplained** (s2a-arm-spend, 12-05): `offline_run.py --optimizer=potter
+  --straight --l4` · its cap's comment recorded 237 MB, but its runs at e20868a21 (off 4664e9b0b, before the arm
+  fold) peaked at 298 and 299 MB against the 300 MB cap; the arm fold added ~3 MB (301–302), and the cap went to 375
+  · root unmeasured: no commit between the 237 measure and 4664e9b0b is named · owed, **Re-test:** bisect the peak
+  between the 237 measure's commit and 4664e9b0b; the cap returns to 1.25× the peak once the rise is named.
+- **Most caps are Windows commit charge, reserved on Linux as resident set** (g5, 12-10): 17 checks, and
+  offline-run's line (`processes.py::_OFFLINE_RUN_CHILD_MB`), were read only on Windows; `journeys` and
+  `served-values` only on Linux, so the desk reserves them and names the reading owed
+  (`scripts/gatehouse/graph.py::owed_readings`) · root: one measured line per platform where they differ, as
+  playwright's now is · owed, **Re-test:** each check's peak beside its cap on both platforms.
+- **Playwright's `slots` is a 4-core Linux reading used on every platform** (g5, 12-10): `graph.py`'s
+  `1.1 + 0.26 × (width − 1)` · owed, **Re-test:** the check's cpu/wall at its width, on the desk.
+- **An ad-hoc `mypy` run poisoned the gate's `.mypy_cache`** (fx-night-d, 12-10): the gate's next mypy read
+  `gatehouse has no attribute doors` until the cache was cleared; the gate's mypy now owns its cache
+  (`scripts/gatehouse/python_tools.py::mypy`) · Linux (gate-probes, 12-10): never reproduced (bare `mypy scripts`,
+  `mypy scripts/gatehouse/kit.py` and `mypy gate.py` from `scripts/`, then `gate.py --only mypy`, green at the base)
+  · owed, **Re-test:** on the desk, a bare `mypy scripts` run, then `gate.py --only mypy`, is green.
+- **Three wall-budget tests are a security walk's cost** (x14-gate, 12-02): `pytest --durations=10` · 4-core Linux ·
+  four security edge facts (`tests/edges/test_host_surface.py`, `tests/edges/test_reaper.py`, …) take 2.3–3.2 s (the
+  capabilities offer, the reap's temporary write, the stdio host, the reaper's once) against the 2 s budget, and
+  nine tests exceed 60 lines · root unmeasured: each walks `world.walking()` / `vanished()` in full. **Re-test:**
+  `pytest --durations=10` lists none over 2 s.
+- **A torn-bill fact takes 3.08 s** (w11-tests2): `test_a_ledger_index_read_in_a_race_with_its_writer_sees_no_torn_bill`
+  · desk: 3.08 s, over the 2 s budget · 4-core Linux (w11-tests5): 0.02 s, so the 3.08 s is a desk reading; the
+  spinning reader's switch interval is the suspect · owed: re-test on the Windows desk. **Rides with:** area 14's
+  chain. **Re-test:** `pytest --durations=10` does not list it.
+- **A world run costs a production run's price, and the suite pays it per fact** (a12e02762's CI, tw-v, b7-io; merged
+  by critique 6, 11-30): `test_archive.py`'s world facts took 16.4–19.4 s against 3.4–3.5 s hand-seated (`line`,
+  `displaced`, `family_tree`, `origin_forks` and `gated` fork apart, so no shape merges); b7-tests-2 cut every slow
+  phase to what its fact needs, and `line`'s setup still read 2.12 s on CI's Linux `check` job, where b8-home-3's
+  held reads and the spend book's `money_on` total about 0.2 s, so neither is its cost; the ceiling (`6089e67`'s
+  hunks in `scripts/gate.py` and `tests/CLAUDE.md` § Budget per test) was taken back out · desk (cProfile, 40 s
+  profiled at `f7b60b8a7`): appends 10.4 s, opening a read (now inside `io.py::_retried`) 6.3 s, `read_tail` 5.6 s ·
+  stats per write: `_stamped` fstats the handle and `_names_its_file` stats the path (11.4k of the budget-cut test's
+  32.3k stats); an append fstats its file in `write_lock`, `_append_held` and `_landed` (about 9.3k); b8-home-3
+  refuted both one-stat roots: the path stat catches another process's move, and the pre-write fstat decides
+  whether `io.py::_append_held` cuts an unterminated tail · operator, 2026-11-26: close it once the indirections are
+  removed, never by adding complexity for seconds; door: a cheaper run, not fewer runs; root unmeasured on Linux ·
+  owed: a Linux cProfile of `line`'s build names its top cumulative entries. **Re-test:** the archive's edge files'
+  wall (`tests/edges/test_measurement_archive.py` and its five siblings off `test_archive.py`: store_writes, rewind,
+  fork, supersede, family_tree) is under 8 s, and with `6089e67`'s hunks re-applied `CI=1 python scripts/gate.py
+  --only pytest` on CI reads no phase over 2.0 s.
+- **Smells the test-shape split left** (reported by its builders): w7-tests opened the peer facts through real run
+  init, and the pytest wall went from 77.8 s to 87 s; w7-tests2 shared the bench line and binds each fact's account
+  in `tests/conftest.py::own_home`, buying back about half (65.8 s on 4-core Linux at w10-tests); left: a CAPO round
+  on 16 rows walks in ~0.7 s, a tenth of it one `fsync` of `charges.jsonl` per send · action: a round costs what its
+  cells cost, found in the run's write path, never by the test. **Rides with:** the chain owning
+  `application/runner/`. **Re-test:** `pytest --durations=10` lists no peer fact over 2 s.
+- **The offline world's label hits all came through the fallback** (x13-form, 12-02): at its base, all 9,756
+  `label_match` hits on the offline legs came from `extract_last_bold`'s last-line fallback, because the world
+  answered bare labels (it now answers the form, `WORLD` 3); evidence about the world, not models: it decides
+  nothing about keeping the fallback; a slot-asked reply reads its form off `PipelineData.reply_slot`, never the
+  fallback, and the L4 pilot's 60/60 justlogic `fell_back` (12-05) was that defect, not evidence · owed: count
+  `answer_form=fell_back` on a paid TEXT-asked run's hits before deciding. **Re-test:** a run's readout counts its
+  hits by `answer_form`.
+
+## Flakes and unreproduced sightings
+
+- **`launch.spec.ts` / `account.spec.ts` flake on the cloud box** (gate-reads, 12-11): `gate.py --only playwright`
+  · cloud box · on comment-only edits, red 3 times in 7 runs: `cold/launch.spec.ts:84` socket hang up, `:34`
+  `campaign_ceiling_held`, `walk/account.spec.ts:68` tap timeout. **Re-test:** 5 runs of `--only playwright` on a
+  green tree, all green.
+- **The cold e2e's first click lands on a backdrop** (launch-lines, 12-10): `cold/launch.spec.ts` · 2 of 12 runs at
+  its tip; not measured at base. **Re-test:** twelve runs running, with no click intercepted.
+- **Both SIGINT legs' `resume` once exited 1 with no output** (s0b-wake, 12-09, symptom): one `gate.py --changed`
+  after a clean finish; three reruns did not reproduce it. **Re-test:** the legs' exits are logged with their
+  stderr.
+- **capo's skip twin moved once on the Windows desk** (w8-tests3's leg, 2026-11-27; R29): the full gate on 6b3f691b3
+  read "a skip stands at [3] cells, its twin paused inside round 1 and resumed, skip, decisions and cells MOVED"
+  with every count equal; `--only offline-run` on the same tree was green. A green rerun is a gate or desk defect,
+  never a pass: a twin's pause point or its replay depends on something the leg does not pin. **Re-test:** five
+  desk runs of the leg read UNMOVED.
+- **A max-press resume replays on timing** (ml-7; R29): at press max the offline run's `capo/resumed` and
+  `gepa/resumed` legs differ run to run on the base itself (capo-only rerun 3×: 3 of 3 moved), so equals-main at max
+  cannot pin them; at max a 1-SIGINT `new` can also finish before the signal lands (`offline_run.py`'s capo signal
+  leg exits 0, not 130). Root: a resume replays the reads the run filed, whatever the press. **Held:** unreproduced
+  at ml-8 (4-core cloud: 0 of 3 moved at press 16, 0 of 3 at 64); reproduce it first. **Re-test:** three runs at
+  press max leave `capo/resumed` and `gepa/resumed` UNMOVED against each other.
+- **A security fact reads another worker's draft under parallel load** (x13-form, 12-02; R29):
+  `tests/edges/test_host_surface.py::test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process_door_does`
+  saw a draft whose `pipeline` differs, in a parallel run only; alone and on rerun it passes. Suspected root: draft
+  state shared between workers. **Re-test:** the file green under `-n 16` five runs running.
+- **A cold dashboard read races its facts' first write** (wr-scorer, 11-29; R25): `served_dashboard.py`'s
+  `ServedDashboard(**banked | …)` raised 34 `extra_forbidden` errors for `DashboardFacts` on a launch's dashboard
+  read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both green on rerun.
+  Suspected root: a read of a half-written banked file, or a model built before its class completes; wr2-fold: not
+  reproduced offline, and the fold does not touch it; the half-written-file suspect is `served_dashboard.py`'s.
+  **Rides with:** area 11's chain. **Re-test:** a dashboard read during a launch's first write answers the starting
+  state, never a 500.
+- **A re-score under the served formula disagrees with the served tree** (S1, 12-04, PLAUSIBLE, root unmeasured;
+  R25): `lens=score:fitness`, the served formula, flipped one candidate's divergent mark in the same measurement.
+  Owner: `mask/tree_lens.py::lensed`. **Re-test:** under `lens=score:<served formula>`, every candidate's value and
+  divergent mark equal the unlensed read's.
+- **A fork naming no walked candidate drops its null clear** (fork-ask, 12-11, PLAUSIBLE, unverified; R05):
+  `bench/fork.py::operator_start` lays `payload.start.cleared` only inside the walked-candidate branch. **Re-test:**
+  a fork with `cleared` set and no `candidate_id` mints a start holding the clear.
+- **A wiped campaign answers two failure kinds**: after the landing, a still-open tab asked
+  `/campaigns/<wiped>/pipeline` (400) beside its `/hierarchy` and `/dashboard` (404). I7's GONE stops on a 404
+  alone, so that read keeps asking. Door: an absent campaign is a 404 at every read. **Held:** unreproduced at
+  `2c7dff34e` (w7-small: `/campaigns/gone/pipeline` answers 404 with and without `at=`, over every hop shape); if
+  the 400 recurs, capture the exact `at` the stale tab sent. **Re-test:** each campaign read of a deleted campaign
+  answers 404.
+- **The running indicator hides behind another element** (EP 08, operator on air, 12-02; R26). Which element is [U]:
+  x15-pageui's recon at 390 px (built page, served fixtures, a running cycle) found both the dock dot and the
+  state figure's dot on top at their own centre, so it did not reproduce. Next: the operator's own screen, the page
+  and width he saw it on. **Re-test:** a running cycle's dot is visible on its own page at 390 px.
+- **A draft's head-to-head price refuses until its dataset lands** (x18-unread, 12-03, a symptom): the draft's slug
+  names no dataset directory yet. Suspected root: the price reads the archive by dataset name, not by the draft's
+  hash. **Re-test:** a draft's arms are priced before it is committed.
+- **Unverified, for the next change to each file**: `shell/CriticalAlertBanner` builds `Said` rows in the browser
+  from `BACKEND_REACHABILITY_INFO` and orders them by `TONES`; `cycle_files.list_cycle_files` walks all of
+  `.runtime/` and filters after; a `/hierarchy` 200 replaces every entry object
+  `lib/hooks/useRegistry.ts::useRegistry` indexes. The anti-rot pass re-finds them. **Rides with:** rel 3.
+- **No walk can prove a visibility rule** (s4-surface-loads, 12-10, a symptom): under Playwright no page ever reads
+  `document.hidden`, even headed, so `live-stream.ts`'s hidden-tab close is proven only by a vitest and a driver
+  that overrides `hidden`. Suspected root: Playwright's per-page focus emulation. **Re-test:** a walk that hides a
+  tab sees its streams close.
+
+## Run and store timings
+
+- **On Windows a replace is refused while a reader holds the file**: the hammer (one thread looping `write_bytes`
+  and four looping `read_bytes_optional` on one file for 20 s) · Windows · 86 of ~210 writes raise
+  `PermissionError` past `store/io.py::_atomic_replace`'s three tries, at 6fa93bab0 (whose reads retry, 0 refused,
+  where fdad7947d's refused 49); 94 of 182 writes refused at `61fff035c`. Live 2026-11-19: it cut an L4 outer cell
+  on the desk (`multistep-wide__773fe8` round 1, C1.3 #000: `PermissionError: [WinError 32]` replacing an inner job
+  file under `.promptpotter/jobs/`). Two fixes measured and reverted: reads sharing delete (a `CreateFileW` opener)
+  alone refuse more (95 of 99), as `os.replace` (MoveFileEx) refuses any destination still open; adding a POSIX
+  rename (`FileRenameInfoEx`, replace | posix) lands every write, but reads then see the file absent in bursts (0,
+  163, 167, 382 of ~10k a 25-s run), an immediate re-open included, which is a silent wrong read. **Decided
+  2026-11-27:** hold it and keep the retrying reads: both measured fixes were worse, and the box (Linux) is
+  untouched. **Rides with:** rel 2. **Re-test:** the hammer, 0 refused writes and 0 absent reads.
+- **`write_json` writes with `indent=2`** (tw-q): `infrastructure/store/io.py::write_json` indents every file it
+  writes, the dashboard's on every write included, and an indent forces json's pure-Python encoder. A run folder is
+  a headless UI that people read (compact JSON is machine-only), against the encoder's cost on every write.
+  **Decided 2026-11-27:** price both first; the run folder stays indented; only `dashboard.json`, which nothing
+  reads back, is a candidate for compact. **Rides with:** wave 6. **Re-test:** a cProfile of one world run ranks
+  `json.encoder` below tw-q's frame list, or the format is a decision with its reason.
+- **A resume's wait is unattributed**: `start-run` → its `applied` ack · the box · a resume takes up to 72 s to be
+  applied, while offline its `open_launch`, `open_cycle` and `close_init` total about 0.3 s and the landing stamps
+  once per schema, so the wait sits on the backend's network edges (every symbol is present, but the box half is
+  unchecked; bac873699, landing 41, changed the TermNorm term push, so that candidate's cost may have moved). Every
+  resume opens its session once, in the process that runs its job (`stages.py::job_cycle`); a fork opens its child
+  once more, before its take · owed: time `probe_backend`, `served_pipeline`, `ensure_model_capabilities` and the
+  term push on the box for one paused cycle, then drop whichever one a resume re-does. **Rides with:** box (it needs
+  the box measured), whose Owns gain `initialization/open_cycle.py` and `initialization/wiring.py`. **Re-test:**
+  time `start-run` → its `applied` ack on a paused cycle.
+- **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now (the
+  pass's slot serves `starting` then `running`, and an unended command reads `working`), so no `accepted` ack is
+  owed: that status is a loop's standing command. Between the slot's START and the phase's `enter`,
+  `bench/held_out.py::verify_candidate` opens the session (`open_diagnostic`), scans the archive
+  (`measurements_for_config`) and fits the ruler (`judging_ruler`); a warm verify entered in 1 s · owed: time those
+  three on a cold verify, then cut the one that holds it. **Held:** a live verify on a paused cycle. **Re-test:**
+  time `command` → the `verify` phase's `enter` in the ledger.
+- **A cold read's wall is its objects frames' unpickling** (s3c-store-rowsb, 12-10; restated by
+  checkpoint-frames-bounded; R25): a cold process's first read · the offline walk home (24 ledgers) · 1.4 s, 0.88 s
+  of 0.95 in `_Frames._read_past` and 0.34 of that in `find_class`, mostly `model_rebuild` of deferred models ·
+  owed, **Re-test:** a profile of the first read on the desk-sized home, by function.
+- **The paid L4 browser walk's stop was sized for one inner round** (reported):
+  `research/datasets/promptpotter-self/e2e/dataset.yaml:30`'s `usd: 0.05` predates the depth-2 floor, and the same
+  stop now pays the held-out seat's outer bench passes (the origin's, one per adoption), so
+  `webapp/e2e/spend/l4.spec.ts` may halt on its ceiling · owed: size it from one measured depth-2 run. **Rides
+  with:** the next paid walk.
+
+## Trials and decided leads
+
+- **The default host pin is a trial with no verdict**: `domain/pipeline_overlay.py::pin_default_routes` writes each
+  model's default host into every node config, and `bench/llm_call.py:231` pins the optimizer's own calls too.
+  Decided: a model keeps its pin only where its realized cache share and effective $/M beat running uncached.
+  **Rides with:** tune 3. **Re-test:** the `spend by node:` block at each twin's `readout.log` stop
+  (`render/ansi.py::render_spend_breakdown`).
+- **A fork cannot narrow a dead param axis**: `ForkProposal.unlock_schema_field_rename` is the sole config a rebase
+  applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one `ForkProposal` member mapped
+  to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:** `git grep -n "class ForkProposal" -A20 --
+  promptpotter`.

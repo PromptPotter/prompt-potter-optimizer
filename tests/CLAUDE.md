@@ -69,7 +69,7 @@
 
 ## Structural invariants live in production, not tests
 
-**A wiring or shape guarantee becomes a check in the module owning the registry** (the accessor that completes it, a model's class definition, or import time for a table built there: [`application/CLAUDE.md`](../promptpotter/application/CLAUDE.md) § Registries complete at import), never a repo-wide scan or a pinned test. `OptimizerResponseModel` refuses an id list opening before its fields; `select_optimizer` refuses a reply layout out of its schema's order.
+**A wiring or shape guarantee becomes a check in the module owning the registry** (the accessor that completes it, a model's class definition, or import time for a table built there: [`application/CLAUDE.md`](../promptpotter/application/CLAUDE.md) § Registries complete at import), never a repo-wide scan or a pinned test. `OptimizerResponseModel` refuses an id list opening before its fields; `select_optimizer` refuses a reply layout out of its schema's order. A guard at one choke point is tested once.
 
 ## Mocks, fixtures, builders
 
