@@ -16,7 +16,7 @@ from factories import workspace
 from offline_world import Router
 from world import World
 
-from edges.factories import claimed
+from edges.factories import box_workspace, claimed
 from edges.security_world import _held_slot, _HostTenant, _promoted, _who
 from promptpotter.application import worker
 from promptpotter.application.commands import launching
@@ -37,7 +37,7 @@ from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import StartRunPayload
-from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchMoveError
 from promptpotter.domain.money_admit import BackendCells, LaunchAsk
 from promptpotter.domain.phases import StopOutcome
@@ -238,7 +238,7 @@ async def test_a_promoted_launch_whose_word_to_its_spawner_fails_releases_its_jo
     registry, _, held = await asyncio.to_thread(_held_slot, tmp_path)
     waiting = await asyncio.to_thread(
         registry.request_slot, user_id="ada-id", principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1", slot="machine"),
+        workspace=box_workspace(tmp_path), holder=CampaignLaunch("ds1", slot="machine"),
     )  # fmt: skip
     await asyncio.to_thread(registry.file_ask, waiting.job_id)
     asks = _promoted(monkeypatch)
@@ -287,7 +287,7 @@ def test_a_promoted_launch_dying_before_it_takes_its_job_is_refused_with_its_las
     waiting = registry.request_slot(
         user_id="ada-id",
         principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path),
+        workspace=box_workspace(tmp_path),
         holder=CampaignLaunch("ds1", slot="machine"),
     )
     registry.file_ask(waiting.job_id)

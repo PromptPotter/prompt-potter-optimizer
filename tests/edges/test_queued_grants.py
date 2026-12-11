@@ -14,12 +14,12 @@ from offline_run import DATASET, campaign_config, stated
 from offline_world import Router
 from world import World
 
+from edges.factories import box_workspace
 from edges.security_world import _bearer, _minted, _promoted, _sent, _SignUp, _TokenBox
 from promptpotter.application import account, worker
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.command_kinds import CommandKind, Door
-from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.infrastructure.identity.accounts import (
@@ -99,7 +99,7 @@ class _FullBox(NamedTuple):
         machine = cast(JobRegistry, app.state.job_registry)
         held = await asyncio.to_thread(
             machine.request_slot, user_id="eve-id", principal_id="eve-id",
-            workspace=WorkspaceDir(self.box.paths.root), holder=CampaignLaunch("ds1", slot="machine"),
+            workspace=box_workspace(self.box.paths.root), holder=CampaignLaunch("ds1", slot="machine"),
         )  # fmt: skip
         pressed = _sent(by or self.box.browser, CommandKind.MINT_CAMPAIGN, self.asked)
         assert pressed.status_code == 200, pressed.text

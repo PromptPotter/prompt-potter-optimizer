@@ -2,6 +2,7 @@ import enum
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, ClassVar, Literal, assert_never, get_args
 
 from pydantic import ConfigDict, Field
@@ -111,6 +112,20 @@ class LaunchCommand:
 
 JobHolder = Annotated[CampaignLaunch | ScoringPass | PaidCall, Field(discriminator="kind")]
 
+# A job's workspace as its asked line files it: its POSIX path under the home, an account's (`projects/<tenant>`) or an
+# L4 inner tree's (`.inner/<owner path>/<tenant>`), so a home that moved (a restored backup, a landing's clone) still
+# reads it. Nothing else is admitted, at the write and at the fold.
+HomeWorkspace = Annotated[
+    str, Field(pattern=r"^(projects|\.inner/[A-Za-z0-9_.-]+(~[A-Za-z0-9_.-]+)+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]$")
+]
+
+
+def under_home(workspace: WorkspaceDir) -> str:
+    """*workspace* as a `HomeWorkspace`, cut where its own shape says its home ends: an inner tree's part lies three
+    directories under its home, an account's two. A directory that is neither is refused by the line it would file."""
+    parts = workspace.parts
+    return "/".join(parts[-3:] if parts[-3:-2] == (".inner",) else parts[-2:])
+
 
 @dataclass(frozen=False)
 class Job:
@@ -125,7 +140,7 @@ class Job:
     # WHO launched it, never the account: a delegate shares its owner's `user_id`.
     principal_id: str
     # The store its hop names a cycle in: an L4 inner tree repeats content-addressed campaign ids.
-    workspace: str
+    workspace: HomeWorkspace
     # The cycle it holds: ``None`` until its LAND files its share and its claim there.
     hop: CycleHop | None
     # WHAT holds (or waits for) the slot, or the spend alone.
@@ -164,9 +179,17 @@ class Job:
     def landed_on(self, workspace: WorkspaceDir, campaign_id: str) -> CycleHop | None:
         """The cycle it landed on in *campaign_id*: before its LAND a job holds no share of any campaign's ceiling."""
         hop = self.hop
-        if hop is None or hop.campaign_id != campaign_id or self.workspace != str(workspace):
+        if hop is None or hop.campaign_id != campaign_id or not self.runs_in(workspace):
             return None
         return hop
+
+    def runs_in(self, workspace: WorkspaceDir) -> bool:
+        """Whether *workspace*, a directory of the home whose box log holds this job, is the one it runs in."""
+        return under_home(workspace) == self.workspace
+
+    def runs_under(self, home: Path) -> WorkspaceDir:
+        """Its workspace on the root at *home*, whichever home its line was filed in."""
+        return WorkspaceDir(home / self.workspace)
 
     @property
     def admitted(self) -> bool:

@@ -505,7 +505,7 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
             )
             for job in jobs.list_holding_spend()
             if (hop := job.hop) is not None
-            and job.workspace == str(stores.base_dir)
+            and job.runs_in(stores.campaigns.workspace)
             and (campaign_ids is None or hop.campaign_id in campaign_ids)
         ),
     )

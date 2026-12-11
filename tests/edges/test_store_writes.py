@@ -19,7 +19,7 @@ from world import Shared, World
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop, WorkspaceDir, parent_address
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
@@ -392,7 +392,7 @@ def test_a_cold_box_read_folds_only_the_lines_past_its_checkpoint(
 
     def asked() -> str:
         holder = CampaignLaunch("ds1", slot="machine")
-        ws = WorkspaceDir(world.scratch)
+        ws = world.stores.campaigns.workspace
         return registry.create(user_id="u", principal_id="u", workspace=ws, hop=None, holder=holder).job_id
 
     early = {asked() for _ in range(read_model.CHECKPOINT_EVERY_LINES)}

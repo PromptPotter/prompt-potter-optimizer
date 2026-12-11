@@ -13,7 +13,7 @@ from fastapi import Response
 from offline_world import Router
 from world import World
 
-from edges.factories import minted_inner_tree
+from edges.factories import box_workspace, minted_inner_tree
 from edges.security_world import _held_slot, _HeldCycle, _who
 from promptpotter.application import cycle_reads
 from promptpotter.application.caller import Caller
@@ -42,7 +42,7 @@ def test_a_host_and_its_delegate_read_one_version_of_each_subject(tmp_path: Path
     delegate = IdentityContext(user_id=UserId("ada"), tenant_id=TenantId("ada"), claims={"principal": "sub-1"})
     readers = [build_stores(who, root=fact_root(), install_datasets_root=tmp_path) for who in (host, delegate)]
     registry, _, _ = _held_slot(tmp_path)
-    ws = WorkspaceDir(tmp_path)
+    ws = box_workspace(tmp_path)
     registry.request_slot(user_id="ada", principal_id="ada", workspace=ws, holder=CampaignLaunch("ds1", slot="machine"))
     stood = {cycle_reads.feed_versions(s, registry)["machine"] for s in (*readers, *readers)}
     assert len(stood) == 1, "a host and its delegate counted one unmoved machine apart"
@@ -173,7 +173,7 @@ def test_one_write_moves_a_subject_once_however_its_observers_interleave(
     registry.request_slot(
         user_id="ada-id",
         principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path),
+        workspace=box_workspace(tmp_path),
         holder=CampaignLaunch("ds2", slot="machine"),
     )
     second = cycle_reads.feed_versions(stores, registry, "machine")["machine"]

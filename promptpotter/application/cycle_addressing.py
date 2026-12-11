@@ -43,12 +43,11 @@ def launched(stores: Stores) -> CycleHop:
 def _own_followed(stores: Stores) -> CycleHop | None:
     launched = latest_launch(stores)
     # Each cycle a run's job produces on in this workspace (no pass's): one box read, since a follower polls it.
-    workspace = str(stores.campaigns.workspace)
     running = [
         job.hop
         for job in JobRegistry.attach(stores.jobs_dir).list_holding_spend()
         if job.hop is not None
-        and job.workspace == workspace
+        and job.runs_in(stores.campaigns.workspace)
         and job.stage is RunPhase.RUNNING
         and isinstance(job.holder, CampaignLaunch)
     ]

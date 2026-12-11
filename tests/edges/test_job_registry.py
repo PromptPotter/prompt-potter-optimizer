@@ -9,13 +9,13 @@ from typing import Any
 
 import pytest
 
+from edges.factories import box_workspace
 from edges.security_world import _held_slot, _producer_died, _promoted, _who
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.config.settings import CODE_REVISION
-from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, LaunchMove
 from promptpotter.domain.records.box import JobAdopted
 from promptpotter.infrastructure.holders import BoxLog, read_box
@@ -47,7 +47,7 @@ def test_what_a_queued_launch_did_is_its_lines_in_the_box_log_in_order_and_no_fi
     waiting = registry.request_slot(
         user_id="ada-id",
         principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path),
+        workspace=box_workspace(tmp_path),
         holder=CampaignLaunch("ds1", slot="machine"),
     )
     registry.file_ask(waiting.job_id)
@@ -71,7 +71,7 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
     waiting = registry.request_slot(
         user_id="ada-id",
         principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path),
+        workspace=box_workspace(tmp_path),
         holder=CampaignLaunch("ds1", slot="machine"),
     )
     elsewhere = "f" * 40
@@ -95,7 +95,7 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
         registry.create(
             user_id="ada-id",
             principal_id="ada-id",
-            workspace=WorkspaceDir(tmp_path),
+            workspace=box_workspace(tmp_path),
             hop=ada_hop,
             holder=CampaignLaunch("ds1", slot="machine"),
         )
@@ -108,7 +108,7 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
 def test_a_box_log_line_no_fold_takes_is_named_and_holds_a_slot_while_its_producer_holds(tmp_path: Path) -> None:
     registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
     kept = registry.create(
-        user_id="u", principal_id="u", workspace=WorkspaceDir(tmp_path / "w"),
+        user_id="u", principal_id="u", workspace=box_workspace(tmp_path),
         hop=None, holder=CampaignLaunch("ds1", slot="machine"),
     )  # fmt: skip
     # Each holds while the producer its line names does: one whose producer is gone holds no slot.
@@ -118,7 +118,7 @@ def test_a_box_log_line_no_fold_takes_is_named_and_holds_a_slot_while_its_produc
     assert [job.job_id for job in registry.list_running()] == [kept.job_id], "a torn line hid a job"
     who = default_identity()
     dead = registry.create(
-        user_id=str(who.user_id), principal_id=acting_principal(who).id, workspace=WorkspaceDir(tmp_path / "w"),
+        user_id=str(who.user_id), principal_id=acting_principal(who).id, workspace=box_workspace(tmp_path),
         hop=None, holder=CampaignLaunch("ds2", slot="machine"),
     )  # fmt: skip
     _producer_died(registry, dead.job_id)
@@ -137,7 +137,7 @@ def test_a_box_log_line_its_fold_cannot_take_is_refused_at_append_and_never_land
     asked = registry.create(
         user_id="u",
         principal_id="u",
-        workspace=WorkspaceDir(tmp_path / "w"),
+        workspace=box_workspace(tmp_path),
         hop=None,
         holder=CampaignLaunch("ds1", slot="machine"),
     )
@@ -160,7 +160,7 @@ def test_a_box_log_line_that_is_not_json_refuses_the_box_fold_at_its_offset(tmp_
     registry.create(
         user_id="u",
         principal_id="u",
-        workspace=WorkspaceDir(tmp_path / "w"),
+        workspace=box_workspace(tmp_path),
         hop=None,
         holder=CampaignLaunch("ds1", slot="machine"),
     )

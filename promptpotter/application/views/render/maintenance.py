@@ -36,6 +36,8 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
     lines += [f"unknown {path}" for path in landing.unknown]
     lines += [f"unloadable {one.said}" for one in landing.unloadable]
     lines += [f"unproven {one.said}" for one in landing.unproven]
+    if landing.steps_refused is not None:
+        lines += [f"refusing {path}" for path in landing.steps_refused.paths]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
     clone = " on a clone of the root" if landing.on_clone else ""

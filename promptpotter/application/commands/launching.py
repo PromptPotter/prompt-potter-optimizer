@@ -258,7 +258,7 @@ def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandC
             raise ConflictError(f"{job.what}: {INNER_PAUSE_REFUSAL}", code="task_uncancellable")
         if job.hop is None:
             raise ConflictError(f"{job.what} names no cycle to pause yet; cancel again", code="task_uncancellable")
-        if job.workspace != str(stores.campaigns.workspace):
+        if not job.runs_in(stores.campaigns.workspace):
             raise ConflictError(f"{job.what} runs in a workspace this caller does not hold", code="task_uncancellable")
         if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
             raise ConflictError(f"{job.what}: {refusal}", code="task_uncancellable")

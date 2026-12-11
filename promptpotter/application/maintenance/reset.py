@@ -72,10 +72,11 @@ def live_jobs(registry: JobRegistry) -> tuple[Job, ...]:
     return (*registry.list_holding_spend(), *registry.list_queued())
 
 
-def _reaches(job: Job, root: Path) -> bool:
-    """What a live job's run may write under *root*: its workspace's own files (the account's log, its ledger) and its
-    campaign, its draft too; a mint in flight names no campaign yet, so all of its workspace."""
-    workspace = WorkspaceDir(Path(job.workspace).resolve())
+def _reaches(job: Job, home: Path, root: Path) -> bool:
+    """What a live job's run may write under *root*, its workspace read under *home*: its workspace's own files (the
+    account's log, its ledger) and its campaign, its draft too; a mint in flight names no campaign yet, so all of its
+    workspace."""
+    workspace = job.runs_under(home)
     if not root.is_relative_to(workspace):
         return workspace.is_relative_to(root)
     if job.hop is None or workspace.is_relative_to(root):
@@ -89,25 +90,25 @@ def _reaches(job: Job, root: Path) -> bool:
     return not any(root.is_relative_to(one) for one in others)
 
 
-def holder_in_reach(jobs: Iterable[Job], roots: Iterable[Path], locks: Iterable[Path]) -> str | None:
+def holder_in_reach(jobs: Iterable[Job], home: Path, roots: Iterable[Path], locks: Iterable[Path]) -> str | None:
     """THE guard of the wipes that read no ledger (a reset's drops, a landing's run wipe), asked at the plan and again
     at the act under the admission gate: who holds one of *locks* (`data_root.py::LIVE_LOCKS`, a process's token), or a
-    live job whose run reaches a root (`_reaches`)."""
+    live job of the box at *home* whose run reaches a root (`_reaches`)."""
     for lock in locks:
         if producer_lock.held(lock):
             return f"the live writer holding {lock}"
-    resolved = [root.resolve() for root in roots]
+    home, resolved = home.resolve(), [root.resolve() for root in roots]
     for job in jobs:
-        if any(_reaches(job, root) for root in resolved):
+        if any(_reaches(job, home, root) for root in resolved):
             return f"{job.what} ({job.job_id})"
     return None
 
 
-def _live(roots: tuple[Path, ...], drops: tuple[Drop, ...], registry: JobRegistry) -> str | None:
+def _live(home: Path, roots: tuple[Path, ...], drops: tuple[Drop, ...], registry: JobRegistry) -> str | None:
     # A process serving this home with no job in flight still writes any tenant's tree.
     locks = [drop.path for drop in drops if drop.kind in LIVE_LOCKS]
     locks += producer_lock.other_producers(registry.jobs_dir)
-    held = holder_in_reach(live_jobs(registry), roots, locks)
+    held = holder_in_reach(live_jobs(registry), home, roots, locks)
     return None if held is None else f"{held} is live in reach — pause or stop it first"
 
 
@@ -142,7 +143,8 @@ def plan_reset(projects_root: Path, *, tenant_id: str | None) -> ResetPlan:
                 drops.append(drop)
     held = tuple(sorted(drops, key=lambda d: d.path))
     registry = JobRegistry.attach(jobs_dir(projects_root))
-    return ResetPlan(projects_root, roots, workspaces, held, kept, _claimed(workspaces) or _live(roots, held, registry))
+    live = _claimed(workspaces) or _live(data_root, roots, held, registry)
+    return ResetPlan(projects_root, roots, workspaces, held, kept, live)
 
 
 @contextmanager
@@ -160,7 +162,7 @@ def resetting(plan: ResetPlan, registry: JobRegistry) -> Iterator[None]:
                 claims.add(draft_claim_path(workspace, draft.name))
         # After the claims, as a Start takes them: its draft's claim, then the gate.
         held.enter_context(registry.admission_gate())
-        if (live := _live(plan.roots, plan.drops, registry)) is not None:
+        if (live := _live(plan.projects_root.parent, plan.roots, plan.drops, registry)) is not None:
             raise ConflictError(f"refusing to reset: {live}")
         yield
         for drop in plan.drops:

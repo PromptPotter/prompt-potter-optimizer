@@ -15,6 +15,7 @@ import pytest
 from factories import fact_root, workspace
 from fastapi.testclient import TestClient
 
+from edges.factories import box_workspace
 from promptpotter.application import account, worker
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.caller import Caller
@@ -27,7 +28,7 @@ from promptpotter.config.settings import CODE_REVISION
 from promptpotter.domain.command_events import CommandRecord
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import CommandPayload, ForkCyclePayload
-from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.records.box import JobAdopted
 from promptpotter.domain.records.lineage import CycleStart
@@ -76,7 +77,7 @@ def _held_slot(tmp_path: Path) -> _HeldSlot:
     held = registry.create(
         user_id="ada-id",
         principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path),
+        workspace=box_workspace(tmp_path),
         hop=ada_hop,
         holder=CampaignLaunch("ds1", slot="machine"),
     )

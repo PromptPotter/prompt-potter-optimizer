@@ -36,7 +36,7 @@ from promptpotter.application.runner.entry import launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
 from promptpotter.application.session import Launch, Session
-from promptpotter.config.paths import install_datasets_root, research_datasets_root
+from promptpotter.config.paths import PROJECTS_DIR, install_datasets_root, research_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.domain.arms import ArmPosition, ArmRole, Proposed
@@ -44,7 +44,7 @@ from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.campaign import Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import PROBE_WORKLOAD
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop, WorkspaceDir
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
 from promptpotter.domain.l4.cells import InnerCells
@@ -68,7 +68,7 @@ from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, FAMILY_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import append_jsonl, read_yaml, write_yaml
-from promptpotter.infrastructure.store.layout import inner_tree_dir
+from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
@@ -164,6 +164,11 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)
     return job
+
+
+def box_workspace(home: Path, tenant: str = "ada") -> WorkspaceDir:
+    """*tenant*'s workspace under *home*, for a job of a fact that reads no store: a job runs in no other directory."""
+    return tenant_workspace(home / PROJECTS_DIR, tenant)
 
 
 def claimed(stores: Stores, hop: CycleHop, job_id: str, share: Budget) -> None:

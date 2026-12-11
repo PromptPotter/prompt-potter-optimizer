@@ -28,7 +28,7 @@ from promptpotter.application.maintenance.landing import (
 )
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.config.paths import PRODUCERS_DIR, jobs_dir
-from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, ScoringPass
 from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
 from promptpotter.domain.records.money import Hold
@@ -39,6 +39,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store import io as store_io
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
 from promptpotter.infrastructure.store.io import append_jsonl, write_json, write_jsonl, write_text
+from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
@@ -275,28 +276,32 @@ def test_a_landing_refuses_a_root_no_step_leaves_and_one_a_live_process_holds_wr
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_landing_with_a_step_pending_refuses_while_a_job_may_yet_write_the_root_writing_nothing(
-    built_stores: Stores, tmp_path: Path
+def test_a_step_pending_proof_reads_each_jobs_reach_on_its_clone_and_refuses_inside_it_writing_nothing(
+    built_stores: Stores,
 ) -> None:
-    # A job names its workspace on the root, never on the clone its step is proven on, so no job's reach is read
-    # there: a queued one refuses, a dry run and a landing alike.
-    root = built_stores.root
+    # A job files its workspace under the home, so the clone its steps are proven on reads its reach: one queued in
+    # another account's workspace lets the proof take this account's torn mint, one queued in this account's keeps it.
+    root, campaigns = built_stores.root, built_stores.campaigns
+    torn = laid_ledger(campaigns.cycle_dir(CycleHop(campaign_id="c__bbbbbb", cycle_id="y")))
+    torn.append(sent_call(built_stores.charges, torn.path, 0.25))
+    torn_dir = campaigns.campaign_root_dir("c__bbbbbb")
     machine = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 0)
-    waiting = machine.request_slot(
-        user_id="ada-id",
-        principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path),
-        holder=CampaignLaunch("ds1", slot="machine"),
-    )
-    machine.file_ask(waiting.job_id)
-    assert [job.job_id for job in machine.list_queued()] == [waiting.job_id], "guard: the job waits queued"
     _stamped(root, STEPS[-1].leaves)
-    for writes in (False, True):
-        refused = land(root, reset=False, writes=writes)
-        assert refused.refusal is not None and waiting.job_id in refused.refusal, refused.said
-        stamp = last_landing(root.projects_root)
-        assert stamp is not None and stamp.key == STEPS[-1].leaves, f"a refused landing stamped (writes={writes})"
-    machine.release(waiting.job_id)
+    for workspace, reaches in ((tenant_workspace(root.projects_root, "bob"), False), (campaigns.workspace, True)):
+        waiting = machine.request_slot(
+            user_id="u", principal_id="u", workspace=workspace, holder=CampaignLaunch("ds1", slot="machine")
+        )
+        machine.file_ask(waiting.job_id)
+        assert [job.job_id for job in machine.list_queued()] == [waiting.job_id], "guard: the job waits queued"
+        for writes in (False, True) if reaches else (False,):
+            proof = land(root, reset=False, writes=writes)
+            minting = [one.path for one in proof.unloadable if waiting.job_id in one.why]
+            assert (proof.refused is not None, minting) == (reaches, [torn_dir] if reaches else []), proof.said
+            assert reaches or [one.path for one in proof.torn] == [torn_dir], "a job out of reach kept a torn mint"
+            stamp = last_landing(root.projects_root)
+            assert stamp is not None and stamp.key == STEPS[-1].leaves, f"a proof stamped the root (writes={writes})"
+        machine.release(waiting.job_id)
+    assert torn_dir.is_dir(), "a dry run, or a refused landing, took the torn mint"
     # A root its steps walked, the proof's writes still owed (a crash between them), lands again at its next entry.
     landing_module.walk_steps(root, (STEPS[-1],))
     walked = last_landing(root.projects_root)

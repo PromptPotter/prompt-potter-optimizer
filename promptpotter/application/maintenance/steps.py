@@ -8,7 +8,7 @@ import os
 import re
 from collections import Counter
 from collections.abc import Callable, Iterator
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol
 
 from promptpotter.application.datasets.authored import read_dataset_definition
@@ -1595,6 +1595,45 @@ def _key_window_2(tree: StepTree) -> None:
     _fork_edges_are_the_mints(tree)
 
 
+# ---- 302cc714 → c3870e7f: box-lines, a job's workspace is filed under its home -------------------------------------
+
+# A workspace under a home, as the key this step enters files it (`domain/job.py::HomeWorkspace` then).
+_HOME_WORKSPACE = re.compile(r"(projects|\.inner/[A-Za-z0-9_.-]+(~[A-Za-z0-9_.-]+)+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
+
+
+def _under_its_home(workspace: object) -> str | None:
+    """An absolute workspace's shortest tail that is a workspace under a home, POSIX; ``None`` where it has none. Read
+    off the path's own structure, on either OS's separators: the home it names may be another machine's or gone (a
+    root landed on the other OS, a restored backup, the proof's clone), so no home on this disk says where it ends."""
+    parts = PureWindowsPath(workspace).parts if isinstance(workspace, str) else ()
+    tails = ("/".join(parts[at:]) for at in reversed(range(len(parts))))
+    return next((tail for tail in tails if _HOME_WORKSPACE.fullmatch(tail)), None)
+
+
+def _jobs_ask_under_their_home(tree: StepTree) -> None:
+    """Each `asked` line of the box log files its job's workspace under the home, where the key it leaves filed the
+    home's absolute path; one that names no workspace under a home refuses, by its line, as does a line that is no
+    JSON. Every other line stands byte for byte, and a log that asks no job is not rewritten."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        lines = tree.read(box).decode("utf-8").split("\n")
+        for at, line in enumerate(lines):
+            try:
+                row = json.loads(line) if line.strip() else None
+            except ValueError as exc:
+                raise StepRefusedError(box, f"line {at + 1} is not JSON: {exc}") from exc
+            if not isinstance(row, dict) or row.get("event") != "asked":
+                continue
+            if (under := _under_its_home(row.get("workspace"))) is None:
+                raise StepRefusedError(
+                    box, f"line {at + 1} asks a job in {row.get('workspace')!r}, a workspace under no home"
+                )
+            row["workspace"] = under
+            lines[at] = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+            tree.did["asked line(s) re-rooted under the home"] += 1
+        if tree.did["asked line(s) re-rooted under the home"]:
+            tree.write(box, "\n".join(lines).encode("utf-8"))
+
+
 # Every move of the landing key from v0.9.1's on, in order.
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
@@ -1692,5 +1731,11 @@ STEPS: tuple[Step, ...] = (
         "302cc7149db54116",
         "key-window-2: a row names its member; a gate declares its bar; a fork's edge is its mint's",
         _key_window_2,
+    ),
+    Step(
+        "302cc7149db54116",
+        "c3870e7f5298550d",
+        "box-lines: a job's workspace is under its home",
+        _jobs_ask_under_their_home,
     ),
 )

@@ -577,7 +577,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
 def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
     """Who mints the campaign *unit*: a mint lands its job on the cycle only past its first writes
     (`admission.py::land_admitted`), so a live job landed nowhere reaches its whole workspace."""
-    return holder_in_reach(jobs, (unit,), _locks(data_root, unit))
+    return holder_in_reach(jobs, data_root, (unit,), _locks(data_root, unit))
 
 
 def _stamp(projects_root: Path) -> Path:
@@ -747,9 +747,6 @@ def _proof(home: Path, clone: Path, walk: Sequence[Step], *, reset: bool) -> Lan
         unlink_robust(drop.path)
     if (walked := walk_steps(cloned, walk)).refused is None:
         walked = _reset_counts(plan_landing(cloned, reset=reset), dropped)._replace(migrated=walked.migrated)
-    # A job names its workspace on the root, never on the clone, so the proof reads no job's reach: none may stand.
-    if walked.refused is None and (live := live_jobs(JobRegistry.attach(jobs_dir(cloned.projects_root)))):
-        walked = _held(f"{live[0].what} ({live[0].job_id})")._replace(migrated=walked.migrated)
     return walked._replace(on_clone=True)
 
 

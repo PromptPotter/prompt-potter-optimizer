@@ -22,6 +22,7 @@ from promptpotter.domain.job import (
     LaunchCommand,
     LaunchMove,
     LaunchMoveError,
+    under_home,
 )
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.records.box import (
@@ -128,7 +129,7 @@ class JobRegistry:
                 job_id=secrets.token_urlsafe(12),
                 user_id=user_id,
                 principal_id=principal_id,
-                workspace=str(workspace),
+                workspace=under_home(workspace),
                 hop=hop,
                 holder=holder,
                 command=command,

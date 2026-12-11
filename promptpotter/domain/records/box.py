@@ -8,7 +8,7 @@ from typing import Annotated, ClassVar, Literal, assert_never
 from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job, JobHolder, LaunchCommand
+from promptpotter.domain.job import HomeWorkspace, Job, JobHolder, LaunchCommand
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
@@ -23,7 +23,7 @@ class JobAsked(FrozenModel):
     job_id: str
     user_id: str
     principal_id: str
-    workspace: str
+    workspace: HomeWorkspace
     hop: CycleHop | None
     holder: JobHolder
     command: LaunchCommand | None

@@ -14,7 +14,7 @@ from factories import fact_root
 from offline_world import Router
 from world import World
 
-from edges.factories import claimed, run_holding
+from edges.factories import box_workspace, claimed, run_holding
 from edges.security_world import _HostTenant, _producer_died, _promoted
 from promptpotter.application import worker
 from promptpotter.application.caller import Caller
@@ -40,7 +40,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import HierarchySubtreeParams
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import CommandPayload, StartRunPayload
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop, WorkspaceDir
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.hierarchy import HierarchyCycle, entries_under
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove
 from promptpotter.domain.phases import PauseCause, StopOutcome, StopReason
@@ -283,7 +283,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     machine = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     running = await asyncio.to_thread(
         machine.request_slot, user_id="ada-id", principal_id="ada-id",
-        workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1", slot="machine"),
+        workspace=box_workspace(tmp_path), holder=CampaignLaunch("ds1", slot="machine"),
     )  # fmt: skip
     step = StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, step_rounds=1)
     asked = await CommandDispatcher(stores, job_registry=machine).dispatch(CommandCall(step, door=Door.TERMINAL))

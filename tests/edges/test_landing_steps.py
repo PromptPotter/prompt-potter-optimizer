@@ -76,7 +76,8 @@ def _as_v091_wrote_it(stores: Stores, ledger: Path) -> Path:
             k: v for k, v in TypeAdapter(Job).dump_python(job, mode="json").items() if k not in ("command", "granted")
         }
         (jobs / "ended").mkdir(exist_ok=True)
-        (jobs / "ended" / f"{job.job_id}.json").write_text(json.dumps({**doc, "stage": "running"}), encoding="utf-8")
+        old = {**doc, "stage": "running", "workspace": str(job.runs_under(root.home))}
+        (jobs / "ended" / f"{job.job_id}.json").write_text(json.dumps(old), encoding="utf-8")
     for path in (ledger, book.path, jobs / BOX_LOG_FILE):
         path.unlink()
     _stamped(root, _V091_KEY)
@@ -541,3 +542,57 @@ def test_a_fork_whose_ask_names_no_edge_refuses_the_landing(tmp_path: Path) -> N
 def test_a_roots_mint_stands_through_the_fork_edge_step(tmp_path: Path) -> None:
     root: dict[str, object] = {"record_type": "cycle_minted", "parent": None, "cut_round": None, "fork": None}
     assert _fork_edge_step(tmp_path, dict(root)) == root, "a root's mint was rewritten"
+
+
+_BOX_LINES = steps_from("302cc7149db54116", "c3870e7f5298550d", STEPS)
+
+
+def _asked(job_id: str, workspace: str) -> dict[str, object]:
+    """A launch's asked line as the key the box-lines step leaves filed it: its workspace the home's absolute path."""
+    holder = {
+        "dataset_name": "ds1",
+        "slot": "machine",
+        "draft_id": None,
+        "campaign_id": None,
+        "kind": "campaign_launch",
+    }
+    who = {"job_id": job_id, "user_id": "u", "principal_id": "u", "workspace": workspace}
+    stamps = {"created_at": "2026-12-01T00:00:00Z", "producer_id": "1-dead", "code_revision": "rev"}
+    return {"event": "asked", **who, "hop": None, "holder": holder, "command": None, "stage": "queued", **stamps}
+
+
+def test_a_step_files_each_jobs_workspace_under_its_home_whichever_os_and_home_wrote_it(tmp_path: Path) -> None:
+    # The clone a proof walks, and a restored root, lie under another home than the one their lines name; a desk's
+    # log holds Windows paths, the box's POSIX ones, and either lands on the other.
+    inner = "c__aaaaaa~y1"
+    held = {  # as the key it leaves filed it → as the step leaves it
+        r"C:\Users\ada\.promptpotter\projects\ada": "projects/ada",
+        "/srv/potter/projects/projects": "projects/projects",
+        f"/srv/projects/home/.inner/{inner}/ada": f".inner/{inner}/ada",
+    }
+    ended = b'{"event": "ended",  "job_id": "j0", "at": "2026-12-01T00:00:01Z", "refusal": null}'
+    lines = [json.dumps(_asked(f"j{at}", was)).encode() for at, was in enumerate(held)]
+    (box := tmp_path / "elsewhere" / "jobs" / BOX_LOG_FILE).parent.mkdir(parents=True)
+    box.write_bytes(b"\n".join((*lines, ended, b"")))
+    ((_step, said),) = translated(StepTree(tmp_path / "elsewhere"), _BOX_LINES)
+    assert "3 asked line(s) re-rooted under the home" in said, said
+    folded = read_box(box.parent)
+    assert [job.workspace for job in folded.jobs.values()] == list(held.values()) and not folded.faults, folded.faults
+    assert box.read_bytes().split(b"\n")[3:] == [ended, b""], "a line that asks no job moved a byte"
+    # A log that asks no job is not rewritten: its bytes stand, whatever wrote them.
+    box.write_bytes(ended + b"\r\n")
+    ((_step, said),) = translated(StepTree(tmp_path / "elsewhere"), _BOX_LINES)
+    assert "nothing to translate" in said and box.read_bytes() == ended + b"\r\n", said
+
+
+def test_a_step_refuses_a_job_whose_workspace_lies_under_no_home_naming_the_box_log_and_its_line(
+    tmp_path: Path,
+) -> None:
+    (box := tmp_path / "jobs" / BOX_LOG_FILE).parent.mkdir()
+    for workspace in ("/tmp/elsewhere", "/srv/potter/projects/ada/campaigns", "/srv/.inner/untreed/ada"):
+        lines = (_asked("j0", "/srv/potter/projects/ada"), _asked("j1", workspace))
+        box.write_text("".join(f"{json.dumps(line)}\n" for line in lines), encoding="utf-8")
+        was = box.read_bytes()
+        with pytest.raises(StepRefusedError, match="line 2 asks a job in") as refused:
+            list(translated(StepTree(tmp_path), _BOX_LINES))
+        assert refused.value.path == box and box.read_bytes() == was, "a refused step wrote, or named another file"
