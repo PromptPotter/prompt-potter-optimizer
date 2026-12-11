@@ -33,9 +33,6 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
-
 _V090_LABELS = "Answer with the label.\nChoose exactly one of these labels: billing | refund"
 
 

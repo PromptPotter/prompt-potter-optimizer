@@ -17,8 +17,6 @@ from promptpotter.config import settings as settings_mod
 from promptpotter.infrastructure.store.private_root import DataRootExposedError, hold_private
 from promptpotter.main import API_ROUTERS, MAX_REQUEST_BYTES, app
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def test_a_stranger_reaches_only_the_routes_mounted_public_by_method(monkeypatch: pytest.MonkeyPatch) -> None:
     # A gated method beside a public one on one path is still gated; a route added under a gated

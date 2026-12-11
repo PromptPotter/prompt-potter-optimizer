@@ -19,8 +19,6 @@ from promptpotter.config import settings as settings_mod
 from promptpotter.config.settings import settings
 from promptpotter.presentation import admin_bot
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 @pytest.mark.usefixtures("offline")
 def test_a_refused_poll_stops_at_once_and_its_refusal_is_told_once_until_a_poll_is_answered(

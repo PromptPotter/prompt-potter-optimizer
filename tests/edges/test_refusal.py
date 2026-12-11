@@ -46,8 +46,6 @@ from promptpotter.shared.errors import (
 )
 from promptpotter.shared.identity import Asker
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 async def test_a_rejected_act_read_twice_serves_its_kept_refusal_whole_both_times(host_tenant: _HostTenant) -> None:
     stores = host_tenant.caller.stores

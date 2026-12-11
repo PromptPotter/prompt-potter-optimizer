@@ -15,8 +15,6 @@ from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def test_the_run_process_log_is_the_runtimes_and_never_served(built_stores: Stores) -> None:
     # It holds host paths, the backend URL and tracebacks.

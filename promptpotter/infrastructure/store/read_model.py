@@ -1055,10 +1055,12 @@ class LedgerIndex(_CheckpointedTail):
             return held
 
     def shielded(self, projection: Projection, call: Callable[[], None], at: int | None = None) -> None:
-        """Every call into a projection: a derived file that cannot land is one `derived_file_stale` warning,
-        never a raise into the landed append, nothing held for a later one; io refuses it a gone cycle."""
+        """Every call into a projection: a derived file that cannot land is one `derived_file_stale` warning, never a
+        raise into the landed append or held for a later one; a gone cycle is io's refusal, a held lock's timeout its own."""
         try:
             call()
+        except TimeoutError:
+            raise
         except (OSError, NotFoundError, FileUnreadableError) as fault:
             with self._lock:
                 if type(projection) in self._stale:

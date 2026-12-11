@@ -47,8 +47,6 @@ from promptpotter.shared.errors import CycleBusyError
 from promptpotter.shared.identity import UserId
 from promptpotter.shared.measurement_context import MeasurementRole
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 @pytest.mark.usefixtures("optimizing_memory")
 def test_an_archived_campaigns_launch_and_pass_are_refused_at_the_slot_door_before_all_else(

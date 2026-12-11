@@ -293,7 +293,13 @@ def served_home(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def sign_up(monkeypatch: pytest.MonkeyPatch) -> _SignUp:
+def served_api(served_home: None) -> TestClient:  # noqa: ARG001 -- the client reads the home the app serves
+    """A client on the app serving this fact's data root: a fact that opens one asks for it."""
+    return TestClient(app)
+
+
+@pytest.fixture
+def sign_up(served_home: None, monkeypatch: pytest.MonkeyPatch) -> _SignUp:  # noqa: ARG001 -- it signs in at the app
     """The fence's other half: an open sign-up through Google, under a ceiling of two accounts."""
     home = fact_root().home
     monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", "on")
@@ -369,9 +375,11 @@ def host_tenant() -> _HostTenant:
 @pytest.fixture
 def token_box(sign_up: _SignUp, monkeypatch: pytest.MonkeyPatch) -> _TokenBox:
     """A signed-in writer's browser on a server holding its job registry, its rate buckets full."""
-    home, _, paths, bundle, _ = sign_up
+    _, _, paths, bundle, _ = sign_up
     monkeypatch.setattr(settings_mod.settings, "MAX_ACCOUNTS", 100)
     monkeypatch.setattr(quota, "_rate_buckets", {})
-    monkeypatch.setattr(app.state, "job_registry", JobRegistry(home / "jobs", capacity=lambda _: 1), raising=False)
+    monkeypatch.setattr(
+        app.state, "job_registry", JobRegistry(fact_root().jobs_dir, capacity=lambda _: 1), raising=False
+    )
     session_id, writer = _writer(bundle)
     return _TokenBox(paths, session_id, writer, TestClient(app, cookies={SESSION_COOKIE_NAME: session_id}))

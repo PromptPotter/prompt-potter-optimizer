@@ -60,8 +60,6 @@ from promptpotter.shared.identity import (
     acting_principal,
 )
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 class _Delegation(NamedTuple):
     grant_paths: IdentityPaths

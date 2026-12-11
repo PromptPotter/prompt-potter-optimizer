@@ -2,7 +2,6 @@
 (`promptpotter/application/release_notice.py`)."""
 
 import urllib.error
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,8 +15,6 @@ from promptpotter.infrastructure.identity.accounts import build_identity_bundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.main import app
 from promptpotter.presentation.cli import main as cli_main
-
-pytestmark = pytest.mark.usefixtures("served_home")
 
 
 def _pypi(version: str, *, yanked: str | None = None, advisories: tuple[str, ...] = ()) -> dict[str, Any]:
@@ -57,7 +54,7 @@ def test_a_release_reading_is_security_newer_or_current_and_a_failed_check_unkno
 
 
 async def test_a_security_yank_reaches_the_host_at_every_door(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    served_api: TestClient, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def yanked(url: str) -> dict[str, Any]:
         return _pypi("9.9.9") if url.endswith("promptpotter/json") else _pypi(APP_VERSION, yanked="security: GHSA-x")
@@ -66,15 +63,15 @@ async def test_a_security_yank_reaches_the_host_at_every_door(
     monkeypatch.setattr(release_notice, "_fetched", yanked)
     monkeypatch.setattr(release_notice, "_held", None)
     monkeypatch.setattr(settings, "PROMPTPOTTER_AUTH", "off")
-    idle = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 0)
+    idle = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     monkeypatch.setattr(app.state, "job_registry", idle, raising=False)
     signed_in = build_identity_bundle(IdentityPaths(fact_root().projects_root))
     monkeypatch.setattr(app.state, "identity_bundle", signed_in, raising=False)
     # The REST door the webapp's banner reads: the server's last answer, unknown before its periodic step's first.
-    assert TestClient(app).get("/api/v1/auth/me").json()["release"]["state"] == "unknown"
+    assert served_api.get("/api/v1/auth/me").json()["release"]["state"] == "unknown"
     release_notice.refresh_release()
-    served = TestClient(app).get("/api/v1/auth/me").json()["release"]
-    assert served["state"] == "security" and "GHSA-x" in served["said"]["label"], served
+    release = served_api.get("/api/v1/auth/me").json()["release"]
+    assert release["state"] == "security" and "GHSA-x" in release["said"]["label"], release
     # The terminal's entry line, and the embedded run's readout.
     cli_main._say_release()
     told: list[str] = []

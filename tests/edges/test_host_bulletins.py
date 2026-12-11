@@ -37,8 +37,6 @@ from promptpotter.infrastructure.store.user_store import count_accounts
 from promptpotter.shared.errors import ConflictError, NotFoundError, PayloadInvalidError
 from promptpotter.shared.identity import CAMPAIGN_STEP_CAP, TERMINAL_IDENTITY_ID
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 async def _filed(stores: Stores, payload: CommandPayload, door: Door = Door.API) -> None:
     await CommandDispatcher(stores).dispatch(CommandCall(payload, uuid.uuid4().hex, door=door))

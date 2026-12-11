@@ -1,21 +1,30 @@
 """The offline run on disk: a toolkit file keys its members (`scripts/offline_run.py::unrun`), a world
 campaign's knob lays over the offline run's round (`scripts/offline_run.py::campaign_config`), the leg
 store keeps what a run last built or read (`scripts/leg_store.py::Stored`), and the default run asks
-every entry a reader reads (`scripts/leg_store.py::planned`)."""
+every entry a reader reads (`scripts/leg_store.py::planned`); and the offline world's own fault
+(`scripts/offline_world.py`): one in its policy raises past the call it answers."""
 
 import ast
 import json
 import shutil
 from pathlib import Path
+from typing import Any, NoReturn
 
 import leg_store
 import pytest
 from last_green import LastGreen
 from leg_store import L4_E2E, EntriesAsked, Reach, Stored, planned, unbuilt
 from offline_run import RAN_LINES, ROUND_CELLS, _unvouched, campaign_config, unreached, unrun
+from offline_world import PolicyFault, Router
 
+from edges.factories import spend_book
 from promptpotter.application.optimizer_manifest import optimizer_names
+from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.config.paths import PACKAGE_ROOT
+from promptpotter.domain.judges import JudgeSpec, JudgeStage
+from promptpotter.domain.scoring import MeasuredCell, PipelineData
+from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.root import Root
 
 
@@ -66,3 +75,20 @@ def test_the_default_run_asks_the_straight_and_walk_entries_the_walk_readers_rea
     walk = planned(tree, EntriesAsked(optimizers=("potter",), straight=True, l4=L4_E2E), reach)
     assert walk.walk is not None and default.walk == walk.walk
     assert default.stands["potter"] == walk.asked["potter"]
+
+
+async def test_a_fault_in_the_worlds_policy_raises_past_the_call_it_answers(offline: Router, tmp_path: Path) -> None:
+    def stale(_body: dict[str, Any]) -> NoReturn:
+        raise KeyError("a key the policy no longer finds")
+
+    offline.llm.says = stale
+    spec = JudgeSpec(
+        name="answer_grounding", stages=[JudgeStage(role="grade", temperature=0.0, model="gpt-4o", provider="openai")]
+    )
+    cell = MeasuredCell(sample_key="k0", predicted="1891", pipeline=PipelineData(reasoning_trace="read the docs"))
+    ledger = tmp_path / "ledger.jsonl"
+    with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book()), pytest.raises(PolicyFault) as raised:
+        await ANSWER_GROUNDING.grade(spec, cell)
+    assert isinstance(raised.value.__cause__, KeyError), "the policy's own fault, as it raised"
+    filed = ledger.read_text(encoding="utf-8") if ledger.exists() else ""
+    assert "KeyError" not in filed, "the harness's fault was filed as the call's answer"

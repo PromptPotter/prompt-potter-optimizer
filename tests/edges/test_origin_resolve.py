@@ -38,9 +38,10 @@ def owing(world: World, monkeypatch: pytest.MonkeyPatch) -> World:
     task.write_text(f"{_TASK}\n", encoding="utf-8", newline="\n")
     shape = ByCallIdentity._shape
 
-    def decomposed(script: ByCallIdentity, node: str, *said: Any) -> dict[str, Any]:
-        answer = shape(script, node, *said)
-        if node == "CheckinOutput":
+    def decomposed(script: ByCallIdentity, layer: str | None, *said: Any) -> dict[str, Any]:
+        answer = shape(script, layer, *said)
+        # A check-in is no optimizer layer's reply; it alone carries a task context.
+        if layer is None and "task_context" in answer:
             answer["task_context"] = {"domain": "claims"}
         return answer
 

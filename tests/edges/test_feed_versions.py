@@ -33,8 +33,6 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.presentation.api.routers import commands as commands_api
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def test_a_host_and_its_delegate_read_one_version_of_each_subject(tmp_path: Path) -> None:
     # Each serves the other's view of the machine (the queue, the refusals, `sees_all`): a version
@@ -89,7 +87,7 @@ def test_a_filed_command_answers_its_result_when_a_store_vanishes_under_its_ack(
         answer = asyncio.run(
             route.endpoint(  # type: ignore[attr-defined]
                 response=response,
-                job_registry=JobRegistry(tmp_path / "jobs", capacity=lambda _live: 1),
+                job_registry=JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1),
                 caller=Caller.holding(built_stores),
                 payload=payload,
                 key="rename-once",
@@ -123,7 +121,7 @@ def test_a_queued_start_moves_the_read_its_start_control_gates_on(built_stores: 
 
 def test_a_deleted_campaigns_subjects_leave_the_count(built_stores: Stores, offline: Router, tmp_path: Path) -> None:
     hop, inner_dir, subject = _in_tree(built_stores, offline, tmp_path)
-    jobs = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     assert subject in cycle_reads.feed_versions(built_stores, jobs), "guard"
     rmtree_robust(inner_dir)
     rmtree_robust(built_stores.campaigns.campaign_root_dir(hop.campaign_id))
@@ -187,10 +185,10 @@ def test_one_write_moves_a_subject_once_however_its_observers_interleave(
 
 @pytest.mark.usefixtures("optimizing_memory", "offline")
 def test_clearing_the_active_pointer_moves_the_accounts_feed_version(
-    built_stores: Stores, held_cycle: _HeldCycle, tmp_path: Path
+    built_stores: Stores, held_cycle: _HeldCycle
 ) -> None:
     # The pointer is the account's state: a clear no stamp marks serves the cleared target on.
-    jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     save_active_pointer(built_stores.base_dir, held_cycle.hop)
     pointed = cycle_reads.feed_versions(built_stores, jobs, "account")["account"]
     swap_pointer(built_stores.base_dir, held_cycle.hop, None)

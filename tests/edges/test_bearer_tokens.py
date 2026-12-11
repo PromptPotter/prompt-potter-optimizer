@@ -44,8 +44,6 @@ from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import CAMPAIGN_CAP_BY_NAME, CAMPAIGN_STEP_CAP, Asker, Carrier
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def test_a_token_is_kept_as_its_hash_and_served_once_and_never_outranks_its_account(token_box: _TokenBox) -> None:
     paths, _, writer, browser = token_box

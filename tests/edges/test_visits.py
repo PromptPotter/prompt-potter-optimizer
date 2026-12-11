@@ -1,7 +1,6 @@
 """Only a stranger's visit is kept, it ages out, and the digest counts today and dates from when its
 store began (`promptpotter/presentation/api/middleware/visits.py`)."""
 
-import pytest
 from factories import fact_root
 from fastapi.testclient import TestClient
 from starlette.applications import Starlette
@@ -12,8 +11,6 @@ from promptpotter.application import app_visits
 from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
 from promptpotter.presentation.api.middleware.oidc import OWNER_DEVICE_COOKIE_NAME
 from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddleware
-
-pytestmark = pytest.mark.usefixtures("served_home")
 
 
 # The retention step ages out the requests the first step kept.

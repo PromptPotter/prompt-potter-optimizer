@@ -49,8 +49,6 @@ from promptpotter.shared.errors import NotFoundError, PotterError
 from promptpotter.shared.hashing import ADDRESS_HEX
 from promptpotter.shared.measurement_context import MeasurementRole
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_landing_drops_a_cache_this_build_cannot_read_unasked_and_a_file_no_row_names_refuses_it(

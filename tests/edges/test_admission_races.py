@@ -49,9 +49,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError
 from promptpotter.shared.measurement_context import MeasurementRole
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
-
 # Cells on the box's keys: they draw the coupon.
 _HOST_CELLS = (BackendCells("termnorm", "host", priced=True),)
 

@@ -54,8 +54,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NoApiKeyError, ServerFaultError
 from promptpotter.shared.identity import acting_principal
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 class _Launches(NamedTuple):
     registry: JobRegistry
@@ -243,7 +241,7 @@ async def test_an_ended_queued_launchs_retry_replays_it_and_its_task_reads_the_j
     # A queued launch records the cycle its job already knows; its retry is never a relaunch.
     caller = host_tenant.caller
     step_hop = await World(caller.stores, offline, tmp_path).minted()
-    queuing = JobRegistry(tmp_path / "queue" / "jobs", capacity=lambda _live: 0)
+    queuing = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     stepping = HostSession(Caller(caller.stores, queuing))
     step = StartRunPayload(campaign_id=step_hop.campaign_id, cycle_id=step_hop.cycle_id, step_rounds=1)
     # Its cycle's stop, the terminal one last: a stepped pause, a withdrawal, a crash.
@@ -315,7 +313,7 @@ class _HeldTask(NamedTuple):
 async def _held_at_arms_gate(tmp_path: Path, stores: Stores, offline: Router) -> _HeldTask:
     """A host's start-run task whose run holds at its arms gate, asking for its input."""
     hop = await World(stores, offline, tmp_path).minted()
-    queuing = JobRegistry(tmp_path / "queue" / "jobs", capacity=lambda _live: 0)
+    queuing = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     session = HostSession(Caller(stores, queuing))
     step = {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id, "step_rounds": 1}
     task = (await session.answer(CallTool("start-run", {**step, IDEMPOTENCY_KEY: "go"}))).task

@@ -47,7 +47,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 17 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 1 row | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | none yet · 3 rows | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -607,8 +607,8 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
-Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`) ·
-probe: none yet; 17 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
+r29, r29b) · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -641,56 +641,20 @@ probe: none yet; 17 rows stand · keys: B (`WORLD` bumps once per landing that n
   inner run is launched by the outer cell that measures it"), so the L4 door is an outer parked inside run init.
   The grep below read 3 before and after it. **Re-test:** `git grep -cE "state=Running\(\)|execute_round\(" --
   tests` is empty.
-- **An operator's act is atomic in the offline world** (tw-j link 2): `offline_world.py::_acted` runs
-  a press or a pause whole while the run's loop waits, so its legs repeat, and no leg lands a cell
-  between a command's own steps, where tw-r2 and tw-r3 found their bugs. Root: the world steps the
-  command and picks the cell that lands between two steps, by an event, never the clock. **Rides
-  with:** wave 6. **Re-test:** a leg lands a cell between a pause's two steps, on every run.
-- **Two unhealed legs move under load** (narr-3's landing): `offline_run.py --against` read
-  gepa/unhealed and levi/unhealed MOVED on `decisions.ledger.round_warnings` while `gate.py --changed`
-  ran its pytest beside it on 16 cores, and 20/20 UNMOVED alone on the same tree. A round warning in
-  a scripted world depends on wall time or scheduling. Root: the offline world's clock and order are
-  its own, so no decision or warning reads the desk's load. **Rides with:** tests-w. **Re-test:** the
-  proof run beside a busy pytest reads every leg UNMOVED (keep its `eq_*` home to diff the warning).
-  - Not reproduced (s0-gate, 12-09): on 4 cores, `offline_run.py --against` the base's home from two fresh homes,
-    beside four whole-suite pytest processes (load average 5.8), read every leg UNMOVED, the unhealed ones included;
-    the suspect stands unbuilt: `read_model.py::LedgerIndex.shielded` catches `io.py::write_lock`'s `TimeoutError`
-    (an `OSError`) as `derived_file_stale`.
-  w11-tests5: not reproduced beside 12 CPU spinners or a busy pytest on 4-core Linux; suspect
-  `read_model.py::shielded` catching `io.py::write_lock`'s `TimeoutError` (an `OSError`) as
-  `derived_file_stale` under lock contention.
-- **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28):
-  `offline_run.py::traced` saw 1 to 66 lines differ in 29 of 57 children (`capo/skipped`,
-  `gepa/skipped` the most). So a key built from `unrun` can move on noise. bb-fold wrote the dashboard
-  on the run's boundaries, not a timer: 3 of 57 now differ (`levi/every-adoption`, `levi/skipped`,
-  `capo-pobb/resumed`), in `turns.py` and where a `FlightRecord` lands (`run_phase_control.py`,
-  the flight record row above). Root: what a walk runs waits on the wall clock. **Rides with:** N8,
-  before any key reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
+- **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28; r29's census, 12-11):
+  two default runs of one tree on 4-core Linux differ in 29 of 72 workspaces, and no differing line is in
+  `turns.py`, `walk.py` or `run_phase_control.py`: they are memos a pooled worker ran for an earlier leg
+  (`layer_fold.py::rules_of`, `optimizer_manifest.py::_read_manifest`, `command_events.py::_recorded_shape`,
+  `read_model.py::_interned`'s `_FROZEN_KIND`, `shared/statistics.py`), lines swapped between two legs of one
+  worker (`levi/resumed` ↔ `levi/warm`), plus `read_model.py::Log.append`'s dead fed tail and
+  `io.py::ring`'s dead bell. `traced` files a line once per PROCESS, so a leg's lines are its worker's history;
+  `unrun` reads a straight run's, so a straight run served warm re-keys its optimizer on the pool's order. Root:
+  a leg whose lines key a behaviour runs in a process no other leg ran in (`offline_run.py::Workers`).
+  **Re-test:** two offline runs of one tree trace identical ran-lines per child.
 - **`tests/edges/test_run_bill.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs
   (w8-tests3); the inner stop still patches `execute_round`. Root: it becomes an offline leg
   (`run_one`'s knobs) or a rule exposed as a pure function (`tests/CLAUDE.md` § Three tiers).
   **Re-test:** no test in `tests/edges/test_run_bill.py` patches `execute_round`.
-- **Six leg asserts still fail inside the builder** (t2-journeys, 12-10): `run_rebasing`, `run_gated`, `run_l4`,
-  `hold_up_doors`, `spread_reads_the_selection` and `one_family` assert on live state while the leg builds, so a red
-  one kills the leg instead of naming a fact. Root: each files what it reads, and a `tests/journeys/` fact judges
-  it. **Re-test:** `scripts/offline_run.py` holds no `assert` over a run's state.
-- **`optimizer-plugin` no longer judges the example's straight run** (t2-journeys, 12-10, a cut): the check's holder
-  `gatehouse/optimizer_plugin.py` read the deleted `offline_run.py` checks. Root: the example's leg is a journeys
-  entry like the five built-ins'. **Re-test:** breaking the example's straight run turns a gate check red.
-- **An offline-run invariant may say nothing** (y1-rows, 12-09, symptoms): `offline_run.py::spread_reads_the_selection`
-  may be vacuous now that no leg cuts an arm on a C0-only row. Suspected root: no leg cuts early. **Re-test:** the
-  invariant, broken by hand on one leg, fails it naming the rule.
-- **30 edges files carry `pytestmark = usefixtures("served_home")`** (tests-ask-what-they-read, 12-11): the
-  module-mark shape that chain removed for `offline`, owned by no row. Root: the fixture that opens the client
-  asks. **Re-test:** `git grep -c 'usefixtures("served_home")' -- tests` is 0.
-- **The offline world dispatches a layer's reply on its wire class name** (x20-layer, 12-03; 456d6985c deleted
-  `L3TerminatingOutput`, the symptom): `scripts/offline_world.py::ByCallIdentity` keys each layer on
-  `node.startswith(…)`, so a reply model a builder renames loses its scripted fields. Root: the world dispatches on
-  the layer's node. **Re-test:** `git grep -c "node.startswith(" -- scripts/offline_world.py` is 0.
-- **Tests build a box outside any home** (box-lines, 12-11): 18 edge sites construct
-  `JobRegistry(tmp_path / "queue" / "jobs", …)` beside stores whose home is elsewhere, so a registry cannot know
-  the home its jobs' workspaces are filed under. Root: a fact's registry is its home's (`Root.jobs_dir`).
-  **Re-test:** `git grep -c 'JobRegistry(tmp_path' -- tests` is 0.
 - **Held re-tests need world legs** (w11-scoring2, 11-28):
   - The origin panel under `vote: overlap` needs a leg asserting training rows ∩ measured rows = ∅.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
@@ -705,10 +669,6 @@ probe: none yet; 17 rows stand · keys: B (`WORLD` bumps once per landing that n
 - **A host's resumed run has no fact for its program** (carriers-go, 12-10): `embedded_run.py::run_campaign` passes
   `program` to `launching.py::job_act` at mint and resume; nothing in the suite reads it on a resume. Root: the hosted
   world (`tests/world.py`) has no program knob. **Re-test:** one `dspy_child` fact reads the program on a resume.
-- **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
-  `race.py::PairedTTest.cut`'s `settled` signal is reached by no leg, so a change to it moves no
-  key. **Rides with:** area 09's chain, with area 14's offline legs. **Re-test:** `offline_run.py
-  --coverage` reaches it.
 
 ## R30 · The gate answers from what changed: a check keys on the blobs it reads, engine-free, and the engine's cold import is cheap
 

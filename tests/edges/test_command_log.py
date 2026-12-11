@@ -61,9 +61,6 @@ from promptpotter.shared.errors import PayloadInvalidError, PotterError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
-
 type _Reading = tuple[str, str, str, str, int]
 
 

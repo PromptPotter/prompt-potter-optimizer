@@ -447,6 +447,8 @@ CHECKS: tuple[Check, ...] = (
             *OFFLINE_RUN_READS,
             *(f"-{p}" for p in LEG_OUTPUTS),
             f"{EXAMPLE_PLUGIN_DIR}/",
+            # The facts it runs (`test_plugin_entry.py`) and the leg readers they import.
+            "tests/journeys/",
             *code("scripts/gatehouse/optimizer_plugin.py"),
         ),
         platform_job="legs",

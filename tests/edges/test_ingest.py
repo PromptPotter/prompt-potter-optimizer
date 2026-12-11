@@ -12,8 +12,6 @@ from promptpotter.application.datasets.tabular_ingest import IngestError
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 @pytest.mark.usefixtures("offline")
 async def test_a_header_of_one_repeated_name_is_refused_at_once_while_a_second_tenant_is_answered(

@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from factories import fact_root
 
 from edges.factories import box_workspace
 from edges.security_world import _held_slot, _producer_died, _promoted, _who
@@ -23,8 +24,6 @@ from promptpotter.infrastructure.holders import BoxLog, read_box
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import FileUnreadableError, PotterError
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId, acting_principal, default_identity
-
-pytestmark = pytest.mark.usefixtures("served_home")
 
 
 def test_machine_occupancy_reaches_a_stranger_as_a_count_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -107,13 +106,13 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
 
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_box_log_line_no_fold_takes_is_named_and_holds_a_slot_while_its_producer_holds(tmp_path: Path) -> None:
-    registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
     kept = registry.create(
         user_id="u", principal_id="u", workspace=box_workspace(tmp_path),
         hop=None, holder=CampaignLaunch("ds1", slot="machine"),
     )  # fmt: skip
     # Each holds while the producer its line names does: one whose producer is gone holds no slot.
-    with (tmp_path / "jobs" / BOX_LOG_FILE).open("ab") as log:
+    with (registry.jobs_dir / BOX_LOG_FILE).open("ab") as log:
         log.write(json.dumps({"event": "asked", "job_id": "torn", "producer_id": kept.producer_id}).encode() + b"\n")
         log.write(b'{"event": "asked", "job_id": "gone", "producer_id": "1-dead"}\n')
     assert [job.job_id for job in registry.list_running()] == [kept.job_id], "a torn line hid a job"
@@ -170,7 +169,7 @@ def test_two_registries_on_one_jobs_dir_nest_their_gate_in_one_thread(tmp_path: 
 
 
 def test_a_box_log_line_its_fold_cannot_take_is_refused_at_append_and_never_lands(tmp_path: Path) -> None:
-    registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
     asked = registry.create(
         user_id="u",
         principal_id="u",
@@ -193,7 +192,7 @@ def test_a_box_log_line_its_fold_cannot_take_is_refused_at_append_and_never_land
 
 def test_a_box_log_line_that_is_not_json_refuses_the_box_fold_at_its_offset(tmp_path: Path) -> None:
     # The one refusal rule (`read_model.py::_Feeder`): a schema-invalid line is a counted fault, a non-JSON one blocks.
-    registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
     registry.create(
         user_id="u",
         principal_id="u",
@@ -201,10 +200,10 @@ def test_a_box_log_line_that_is_not_json_refuses_the_box_fold_at_its_offset(tmp_
         hop=None,
         holder=CampaignLaunch("ds1", slot="machine"),
     )
-    with (tmp_path / "jobs" / BOX_LOG_FILE).open("ab") as log:
+    with (registry.jobs_dir / BOX_LOG_FILE).open("ab") as log:
         log.write(b"{torn\n")
     with pytest.raises(FileUnreadableError) as refused:
-        read_box(tmp_path / "jobs")
+        read_box(registry.jobs_dir)
     assert refused.value.code == "box_log_unreadable", "a non-JSON box line read as another file's fault"
     assert refused.value.details["reason"].startswith("line 1:") and "BoxFold" in refused.value.details["reason"], (
         "the refusal named neither the line nor the fold it blocks"

@@ -39,7 +39,6 @@ from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.spend import SPEND_KIND_LABELS
 from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import ErrorCategory
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -234,7 +233,7 @@ class ServedLeg:
                         book,
                     )
                 )
-        home = Root.from_env().projects_root.parent
+        home = stores.root.projects_root.parent
         on_disk = list(home.glob("**/cycles/*/.runtime/cycle_events.jsonl"))
         assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
         answers = home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
@@ -539,7 +538,7 @@ def bought_within_ceiling(leg: ServedLeg) -> Iterator[str]:
 def ranked_crown(leg: ServedLeg) -> Iterator[str]:
     """A round a ranking selector crowned files the rule it ranked by as what decided it, never
     the race's pairing (`RankingSelector.select`)."""
-    root, campaigns = Root.from_env(), leg.stores.campaigns
+    root, campaigns = leg.stores.root, leg.stores.campaigns
     selectors = {
         held.campaign_id: select_optimizer(
             cycle_config(leg.stores, campaigns.campaign_cycle(held.root_hop)).config.optimization, root

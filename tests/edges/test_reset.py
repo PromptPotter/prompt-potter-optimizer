@@ -24,11 +24,9 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError
 from promptpotter.shared.measurement_context import MeasurementRole
 
-pytestmark = pytest.mark.usefixtures("served_home")
 
-
-def _pass_started(stores: Stores, on: CycleHop) -> tuple[JobRegistry, Job]:
-    """A pass on *on* that registers after a plan was read."""
+def _pass_asked(stores: Stores, on: CycleHop) -> tuple[JobRegistry, Job]:
+    """A scoring pass's job asked on *on* after a plan was read: its box line alone, no pass run."""
     since_jobs = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     since = since_jobs.create(
         user_id="u",
@@ -97,7 +95,7 @@ def test_a_reset_asks_again_at_its_act_and_never_refills_the_daily_launch_quota(
     registry.cancel_queued(job.job_id)
     planned = plan_reset(built_stores.projects_root, tenant_id=None)
     assert planned.refusal is None
-    since_jobs, since = _pass_started(built_stores, hop)
+    since_jobs, since = _pass_asked(built_stores, hop)
     with pytest.raises(ConflictError):
         apply_reset(planned)
     assert campaigns.iter_campaign_dirs(), "a reset dropped a run started since its plan"

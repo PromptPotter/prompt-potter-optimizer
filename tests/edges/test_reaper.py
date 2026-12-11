@@ -31,8 +31,6 @@ from promptpotter.infrastructure.store.layout import inner_trees_dir
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CycleBusyError
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 # Each step reads the producer state the step before it left on the one cycle.
 @pytest.mark.usefixtures("optimizing_memory")

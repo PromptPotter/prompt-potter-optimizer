@@ -49,8 +49,6 @@ from promptpotter.shared.identity import (
     default_identity,
 )
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def _owned(paths: IdentityPaths, user_id: str, email: str | None = None) -> None:
     """*user_id*'s account, opened, its email `{user_id}@x.com` unless named."""

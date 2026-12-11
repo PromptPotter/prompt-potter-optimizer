@@ -123,21 +123,6 @@ the old area sections and is superseded by the root it names, or by none.
 - **Both SIGINT legs' `resume` once exited 1 with no output** (s0b-wake, 12-09, symptom): one `gate.py --changed`
   after a clean finish; three reruns did not reproduce it. **Re-test:** the legs' exits are logged with their
   stderr.
-- **capo's skip twin moved once on the Windows desk** (w8-tests3's leg, 2026-11-27; R29): the full gate on 6b3f691b3
-  read "a skip stands at [3] cells, its twin paused inside round 1 and resumed, skip, decisions and cells MOVED"
-  with every count equal; `--only offline-run` on the same tree was green. A green rerun is a gate or desk defect,
-  never a pass: a twin's pause point or its replay depends on something the leg does not pin. **Re-test:** five
-  desk runs of the leg read UNMOVED.
-- **A max-press resume replays on timing** (ml-7; R29): at press max the offline run's `capo/resumed` and
-  `gepa/resumed` legs differ run to run on the base itself (capo-only rerun 3×: 3 of 3 moved), so equals-main at max
-  cannot pin them; at max a 1-SIGINT `new` can also finish before the signal lands (`offline_run.py`'s capo signal
-  leg exits 0, not 130). Root: a resume replays the reads the run filed, whatever the press. **Held:** unreproduced
-  at ml-8 (4-core cloud: 0 of 3 moved at press 16, 0 of 3 at 64); reproduce it first. **Re-test:** three runs at
-  press max leave `capo/resumed` and `gepa/resumed` UNMOVED against each other.
-- **A security fact reads another worker's draft under parallel load** (x13-form, 12-02; R29):
-  `tests/edges/test_host_surface.py::test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process_door_does`
-  saw a draft whose `pipeline` differs, in a parallel run only; alone and on rerun it passes. Suspected root: draft
-  state shared between workers. **Re-test:** the file green under `-n 16` five runs running.
 - **A cold dashboard read races its facts' first write** (wr-scorer, 11-29; R25): `served_dashboard.py`'s
   `ServedDashboard(**banked | …)` raised 34 `extra_forbidden` errors for `DashboardFacts` on a launch's dashboard
   read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both green on rerun.

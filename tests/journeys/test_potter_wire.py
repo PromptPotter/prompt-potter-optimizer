@@ -6,6 +6,7 @@ import json
 import re
 from typing import Any
 
+from leg_store import L4_PIN
 from offline_run import CROSSED, DATASET, L4
 
 from journeys.conftest import Legs
@@ -32,7 +33,9 @@ def test_every_list_a_potter_reply_may_write_but_edits_is_bounded_on_the_schema_
     open_lists: list[str] = []
     asked: set[str] = set()
     for leg in ("", CROSSED, f"{CROSSED}-l2", L4):
-        for path in sorted((legs("potter", leg) / "requests").glob("*.json")):
+        # The L4 outer is the walk's leg; every other is the full run's.
+        at = legs("potter", leg, kind="walk" if leg == L4 else "full")
+        for path in sorted((at / "requests").glob("*.json")):
             sent = json.loads(path.read_text(encoding="utf-8"))["request"]["response_format"]["json_schema"]
             asked.add(sent["name"])
             open_lists += [f"{leg or 'straight'}/{path.name}{at}" for at in _unbounded(sent["schema"])]
@@ -80,8 +83,9 @@ def test_a_critique_reads_the_prompt_its_rows_failed_under_ahead_of_them_and_sta
     fix the prompt already makes, and a starved mandatory panel halts the call (`MandatoryPanelStarvedError`)."""
     blind: list[str] = []
     read = 0
-    for leg in ("", L4, f"{L4}-pin"):
-        for path in sorted((legs("potter", leg) / "requests").glob("L1CritiqueOutput_*.json")):
+    for leg in ("", L4, f"{L4}-{L4_PIN}"):
+        at = legs("potter", leg, kind="walk" if leg == L4 else "full")
+        for path in sorted((at / "requests").glob("L1CritiqueOutput_*.json")):
             request = json.loads(path.read_text(encoding="utf-8"))["request"]
             sent = "\n".join(message["content"] for message in request["messages"])
             field, row = _FIELD_LABEL.search(sent), re.search(r"\[#\d+\]", sent)

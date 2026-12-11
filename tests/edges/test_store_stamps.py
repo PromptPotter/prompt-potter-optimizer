@@ -10,8 +10,6 @@ from factories import fact_root
 from promptpotter.infrastructure.store import io as store_io
 from promptpotter.infrastructure.store.root import Root
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def test_a_write_moves_the_version_of_the_subject_at_its_place_never_one_named_like_it() -> None:
     # A dataset named `jobs` or `projects` is its workspace's: a stamp of its own serves stale reads.

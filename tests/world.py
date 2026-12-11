@@ -10,6 +10,7 @@ import asyncio
 import contextvars
 import os
 import shutil
+import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
@@ -282,31 +283,36 @@ class World:
             held = config.optimization.model_copy(update={"arm_gate": "review"})
             config = config.model_copy(update={"optimization": held})
         self._lay(Script(config, rows, 0))
-        parked, released = threading.Event(), threading.Event()
+        loop, parked, released = asyncio.get_running_loop(), asyncio.Event(), threading.Event()
 
         async def park() -> None:
-            parked.set()
+            loop.call_soon_threadsafe(parked.set)
             await asyncio.to_thread(released.wait)
+
+        async def read() -> None:
+            if until is RunPhase.RUNNING:
+                await parked.wait()
+            else:
+                state = self.stores.campaigns.run_state
+                await rung_until(lambda: state(hop).run_phase is until or None, self.stores.campaigns.ledger(hop))
 
         hop = await self.minted(rows, config=config)
         if until is RunPhase.RUNNING:
             self.net.backend.before_answer = park
-        run = asyncio.get_running_loop().run_in_executor(
+        run = loop.run_in_executor(
             None,
             contextvars.copy_context().run,
             asyncio.run,
             run_campaign(hop, stores=self.stores, readout_sink=lambda _line: None, budget=Budget(), mode=RunMode()),
         )
+        reading = asyncio.ensure_future(read())
         try:
-            while not (
-                parked.is_set()
-                if until is RunPhase.RUNNING
-                else self.stores.campaigns.run_state(hop).run_phase is until
-            ):
-                assert not run.done(), f"the run ended before it read {until}"
-                await asyncio.sleep(0.01)
+            first: set[asyncio.Future[Any]] = {reading, run}
+            await asyncio.wait(first, return_when=asyncio.FIRST_COMPLETED)
+            assert reading.done(), f"the run ended before it read {until}"
             yield hop
         finally:
+            reading.cancel()
             self.net.backend.before_answer = None
             released.set()
             if until is RunPhase.GATE:
@@ -346,8 +352,9 @@ class World:
                 child.kill()
             await child.wait()
             said.close()
-            # Windows releases a killed process's token when it gets to it, after its exit reads.
-            deadline = time.monotonic() + 5
+            # Windows releases a killed process's token when it gets to it, after its exit reads;
+            # elsewhere the exit is the release, and a hold that outlives it fails at once.
+            deadline = time.monotonic() + (5 if sys.platform == "win32" else 0)
             while await asyncio.to_thread(self.stores.campaigns.holder, hop) is not None:
                 assert time.monotonic() < deadline, "the killed run's hold outlived it"
                 await asyncio.sleep(0.01)

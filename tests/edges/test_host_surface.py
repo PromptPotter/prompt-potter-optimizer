@@ -68,8 +68,6 @@ from promptpotter.shared.errors import (
     PotterError,
 )
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 async def test_a_host_files_no_kind_its_press_keeps_from_hosts() -> None:
     stores = workspace()
@@ -319,18 +317,18 @@ async def test_a_caller_without_the_rung_is_refused_at_the_dispatchers_gate_what
 
 # An act a refusal serves is pressed as served: its value is the field's own JSON type.
 def test_a_served_from_round_act_pressed_through_the_api_is_admitted_by_its_payload(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    served_api: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     act = NextAct(kind=CommandKind.START_RUN, field="mode.from_round", value=2)
     served = Refusal(code="command_rejected", message="m", details={}, next_acts=(act,)).model_dump(mode="json")
     pressed = NextAct.model_validate_json(json.dumps(served["next_acts"][0]))
     monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", "off")
     monkeypatch.setattr(
-        app.state, "job_registry", JobRegistry(tmp_path / "queue" / "jobs", capacity=lambda _live: 0), raising=False
+        app.state, "job_registry", JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0), raising=False
     )
     signed_in = build_identity_bundle(IdentityPaths(fact_root().projects_root))
     monkeypatch.setattr(app.state, "identity_bundle", signed_in, raising=False)
-    posted = TestClient(app).post(
+    posted = served_api.post(
         f"/api/v1/commands/{CommandKind.START_RUN}",
         json={"campaign_id": "c1", "cycle_id": "k1", **pressed.payload},
         headers={"Idempotency-Key": uuid.uuid4().hex},
@@ -343,10 +341,13 @@ def test_a_served_from_round_act_pressed_through_the_api_is_admitted_by_its_payl
 
 # The flags refuse in the sentence the refused start-run's value carries.
 async def test_one_refused_start_run_asked_in_process_is_the_value_every_door_renders(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], host_tenant: _HostTenant
+    served_api: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    host_tenant: _HostTenant,
 ) -> None:
     _, _, session, _, keyed, _ = host_tenant
-    queuing = JobRegistry(tmp_path / "queue" / "jobs", capacity=lambda _live: 0)
+    queuing = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     run = {"campaign_id": "c1", "cycle_id": "k1", "budget": {"usd": "abc"}}
     with pytest.raises(PotterError) as raised:
         await session.answer(CallTool("start-run", keyed(run)))
@@ -356,7 +357,7 @@ async def test_one_refused_start_run_asked_in_process_is_the_value_every_door_re
     monkeypatch.setattr(app.state, "job_registry", queuing, raising=False)
     signed_in = build_identity_bundle(IdentityPaths(fact_root().projects_root))
     monkeypatch.setattr(app.state, "identity_bundle", signed_in, raising=False)
-    posted = TestClient(app).post(
+    posted = served_api.post(
         f"/api/v1/commands/{CommandKind.START_RUN}", json=run, headers={"Idempotency-Key": uuid.uuid4().hex}
     )
     served = posted.json()
@@ -393,9 +394,9 @@ async def test_one_refused_start_run_asked_in_process_is_the_value_every_door_re
 
 
 def test_a_union_field_refused_at_every_door_is_one_entry_naming_its_bound(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    served_api: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    queuing = JobRegistry(tmp_path / "queue" / "jobs", capacity=lambda _live: 0)
+    queuing = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     monkeypatch.setattr(app.state, "job_registry", queuing, raising=False)
     pressed = {"campaign_id": "c", "cycle_id": "y", "cells": "bogus"}
     with pytest.raises(PayloadInvalidError) as raised:
@@ -406,7 +407,7 @@ def test_a_union_field_refused_at_every_door_is_one_entry_naming_its_bound(
     monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", "off")
     signed_in = build_identity_bundle(IdentityPaths(fact_root().projects_root))
     monkeypatch.setattr(app.state, "identity_bundle", signed_in, raising=False)
-    posted = TestClient(app).post(
+    posted = served_api.post(
         f"/api/v1/commands/{CommandKind.SET_SAMPLE_LOOKAHEAD}",
         json=pressed,
         headers={"Idempotency-Key": uuid.uuid4().hex},

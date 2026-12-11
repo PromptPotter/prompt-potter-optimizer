@@ -2,11 +2,10 @@
 its parent's, and what its tree serves."""
 
 import asyncio
-from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import filed, filed_under
+from factories import fact_root, filed, filed_under
 from world import Shared, World, shared_run
 
 from edges.archive_world import _listed
@@ -268,12 +267,12 @@ def test_a_superseded_campaigns_line_bench_and_stand_are_its_forks(world: World,
 # The bench chip grades archive rows, so a regrade at rest must answer the next ask with a body.
 @pytest.mark.usefixtures("optimizing_memory")
 def test_an_archive_write_moves_the_subtrees_validator_and_the_feeds_store_version(
-    world: World, displaced: Shared, tmp_path: Path
+    world: World, displaced: Shared
 ) -> None:
     stores = world.adopt(displaced).stores
     address = _listed(stores, displaced.made.fork.campaign_id).address
     validator = HierarchySubtreeParams(address=address).validated(Caller(stores)).version
-    feed_jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    feed_jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     fed = feed_versions(stores, feed_jobs)["store:"]
     filed(stores.archive, [archive_row("q_regraded", predicted="p")], filed_under(dataset_hash="regradeds"))
     assert HierarchySubtreeParams(address=address).validated(Caller(stores)).version != validator, (
@@ -306,14 +305,14 @@ def test_a_subtrees_validator_stands_while_another_campaign_of_its_store_appends
 
 
 def test_a_hand_edit_to_an_authored_definition_moves_the_hierarchy_and_the_feed(
-    world: World, displaced: Shared, tmp_path: Path
+    world: World, displaced: Shared
 ) -> None:
     # An authored tier has no writer: no stamp moves, so its version is the definition's own stat.
     stores = world.adopt(displaced).stores
     campaign = stores.campaigns.load_campaign(displaced.made.fork.campaign_id)
     assert campaign is not None
     definition = resolve_dataset(stores, campaign.dataset_name).directory / DEFINITION_FILE
-    feed_jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    feed_jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     etag, fed = (HierarchyParams().validated(Caller(stores)).version, feed_versions(stores, feed_jobs)["store:"])
     with definition.open("a", encoding="utf-8") as hand:
         hand.write("\n# an operator's hand edit\n")

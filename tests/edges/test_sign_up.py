@@ -32,8 +32,6 @@ from promptpotter.shared.errors import RateLimitedError
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId, default_identity
 from promptpotter.shared.measurement_context import MeasurementRole
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 async def test_a_sign_up_files_whether_the_operator_was_told_on_the_trail_the_operator_reads(
     sign_up: _SignUp, offline: Router, monkeypatch: pytest.MonkeyPatch

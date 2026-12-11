@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from factories import fact_root
 from offline_world import Router
 from rules.spend_values import _CELLS, _OPENED
 from world import World
@@ -369,11 +370,11 @@ def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once
     )
 
 
-def _two_admitted_runs(tmp_path: Path, offline: Router) -> tuple[Stores, JobRegistry, list[CycleHop]]:
+def _two_admitted_runs(offline: Router) -> tuple[Stores, JobRegistry, list[CycleHop]]:
     """Two runs admitted at $0 reserve on one $0.30 coupon: the account, its registry, their hops."""
     racer = _web_account("sub-8")
     racer.charges.grant(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
-    racing = JobRegistry(tmp_path / "8" / "jobs", capacity=lambda _live: 2)
+    racing = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
     raced = [_minted(racer, offline).hop for _ in range(2)]
     for racing_hop in raced:
         held_job = racing.request_slot(
@@ -390,10 +391,10 @@ def _two_admitted_runs(tmp_path: Path, offline: Router) -> tuple[Stores, JobRegi
 
 @pytest.mark.usefixtures("run_bound")
 def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_reserve(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offline: Router
+    monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     # Set-limits is an admission, so the reserves stand within the face.
-    racer, racing, raced = _two_admitted_runs(tmp_path, offline)
+    racer, racing, raced = _two_admitted_runs(offline)
     first_read, second_at_gate, go = threading.Event(), threading.Event(), threading.Event()
     wallet_of, gate_of = money_admit.wallet_on, racing.admission_gate
 
@@ -432,15 +433,13 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     )
 
 
-def test_a_set_limits_raced_by_a_delete_answers_not_found_and_leaves_no_campaign_dir(
-    tmp_path: Path, offline: Router
-) -> None:
+def test_a_set_limits_raced_by_a_delete_answers_not_found_and_leaves_no_campaign_dir(offline: Router) -> None:
     # Its door loaded the campaign; the delete lands before its append. At the data root io reads.
     stores = _web_account("sub-g")
     hop = _minted(stores, offline).hop
     at = _at(stores, hop)
     stores.campaigns.delete_campaign(hop.campaign_id, keep_results=False)
-    registry = JobRegistry(tmp_path / "g" / "jobs", capacity=lambda _live: 1)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     with pytest.raises(NotFoundError):
         change_budget(Budget(usd=0.2), stores=stores, job_registry=registry, at=at, sends=_CELLS)
     assert not stores.campaigns.campaign_root_dir(hop.campaign_id).exists(), (

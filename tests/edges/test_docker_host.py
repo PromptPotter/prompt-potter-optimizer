@@ -14,8 +14,6 @@ from promptpotter.infrastructure import docker_host, producer_lock
 from promptpotter.infrastructure.store.io import take_lock
 from promptpotter.infrastructure.store.root import Root
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def _docker_answering(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, listed: list[tuple[str, str]]) -> list[str]:
     """`docker ps` lists *listed* (container id, producer label); what `docker rm` was handed."""

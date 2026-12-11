@@ -25,8 +25,6 @@ from promptpotter.infrastructure.store import io, read_model
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, derived, file_sig, folded, ledger_log
 from promptpotter.infrastructure.store.stores import Stores
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 def test_a_derived_read_is_keyed_by_its_files_signature(tmp_path: Path) -> None:
     # An absent file's `None` is a signature like any other: its compute's absent answer, then the
@@ -368,3 +366,38 @@ def test_a_projection_that_cannot_write_is_one_stale_file_warning(tmp_path: Path
     assert offsets == [0, 2] and kinds.count("derived_file_stale") == 1 and len(kinds) == 3, (
         "a projection's write fault unwound a landed append, or went unreported, or stormed"
     )
+
+
+def test_a_write_lock_held_past_its_timeout_is_no_stale_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A lock another holder keeps is load, never a file that could not land: it surfaces as itself.
+    derived_file = tmp_path / "locked.json"
+
+    class _Locked(Projection):
+        derives = derived_file.name
+
+        def _handle_round_warning(self, record: RoundWarningRecord) -> None:  # noqa: ARG002 -- routed by its annotation
+            with io.write_lock(derived_file):
+                derived_file.write_text("{}", encoding="utf-8")
+
+    monkeypatch.setattr(io, "LOCK_TIMEOUT", 0.05)
+    ledger = laid_ledger(tmp_path / "campaigns" / "c" / "cycles" / "locked")
+    taken, release, held = threading.Event(), threading.Event(), threading.Thread
+    holder = held(target=lambda: _hold(derived_file, taken, release))
+    holder.start()
+    taken.wait()
+    try:
+        with LedgerIndex.of(ledger.path).projecting() as projecting:
+            projecting.add(_Locked())
+            with pytest.raises(TimeoutError):
+                ledger.append(RoundWarningRecord(kind="layer_parse_failure", message="held"))
+    finally:
+        release.set()
+        holder.join()
+    kinds = [record.kind for record in ledger_records(ledger) if isinstance(record, RoundWarningRecord)]
+    assert kinds == ["layer_parse_failure"], "a write lock held past its timeout was filed as a stale derived file"
+
+
+def _hold(path: Path, taken: threading.Event, release: threading.Event) -> None:
+    with io.write_lock(path):
+        taken.set()
+        release.wait()

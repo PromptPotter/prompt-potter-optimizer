@@ -16,10 +16,12 @@ from offline_run import (
     RESUMED,
     SKIP_AT,
     SKIPPED,
+    STEPPED,
     WARM,
     BehaviourTrace,
     leg_ledger,
     leg_ledger_path,
+    leg_read,
 )
 
 from journeys.conftest import Legs
@@ -79,6 +81,16 @@ def test_a_walk_paused_and_resumed_decides_what_its_twin_did(legs: Legs) -> None
         if (said := resumed_otherwise(name, legs(name), twin, leg, PAUSE_AFTER))
     ]
     assert not wrong, "\n".join(wrong)
+
+
+def test_a_cell_landed_inside_a_pause_is_banked_and_the_resume_decides_what_its_twin_did(legs: Legs) -> None:
+    """`stepped/`: the world answered one cell between the pause's record and its ack
+    (`offline_world.py::_acted`), on every run; the walk banked it, and the resume decided what
+    `warm/` did."""
+    home = legs("potter")
+    landed = leg_read(home / STEPPED)["stepped"]
+    assert landed and all(landed), landed
+    assert (said := resumed_otherwise("potter", home, WARM, STEPPED, PAUSE_AFTER)) is None, said
 
 
 def test_a_skip_stands_at_its_depth_and_its_resumed_twin_replays_it_there(legs: Legs) -> None:

@@ -5,13 +5,12 @@ held key (`scripts/offline_run.py::cut_from_keys`), where the trace's canon plac
 the entries a journey is handed by path (`tests/journeys/conftest.py::legs_over`)."""
 
 import ast
-import dataclasses
 from typing import Any
 
 import offline_run
 import pytest
 from gatehouse.graph import NAMED, _with_builders
-from gatehouse.offline_legs import derived_moved, trace_moved
+from gatehouse.offline_legs import derived_moved
 from journeys.conftest import legs_over
 from last_green import LEG_OUTPUTS, STRAIGHT
 from offline_run import SEEDED, BehaviourTrace, Canon, _prose, _unvouched, cut_from_keys, draws_material, straight_draws
@@ -45,7 +44,7 @@ def test_a_members_key_reads_every_straight_draw_of_it() -> None:
     # Keyed on its first draw alone, CAPO's settled race (its second seed's) moved under an unmoved
     # key, so no banked origin was voided by the move.
     def draw(decisions: dict[str, Any]) -> BehaviourTrace:
-        return BehaviourTrace(world="w", decisions=decisions, requests={"l1_generate-0": "sent"}, cycle="c")
+        return BehaviourTrace(world="w", decisions=decisions, requests={"l1_generate-0": "sent"})
 
     first, settled, moved = draw({"round": 1}), draw({"settled": 4}), draw({"settled": 3})
     # One draw hashes as before a second was read: no other member's key moves.
@@ -76,11 +75,6 @@ def test_a_derived_file_moves_on_what_it_says_never_on_a_clock() -> None:
         ({**then, "<cycle>/R1": {"index.json": "a"}}, ["<cycle>/R1"]),
     ]:
         assert derived_moved(now, then) == moved, now
-
-    def trace(cycle: str) -> dict[str, Any]:
-        return dataclasses.asdict(BehaviourTrace(world="w", decisions={}, requests={}, cycle=cycle))
-
-    assert trace_moved(trace("a"), trace("b")) == [], "the cycle a trace ran moved the decisions' verdict"
 
 
 def test_a_key_hashing_an_id_cut_from_a_held_key_is_refused_as_no_fixpoint() -> None:

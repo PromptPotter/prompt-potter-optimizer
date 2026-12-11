@@ -29,8 +29,6 @@ from promptpotter.infrastructure.store.layout import campaign_root_dir_for, cycl
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def test_a_segment_that_could_leave_its_directory_names_no_path_at_any_door(tmp_path: Path) -> None:
     # A climb, a newline, a drive, a device or a trailing dot; a cookie's planted session file

@@ -58,8 +58,6 @@ from promptpotter.shared.identity import (
     default_identity,
 )
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 class _Exhibit(NamedTuple):
     hop: CycleHop

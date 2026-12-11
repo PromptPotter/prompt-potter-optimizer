@@ -14,8 +14,6 @@ from promptpotter.config.settings import settings
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.io import write_bytes, write_json
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def test_a_held_key_opens_only_in_its_own_slot_account_and_whole_file_under_a_32_byte_key() -> None:
     # Read as keys, each of these bills a key its account never held, or a stranger's.

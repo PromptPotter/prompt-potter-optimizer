@@ -17,10 +17,12 @@ import re
 import signal
 import socket
 import sys
+import threading
 import urllib.error
 import urllib.request
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 from urllib.parse import urlsplit
@@ -32,6 +34,7 @@ from promptpotter.application.jobs import spawning
 
 # Its registries complete as it imports: the manifests `optimizer` renders read them.
 from promptpotter.application.maintenance import landing
+from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
@@ -60,7 +63,11 @@ if TYPE_CHECKING:
     from promptpotter.domain.bank import Sample
     from promptpotter.infrastructure.store.stores import Stores
 
-# What the world answers, by version: an edit to any edge's answer bumps it, so a trace names its world.
+# What the world answers, by version: an edit to an edge's answer that moves a straight run's or the L4
+# walk's decisions or requests bumps it, so a trace names its world. Its one reader in the engine is
+# `optimizer_contract.py::BehaviourKeys.cell_estimator` (the estimator hashed with it), so a bump voids every
+# banked L4 cell; the held fingerprints hash no world, and a bump only drops them for recomputing
+# (`offline_run.py::behaviour_keys`).
 WORLD = "5"
 NOT_A_KEY = "offline-run-not-a-key"
 PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
@@ -206,14 +213,17 @@ class FakeLLM:
 
 
 def throttled_once(
-    says: Callable[[dict[str, Any]], Said | Awaitable[Said]],
+    says: Callable[[dict[str, Any]], Said | Awaitable[Said]], throttled: list[str]
 ) -> Callable[[dict[str, Any]], Said | Awaitable[Said]]:
-    """*says*, its first send answered a 429 the provider asks no wait for: its sender holds one
-    cooldown and eases on the resend."""
+    """*says*, its first send answered a 429 the provider asks no wait for: its sender, named into
+    *throttled* (`_asker`), holds one cooldown and eases on the resend."""
     held = [httpx.Response(429, headers={"Retry-After": "0"}, json={"error": {"message": "offline: throttled"}})]
 
     def said(body: dict[str, Any]) -> Said | Awaitable[Said]:
-        return held.pop() if held else says(body)
+        if not held:
+            return says(body)
+        throttled.append(_asker())
+        return held.pop()
 
     return said
 
@@ -486,6 +496,9 @@ class ByCallIdentity:
         self.rebasing = rebasing
         self.crossing = crossing
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
+        # A structured call's node, by the reply model its member declares: its wire names that model alone,
+        # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
+        self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
         self.calls: dict[str, int] = {}
         self.turns: dict[tuple[str, str, int | None], int] = {}
         # Scripted invalid answers by call (`node_call`), one per send before the call heals.
@@ -524,7 +537,8 @@ class ByCallIdentity:
         if schema:
             filler = SchemaFiller(schema["schema"], node=node, call=call)
             obj = filler.fill(schema["schema"], ())
-            content = json.dumps(self._shape(node, call, turn, obj, filler, schema["schema"], prompt))
+            layer = self.layers.get(node)
+            content = json.dumps(self._shape(layer, call, turn, obj, filler, schema["schema"], prompt))
         else:
             content = self._text(node, call, prompt)
         key = f"{node}_{call}"
@@ -580,7 +594,7 @@ class ByCallIdentity:
 
     def _shape(
         self,
-        node: str,
+        layer: str | None,
         call: str,
         turn: int,
         obj: dict[str, Any],
@@ -588,7 +602,8 @@ class ByCallIdentity:
         schema: dict[str, Any],
         prompt: str,
     ) -> dict[str, Any]:
-        if node.startswith("L1Generate"):
+        """*obj* with what *layer* (its member's name; none: a reply no layer makes) scripts over the filler's."""
+        if layer == "l1_generate":
             props = filler.resolve(schema)["properties"]
             item = filler.resolve(props["variants"])
             obj["variants"] = [
@@ -596,7 +611,7 @@ class ByCallIdentity:
                 for i in range(item.get("minItems") or item["maxItems"])
             ]
             _recombine(obj, props, filler, call)
-        elif node.startswith("L1Critique"):
+        elif layer == "l1_critique":
             # Read off the prompt as a model would: the rows a cluster may span are the `[#id]` marks.
             # Pairs of them, then one row alone: the parse drops the lone row, and every pair where
             # the detectable move is wider (`critique_response_model`), keeping the rest.
@@ -618,7 +633,7 @@ class ByCallIdentity:
             lead = next((a for a in axes if a.endswith(".instruction")), guess)
             obj["priority_fix"] = f"{lead}: track every negation explicitly (critique {call})"
             obj["suggested_axes"] = axes[:2]
-        elif node.startswith("L2Context"):
+        elif layer == "l2_context":
             obj["axis_targeted"] = "instruction"
             obj["rationale"] = f"L2 fire {call}: L1 stalled on the instruction axis."
             _recombine(obj, filler.resolve(schema)["properties"], filler, call)
@@ -629,7 +644,7 @@ class ByCallIdentity:
                     "reason": f"L2 fire {call}: the stall is the output schema's names.",
                     "unlock_schema_field_rename": True,
                 }
-        elif node.startswith("L3Plan"):
+        elif layer == "l3_plan":
             obj["plan"] = f"Replan {call}: L1 rewrites the instruction to track negation explicitly."
             obj["note"] = f"l3 note {call}"
             obj["rationale"] = f"L2 stalled twice (replan {call})"
@@ -781,6 +796,13 @@ class FakeBackend:
         self.origin_errors = 0
         # Awaited before each cell is answered, inside the run's own task: an operator acting mid-walk.
         self.before_answer: Callable[[], Awaitable[None]] | None = None
+        # Where an act lets one cell land (`_acted`); the rest of the act that did, which every other cell
+        # waits on, so that cell lands alone; and the cells that landed inside each act, in order.
+        self.between: Between | None = None
+        self.acting: asyncio.Future[None] | None = None
+        # Every cell out, in the order sent: a walk takes its rows in that order, so the first one out is
+        # the one cell whose answer lands on its own.
+        self.out: list[object] = []
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
         self.lag = 1
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
@@ -846,11 +868,18 @@ class FakeBackend:
                     return _json(200, answer, request)
 
                 async def answered() -> httpx.Response:
-                    for _ in range(lag):
-                        await asyncio.sleep(0)
-                    if hook is not None:
-                        _acted(hook)
-                    return _json(200, answer, request)
+                    self.out.append(cell := object())
+                    try:
+                        for _ in range(lag):
+                            await asyncio.sleep(0)
+                        if self.acting is not None:
+                            await asyncio.shield(self.acting)
+                        between = self.between if self.out[0] is cell else None
+                        if hook is not None and (rest := _acted(hook, between)) is not None:
+                            self.acting = asyncio.ensure_future(rest)
+                        return _json(200, answer, request)
+                    finally:
+                        self.out.remove(cell)
 
                 return answered()
             case _:
@@ -921,15 +950,69 @@ class FakeBackend:
         }
 
 
-def _acted(act: Callable[[], Awaitable[None]]) -> None:
-    """*act* run whole while the run's loop waits on it: a command's thread hops last as long as
-    the machine makes them, so on the loop no cell lands and no timer wakes a phase while it acts."""
+@dataclass(frozen=True)
+class Between:
+    """Where a stepped act lets one cell land: *appends* counts what the act's log holds, so its first
+    append is read as it lands; *landed* waits, on the run's own events, for the cell the world then
+    answers."""
+
+    appends: Callable[[], int]
+    landed: Callable[[], Awaitable[None]]
+
+
+class Stepped(ThreadPoolExecutor):
+    """An act's thread hops, one at a time in the order it asks them, as the default executor of the
+    loop it runs on: the first hop asked after its first append (`Between.appends`) resolves
+    `reached` and is held until `rest` is set."""
+
+    def __init__(self, appends: Callable[[], int]) -> None:
+        super().__init__(1)
+        self.appends = appends
+        self.held: int | None = None
+        self.reached: Future[None] = Future()
+        self.rest = threading.Event()
+
+    def submit[**P, T](self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs) -> Future[T]:
+        def hop() -> T:
+            if self.held is None:
+                self.held = self.appends()
+            elif not self.reached.done() and self.appends() > self.held:
+                self.reached.set_result(None)
+                self.rest.wait()
+            return fn(*args, **kwargs)
+
+        return super().submit(hop)
+
+
+def _acted(act: Callable[[], Awaitable[None]], between: Between | None) -> Awaitable[None] | None:
+    """*act* run in a loop of its own while the run's loop waits on it: a command's thread hops last as
+    long as the machine makes them, so on the run's loop no cell lands and no timer wakes a phase
+    while it acts. *between* steps it: the wait ends as the act's first append lands, its next hop
+    held (`Stepped`), and what this returns waits for the one cell its caller answers to land, then
+    on the act's rest as on its start. None where the act ran whole: no *between*, or nothing filed."""
+    hops = None if between is None else Stepped(between.appends)
 
     async def whole() -> None:
+        if hops is not None:
+            asyncio.get_running_loop().set_default_executor(hops)
         await act()
 
-    with ThreadPoolExecutor(1) as one:
-        one.submit(contextvars.copy_context().run, asyncio.run, whole()).result()
+    one = ThreadPoolExecutor(1)
+    acting = one.submit(contextvars.copy_context().run, asyncio.run, whole())
+    if between is None or hops is None or acting in wait((acting, hops.reached), return_when=FIRST_COMPLETED).done:
+        with one:
+            acting.result()
+        return None
+
+    async def rest() -> None:
+        try:
+            await between.landed()
+        finally:
+            hops.rest.set()
+            with one:
+                acting.result()
+
+    return rest()
 
 
 async def _never() -> httpx.Response:

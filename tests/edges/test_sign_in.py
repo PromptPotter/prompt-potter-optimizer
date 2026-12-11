@@ -69,9 +69,6 @@ def minted_dataset(stores: Stores, campaign: Campaign) -> None:
     )
 
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
-
 @pytest.mark.usefixtures("offline")
 def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_again(
     monkeypatch: pytest.MonkeyPatch, offline: Router, tmp_path: Path

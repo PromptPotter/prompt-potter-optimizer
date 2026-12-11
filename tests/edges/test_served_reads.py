@@ -7,11 +7,10 @@ import json
 import math
 from collections.abc import AsyncIterator
 from datetime import date
-from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import workspace
+from factories import fact_root, workspace
 from pydantic import ValidationError
 from world import Shared, World, shared_run
 
@@ -398,11 +397,11 @@ def test_a_campaigns_views_stand_while_another_campaign_of_its_store_appends(wor
 
 
 def test_an_unmoved_store_is_never_walked_for_its_inner_trees(
-    world: World, displaced: Shared, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    world: World, displaced: Shared, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Every feed tick of every signed-in tab walked each campaign's cycles to find its inner trees.
     stores, mounted = world.adopt(displaced).stores, displaced.made[1]
-    jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     fed = feed_versions(stores, jobs)
     walks: list[CampaignStore] = []
     real = CampaignStore.cycle_hops
@@ -419,10 +418,10 @@ def test_an_unmoved_store_is_never_walked_for_its_inner_trees(
     assert len(walks) == 1, "a moved store was not walked again for its inner trees"
 
 
-def test_a_coupon_grant_moves_the_account_a_drafts_start_refusal_reads(world: World, tmp_path: Path) -> None:
+def test_a_coupon_grant_moves_the_account_a_drafts_start_refusal_reads(world: World) -> None:
     # A draft's Start refusal reads the wallet: an account version it misses serves the old refusal.
     stores = world.stores
-    jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     fed = feed_versions(stores, jobs, "account")["account"]
     stores.charges.grant(Budget(usd=5.0), afresh=True, opened_at="2026-01-01T00:00:00Z")
     assert feed_versions(stores, jobs, "account")["account"].n > fed.n, (

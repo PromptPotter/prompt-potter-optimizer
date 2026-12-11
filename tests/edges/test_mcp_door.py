@@ -23,8 +23,6 @@ from promptpotter.main import MCP_DOOR, app
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.shared.identity import CAMPAIGN_STEP_CAP, OWNER_COMMAND_CAPABILITIES, IdentityContext
 
-pytestmark = pytest.mark.usefixtures("served_home")
-
 
 def _mcp_said(answer: httpx.Response) -> dict[str, Any]:
     """The one JSON-RPC message an MCP POST answered, framed as an SSE event or as JSON."""

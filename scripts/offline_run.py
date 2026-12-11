@@ -33,7 +33,6 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from math import isclose
 from pathlib import Path
-from statistics import fmean
 from typing import (
     TYPE_CHECKING,
     Annotated,
@@ -42,6 +41,7 @@ from typing import (
     NoReturn,
     TypeAliasType,
     Union,
+    cast,
     get_args,
     get_origin,
     get_type_hints,
@@ -86,6 +86,7 @@ from offline_world import (
     WORDS,
     WORLD,
     Asked,
+    Between,
     ByCallIdentity,
     FakeBackend,
     Heal,
@@ -189,7 +190,7 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
-from promptpotter.domain.phases import StopReason, stop_reason_outcome
+from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
@@ -214,7 +215,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     install_dataset,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import read_yaml, rmtree_robust, write_yaml
+from promptpotter.infrastructure.store.io import read_yaml, rmtree_robust, rung_until, write_yaml
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, round_number
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
@@ -237,6 +238,9 @@ DATASET = "justlogic/d234"
 CLI_HOST = "capo"
 # What a leg's cycles served (`served_reads`), written beside its trace by the tree that ran it.
 SERVED = "served.json"
+# What a leg's builder read off its live run and no stored file says (`file_read`), beside its trace:
+# a `tests/journeys/` fact judges it, so a wrong reading names its rule and never kills the leg.
+READ = "read.json"
 # Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
@@ -276,6 +280,7 @@ CAPPED = "capped"
 # Potter's campaign on a metered account: its OpenRouter sends report tokens and no cost, as a key
 # no rate prices does, beside cells billed at `CELL_USD`, so its bill is a floor.
 UNPRICED = "unpriced"
+STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
 # Potter's warm run pressed and paused inside a walk, then resumed: what the press bought ahead and
@@ -370,6 +375,18 @@ def leg_ledger_path(workspace: Path) -> Path:
 
 def leg_ledger(workspace: Path) -> list[dict[str, Any]]:
     return _jsonl(leg_ledger_path(workspace))
+
+
+def file_read(out: Path, **read: Any) -> None:
+    """*read* filed as the leg's `READ`, each value under its own name."""
+    out.mkdir(parents=True, exist_ok=True)
+    dumped = json.dumps(read, indent=1, sort_keys=True, default=str)
+    (out / READ).write_text(dumped + "\n", encoding="utf-8")
+
+
+def leg_read(workspace: Path) -> dict[str, Any]:
+    read: dict[str, Any] = json.loads((workspace / READ).read_text(encoding="utf-8"))
+    return read
 
 
 # The Ctrl+C contract is the pause and the resume, not the search: one round ends the cycle soonest.
@@ -583,6 +600,7 @@ async def run_one(
     framing: bool = True,
     pause_after: int | None = None,
     pause_in_walk: int | None = None,
+    step: bool = False,
     bench_trigger: BenchTrigger = "at_end",
     diverge: bool = False,
     crossover: str | None = None,
@@ -613,7 +631,8 @@ async def run_one(
     times into its noise band; *pause_in_bench* pauses inside the bench pass (`pausing_in_bench`)
     and resumes; *cell_usd* is what each cell the backend answers is billed; *cap_in_walk* lowers
     the cap inside a walk of that round on, its cells landing `CAPPED_LAG` apart (`capping`);
-    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`)."""
+    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *step* steps every act pressed in
+    the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`)."""
     out = workspace if out is None else out
     config = campaign_config(
         optimizer, rounds, bench_trigger=bench_trigger, crossover=crossover, knobs=ARRIVAL if arrival else None
@@ -653,6 +672,9 @@ async def run_one(
             await act()
 
     harness.backend.before_answer = acting if acts else None
+    between: list[int] = []
+    if step:
+        harness.backend.between = stepping(stores, between)
     session, result = await run_campaign(
         DATASET,
         stated(config),
@@ -663,6 +685,10 @@ async def run_one(
         mode=RunMode(),
     )
     harness.backend.before_answer = None
+    if step:
+        if harness.backend.acting is not None:
+            await harness.backend.acting
+        file_read(out, stepped=between)
     if pause_after is not None or pause_in_walk is not None or skip_resumed or pause_in_bench:
         if result.end.reason != StopReason.PAUSED:
             raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never paused")
@@ -710,6 +736,32 @@ def _walk_banked(stores: Stores, at: int | None, from_round: int) -> bool:
 
 def _paused(hop: CycleHop, reason: str) -> PauseCyclePayload:
     return PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason=reason)
+
+
+def stepping(stores: Stores, between: list[int]) -> Between:
+    """How the world steps an act pressed in this run (`offline_world.py::_acted`): its first append
+    read off the account's command log, then the one cell the world answers awaited on the run's own
+    ledger, what landed counted into *between*. A run that left RUNNING first landed none."""
+    commands = stores.commands.path
+
+    def appends() -> int:
+        return len(commands.read_bytes().splitlines()) if commands.is_file() else 0
+
+    async def landed() -> None:
+        hop = _run_hop(stores)
+        ledger = stores.campaigns.layout(hop).ledger
+
+        def scored() -> int:
+            return sum(r.get("record_type") == "sample_scored" for r in _jsonl(ledger))
+
+        def ended() -> bool:
+            return stores.campaigns.run_state(hop).run_phase is not RunPhase.RUNNING
+
+        before = scored()
+        await rung_until(lambda: scored() > before or ended() or None, ledger)
+        between.append(scored() - before)
+
+    return Between(appends, landed)
 
 
 def pausing_in_walk(stores: Stores, round_num: int) -> Callable[[], Awaitable[None]]:
@@ -899,7 +951,6 @@ async def banked(
         world=WORLD,
         decisions=decisions,
         requests={n: h for n, h in captured.items() if n not in asked},
-        cycle=cycle.name,
         inner_requests={n: h for n, h in captured.items() if n in asked},
     ).write(out, cycle)
     return cycle
@@ -909,14 +960,14 @@ async def banked(
 class BehaviourTrace:
     """What one optimizer's run decided, canonical (`extract`), the race standings among them, and
     the hash of each optimizer request it sent, in the world `offline_world.py::WORLD` names; an
-    L4 outer's inner campaigns' requests apart from its own, as their decisions are; and the cycle
-    it ran, whose derived files (`derived_files`) the judge reads off disk at each comparison, a
-    second verdict no fingerprint reads."""
+    L4 outer's inner campaigns' requests apart from its own, as their decisions are. It names
+    no campaign and no cycle, whose ids are minted at random: two runs file one trace, and `SERVED`
+    beside it names the campaign whose derived files (`derived_files`) the judge reads off disk at
+    each comparison, a second verdict no fingerprint reads."""
 
     world: str
     decisions: dict[str, Any]
     requests: dict[str, str]
-    cycle: str
     inner_requests: dict[str, str] = dataclasses.field(default_factory=dict)
 
     @classmethod
@@ -926,7 +977,8 @@ class BehaviourTrace:
     def write(self, out: Path, cycle: Path) -> None:
         """The trace, and beside it what the campaign of *cycle* served (`served_reads`)."""
         out.mkdir(parents=True, exist_ok=True)
-        for name, doc in ((TRACE, dataclasses.asdict(self)), (SERVED, served_reads(cycle))):
+        served = {"campaign": cycle.parent.parent.name, "cycles": served_reads(cycle)}
+        for name, doc in ((TRACE, dataclasses.asdict(self)), (SERVED, served)):
             dumped = json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False)
             (out / name).write_text(dumped + "\n", encoding="utf-8")
 
@@ -937,11 +989,11 @@ class BehaviourTrace:
         or an output beside the data root of the leg that ran it (`data_root`), as a controlled
         arm's is, so the nearest data root holds it."""
         leg = next(w for w in (workspace, *workspace.parents) if Path(data_root(w)).is_dir())
-        found = list(Path(data_root(leg)).glob(f"projects/*/campaigns/*/cycles/{self.cycle}"))
-        if len(found) != 1:
-            raise SystemExit(f"offline run: {leg} holds {len(found)} cycles {self.cycle}")
         served = json.loads((workspace / SERVED).read_text(encoding="utf-8"))
-        return derived_files(found[0], served)
+        found = list(Path(data_root(leg)).glob(f"projects/*/campaigns/{served['campaign']}/cycles"))
+        if len(found) != 1:
+            raise SystemExit(f"offline run: {leg} holds {len(found)} campaigns {served['campaign']}")
+        return derived_files(found[0] / min(served["cycles"]), served["cycles"])
 
     def inner_half(self) -> list[Any]:
         """What an L4 cell's number reads: its inner campaigns alone, never the outer that asked."""
@@ -991,33 +1043,8 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         session.hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode(from_round=1)
     )
     cycles = dict(stores.campaigns.campaign_cycles(session.campaign_id))
-    forks = [index for index in cycles.values() if index.parent_cycle_id is not None]
-    if not forks:
-        raise SystemExit("offline run: a fork that changes the config minted no fork")
-    ended = [
-        stores.campaigns.read(hop, CYCLE_FACTS, moment=None).stop_reason
-        for hop, index in cycles.items()
-        if index.parent_cycle_id is not None
-    ]
-    if any(r is None or stop_reason_outcome(r).exit_code for r in ended):
-        raise SystemExit(f"offline run: a rebase's fork re-applied the operator's rewind: {ended}")
-    spent = sum(
-        1
-        for hop, index in cycles.items()
-        for rnd in stores.campaigns.standing_rounds(hop, moment=None).rounds
-        if rnd >= (1 if index.cut_round is None else index.cut_round)
-    )
-    if spent > rounds:
-        raise SystemExit(f"offline run: the line's forks ran {spent} rounds on a budget of {rounds}")
-    final = stores.campaigns.read(session.hop, CYCLE_FACTS, moment=None).stop_reason
-    if final in (None, StopReason.REBASED):
-        raise SystemExit(f"offline run: the line still reads {final}")
+    forks = {hop: index for hop, index in cycles.items() if index.parent_cycle_id is not None}
     sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*")]
-    if not any(L2_STEER.items() <= request.items() for request in sent):
-        raise SystemExit(f"offline run: L2's steer {L2_STEER} reached no L1 send")
-    if any(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent):
-        raise SystemExit(f"offline run: an L1 send offered {SCHEMA_RENAME_PARAM}, a lever the node's wire withholds")
-    print(f"rebased {len(forks)} times, {spent} of {rounds} rounds spent, line ended {final}")
     line = Path(stores.campaigns.cycle_dir(session.hop))
     decisions = extract(line, None)
     labels = _fork_labels(line)
@@ -1033,16 +1060,34 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         requests={
             p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in sorted((workspace / "requests").iterdir())
         },
-        cycle=line.name,
     ).write(workspace, line)
-    await hold_up_doors(stores, session.hop, list(cycles))
-    spread_reads_the_selection(stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)])
+    file_read(
+        workspace,
+        rounds=rounds,
+        # Each fork's end, and the rounds the line's forks ran between them from where each was cut.
+        fork_ends=[stores.campaigns.read(hop, CYCLE_FACTS, moment=None).stop_reason for hop in forks],
+        rounds_spent=sum(
+            1
+            for hop, index in cycles.items()
+            for rnd in stores.campaigns.standing_rounds(hop, moment=None).rounds
+            if rnd >= (1 if index.cut_round is None else index.cut_round)
+        ),
+        line_end=stores.campaigns.read(session.hop, CYCLE_FACTS, moment=None).stop_reason,
+        # The L1 sends L2's steer reached, and those offered the lever the node's wire withholds.
+        steered=sum(L2_STEER.items() <= request.items() for request in sent),
+        offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
+        holds=await hold_up_doors(stores, session.hop, list(cycles)),
+        spread=spread_reads_the_selection(
+            stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
+        ),
+    )
 
 
-def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> None:
-    """At each election past a pick, a sample only C0 measured reads no miss of the selection
-    the line stands on: the spread reads the headline's cells, never every candidate's."""
-    only_c0 = 0
+def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> list[dict[str, Any]]:
+    """At each election past a pick, the samples only C0 measured, and those of them the spread
+    reads as missed by the selection the line stands on: the spread reads the headline's cells,
+    never every candidate's, so it misses none of them."""
+    read = []
     for hop in hops:
         lines = list(_jsonl(stores.campaigns.layout(hop).ledger))
 
@@ -1057,51 +1102,52 @@ def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> None
             log = DatasetCellsParams(
                 name=DATASET, scope="cycle", campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, at=at, limit=1000
             )
-            read = log.logged(log.scoped(stores))
-            label = {c.key: c.label for c in read.candidates}
+            logged = log.logged(log.scoped(stores))
+            label = {c.key: c.label for c in logged.candidates}
             seen: dict[int, set[str]] = {}
-            for cell in read.cells:
+            for cell in logged.cells:
                 if cell.fitness is not None:
                     seen.setdefault(cell.position, set()).add(label[cell.candidate])
-            c0_only = [s for s in read.samples if seen.get(s.position) == {"C0"}]
-            if missed := [s.position for s in c0_only if s.hit_spread == "never"]:
-                raise SystemExit(
-                    f"offline run: {hop.cycle_id} at {at} reads {missed}, which only C0 measured, "
-                    "as missed by the selection"
-                )
-            only_c0 += len(c0_only)
-    # No floor on the count: the parent reads only its round's draw, which every uncut arm walks.
-    print(f"the spread read {only_c0} samples only C0 measured as none of the selection's")
+            c0_only = [s for s in logged.samples if seen.get(s.position) == {"C0"}]
+            read.append(
+                {
+                    "at": at,
+                    "only_c0": [s.position for s in c0_only],
+                    "missed": [s.position for s in c0_only if s.hit_spread == "never"],
+                }
+            )
+    return read
 
 
-async def hold_up_doors(stores: Stores, hop: CycleHop, line: list[CycleHop]) -> None:
-    """Each door reads a promotion's θ hold off one served round, or its ruler's withholding: the
-    readouts of *line* name every hold the last close's series reads (a close's round block reads
-    its own) and every caveat that withholds one, the embedded and MCP reads of *hop* serve it."""
-    embedded = await answer_read(CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id), stores)
-    assert isinstance(embedded, ServedDashboard), "the dashboard read serves the dashboard"
+async def hold_up_doors(stores: Stores, hop: CycleHop, line: list[CycleHop]) -> dict[str, Any]:
+    """What each door reads of a promotion's θ hold, or of its ruler's withholding: the embedded and
+    MCP reads of *hop*'s served rounds, and whether the readouts of *line* name every hold the
+    promoting rounds serve (a close's round block reads its own) and every caveat that withholds one."""
+    embedded = cast(
+        ServedDashboard,
+        await answer_read(CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id), stores),
+    )
     asked = {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
     mcp = await HostSession(Caller(stores)).answer(CallTool(ReadKind.CYCLE_DASHBOARD, asked))
     readout = "".join(stores.campaigns.layout(at).readout.read_text("utf-8") for at in line)
     fields = {"hold_up", "hold_withheld"}
-    served = [r.model_dump(mode="json", include=fields) for r in embedded.rounds]
-    hosted = json.loads(json.dumps(mcp.value))["rounds"]
-    if served != [{k: r[k] for k in fields} for r in hosted]:
-        raise SystemExit("offline run: the MCP and embedded doors read two holds")
     promoted = [r for r in embedded.rounds if r.ending is not None and r.ending.moves_line]
-    held = [r.hold_up for r in promoted if r.hold_up is not None]
-    # A promotion serving no hold serves the caveat that withholds it, never null alone.
-    caveats = [r.hold_withheld for r in promoted if r.hold_up is None]
-    said = {
-        "promotion": bool(promoted),
-        "hold or caveat": None not in caveats,
-        "held up": all(f"held up: the promotion holds {h.text} " in readout for h in held),
-        "withheld": all(f"[{c.value}]" in readout for c in caveats if c is not None),
+    return {
+        "embedded": [r.model_dump(mode="json", include=fields) for r in embedded.rounds],
+        "mcp": [{k: r[k] for k in fields} for r in json.loads(json.dumps(mcp.value))["rounds"]],
+        "promoted": len(promoted),
+        "held_up": {
+            r.hold_up.text: f"held up: the promotion holds {r.hold_up.text} " in readout
+            for r in promoted
+            if r.hold_up is not None
+        },
+        # A promotion serving no hold serves the caveat that withholds it, never null alone.
+        "withheld": [
+            None if r.hold_withheld is None else {r.hold_withheld.value: f"[{r.hold_withheld.value}]" in readout}
+            for r in promoted
+            if r.hold_up is None
+        ],
     }
-    if missing := [name for name, read in said.items() if not read]:
-        raise SystemExit(f"offline run: the promoting rounds' doors read no {missing}")
-    named = sorted({c.value for c in caveats if c is not None})
-    print(f"hold read at every door: {len(held)} promotions held up, {len(caveats)} withheld {named}")
 
 
 async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
@@ -1109,7 +1155,6 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
     the operator's override, banked once, each cell its origin walk sends sent once; resumed once it answers,
     the origin passes on health, each lost cell re-sent once, on no fork. Broken first: the archive
     then holds no answer to replay."""
-    refused = 0
     config = campaign_config(optimizer, 1, bench_trigger="at_end")
     gated = config.optimization.model_copy(update={"origin_gate": "strict"})
     config = config.model_copy(update={"optimization": gated})
@@ -1125,44 +1170,36 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
         decided = stores.campaigns.standing_rounds(hop, moment=None).decisions.get(0, [])
         return [d.inputs.by for d in decided if isinstance(d.inputs, OriginGatePass)]
 
+    read = []
     for fixed in (False, True):
         backend.down, backend.sent = True, []
         session, result = await run_campaign(
             DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
         )
         hop, lost = session.hop, {(prompt, query) for prompt, query, _ in backend.sent}
-        if result.end.reason != StopReason.ORIGIN_GATE or passes(hop):
-            raise SystemExit(f"offline run: a refused origin ended {result.end.reason}")
+        halted = {"end": result.end.reason, "passes": passes(hop)}
         backend.down, backend.sent = not fixed, []
         session, result = await run_campaign(hop, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
-        said = f"resumed {'answering' if fixed else 'still refused'}"
-        if result.end.reason == StopReason.ORIGIN_GATE:
-            raise SystemExit(f"offline run: {said}, the origin halted at the gate again")
-        if passes(hop) != ([] if fixed else ["resume"]):
-            raise SystemExit(f"offline run: {said}, round 0 banked passes {passes(hop)}")
-        if not fixed:
-            # Round 0's walk, before the loop opens round 1: one send of a cell is its attempts,
-            # and a second send of it would exceed them.
-            attempts = Counter((p, q) for p, q, at in backend.sent if at in (None, 0))
-            if twice := sorted(q for (_, q), n in attempts.items() if n > SEND_ATTEMPTS):
-                raise SystemExit(f"offline run: {said}, round 0 sent cells {twice} twice")
-            refused = len(attempts)
-            continue
-        # The origin's every send: its lost cells, then those its walk never sent, each once.
+        # Round 0's walk, before the loop opens round 1: one send of a cell is its attempts.
+        attempts = Counter((p, q) for p, q, at in backend.sent if at in (None, 0))
+        # The origin's every send: its lost cells, then those its walk never sent.
         origin = {prompt for prompt, _ in lost}
         resent = [(p, q) for p, q, _ in backend.sent if p in origin]
-        if len(resent) != len(set(resent)) or not lost <= set(resent):
-            raise SystemExit(f"offline run: {said}, {len(resent)} origin sends re-measured {len(lost)} lost cells")
-        cycles = stores.campaigns.campaign_cycles(hop.campaign_id)
-        if session.hop != hop or len(dict(cycles)) != 1:
-            raise SystemExit(f"offline run: {said}, the origin was re-measured onto a fork")
-        if stop_reason_outcome(result.end.reason).exit_code:
-            raise SystemExit(f"offline run: {said}, the line ended {result.end.reason}")
-        print(
-            f"gated halts twice; the override banked once, its origin walk sending {refused} "
-            f"cells once each; the fixed origin sent its {len(lost)} lost cells once "
-            f"({len(resent)} origin sends) and ran on to {result.end.reason}"
+        read.append(
+            {
+                "halted": halted,
+                "resumed": {"end": result.end.reason, "passes": passes(hop)},
+                "exit_code": stop_reason_outcome(result.end.reason).exit_code,
+                "forked": session.hop != hop,
+                "cycles": len(dict(stores.campaigns.campaign_cycles(hop.campaign_id))),
+                "sent_past_attempts": sorted(q for (_, q), n in attempts.items() if n > SEND_ATTEMPTS),
+                "lost": len(lost),
+                "lost_resent": len(lost & set(resent)),
+                "resent": len(resent),
+                "resent_once": len(set(resent)),
+            }
         )
+    file_read(workspace, still_refused=read[0], answering=read[1])
 
 
 def mixed_panel(stores: Stores, dataset: str) -> None:
@@ -1170,7 +1207,8 @@ def mixed_panel(stores: Stores, dataset: str) -> None:
     seats on each of `L4_BENCHMARKS`: a round's draw spreads over them, its walk interleaves them
     (`members.py::AdaptiveQueue.draw`) and the origin panel seats each, as no one-benchmark panel can."""
     definition = read_dataset_definition(resolve_dataset(stores, dataset))
-    assert definition is not None and definition.panel is not None, f"{dataset} owns a panel"
+    if definition is None or definition.panel is None:
+        raise KeyError(f"{dataset} owns no panel")
     search = [
         {"kind": "seat", "id": f"{name.replace('/', '-')}/seed-{seed}", "inner_dataset": name, "run_seed": seed}
         for name in L4_BENCHMARKS
@@ -1197,23 +1235,23 @@ async def run_l4(workspace: Path, member: str, *, rows: int) -> None:
     opt["nodes"]["adaptive_queue"]["config"].update(sp_budget_round=4, strata="dataset")
     config = CampaignConfig.model_validate(raw)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
-    harness.router.llm.says = throttled_once(harness.router.llm.says)
+    throttled: list[str] = []
+    harness.router.llm.says = throttled_once(harness.router.llm.says, throttled)
     session, result = await run_campaign(
         dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
     )
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
-    askers = {asker for asker, _, _ in harness.llm.turns if asker}
-    heard = Counter(
-        line["record_type"]
-        for ledger in Root.from_env().home.glob("**/.runtime/cycle_events.jsonl")
-        for line in _jsonl(ledger)
-        if line["record_type"] in ("provider_hold", "provider_eased")
-    )
-    if heard["provider_hold"] != 1 or heard["provider_eased"] != 1:
-        raise SystemExit(f"offline run: {workspace.name}'s one 429 was heard as {dict(heard)}, not one hold eased")
-    print(
-        f"{workspace.name} outer {result.end.reason}: {len(askers)} inner campaigns asked, "
-        f"{harness.backend.cells} inner cells measured, one provider hold eased"
+    # Each ledger by its sender (`offline_world.py::_asker`: the outer's own, then each inner cell's).
+    ledgers = {"": stores.campaigns.layout(session.hop).ledger}
+    ledgers |= {cell: cycle / ".runtime" / "cycle_events.jsonl" for cell, cycle in _inner_runs(stores)}
+    eased = ("provider_hold", "provider_eased")
+    file_read(
+        workspace,
+        throttled=throttled,
+        heard={
+            sender: [line["record_type"] for line in _jsonl(ledger) if line["record_type"] in eased]
+            for sender, ledger in ledgers.items()
+        },
     )
 
 
@@ -1347,27 +1385,20 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
             }
 
     foreign_only = set().union(*(filed(c) for c in subjects)) - set().union(*(filed(c) for _, c in arms.values()))
-    for name, (_, cid) in arms.items():
-        seen = memory(cid)
-        walked = filed(cid)
-        if seen & foreign_only or not seen <= walked:
-            raise SystemExit(f"offline run: arm {name}'s memory reads an answer it did not walk")
-        # The filings, never the distinct cells memory stands: a cell coalesced with a twin in flight
-        # files nothing, so how many twins coalesce is a race, and a count of them moves run to run.
-        print(f"arm {name}: memory holds only its own {len(walked)} filed answers, none of {len(foreign_only)} foreign")
+    # Per arm, the answers its memory reads that it never walked (the filings, never the distinct
+    # cells memory stands: how many twins coalesce in flight is a race), and the elections that read
+    # another ruler reach than its head-to-head's freeze plus its own lines.
+    read: dict[str, Any] = {"unwalked": {}, "elections": {}, "off_freeze": {}}
     record = stores.campaigns.load_group("h2h")
     assert record is not None, "the arms joined no head-to-head"
     for name, (cycle, cid) in arms.items():
+        seen = memory(cid)
+        read["unwalked"][name] = len(seen & foreign_only | seen - filed(cid))
         hop = CycleHop(campaign_id=cid, cycle_id=cycle.name)
         series = stores.campaigns.standing_rounds(hop, moment=None).series.values()
         own = RulerOwn(campaign=cid, since=record.ruler_version)
-        read = {s.stamp.own for s in series}
-        if read != {own}:
-            raise SystemExit(
-                f"offline run: arm {name} read ruler reaches {read}, its head-to-head froze "
-                f"{record.ruler_version} for {cid}"
-            )
-        print(f"arm {name}: every election read its head-to-head's freeze plus its own lines")
+        read["elections"][name] = len(series)
+        read["off_freeze"][name] = sum(s.stamp.own != own for s in series)
     ev = subject_evidence(stores, [Subject(c) for c in subjects])
     table = ev.head_to_head
     assert table is not None
@@ -1379,7 +1410,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
         f"guard {[(r.optimizer, r.guard.state.value) for r in table.rows]}"
     )
     if foreign:
-        one_family(stores, [(cycle.name, cid) for cycle, cid in arms.values()])
+        read |= one_family(stores, [(cycle.name, cid) for cycle, cid in arms.values()])
     # An act on an arm is admitted, and takes its campaign out (decisions.md § 0009).
     name, (cycle, cid) = next(iter(arms.items()))
     forked = await CommandDispatcher(stores).answer(
@@ -1394,48 +1425,28 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     await run_job(launch.job_id, stores, job_act(), readout_sink=print)
     after = subject_evidence(stores, [Subject(c) for c in subjects]).head_to_head
     assert after is not None
-    row = next(r for r in after.rows if r.campaign_id == cid)
-    if row.guard.state is not GuardState.UNCONTROLLED:
-        raise SystemExit(f"offline run: arm {name} forked and still reads {row.guard.state}")
-    print(f"arm {name}: forked, and left its comparison: {row.guard.sentence}")
+    file_read(workspace, **read, forked=next(r.guard.state for r in after.rows if r.campaign_id == cid))
     if foreign:
         head_to_head_read(stores, [cid for _, cid in arms.values()], subjects[-1], table)
 
 
-def one_family(stores: Stores, arms: list[tuple[str, str]]) -> None:
-    """The arms alone (*arms*: each one's cycle and campaign, oldest first) read controlled, each
-    pair of treatments one contrast, corrected as one family, whether an arm is read as its
-    campaign or its cycle beside it."""
+def one_family(stores: Stores, arms: list[tuple[str, str]]) -> dict[str, Any]:
+    """The head-to-head the arms alone read (*arms*: each one's cycle and campaign, oldest first),
+    and its contrasts where the first arm is read as its cycle, beside the rest and beside them all."""
     cids = [cid for _, cid in arms]
-    table = subject_evidence(stores, [Subject(c) for c in cids]).head_to_head
-    assert table is not None
-    if table.verdict is not True or {r.guard.state for r in table.rows} != {GuardState.CONTROLLED}:
-        raise SystemExit(f"offline run: the arms alone read {[r.guard for r in table.rows]}")
-    names = [r.optimizer for r in table.rows]
-    pairs = [(c.a.optimizer, c.b.optimizer) for c in table.contrasts]
-    if pairs != [(a, b) for i, a in enumerate(names) for b in names[i + 1 :]]:
-        raise SystemExit(f"offline run: the contrasts {pairs} are not each pair, the older arm `a`")
-    lifts = []
-    for contrast in table.contrasts:
-        lift = contrast.lift
-        assert lift is not None and lift.family is not None and contrast.q_value is not None
-        if (lift.family.id, lift.family.n_tests) != ("h2h", len(pairs)) or not isclose(
-            lift.estimate.value, fmean(contrast.differences.values())
-        ):
-            raise SystemExit(f"offline run: contrast {pairs} read as family {lift.family}")
-        if contrast.q_value > lift.family.p_adjusted:
-            raise SystemExit("offline run: BH gated harder than Holm")
-        lifts.append(lift)
-    first = min(lifts, key=lambda x: x.p_value)
-    assert first.family is not None
-    if not isclose(first.family.p_adjusted, min(1.0, len(pairs) * first.p_value)):
-        raise SystemExit("offline run: the smallest p is not Holm-adjusted by the family's size")
     cycle_subject = Subject(cids[0], arms[0][0])
-    for roster in ([cycle_subject, *map(Subject, cids[1:])], [cycle_subject, *map(Subject, cids)]):
-        again = subject_evidence(stores, roster).head_to_head
-        if again is None or again.contrasts != table.contrasts:
-            raise SystemExit("offline run: a cycle read beside its campaign moved the contrasts")
-    print(f"head-to-head: {len(pairs)} contrasts, controlled, corrected as one family")
+    rosters = (
+        [Subject(c) for c in cids],
+        [cycle_subject, *map(Subject, cids[1:])],
+        [cycle_subject, *map(Subject, cids)],
+    )
+    alone, *beside = (subject_evidence(stores, roster).head_to_head for roster in rosters)
+    return {
+        "arms_alone": None if alone is None else alone.model_dump(mode="json"),
+        "beside_its_cycle": [
+            None if table is None else [c.model_dump(mode="json") for c in table.contrasts] for table in beside
+        ],
+    }
 
 
 def head_to_head_read(stores: Stores, arms: list[str], lone: str, beside: HeadToHead) -> None:
@@ -2452,6 +2463,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         # On a warm ruler, whose block race catches an early arm up past its own walk.
         Leg("potter", f"{CROSSED}-l2", (l2_host, *warmly), "crossover hosted by L2"),
         Leg("potter", ARRIVED, arrival, "arrival order"),
+        # A cell landed inside a pause is banked, so the resume replays one more than `RESUMED`'s.
+        Leg("potter", STEPPED, (*warmly, walked, "--step"), "a cell landed inside a pause"),
         Leg("potter", CAPPED, capped, "a cap lowered under calls out"),
         Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account"),
     ]
