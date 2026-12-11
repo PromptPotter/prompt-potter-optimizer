@@ -3,6 +3,7 @@ proven on a clone first, and all of it written only where nothing refuses. Nothi
 written: the old code would run on what it wrote."""
 
 import contextlib
+import dataclasses
 import functools
 import math
 import sys
@@ -22,7 +23,14 @@ from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree, steps_from, translated
-from promptpotter.application.maintenance.reset import ResetPlan, holder_in_reach, live_jobs, plan_reset, resetting
+from promptpotter.application.maintenance.reset import (
+    ResetPlan,
+    apply_reset,
+    holder_in_reach,
+    live_jobs,
+    plan_reset,
+    resetting,
+)
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.notices import tell_landed
 from promptpotter.application.optimizer_contract import NODE_MEMBERS
@@ -42,6 +50,7 @@ from promptpotter.config.paths import enter_home, jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, RELEASE_PATTERN, release_order
 from promptpotter.domain.command_kinds import NextAct
+from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
@@ -238,8 +247,7 @@ class Landing(NamedTuple):
     migrated: tuple[str, ...] = ()
     # Where a step could not translate a file, a writer may yet write the root, or its clone did not link: nothing past.
     steps_refused: LandingRefusal | None = None
-    # Steps walked and proven on a clone of the root (`_proven_on_clone`): nothing here was written to the root, and
-    # every path it names lies under the clone.
+    # Steps walked and proven on a clone of the root (`_proven_on_clone`): nothing here was written to the root.
     on_clone: bool = False
     # A dry run's: the live process whose token refuses the landing itself while it holds (`land`).
     held_by: Path | None = None
@@ -647,43 +655,121 @@ def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
     return _UNPLANNED._replace(migrated=tuple(said))
 
 
+def _run_data(root: Root) -> ResetPlan:
+    """A reset of the whole root cut to the files a row files as run data: what goes before its steps walk, so a step
+    reads survivors only. A file no row names stays for the plan to judge after them (`plan_landing`): a survivor a
+    pending step would move may sit at a path today's rows do not name."""
+    swept = plan_reset(root.projects_root, tenant_id=None)
+    return dataclasses.replace(swept, drops=tuple(drop for drop in swept.drops if drop.kind is not None))
+
+
+def _reset_counts(landing: Landing, dropped: ResetPlan | None) -> Landing:
+    """*landing*'s reset with the run data *dropped* before its steps walked counted among its drops."""
+    if dropped is None or landing.reset is None:
+        return landing
+    return landing._replace(reset=dataclasses.replace(landing.reset, drops=(*dropped.drops, *landing.reset.drops)))
+
+
+def _on_root(proof: Landing, home: Path, clone: Path) -> Landing:
+    """*proof*, read on *clone*, said by the paths its files have under *home*: the clone is gone once the proof
+    returns, so every reader and renderer names a file that exists."""
+
+    def at(path: Path) -> Path:
+        return home / path.relative_to(clone) if path.is_relative_to(clone) else path
+
+    def each[T: (Unloadable, RowDrops)](ones: tuple[T, ...]) -> tuple[T, ...]:
+        return tuple(one._replace(path=at(one.path)) for one in ones)
+
+    plan, refused = proof.reset, proof.steps_refused
+    return proof._replace(
+        reset=None
+        if plan is None
+        else dataclasses.replace(
+            plan,
+            projects_root=at(plan.projects_root),
+            roots=tuple(map(at, plan.roots)),
+            workspaces=tuple(WorkspaceDir(at(one)) for one in plan.workspaces),
+            drops=tuple(dataclasses.replace(drop, path=at(drop.path)) for drop in plan.drops),
+        ),
+        caches=each(proof.caches),
+        rows=each(proof.rows),
+        torn=each(proof.torn),
+        unknown=tuple(map(at, proof.unknown)),
+        unloadable=each(proof.unloadable),
+        kept=each(proof.kept),
+        swaps=tuple(map(at, proof.swaps)),
+        refunds=tuple(
+            one._replace(book=ChargeBook(at(one.book.account_dir)), unit=at(one.unit)) for one in proof.refunds
+        ),
+        steps_refused=None if refused is None else refused._replace(paths=tuple(map(at, refused.paths))),
+        unproven=each(proof.unproven),
+    )
+
+
+def _standing(clone: Path) -> LandingRefusal | None:
+    """A proof's clone its removal leaves standing: its links would hold old files' bytes on disk."""
+    try:
+        rmtree_robust(clone)
+    except OSError as failed:
+        return LandingRefusal(f"its proof's clone stands: {failed.strerror}", (clone,), "remove it, then land again")
+    return None
+
+
 def _proven_on_clone(root: Root, walk: Sequence[Step], *, reset: bool) -> Landing:
     """*walk* walked, and the proof read, on a clone of the root whose every file links its original
-    (`io.py::link_tree`): a step and the proof replace a file whole or write nothing, so the root stays as it was."""
+    (`io.py::link_tree`): a step and the proof replace a file whole or write nothing, so the root stays as it was.
+    Under *reset* the reset's run data goes from the clone first (an unlink of a link reaches no original). Its answer
+    names root paths (`_on_root`) and stands whatever the clone's removal does: a clone left standing refuses, by its
+    path, where the proof did not."""
     clone = root.home / LANDING_PROOF_DIR
     try:
-        try:
-            link_tree(root.home, clone)
-        except OSError as failed:
-            # Another mount under the root, a filesystem without hard links, a file this user may not link.
-            refusal = LandingRefusal(
-                f"its clone cannot link {failed.filename}: {failed.strerror}",
-                () if failed.filename is None else (Path(failed.filename),),
-                "keep the root on one filesystem its user may hard-link in, then land again",
-            )
-            return _UNPLANNED._replace(steps_refused=refusal, on_clone=True)
-        cloned = Root.at(clone)
-        if (walked := walk_steps(cloned, walk)).refused is None:
-            walked = plan_landing(cloned, reset=reset)._replace(migrated=walked.migrated)
-        # A job names its workspace on the root, never on the clone, so the proof reads no job's reach: none may stand.
-        if walked.refused is None and (live := live_jobs(JobRegistry.attach(jobs_dir(cloned.projects_root)))):
-            walked = _held(f"{live[0].what} ({live[0].job_id})")._replace(migrated=walked.migrated)
-        return walked._replace(on_clone=True)
+        proof = _on_root(_proof(root.home, clone, walk, reset=reset), root.home, clone)
     finally:
-        rmtree_robust(clone)
+        standing = _standing(clone)
+    return proof if standing is None or proof.refused is not None else proof._replace(steps_refused=standing)
+
+
+def _proof(home: Path, clone: Path, walk: Sequence[Step], *, reset: bool) -> Landing:
+    try:
+        link_tree(home, clone)
+    except OSError as failed:
+        # Another mount under the root, a filesystem without hard links, a file this user may not link.
+        refusal = LandingRefusal(
+            f"its clone cannot link {failed.filename}: {failed.strerror}",
+            () if failed.filename is None else (Path(failed.filename),),
+            "keep the root on one filesystem its user may hard-link in, then land again",
+        )
+        return _UNPLANNED._replace(steps_refused=refusal, on_clone=True)
+    cloned = Root.at(clone)
+    # A reset's refusal is its plan's, asked again over what the steps leave.
+    dropped = _run_data(cloned) if reset else None
+    for drop in () if dropped is None else dropped.drops:
+        unlink_robust(drop.path)
+    if (walked := walk_steps(cloned, walk)).refused is None:
+        walked = _reset_counts(plan_landing(cloned, reset=reset), dropped)._replace(migrated=walked.migrated)
+    # A job names its workspace on the root, never on the clone, so the proof reads no job's reach: none may stand.
+    if walked.refused is None and (live := live_jobs(JobRegistry.attach(jobs_dir(cloned.projects_root)))):
+        walked = _held(f"{live[0].what} ({live[0].job_id})")._replace(migrated=walked.migrated)
+    return walked._replace(on_clone=True)
 
 
 def land(root: Root, *, reset: bool, writes: bool) -> Landing:
     """The landing every door runs, under its hold. Steps pending from the key the root was written under walk a clone
     of it first, which the proof reads (`_proven_on_clone`): a refusal there, and a dry run, end with the root
-    unwritten. Then, *writes*, they walk the root, the proof reads it again, and its writes land."""
-    # A crashed proof's clone, whether a step is pending or not: its links would hold old files' bytes on disk.
-    rmtree_robust(root.home / LANDING_PROOF_DIR)
+    unwritten. Then, *writes*, they walk the root, the proof reads it again, and its writes land.
+
+    Under *reset* no step reads what the reset drops: its run data goes first, on the clone and then on the root under
+    the reset's own guard (`reset.py::resetting`), and the steps walk what is left. A crash between that drop and the
+    steps' stamps leaves the run data gone and the steps unwalked: the next entry lands the root again."""
+    # A crashed proof's clone, whether a step is pending or not.
+    if (standing := _standing(root.home / LANDING_PROOF_DIR)) is not None:
+        return _UNPLANNED._replace(steps_refused=standing)
     try:
         walk = _pending(root)
     except StepRefusedError as refused:
         return _steps_refused((), refused)
     walked = _UNPLANNED
+    dropped: ResetPlan | None = None
     if walk:
         jobs = jobs_dir(root.projects_root)
         live = next((path for path in producer_lock.other_producers(jobs) if producer_lock.held(path)), None)
@@ -693,10 +779,27 @@ def land(root: Root, *, reset: bool, writes: bool) -> Landing:
         proof = _proven_on_clone(root, walk, reset=reset)._replace(held_by=live)
         if proof.refused is not None or not writes:
             return proof
+        if reset:
+            apply_reset(dropped := _run_data(root))
         if (walked := walk_steps(root, walk)).refused is not None:
             return walked
-    landing = plan_landing(root, reset=reset)._replace(migrated=walked.migrated)
+    landing = _reset_counts(plan_landing(root, reset=reset), dropped)._replace(migrated=walked.migrated)
     return apply_landing(root, landing) if writes and landing.refused is None else landing
+
+
+def reset_refusal(root: Root) -> str | None:
+    """Why `reset`, which plans by today's rows without landing the root, may not plan it: a step pending, or newer code
+    landed it, may hold a survivor at a path today's rows do not name, and a reset drops every file no row names. A
+    root never landed is read by today's rows, as its landing reads it."""
+    if (newer := _newer(root.projects_root)) is not None:
+        return f"v{newer} landed it, and this code is v{APP_VERSION}: reset it under the release that landed it"
+    try:
+        pending = _pending(root)
+    except StepRefusedError as refused:
+        return f"a step cannot translate it: {refused.why}"
+    if pending:
+        return f"{len(pending)} step(s) pending: `land-data --reset` drops its run data, then walks them over the rest"
+    return None
 
 
 def _landed(root: Root) -> bool:

@@ -6,7 +6,6 @@ from promptpotter.application.maintenance.archive_maintenance import ArchiveInve
 from promptpotter.application.maintenance.landing import LandedStamp, Landing
 from promptpotter.application.maintenance.reset import ResetPlan
 from promptpotter.domain.command_payloads import ARCHIVE_MODE_INFO, ArchiveMode
-from promptpotter.infrastructure.data_root import LANDING_PROOF_DIR
 
 _MB = 1024 * 1024
 
@@ -39,8 +38,7 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
     lines += [f"unproven {one.said}" for one in landing.unproven]
     if landing.tally:
         lines.append(f"in all: {landing.tally}")
-    # Its paths name the clone the steps were proven on, which went with the proof.
-    clone = f" on a clone of the root ({LANDING_PROOF_DIR}, gone)" if landing.on_clone else ""
+    clone = " on a clone of the root" if landing.on_clone else ""
     if landing.refusal is None:
         lines.append(f"{'landed' if written else 'would land'}: proven {landing.proven:,} file(s){clone}")
         if landing.held_by is not None:

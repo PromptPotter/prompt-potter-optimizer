@@ -559,11 +559,13 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "reset",
         "cli.commands.writes:cmd_reset",
         terminal_only="it drops run data under the operator's own hand, which no tenant door may",
+        lands_at_entry=False,
         help="Drop the selected tenant's run data and every file no row of `infrastructure/data_root.py` names; keep "
         "survivors (who an account is, its keys, the install's config) and the caches; what it was granted and charged "
-        "is run data (decisions § 0011), so the next `new` hits cache. "
-        "Refused, exit 3, while a run in reach is live or a draft is held. The escape hatch after a reshape of run "
-        "data.",
+        "is run data (decisions § 0011), so the next `new` hits cache. It loads nothing first: run data that no "
+        "longer loads is what it drops. Refused, exit 3, while a run in reach is live or a draft is held, and where a "
+        "landing step is pending or newer code landed the root: after a reshape, `land-data --reset` is the escape "
+        "hatch.",
         args=(
             Arg(
                 "--all-tenants",
@@ -665,8 +667,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             Arg(
                 "--reset",
                 action="store_true",
-                help="Also drop every account's run data and every file no row names, as "
-                "`reset --all-tenants` does; refused while a run is live.",
+                help="Also drop every account's run data, as `reset --all-tenants` does, before any pending step "
+                "walks, so no step reads what it drops; a file no row names still refuses; refused while a run is live.",
             ),
             Arg(
                 "--dry-run",

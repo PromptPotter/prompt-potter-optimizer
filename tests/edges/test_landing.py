@@ -387,14 +387,117 @@ def test_a_landing_proves_its_steps_on_a_clone_so_a_refused_or_dry_one_writes_no
     ledger = laid_ledger(unread.stores.campaigns.cycle_dir(unread.kept_hop)).path
     append_jsonl(ledger, {"record_type": "decision", "kind": "fork_cut"})
     before = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
-    clone, events = root.home / LANDING_PROOF_DIR, unread.events.relative_to(root.home)
     for writes in (False, True):
         proof = land(root, reset=False, writes=writes)
-        named = [one.path.relative_to(clone) for one in proof.unloadable]
-        assert proof.refused and proof.on_clone and named == [events], proof.said
+        named = [one.path for one in proof.unloadable]
+        assert proof.refused and proof.on_clone and named == [unread.events], proof.said
+        assert all(path.is_file() for path in proof.refused.paths), "a proof named a path that is gone"
         assert "1 decision line(s) dropped" in proof.migrated[0], proof.migrated
         after = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
         assert after == before, f"a landing its clone refused wrote the root (writes={writes})"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_proof_whose_clone_will_not_go_still_answers_its_refusal(
+    unread: _Unread, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = unread.stores.root
+    _stamped(root, "4c5723430cdfc331")
+    remove = store_io.rmtree_robust
+
+    def stuck(path: Path) -> None:
+        if path.exists():
+            raise PermissionError(13, "held", str(path))
+        remove(path)
+
+    with monkeypatch.context() as held:
+        held.setattr(landing_module, "rmtree_robust", stuck)
+        proof = land(root, reset=False, writes=False)
+        # Its next entry says the clone it finds standing, as a refusal, never a raise.
+        standing = land(root, reset=False, writes=False).refused
+    assert proof.refused is not None and [one.path for one in proof.unloadable] == [unread.events], proof.said
+    assert standing is not None and standing.paths == (root.home / LANDING_PROOF_DIR,), standing
+    remove(root.home / LANDING_PROOF_DIR)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to delete a read-only file")
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_dry_run_proof_leaves_a_read_only_files_mode_on_the_root(unread: _Unread) -> None:
+    root = unread.stores.root
+    _stamped(root, "4c5723430cdfc331")
+    unread.events.chmod(0o444)
+    mode = unread.events.stat().st_mode
+    land(root, reset=False, writes=False)
+    assert unread.events.stat().st_mode == mode, "a proof's clone moved a root file's mode"
+    unread.events.chmod(0o644)
+
+
+def _unstepped(unread: _Unread) -> Path:
+    """A step pending over the root, and a cycle's ledger it cannot read (a line no JSON parser takes)."""
+    _stamped(unread.stores.root, "4c5723430cdfc331")
+    ledger = laid_ledger(unread.stores.campaigns.cycle_dir(unread.kept_hop)).path
+    with ledger.open("a", encoding="utf-8") as torn:
+        torn.write("{torn\n")
+    return ledger
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_reset_landing_drops_run_data_no_step_can_read_and_names_it_where_it_lies(unread: _Unread) -> None:
+    root, ledger = unread.stores.root, _unstepped(unread)
+    refused = land(root, reset=False, writes=True)
+    assert refused.refusal is not None and "a step cannot translate it" in refused.refusal, refused.said
+    for writes in (False, True):
+        landing = land(root, reset=True, writes=writes)
+        assert landing.refused is None, landing.refusal
+        assert landing.reset is not None and ledger in {drop.path for drop in landing.reset.drops}, landing.said
+        assert ledger.exists() is not writes, f"the reset's drop (writes={writes})"
+    stamp = last_landing(root.projects_root)
+    assert stamp is not None and stamp.key == landing_key(), "a reset landing left its root unlanded"
+
+
+def _verb(monkeypatch: pytest.MonkeyPatch, stores: Stores, *argv: str) -> int:
+    with monkeypatch.context() as cli:
+        cli.setenv("PROMPTPOTTER_HOME", str(stores.projects_root.parent))
+        cli.setattr(sys, "argv", ["promptpotter", *argv])
+        try:
+            cli_main.main()
+        except SystemExit as exited:
+            return int(exited.code or 0)
+    return 0
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_reset_dry_run_over_a_root_never_landed_plans_the_run_data_it_cannot_load(
+    unread: _Unread, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stores = unread.stores
+    assert last_landing(stores.projects_root) is None, "guard: a mint lands no root"
+    exited = _verb(monkeypatch, stores, "reset", "--all-tenants", "--dry-run")
+    said = capsys.readouterr()
+    assert exited == 0 and "reset --dry-run" in said.out, said
+    assert unread.events.is_file() and last_landing(stores.projects_root) is None, "a dry run wrote the root"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_reset_with_a_step_pending_refuses_naming_the_landing_that_resets_and_drops_nothing(
+    built_stores: Stores,
+    offline: Router,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hop = asyncio.run(World(built_stores, offline, tmp_path / "world").minted())
+    _stamped(built_stores.root, "4c5723430cdfc331")
+    home = built_stores.root.home
+    before = {path: path.read_bytes() for path, _st in store_io.iter_files(home)}
+    exited = _verb(monkeypatch, built_stores, "reset", "--all-tenants", "--yes")
+    said = capsys.readouterr()
+    assert exited == 3 and "land-data --reset" in said.out, said
+    assert {path: path.read_bytes() for path, _st in store_io.iter_files(home)} == before, "a refused reset wrote"
+    # Landed, it resets: its act waits on the admission gate off the loop.
+    assert land(built_stores.root, reset=False, writes=True).refused is None
+    assert _verb(monkeypatch, built_stores, "reset", "--all-tenants", "--yes") == 0, capsys.readouterr()
+    assert not built_stores.campaigns.campaign_root_dir(hop.campaign_id).exists(), "a reset kept a campaign's run data"
 
 
 @pytest.mark.usefixtures("optimizing_memory", "offline")
