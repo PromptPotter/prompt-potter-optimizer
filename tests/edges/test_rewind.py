@@ -132,8 +132,8 @@ def test_a_line_rebased_onto_a_fork_names_the_fork_in_its_stop(world: World, lin
         f"the parent's stop names no fork it continues on: {stop.state.detail!r}"
     )
     minted = adopted.stores.campaigns.last(forked.hop, CycleMintedRecord)
-    assert minted is not None and minted.fork is not None
-    at = minted.fork.from_candidate
+    assert minted is not None and minted.from_candidate is not None
+    at = minted.from_candidate
     close = adopted.stores.campaigns.standing_rounds(hop, moment=None).rounds[at.round]
     label = arm_name(at.arm, close.arms[at.arm], at.round).label
     assert f"standing on {label}," in stop.state.detail, (

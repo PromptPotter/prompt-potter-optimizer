@@ -392,56 +392,140 @@ class MinibatchTested(Replayed, kind="minibatch_gate"):
         return minibatch_improves(self.parent_scores, cell_objectives(rows))[0]
 
 
+def clears_threshold(child: Mapping[str, float], cells: Collection[str], threshold: float) -> tuple[bool, float | None]:
+    """Over the *cells* it graded: passed at or above the threshold, and no graded cell passes none."""
+    if not (graded := [key for key in cells if key in child]):
+        return False, None
+    mean = mean_on(child, graded)
+    return mean >= threshold, mean
+
+
+class ThresholdTested(Replayed, kind="threshold_gate"):
+    arm: ArmKey
+    # 1-based: the blocks the arm had walked, and the threshold of that stage.
+    stage: int
+    threshold: float
+    cells: list[str]
+    mean: float | None
+
+    def replay(self, ctx: ReplayContext) -> bool:
+        rows = ctx.round_data.rows(self.arm)
+        return clears_threshold(cell_objectives(rows), self.cells, self.threshold)[0]
+
+
+class BeatsBarKnobs(StrictModel):
+    couplings: ClassVar[tuple[Coupling, ...]] = (
+        Coupling(
+            name="thresholds_under_the_parents_bar",
+            knobs=("thresholds", "bar"),
+            relation="thresholds are the bars bar=fixed tests each stage against.",
+            consequence=(
+                "thresholds is set off the manifest's value, but bar=parent tests an arm against its "
+                "parent's scores, so the setting is inert."
+            ),
+            severity="inert",
+            predicate=lambda k, f: k.bar == "parent" and k.thresholds != f.declared.thresholds,
+        ),
+        Coupling(
+            name="fixed_bar_without_a_threshold",
+            knobs=("bar", "thresholds"),
+            relation="bar=fixed tests an arm's stage i against thresholds[i-1].",
+            consequence="thresholds is empty, so the gate would test nothing and pass every arm.",
+            severity="refused",
+            predicate=lambda k, _: k.bar == "fixed" and not k.thresholds,
+        ),
+    )
+
+    bar: Annotated[Literal["parent", "fixed"], Knob(Estimand.STOPPING)] = Field(
+        description="What an arm must beat to walk on. parent: strictly above its own parent's mean "
+        "objective on the cells both graded, tested once, on its first block. fixed: `thresholds`, "
+        "whatever its parent scored. A looser bar sends more arms onto the rest of the panel, each "
+        "paying its remaining cells."
+    )
+    thresholds: Annotated[list[float], Knob(Estimand.STOPPING)] = Field(
+        description="Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective "
+        "over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade "
+        "passes a stage at >= its threshold), and a walk past the last stage passed. One value is a "
+        "fixed gate, several a cascade. Stated on this campaign's formula (the row's `objective` "
+        "grade): a threshold never carries across two formulas."
+    )
+
+
+def bar_test(
+    knobs: BeatsBarKnobs, bars: Mapping[str, MinibatchBar], arm: ArmKey, rows: Sequence[GradedCell], block_size: int
+) -> tuple[MinibatchTested | ThresholdTested, bool] | None:
+    """The test *knobs* declare of an arm on the *rows* it has taken, and whether it passed;
+    ``None`` past the bar's last stage: a walk past it passed."""
+    stage = max(1, -(-len(rows) // block_size))
+    child = cell_objectives(rows)
+    if knobs.bar == "fixed":
+        if stage > len(knobs.thresholds):
+            return None
+        threshold = knobs.thresholds[stage - 1]
+        passed, mean = clears_threshold(child, child, threshold)
+        return ThresholdTested(arm=arm, stage=stage, threshold=threshold, cells=list(child), mean=mean), passed
+    # Tested once, on its minibatch.
+    if stage > 1:
+        return None
+    if (held := bars.get(arm)) is None:
+        raise KeyError(
+            f"the gate tests arm {arm[:8]}, for which no proposer this round banked a "
+            "bar: the gate reads each arm against its own parent"
+        )
+    accepted, sigma, sigma_prime = minibatch_improves(held.objectives, child)
+    tested = MinibatchTested(
+        arm=arm, parent_id=held.parent_id, parent_scores=held.objectives, sigma=sigma, sigma_prime=sigma_prime
+    )
+    return tested, accepted
+
+
 class BeatsBarTest(Test):
+    knobs: ClassVar[type[StrictModel]] = BeatsBarKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({MinibatchBars})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay})
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
         self._replay = ctx.read(Replay)
-        self._bars = ctx.recall(MinibatchBars, ctx.round_num).bars
+        self._knobs = ctx.knobs(BeatsBarKnobs)
+        self._bars = ctx.recall(MinibatchBars, ctx.round_num).bars if self._knobs.bar == "parent" else {}
 
     @property
     def n_priors(self) -> int:
-        return 1
+        return 1 if self._knobs.bar == "parent" else 0
 
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         stops: dict[ArmKey, StopSignal] = {}
         for cid, walk in view.walks.items():
-            arm_rows = walk.taken
-            # Tested once, on its minibatch: a walk past it passed.
-            if len(arm_rows) > self.block_size:
+            if (test := bar_test(self._knobs, self._bars, cid, walk.taken, self.block_size)) is None:
                 continue
-            if (held := self._bars.get(cid)) is None:
-                raise KeyError(
-                    f"{self.node} tests arm {cid[:8]}, for which no proposer this round banked a "
-                    "bar: the gate reads each arm against its own parent"
-                )
-            parent_id, bar = held.parent_id, held.objectives
-            accepted, sigma, sigma_prime = minibatch_improves(bar, cell_objectives(arm_rows))
-            self._replay.decide(
-                MinibatchTested(arm=cid, parent_id=parent_id, parent_scores=bar, sigma=sigma, sigma_prime=sigma_prime),
-                accepted,
-            )
-            if not accepted:
-                stops[cid] = self.stop(
-                    "eliminated",
-                    "not_improved",
-                    len(arm_rows),
-                    parent_id=parent_id,
-                    sigma=sigma,
-                    sigma_prime=sigma_prime,
-                )
+            tested, accepted = test
+            self._replay.decide(tested, accepted)
+            if accepted:
+                continue
+            if isinstance(tested, ThresholdTested):
+                gate, read = "below_threshold", tested.model_dump(include={"stage", "threshold", "mean"})
+            else:
+                gate, read = "not_improved", tested.model_dump(include={"parent_id", "sigma", "sigma_prime"})
+            stops[cid] = self.stop("eliminated", gate, len(walk.taken), **read)
         return stops
 
     def judge(self, signal: StopSignal | None, _key: ArmKey, _labels: Mapping[ArmKey, str]) -> Elimination | None:
         if signal is None or (context := self.block_context(signal)) is None:
             return None
         cr = signal.check_result
+        where = f"q{cr['queries_scored']}/{cr['total_samples']}"
+        if cr["gate"] == "below_threshold":
+            mean, threshold = cr["mean"], cr["threshold"]
+            reading = f"{mean:.3f} < {threshold:.3f}" if mean is not None else "no graded cell"
+            return Elimination(
+                reason=f"below the stage {cr['stage']} threshold {where}  {reading}",
+                context={**context, "n_priors": 0, "stage": cr["stage"], "threshold": threshold, "mean": mean},
+            )
         mean, bar = cr["sigma_prime"], cr["sigma"]
         reading = f"{mean:.3f} ≤ parent's {bar:.3f}" if mean is not None else "no shared cell"
         return Elimination(
-            reason=(f"no gain on the minibatch q{cr['queries_scored']}/{cr['total_samples']}  {reading}"),
+            reason=(f"no gain on the minibatch {where}  {reading}"),
             context={
                 **context,
                 "n_priors": 1,

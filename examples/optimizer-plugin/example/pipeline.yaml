@@ -8,10 +8,12 @@ main:
 nodes:
   example_draw:
     type: sampler
+    member: example_draw
     config:
       size: 8
   propose:
     type: llm
+    member: propose
     description: Rephrases the parent's instruction.
     makes: rephrasings
     config:
@@ -29,6 +31,7 @@ nodes:
     config: {}
   example_keep:
     type: selector
+    member: example_keep
     description: Keeps the best-scoring arm when it beats its parent.
     config: {}
 pipelines:

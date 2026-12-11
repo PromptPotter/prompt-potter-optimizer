@@ -662,18 +662,47 @@ class PipelineNode(FrozenModel):
     def description_keys(self) -> list[str]:
         return [] if self.output_schema is None else self.output_schema.description_keys
 
-    def param_kind(self, key: str) -> ParamKind:
+    def param_row(self, key: str) -> NodeParam:
+        """*key*'s row, derived on read: `narrow` and `model_copy` carry the fields, never a kept row."""
+        json_type = self.param_types.get(key)
+        allowed = self.param_allowed_values.get(key)
         if description_path(key) is not None:
-            return "description"
-        if key in self.prompt_fields:
-            return "prompt"
-        if self.param_types.get(key) in NESTED_PARAM_TYPES:
-            return "nested"
-        if key == "model":
-            return "model"
-        if key in self.param_allowed_values:
-            return "enum"
-        return JSON_TYPES.get(self.param_types.get(key, "string"), ((), "string"))[1]
+            kind: ParamKind = "description"
+        elif key in self.prompt_fields:
+            kind = "prompt"
+        elif json_type in NESTED_PARAM_TYPES:
+            kind = "nested"
+        elif key == "model":
+            kind = "model"
+        elif allowed is not None:
+            kind = "enum"
+        else:
+            kind = JSON_TYPES.get(json_type or "string", ((), "string"))[1]
+        knob = self.knob_schema or {"properties": {}}
+        prop = knob["properties"].get(key)
+        return NodeParam(
+            key=key,
+            kind=kind,
+            json_type=json_type,
+            description=self.param_descriptions.get(key, ""),
+            allowed=allowed,
+            open=key in self.param_keys or key in self.open_prompt_fields,
+            held=key in self.param_keys_held | self.prompt_fields_held,
+            knob={} if prop is None else {"declared": prop["default"], **knob_row(prop, knob.get("$defs") or {})},
+        )
+
+
+class NodeParam(NamedTuple):
+    """One key a node carries (`PipelineNode.param_row`): its facts from the node's one source."""
+
+    key: str
+    kind: ParamKind
+    json_type: str | None  # `None`: the node declared no type
+    description: str
+    allowed: list[str] | None  # `None` is no declared space, never an empty one
+    open: bool  # a proposer may write it: an opened axis or an unheld prompt field
+    held: bool  # `narrow` took it away
+    knob: Mapping[str, Any]  # the `NodeConfigParam` facts its member's knob declares; `{}` where none
 
 
 # The layer that laid a value, stamped BY a fold, never diffed against it; declared in fold order,
@@ -1198,14 +1227,14 @@ class PipelineSchema(FrozenModel):
                 stated = False
                 # UNSET is a value the node RUNS: the fold writes nothing, so serve what it resolves to.
                 unset = (ANSWER_AS_JSON if n.output_schema else ANSWER_AS_TEXT) if key == SCHEMA_TOGGLE_PARAM else None
-                kind = n.param_kind(key)
-                if kind == "description":
+                row = n.param_row(key)
+                if row.kind == "description":
                     field = described_field(
                         resolved.get(OUTPUT_SCHEMA_KEY) or (n.output_schema.json_schema if n.output_schema else None),
                         key.removeprefix(SCHEMA_DESCRIPTION_PREFIX),
                     )
                     unset = str((field or {}).get("description") or "")
-                elif kind == "model":
+                elif row.kind == "model":
                     # The CATALOGUE, never the permitted set: narrowing must not shrink `options`.
                     options = list(self.available_models if model_menu is None else model_menu)
                     permitted = self.model_options(n)
@@ -1214,43 +1243,42 @@ class PipelineSchema(FrozenModel):
                         options,
                         declared.model_options(declared_node) if declared and declared_node else permitted,
                     )
-                elif kind == "enum":
+                elif row.kind == "enum":
                     # What THIS CAMPAIGN declared, never the model-resolved space: the editor emits it back.
-                    permitted = list(n.param_allowed_values[key])
-                    absent = list(declared_node.param_allowed_values.get(key, ())) if declared_node else permitted
+                    permitted = list(row.allowed or ())
+                    absent = list(declared_node.param_row(key).allowed or ()) if declared_node else permitted
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
                     menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
                     options = list(dict.fromkeys([*menu, *permitted]))
                     stated = _narrowing_stated(permitted, options, absent)
                 never = never_axis(key)
-                reach: dict[MovableAgent, Collection[str]] = {
-                    "proposer": n.param_keys | set(n.open_prompt_fields),
-                    "optimizer": (own_axes or {}).get(n.name, set()),
-                }
+                reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (
-                    [] if never or self.pinned(n, key) else [a for a in MOVABLE_AGENTS if key in reach[a]]
+                    [] if never or self.pinned(n, key) else [a for a in MOVABLE_AGENTS if reach[a]]
                 )
-                row = NodeConfigParam(
-                    key=key,
-                    value=resolved.get(key, current.get(key, unset)),
-                    kind=kind,
-                    integer=n.param_types.get(key) == "integer",
-                    options=options,
-                    permitted=permitted,
-                    permitted_stated=stated,
-                    description=n.param_descriptions.get(key, ""),
-                    never_axis=never,
-                    movable_by=movable,
-                    source=laid.stamps.get((n.name, key), "unset"),
-                    # A key that could never be an axis is never HELD: there was none to close.
-                    held=not never and key in n.param_keys_held | n.prompt_fields_held,
-                    role=_PARAM_ROLES.get(key, ""),
-                    pickable=pickable(key, steer_bound=steer_bound),
+                params.append(
+                    NodeConfigParam(
+                        # What its member's knob declares stands over what the node declares.
+                        **{
+                            "kind": row.kind,
+                            "integer": row.json_type == "integer",
+                            "options": options,
+                            "permitted": permitted,
+                            "description": row.description,
+                            **row.knob,
+                        },
+                        key=key,
+                        value=resolved.get(key, current.get(key, unset)),
+                        permitted_stated=stated,
+                        never_axis=never,
+                        movable_by=movable,
+                        source=laid.stamps.get((n.name, key), "unset"),
+                        # A key that could never be an axis is never HELD: there was none to close.
+                        held=not never and row.held,
+                        role=_PARAM_ROLES.get(key, ""),
+                        pickable=pickable(key, steer_bound=steer_bound),
+                    )
                 )
-                if n.knob_schema and (prop := n.knob_schema["properties"].get(key)) is not None:
-                    knob = knob_row(prop, n.knob_schema.get("$defs") or {})
-                    row = row.model_copy(update={"declared": prop["default"], **knob})
-                params.append(row)
             out[n.name] = params
         return out
 

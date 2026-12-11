@@ -23,7 +23,7 @@ import pytest
 import yaml
 from factories import fact_root, installed_family, ledger_records, workspace
 from offline_run import DATASET, campaign_config, stand_in_fetch, stated, synthetic_rows, text_templates
-from offline_world import NOT_A_KEY, PROVIDER_KEYS, Router, install_network, refuse_network
+from offline_world import NOT_A_KEY, PROVIDER_KEYS, Asked, Router, install_network, refuse_network
 from offline_world import child as child_line
 from pydantic import SecretStr
 
@@ -101,7 +101,7 @@ class Script:
         return synthetic_rows(self.rows)
 
     @cached_property
-    def templates(self) -> dict[str, str]:
+    def templates(self) -> dict[str, Asked]:
         return text_templates(self.config)
 
 

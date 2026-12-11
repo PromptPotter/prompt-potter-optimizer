@@ -22,7 +22,7 @@ from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
-from promptpotter.domain.fork import FORK_DIRECTION, ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -37,44 +37,11 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.identity import Principal, acting_principal
+from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
     from promptpotter.application.session import Session
-
-
-def _fork_sibling_setup(
-    stores: Stores, parent: CycleHop, child: CycleHop, *, from_round: int, payload: ForkSpec, start: CycleStart | None
-) -> None:
-    campaign_store = stores.campaigns
-    campaign = campaign_store.campaign(child.campaign_id)
-    # Decided before anything is written: a refusal here leaves no minted, unstamped child.
-    # The babysit act its launch's verdict judged (outside what *parent*'s line permits), or a line
-    # steered outside what its campaign's root permits, which every fork of it carries.
-    at = CampaignCycle(campaign, parent.cycle_id)
-    steered = start is not None and steers_disallowed_model(
-        permitted_narrowing(stores, at), laid_calls(start.pipeline_overlay)
-    )
-    babysat = steered or fork_config(stores, at, start).steers_outside(permitted_narrowing(stores, campaign.root_cycle))
-    parent_dir = campaign_store.cycle_dir(parent)
-    new_dir = campaign_store.cycle_dir(child)
-    if new_dir.exists():
-        raise FileExistsError(f"forked cycle dir already exists: {new_dir}")
-
-    # The fork's first record: the cut, the start and the babysat stamp (decisions.md § 0005) land as
-    # one fact. It adopts its parent's lines as they stand; a parent still running appends past them.
-    campaign_store.mint_cycle(
-        child,
-        CycleMintedRecord(
-            parent=parent_address(new_dir, parent_dir),
-            forked_at_offset=CycleEventLog.open(CycleDir(parent_dir)).next_offset,
-            cut_round=from_round,
-            fork=payload,
-            start=start,
-            babysat=babysat,
-        ),
-    )
 
 
 def fork_config(stores: Stores, parent: CampaignCycle, start: CycleStart | None) -> CycleConfig:
@@ -86,11 +53,11 @@ def fork_config(stores: Stores, parent: CampaignCycle, start: CycleStart | None)
     )
 
 
-def _sibling_id(root_cycle_id: str, parent: CycleHop, payload: ForkSpec) -> str:
+def _sibling_id(root_cycle_id: str, parent: CycleHop, ask: ForkSpec) -> str:
     """Fixed length at any depth: the line is the `CycleMintedRecord` chain, never the id. The
     clock, at MICROSECOND resolution, is all that separates two forks of one parent."""
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    return f"{root_cycle_id}_fork_{stable_hash([parent.cycle_id, payload.trigger, stamp], length=8)}"
+    return f"{root_cycle_id}_fork_{stable_hash([parent.cycle_id, ask.trigger, stamp], length=8)}"
 
 
 def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) -> RoundArm:
@@ -127,9 +94,8 @@ def rebased_detail(stores: Stores, parent: CycleHop, fork: CycleHop) -> str:
     """The parent's REBASED stop's detail: the fork its line continues on and the arm it stands
     on, as its mint holds them."""
     minted = stores.campaigns.last(fork, CycleMintedRecord)
-    assert minted is not None and minted.fork is not None, "a cut mints its fork"
-    by, reason = minted.fork.issued_by.display, minted.fork.reason
-    at = minted.fork.from_candidate
+    assert minted is not None and minted.fork is not None and minted.from_candidate is not None, "a cut mints its fork"
+    by, reason, at = minted.fork.issued_by.display, minted.fork.reason, minted.from_candidate
     # The parent's own: a fork cut at run init holds no round yet.
     close = stores.campaigns.standing_rounds(parent, moment=None).rounds[at.round]
     stood = arm_name(at.arm, close.arms[at.arm], at.round).label
@@ -140,21 +106,19 @@ def cut_fork(
     stores: Stores,
     parent: CycleHop,
     fork_from_round: int,
+    ask: ForkSpec,
     *,
-    trigger: ForkTrigger,
-    reason: str,
-    issued_by: Principal,
     named: RoundArm | None = None,
     start: CycleStart | None = None,
 ) -> CycleHop:
-    """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``.
-    Answers the fork minted and untaken: `opening.py::supersede_parent` takes it."""
+    """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``; *ask* is filed as
+    given. Answers the fork minted and untaken: `opening.py::supersede_parent` takes it."""
     campaign_store = stores.campaigns
-    direction = FORK_DIRECTION[trigger]
+    direction = ask.direction
     # Only a superseding cut continues the parent's line, so only it lifts the parent's rounds.
     if direction is not ForkDirection.SUPERSEDE and fork_from_round != 0:
         raise ValueError(
-            f"cut_fork({trigger.value}) branches from the origin and lifts no parent "
+            f"cut_fork({ask.trigger.value}) branches from the origin and lifts no parent "
             f"round, so fork_from_round must be 0; got {fork_from_round}"
         )
     drawn_partition(campaign_store, parent)
@@ -169,20 +133,42 @@ def cut_fork(
             f"{'none' if standing.last_closed is None else f'0..{standing.last_closed}'}"
         )
     edge = fork_edge(standing, fork_from_round, named)
-    payload = ForkSpec(trigger=trigger, reason=reason, issued_by=issued_by, from_candidate=edge)
-    root_cycle_id = campaign_store.campaign(parent.campaign_id).root_cycle_id
-    child = parent.model_copy(update={"cycle_id": _sibling_id(root_cycle_id, parent, payload)})
-    _fork_sibling_setup(stores, parent, child, from_round=fork_from_round, payload=payload, start=start)
+    campaign = campaign_store.campaign(parent.campaign_id)
+    child = parent.model_copy(update={"cycle_id": _sibling_id(campaign.root_cycle_id, parent, ask)})
+    # Decided before anything is written: a refusal here leaves no minted, unstamped child.
+    # The babysit act its launch's verdict judged (outside what *parent*'s line permits), or a line
+    # steered outside what its campaign's root permits, which every fork of it carries.
+    at = CampaignCycle(campaign, parent.cycle_id)
+    steered = start is not None and steers_disallowed_model(
+        permitted_narrowing(stores, at), laid_calls(start.pipeline_overlay)
+    )
+    babysat = steered or fork_config(stores, at, start).steers_outside(permitted_narrowing(stores, campaign.root_cycle))
+    parent_dir = campaign_store.cycle_dir(parent)
+    new_dir = campaign_store.cycle_dir(child)
+    if new_dir.exists():
+        raise FileExistsError(f"forked cycle dir already exists: {new_dir}")
+    # The fork's first record: the cut, its edge, the start and the babysat stamp (decisions.md § 0005) land
+    # as one fact. It adopts its parent's lines as they stand; a parent still running appends past them.
+    campaign_store.mint_cycle(
+        child,
+        CycleMintedRecord(
+            parent=parent_address(new_dir, parent_dir),
+            forked_at_offset=CycleEventLog.open(CycleDir(parent_dir)).next_offset,
+            cut_round=fork_from_round,
+            from_candidate=edge,
+            fork=ask,
+            start=start,
+            babysat=babysat,
+        ),
+    )
     return child
 
 
 def cut_run_fork(
     session: Session,
     fork_from_round: int,
+    ask: ForkSpec,
     *,
-    trigger: ForkTrigger,
-    reason: str,
-    issued_by: Principal,
     named: RoundArm | None = None,
     start: CycleStart | None = None,
 ) -> CycleHop:
@@ -198,16 +184,7 @@ def cut_run_fork(
         job = job_registry.get(held.job_id)
         if job is None:
             raise RuntimeError(f"a run forks only on its own job, and {held.job_id} is gone")
-        fork = cut_fork(
-            stores,
-            parent,
-            fork_from_round,
-            trigger=trigger,
-            reason=reason,
-            issued_by=issued_by,
-            named=named,
-            start=start,
-        )
+        fork = cut_fork(stores, parent, fork_from_round, ask, named=named, start=start)
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
@@ -267,10 +244,7 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, start: CycleSta
     """*start* is the one its mint holds (`launching.py::fork_start`)."""
     hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
     keep, at = payload.keep_rounds, payload.round
-    return cut_fork(
-        stores,
-        hop,
-        at if keep else 0,
+    ask = ForkSpec(
         trigger=ForkTrigger.OPERATOR_REWIND if keep else ForkTrigger.OPERATOR_STEERED,
         reason=payload.reason
         or (
@@ -279,9 +253,8 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, start: CycleSta
             else f"operator-steered fork from {hop.cycle_id}"
         ),
         issued_by=acting_principal(stores.identity),
-        named=_named(payload),
-        start=start,
     )
+    return cut_fork(stores, hop, at if keep else 0, ask, named=_named(payload), start=start)
 
 
 def _named(payload: ForkCyclePayload) -> RoundArm | None:

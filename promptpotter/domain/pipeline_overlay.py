@@ -25,7 +25,7 @@ def node_rule(schema: PipelineSchema) -> Rule:
 
     def rule(at: tuple[str, ...]) -> Laid:
         node = schema.get_node(at[0]) if len(at) == 2 else None
-        typed = node is not None and node.param_types.get(at[1]) == "object"
+        typed = node is not None and node.param_row(at[1]).json_type == "object"
         return Laid(Lay.KEYS) if typed else call_rule(at)
 
     return rule

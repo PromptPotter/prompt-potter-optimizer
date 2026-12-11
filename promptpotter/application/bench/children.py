@@ -96,57 +96,41 @@ def overlay_failures(
     for node_name, node_params in pipeline_overlay.items():
         node = pipeline_schema.get_node(node_name)
         assert node is not None, "carried_writes strips an undeclared node first"
-        node_types = node.param_types
         node_emittable = emittable.get(node_name, set())
         proposed = running.node(node_name).model
         for param, value in node_params.items():
+            row = node.param_row(param)
+            shown, allowed = str(value), list[str]()
             if param in SCHEMA_OWNED_FIELDS or param in PARAM_FORBIDDEN_KEYS:
-                failures.append(
-                    ValidationFailure(
-                        axis=f"{node_name}.{param}", value=str(value), reason=ValidationReason.FORBIDDEN_AXIS
-                    )
-                )
-                continue
+                reason = ValidationReason.FORBIDDEN_AXIS
             # After the forbidden axes, so a leaked `provider` keeps its specific reason.
-            if param not in node_emittable:
-                failures.append(
-                    ValidationFailure(
-                        axis=f"{node_name}.{param}",
-                        value=str(value),
-                        allowed=sorted(node_emittable),
-                        reason=ValidationReason.UNKNOWN_PARAM,
-                    )
-                )
-                continue
-            declared_type = node_types.get(param)
-            if declared_type and value is not None and not json_type_admits(declared_type, value):
-                failures.append(
-                    ValidationFailure(
-                        axis=f"{node_name}.{param}",
-                        value=f"{value!r} ({type(value).__name__})",
-                        allowed=[declared_type],
-                        reason=ValidationReason.TYPE_MISMATCH,
-                    )
-                )
-                continue
+            elif param not in node_emittable:
+                reason, allowed = ValidationReason.UNKNOWN_PARAM, sorted(node_emittable)
+            elif row.json_type and value is not None and not json_type_admits(row.json_type, value):
+                reason, allowed = ValidationReason.TYPE_MISMATCH, [row.json_type]
+                shown = f"{value!r} ({type(value).__name__})"
             # `is not None`, never truthiness: `[]` is a declared axis.
-            allowed = pipeline_schema.param_options(node, param, model=proposed if isinstance(proposed, str) else None)
-            if allowed is not None and value is not None and value not in allowed:
-                declared = node.param_allowed_values.get(param) or ()
-                failures.append(
-                    ValidationFailure(
-                        axis=f"{node_name}.{param}",
-                        value=str(value),
-                        allowed=list(allowed),
-                        reason=(
-                            ValidationReason.NOT_IN_AVAILABLE_MODELS
-                            if param == "model"
-                            else ValidationReason.NOT_ACCEPTED_BY_MODEL
-                            if value in declared
-                            else ValidationReason.NOT_IN_PARAM_ALLOWED_VALUES
-                        ),
+            elif (
+                (
+                    options := pipeline_schema.param_options(
+                        node, param, model=proposed if isinstance(proposed, str) else None
                     )
                 )
+                is not None
+                and value is not None
+                and value not in options
+            ):
+                allowed = list(options)
+                reason = (
+                    ValidationReason.NOT_IN_AVAILABLE_MODELS
+                    if param == "model"
+                    else ValidationReason.NOT_ACCEPTED_BY_MODEL
+                    if value in (row.allowed or ())
+                    else ValidationReason.NOT_IN_PARAM_ALLOWED_VALUES
+                )
+            else:
+                continue
+            failures.append(ValidationFailure(axis=f"{node_name}.{param}", value=shown, allowed=allowed, reason=reason))
     return failures
 
 

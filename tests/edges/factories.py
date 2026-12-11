@@ -16,7 +16,7 @@ from typing import Any
 
 from factories import LAUNCHED_DATASET, fake_connector, installed_family, pipeline_schema, priced, prompted, scorer_of
 from offline_run import stand_in_fetch, text_templates
-from offline_world import Router
+from offline_world import Asked, Router
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.datasets.authored import (
@@ -282,7 +282,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
     root = stores.install_datasets_root
     family, leaf = LAUNCHED_DATASET.split("/")
     seats = {name: f"{family}-{name}/{leaf}" for name in _SEAT_NODES}
-    templates: dict[str, str] = {}
+    templates: dict[str, Asked] = {}
     for name, nodes in _SEAT_NODES.items():
         seat_family = root / seats[name].split("/")[0]
         shutil.copytree(install_datasets_root() / family, seat_family, dirs_exist_ok=True)

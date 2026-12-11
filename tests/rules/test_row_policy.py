@@ -21,13 +21,17 @@ from promptpotter.application.bench.resume import replay_all_mismatches
 from promptpotter.application.optimizers.capo.members import PopulationKept
 from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.race import (
+    BeatsBarKnobs,
     BoundStopped,
     CapoObjective,
     EliminationCut,
+    MinibatchBar,
     MinibatchTested,
     PairedTCut,
     PoBBCheck,
     PoBBStop,
+    ThresholdTested,
+    bar_test,
 )
 from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
@@ -321,6 +325,7 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         (cut, True),
         (paired, True),
         (MinibatchTested(arm=unwalked, parent_id="p", parent_scores={"g0": 0.0}, sigma=0.0, sigma_prime=1.0), True),
+        (ThresholdTested(arm=unwalked, stage=1, threshold=0.0, cells=["g0"], mean=1.0), True),
         (
             RoundWinner(
                 arms=[unwalked],
@@ -355,3 +360,53 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
     ):
         survived = PopulationKept(survivors=[unwalked, bar_arm], earlier=earlier)
         assert survived.rank(rows) == ranked, f"population_kept on {earlier} ranked otherwise"
+
+
+def _replays(tested: MinibatchTested | ThresholdTested, passed: bool, rows: Sequence[Any]) -> bool:
+    banked = _round(round=3, cells={tested.arm: sheet(rows)})
+    return replay_all_mismatches(banked, [decision(tested, passed, node=None)]) == []
+
+
+def test_a_gates_bar_is_its_parents_scores_or_its_threshold_as_its_knob_declares() -> None:
+    block = 2
+    # (its own objective, its parent's): `between` sits under its parent and over the 0.4
+    # threshold, `mirror` over its parent and under the threshold.
+    arms = {ArmKey("between"): (0.5, 0.8), ArmKey("mirror"): (0.3, 0.1)}
+    rows = {arm: [measurement(i, 1.0, objective=own) for i in range(block)] for arm, (own, _) in arms.items()}
+    bars: dict[str, MinibatchBar] = {
+        arm: MinibatchBar(parent_id="p", objectives={str(i): parent for i in range(block)})
+        for arm, (_, parent) in arms.items()
+    }
+    for knobs, walks_on in (
+        (BeatsBarKnobs(bar="parent", thresholds=[]), "mirror"),
+        (BeatsBarKnobs(bar="fixed", thresholds=[0.4]), "between"),
+    ):
+        for arm in arms:
+            test = bar_test(knobs, bars, arm, rows[arm], block)
+            assert test is not None, f"bar={knobs.bar} left {arm}'s first block untested"
+            tested, passed = test
+            assert passed is (arm == walks_on), f"bar={knobs.bar} read {arm} against the other bar"
+            assert _replays(tested, passed, rows[arm]), f"bar={knobs.bar}: {arm}'s test does not replay"
+
+
+def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> None:
+    block, arm = 2, ArmKey("c1")
+    # At the bar on block 1 (0.5, passed at-or-above); its mean over two blocks, 0.35, short of it.
+    walked = [measurement(i, 1.0, objective=o) for i, o in enumerate((0.5, 0.5, 0.2, 0.2))]
+    for thresholds, cut_at in (([0.5], None), ([0.5, 0.5], 2)):
+        knobs = BeatsBarKnobs(bar="fixed", thresholds=thresholds)
+        for stage in (1, 2):
+            taken = walked[: stage * block]
+            test = bar_test(knobs, {}, arm, taken, block)
+            if stage > len(thresholds):
+                assert test is None, f"{thresholds}: a walk past the last stage was tested again"
+                continue
+            assert test is not None
+            tested, passed = test
+            assert passed is (stage != cut_at), f"{thresholds}: stage {stage} read another bar or other cells"
+            assert _replays(tested, passed, taken), f"{thresholds}: stage {stage} does not replay"
+            # A re-grade reaches the replay: the same cells, graded under the bar, replay as cut.
+            regraded = [measurement(i, 1.0, objective=0.0) for i in range(len(taken))]
+            assert _replays(tested, False, regraded), "the replay read its recorded mean, not the rescored rows"
+    ungraded = bar_test(BeatsBarKnobs(bar="fixed", thresholds=[0.0]), {}, arm, [measurement(0, None)], block)
+    assert ungraded is not None and ungraded[1] is False, "a stage with no graded cell passed"

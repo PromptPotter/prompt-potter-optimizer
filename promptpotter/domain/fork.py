@@ -5,7 +5,6 @@ from typing import NamedTuple, Self
 
 from pydantic import Field, field_validator, model_validator
 
-from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.spend import Budget, cycle_axes_only
@@ -119,11 +118,11 @@ class ForkRemainder(FrozenModel):
 
 
 class ForkSpec(FrozenModel):
+    """A cut's ask: which act, why and by whom, filed on the fork's mint as its asker gave it."""
+
     trigger: ForkTrigger
     reason: str
     issued_by: Principal
-    # The parent arm the fork branches from: the one its caller named, else the pick the parent's line stood on.
-    from_candidate: RoundArm
 
     @property
     def direction(self) -> ForkDirection:
@@ -135,9 +134,7 @@ class RebaseRequest(FrozenModel):
 
     # The cut: the first round the fork runs, every round below it lifted.
     fork_from_round: int = Field(ge=1)
-    trigger: ForkTrigger
-    reason: str
-    issued_by: Principal
+    ask: ForkSpec
     config_overrides: ConfigOverrides | None = None
     # The round the fork hangs from, re-elected to the arm a layer named; ``None`` keeps the round's own pick.
     hangs_from: RoundClosedRecord | None = None

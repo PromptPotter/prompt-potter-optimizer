@@ -36,7 +36,6 @@ from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.fitness_fold import FoldBasis
-from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.hierarchy import MAX_STEP_LIMIT
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
@@ -130,10 +129,6 @@ class CycleFacts(NamedTuple):
     # The last bench a run declared: its close's, which carries the run's own word on its ending.
     bench: BenchScore | None = None
     updated_at: str = ""
-
-    @property
-    def fork(self) -> ForkSpec | None:
-        return None if self.minted is None else self.minted.fork
 
     @property
     def stop_reason(self) -> StopReason | None:
@@ -1019,7 +1014,8 @@ def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> Cyc
         parent=minted.parent,
         forked_at_offset=minted.forked_at_offset,
         cut_round=minted.cut_round,
-        fork=facts.fork,
+        from_candidate=minted.from_candidate,
+        fork=minted.fork,
         spawned_by=facts.spawned_by,
         scorer_cell_formula=None if formula is None else formula.formula,
         intervened_at=own.intervened_at,

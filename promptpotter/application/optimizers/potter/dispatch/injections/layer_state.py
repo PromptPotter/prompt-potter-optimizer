@@ -10,11 +10,11 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     InjectionKind,
     Item,
     election_table_rows,
-    offers_param,
     signal,
     trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
+from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import offers_param, param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import L1_LAYOUT_REGIONS, NODE_LAYOUTS, VOLATILE_REGION
 from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
 from promptpotter.application.optimizers.potter.records import L3Memory
@@ -216,9 +216,9 @@ def _r_rebase_capability(b: PotterView) -> list[Item]:
     if not b.rebase_offered:
         return []
     schema = b.pipeline_schema
+    unlocked = param_offers(schema, schema_field_rename=True)
     unlockable = not b.generate.schema_field_rename and any(
-        SCHEMA_RENAME_PARAM in n.param_keys and offers_param(schema, n, SCHEMA_RENAME_PARAM, schema_field_rename=True)
-        for n in schema.nodes
+        o.row.key == SCHEMA_RENAME_PARAM for n in schema.nodes for o in unlocked.get(n.name, ())
     )
     directive = _REBASE_CAPABILITY_TEXT + (_SCHEMA_RENAME_UNLOCK_TEXT if unlockable else "")
     if not b.reelect_offer:

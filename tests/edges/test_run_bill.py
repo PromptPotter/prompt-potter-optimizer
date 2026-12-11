@@ -27,6 +27,7 @@ from edges.factories import arm_walk, laid_ledger, launched_bank, on_jumping_clo
 from edges.spend_world import _billed, _billing_on, _inner_seat, _sent_on
 from promptpotter.application.inner import spawn
 from promptpotter.application.maintenance.archive_maintenance import purge_cold_store
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.run_stop import panel_gate_tripped
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
@@ -36,7 +37,7 @@ from promptpotter.config.settings import settings
 from promptpotter.domain.arms import CutKind, Measuring
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_state import LEDGER_SPEND, STANDING_ROUNDS, StandingRounds, spans_spend
-from promptpotter.domain.fork import ForkTrigger, RebaseRequest
+from promptpotter.domain.fork import ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -208,9 +209,7 @@ async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_
                 StopReason.REBASED,
                 fork=RebaseRequest(
                     fork_from_round=round_num,
-                    trigger=ForkTrigger.OPTIMIZER_REBASE,
-                    reason="rebased",
-                    issued_by=SYSTEM_PRINCIPAL,
+                    ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason="rebased", issued_by=SYSTEM_PRINCIPAL),
                 ),
             )
         raise SendRefusedError("Insufficient credits", category=ErrorCategory.PROVIDER_CREDIT)
@@ -251,7 +250,8 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
         pytest.raises(PotterError, check=lambda e: e.code == "machine_busy"),
     ):
         await spawn.run_inner_cycle(workload, cell, {})
-    asked = spawn.inner_campaign_id(LAUNCHED_DATASET, seats.cells[0], {})
+    inner = select_optimizer(seats.held(seats.cells[0]).campaign.optimization, built_stores.root)
+    asked = spawn.inner_campaign_id(LAUNCHED_DATASET, seats.cells[0], {}, inner)
     assert inner_tree(built_stores, (workload.spawn.inside[-1],)).campaigns.load_campaign(asked) is None, (
         "a seat refused at its admission left its minted campaign"
     )

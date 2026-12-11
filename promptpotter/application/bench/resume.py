@@ -11,7 +11,7 @@ from promptpotter.application.mask.record import MaskCycle, MaskRecord, MaskRoun
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, StandingRounds
-from promptpotter.domain.fork import ForkTrigger
+from promptpotter.domain.fork import ForkSpec, ForkTrigger
 from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.round import Round, RoundRows, round_document_digest
@@ -196,9 +196,9 @@ async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused:
         cut_run_fork,
         session,
         div.round_num,
-        trigger=ForkTrigger.SCORING_DIVERGENCE,
-        reason=f"resume_divergence:{div.kind}",
-        issued_by=SYSTEM_PRINCIPAL,
+        ForkSpec(
+            trigger=ForkTrigger.SCORING_DIVERGENCE, reason=f"resume_divergence:{div.kind}", issued_by=SYSTEM_PRINCIPAL
+        ),
     )
     if not caused:
         # The operator's flag ran the line past a divergence it halts on.

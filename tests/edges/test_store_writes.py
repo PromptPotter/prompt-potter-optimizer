@@ -52,6 +52,7 @@ def mint_fork(
             parent=parent_address(campaigns.cycle_dir(child), parent_dir),
             forked_at_offset=cut,
             cut_round=cut_round,
+            from_candidate=_EDGE,
             fork=spec,
         ),
     )
@@ -116,12 +117,8 @@ def _mint_sibling(store: Any, parent: CycleHop, cycle_id: str, spec: ForkSpec, *
     return child
 
 
-_STEERED = ForkSpec(
-    trigger=ForkTrigger.OPERATOR_STEERED,
-    reason="",
-    issued_by=SYSTEM_PRINCIPAL,
-    from_candidate=RoundArm(round=1, arm=ArmKey("c1")),
-)
+_STEERED = ForkSpec(trigger=ForkTrigger.OPERATOR_STEERED, reason="", issued_by=SYSTEM_PRINCIPAL)
+_EDGE = RoundArm(round=1, arm=ArmKey("c1"))
 
 
 def _writes_under(stores: Stores, hop: CycleHop, held: CycleEventLog) -> dict[str, Callable[[], object]]:
@@ -148,7 +145,9 @@ def test_a_write_past_its_campaigns_delete_answers_not_found_and_makes_no_campai
     writes = _writes_under(built_stores, hop, held) | {
         "a fork mint": lambda: built_stores.campaigns.mint_cycle(
             hop.model_copy(update={"cycle_id": "c_fork"}),
-            CycleMintedRecord(parent=f"../{hop.cycle_id}", forked_at_offset=0, cut_round=0, fork=_STEERED),
+            CycleMintedRecord(
+                parent=f"../{hop.cycle_id}", forked_at_offset=0, cut_round=0, from_candidate=_EDGE, fork=_STEERED
+            ),
         )
     }
     for what, write in writes.items():

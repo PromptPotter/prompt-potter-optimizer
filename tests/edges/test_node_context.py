@@ -1,10 +1,10 @@
 """What a node is shown (`application/bench/node_context.py`): the critique's rows, a panel rendered once, the
-parent's tally, a crossed child's shots."""
+parent's tally, a crossed child's shots, a rewrite row's own data."""
 
 from collections import Counter
 
 import pytest
-from factories import PARENT, arm_state, fact_root, measurement, round_result, samples, sheet
+from factories import PARENT, arm_state, fact_root, folder_of_rewrites, measurement, round_result, samples, sheet
 from offline_world import Router, prompt_node
 
 from edges.factories import on_jumping_clock, opened_round, set_cycle, spend_book
@@ -20,6 +20,7 @@ from promptpotter.application.optimizers.potter.dispatch.facade import DispatchH
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
 from promptpotter.application.optimizers.potter.records import Ladder
+from promptpotter.application.optimizers.rewrite import Rewrite
 from promptpotter.application.runner.round import round_context
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import ArmPosition
@@ -84,6 +85,25 @@ async def _reflected(
         slices=[ParetoScores(scores={child.individual.id: {}}, parent_id=child.individual.id)],
     )
     return {locus.split(".")[0] for locus in child.individual.lineage.variations[0].loci}
+
+
+@on_jumping_clock
+async def test_a_rewrite_row_under_its_own_name_proposes_and_its_child_lands_with_its_rows_changes(
+    built_stores: Stores, offline: Router
+) -> None:
+    # A folder of rows alone, no code beside it: `reword` is the library's `rewrite`, made of its row's data.
+    folder_of_rewrites(built_stores.root, "{was}, reworded")
+    offline.llm.says = lambda _body: "<prompt>Reworded.</prompt>"
+    mine = {"optimizer": "mine", "nodes": {"blocks": {"config": {"block_size": 2, "max_blocks": 2}}}}
+    async with opened_round(built_stores, offline, samples(4, "TRUE"), optimization=mine) as seated:
+        reword = seated.optimizer.member("reword")
+        assert isinstance(reword, Rewrite)
+        proposing = BenchContext(seated, reword)
+        seeded = proposing.read(Children).child([seated.cycle.parent], changes_description="seeded")
+        (child,) = (await reword.propose(proposing, Proposals([seeded]))).proposals
+    assert not child.invalid, child.validation_failures
+    assert child.individual.lineage.changes_description == "seeded, reworded", "the child lost its row's `changes`"
+    assert "Reworded." in child.individual.model_dump_json(), "the reply never landed on the child"
 
 
 @on_jumping_clock

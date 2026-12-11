@@ -5,11 +5,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import BENCH_TARGET, fact_root, prompted
+from factories import BENCH_TARGET, fact_root, folder_of_rewrites, prompted
 
 from promptpotter.application import optimizers
 from promptpotter.application.bench.children import length_failures
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, Steer
+from promptpotter.application.optimizer_contract import Steer
 from promptpotter.application.optimizer_manifest import (
     behaviour_key,
     bench_choice,
@@ -28,8 +28,9 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import L2Contex
 from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
 from promptpotter.application.optimizers.potter.members import l2_steer
 from promptpotter.application.optimizers.potter.records import L1Layout
+from promptpotter.application.optimizers.rewrite import Rewrite
+from promptpotter.application.pipeline_responses import optimizer_roster
 from promptpotter.application.run_stop import run_end
-from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.campaign_config import CallTarget, OptimizerChoice
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.opt_search_point import IndividualLineage, Variation
@@ -102,8 +103,8 @@ def test_an_l2_layout_edit_naming_no_region_is_l2s_breach_and_the_last_layout_re
 
 def test_potters_treatment_keys_only_its_own_files_and_the_toolkit_files_it_instances() -> None:
     toolkit = Path(optimizers.__file__).parent
-    roster = select_optimizer(bench_choice("potter"), fact_root()).member_nodes
-    keyed = {path for node in roster for path in member_files(NODE_MEMBERS.table[node])}
+    roster = select_optimizer(bench_choice("potter"), fact_root()).members
+    keyed = {path for member in roster for path in member_files(member)}
     # Its own package, the library packages every manifest instances, and the toolkit's modules.
     own = [toolkit / package for package in ("potter", "pools", "variation")]
     stray = [path for path in keyed if path.parent != toolkit and not any(path.is_relative_to(at) for at in own)]
@@ -132,23 +133,26 @@ def test_a_template_filling_an_undeclared_slot_is_refused_as_its_prompt() -> Non
         )
 
 
-def test_a_folder_in_the_install_is_an_optimizer_keyed_by_its_own_files() -> None:
-    # Unread, a third party's manifest was `optimizer_unknown`, or keyed as the built-in it copied.
+def test_a_folder_of_rows_alone_is_an_optimizer_its_rewrites_made_of_their_rows_data() -> None:
+    # A rewrite registered by its node's name made a row under any other name `not registered`: a folder ran
+    # only the names a package's code held, or was keyed as the built-in it copied.
     root = fact_root()
-    shipped = (optimizers_root() / "capo" / "pipeline.yaml").read_text(encoding="utf-8")
-    folder = root.home / "optimizers" / "mine"
-    folder.mkdir(parents=True)
     keys = []
-    for text in ("Reword it for: {{task_description}}", "Restyle it for: {{task_description}}"):
-        authored = shipped.replace("Please rephrase the prompt", text, 1)
-        (folder / "pipeline.yaml").write_text(authored, encoding="utf-8")
+    for changes in ("{was}, reworded", "{was}, restyled"):
+        folder = folder_of_rewrites(root, changes)
+        assert [path.name for path in folder.iterdir()] == ["pipeline.yaml"], "guard: code sits beside the rows"
         selected = select_optimizer(bench_choice("mine"), root)
         assert "mine" in optimizer_names(root) and selected.directories == (folder,)
-        laid = running_prompt("capo_mutate", selected.node_config("capo_mutate"), selected.manifest)
-        assert text in laid.instruction, "the folder's capo_mutate/1 text is not the one it runs"
+        assert "mine" in [entry.name for entry in optimizer_roster(root).optimizers], "the picker never lists it"
+        merge, reword = selected.member("merge"), selected.member("reword")
+        assert isinstance(merge, Rewrite) and isinstance(reword, Rewrite)
+        assert (merge.name, merge.made.slots, merge.made.changes) == ("merge", {"mother": 0, "father": 1}, None)
+        assert (reword.name, reword.made.changes) == ("reword", changes), "a row ran another row's data"
+        laid = running_prompt("reword", selected.node_config("reword"), selected.manifest)
+        assert "Reword it" in laid.instruction, "the folder's reword/1 text is not the one it runs"
         keys.append(behaviour_key("mine", selected.members, selected.directories))
     capo = select_optimizer(bench_choice("capo"), root)
-    assert len({*keys, behaviour_key("capo", capo.members, capo.directories)}) == 3, "its key ignores its text"
+    assert len({*keys, behaviour_key("capo", capo.members, capo.directories)}) == 3, "its key ignores its data"
 
 
 def test_one_call_target_moves_every_optimizer_llm_node_a_node_routing_its_own_keeps_it() -> None:

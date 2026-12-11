@@ -320,9 +320,7 @@ MEMBERS = (
     Blocks(),
     Race("paired_t", PairedTTest),
     CapoInit(),
-    Rewrite("capo_crossover", slots={"mother": 0, "father": 1}),
     ShotCrossover(),
-    Rewrite("capo_mutate", slots={"instruction": "proposal"}, changes="{was}, rephrased"),
     PopulationRejoin(),
     PopulationSelector(),
 )

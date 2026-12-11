@@ -32,6 +32,7 @@ nodes:
   # every accepted child walks the whole set, so it is sized to the search splits the bench runs.
   minibatch:
     type: sampler
+    member: minibatch
     config:
       size: 3
       pareto_size: 50
@@ -41,6 +42,7 @@ nodes:
   # node's call config does not carry.
   gepa_reflect:
     type: llm
+    member: gepa_reflect
     makes: reflective rewrites
     config:
       prompt_family: gepa_reflect
@@ -50,10 +52,14 @@ nodes:
       max_tokens: 16384
       # The paper's prompt is one text: the reply replaces the whole prompt.
       rewrites: prompt
-  # A child joins the candidate pool only if it beats its parent on the minibatch (Alg. 1 line 14).
+  # A child joins the candidate pool only if it beats its parent on the minibatch (Alg. 1 line 14):
+  # `bar: parent`. NOT the paper's: `bar: fixed`, which tests each block against `thresholds`.
   minibatch_gate:
     type: eliminator
-    config: {}
+    member: minibatch_gate
+    config:
+      bar: parent
+      thresholds: []
   score:
     type: measurement
     config: {}
@@ -61,6 +67,7 @@ nodes:
   # the Pareto set is what GEPA returns (Alg. 1 line 21).
   pareto:
     type: selector
+    member: pareto
     config: {}
 pipelines:
   default:

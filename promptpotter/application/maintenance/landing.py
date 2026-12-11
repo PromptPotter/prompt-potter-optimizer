@@ -32,7 +32,7 @@ from promptpotter.application.optimizer_manifest import (
     optimizer_names,
     select_optimizer,
 )
-from promptpotter.application.optimizers import builtin_members
+from promptpotter.application.optimizers import builtin_members, rewrite
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry
@@ -115,7 +115,7 @@ def landing_key() -> str:
 def complete_registries() -> None:
     """Every registry whose members import back up the stack, completed as this module imports:
     every entry imports it to land, so no process reads a ledger or a member before. The recursion's
-    connector is the application's own built-in, registered here; the roster gains the readers no
+    connector and the library's `rewrite` are the application's own built-ins, registered here; the roster gains the readers no
     run imports, every projection and the health probes' standing; each shipped framing is in budget."""
     connectors.CONNECTORS.complete((spawn.__name__, spawn.CONNECTOR))
     for name, connector in connectors.CONNECTORS.table.items():
@@ -123,7 +123,7 @@ def complete_registries() -> None:
             where = f"connector {name!r} [{connectors.CONNECTORS.origins[name]}]"
             raise RuntimeError(f"{where}: {'; '.join(shadowed)}.")
     judge_registry.JUDGES.complete()
-    NODE_MEMBERS.complete(*builtin_members())
+    NODE_MEMBERS.complete(*builtin_members(), (rewrite.__name__, rewrite.REWRITE))
     for member in NODE_MEMBERS.table.values():
         member.complete()
     STATE_KINDS.complete()

@@ -19,15 +19,16 @@ from promptpotter.application.optimizer_contract import (
     Eliminator,
     Initializer,
     LengthKnobs,
+    LlmNode,
     MintFacts,
     NodeMember,
     Proposer,
     RoundWalk,
+    RowBuilt,
     Sampler,
     Selector,
     Steer,
     Survivor,
-    llm_nodes,
 )
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -181,13 +182,49 @@ def _walk_refused(name: str, why: str) -> PayloadInvalidError:
     return OperatorInputError(f"optimizer {name!r}: {why}", code="optimizer_roster_open")
 
 
+def row_members(name: str, rows: Mapping[str, ManifestNode]) -> dict[str, NodeMember]:
+    """Each of optimizer *name*'s *rows* by the member it instantiates: the library's entry its `member` names, built
+    of its `member_data` (`RowBuilt`). A row naming none is the bench's to run, which no llm row here is."""
+    members: dict[str, NodeMember] = {}
+    for node, row in rows.items():
+        if row.member is None:
+            if row.type is NodeKind.LLM:
+                raise _walk_refused(name, f"llm node {node!r} names no `member`: the bench runs no llm row of its own.")
+            continue
+        entry = NODE_MEMBERS.get(row.member)
+        if entry.kind is not row.type:
+            raise _walk_refused(
+                name, f"node {node!r} is typed {row.type}, and its member {row.member!r} is {entry.kind}."
+            )
+        if isinstance(entry, RowBuilt):
+            entry = entry.built(node, row.member_data)
+        elif node != entry.name or row.member_data is not None:
+            raise _walk_refused(
+                name,
+                f"node {node!r} names member {entry.name!r}, one instance under its own name and made of no "
+                f"`member_data`: name the row {entry.name!r} and state none.",
+            )
+        members[node] = entry
+    return members
+
+
+def _llm_members(members: Mapping[str, NodeMember]) -> dict[str, LlmNode]:
+    return {node: member for node, member in members.items() if isinstance(member, LlmNode)}
+
+
 def _round_plan(
-    name: str, schema: PipelineSchema, seeds_walk: Literal["alone", "before_default"] | None, gate: ArmGateMode
+    name: str,
+    schema: PipelineSchema,
+    members: Mapping[str, NodeMember],
+    seeds_walk: Literal["alone", "before_default"] | None,
+    gate: ArmGateMode,
 ) -> RoundPlan:
     walk = schema.pipelines[DEFAULT_PIPELINE]
     declared = {n.name: n.kind for n in schema.declared_nodes}
     if undeclared := [n for n in walk if n not in declared]:
         raise _walk_refused(name, f"`default` walks {undeclared}, which it does not declare.")
+    if strays := [n for w in (INITIAL_POPULATION, RUN_INIT) for n in schema.pipelines.get(w, ()) if n not in members]:
+        raise _walk_refused(name, f"walks {strays}, which name no member.")
     roles = [f for f in fields(RoundPlan) if "admits" in f.metadata]
     held: dict[str, list[str]] = {role.name: [] for role in roles}
     at = 0
@@ -215,9 +252,9 @@ def _round_plan(
                 f"{holds} {kinds} node: its walk is {walk}.",
             )
         # A gateway is no member: the plan holds its name.
-        members = [n if declared[n] is NodeKind.GATEWAY else NODE_MEMBERS.get(n) for n in nodes]
-        filled[role.name] = tuple(members) if many else next(iter(members), None)
-    initial = [cast("Proposer", NODE_MEMBERS.get(n)) for n in schema.pipelines.get(INITIAL_POPULATION, ())]
+        held_by = [n if declared[n] is NodeKind.GATEWAY else members[n] for n in nodes]
+        filled[role.name] = tuple(held_by) if many else next(iter(held_by), None)
+    initial = [cast("Proposer", members[n]) for n in schema.pipelines.get(INITIAL_POPULATION, ())]
     walks: tuple[tuple[str, Sequence[Proposer]], ...] = (
         (DEFAULT_PIPELINE, filled["proposers"]),
         (INITIAL_POPULATION, initial),
@@ -235,7 +272,7 @@ def _round_plan(
             f"a manifest walking `{INITIAL_POPULATION}` declares `initial_population_walks`, and only such a manifest "
             f"does — it walks {[p.name for p in initial]} and declares {seeds_walk!r}.",
         )
-    initializers = [NODE_MEMBERS.get(n) for n in schema.pipelines.get(RUN_INIT, ())]
+    initializers = [members[n] for n in schema.pipelines.get(RUN_INIT, ())]
     if strays := [m.name for m in initializers if not isinstance(m, Initializer)]:
         raise _walk_refused(name, f"`{RUN_INIT}` walks {strays}, which are no pool initializer: it seeds pools alone.")
 
@@ -275,6 +312,8 @@ class ManifestSelection:
     plan: RoundPlan
     # The members `plan` walks, closed under what each consults or fires, in declared order.
     member_nodes: tuple[str, ...]
+    # Each row's member, by node: every read of "which member is this node" asks it (`member`).
+    node_members: Mapping[str, NodeMember]
     # Validated once, at selection: each llm node's config, and each member's knobs.
     node_configs: Mapping[str, NodeCall]
     node_knobs: Mapping[str, StrictModel]
@@ -288,9 +327,7 @@ class ManifestSelection:
     root: Root
 
     def _carried(self) -> frozenset[type[StatePart]]:
-        return frozenset(
-            kind for node in self.member_nodes for kind in NODE_MEMBERS.get(node).reads | NODE_MEMBERS.get(node).writes
-        )
+        return frozenset(kind for member in self.members for kind in member.reads | member.writes)
 
     @property
     def slices(self) -> tuple[type[StateSlice], ...]:
@@ -361,6 +398,9 @@ class ManifestSelection:
         config = self.node_configs.get(name)
         return {} if config is None else dict(sorted(config.model_dump(include=set(CALL_CONFIG_KEYS)).items()))
 
+    def member(self, name: str) -> NodeMember:
+        return self.node_members[name]
+
     def knobs(self, name: str) -> StrictModel:
         if (knobs := self.node_knobs.get(name)) is None:
             raise KeyError(f"optimizer {self.name!r} declares no member {name!r}")
@@ -374,7 +414,7 @@ class ManifestSelection:
 
     def roster_one(self, member: type) -> str:
         """The load held every consulted edge to one roster member."""
-        (name,) = (n for n in self.member_nodes if isinstance(NODE_MEMBERS.get(n), member))
+        (name,) = (n for n in self.member_nodes if isinstance(self.member(n), member))
         return name
 
     def _owner(self, member: NodeMember, holds: Callable[[NodeMember], bool], what: str) -> NodeMember:
@@ -382,7 +422,7 @@ class ManifestSelection:
         view never declares it beside it."""
         if holds(member):
             return member
-        consulted = (NODE_MEMBERS.get(self.roster_one(c)) for c in member.consults)
+        consulted = (self.member(self.roster_one(c)) for c in member.consults)
         if len(held := [m for m in consulted if holds(m)]) != 1:
             raise LookupError(f"{member.name!r} reaches {what} through {len(held)} members, not one")
         return held[0]
@@ -431,7 +471,7 @@ class ManifestSelection:
         for initializer in self.plan.initializers:
             closed = any(
                 self.access(member, pool) == "closed"
-                for member in map(NODE_MEMBERS.get, self.member_nodes)
+                for member in self.members
                 for pool in member.draws
                 if pool in initializer.writes
             )
@@ -440,7 +480,7 @@ class ManifestSelection:
         return refused
 
     def declared_knobs(self, name: str) -> StrictModel:
-        return _knobs(name, self.node(name).kind, self.manifest.nodes[name].config.laid_keys())
+        return _knobs(self.member(name), self.node(name).kind, self.manifest.nodes[name].config.laid_keys())
 
     def makes(self, proposer: Proposer) -> str:
         """What *proposer*'s arms are, in plain words; the load refuses a `default` proposer declaring none."""
@@ -452,7 +492,7 @@ class ManifestSelection:
 
     @property
     def members(self) -> tuple[NodeMember, ...]:
-        return tuple(map(NODE_MEMBERS.get, self.member_nodes))
+        return tuple(map(self.member, self.member_nodes))
 
     @property
     def couplings(self) -> tuple[Coupling, ...]:
@@ -485,24 +525,20 @@ class ManifestSelection:
 
     @property
     def phases(self) -> frozenset[str]:
-        stated = llm_nodes()
-        return frozenset(
-            member.phase.phase
-            for node in self.llm_nodes
-            if (member := stated.get(node)) is not None and member.phase is not None
-        )
+        stated = _llm_members(self.node_members)
+        return frozenset(m.phase.phase for n in self.llm_nodes if (m := stated.get(n)) is not None and m.phase)
 
     @property
     def steered_axes(self) -> dict[str, set[str]]:
-        return _steered_axes(self.llm_nodes)
+        return _steered_axes(self.node_members, self.llm_nodes)
 
     def outer_levers(self, node: str) -> dict[str, str]:
-        member = llm_nodes().get(node)
-        return {} if member is None else dict(member.outer_levers)
+        member = self.node_members.get(node)
+        return dict(member.outer_levers) if isinstance(member, LlmNode) else {}
 
     def levers(self, node: str) -> dict[str, Any]:
         """*node*'s laid levers as its member resolves them, the one form every render reads."""
-        return _resolved_levers(node, self.node_levers.get(node, {}))
+        return _resolved_levers(self.node_members.get(node), self.node_levers.get(node, {}))
 
     def prompt_hashes(self) -> dict[str, str]:
         """Under the bound L4 edit; a resume diverges at the first round whose banked stamp differs."""
@@ -579,9 +615,9 @@ class ManifestSelection:
         )
 
 
-def _steered_axes(nodes: Iterable[str]) -> dict[str, set[str]]:
+def _steered_axes(members: Mapping[str, NodeMember], nodes: Iterable[str]) -> dict[str, set[str]]:
     """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the node it lays on."""
-    stated = llm_nodes()
+    stated = _llm_members(members)
     out: dict[str, set[str]] = {}
     for node in nodes:
         for target, keys in (stated[node].steers if node in stated else {}).items():
@@ -589,9 +625,8 @@ def _steered_axes(nodes: Iterable[str]) -> dict[str, set[str]]:
     return out
 
 
-def _resolved_levers(node: str, declared: Mapping[str, Any]) -> dict[str, Any]:
-    member = llm_nodes().get(node)
-    return {} if member is None else member.resolved_levers(declared)
+def _resolved_levers(member: NodeMember | None, declared: Mapping[str, Any]) -> dict[str, Any]:
+    return member.resolved_levers(declared) if isinstance(member, LlmNode) else {}
 
 
 def running_prompt(node: str, config: NodeCall, manifest: PipelineManifest) -> OptimizerPromptTemplate:
@@ -613,7 +648,7 @@ def _refuse_unknown_main(selected: ManifestSelection) -> None:
         held = (
             node in selected.member_nodes
             and node not in initializers
-            and knob in NODE_MEMBERS.get(node).knobs.model_fields
+            and knob in selected.member(node).knobs.model_fields
         )
         if not held:
             raise ValueError(
@@ -654,7 +689,7 @@ def _refuse_unnamed_arms(selected: ManifestSelection) -> None:
 
 def _refuse_unknown_slots(selected: ManifestSelection) -> None:
     # Refused by the config address holding it: dispatch would render the slot empty.
-    for node, member in llm_nodes().items():
+    for node, member in _llm_members(selected.node_members).items():
         if node not in selected.node_configs:
             continue
         template = running_prompt(node, selected.node_config(node), selected.manifest)
@@ -678,36 +713,37 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
 def _refuse_unheld_steers(selected: ManifestSelection) -> None:
     laid = {n.name: n.current_config.laid_keys() for n in selected.schema.declared_nodes}
     for target, keys in selected.steered_axes.items():
-        held = set(laid.get(target, {})) | _steer_levers(target, keys)
+        held = set(laid.get(target, {})) | _steer_levers(selected.node_members, target, keys)
         if unheld := sorted(keys - held):
             raise ValueError(
                 f"optimizer {selected.name!r} steers {unheld} on node {target!r}, whose config holds no such key."
             )
 
 
-def _steer_levers(node: str, keys: set[str]) -> set[str]:
+def _steer_levers(members: Mapping[str, NodeMember], node: str, keys: set[str]) -> set[str]:
     """The steered keys of *node* no call setting or knob holds: levers its render lays."""
-    knobs = NODE_MEMBERS.table[node].knobs.model_fields if node in NODE_MEMBERS.table else {}
+    knobs = members[node].knobs.model_fields if node in members else {}
     return keys - set(NodeCall.model_fields) - set(knobs)
 
 
-def _knobs(name: str, kind: NodeKind | None, config: Mapping[str, Any]) -> StrictModel:
-    model = NODE_MEMBERS.get(name).knobs
+def _knobs(member: NodeMember, kind: NodeKind | None, config: Mapping[str, Any]) -> StrictModel:
+    model = member.knobs
     if kind in MEMBER_KINDS:
         return model.model_validate(dict(config))
     return model.model_validate({k: v for k, v in config.items() if k in model.model_fields})
 
 
-def _carrying_knobs(schema: PipelineSchema, declared: PipelineManifest) -> PipelineSchema:
-    table = NODE_MEMBERS.table
+def _carrying_knobs(
+    schema: PipelineSchema, declared: PipelineManifest, members: Mapping[str, NodeMember]
+) -> PipelineSchema:
     nodes: list[PipelineNode] = []
     for node in schema.declared_nodes:
-        model = table[node.name].knobs if node.name in table else None
-        if model is None or not model.model_fields:
+        member = members.get(node.name)
+        if member is None or not member.knobs.model_fields:
             nodes.append(node)
             continue
-        dumped = _knobs(node.name, node.kind, declared.nodes[node.name].config.laid_keys()).model_dump(mode="json")
-        knob_schema = model.model_json_schema()
+        dumped = _knobs(member, node.kind, declared.nodes[node.name].config.laid_keys()).model_dump(mode="json")
+        knob_schema = member.knobs.model_json_schema()
         knob_schema["properties"] = {
             key: {**prop, "default": dumped[key]} for key, prop in knob_schema["properties"].items()
         }
@@ -870,13 +906,13 @@ def _select(
     parsed = parse_manifest(overlaid, schemas)
     if floors := _effort_floors(parsed):
         parsed = parse_manifest(overlaid.laid_over(floors), schemas)
-    schema = _carrying_knobs(parsed, manifest)
-    table = NODE_MEMBERS.table
+    members = row_members(name, manifest.nodes)
+    schema = _carrying_knobs(parsed, manifest, members)
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
     llm = _llm(schema)
-    stated, steered = llm_nodes(), _steered_axes(n.name for n in llm)
+    stated, steered = _llm_members(members), _steered_axes(members, (n.name for n in llm))
     levers = {
-        n.name: {*stated[n.name].outer_levers, *_steer_levers(n.name, steered.get(n.name, set()))}
+        n.name: {*stated[n.name].outer_levers, *_steer_levers(members, n.name, steered.get(n.name, set()))}
         for n in llm
         if n.name in stated
     }
@@ -885,7 +921,7 @@ def _select(
             f"optimizer {name!r}",
             n.name,
             n.current_config,
-            knobs=[*(table[n.name].knobs.model_fields if n.name in table else ()), *levers.get(n.name, ())],
+            knobs=[*members[n.name].knobs.model_fields, *levers.get(n.name, ())],
         )
         for n in llm
     }
@@ -897,9 +933,9 @@ def _select(
     if refused := [f"{node}: {why}" for node, laid in node_levers.items() for why in stated[node].lever_refusals(laid)]:
         raise ValueError("; ".join(refused))
     node_knobs = {
-        n.name: _knobs(n.name, n.kind, n.current_config.laid_keys())
+        n.name: _knobs(members[n.name], n.kind, n.current_config.laid_keys())
         for n in schema.declared_nodes
-        if n.kind in MEMBER_KINDS or n.name in table
+        if n.name in members
     }
     selected = ManifestSelection(
         name=name,
@@ -907,8 +943,9 @@ def _select(
         overlay=overlay,
         schema=schema,
         resolved_schemas=schemas,
-        plan=_round_plan(name, schema, manifest.initial_population_walks, gate),
-        member_nodes=tuple(_reach(schema)),
+        plan=_round_plan(name, schema, members, manifest.initial_population_walks, gate),
+        member_nodes=tuple(_reach(schema, members)),
+        node_members=members,
         node_configs=node_configs,
         node_knobs=node_knobs,
         node_levers=node_levers,
@@ -951,49 +988,48 @@ def _edges_of(member: NodeMember) -> frozenset[type]:
     return member.consults | _fires(member)
 
 
-def _reach(schema: PipelineSchema) -> dict[str, set[str]]:
+def _reach(schema: PipelineSchema, members: Mapping[str, NodeMember]) -> dict[str, set[str]]:
     """Each member a walk reaches, in declared order, by the walks reaching it: those listing it,
     and those of every member whose edges reach it."""
-    table = NODE_MEMBERS.table
-    declared = [n.name for n in schema.declared_nodes if n.name in table]
+    declared = [n.name for n in schema.declared_nodes if n.name in members]
     reach: dict[str, set[str]] = {}
     for walk in _WALKS:
         for n in schema.pipelines.get(walk, ()):
-            if n in table:
+            if n in members:
                 reach.setdefault(n, set()).add(walk)
     frontier = list(reach)
     while frontier:
         node = frontier.pop()
-        for edge in _edges_of(table[node]):
+        for edge in _edges_of(members[node]):
             for n in declared:
-                if isinstance(table[n], edge) and not reach.setdefault(n, set()) >= reach[node]:
+                if isinstance(members[n], edge) and not reach.setdefault(n, set()) >= reach[node]:
                     reach[n] |= reach[node]
                     frontier.append(n)
     return {n: reach[n] for n in declared if n in reach}
 
 
-def fired_on(schema: PipelineSchema) -> dict[str, list[str]]:
+def fired_on(selected: ManifestSelection) -> dict[str, list[str]]:
     """Each member no walk lists, by the walks whose members fire it: its `PipelineNode.fired_on`
     where this graph is declared as another's pipeline."""
+    schema = selected.schema
     listed = {n for walk in _WALKS for n in schema.pipelines.get(walk, ())}
-    return {n: sorted(walks) for n, walks in _reach(schema).items() if n not in listed}
+    return {n: sorted(walks) for n, walks in _reach(schema, selected.node_members).items() if n not in listed}
 
 
 def _walk(selected: ManifestSelection) -> tuple[NodeMember, ...]:
     """Every member in the order the first rounds walk it, then the members only a walked one reaches."""
     plan = selected.plan
     named = {n for walk in _WALKS for n in selected.schema.pipelines.get(walk, ())}
-    reached = [NODE_MEMBERS.get(n) for n in selected.member_nodes if n not in named]
+    reached = [selected.member(n) for n in selected.member_nodes if n not in named]
     return (*plan.initializers, *plan.first_walk, *reached)
 
 
 def _open_edges(selected: ManifestSelection) -> list[str]:
-    members = {node: NODE_MEMBERS.get(node) for node in selected.member_nodes}
-    table = NODE_MEMBERS.table
+    members = {node: selected.member(node) for node in selected.member_nodes}
     open_ = [
         f"{n!r} is declared and neither walked nor reached by a walked member"
         for n in (d.name for d in selected.schema.declared_nodes)
-        if n in table and n not in members
+        if n in selected.node_members and n not in members
     ]
     for kind in (*selected.slices, *selected.outputs):
         writers = sorted(n for n, m in members.items() if kind in m.writes)
@@ -1060,7 +1096,7 @@ def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
 def steered_selection(base: ManifestSelection, choice: OptimizerChoice, steer: Steer) -> ManifestSelection:
     """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
     writer judged the steer where it wrote it, so a refusal here is the optimizer's."""
-    stated = llm_nodes()
+    stated = _llm_members(base.node_members)
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
@@ -1132,14 +1168,13 @@ def checkin_template(root: Root) -> OptimizerPromptTemplate:
     return template
 
 
-def resolved_overrides(overrides: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The identity `inner_campaign_id` hashes, each node's edit as it resolves: a lever as its
-    member resolves it, dropped at its floor, so declarations rendering ONE prompt hash alike."""
-    stated = llm_nodes()
+def resolved_overrides(inner: ManifestSelection, edits: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The identity `inner_campaign_id` hashes, each node's edit as *inner* resolves it: a lever as
+    its member resolves it, dropped at its floor, so declarations rendering ONE prompt hash alike."""
     nodes: dict[str, dict[str, Any]] = {}
-    for node, raw in overrides.items():
-        held = stated[node].outer_levers if node in stated else {}
-        resolved = {k: v for k, v in raw.items() if k not in held} | _resolved_levers(node, raw)
+    for node, raw in edits.items():
+        held = inner.outer_levers(node)
+        resolved = {k: v for k, v in raw.items() if k not in held} | _resolved_levers(inner.node_members.get(node), raw)
         if resolved:
             nodes[node] = resolved
     return nodes

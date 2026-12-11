@@ -10,8 +10,7 @@ from pydantic import ValidationError
 from promptpotter.application.bench.children import carried_writes
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
-from promptpotter.application.optimizers.potter.dispatch.bundle import offers_param
-from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import build_l1_response_schema
+from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import build_l1_response_schema, offers_param
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     edit_layout,
@@ -71,7 +70,7 @@ def test_a_layout_laid_back_from_its_carried_edit_is_itself_on_every_node() -> N
 
 
 def test_a_nested_lever_is_offered_only_on_a_node_the_wire_can_graft_it_on() -> None:
-    # The catalogue, the critique's axes and the wire all ask `offers_param`; the wire grafts a
+    # The critique's axes and `param_offers` (the wire, the catalogue) ask `offers_param`; the wire grafts a
     # layout or a rename only on a `NODE_LAYOUTS` node, so a non-potter target is offered neither.
     for name in ("solve", "l1_generate"):
         node = PipelineNode(name=name, kind=NodeKind.LLM, tunes_llm=True)

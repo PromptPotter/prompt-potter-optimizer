@@ -202,9 +202,7 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
     fork = cut_run_fork(
         session,
         cut,
-        trigger=rebase_req.trigger,
-        reason=rebase_req.reason,
-        issued_by=rebase_req.issued_by,
+        rebase_req.ask,
         named=None if picked is None else RoundArm(round=cut - 1, arm=picked),
         # No `origin_prompts`: a rebase replays its origin from the parent's round.
         start=CycleStart(config_overrides=overrides),

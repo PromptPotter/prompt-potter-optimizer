@@ -2342,6 +2342,31 @@
                 "default": null,
                 "title": "Makes"
               },
+              "member": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Member"
+              },
+              "member_data": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Member Data"
+              },
               "optimizer": {
                 "anyOf": [
                   {
@@ -3746,6 +3771,31 @@
                 ],
                 "default": null,
                 "title": "Makes"
+              },
+              "member": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Member"
+              },
+              "member_data": {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Member Data"
               },
               "optimizer": {
                 "anyOf": [

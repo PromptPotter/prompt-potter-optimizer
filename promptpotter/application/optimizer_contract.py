@@ -191,6 +191,7 @@ class SelectedOptimizer(Protocol):
     @property
     def selector(self) -> Selector: ...
 
+    def member(self, name: str) -> NodeMember: ...
     def knobs(self, name: str) -> StrictModel: ...
     def knobs_of[T: StrictModel](self, name: str, kind: type[T]) -> T: ...
     def knob_owner(self, member: NodeMember, kind: type[StrictModel]) -> str: ...
@@ -500,6 +501,14 @@ class NodeMember(Protocol):
     def complete(self) -> None:
         """Run where every registry completes (``maintenance/landing.py::complete_registries``)."""
         return None
+
+
+@runtime_checkable
+class RowBuilt(Protocol):
+    """A library entry made of data: each row naming it runs an instance of its own, under the row's name."""
+
+    def built(self, node: str, data: Mapping[str, Any] | None) -> NodeMember:
+        """The member row *node* runs, its `member_data` typed here and refused by the row's path."""
 
 
 @dataclass(frozen=True)
@@ -1010,7 +1019,7 @@ OPERATOR_SEAT = OperatorSeat()
 
 
 ENTRY_POINT_GROUP = "promptpotter.optimizer_nodes"
-"""Published, keyed by manifest node name: renaming it un-registers every plugin at once."""
+"""Published, keyed by the name a manifest row's `member` says: renaming it un-registers every plugin at once."""
 
 
 def _member_kind(kind: NodeKind) -> NodeKind:
@@ -1096,7 +1105,7 @@ def unfit_pipeline(selected: SelectedOptimizer, schema: PipelineSchema, connecto
         )
     roster = [node.name for node in prompt_nodes]
     for name in selected.member_nodes:
-        arity = NODE_MEMBERS.get(name).prompt_arity
+        arity = selected.member(name).prompt_arity
         if arity == "one" and len(prompt_nodes) != 1:
             return (
                 f"optimizer {selected.name!r} node {name!r} rewrites the pipeline's one prompt "

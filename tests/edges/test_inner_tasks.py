@@ -298,7 +298,7 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
         workspace(default_identity("outer")), world.net, "capo", payload["optimizer_prompt_overrides"]
     )
     sent = (
-        BenchContext(capo_seat, NODE_MEMBERS.get("capo_mutate"))
+        BenchContext(capo_seat, capo_seat.optimizer.member("capo_mutate"))
         .read(Calls)
         .prompt()
         .compile_prompt(task_description="sort the list", instruction="Sort it.")

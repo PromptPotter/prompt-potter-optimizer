@@ -3,25 +3,31 @@
 
 import asyncio
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
-from world import World
+from world import Shared, World
 
 from edges.security_world import _V091_KEY, _stamped
 from promptpotter.application.maintenance.landing import land, landing_key, last_landing
 from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.steps import STEPS
-from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, jobs_dir
+from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
+from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR, jobs_dir, optimizers_root
 from promptpotter.domain.job import Job
+from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.round_ending import RoundAdvance
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.store import io as store_io
+from promptpotter.infrastructure.store.file_kinds import ledger_line
 from promptpotter.infrastructure.store.io import read_yaml, write_yaml
 from promptpotter.infrastructure.store.layout import CycleLayout
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 
 pytestmark = pytest.mark.usefixtures("served_home")
@@ -289,3 +295,249 @@ def test_a_price_carried_onto_the_book_says_how_it_was_read_and_one_both_billed_
     assert read == [now for _, now in rows], read
     with pytest.raises(StepRefusedError, match="both billed and rate-priced"):
         _walked_to_v091(tmp_path / "both", {"projects/a/charges.jsonl": [_bill("t0", 0.1, 0.1)]})
+
+
+# The one step three arcs' moves ride: kind-row's, accept-knobs' and fork-ask's, in that order.
+_WINDOW = steps_from("973c27ee2973b68d", "302cc7149db54116", STEPS)
+_MEMBER_LINES = re.compile(r"^ +member(_data)?:.*\n(?: +(?:form|slots|changes):.*\n)*", re.MULTILINE)
+
+
+def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no_other_byte(
+    built_stores: Stores, tmp_path: Path
+) -> None:
+    root, shipped = built_stores.root, optimizers_root()
+    capo = (shipped / "capo/pipeline.yaml").read_text(encoding="utf-8")
+    # As the key the step leaves wrote it, comments and all: a row's name was its member. One shadow is CRLF.
+    unnamed, crlf = _MEMBER_LINES.sub("", capo), "\r\n"
+    assert " member" not in unnamed and unnamed.count("\n") == capo.count("\n") - 20, "guard: the base manifest"
+    switch = (shipped / "capo-pobb/pipeline.yaml").read_bytes()
+    checkin = (shipped.parent / "checkin/pipeline.yaml").read_bytes()
+    held = {  # the home's file → (as the key it leaves wrote it, as the step leaves it)
+        "optimizers/capo/pipeline.yaml": (unnamed.replace("\n", crlf), capo.replace("\n", crlf)),
+        "optimizers/mine/pipeline.yaml": (unnamed, capo),
+        "optimizers/capo-pobb/pipeline.yaml": (switch.decode(), switch.decode()),
+        "checkin/pipeline.yaml": (checkin.decode(), checkin.decode()),
+    }
+    for name, (was, _) in held.items():
+        (root.home / name).parent.mkdir(parents=True, exist_ok=True)
+        (root.home / name).write_bytes(was.encode())
+    _stamped(root, "973c27ee2973b68d")
+    landed = land(root, reset=False, writes=True)
+    assert landed.refused is None and landed.migrated, landed.said
+    assert "24 optimizer manifest row(s) named their member" in " ".join(landed.migrated), landed.migrated
+    for name, (_, now) in held.items():
+        assert (root.home / name).read_bytes() == now.encode(), f"{name}: a byte outside the inserted lines moved"
+    for name in ("capo", "mine", "capo-pobb"):
+        select_optimizer(bench_choice(name), root)
+    checkin_manifest(root)
+    # Rows the insertion cannot reach (a flow mapping) refuse the landing, the file named.
+    (flow := tmp_path / "optimizers/flow/pipeline.yaml").parent.mkdir(parents=True)
+    flow.write_text("nodes: {blocks: {type: sampler}}\n", encoding="utf-8")
+    with pytest.raises(StepRefusedError, match="no `member` line can be placed"):
+        list(translated(StepTree(tmp_path), _WINDOW))
+
+
+_BAR_LINES = re.compile(r"(?m)^( +config):\n +bar: parent\n +thresholds: \[\]\n")
+
+
+def _shadows_landed(root: Root, key: str, held: dict[str, tuple[str, str]]) -> str:
+    """What the walk from *key* to this code's said over *held*, each optimizer's manifest shadow as (the key wrote
+    it, the walk leaves it): every one is carried onto exactly those bytes and selects."""
+    for name, (was, _) in held.items():
+        (shadow := root.home / "optimizers" / name / "pipeline.yaml").parent.mkdir(parents=True, exist_ok=True)
+        shadow.write_bytes(was.encode())
+    said = [line for _step, line in translated(StepTree(root.home), steps_from(key, landing_key(), STEPS))]
+    for name, (_, now) in held.items():
+        carried = (root.home / "optimizers" / name / "pipeline.yaml").read_bytes()
+        assert carried == now.encode(), f"{name}: a byte outside the translated lines moved"
+        select_optimizer(bench_choice(name), root)
+    return " ".join(said)
+
+
+def _gepa_as_key_window_2_found_it() -> tuple[str, str]:
+    """Gepa's manifest as the key the window's step leaves wrote it, comments and all (no row names a member, the
+    gate's config is the inline empty one), and as it ships."""
+    gepa = (optimizers_root() / "gepa/pipeline.yaml").read_text(encoding="utf-8")
+    was = _BAR_LINES.sub(r"\1: {}\n", _MEMBER_LINES.sub("", gepa))
+    assert was.count("\n") == gepa.count("\n") - 6 and "    config: {}\n  score:" in was, "guard: the base manifest"
+    return was, gepa
+
+
+def test_a_step_declares_a_gates_shipped_bar_in_each_form_its_key_read_an_empty_config_in_and_moves_no_other_byte(
+    built_stores: Stores, tmp_path: Path
+) -> None:
+    was, gepa = _gepa_as_key_window_2_found_it()
+    noted = gepa.replace("config:\n      bar: parent", "config:  # ours\n      bar: parent")
+    held = {  # the gate's config inline (one shadow CRLF), inline under a comment, and left out
+        "gepa": (was.replace("\n", "\r\n"), gepa.replace("\n", "\r\n")),
+        "noted": (was.replace("config: {}\n  score:", "config: {}  # ours\n  score:"), noted),
+        "bare": (was.replace("    config: {}\n  score:", "  score:"), gepa),
+    }
+    assert len({text for pair in held.values() for text in pair}) == 6, "guard: three forms, each its own bytes"
+    said = _shadows_landed(built_stores.root, "973c27ee2973b68d", held)
+    assert "3 optimizer manifest gate(s) declared their shipped bar" in said and "12 optimizer manifest row(s)" in said
+    # A config the key it leaves could not have read (the gate took no knob) refuses, named.
+    (shadow := tmp_path / "optimizers/gepa/pipeline.yaml").parent.mkdir(parents=True)
+    shadow.write_text(was.replace("config: {}\n  score:", "config: {lenient: true}\n  score:"), encoding="utf-8")
+    with pytest.raises(StepRefusedError, match="no `bar` line can be placed"):
+        list(translated(StepTree(tmp_path), _WINDOW))
+
+
+_WINDOW_C_KEY = "b8dc6f35352bd8bf"
+_WINDOW_C = steps_from(_WINDOW_C_KEY, "973c27ee2973b68d", STEPS)
+
+
+def _potter_as_window_c_found_it() -> tuple[str, str]:
+    """Potter's manifest as the key window-c leaves shipped it (`529c5856a`'s file, byte for byte: the race's on/off
+    switch, no `pool_parent`, no row naming a member), and as it ships."""
+    potter = (optimizers_root() / "potter/pipeline.yaml").read_text(encoding="utf-8")
+    was = _MEMBER_LINES.sub("", potter).replace("stops_on: p_best\n", "epsilon_stop: true\n")
+    was = was.replace("      pool_parent: false\n", "")
+    assert was.count("\n") == potter.count("\n") - 13 and "pool_parent" not in was, "guard: the base manifest"
+    return was, potter
+
+
+def test_a_landing_carries_a_potter_shadow_onto_the_knobs_window_c_renamed_and_added_and_moves_no_other_byte(
+    built_stores: Stores, tmp_path: Path
+) -> None:
+    was, potter = _potter_as_window_c_found_it()
+    note = "  # this race cuts no arm\n"
+    off = (f"epsilon_stop: false{note}", f"stops_on: 'off'{note}")
+    held = {  # the shipped copy, CRLF; an operator's, its switch off under a comment
+        "potter": (was.replace("\n", "\r\n"), potter.replace("\n", "\r\n")),
+        "mine": (was.replace("epsilon_stop: true\n", off[0]), potter.replace("stops_on: p_best\n", off[1])),
+    }
+    said = _shadows_landed(built_stores.root, _WINDOW_C_KEY, held)
+    assert "4 optimizer manifest knob(s) renamed or added" in said, said
+    # Knobs no line of their own holds (a flow mapping) refuse the landing, the file named.
+    (flow := tmp_path / "optimizers/flow/pipeline.yaml").parent.mkdir(parents=True)
+    flow.write_text("nodes:\n  pobb: {type: eliminator, config: {epsilon_stop: true}}\n", encoding="utf-8")
+    with pytest.raises(StepRefusedError, match=r"flow.*no knob can be placed"):
+        list(translated(StepTree(tmp_path), _WINDOW_C))
+
+
+def _as_window_c_found_it(ledger: Path, crown: str = "paired_point") -> list[dict[str, Any]]:
+    """*ledger*'s lines as they stand, the file left as the key window-c leaves wrote it: no close files what it was
+    crowned on and each files its panel's previous pick, no `round_winner` a pooled parent, its bar on *crown*."""
+    now = StepTree(ledger.parent).lines(ledger)
+    was = json.loads(json.dumps(now))
+    for line in was:
+        if line["record_type"] == "decision" and line["kind"] == "round_winner":
+            del line["inputs"]["parent"]
+            line["inputs"]["bar"]["statistic"] = crown
+        if line["record_type"] == "round_closed":
+            del line["election"]["crowned_on"]
+            line["origin_panel"]["vs_previous_pick"] = None
+    ledger.write_text("".join(f"{json.dumps(line)}\n" for line in was), encoding="utf-8")
+    return now
+
+
+def test_a_step_files_each_closes_bar_off_its_rounds_decision_across_a_fork_and_drops_its_previous_pick(
+    world: World, displaced: Shared
+) -> None:
+    mine = world.adopt(displaced)
+    ledgers = [mine.stores.campaigns.ledger(hop) for hop in (displaced.made.parent, displaced.made.fork)]
+    filed = [_as_window_c_found_it(ledger) for ledger in ledgers]
+    crowned_on = [line["election"]["crowned_on"] for lines in filed for line in lines if "election" in line]
+    assert crowned_on.count("paired_point") >= 4 and None in crowned_on, "guard: closes past the origin, on both"
+    tree = StepTree(mine.stores.root.home)
+    list(translated(tree, _WINDOW_C))
+    assert [tree.lines(ledger) for ledger in ledgers] == filed, (
+        "a close or a decision reads otherwise than its run filed"
+    )
+
+
+def test_a_past_round_crowned_on_the_sign_test_reads_the_advance_its_close_filed(world: World, line: Shared) -> None:
+    mine = world.adopt(line)
+    ledger = mine.stores.campaigns.ledger(line.made[0])
+    # Round 1 as an overlay's `crown: sign_test` filed it under `not_separated_stall: counts`: crowned, its interval
+    # spanning zero, so not separated and a stall counted (the key the step leaves read no crown as the advance).
+    _as_window_c_found_it(ledger, crown="sign_test")
+    for filed in (lines := StepTree(ledger.parent).lines(ledger)):
+        if filed["record_type"] == "round_closed" and filed["round"] == 1:
+            election = filed["election"]
+            assert election["ending"] == "crowned", "guard: `line` crowns its first round"
+            election["vs_reference"][election["leading"]]["headline"] |= {"side": "spans", "p_value": 0.5}
+            election["stall"] = "counts"
+    ledger.write_text("".join(f"{json.dumps(filed)}\n" for filed in lines), encoding="utf-8")
+    list(translated(StepTree(mine.stores.root.home), _WINDOW_C))
+    closes = [
+        record for raw in ledger.read_bytes().splitlines() if isinstance(record := ledger_line(raw), RoundClosedRecord)
+    ]
+    assert [close.election.advance for close in closes][1] is RoundAdvance.NOT_SEPARATED
+    for close in closes:
+        assert close.election.advance.stall("counts") is close.election.stall, (
+            f"round {close.round} reads a stall it did not file"
+        )
+
+
+async def test_a_step_names_the_statistic_of_a_race_switch_wherever_its_overlay_is_filed(world: World) -> None:
+    ran = await world.campaign(rounds=0, knobs={"pobb": {"stops_on": "off"}})
+    home = world.stores.root.home
+    held = [home / "projects/default/.workspace/commands.jsonl", world.stores.campaigns.ledger(ran.hop)]
+    tree = StepTree(home)
+    filed = [tree.lines(path) for path in held]
+    for path in held:  # as the key window-c leaves wrote it: the command's overlay, the mint's stamp keyed by its path
+        now = path.read_text(encoding="utf-8")
+        was = now.replace('"stops_on":"off"', '"epsilon_stop":false').replace('.stops_on"', '.epsilon_stop"')
+        assert was != now, f"guard: {path.name} files the switch"
+        path.write_text(was, encoding="utf-8")
+    list(translated(tree, _WINDOW_C))
+    assert [tree.lines(path) for path in held] == filed, "a stored switch reads otherwise than its race ran"
+
+
+def test_the_window_steps_walked_twice_leave_what_one_walk_left(tmp_path: Path) -> None:
+    shadows = {"potter": _potter_as_window_c_found_it()[0], "gepa": _gepa_as_key_window_2_found_it()[0]}
+    capo = (optimizers_root() / "capo/pipeline.yaml").read_text(encoding="utf-8")
+    for name, was in (shadows | {"capo": _MEMBER_LINES.sub("", capo)}).items():
+        (shadow := tmp_path / "optimizers" / name / "pipeline.yaml").parent.mkdir(parents=True)
+        shadow.write_bytes(was.replace("\n", "\r\n").encode())
+    cut = {"record_type": "cycle_minted", "parent": "../p", "forked_at_offset": 4, "cut_round": 2}
+    ledger = tmp_path / "projects/a/campaigns/c/cycles/x/.runtime/cycle_events.jsonl"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(f"{json.dumps(cut | {'fork': _ASK | {'from_candidate': {'round': 1, 'arm': 'c1'}}})}\n")
+    walk = steps_from(_WINDOW_C_KEY, "302cc7149db54116", STEPS)  # window-c's step, then key-window-2's
+
+    def walked() -> tuple[dict[Path, bytes], str]:
+        said = " ".join(line for _step, line in translated(StepTree(tmp_path), walk))
+        return {path: path.read_bytes() for path, _st in store_io.iter_files(tmp_path)}, said
+
+    once, said = walked()
+    for moved in (
+        "2 optimizer manifest knob(s)",
+        "28 optimizer manifest row(s)",
+        "1 optimizer manifest gate(s)",
+        "1 cycle_minted",
+    ):
+        assert moved in said, f"guard: the first walk moved no {moved!r}: {said}"
+    again, said = walked()
+    assert again == once and said.count("nothing to translate") == len(walk), f"a second walk moved a byte: {said}"
+
+
+def _fork_edge_step(home: Path, minted: dict[str, object]) -> dict[str, Any]:
+    """*minted*, a cycle's one line, as the fork-ask step leaves it."""
+    ledger = home / "projects/a/campaigns/c/cycles/x/.runtime/cycle_events.jsonl"
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text(f"{json.dumps(minted)}\n", encoding="utf-8")
+    list(translated(StepTree(home), _WINDOW))
+    return StepTree(home).lines(ledger)[0]
+
+
+_ASK: dict[str, object] = {"trigger": "operator_rewind", "reason": "r", "issued_by": {"id": "op", "display": "op"}}
+
+
+def test_a_forks_edge_is_carried_off_its_ask_onto_its_mint(tmp_path: Path) -> None:
+    edge = {"round": 1, "arm": "c1"}
+    cut: dict[str, object] = {"record_type": "cycle_minted", "parent": "../p", "forked_at_offset": 4, "cut_round": 2}
+    carried = _fork_edge_step(tmp_path, cut | {"fork": _ASK | {"from_candidate": edge}})
+    assert carried == cut | {"fork": _ASK, "from_candidate": edge}, "a fork's edge was dropped, or its ask rewritten"
+
+
+def test_a_fork_whose_ask_names_no_edge_refuses_the_landing(tmp_path: Path) -> None:
+    with pytest.raises(StepRefusedError, match="names no arm it branches from"):
+        _fork_edge_step(tmp_path, {"record_type": "cycle_minted", "parent": "../p", "fork": _ASK})
+
+
+def test_a_roots_mint_stands_through_the_fork_edge_step(tmp_path: Path) -> None:
+    root: dict[str, object] = {"record_type": "cycle_minted", "parent": None, "cut_round": None, "fork": None}
+    assert _fork_edge_step(tmp_path, dict(root)) == root, "a root's mint was rewritten"

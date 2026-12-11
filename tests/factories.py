@@ -19,7 +19,7 @@ from promptpotter.application.optimizers.potter.records import L1Readout, L2Memo
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import grade_measurands, mean_lift
-from promptpotter.config.paths import enter_home, install_datasets_root
+from promptpotter.config.paths import enter_home, install_datasets_root, optimizers_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
@@ -266,6 +266,17 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
             **declared,
         },
     )
+
+
+def folder_of_rewrites(root: Root, changes: str = "{was}, reworded") -> Path:
+    """`<home>/optimizers/mine/`, rows and no code: capo's, its two rewrites renamed `merge` and `reword`, each a
+    `rewrite` row made of its own data (*changes* `reword`'s) and its own template."""
+    shipped = (optimizers_root() / "capo" / "pipeline.yaml").read_text(encoding="utf-8")
+    renamed = shipped.replace("capo_crossover", "merge").replace("capo_mutate", "reword")
+    authored = renamed.replace("'{was}, rephrased'", repr(changes)).replace("Please rephrase the prompt", "Reword it")
+    (folder := root.home / "optimizers" / "mine").mkdir(parents=True, exist_ok=True)
+    (folder / "pipeline.yaml").write_text(authored, encoding="utf-8")
+    return folder
 
 
 def fact_root() -> Root:

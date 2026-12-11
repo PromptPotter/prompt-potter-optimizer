@@ -236,7 +236,7 @@ GEPA (arXiv 2507.19457) races children against their parents, not each other: it
 | A minibatch of b from D_feedback (line 9), b = 3 (App. E.4) | `minibatch.size` 3, the panel's first block |
 | Feedback, scores and traces on M through μ_f (line 10) | `gepa_reflect` runs the parent on the minibatch through the scoring gateway, filed as a parent's reading; μ_f's text is `row_diagnostics.py::cell_feedback` |
 | UPDATEPROMPT (line 11, App. C) | `gepa_reflect/1`, verbatim; the reply's fenced block is the child's instruction |
-| σ′ improved on σ (lines 13-14) | `minibatch_gate`: a child not strictly above its parent's mean objective on the minibatch is cut — a `minibatch_gate` decision, REPLAYED off the parent's recorded scores |
+| σ′ improved on σ (lines 13-14) | `minibatch_gate` at `bar: parent`: a child not strictly above its parent's mean objective on the minibatch is cut — a `minibatch_gate` decision, REPLAYED off the parent's recorded scores |
 | Φ′ added to P, scored on D_pareto (lines 15-18) | an accepted child walks the rest of the panel, the Pareto set; `pareto` admits it with its per-cell scores |
 | Return the best average on D_pareto (line 21) | the round selects the best aggregate unless it is the incumbent; a tie holds |
 | The reflection on the system's own model: Qwen3 8B at 0.6, top-p 0.95, a 16,384-token window (App. E.2) | `gepa_reflect`, `temperature` 0.6, `top_p` 0.95, `max_tokens` 16,384, on the bench's one model — Qwen3 8B is retired on OpenRouter |
@@ -248,6 +248,7 @@ Departures from the paper:
 - **The prompt** is the whole text (§ CAPO's population and operators); round 1 reads the origin's fields as one instruction.
 - **Unstated values, chosen:** the Pareto set is the pool's first `pareto_size` rows in bank order (50; the paper sizes it per benchmark); the minibatch is drawn uniformly each round by the run's seed (the reference implementation walks a once-per-epoch shuffle); dominance as the reference reads it (dominated when every cell it leads another survivor also leads, lowest aggregate removed first); examples as its `# Example` / `## Inputs` / `## Generated Outputs` / `## Feedback` markdown inside the untrusted-content fence.
 - **The acceptance test** compares means over minibatch cells both graded (the reference: sums); a parent perfect on the minibatch still reflects, as Alg. 1 has it (the reference skips).
+- **`bar: fixed` is not the paper's**: the gate then reads the child's mean objective over every cell it has graded after its i-th block against `thresholds[i-1]`, passed at or above, whatever its parent scored (`optimizers/race.py::bar_test`; one value a fixed gate, several a cascade) — a `threshold_gate` decision, REPLAYED off the child's rows. A threshold is stated on the campaign's formula, and a looser bar sends more children onto the Pareto set's 50 cells.
 - **μ_f** is what the scorer can say about a cell — objective, correctness where the composite differs, expected answer, each judge's banked reason (paper: per benchmark, App. E.1).
 - **Top-k 20** (App. E.2) is not carried (no llm-node knob).
 - **A reply without a fenced block is one refused child**, as every rewrite's out-of-form reply (`optimizers/rewrite.py::Rewrite`, its `form` `fence`; the reference takes it whole).

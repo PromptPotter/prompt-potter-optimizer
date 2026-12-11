@@ -8,8 +8,8 @@ from pydantic import BaseModel
 
 from promptpotter.application.bench.task_context import CheckinOutput
 from promptpotter.application.maintenance.landing import complete_registries
-from promptpotter.application.optimizer_contract import llm_nodes
-from promptpotter.application.optimizer_manifest import authored_manifest
+from promptpotter.application.optimizer_contract import LlmNode
+from promptpotter.application.optimizer_manifest import authored_manifest, row_members
 from promptpotter.config.paths import checkin_assets_root, optimizers_root
 from promptpotter.domain.pipeline_manifest import ManifestSwitch
 from promptpotter.infrastructure.store.io import read_yaml
@@ -17,17 +17,17 @@ from promptpotter.infrastructure.store.io import read_yaml
 
 def _manifests() -> dict[Path, Mapping[str, type[BaseModel]]]:
     """Each shipped folder's: an install's own folder binds only what these register."""
-    stated = llm_nodes()
     out: dict[Path, Mapping[str, type[BaseModel]]] = {checkin_assets_root(): {"checkin": CheckinOutput}}
     for directory in sorted(d for d in optimizers_root().iterdir() if (d / "pipeline.yaml").is_file()):
         authored = authored_manifest(directory / "pipeline.yaml")
         # A switch writes none: its schemas are those of the manifests it reads its nodes from.
         if isinstance(authored, ManifestSwitch):
             continue
-        declared = authored.nodes
         # Manifest order: the file's key order is the committed artifact's.
         out[directory] = {
-            node: model for node in declared if node in stated and (model := stated[node].response_model) is not None
+            node: model
+            for node, member in row_members(directory.name, authored.nodes).items()
+            if isinstance(member, LlmNode) and (model := member.response_model) is not None
         }
     return out
 

@@ -6,7 +6,7 @@ from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptEdits, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
-from promptpotter.domain.pipeline_schema import NodeKind
+from promptpotter.domain.pipeline_schema import MEMBER_KINDS, NodeKind
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import OperatorInputError
 
@@ -45,12 +45,27 @@ def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]
 
 class ManifestNode(FrozenModel):
     type: NodeKind
+    # The library member the row instantiates (`optimizer_contract.py::ENTRY_POINT_GROUP`); none, the bench runs the row itself.
+    member: str | None = None
+    # What a data-built member is made of, typed by that member (`optimizer_contract.py::RowBuilt`).
+    member_data: dict[str, Any] | None = None
     description: str | None = None
     # What a proposer's arms are, in plain words, as a setup surface names them; prose, so no treatment reads it.
     makes: str | None = None
     # The backend-shaped menu of the node's searchable params (`pipeline_parsing.py`).
     optimizer: dict[str, Any] | None = None
     config: NodeCall = Field(default_factory=NodeCall)
+
+    @model_validator(mode="after")
+    def _member_as_typed(self) -> Self:
+        """The halves a `type` decides; an llm row's is its manifest's (an optimizer's names one, the check-in's none)."""
+        if self.type in MEMBER_KINDS and self.member is None:
+            raise ValueError(f"a {self.type} row names the `member` it instantiates")
+        if self.type not in MEMBER_KINDS | {NodeKind.LLM} and self.member is not None:
+            raise ValueError(f"the bench runs a {self.type} row itself, and it names `member: {self.member}`")
+        if self.member is None and self.member_data is not None:
+            raise ValueError("`member_data` is what a row's `member` is made of, and the row names none")
+        return self
 
 
 class PipelineManifest(FrozenModel):
@@ -122,6 +137,8 @@ class CheckinPipelineManifest(PipelineManifest):
             raise ValueError(
                 f"the check-in manifest declares {sorted(self.nodes)}; it declares one llm node, {CHECKIN_NODE!r}"
             )
+        if self.nodes[CHECKIN_NODE].member is not None:
+            raise ValueError(f"the bench runs {CHECKIN_NODE!r} itself: its row names no `member`")
         _ = self.config
         return self
 

@@ -215,7 +215,8 @@ def moved(built_stores: Stores, offline: Router, decl: _Declared, held: _Held) -
     )
     in_tree, inner_config = _opened(inner_tree(stores, (owner,)), "decl", decl.rows_30)
     plan = resolve_cycle_plan(in_tree, inner_config, Optimize(), decl.rows_30)
-    mint_now([plan], campaign_id=inner_campaign_id("decl", inner_seat, seats.own(inner_seat, {})))
+    inner = select_optimizer(seats.held(inner_seat).campaign.optimization, stores.root)
+    mint_now([plan], campaign_id=inner_campaign_id("decl", inner_seat, seats.own(inner_seat, {}), inner))
     decl_definition = stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE
     as_minted = decl_definition.read_text(encoding="utf-8")
     write_yaml(decl_definition, {**_DECL, "pipeline": {"connector": "n8n"}})

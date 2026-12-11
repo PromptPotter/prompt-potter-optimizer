@@ -8,7 +8,7 @@ from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
 from promptpotter.application.free_tier import free_fence, free_tier
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, KnobDraw, MintFacts
+from promptpotter.application.optimizer_contract import KnobDraw, MintFacts
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     bench_choice,
@@ -325,7 +325,7 @@ def optimizer_setup(
         knobs={
             node: [k for k in keys if any(r.key == k for r in rows.get(node, ()))]
             for node in selected.member_nodes
-            if node not in initializers and (keys := list(NODE_MEMBERS.get(node).knobs.model_fields))
+            if node not in initializers and (keys := list(selected.member(node).knobs.model_fields))
         },
         prompts=_node_prompts(selected),
         arms_per_round=selected.arms_per_round,
@@ -586,7 +586,7 @@ def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
         if (cfg := stripped.laid_nodes.get(name)) is None:
             continue
         for key in sorted(set(cfg) - {OUTPUT_SCHEMA_KEY}):
-            kind = nodes[name].param_kind(key)
+            kind = nodes[name].param_row(key).kind
             if kind not in _RUNS_WITH_KINDS:
                 continue
             out.append(RunsWithParam(node=name, key=key, value=cfg[key], source=stamps[name, key]))

@@ -30,11 +30,13 @@ nodes:
   # reads them. The block pool leads with what earlier runs on this answer space earned.
   block_pool:
     type: algorithm
+    member: block_pool
     config:
       active: ['*']
       packs: []
   demo_pool:
     type: algorithm
+    member: demo_pool
     config:
       active: ['*']
   # The round's panel: `AdaptiveQueue.draw` draws `sp_budget_round` cells off the search split,
@@ -42,12 +44,14 @@ nodes:
   # (`methods/verdict-resolution.md` § The round order).
   adaptive_queue:
     type: sampler
+    member: adaptive_queue
     config:
       sp_budget_round: 20
       per_round_resubset: true
       strata: none
   l1_generate:
     type: llm
+    member: l1_generate
     makes: rewrites
     # Menus the operator picks from; they open no search axis (`param_keys` stays empty, and
     # L2's reach is its own member's `steers`). `model` falls back to `available_models`.
@@ -88,6 +92,7 @@ nodes:
   # given a minority of its differing loci by a donor drawn alike from every round's measured.
   mating:
     type: algorithm
+    member: mating
     makes: crossovers
     config:
       offspring: 0
@@ -95,6 +100,7 @@ nodes:
       tournament: 2
   locus_crossover:
     type: algorithm
+    member: locus_crossover
     makes: donor sections
     config: {}
   # Runs the campaign pipeline against the panel; it makes no optimizer call, so no config.
@@ -107,6 +113,7 @@ nodes:
   # share, so a field of six reads 1/6 apiece on a tie (`methods/candidate-elimination.md`).
   pobb:
     type: eliminator
+    member: pobb
     config:
       epsilon: 0.05
       epsilon_floor: 0.05
@@ -120,6 +127,7 @@ nodes:
   # the round's leader where the adopted did not beat it.
   paired_election:
     type: selector
+    member: paired_election
     config:
       admission: 0.85
       crown: paired_point
@@ -127,6 +135,7 @@ nodes:
       pool_parent: false
   l1_critique:
     type: llm
+    member: l1_critique
     optimizer: *node_menus
     config:
       temperature: 0.3
@@ -145,6 +154,7 @@ nodes:
       L1 Critique: reads round results, writes the critique L1 Generate reads next round.
   l2_context:
     type: llm
+    member: l2_context
     optimizer: *node_menus
     config:
       temperature: 0.3
@@ -158,6 +168,7 @@ nodes:
       stall.
   l3_plan:
     type: llm
+    member: l3_plan
     optimizer: *node_menus
     config:
       temperature: 0.5
@@ -172,6 +183,7 @@ nodes:
   # when the ladder gives up; the next round walks `default` under what they wrote.
   escalation:
     type: controller
+    member: escalation
     config:
       l1_patience: 3
       l2_patience: 2

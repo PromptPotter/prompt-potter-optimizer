@@ -263,7 +263,7 @@ def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
         pipelines={name: list(steps) for name, steps in inner.schema.pipelines.items()},
         levers={node.name: _lever(inner, node, scoring) for node in inner.schema.declared_nodes},
         outer_levers={name: inner.outer_levers(name) for name in llm},
-        fired_on=fired_on(inner.schema),
+        fired_on=fired_on(inner),
         measurement=inner.plan.measurement,
         templates={name: base_optimizer_template(inner, name) for name in llm},
     )

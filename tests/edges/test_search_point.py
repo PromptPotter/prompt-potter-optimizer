@@ -141,16 +141,18 @@ def test_the_inner_campaign_id_separates_candidates_and_cells(built_stores: Stor
     c1 = {"l1_generate": {"instruction": "widen the axes"}}
     c2 = {"l1_generate": {"instruction": "narrow the axes"}}
     k, j = Seat(kind="seat", id="k"), Seat(kind="seat", id="j", run_seed=1)
-    ids = {inner_campaign_id(_INNER, k, o) for o in (c1, c2, {}, _CAPO_MUTATED)}
+    potter = select_optimizer(bench_choice("potter"), fact_root())
+    ids = {inner_campaign_id(_INNER, k, o, potter) for o in (c1, c2, {})}
+    ids.add(inner_campaign_id(_INNER, k, _CAPO_MUTATED, capo))
     assert len(ids) == 4, (
         "two candidates differing only in one override field share a campaign — "
         "their measurements merge under one id with no error"
     )
     breaching = {"l1_critique": {"layout": {"thinking_style": ["no_such_panel"]}}}
-    assert inner_campaign_id(_INNER, k, breaching) != inner_campaign_id(_INNER, k, {}), (
+    assert inner_campaign_id(_INNER, k, breaching, potter) != inner_campaign_id(_INNER, k, {}, potter), (
         "a refused layout arm continued the floor arm's inner campaign"
     )
-    assert inner_campaign_id(_INNER, k, c1) != inner_campaign_id(_INNER, j, c1), (
+    assert inner_campaign_id(_INNER, k, c1, potter) != inner_campaign_id(_INNER, j, c1, potter), (
         "two cells share one inner campaign, so one cell's banked rows read as another's"
     )
     rewalked = capo.manifest.model_copy(update={"initial_population_walks": "alone"})

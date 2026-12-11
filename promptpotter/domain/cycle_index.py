@@ -8,6 +8,7 @@ from promptpotter.domain.campaign import LIFECYCLE_STATUS_LABELS, LifecycleStatu
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.dashboard_rows import RoundHealth
 from promptpotter.domain.fork import ForkSpec
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunPhase, RunState, StopReason, run_phase_label, stop_mark
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.run_standing import RunStanding, closed_after_origin
@@ -58,6 +59,7 @@ class CycleIndex(FrozenModel):
     parent: str | None = None
     forked_at_offset: int | None = None
     cut_round: int | None = None
+    from_candidate: RoundArm | None = None
     fork: ForkSpec | None = None
     spawned_by: SpawnedBy | None = None
     scorer_cell_formula: str | None = None
@@ -77,10 +79,8 @@ class CycleIndex(FrozenModel):
 
     @property
     def stood_below(self) -> int | None:
-        """A fork's parent as it stood before this round: its cut, or past its arm's round where it lifts none."""
-        if self.fork is None or self.cut_round is not None:
-            return self.cut_round
-        return self.fork.from_candidate.round + 1
+        """A fork's parent as it stood before this round: its cut."""
+        return self.cut_round
 
     @property
     def minted_as(self) -> Literal["root", "fork"]:

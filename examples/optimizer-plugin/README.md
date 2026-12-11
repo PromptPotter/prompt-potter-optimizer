@@ -6,7 +6,7 @@ the directory, rename `example`, and replace the three members.
 
 | File | What it is |
 |---|---|
-| `pyproject.toml` | The registration: one `promptpotter.optimizer_nodes` entry per member. |
+| `pyproject.toml` | The registration: one `promptpotter.optimizer_nodes` entry per member, under the name a manifest row's `member` says. |
 | `example/pipeline.yaml` | The manifest. `default` walks a sampler, the proposing node `propose`, the bench's measurement and a selector — the least a round takes. Its folder's name is what `optimization.optimizer` selects. |
 | `example_optimizer/members.py` | The three members. Every arm `propose` makes carries the variation `example:propose` in its lineage. |
 | `example_optimizer/prompts.py` | What `propose` sends. |
@@ -23,7 +23,9 @@ It lists `example` beside the shipped optimizers: a folder `<home>/optimizers/<n
 `pipeline.yaml` is an optimizer, under any name none ships (a shipped name's folder there is that
 manifest's shadow). `GET /optimizers` serves it with its folder as its `origin`. A node of it may
 bind only a reply schema a shipped optimizer registers (`resolved_schemas.json`); any other is
-refused at selection.
+refused at selection. A row whose `member` is the library's `rewrite` needs no code at all: its
+`member_data` states the reply's `form`, its template's `slots` and the child's `changes`
+(`promptpotter/application/optimizers/rewrite.py::RewriteData`), as CAPO's two rewrites do.
 
 ## Run it
 

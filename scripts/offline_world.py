@@ -22,7 +22,7 @@ import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
@@ -32,9 +32,8 @@ from promptpotter.application.jobs import spawning
 
 # Its registries complete as it imports: the manifests `optimizer` renders read them.
 from promptpotter.application.maintenance import landing
-from promptpotter.application.optimizer_contract import NODE_MEMBERS
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
-from promptpotter.application.optimizers.rewrite import Rewrite
+from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
@@ -480,13 +479,13 @@ class ByCallIdentity:
     rewrites a second field, so any two arms differ on two loci a crossover swaps."""
 
     def __init__(
-        self, capture: Path | None, templates: Mapping[str, str], *, rebasing: bool = False, crossing: bool = False
+        self, capture: Path | None, templates: Mapping[str, Asked], *, rebasing: bool = False, crossing: bool = False
     ) -> None:
         self.capture = capture
         self.templates = templates
         self.rebasing = rebasing
         self.crossing = crossing
-        self.prefixes = {node: template.split("{{")[0] for node, template in templates.items()}
+        self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
         self.calls: dict[str, int] = {}
         self.turns: dict[tuple[str, str, int | None], int] = {}
         # Scripted invalid answers by call (`node_call`), one per send before the call heals.
@@ -568,14 +567,14 @@ class ByCallIdentity:
     def _text(self, node: str, call: str, prompt: str) -> str:
         rng = random.Random(f"{node}:{call}")
         fresh = _variant(f"{node}.{call}", rng)
-        member = NODE_MEMBERS.get(node)
-        if not isinstance(member, Rewrite):
+        template, form = self.templates[node]
+        if form is None:
             raise KeyError(f"offline run: llm node {node!r} answers in text and is no rewrite")
-        if member.form == "tag":
+        if form == "tag":
             # Rephrasing the individual's own instruction keeps its parent's marker, so its skill.
-            parents = MARKER.findall(prompt) if "{{instruction}}" in self.templates[node] else []
+            parents = MARKER.findall(prompt) if "{{instruction}}" in template else []
             return f"<prompt>{_variant(parents[-1], rng) if parents else fresh}</prompt>"
-        if member.form == "fence":
+        if form == "fence":
             return f"```\n{fresh}\n```"
         return json.dumps([_variant(f"{node}.{call}.{i}", rng) for i in range(LISTED)])
 
@@ -679,10 +678,20 @@ class ByCallIdentity:
         return v
 
 
-def rendered(selected: ManifestSelection) -> dict[str, str]:
-    """Each of *selected*'s llm nodes by its rendered template: how `ByCallIdentity` names a text call."""
+class Asked(NamedTuple):
+    """An llm node's rendered template and, where its member is a rewrite, the form its reply holds."""
+
+    template: str
+    form: ReplyForm | None
+
+
+def rendered(selected: ManifestSelection) -> dict[str, Asked]:
+    """Each of *selected*'s llm nodes as asked: how `ByCallIdentity` names a text call and answers it."""
     return {
-        node: running_prompt(node, selected.node_config(node), selected.manifest).render()
+        node: Asked(
+            running_prompt(node, selected.node_config(node), selected.manifest).render(),
+            member.made.form if isinstance(member := selected.member(node), Rewrite) else None,
+        )
         for node in selected.llm_nodes
     }
 
@@ -690,7 +699,7 @@ def rendered(selected: ManifestSelection) -> dict[str, str]:
 def optimizer(world: Router) -> None:
     """The optimizer LLM of a *world* no journey scripted (a served app's, each run it launches):
     every installed optimizer's call answered by its identity, its request kept nowhere."""
-    templates: dict[str, str] = {}
+    templates: dict[str, Asked] = {}
     root = Root.from_env()
     for name in optimizer_names(root):
         templates |= rendered(select_optimizer(bench_choice(name), root))
@@ -1010,7 +1019,13 @@ class Router:
         return cls(FakeLLM(lambda _body: "ok"), FakeBackend([]))
 
     def scripted(
-        self, capture: Path, templates: dict[str, str], samples: list[Sample], *, crossing: bool = False, **backend: Any
+        self,
+        capture: Path,
+        templates: dict[str, Asked],
+        samples: list[Sample],
+        *,
+        crossing: bool = False,
+        **backend: Any,
     ) -> ByCallIdentity:
         """The world answering a run's script: its LLM `answering` *templates*, a backend on
         *samples* (*backend* its knobs). Every journey's and every fact's script is laid here, so
@@ -1018,7 +1033,7 @@ class Router:
         self.backend = FakeBackend(samples, **backend)
         return self.answering(capture, templates, crossing=crossing)
 
-    def answering(self, capture: Path | None, templates: dict[str, str], *, crossing: bool = False) -> ByCallIdentity:
+    def answering(self, capture: Path | None, templates: dict[str, Asked], *, crossing: bool = False) -> ByCallIdentity:
         """Every LLM call answered by its identity off *templates*, each request kept under
         *capture* (none: kept nowhere); the backend stays as it stands."""
         if capture is not None:

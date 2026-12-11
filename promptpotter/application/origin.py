@@ -190,12 +190,11 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
     index = store.load(session.hop, moment=None)
     if (
         index is None
-        or index.fork is None
+        or (named := index.from_candidate) is None
         or (parent := index.parent_cycle_id) is None
         or index.forked_at_offset is None
     ):
         return None
-    named = index.fork.from_candidate
     parent_hop = CycleHop(campaign_id=session.campaign_id, cycle_id=parent)
     parent_round = closed_round(
         session.store,

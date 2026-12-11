@@ -65,6 +65,7 @@ from offline_world import (
     RENAMING_NODE,
     WORDS,
     WORLD,
+    Asked,
     ByCallIdentity,
     FakeBackend,
     Heal,
@@ -463,7 +464,7 @@ def stated(config: CampaignConfig) -> CampaignLayer:
     return layer
 
 
-def text_templates(config: CampaignConfig) -> dict[str, str]:
+def text_templates(config: CampaignConfig) -> dict[str, Asked]:
     return rendered(select_optimizer(config.optimization, Root.from_env()))
 
 
@@ -550,7 +551,7 @@ class Harness:
     def installed(
         cls,
         out: Path,
-        templates: dict[str, str],
+        templates: dict[str, Asked],
         samples: list[Sample],
         *,
         crossing: bool,
@@ -2138,10 +2139,8 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
     by its behaviour, the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
     which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
-    roster = select_optimizer(bench_choice(name), Root.from_env()).member_nodes
-    files = {
-        path.relative_to(PACKAGE_ROOT).as_posix(): path for n in roster for path in member_files(NODE_MEMBERS.table[n])
-    }
+    roster = select_optimizer(bench_choice(name), Root.from_env()).members
+    files = {path.relative_to(PACKAGE_ROOT).as_posix(): path for member in roster for path in member_files(member)}
     todo = list(files.values())
     while todo:
         for rel in imported_files(todo.pop()):

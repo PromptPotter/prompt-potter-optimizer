@@ -508,10 +508,10 @@ class _Build:
         cycles = _listed(held, inside)
         found = _place_lines(stores, cycles, self.moment)
         for cycle in cycles:
-            spec, then = cycle.index.fork, cycle.head.below
-            if spec is None:
+            edge, then = cycle.index.from_candidate, cycle.head.below
+            if edge is None:
                 cycle.hangs_from = host
-            elif then is not None and (address := then.address(spec.from_candidate)) is not None:
+            elif then is not None and (address := then.address(edge)) is not None:
                 cycle.hangs_from = found[address]
         return cycles, found
 

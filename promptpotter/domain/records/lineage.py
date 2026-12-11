@@ -110,6 +110,8 @@ class CycleMintedRecord(CycleRecord):
     forked_at_offset: int | None = None
     # The first round the fork runs itself: every round below it is its parent's line's.
     cut_round: int | None = None
+    # The parent arm the fork branches from: the one its asker named, else the pick the parent's line stood on.
+    from_candidate: RoundArm | None = None
     fork: ForkSpec | None = None
     start: CycleStart | None = None
     # decisions.md § 0005: its start steers outside the permitted narrowing, an act the line holds.
@@ -117,9 +119,9 @@ class CycleMintedRecord(CycleRecord):
 
     @model_validator(mode="after")
     def _fork_is_whole(self) -> CycleMintedRecord:
-        parts = (self.parent, self.forked_at_offset, self.cut_round, self.fork)
+        parts = (self.parent, self.forked_at_offset, self.cut_round, self.from_candidate, self.fork)
         if any(p is None for p in parts) and any(p is not None for p in parts):
-            raise ValueError("a fork carries its parent, forked_at_offset, cut_round and fork together")
+            raise ValueError("a fork carries its parent, forked_at_offset, cut_round, from_candidate and fork together")
         return self
 
     def parent_cycle_dir(self, cycle_dir: Path) -> Path | None:

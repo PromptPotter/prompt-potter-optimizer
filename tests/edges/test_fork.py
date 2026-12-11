@@ -194,7 +194,7 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     # pick the parent's line stood on into the cut.
     crowns = store.standing_rounds(hop, moment=None).crowns
     stood = crowns[max(r for r in crowns if r < 2)]
-    assert (index.fork.trigger, index.cut_round, index.fork.from_candidate) == (
+    assert (index.fork.trigger, index.cut_round, index.from_candidate) == (
         ForkTrigger.OPERATOR_REWIND,
         2,
         RoundArm(round=1, arm=ArmKey(stood)),

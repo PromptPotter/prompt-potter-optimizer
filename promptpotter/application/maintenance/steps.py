@@ -5,6 +5,7 @@ import copy
 import functools
 import json
 import os
+import re
 from collections import Counter
 from collections.abc import Callable, Iterator
 from pathlib import Path, PurePosixPath
@@ -20,7 +21,7 @@ from promptpotter.infrastructure.data_root import archive_glob
 from promptpotter.infrastructure.holders import producer_alive
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin_layer, tenant_dataset
 from promptpotter.infrastructure.store.file_kinds import Scope
-from promptpotter.infrastructure.store.io import probe_lock, rmtree_robust, yaml_text
+from promptpotter.infrastructure.store.io import parse_yaml, probe_lock, rmtree_robust, yaml_text
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.shared.errors import PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
@@ -1269,14 +1270,97 @@ def _stall_is_the_elections(tree: StepTree) -> None:
     _mend_lines(tree, "cycle_events.jsonl", stall_moved)
 
 
+# ---- an install's optimizer manifest is carried by its lines, never re-emitted --------------------------------------
+
+_ROW_KEY = re.compile(r"(?P<indent> +)(?P<key>[\w-]+):[^\r\n]*(?:\r?\n)?")
+
+
+class _ManifestLines:
+    """An install's optimizer manifest as its lines, each block-style key under `nodes` found by its path from its row
+    down: a row is a key under `nodes`, a key's depth its indent's. An edit rewords one key's line or adds lines under
+    it, at its indent and line ending, and moves no other byte (the comments are its operator's). An edit naming a key
+    no line holds does nothing, which `_carry_manifests`' proof then refuses."""
+
+    def __init__(self, text: str) -> None:
+        self._lines = text.splitlines(keepends=True)
+        self._eol = "\r\n" if "\r\n" in text else "\n"
+        self._at: dict[tuple[Any, ...], int] = {}
+        inside, path = False, list[tuple[int, str]]()
+        for at, line in enumerate(self._lines):
+            if line[:1] not in (" ", "#", "\r", "\n"):
+                inside, path = line.startswith("nodes:"), []
+            elif inside and (key := _ROW_KEY.fullmatch(line)) is not None:
+                depth = len(key["indent"])
+                path = [*(above for above in path if above[0] < depth), (depth, key["key"])]
+                self._at.setdefault(tuple(name for _, name in path), at)
+
+    def reworded(self, path: tuple[Any, ...], was: re.Pattern[str], now: str | Callable[[re.Match[str]], str]) -> None:
+        """The key line at *path* with its first *was* reading *now*."""
+        if (at := self._at.get(path)) is not None:
+            self._lines[at] = was.sub(now, self._lines[at], count=1)
+
+    def under(self, path: tuple[Any, ...], *made: str) -> None:
+        """*made* on lines of their own under the key line at *path*, at its indent and line ending."""
+        if (at := self._at.get(path)) is None:
+            return
+        line = self._lines[at]
+        indent = line[: len(line) - len(line.lstrip(" "))]
+        if eol := line[len(line.rstrip("\r\n")) :]:
+            self._lines[at] = line + "".join(f"{indent}{said}{eol}" for said in made)
+        else:  # the file's last line, ended by nothing: neither is the last line made
+            self._lines[at] = line + "".join(f"{self._eol}{indent}{said}" for said in made)
+
+    @property
+    def text(self) -> str:
+        return "".join(self._lines)
+
+
+def _carry_manifests(
+    tree: StepTree, carry: Callable[[dict[Any, Any], _ManifestLines], int], *, did: str, cannot: str
+) -> None:
+    """Each install's optimizer manifest that holds rows through *carry*, which edits its parsed rows to what they now
+    say and its lines to say so, and counts what it moved as *did*; a switch holds no rows. Only a moved file is
+    written, so a second walk writes nothing, and one whose edited lines do not read as exactly the edited rows
+    refuses, named, with what it *cannot* place."""
+    for path in tree.files("optimizers/*/pipeline.yaml"):
+        text = tree.read(path).decode("utf-8")
+        try:
+            held = parse_yaml(text)
+        except ValueError as unread:
+            raise StepRefusedError(path, f"not YAML: {unread}") from unread
+        rows = held.get("nodes") if isinstance(held, dict) else None
+        lines = _ManifestLines(text)
+        if not isinstance(rows, dict) or not (moved := carry(rows, lines)):
+            continue
+        try:
+            proven = parse_yaml(lines.text) == held
+        except ValueError:
+            proven = False
+        if not proven:
+            raise StepRefusedError(path, cannot)
+        tree.write(path, lines.text.encode("utf-8"))
+        tree.did[did] += moved
+
+
+def _row_config(rows: dict[Any, Any], node: str) -> dict[Any, Any]:
+    """Row *node*'s `config` mapping, edited in place; an empty one of no row's where it holds none."""
+    row = rows.get(node)
+    config = row.get("config") if isinstance(row, dict) else None
+    return config if isinstance(config, dict) else {}
+
+
 # ---- window-c: a close files the statistic its selector's bar crowns on ---------------------------------------------
+
+# The statistics a crown on which IS the advance, from the key this step enters on (`CONFIDENCE_CROWNS` then).
+_CONFIDENCE_CROWNS = frozenset({"sign_test", "e_process"})
 
 
 class _CrownedOn:
     """One ledger's closes as its `round_winner` decisions precede them (a round's decisions flush before its close):
     each close's election takes its round's `bar.statistic`, none where no selector's bar decided it, and each decision
     states the parent it pooled, which none did. A close past the origin a ledger of `round_winner`s holds none for
-    refuses, named."""
+    refuses, named. A crown on a confidence statistic takes none either: the key the step leaves read every crown's
+    advance on its interval and filed the close's `stall` from that, so the close goes on reading as it was filed."""
 
     def __init__(self, ledger: Path, bars: dict[int, str] | None = None) -> None:
         self._ledger = ledger
@@ -1292,7 +1376,8 @@ class _CrownedOn:
         rnd = line["round"]
         if self._bars and rnd > 0 and rnd not in self._bars:
             raise StepRefusedError(self._ledger, f"round {rnd}'s close follows no `round_winner` decision")
-        line["election"]["crowned_on"] = self._bars.get(rnd)
+        bar = self._bars.get(rnd)
+        line["election"]["crowned_on"] = None if bar in _CONFIDENCE_CROWNS else bar
         return True
 
     def forked(self, ledger: Path, /) -> _CrownedOn:
@@ -1354,11 +1439,39 @@ def _panels_drop_the_previous_pick(tree: StepTree) -> None:
     _races_name_their_statistic(tree)
 
 
+# The statistic each switch meant, as a manifest spells it: YAML reads a bare `off` as a boolean.
+_STOPS_ON_SPELT = {"true": "p_best", "false": "'off'"}
+_SWITCH = re.compile(rf"{_EPSILON_STOP}: (?P<on>true|false)(?=\s|$)")
+
+
+def _potter_knobs_moved(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+    """A manifest's `pobb` row names its race's statistic where it held the on/off switch, on the switch's own line,
+    and its `paired_election` row states `pool_parent` under its last knob, off: what no election pooled."""
+    race, election = _row_config(rows, "pobb"), _row_config(rows, "paired_election")
+    if switched := _EPSILON_STOP in race:
+        on = race.pop(_EPSILON_STOP)
+        race["stops_on"] = _STOPS_ON[on] if isinstance(on, bool) else on
+        lines.reworded(
+            ("pobb", "config", _EPSILON_STOP), _SWITCH, lambda said: f"stops_on: {_STOPS_ON_SPELT[said['on']]}"
+        )
+    if pools := bool(election) and "pool_parent" not in election:
+        lines.under(("paired_election", "config", next(reversed(election))), "pool_parent: false")
+        election["pool_parent"] = False
+    return switched + pools
+
+
 def _window_c(tree: StepTree) -> None:
     """The window's moves in the order their keys were cut, none of which reached a disk alone: a close holds its
-    election (as every one filed), files its bar's statistic, then drops the panel's previous pick."""
+    election (as every one filed), files its bar's statistic, then drops the panel's previous pick; an install's
+    potter manifest holds the knobs the window renamed and added."""
     _closes_file_their_bar(tree)
     _panels_drop_the_previous_pick(tree)
+    _carry_manifests(
+        tree,
+        _potter_knobs_moved,
+        did="optimizer manifest knob(s) renamed or added at their shipped value",
+        cannot="its `pobb` and `paired_election` rows hold no `config` block of one knob a line, so no knob can be placed",
+    )
 
 
 # ---- s3 read models: one fold checkpoint per file ------------------------------------------------------------------
@@ -1387,6 +1500,99 @@ def _archive_locks_are_one_file(tree: StepTree) -> None:
     for lock in tree.files(*(f"{home}/{MEASUREMENTS_DIR}/**/*.lock" for home in Scope.ARCHIVE_HOME.prefixes)):
         tree.remove(lock)
         tree.did["archive lock file(s) removed: the archive's keys lock in one file"] += 1
+
+
+# ---- 973c27ee → 302cc714: key-window-2, three arcs' moves in one step ----------------------------------------------
+
+# kind-row: a manifest row names the member it instantiates.
+
+# The row types whose name the key it leaves read as the member answering it.
+_MEMBER_ROW_TYPES = frozenset({"llm", "sampler", "eliminator", "selector", "algorithm", "controller"})
+# What the two rewrites that key registered by name were made of (`capo/members.py::MEMBERS` then): `rewrite` rows now.
+_REWRITES_BY_NAME = {
+    "capo_crossover": ("form: tag", "slots: {mother: 0, father: 1}", "changes: null"),
+    "capo_mutate": ("form: tag", "slots: {instruction: proposal}", "changes: '{was}, rephrased'"),
+}
+
+
+def _members_named(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+    """Each row typed llm or a member kind gains `member` under its `type`: its name, which the key the step leaves
+    read as its member, and for the two rewrites that key registered by name, `rewrite` and the data they were made
+    of. A row that names its member stands."""
+    named = 0
+    for node, row in rows.items():
+        if not isinstance(row, dict) or row.get("type") not in _MEMBER_ROW_TYPES or "member" in row:
+            continue
+        if (made := _REWRITES_BY_NAME.get(node)) is None:
+            row["member"] = node
+            lines.under((node, "type"), f"member: {node}")
+        else:
+            row |= {"member": "rewrite", "member_data": parse_yaml("\n".join(made))}
+            lines.under((node, "type"), "member: rewrite", "member_data:", *(f"  {datum}" for datum in made))
+        named += 1
+    return named
+
+
+# accept-knobs: the acceptance gate declares its bar. What the gate ran under the key the step leaves, as shipped.
+_GATE = "minibatch_gate"
+_GATE_KNOBS = ("bar: parent", "thresholds: []")
+_INLINE_EMPTY = re.compile(r" \{\}(?=\s|$)")
+
+
+def _bar_declared(rows: dict[Any, Any], lines: _ManifestLines) -> int:
+    """The `minibatch_gate` row states the shipped `bar: parent` and no threshold, what that gate ran, in each form the
+    key the step leaves read its empty config in: an inline `config: {}` opened into a block (a comment on its line
+    kept), or no `config` key, the block then made under the row's `member`. A gate declaring its bar stands; any
+    other config is left as it reads, which the edited lines then do not."""
+    gate = rows.get(_GATE)
+    if not isinstance(gate, dict) or "bar" in _row_config(rows, _GATE):
+        return 0
+    knobs = [f"  {knob}" for knob in _GATE_KNOBS]
+    if "config" in gate:
+        lines.reworded((_GATE, "config"), _INLINE_EMPTY, "")
+        lines.under((_GATE, "config"), *knobs)
+    else:
+        lines.under((_GATE, "member"), "config:", *knobs)
+    if gate.get("config", {}) == {}:
+        gate["config"] = parse_yaml("\n".join(_GATE_KNOBS))
+    return 1
+
+
+# fork-ask: a fork's edge is its mint's.
+
+
+def _fork_edges_are_the_mints(tree: StepTree) -> None:
+    """A fork's mint holds the arm it branches from, moved off its ask; one whose ask names none refuses, and one
+    that holds it already stands."""
+
+    def carried(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "cycle_minted" or (ask := line.get("fork")) is None or "from_candidate" in line:
+            return False
+        if "from_candidate" not in ask:
+            raise StepRefusedError(ledger, "a fork's mint names no arm it branches from")
+        line["from_candidate"] = ask.pop("from_candidate")
+        return True
+
+    _mend_lines(tree, "cycle_events.jsonl", carried)
+
+
+def _key_window_2(tree: StepTree) -> None:
+    """The window's moves, none of which reached a disk alone: a manifest row names its member, its acceptance gate
+    then declares its bar (under that row's `member` line), and a fork's mint holds its edge. Each reads what it
+    leaves as done, so a walk killed inside the step is walked again whole."""
+    _carry_manifests(
+        tree,
+        _members_named,
+        did="optimizer manifest row(s) named their member",
+        cannot="its rows are not each a block key under `nodes` holding a `type` line, so no `member` line can be placed",
+    )
+    _carry_manifests(
+        tree,
+        _bar_declared,
+        did="optimizer manifest gate(s) declared their shipped bar",
+        cannot="its `minibatch_gate` row holds a `config` that is no empty one, so no `bar` line can be placed",
+    )
+    _fork_edges_are_the_mints(tree)
 
 
 # Every move of the landing key from v0.9.1's on, in order.
@@ -1480,5 +1686,11 @@ STEPS: tuple[Step, ...] = (
         "973c27ee2973b68d",
         "window-c: a close files its bar and no previous pick; a race's switch names its statistic",
         _window_c,
+    ),
+    Step(
+        "973c27ee2973b68d",
+        "302cc7149db54116",
+        "key-window-2: a row names its member; a gate declares its bar; a fork's edge is its mint's",
+        _key_window_2,
     ),
 )

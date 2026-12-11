@@ -36,6 +36,7 @@ nodes:
   # `optimization.call_target`.
   levi_refine:
     type: llm
+    member: levi_refine
     makes: refinements
     config:
       prompt_family: levi_refine
@@ -58,6 +59,7 @@ nodes:
   # the paper's: the model — its Gemini 3 Flash (App. A) costs over 20x `optimization.call_target`.
   levi_paradigm_shift:
     type: llm
+    member: levi_paradigm_shift
     makes: paradigm shifts
     config:
       prompt_family: levi_paradigm_shift
@@ -72,6 +74,7 @@ nodes:
   # shift's template: the paper publishes no seed template for a prompt (App. E.1 is code).
   levi_seed:
     type: llm
+    member: levi_seed
     config:
       prompt_family: levi_paradigm_shift
       prompt_version: 1
@@ -84,6 +87,7 @@ nodes:
   # (0.5, 0.5, 0.15) (§3.3, App. A).
   proxy_css:
     type: sampler
+    member: proxy_css
     config:
       discovery: 150
       size: 30
@@ -99,6 +103,7 @@ nodes:
   # among, which it does not state (Vassiliades et al. 2017 construct the CVT this way).
   map_elites:
     type: selector
+    member: map_elites
     config:
       centroids: 50
       cvt_samples: 5000

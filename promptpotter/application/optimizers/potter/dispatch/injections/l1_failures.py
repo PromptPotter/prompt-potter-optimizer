@@ -66,7 +66,7 @@ def _writable(b: PotterView) -> dict[str, set[str]]:
     schema = b.pipeline_schema
     by_name = {n.name: n for n in schema.running_nodes}
     return {
-        node: {k for k in keys if by_name[node].param_kind(k) in _PLAIN_PARAM_KINDS}
+        node: {k for k in keys if by_name[node].param_row(k).kind in _PLAIN_PARAM_KINDS}
         for node, keys in schema.node_param_keys().items()
         if node in by_name
     }

@@ -10,12 +10,12 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     SCHEMA_DESCRIPTION_MAX_CHARS,
     InjectionKind,
     Item,
-    offers_param,
     rotated_by_round,
     signal,
     trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
+from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.bank import sample_tag
@@ -61,23 +61,19 @@ def _schema_toggle_block(matcher: str | None) -> list[str]:
 @signal("pipeline_param_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     schema = b.pipeline_schema
-    npk = schema.node_param_keys()
-    if not npk:
+    # What the wire withholds, listed, would advertise a mutation L1 cannot make.
+    by_node = param_offers(schema, schema_field_rename=b.generate.schema_field_rename)
+    if not by_node:
         return []
     lines = ["PIPELINE PARAM CATALOGUE:"]
-    for node_name, params in npk.items():
+    for node_name, offered in by_node.items():
         node = schema.get_node(node_name)
-        if not node or not params:
-            continue
-        descs = node.param_descriptions
-        # What the wire withholds, listed, would advertise a mutation L1 cannot make.
-        offered = {
-            p for p in params if offers_param(schema, node, p, schema_field_rename=b.generate.schema_field_rename)
-        }
-        described = [k for k in node.description_keys if k in offered]
+        assert node is not None, "param_offers reads the declared nodes"
+        described = [o.row.key for o in offered if o.described]
         bits: list[str] = []
-        for p in sorted(offered - set(described)):
-            if allowed := schema.param_options(node, p):
+        for o in sorted((o for o in offered if not o.described), key=lambda o: o.row.key):
+            p = o.row.key
+            if allowed := o.options:
                 shown = list(allowed)[:AXES_ENUM_PREVIEW]
                 preview = ", ".join(str(x) for x in shown)
                 if len(allowed) > AXES_ENUM_PREVIEW:
@@ -86,7 +82,7 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
                 if same := schema.param_indistinct(node, p):
                     preview += f"; {'='.join(same)} identical here"
                 bit = f"{p} [{preview}]"
-            elif desc := descs.get(p):
+            elif desc := o.row.description:
                 bit = f"{p} ({desc[:40]})"
             else:
                 bit = p

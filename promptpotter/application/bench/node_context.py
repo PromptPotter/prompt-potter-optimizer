@@ -18,7 +18,6 @@ from promptpotter.application.intelligence.earned_blocks import answer_space_sig
 from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.load import load_lineage_spine
 from promptpotter.application.optimizer_contract import (
-    NODE_MEMBERS,
     AxisMemory,
     Bounds,
     Calls,
@@ -713,7 +712,7 @@ class BenchContext(NodeContext):
         if member not in cast("Controller", self._member).fires:
             raise KeyError(f"{self.node!r} fires {member.__name__} and does not declare it")
         selected = self._round.optimizer
-        return BenchContext(self._round, NODE_MEMBERS.get(selected.roster_one(member)))
+        return BenchContext(self._round, selected.member(selected.roster_one(member)))
 
     def _declares(self, kind: type[StatePart], *, writes: bool) -> None:
         member = self._member

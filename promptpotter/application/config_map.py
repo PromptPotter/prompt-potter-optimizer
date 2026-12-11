@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, SelectedOptimizer
+from promptpotter.application.optimizer_contract import SelectedOptimizer
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
 from promptpotter.domain.phase_acts import Coupling, CouplingFacts, CouplingSeverity
@@ -72,7 +72,7 @@ KNOBS: dict[tuple[str, ...], KnobDecl] = {d.path: d for d in knob_decls(Campaign
 def node_decls(selected: SelectedOptimizer) -> dict[tuple[str, ...], KnobDecl]:
     out: dict[tuple[str, ...], KnobDecl] = {}
     for node in selected.member_nodes:
-        for decl in knob_decls(NODE_MEMBERS.get(node).knobs, node_config_path(node)):
+        for decl in knob_decls(selected.member(node).knobs, node_config_path(node)):
             out[decl.path] = decl
     return out
 
@@ -171,7 +171,7 @@ BENCH_COUPLINGS = coupling_decls(CampaignConfig)
 
 def _declared(selected: SelectedOptimizer) -> list[CouplingDecl]:
     """The bench's, each member's in roster order, then each shot count's (`SelectedOptimizer.couplings`)."""
-    members = (coupling_decls(NODE_MEMBERS.get(n).knobs, node_config_path(n), n) for n in selected.member_nodes)
+    members = (coupling_decls(selected.member(n).knobs, node_config_path(n), n) for n in selected.member_nodes)
     return [*BENCH_COUPLINGS, *(d for decls in members for d in decls), *map(CouplingDecl, selected.couplings)]
 
 

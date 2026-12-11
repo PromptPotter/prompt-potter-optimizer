@@ -15,7 +15,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
 from promptpotter.application.optimizers.potter.records import L1Layout, Ladder, LayerCounters, Recombination
 from promptpotter.domain.arms import ArmState, Cut
-from promptpotter.domain.fork import ConfigOverrides, Declined, ForkDecline, ForkTrigger, RebaseRequest
+from promptpotter.domain.fork import ConfigOverrides, Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
 from promptpotter.domain.phases import StopReason
@@ -250,9 +250,7 @@ def rebase_request(
 
     return RebaseRequest(
         fork_from_round=branch + 1,
-        trigger=ForkTrigger.OPTIMIZER_REBASE,
-        reason=reason,
-        issued_by=issued_by,
+        ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, issued_by=issued_by),
         config_overrides=(
             ConfigOverrides(nodes={"l1_generate": ManifestNodeOverlay(config={"schema_field_rename": True})})
             if unlock

@@ -4,8 +4,10 @@ reply's form and the landing; a member states only how it asks and whose child i
 import ast
 import re
 from collections.abc import Callable, Mapping, Sequence
-from types import MappingProxyType
+from string import Formatter
 from typing import ClassVar, Literal
+
+from pydantic import field_validator
 
 from promptpotter.application import optimizer_contract
 from promptpotter.application.optimizer_contract import (
@@ -29,6 +31,7 @@ from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.bounded_parse import parse_bounded
+from promptpotter.shared.errors import OperatorInputError
 
 _TAG = re.compile(r"<prompt>(.*?)(?:</prompt>|\Z)", re.DOTALL)
 _FENCE = "```"
@@ -72,6 +75,24 @@ Slot = Literal["proposal"] | int
 _COUNTS = ("no", "one", "two", "three")
 
 
+class RewriteData(StrictModel):
+    """What a rewrite is made of, a `rewrite` row's `member_data`: every key stated, as a knob is."""
+
+    form: ReplyForm
+    # Each ``{{slot}}`` its call fills, by its source.
+    slots: dict[str, Slot]
+    # The child's change, worded (``{was}``, the proposal's own); none, it keeps its proposal's wording.
+    changes: str | None
+
+    @field_validator("changes")
+    @classmethod
+    def _fills_was_alone(cls, changes: str | None) -> str | None:
+        named = [name for _, name, _, _ in Formatter().parse(changes or "") if name is not None]
+        if strays := sorted(set(named) - {"was"}):
+            raise ValueError(f"`changes` fills {{was}} alone, and names {strays}")
+        return changes
+
+
 def task_description(ctx: NodeContext, node: PipelineNode) -> str:
     """Ends on the reply form *node*'s origin asks: the extraction contract a paper's task
     descriptions state (CAPO App. D.1)."""
@@ -105,12 +126,12 @@ def rewritten(ctx: NodeContext, node: PipelineNode, text: str) -> dict[Locus, st
 
 
 class Rewrite(LlmNode, optimizer_contract.Proposer):
-    """Built from data alone, it edits each live proposal: its template's ``task_description``
-    and each slot filled from its source, the change worded by *changes* (``{was}``, the
-    proposal's own). A child the walk already failed passes untouched: it will never be measured.
-    A member asking otherwise subclasses it and states only how it asks."""
+    """Made of data alone (`RewriteData`), it edits each live proposal: its template's
+    ``task_description`` and each slot filled from its source. A child the walk already failed
+    passes untouched: it will never be measured. A member asking otherwise subclasses it and
+    states only how it asks."""
 
-    # A subclass's, or the instance's (`Rewrite(name, …)`); a blank one is refused at registration.
+    # A subclass's, or its row's (`DataRewrite.built`); a blank one is refused at registration.
     name: str = ""
     prompt_arity: ClassVar[PromptArity] = "one"
     proposes: ClassVar[Proposing] = "edits"
@@ -121,14 +142,15 @@ class Rewrite(LlmNode, optimizer_contract.Proposer):
     # The ``{{slot}}`` names its call fills beside its data's `slots`; any other is refused at selection.
     fills: ClassVar[frozenset[str]] = frozenset({"task_description"})
 
-    def __init__(self, name: str = "", *, slots: Mapping[str, Slot] | None = None, changes: str | None = None) -> None:
-        self.name, self.slots, self.changes = name or self.name, MappingProxyType(dict(slots or {})), changes
+    def __init__(self, name: str = "", made: RewriteData | None = None) -> None:
+        # A subclass is made of its own `form` and fills no slot from a source.
+        self.name, self.made = name or self.name, made or RewriteData(form=self.form, slots={}, changes=None)
 
     def unknown_slots(self, template: OptimizerPromptTemplate) -> set[str]:
-        return template.unknown_slots(self.fills | self.slots.keys())
+        return template.unknown_slots(self.fills | self.made.slots.keys())
 
     def texts(self, raw: str) -> list[str] | None:
-        return READERS[self.form](raw)
+        return READERS[self.made.form](raw)
 
     def refused(self, ctx: NodeContext, raw: str) -> ValidationFailure:
         """An empty reply is the provider's failure, not the prompt's: missing data, never a verdict."""
@@ -156,7 +178,8 @@ class Rewrite(LlmNode, optimizer_contract.Proposer):
 
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         calls, node, lineage = ctx.read(Calls), ctx.read(Target).prompt_node, ctx.read(Lineage)
-        wanted = len({s for s in self.slots.values() if s != "proposal"})
+        slots, changes = self.made.slots, self.made.changes
+        wanted = len({s for s in slots.values() if s != "proposal"})
         mates = [lineage.parents(p.individual) for p in proposals.proposals] if wanted else []
         if lone := [len(m) for m in mates if len(m) != wanted]:
             raise ValueError(f"a crossover merges {_COUNTS[wanted]} parents; an offspring names {lone[0]}")
@@ -169,7 +192,7 @@ class Rewrite(LlmNode, optimizer_contract.Proposer):
         answers = await calls.ask_each(
             {
                 i: template.compile_prompt(
-                    task_description=task, **{name: shown(ctx, source(i, s), node) for name, s in self.slots.items()}
+                    task_description=task, **{name: shown(ctx, source(i, s), node) for name, s in slots.items()}
                 )
                 for i in live
             }
@@ -177,7 +200,17 @@ class Rewrite(LlmNode, optimizer_contract.Proposer):
         edited = list(proposals.proposals)
         for i, raw in zip(live, answers, strict=True):
             was = edited[i].individual.lineage.changes_description
-            edited[i] = self.rewrite(
-                ctx, edited[i], raw, None if self.changes is None else self.changes.format(was=was)
-            )
+            edited[i] = self.rewrite(ctx, edited[i], raw, None if changes is None else changes.format(was=was))
         return Proposals(edited)
+
+
+class DataRewrite(Rewrite):
+    """The library's ``rewrite``: each row naming it runs a rewrite of its own, made of the row's data."""
+
+    name = "rewrite"
+
+    def built(self, node: str, data: Mapping[str, object] | None) -> Rewrite:
+        return Rewrite(node, OperatorInputError.validating(RewriteData, data, under=("nodes", node, "member_data")))
+
+
+REWRITE = DataRewrite()

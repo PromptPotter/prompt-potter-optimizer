@@ -28,7 +28,7 @@ from promptpotter.application.inner.tasks import (
 from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
 from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import resolved_overrides
+from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
@@ -98,9 +98,9 @@ def _spawn_provenance(cell: _InnerCell, round_num: int, query: str) -> dict[str,
     }
 
 
-def inner_campaign_id(dataset: str, cell: Seat, overrides: Overrides) -> str:
-    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits."""
-    edits = stable_hash([cell.pin(), resolved_overrides(overrides)], length=12)
+def inner_campaign_id(dataset: str, cell: Seat, overrides: Overrides, inner: ManifestSelection) -> str:
+    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits as *inner* resolves them."""
+    edits = stable_hash([cell.pin(), resolved_overrides(inner, overrides)], length=12)
     return f"{dataset_id_prefix(dataset)}__{edits}"
 
 
@@ -124,7 +124,8 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     pinned = panel_cell(sample, cells.cells)
     arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
     dataset = cells.dataset(pinned.cell)
-    campaign_id = inner_campaign_id(dataset, pinned.cell, arm)
+    inner = select_optimizer(cells.held(pinned.cell).campaign.optimization, ctx.stores.root)
+    campaign_id = inner_campaign_id(dataset, pinned.cell, arm, inner)
     return _InnerCell(ctx, pinned.cell, dataset, arm, campaign_id, run_scope().measured)
 
 

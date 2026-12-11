@@ -1,7 +1,7 @@
 """EMISSION, not validation; the parse twin is ``schemas.py::build_l1_response_model``, and a rename map the two disagree on fails every parse."""
 
 from collections.abc import Collection, Mapping, Sequence
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     BLOCK_ID_INSTRUCTION,
@@ -11,7 +11,6 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     SCHEMA_DESCRIPTIONS_INSTRUCTION,
     SCHEMA_RENAME_INSTRUCTION,
     RecombinationOffer,
-    offers_param,
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, layout_json_schema
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
@@ -21,7 +20,13 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 )
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import wire_closed
-from promptpotter.domain.pipeline_schema import NESTED_PARAM_TYPES, SCHEMA_RENAME_PARAM, PipelineNode, PipelineSchema
+from promptpotter.domain.pipeline_schema import (
+    NESTED_PARAM_TYPES,
+    SCHEMA_RENAME_PARAM,
+    NodeParam,
+    PipelineNode,
+    PipelineSchema,
+)
 
 
 def _inline_refs(node: Any, defs: dict[str, dict[str, Any]]) -> Any:
@@ -58,19 +63,66 @@ def _rename_variant_schema(variant: dict[str, Any], field_names: Mapping[str, st
         variant["required"] = [field_names.get(k, k) for k in required]
 
 
-def _nested_param_property(node: PipelineNode, param: str) -> dict[str, Any] | None:
-    """Each lever is keyed by a CLOSED set, so the optimizer can edit but never invent; a node
-    holds one only where `bundle.py::offers_param` offers it."""
+_LEVERS = ("layout", SCHEMA_RENAME_PARAM)
+
+
+def _lever(node: PipelineNode, param: str, *, schema_field_rename: bool) -> dict[str, Any] | None:
+    """A lever's wire property, keyed by a CLOSED set so the optimizer edits and never invents; ``None``
+    off a node with a layout, for the rename until unlocked, and for a key that is no lever."""
+    if param not in _LEVERS or node.name not in NODE_LAYOUTS or not (param == "layout" or schema_field_rename):
+        return None
     if param == "layout":
         return layout_json_schema(NODE_LAYOUTS[node.name], description=LAYOUT_SCHEMA_INSTRUCTION)
-    if param == SCHEMA_RENAME_PARAM:
-        return {
-            "type": "object",
-            "description": SCHEMA_RENAME_INSTRUCTION,
-            "properties": {f: {"type": "string"} for f in L1Variant.model_fields},
-            "additionalProperties": False,
+    return {
+        "type": "object",
+        "description": SCHEMA_RENAME_INSTRUCTION,
+        "properties": {f: {"type": "string"} for f in L1Variant.model_fields},
+        "additionalProperties": False,
+    }
+
+
+def offers_param(schema: PipelineSchema, node: PipelineNode, param: str, *, schema_field_rename: bool) -> bool:
+    """Whether a proposal may set *param* on *node*: an empty menu offers nothing, a lever only
+    where `_lever` grafts it; the critique's axes ask it per key, and `param_offers` of every key."""
+    if param in _LEVERS:
+        return _lever(node, param, schema_field_rename=schema_field_rename) is not None
+    return schema.param_options(node, param) != []
+
+
+class ParamOffer(NamedTuple):
+    """A key a proposal may write on a node (`param_offers`)."""
+
+    row: NodeParam
+    options: list[str] | None  # its menu (`PipelineSchema.param_options`); `None` on a described key
+    prop: dict[str, Any] | None  # its wire property; `None`: a nested key no lever grafts, never on the wire
+    described: bool  # an output-schema description, rendered beside the schema it describes
+
+
+def param_offers(schema: PipelineSchema, *, schema_field_rename: bool) -> dict[str, list[ParamOffer]]:
+    """Per node with a movable key, what a proposal may write there, in the order the wire teaches:
+    the plain keys sorted, the nested sorted, the described in the node's declared order."""
+    out: dict[str, list[ParamOffer]] = {}
+    for name, keys in schema.node_param_keys().items():
+        node = schema.get_node(name)
+        assert node is not None, "node_param_keys reads the declared nodes"
+        rows = {
+            k: node.param_row(k) for k in keys if offers_param(schema, node, k, schema_field_rename=schema_field_rename)
         }
-    return None
+        nested = sorted(k for k, row in rows.items() if row.json_type in NESTED_PARAM_TYPES)
+        described = [k for k in node.description_keys if k in rows]
+        out[name] = []
+        for key in [*sorted(rows.keys() - {*nested, *described}), *nested, *described]:
+            prop: dict[str, Any] | None
+            if key in described:
+                options = None
+                # Stated, never a `maxLength`: `validators.py::l1_prose_within_ceiling` rejects past it.
+                prop = {"type": "string", "description": f"At most {SCHEMA_DESCRIPTION_MAX_CHARS} characters."}
+            else:
+                options = schema.param_options(node, key)
+                plain = {"type": "string", "enum": list(options)} if options else {"type": rows[key].json_type}
+                prop = _lever(node, key, schema_field_rename=schema_field_rename) if key in nested else plain
+            out[name].append(ParamOffer(rows[key], options, prop, described=key in described))
+    return out
 
 
 def _pooled_edit(props: dict[str, Any], locus: str, block_ids: Sequence[str]) -> dict[str, Any]:
@@ -126,33 +178,16 @@ def build_l1_response_schema(
     # The nodes the GRAPH reaches, never the chain alone: an off-chain escalation node is what L4 tunes.
     # No view means no projection to narrow by, never "narrow to nothing".
     reachable = {n.id for n in pipeline_schema.view.nodes} if pipeline_schema.view else None
-    for node_name, keys in pipeline_schema.node_param_keys().items():
-        node = pipeline_schema.get_node(node_name)
-        if node is None or (reachable is not None and node_name not in reachable):
+    for node_name, offered in param_offers(pipeline_schema, schema_field_rename=schema_field_rename).items():
+        if reachable is not None and node_name not in reachable:
             continue
-        keys = {p for p in keys if offers_param(pipeline_schema, node, p, schema_field_rename=schema_field_rename)}
-        # Field ORDER is what this schema teaches, so the groups emit in a fixed sequence, never one sort.
-        nested = {p for p in keys if node.param_types.get(p) in NESTED_PARAM_TYPES}
-        described = [k for k in node.description_keys if k in keys]
-        param_props: dict[str, dict[str, Any]] = {}
-        for param in sorted(keys - nested - set(described)):
-            if allowed := pipeline_schema.param_options(node, param):
-                param_props[param] = {"type": "string", "enum": list(allowed)}
-            else:
-                param_props[param] = {"type": node.param_types[param]}
-        for param in sorted(nested):
-            prop = _nested_param_property(node, param)
-            if prop is not None:
-                param_props[param] = prop
-        # Stated, never a `maxLength`: `validators.py::l1_prose_within_ceiling` rejects past it.
-        for key in described:
-            param_props[key] = {"type": "string", "description": f"At most {SCHEMA_DESCRIPTION_MAX_CHARS} characters."}
-        assert param_props.keys() <= keys, f"{node_name}: the schema offers a key the node declares no param for"
+        # Field ORDER is what this schema teaches, so the groups emit in `param_offers`' sequence, never one sort.
+        param_props = {o.row.key: o.prop for o in offered if o.prop is not None}
         if not param_props:
             continue
         pp_properties[node_name] = {
             "type": "object",
-            **({"description": SCHEMA_DESCRIPTIONS_INSTRUCTION} if described else {}),
+            **({"description": SCHEMA_DESCRIPTIONS_INSTRUCTION} if any(o.described for o in offered) else {}),
             "properties": param_props,
             "additionalProperties": False,
         }
