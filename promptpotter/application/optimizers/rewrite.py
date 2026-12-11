@@ -208,9 +208,10 @@ class DataRewrite(Rewrite):
     """The library's ``rewrite``: each row naming it runs a rewrite of its own, made of the row's data."""
 
     name = "rewrite"
+    made_of = RewriteData
 
     def built(self, node: str, data: Mapping[str, object] | None) -> Rewrite:
-        return Rewrite(node, OperatorInputError.validating(RewriteData, data, under=("nodes", node, "member_data")))
+        return Rewrite(node, OperatorInputError.validating(self.made_of, data, under=("nodes", node, "member_data")))
 
 
 REWRITE = DataRewrite()

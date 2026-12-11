@@ -109,9 +109,9 @@ from promptpotter.shared.errors import ConflictError, PotterError
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.named_rows import walked
 
-# The key a data root lands under (`LandedStamp`): derived from the shapes it stores
-# (`scripts/build_specs.py::derived_landing_key`), so a code move that keeps every shape keeps the
-# key, and shipped beside this module, so no entry hashes a schema.
+# The key a data root lands under (`LandedStamp`): derived from the shapes it stores and each
+# shipped member's models a manifest shadow holds (`scripts/build_specs.py::derived_landing_key`), so
+# a code move that keeps every shape keeps the key, and shipped beside this module, so no entry hashes a schema.
 SHIPPED_KEY = Path(__file__).with_name("landing_key.json")
 
 
@@ -119,6 +119,12 @@ SHIPPED_KEY = Path(__file__).with_name("landing_key.json")
 def landing_key() -> str:
     """This code's key, as its build shipped it."""
     return str(read_json(SHIPPED_KEY)["key"])
+
+
+def shipped_members() -> tuple[tuple[str, object], ...]:
+    """Every member this release ships, by its module: the built-in optimizers' and the library's
+    `rewrite`. Never `NODE_MEMBERS.table`, which holds the plugins of whichever machine builds."""
+    return (*builtin_members(), (rewrite.__name__, rewrite.REWRITE))
 
 
 def complete_registries() -> None:
@@ -132,7 +138,7 @@ def complete_registries() -> None:
             where = f"connector {name!r} [{connectors.CONNECTORS.origins[name]}]"
             raise RuntimeError(f"{where}: {'; '.join(shadowed)}.")
     judge_registry.JUDGES.complete()
-    NODE_MEMBERS.complete(*builtin_members(), (rewrite.__name__, rewrite.REWRITE))
+    NODE_MEMBERS.complete(*shipped_members())
     for member in NODE_MEMBERS.table.values():
         member.complete()
     STATE_KINDS.complete()

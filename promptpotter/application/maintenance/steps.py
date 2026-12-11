@@ -1738,4 +1738,9 @@ STEPS: tuple[Step, ...] = (
         "box-lines: a job's workspace is under its home",
         _jobs_ask_under_their_home,
     ),
+    Step(
+        "c3870e7f5298550d",
+        "d4c452904aee18dc",
+        "landing: the key hashes each shipped member's knobs (a defaulted one too) and data model; no file's shape",
+    ),
 )

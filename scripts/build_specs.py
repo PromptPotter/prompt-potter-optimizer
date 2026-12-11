@@ -1,7 +1,8 @@
 import json
 import sys
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from processes import replace_changed
 from pydantic import TypeAdapter
@@ -11,7 +12,8 @@ _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
 from promptpotter.application.cycle_reads import StampedEnvelope
-from promptpotter.application.maintenance.landing import SHIPPED_KEY
+from promptpotter.application.maintenance.landing import SHIPPED_KEY, shipped_members
+from promptpotter.application.optimizer_contract import NodeMember, RowBuilt
 from promptpotter.domain.kinds import KindTable
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
@@ -48,7 +50,8 @@ _DATA_ROOT_DESCRIPTION = f"""\
 
 Every SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns
 under the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops
-loading is dropped by the landing, which says so.
+loading is dropped by the landing, which says so. Beside them, each shipped member's knob model
+(and a row-built one's data model), which a manifest shadow's row holds as open dicts.
 """
 
 
@@ -69,7 +72,19 @@ def row_schema(kind: Kind) -> dict[str, Any]:
 def data_root() -> dict[str, Any]:
     """The shapes a release must keep loading, or rewrite on every box first."""
     pinned = {k.name: row_schema(k) for k in KINDS if k.fate in (Fate.SURVIVOR, Fate.CACHE)}
-    return {"description": _DATA_ROOT_DESCRIPTION, "kinds": pinned}
+    return {"description": _DATA_ROOT_DESCRIPTION, "kinds": pinned, "members": member_models(shipped_members())}
+
+
+def member_models(registered: Iterable[tuple[str, object]]) -> dict[str, Any]:
+    """Each member's models, of a set as `landing.py::shipped_members` registers it: what an
+    `OPTIMIZER_SHADOW` row holds for it in its `config` (the knobs) and, row-built, its `member_data`,
+    both of which that row's own schema leaves open dicts."""
+    members = [cast(NodeMember, member) for _, member in registered]
+    return {
+        member.name: {"config": member.knobs.model_json_schema()}
+        | ({"member_data": member.made_of.model_json_schema()} if isinstance(member, RowBuilt) else {})
+        for member in members
+    }
 
 
 def _wordless(node: object) -> object:
@@ -82,10 +97,12 @@ def _wordless(node: object) -> object:
     return node
 
 
-def derived_landing_key() -> str:
-    """Every row's patterns, fate and shape, a ledger's every record kind's: a move in any is what a
-    landing has to land. Words are not shape, so a reworded description never moves the key."""
-    return stable_hash({kind.name: _wordless(row_schema(kind)) for kind in KINDS}, length=16)
+def derived_landing_key(members: Iterable[tuple[str, object]]) -> str:
+    """Every row's patterns, fate and shape, a ledger's every record kind's, and each shipped member's
+    models: a move in any is what a landing has to land, an added knob with a default as much as a
+    required one. Words are not shape, so a reworded description never moves the key."""
+    rows = {kind.name: row_schema(kind) for kind in KINDS}
+    return stable_hash(_wordless({"kinds": rows, "members": member_models(members)}), length=16)
 
 
 def openapi() -> dict[str, Any]:
@@ -133,7 +150,7 @@ def main() -> int:
         (_ASYNCAPI_PATH, asyncapi(contract["paths"])),
         (_DATA_ROOT_PATH, data_root()),
         # Shipped, so an entry reads the key its code lands under, never derives it.
-        (SHIPPED_KEY, {"description": _REGENERATE, "key": derived_landing_key()}),
+        (SHIPPED_KEY, {"description": _REGENERATE, "key": derived_landing_key(shipped_members())}),
     ):
         # `sort_keys` so a registration reorder is not a diff.
         content = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n"

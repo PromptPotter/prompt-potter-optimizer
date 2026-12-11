@@ -1,5 +1,5 @@
 {
-  "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nEvery SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns\nunder the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops\nloading is dropped by the landing, which says so.\n",
+  "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nEvery SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns\nunder the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops\nloading is dropped by the landing, which says so. Beside them, each shipped member's knob model\n(and a row-built one's data model), which a manifest shadow's row holds as open dicts.\n",
   "kinds": {
     "api keys": {
       "fate": "SURVIVOR",
@@ -4687,6 +4687,1062 @@
           "created_at"
         ],
         "title": "User",
+        "type": "object"
+      }
+    }
+  },
+  "members": {
+    "adaptive_queue": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "per_round_resubset": {
+            "description": "On: each round draws a fresh seeded scoring subset from the search split, blind to every outcome, held FROZEN to the campaign-start selection while the δ ruler is cold and thawed once it locks; every cross-round comparison reads the one θ ruler, so the shifting subset stays comparable. Off: the campaign-start selection (the bank's deterministic prefix) every round.",
+            "title": "Per Round Resubset",
+            "type": "boolean"
+          },
+          "sp_budget_round": {
+            "description": "Per-round eval budget — how many cells each candidate is scored on per round. The search split is the bank; each round draws this many cells from it at random. Not the pool's size.",
+            "maximum": 150,
+            "minimum": 1,
+            "title": "Sp Budget Round",
+            "type": "integer"
+          },
+          "strata": {
+            "description": "What a round's draw is spread over. `none` draws the budget off the whole pool; `dataset` gives each dataset its cells measure an equal share — so a mixed pool never fills a round from one stratum. A stratum short of its share hands the rest to the others.",
+            "enum": [
+              "none",
+              "dataset"
+            ],
+            "title": "Strata",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sp_budget_round",
+          "per_round_resubset",
+          "strata"
+        ],
+        "title": "AdaptiveQueueKnobs",
+        "type": "object"
+      }
+    },
+    "block_pool": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The entries in play, as paths: `*` for all, an entry's content id, or a leading run of its group — a block's `field` or `field/source`, a cited block's source being its work's arXiv id, an authored one's `authored` and an earned one's `earned`; a shot's sample key. A path keeping nothing is refused before any spend, except `field/earned`, whose blocks are mined at run init.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Active",
+            "type": "array"
+          },
+          "packs": {
+            "description": "The block packs the pool draws from, in draw order: each a directory the operator installs under the user-data root's `block_packs/`, none shipped, or one of the run's account, whose edits bank into `account`. Of their snippets, the entries `active` keeps are the treatment's starting content, so campaigns drawing different snippets never share an identity. Empty, the pool holds the earned blocks alone.",
+            "items": {
+              "pattern": "^[a-z0-9][a-z0-9._-]*$",
+              "type": "string"
+            },
+            "title": "Packs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "active",
+          "packs"
+        ],
+        "title": "BlockPoolKnobs",
+        "type": "object"
+      }
+    },
+    "blocks": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "block_size": {
+            "description": "Cells per block. An eliminator decides only once a block is complete, and a paired t-test read on one block wants 30 or more.",
+            "minimum": 1,
+            "title": "Block Size",
+            "type": "integer"
+          },
+          "max_blocks": {
+            "description": "The most blocks a round's panel holds — fewer where the search split cannot fill them.",
+            "minimum": 1,
+            "title": "Max Blocks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block_size",
+          "max_blocks"
+        ],
+        "title": "BlocksKnobs",
+        "type": "object"
+      }
+    },
+    "capo_init": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "k_max": {
+            "description": "The most demo-pool shots an initial individual is given.",
+            "minimum": 0,
+            "title": "K Max",
+            "type": "integer"
+          },
+          "length_penalty": {
+            "description": "The paper's gamma: what CAPO's objective charges per cell for the prompt's length over the longest initial prompt's. The race and the population both rank on that objective; the campaign's formula still scores every arm.",
+            "minimum": 0.0,
+            "title": "Length Penalty",
+            "type": "number"
+          },
+          "rewrites": {
+            "description": "Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the model is shown every field rendered together, its reply lands in the field the node declares as its `prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A field's name: that field alone — the model is shown it alone, and the child inherits every other locus from its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused before it mints.",
+            "minLength": 1,
+            "title": "Rewrites",
+            "type": "string"
+          },
+          "size": {
+            "description": "The individuals the initial population holds — the paper's μ.",
+            "minimum": 2,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rewrites",
+          "size",
+          "k_max",
+          "length_penalty"
+        ],
+        "title": "CapoInitKnobs",
+        "type": "object"
+      }
+    },
+    "demo_pool": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "The entries in play, as paths: `*` for all, an entry's content id, or a leading run of its group — a block's `field` or `field/source`, a cited block's source being its work's arXiv id, an authored one's `authored` and an earned one's `earned`; a shot's sample key. A path keeping nothing is refused before any spend, except `field/earned`, whose blocks are mined at run init.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Active",
+            "type": "array"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "title": "PoolKnobs",
+        "type": "object"
+      }
+    },
+    "escalation": {
+      "config": {
+        "$defs": {
+          "EscalationLadder": {
+            "description": "The two predicates are the ONE question every fire site asks, so no site re-derives depth from a patience.",
+            "enum": [
+              "l1",
+              "l1_l2",
+              "full"
+            ],
+            "title": "EscalationLadder",
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "escalation_ladder": {
+            "$ref": "#/$defs/EscalationLadder",
+            "description": "How far up the L1 → L2 → L3 ladder this campaign may climb, the ablation arm. ``full``: the whole ladder. ``l1_l2``: L2 fires and L3 never, its layout-refusal trigger included. ``l1``: no layer above L1 fires, so neither the ``l2_context`` nor the ``l3_plan`` prompt is composed. A patience paces the ladder and never shortens it, and L1's own prompt is identical across the arms: they differ in what the loop does, never in what it says."
+          },
+          "l1_patience": {
+            "description": "Consecutive non-improving L1 rounds before L2 fires.",
+            "minimum": 0,
+            "title": "L1 Patience",
+            "type": "integer"
+          },
+          "l2_patience": {
+            "description": "Consecutive non-improving L2 fires before the cycle escalates to L3. How DEEP the ladder runs is ``escalation_ladder``, never a patience.",
+            "minimum": 0,
+            "title": "L2 Patience",
+            "type": "integer"
+          },
+          "l3_patience": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "const": "unbounded",
+                "type": "string"
+              }
+            ],
+            "description": "Consecutive non-improving L3 fires before the cycle stops on ``OPTIMIZER_EXHAUSTED``. ``unbounded`` replans without limit, leaving the round and spend ceilings as the only stops.",
+            "title": "L3 Patience"
+          },
+          "rebase_capability": {
+            "description": "Whether L2 and L3 may propose a fork. On: on a fire whose exploration budget is not TIGHT, the ``rebase_capability`` directive renders into their prompt and ``fork_proposal`` is on their reply schema; the runner mints a sibling cycle off each one that changes something, its rounds charged to the line. Off, or on a TIGHT fire: neither the directive nor the field is offered, the ablation arm with a fixed trajectory.",
+            "title": "Rebase Capability",
+            "type": "boolean"
+          },
+          "reelect_capability": {
+            "description": "L2/L3 re-election, a ``fork_proposal`` naming ``stand_on``. When True and ``rebase_capability`` holds, the ``rebase_capability`` injection adds the ELECTIONS table (each round's pick, locked in or on the full panel, its later reads as the parent, the arms it beat) and the STAND ON panel (each arm read against the arm the line stands on); L2 + L3 may stand the fork on any arm listed there, its round restated ``reelected`` onto that arm on the fork's ledger, unless the arm was cut or reads lower (``escalation.py::stand_decline``). When False, the table renders nowhere and the field is off the wire.",
+            "title": "Reelect Capability",
+            "type": "boolean"
+          },
+          "terminate_capability": {
+            "description": "Whether L2 and L3 may stop the cycle. On: only on a fire whose round measured an evidence-starved node does the ``terminate_capability`` directive render into their prompt and ``terminate_proposal`` sit on their reply schema; one naming a reason stops the cycle ``OPTIMIZER_ABORT``, HALTED with no fork, and a blank one is ignored. Who owns the abort is read off what its line filed, never its reason (``domain/l4/proxies.py::abort_owner``). Off: neither the directive nor the field is offered, the ablation arm matching a no-terminate baseline.",
+            "title": "Terminate Capability",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "l1_patience",
+          "l2_patience",
+          "l3_patience",
+          "escalation_ladder",
+          "rebase_capability",
+          "reelect_capability",
+          "terminate_capability"
+        ],
+        "title": "EscalationKnobs",
+        "type": "object"
+      }
+    },
+    "few_shot": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "k_max": {
+            "description": "The most shots an individual this node writes may carry; 0 withdraws the demo pool from it.",
+            "minimum": 0,
+            "title": "K Max",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "k_max"
+        ],
+        "title": "ShotKnobs",
+        "type": "object"
+      }
+    },
+    "gepa_reflect": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "rewrites": {
+            "description": "Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the model is shown every field rendered together, its reply lands in the field the node declares as its `prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A field's name: that field alone — the model is shown it alone, and the child inherits every other locus from its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused before it mints.",
+            "minLength": 1,
+            "title": "Rewrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rewrites"
+        ],
+        "title": "RewriteKnobs",
+        "type": "object"
+      }
+    },
+    "l1_critique": {
+      "config": {
+        "additionalProperties": false,
+        "description": "How much of the line's failing rows' runs a node reads in ``sample_transcripts``.",
+        "properties": {
+          "discretionary_chars": {
+            "description": "The most characters the node's discretionary panels fill, placed in layout order: a whole panel that does not fit is dropped, a divisible one thinned by rows. Its mandatory panels are placed whatever they cost, outside it.",
+            "minimum": 1,
+            "title": "Discretionary Chars",
+            "type": "integer"
+          },
+          "earlier_runs": {
+            "description": "Past the parent's misses, an earlier candidate's miss on each row the line already read (`facade.py::line_reads`), the newest first: no transcript buys a row.",
+            "title": "Earlier Runs",
+            "type": "boolean"
+          },
+          "transcript_chars": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "const": "unbounded",
+                "type": "string"
+              }
+            ],
+            "description": "The most characters of one row's transcript, its head and tail kept around an elided middle; ``unbounded`` shows each whole.",
+            "title": "Transcript Chars"
+          },
+          "transcripts": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "const": "unbounded",
+                "type": "string"
+              }
+            ],
+            "description": "The most rows ``sample_transcripts`` shows, the parent's lowest-scoring misses first; ``unbounded`` shows every one.",
+            "title": "Transcripts"
+          }
+        },
+        "required": [
+          "discretionary_chars",
+          "transcripts",
+          "transcript_chars",
+          "earlier_runs"
+        ],
+        "title": "TranscriptKnobs",
+        "type": "object"
+      }
+    },
+    "l1_generate": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "block_access": {
+            "description": "How ``l1_generate`` takes the ``block_pool`` node's pool — the entries of the block packs that node names which its ``active`` paths keep, led by the blocks earlier runs on this answer space earned. ``open`` shows a per-field window of them as material L1 may reuse verbatim, adapt or ignore. ``closed`` makes a pooled field's value one of the active subset's entry ids, an enum on the wire listing them all, and withdraws every field the subset holds no entry for; a subset keeping no library entry is refused before any spend. ``off`` shows nothing, so the prompt is bit-for-bit a no-pool ablation run.",
+            "enum": [
+              "off",
+              "open",
+              "closed"
+            ],
+            "title": "Block Access",
+            "type": "string"
+          },
+          "discretionary_chars": {
+            "description": "The most characters the node's discretionary panels fill, placed in layout order: a whole panel that does not fit is dropped, a divisible one thinned by rows. Its mandatory panels are placed whatever they cost, outside it.",
+            "minimum": 1,
+            "title": "Discretionary Chars",
+            "type": "integer"
+          },
+          "earlier_runs": {
+            "description": "Past the parent's misses, an earlier candidate's miss on each row the line already read (`facade.py::line_reads`), the newest first: no transcript buys a row.",
+            "title": "Earlier Runs",
+            "type": "boolean"
+          },
+          "k_max": {
+            "description": "The most shots a variant may carry per prompt node in ``shots``, drawn by id from the demo pool's active subset — its access to that pool. ``0`` is ``off``: it withdraws the shot slot and its panel, as does a campaign declaring no demo pool.",
+            "minimum": 0,
+            "title": "K Max",
+            "type": "integer"
+          },
+          "length_budget": {
+            "description": "The most characters a child may lengthen or shorten its main parent's prompt by, summed over every field: a variant's edits and a crossover's donated loci alike, any child of the run; past it, either way, the child is refused. A parent is one generation from its own, so it also bounds the prompt every later call is shown.",
+            "minimum": 1,
+            "title": "Length Budget",
+            "type": "integer"
+          },
+          "n_variants": {
+            "description": "Candidates per round",
+            "minimum": 1,
+            "title": "N Variants",
+            "type": "integer"
+          },
+          "n_variants_steer_cap": {
+            "default": 3,
+            "description": "The most a steer of ``n_variants`` lays, as times the knob's.",
+            "minimum": 1,
+            "title": "N Variants Steer Cap",
+            "type": "integer"
+          },
+          "pool_window": {
+            "description": "The most entries one call shows of each pool it reads — per field for the block pool, earned blocks first — the rest rotating in by round, so a large active subset costs no context. A ``closed`` block pool shows its subset whole, its wire's enum.",
+            "minimum": 1,
+            "title": "Pool Window",
+            "type": "integer"
+          },
+          "recombination_host": {
+            "description": "Which call writes those children, the pool panel and the reply slot moving with it. ``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, its children joining the next round's arms.",
+            "enum": [
+              "l1_generate",
+              "l2_context"
+            ],
+            "title": "Recombination Host",
+            "type": "string"
+          },
+          "recombine": {
+            "description": "The children a host call may name per call by recombination, ``l1_generate`` adding them beside its variants: from the RECOMBINATION POOL (the campaign's measured individuals, highest θ first) a main of the population, the line the child continues, and a donor of any round giving it a minority of loci, every value a parent's. ``0`` is off: it withdraws the panel and the slot, so the prompt is bit-for-bit a no-recombination run.",
+            "minimum": 0,
+            "title": "Recombine",
+            "type": "integer"
+          },
+          "schema_field_rename": {
+            "description": "Whether this campaign's L1 may PROPOSE renaming a field of the inner ``l1_generate``'s output schema. Off: its reply schema carries no ``output_schema_field_names``, so no rename can be emitted. It gates the proposal only: an inner cycle honours a rename it is handed. The wire key is aliased back onto the real field, so no reader downstream sees it, and a rename the model fails to honour makes the round unparseable. Unlocking changes the search space, so it rides a fork, never a resume.",
+            "title": "Schema Field Rename",
+            "type": "boolean"
+          },
+          "transcript_chars": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "const": "unbounded",
+                "type": "string"
+              }
+            ],
+            "description": "The most characters of one row's transcript, its head and tail kept around an elided middle; ``unbounded`` shows each whole.",
+            "title": "Transcript Chars"
+          },
+          "transcripts": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "const": "unbounded",
+                "type": "string"
+              }
+            ],
+            "description": "The most rows ``sample_transcripts`` shows, the parent's lowest-scoring misses first; ``unbounded`` shows every one.",
+            "title": "Transcripts"
+          }
+        },
+        "required": [
+          "length_budget",
+          "discretionary_chars",
+          "transcripts",
+          "transcript_chars",
+          "earlier_runs",
+          "n_variants",
+          "k_max",
+          "pool_window",
+          "recombine",
+          "recombination_host",
+          "block_access",
+          "schema_field_rename"
+        ],
+        "title": "L1GenerateKnobs",
+        "type": "object"
+      }
+    },
+    "l2_context": {
+      "config": {
+        "additionalProperties": false,
+        "description": "How much evidence a node's prompt carries beyond the panels its layout makes mandatory.",
+        "properties": {
+          "discretionary_chars": {
+            "description": "The most characters the node's discretionary panels fill, placed in layout order: a whole panel that does not fit is dropped, a divisible one thinned by rows. Its mandatory panels are placed whatever they cost, outside it.",
+            "minimum": 1,
+            "title": "Discretionary Chars",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "discretionary_chars"
+        ],
+        "title": "PanelShareKnobs",
+        "type": "object"
+      }
+    },
+    "l3_plan": {
+      "config": {
+        "additionalProperties": false,
+        "description": "How much evidence a node's prompt carries beyond the panels its layout makes mandatory.",
+        "properties": {
+          "discretionary_chars": {
+            "description": "The most characters the node's discretionary panels fill, placed in layout order: a whole panel that does not fit is dropped, a divisible one thinned by rows. Its mandatory panels are placed whatever they cost, outside it.",
+            "minimum": 1,
+            "title": "Discretionary Chars",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "discretionary_chars"
+        ],
+        "title": "PanelShareKnobs",
+        "type": "object"
+      }
+    },
+    "levi_paradigm_shift": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "interval": {
+            "description": "One paradigm shift every this many evaluations: each round after calibration is one paradigm shift and `interval - 1` refinements.",
+            "minimum": 1,
+            "title": "Interval",
+            "type": "integer"
+          },
+          "n_clusters": {
+            "description": "k: the clusters k-means cuts the occupied cells into; each hands its best elite to the paradigm shift as a representative.",
+            "minimum": 1,
+            "title": "N Clusters",
+            "type": "integer"
+          },
+          "rewrites": {
+            "description": "Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the model is shown every field rendered together, its reply lands in the field the node declares as its `prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A field's name: that field alone — the model is shown it alone, and the child inherits every other locus from its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused before it mints.",
+            "minLength": 1,
+            "title": "Rewrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rewrites",
+          "interval",
+          "n_clusters"
+        ],
+        "title": "LeviParadigmShiftKnobs",
+        "type": "object"
+      }
+    },
+    "levi_refine": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "failure_below": {
+            "description": "A proxy cell the parent scored under this fitness is a failure a refinement may be shown.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Failure Below",
+            "type": "number"
+          },
+          "feedback_failures": {
+            "description": "The parent's failed proxy cells a refinement is shown, drawn at random.",
+            "minimum": 0,
+            "title": "Feedback Failures",
+            "type": "integer"
+          },
+          "inspiration_drop": {
+            "description": "How often a refinement is shown no inspiration at all.",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Inspiration Drop",
+            "type": "number"
+          },
+          "n_inspirations": {
+            "description": "Other elites a refinement is shown beside its parent.",
+            "minimum": 0,
+            "title": "N Inspirations",
+            "type": "integer"
+          },
+          "rewrites": {
+            "description": "Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the model is shown every field rendered together, its reply lands in the field the node declares as its `prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A field's name: that field alone — the model is shown it alone, and the child inherits every other locus from its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused before it mints.",
+            "minLength": 1,
+            "title": "Rewrites",
+            "type": "string"
+          },
+          "sampler_temperatures": {
+            "description": "T: the softmax temperatures a refinement's parent is drawn from the elites under, exp(score / T), one picked uniformly per call — lower favours the best.",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 1,
+            "title": "Sampler Temperatures",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rewrites",
+          "sampler_temperatures",
+          "n_inspirations",
+          "inspiration_drop",
+          "feedback_failures",
+          "failure_below"
+        ],
+        "title": "LeviRefineKnobs",
+        "type": "object"
+      }
+    },
+    "levi_seed": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "n_diverse_seeds": {
+            "description": "The seeds the calibration round asks for, each shown every prompt before it.",
+            "minimum": 1,
+            "title": "N Diverse Seeds",
+            "type": "integer"
+          },
+          "rewrites": {
+            "description": "Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the model is shown every field rendered together, its reply lands in the field the node declares as its `prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A field's name: that field alone — the model is shown it alone, and the child inherits every other locus from its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused before it mints.",
+            "minLength": 1,
+            "title": "Rewrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rewrites",
+          "n_diverse_seeds"
+        ],
+        "title": "LeviSeedKnobs",
+        "type": "object"
+      }
+    },
+    "locus_crossover": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "StrictModel",
+        "type": "object"
+      }
+    },
+    "map_elites": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "centroids": {
+            "description": "The Voronoi cells the archive partitions descriptor space into; each keeps only the best individual mapped to it.",
+            "minimum": 1,
+            "title": "Centroids",
+            "type": "integer"
+          },
+          "cvt_samples": {
+            "description": "The uniform draws inside the calibration prompts' descriptor bounds that k-means places the centroids among; at least `centroids`.",
+            "minimum": 1,
+            "title": "Cvt Samples",
+            "type": "integer"
+          },
+          "descriptors": {
+            "description": "What places an arm in the archive: its scored prompt's length (`target_prompt_chars`) and its objective on each proxy cell (`cell_objectives`).",
+            "items": {
+              "enum": [
+                "target_prompt_chars",
+                "cell_objectives"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Descriptors",
+            "type": "array"
+          },
+          "lloyd_iterations": {
+            "description": "The most Lloyd steps a k-means runs, the centroids' and the paradigm shift's clusters alike, short of converging.",
+            "minimum": 1,
+            "title": "Lloyd Iterations",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "centroids",
+          "cvt_samples",
+          "descriptors",
+          "lloyd_iterations"
+        ],
+        "title": "MapElitesKnobs",
+        "type": "object"
+      }
+    },
+    "mating": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "donor_from": {
+            "description": "What the DONOR, the parent giving a minority of loci, is drawn from, any individual but the main; the main, the line the child continues, is always drawn from the population. `population`: the individuals the selector carried. `measured`: every individual a closed round of the campaign measured, its losers included.",
+            "enum": [
+              "population",
+              "measured"
+            ],
+            "title": "Donor From",
+            "type": "string"
+          },
+          "offspring": {
+            "description": "The offspring one round adds to the arms it is handed, each a main parent and a donor; 0 is crossover off. A child with no main, or no donor apart from its main, is dropped.",
+            "minimum": 0,
+            "title": "Offspring",
+            "type": "integer"
+          },
+          "tournament": {
+            "description": "Entries drawn per parent, the one highest on the line's paired-lift ladder taken: an individual sits at the adopted it was read against plus its paired fitness lift, and one no rung reaches ranks below every read one. 1 draws each parent uniformly at random, never by score.",
+            "minimum": 1,
+            "title": "Tournament",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offspring",
+          "donor_from",
+          "tournament"
+        ],
+        "title": "MatingKnobs",
+        "type": "object"
+      }
+    },
+    "minibatch": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "pareto_size": {
+            "description": "The Pareto set: the search-split cells, first in bank order, every accepted child is scored on and the candidates are ranked by; minibatches are drawn from the rest, the feedback set.",
+            "minimum": 1,
+            "title": "Pareto Size",
+            "type": "integer"
+          },
+          "size": {
+            "description": "b: the feedback-set cells a round runs its parent on for the reflection to read, and tests the child on before the Pareto set scores it.",
+            "minimum": 1,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size",
+          "pareto_size"
+        ],
+        "title": "MinibatchKnobs",
+        "type": "object"
+      }
+    },
+    "minibatch_gate": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "bar": {
+            "description": "What an arm must beat to walk on. parent: strictly above its own parent's mean objective on the cells both graded, tested once, on its first block. fixed: `thresholds`, whatever its parent scored. A looser bar sends more arms onto the rest of the panel, each paying its remaining cells.",
+            "enum": [
+              "parent",
+              "fixed"
+            ],
+            "title": "Bar",
+            "type": "string"
+          },
+          "thresholds": {
+            "description": "Under bar=fixed, one bar per stage: after its i-th block an arm's mean objective over every cell it has graded must be at or above thresholds[i-1] (OpenEvolve's cascade passes a stage at >= its threshold), and a walk past the last stage passed. One value is a fixed gate, several a cascade. Stated on this campaign's formula (the row's `objective` grade): a threshold never carries across two formulas.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Thresholds",
+            "type": "array"
+          }
+        },
+        "required": [
+          "bar",
+          "thresholds"
+        ],
+        "title": "BeatsBarKnobs",
+        "type": "object"
+      }
+    },
+    "paired_election": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "admission": {
+            "description": "The confidence a separation over the adopted pick is read at: the confidence of ``sign_test`` and ``e_process``; under every crown, escalation's layer reading and L1's detectable move. The point crown reads none. Never below what one discordant cell supports (0.75), so no reading of it separates on one cell. Higher → fewer separations.",
+            "exclusiveMaximum": 1.0,
+            "minimum": 0.75,
+            "title": "Admission",
+            "type": "number"
+          },
+          "crown": {
+            "description": "What an arm is crowned on over the adopted pick, re-read on the round's draw of rows the line never read (`crowning_bar.py::CrowningBar`); every reading needs more cells won than lost. ``paired_point``: its mean paired verdict lift, the green bar's point, above zero; its interval is information, which the advance reads. ``sign_test``: an exact sign test on the discordant cells, Holm-corrected across the round's arms. ``e_process``: an anytime-valid e-process on the paired discordance.",
+            "enum": [
+              "paired_point",
+              "sign_test",
+              "e_process"
+            ],
+            "title": "Crown",
+            "type": "string"
+          },
+          "next_parent": {
+            "description": "What a round that crowns no arm ends on, so what the next round mutates from; the declared pick is always the last crown. ``not_lost``: its leader where the adopted pick did not beat it on what the crown ranks (a neutral move; the line's own parent is unread on the draw unless ``pool_parent`` re-reads it, so the line may step onto a child its parent beats). ``leading``: its leader whatever it read (comma selection). ``crowned``: the line's parent it held (plus selection).",
+            "enum": [
+              "crowned",
+              "not_lost",
+              "leading"
+            ],
+            "title": "Next Parent",
+            "type": "string"
+          },
+          "pool_parent": {
+            "description": "Whether a round entered on a parent the line moved to uncrowned re-reads it on the adopted pick's cells, the election reading it as one more subject of the bar on the cells it won and lost over the pick across every round it stood. Crossing crowns it. Buys at most one panel of cells in each such round. Read under ``crown: e_process`` alone, the one bar valid read again; refused under ``sign_test``.",
+            "title": "Pool Parent",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "admission",
+          "crown",
+          "next_parent",
+          "pool_parent"
+        ],
+        "title": "ElectionKnobs",
+        "type": "object"
+      }
+    },
+    "paired_t": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "alpha": {
+            "description": "Significance level of the one-sided paired t-test asking whether another arm scores above this one on the cells both measured. Larger → more arms read as beaten → earlier cuts.",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Alpha",
+            "type": "number"
+          }
+        },
+        "required": [
+          "alpha"
+        ],
+        "title": "PairedTKnobs",
+        "type": "object"
+      }
+    },
+    "pareto": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "StrictModel",
+        "type": "object"
+      }
+    },
+    "pobb": {
+      "config": {
+        "additionalProperties": false,
+        "description": "Its first decision point is the bench's ``elimination_n_min``, which the δ ruler's warmth shares: aggression lives HERE.",
+        "properties": {
+          "dispatch": {
+            "description": "When the race decides. ``batch``: once every call a block handed out is back. ``rolling``: on every returned row, each decision sending as many new calls as the information then warrants, none where the calls out can settle the cut, never waiting for the rest; the in-flight press caps what is out at once.",
+            "enum": [
+              "batch",
+              "rolling"
+            ],
+            "title": "Dispatch",
+            "type": "string"
+          },
+          "epsilon": {
+            "description": "Stop a candidate when its posterior probability of being the round's best drops below this threshold. Smaller → fewer stops. It bounds each look, not the walk: over a walk's many looks an arm level with the best is cut more often than this. A stop ends measurement, never the arm's election: it is read on the draw it walked. What is crowned is ``paired_election.crown``'s. Read under ``stops_on: p_best`` alone.",
+            "exclusiveMaximum": 0.5,
+            "exclusiveMinimum": 0.0,
+            "title": "Epsilon",
+            "type": "number"
+          },
+          "epsilon_floor": {
+            "description": "The ε applied at exactly ``elimination_n_min``, ramping linearly up to ``epsilon`` by twice that depth and holding it to the panel's last cell. Equal to ``epsilon`` leaves the bar flat and elimination unchanged, so it grades only where ε was deliberately raised above it: a raised ε then bites as cells accumulate rather than on the thinnest reading, and an arm clearly behind is still cut however few cells remain. Set ABOVE ``epsilon`` and the bar goes flat at ``epsilon`` instead — the ``epsilon_floor_inverted`` coupling reports it. Read under ``stops_on: p_best`` alone.",
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Epsilon Floor",
+            "type": "number"
+          },
+          "read_order": {
+            "description": "The order a ``rolling`` decision reads returns in. ``launch``: the order they were sent, so a press moves the bill, never the record. ``arrival``: as they come, the record then hanging on timing, so a resume replays the order the run read. Read under ``rolling`` alone.",
+            "enum": [
+              "launch",
+              "arrival"
+            ],
+            "title": "Read Order",
+            "type": "string"
+          },
+          "refit": {
+            "description": "The θ ``informative`` chooses rows on. ``per_round``: the parent's, on the ruler seated at the round's start. ``per_decision``: each survivor's in the field fit PoBB's last check made, moved onto that ruler's scale; the round's until a check first fits. Read under ``informative`` alone.",
+            "enum": [
+              "per_round",
+              "per_decision"
+            ],
+            "title": "Refit",
+            "type": "string"
+          },
+          "row_choice": {
+            "description": "Which rows each surviving candidate answers next, chosen at every block's open. ``random``: the sampler's draw in its own order. ``informative``: the rows of the draw an answer tells θ most about (Fisher information at the θ ``refit`` seats, off the δ ruler, never off the parent's own grade on the row), so an arm cut short read the rows the race chose.",
+            "enum": [
+              "random",
+              "informative"
+            ],
+            "title": "Row Choice",
+            "type": "string"
+          },
+          "shape": {
+            "description": "Who answers a block's calls. ``per_candidate``: every survivor answers its next ``block_size`` rows, the same rows under ``random``. ``per_round``: the block's calls (``block_size`` per survivor) go to the (candidate, row) pairs that tell PoBB's cut most, so each candidate answers rows of its own, none, one or several a block; the cut reads the field on the union of rows (``methods/candidate-elimination.md``).",
+            "enum": [
+              "per_candidate",
+              "per_round"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "stops_on": {
+            "description": "The statistic a candidate stops measuring on. ``p_best``: cut once its posterior probability of being the round's best falls below ε(n), a bound on each look. ``e_process``: cut once the adopted pick's anytime-valid e-process over it crosses, and locked in once its own over the adopted does, each at K/alpha (K the arms racing, 1 - alpha the selector's admission): a bound on the whole walk, which stops later and reads neither ε. ``off``: no candidate stops early.",
+            "enum": [
+              "p_best",
+              "e_process",
+              "off"
+            ],
+            "title": "Stops On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "row_choice",
+          "refit",
+          "shape",
+          "dispatch",
+          "read_order",
+          "epsilon",
+          "epsilon_floor",
+          "stops_on"
+        ],
+        "title": "PoBBKnobs",
+        "type": "object"
+      }
+    },
+    "population": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "StrictModel",
+        "type": "object"
+      }
+    },
+    "population_rejoin": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "StrictModel",
+        "type": "object"
+      }
+    },
+    "proxy_css": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "discovery": {
+            "description": "The discovery set: the search-split cells, first in bank order, the calibration round scores every calibration prompt on and the proxy is chosen among.",
+            "minimum": 1,
+            "title": "Discovery",
+            "type": "integer"
+          },
+          "rank_weight": {
+            "description": "r: the weight on rank faithfulness — the share of calibration-prompt pairs the proxy orders as the discovery set does.",
+            "minimum": 0.0,
+            "title": "Rank Weight",
+            "type": "number"
+          },
+          "redundancy_weight": {
+            "description": "c: the penalty on redundancy — a cell's mean |Pearson r| with the cells already chosen.",
+            "minimum": 0.0,
+            "title": "Redundancy Weight",
+            "type": "number"
+          },
+          "separation_weight": {
+            "description": "s: the weight on separation — how widely the calibration prompts' scores spread on the chosen cells.",
+            "minimum": 0.0,
+            "title": "Separation Weight",
+            "type": "number"
+          },
+          "size": {
+            "description": "K_proxy: the discovery-set cells every round after calibration scores its arms on, chosen once from the calibration prompts' rows.",
+            "minimum": 1,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "discovery",
+          "size",
+          "rank_weight",
+          "separation_weight",
+          "redundancy_weight"
+        ],
+        "title": "ProxyCssKnobs",
+        "type": "object"
+      }
+    },
+    "rewrite": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "rewrites": {
+            "description": "Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the model is shown every field rendered together, its reply lands in the field the node declares as its `prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A field's name: that field alone — the model is shown it alone, and the child inherits every other locus from its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused before it mints.",
+            "minLength": 1,
+            "title": "Rewrites",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rewrites"
+        ],
+        "title": "RewriteKnobs",
+        "type": "object"
+      },
+      "member_data": {
+        "additionalProperties": false,
+        "description": "What a rewrite is made of, a `rewrite` row's `member_data`: every key stated, as a knob is.",
+        "properties": {
+          "changes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Changes"
+          },
+          "form": {
+            "enum": [
+              "tag",
+              "fence",
+              "array"
+            ],
+            "title": "Form",
+            "type": "string"
+          },
+          "slots": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "const": "proposal",
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Slots",
+            "type": "object"
+          }
+        },
+        "required": [
+          "form",
+          "slots",
+          "changes"
+        ],
+        "title": "RewriteData",
+        "type": "object"
+      }
+    },
+    "shot_crossover": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "StrictModel",
+        "type": "object"
+      }
+    },
+    "survival": {
+      "config": {
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "description": "μ, the individuals carried into the next round: the selector's ranking, best first, cut to this many. A race reading μ cuts an arm once μ others are significantly better, since it can no longer be among them.",
+            "minimum": 1,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size"
+        ],
+        "title": "SurvivalKnobs",
         "type": "object"
       }
     }

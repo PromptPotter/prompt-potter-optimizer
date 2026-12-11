@@ -507,8 +507,11 @@ class NodeMember(Protocol):
 class RowBuilt(Protocol):
     """A library entry made of data: each row naming it runs an instance of its own, under the row's name."""
 
+    # What a row's `member_data` is: `built` validates by it, and the landing key hashes it.
+    made_of: ClassVar[type[StrictModel]]
+
     def built(self, node: str, data: Mapping[str, Any] | None) -> NodeMember:
-        """The member row *node* runs, its `member_data` typed here and refused by the row's path."""
+        """The member row *node* runs, its `member_data` validated by `made_of`, refused by the row's path."""
 
 
 @dataclass(frozen=True)

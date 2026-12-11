@@ -47,7 +47,7 @@ class ManifestNode(FrozenModel):
     type: NodeKind
     # The library member the row instantiates (`optimizer_contract.py::ENTRY_POINT_GROUP`); none, the bench runs the row itself.
     member: str | None = None
-    # What a data-built member is made of, typed by that member (`optimizer_contract.py::RowBuilt`).
+    # What a data-built member is made of, typed by that member (`optimizer_contract.py::RowBuilt.made_of`).
     member_data: dict[str, Any] | None = None
     description: str | None = None
     # What a proposer's arms are, in plain words, as a setup surface names them; prose, so no treatment reads it.
