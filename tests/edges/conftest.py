@@ -11,13 +11,13 @@ from factories import fact_root, samples, workspace
 from fastapi import BackgroundTasks, Request
 from fastapi.testclient import TestClient
 from offline_run import DATASET
-from offline_world import NOT_A_KEY, PROVIDER_KEYS
+from offline_world import NOT_A_KEY, PROVIDER_KEYS, Router
 from rules.spend_values import _CELLS
 from world import Shared, World, minted_now, shared_run
 
 from edges.archive_world import _Displaced, _OriginForks, _remembered_at
 from edges.factories import declaration_of
-from edges.identity_world import _account_dataset, _Declared, _Held, _opened, _Outer
+from edges.identity_world import _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from edges.security_world import _attached_alike, _HeldCycle, _host_tenant, _HostTenant, _SignUp, _TokenBox, _writer
 from edges.spend_world import (
     _DUEL_CAMPAIGN,
@@ -35,15 +35,13 @@ from edges.spend_world import (
 from promptpotter import connectors
 from promptpotter.application import free_tier
 from promptpotter.application.account import account_of, registered_or_default_identity
-from promptpotter.application.datasets.authored import read_dataset_definition, runnable_definition
 from promptpotter.application.initialization import stages
 from promptpotter.application.initialization.wiring import bind_resolution
-from promptpotter.application.inner.tasks import InnerTasks
 from promptpotter.application.jobs import quota
 from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import cycle_config, experiment_outside_run, served_pipeline
+from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.bank import Bank
@@ -71,15 +69,14 @@ from promptpotter.infrastructure.identity.oidc import (
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_yaml
-from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.main import app
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.presentation.api.routers import auth
-from promptpotter.shared.errors import DatasetAccessError, PotterError
-from promptpotter.shared.identity import default_identity
+from promptpotter.shared.errors import PotterError
 
 
 @pytest.fixture(autouse=True)
@@ -178,8 +175,8 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
             raise
         return job, held
 
-    def share(held: HeldBudget) -> float | None:
-        job = shared.get(held.job_id)
+    def share(minted_root: HeldBudget) -> float | None:
+        job = shared.get(minted_root.job_id)
         assert job is not None
         return _share_of(built_stores, job).usd
 
@@ -256,51 +253,27 @@ def account_bound(built_stores: Stores) -> Iterator[None]:
 
 
 @pytest.fixture
-def decl(built_stores: Stores) -> _Declared:
+def declared_launch(built_stores: Stores, offline: Router) -> _DeclaredLaunch:  # noqa: ARG001 -- its door reads the backend
     # A session on the account's `decl` dataset, declared through the door every campaign takes.
     rows_30 = samples(30, "TRUE", query="claim ")
     _account_dataset(built_stores, "decl", rows_30)
     opened, door = _opened(built_stores, "decl")
     (solve,) = opened.pipeline_read.declared_schema().prompt_nodes()
-    return _Declared(opened, rows_30, solve, door, declaration_of(opened, door, Optimize()))
+    return _DeclaredLaunch(opened, rows_30, solve, door, declaration_of(opened, door, Optimize()))
 
 
 @pytest.fixture
-def held(built_stores: Stores, decl: _Declared) -> _Held:
+def minted_root(built_stores: Stores, declared_launch: _DeclaredLaunch) -> _MintedRoot:
     # The door's campaign as the mint every entry takes lands it, its session bound to the root and
     # scoring as its launch's run init sets it (`initialization/open_cycle.py`).
-    opened, _, _, door, _ = decl
+    opened, _, _, door, _ = declared_launch
     (minted,) = asyncio.run(minted_now(opened, door))
     campaign = built_stores.campaigns.load_campaign(minted.hop.campaign_id)
     assert campaign is not None, "the mint stored no campaign"
     root = opened.bound(campaign.root_cycle)
     bound = bind_resolution(root, cycle_config(built_stores, campaign.root_cycle))
     assert bound.drawn is not None, "the mint drew no partition"
-    return _Held(bound, campaign)
-
-
-@pytest.fixture
-def outer() -> _Outer:
-    # A checkout resolves its research tier with no setting; a seat no committed tier holds is the
-    # account's: a panel the account cannot resolve refuses at init, naming the seat.
-    stores = build_stores(default_identity(), root=fact_root())
-    dataset = resolve_dataset(stores, "promptpotter-self/multistep-gen")
-    declared_panel = read_dataset_definition(dataset)
-    assert declared_panel is not None and declared_panel.panel is not None, "guard"
-    for seated in InnerTasks.model_validate(declared_panel.panel).datasets:
-        try:
-            resolve_dataset(stores, seated)
-        except DatasetAccessError:
-            write_yaml(
-                stores.tenant_datasets.dataset_dir(seated) / DEFINITION_FILE,
-                {"pipeline": {"connector": "termnorm"}, "campaign": {"optimization": {"degradation_threshold": 0.4}}},
-            )
-    definition = runnable_definition(dataset)
-    served = served_pipeline(
-        stores, definition.owner, endpoint=definition.endpoint, experiment=experiment_outside_run(stores, definition)
-    )
-    schema = parse_pipeline_response(asyncio.run(served).over(definition.pipeline))
-    return _Outer(stores, dataset, declared_panel.panel, schema)
+    return _MintedRoot(bound, campaign)
 
 
 @pytest.fixture

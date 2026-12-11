@@ -14,7 +14,7 @@ from pydantic import SecretStr
 from world import Shared, World, minted_plans
 
 from edges.factories import declaration_of, minted_inner_tree, run_holding
-from edges.security_world import _GONE_FILER, _forked, _mint
+from edges.security_world import _GONE_FILER, _forked
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts, launching, measuring
 from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, replay_of
@@ -315,7 +315,7 @@ async def test_deleting_its_campaign_its_cycle_or_its_draft_moves_nothing_of_a_c
     # never its target's checks: a verify keeps its answer, an edit reads its draft as it is now.
     log, stores = command_log, command_log.stores
     for name, keep in (("kept", True), ("dropped", False)):
-        owner = await _mint(stores, offline, tmp_path / name)
+        owner = await World(stores, offline, tmp_path / name).minted()
         log.acts[name] = _returns
         await log.sender.dispatch(log.verify(name, owner))
         before = log.standing(name)
@@ -430,7 +430,7 @@ async def test_a_pause_sent_under_a_pass_parks_its_outer_cycle(
     command_log: _Log, offline: Router, tmp_path: Path
 ) -> None:
     stores = command_log.stores
-    held = await _mint(stores, offline, tmp_path)
+    held = await World(stores, offline, tmp_path).minted()
     said: list[str] = []
     with pytest.raises(PassStoppedError):
         async with paid_pass(

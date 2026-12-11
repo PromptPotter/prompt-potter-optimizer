@@ -11,7 +11,7 @@ from offline_world import Router
 from world import World
 
 from edges.factories import minted_inner_tree
-from edges.security_world import _command, _mint, _who
+from edges.security_world import _command, _who
 from promptpotter.application import account, cycle_reads
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
@@ -74,7 +74,7 @@ def exhibit(monkeypatch: pytest.MonkeyPatch, offline: Router, tmp_path: Path) ->
     UserStore(host.base_dir).save(
         User(user_id="host-1", tenant_id="host-1", email="host@x.com", created_at="2026-01-01")
     )
-    hop = asyncio.run(_mint(host, offline, tmp_path))
+    hop = asyncio.run(World(host, offline, tmp_path).minted())
     monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", hop.campaign_id)
     stranger = dataclasses.replace(_who("guest-1"), capabilities=OWNER_COMMAND_CAPABILITIES)
     return _Exhibit(hop, workspace(stranger))
@@ -210,7 +210,7 @@ def test_a_follower_descends_only_into_the_exhibits_own_inner_runs(
     # The inner tree key is flat: a chain naming a private host cycle under the exhibit spliced its run in.
     hop, follower = exhibit
     host = workspace(default_identity(tenant_id="host-1"))
-    private = asyncio.run(_mint(host, offline, tmp_path / "private"))
+    private = asyncio.run(World(host, offline, tmp_path / "private").minted())
     inner = CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")
     for outer in (hop, private):
         minted_inner_tree(host, outer.campaign_id, outer.cycle_id)
@@ -258,7 +258,7 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     # neither lists nor loads them, and none moves what its reads stand on.
     hop, follower = exhibit
     host = workspace(default_identity(tenant_id="host-1"))
-    other = asyncio.run(_mint(host, offline, tmp_path / "other"))
+    other = asyncio.run(World(host, offline, tmp_path / "other").minted())
     shown = exhibit_stores(follower)
     assert shown is not None
     assert shown.campaigns.list_campaign_ids() == [hop.campaign_id], "a follower listed another"

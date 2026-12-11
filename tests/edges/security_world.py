@@ -14,8 +14,6 @@ from typing import Any, NamedTuple, cast
 import pytest
 from factories import fact_root, workspace
 from fastapi.testclient import TestClient
-from offline_world import Router
-from world import World
 
 from promptpotter.application import account, worker
 from promptpotter.application.bench.fork import cut_operator_fork
@@ -165,11 +163,6 @@ def _command(payload: CommandPayload, at: str, subject: str) -> CommandRecord:
         filer=_GONE_FILER,
         timestamp=at,
     )
-
-
-async def _mint(stores: Stores, offline: Router, tmp_path: Path) -> CycleHop:
-    """A campaign minted into *stores* by the world's real mint, no round run."""
-    return await World(stores, offline, tmp_path / "world").minted()
 
 
 class _HeldCycle(NamedTuple):

@@ -60,9 +60,6 @@ from promptpotter.shared.errors import (
 )
 from promptpotter.shared.identity import default_identity
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
-
 _TERMNORM = {"pipeline": {"connector": "termnorm"}}
 
 
@@ -189,7 +186,7 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
 
 
 @pytest.fixture
-def tiered(tmp_path: Path) -> Stores:
+def tiered(tmp_path: Path, offline: Router) -> Stores:  # noqa: ARG001 -- its mints read the backend
     # A card that is not plain title and summary refuses a run and lists the dataset without one.
     install_root, research_root = tmp_path / "install", tmp_path / "research"
     for root, name, definition in (
@@ -241,6 +238,7 @@ def test_a_names_second_holder_blocks_no_campaign_or_origin(tiered: Stores) -> N
     )
 
 
+@pytest.mark.usefixtures("offline")
 def test_a_root_holding_no_resolved_run_serves_its_own_refusal(built_stores: Stores) -> None:
     # Never one sentence for every refusal, so the reader learns which record to repair: a root
     # whose ledger lost the resolved run its mint appended.
@@ -494,6 +492,7 @@ def test_the_listing_lists_a_stale_bank_and_a_broken_panel_unreadable_beside_the
     )
 
 
+@pytest.mark.usefixtures("offline")
 def test_a_dataset_picked_twice_reopens_its_one_open_check_in(built_stores: Stores) -> None:
     built_stores.tenant_datasets.put_bank(twice := Bank.of(samples(40, "TRUE", query="claim ")))
     built_stores.tenant_datasets.relabel("twice", twice.dataset_hash)

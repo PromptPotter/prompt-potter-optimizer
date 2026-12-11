@@ -11,9 +11,10 @@ import pytest
 from factories import fact_root
 from fastapi import Response
 from offline_world import Router
+from world import World
 
 from edges.factories import minted_inner_tree
-from edges.security_world import _held_slot, _HeldCycle, _mint, _who
+from edges.security_world import _held_slot, _HeldCycle, _who
 from promptpotter.application import cycle_reads
 from promptpotter.application.caller import Caller
 from promptpotter.application.jobs.launcher.admission import request_jobs
@@ -57,7 +58,7 @@ def test_a_host_and_its_delegate_read_one_version_of_each_subject(tmp_path: Path
 
 def _in_tree(stores: Stores, offline: Router, tmp_path: Path) -> tuple[CycleHop, Path, str]:
     """A campaign whose cycle holds an inner tree: the hop, the inner tree, its feed subject."""
-    hop = asyncio.run(_mint(stores, offline, tmp_path / "world"))
+    hop = asyncio.run(World(stores, offline, tmp_path).minted())
     inner_dir = minted_inner_tree(stores, hop.campaign_id, hop.cycle_id).projects_root
     return hop, inner_dir, f"store:{hop.campaign_id}::{hop.cycle_id}"
 

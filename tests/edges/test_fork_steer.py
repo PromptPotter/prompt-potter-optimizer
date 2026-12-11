@@ -41,9 +41,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
-
 _SERVED = LLM_ONLY_NODE["optimizer"]["param_allowed_values"]
 
 

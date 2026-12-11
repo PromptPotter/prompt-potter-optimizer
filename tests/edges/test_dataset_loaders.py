@@ -7,8 +7,6 @@ import pytest
 from promptpotter.application.datasets import loaders
 from promptpotter.domain.dataset_source import Source
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 def test_a_paragraphs_row_renders_as_one_title_and_text_paragraph_per_entry(monkeypatch: pytest.MonkeyPatch) -> None:
     row = {

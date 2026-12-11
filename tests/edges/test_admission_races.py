@@ -14,9 +14,10 @@ from typing import IO, Any, NamedTuple
 import pytest
 from factories import workspace
 from offline_world import Router
+from world import World
 
 from edges.factories import claimed
-from edges.security_world import _held_slot, _HostTenant, _mint, _promoted, _who
+from edges.security_world import _held_slot, _HostTenant, _promoted, _who
 from promptpotter.application import worker
 from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
@@ -116,7 +117,7 @@ async def test_a_job_whose_producer_died_holds_nothing_in_the_same_read_and_none
     offline: Router, tmp_path: Path
 ) -> None:
     stores = _metered(workspace(_who("ada-id")))
-    hop = await _mint(stores, offline, tmp_path)
+    hop = await World(stores, offline, tmp_path).minted()
     freed, adopted = await asyncio.to_thread(_killed_holding, stores, hop)
     assert all(freed.values()), f"a dead job held {[on for on, free in freed.items() if not free]}"
     assert adopted is None, "a job read dead was adopted back, its holds with it"
@@ -199,7 +200,7 @@ async def test_a_queued_launch_whose_asker_is_cancelled_mid_admission_leaves_not
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_tenant: _HostTenant, offline: Router
 ) -> None:
     stores = host_tenant.caller.stores
-    hop = await _mint(stores, offline, tmp_path)
+    hop = await World(stores, offline, tmp_path).minted()
     full = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
     held = _HeldUp.of(admit)
     monkeypatch.setattr(launching, "admit", held.act)
@@ -214,7 +215,7 @@ async def test_a_paid_pass_whose_asker_is_cancelled_mid_admission_lets_its_cycle
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_tenant: _HostTenant, offline: Router
 ) -> None:
     stores = host_tenant.caller.stores
-    hop = await _mint(stores, offline, tmp_path)
+    hop = await World(stores, offline, tmp_path).minted()
     held = _HeldUp.of(admission_module.request_jobs)
     monkeypatch.setattr(admission_module, "request_jobs", held.act)
     ran: list[bool] = []

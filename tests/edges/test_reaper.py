@@ -13,7 +13,7 @@ from offline_world import Router
 from world import World
 
 from edges.factories import minted_inner_tree, run_holding
-from edges.security_world import _destroyed, _HeldCycle, _mint
+from edges.security_world import _destroyed, _HeldCycle
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.jobs.launcher.opening import refuse_taken_cycle
 from promptpotter.application.jobs.reaper import SWEEP_STEP, reclaim_orphan_inner_trees, sweep, sweep_dead_cycles
@@ -170,8 +170,8 @@ def test_two_campaigns_on_one_origin_share_no_inner_tree_so_deleting_one_spares_
     built_stores: Stores, offline: Router, tmp_path: Path
 ) -> None:
     campaigns = built_stores.campaigns
-    finished = asyncio.run(_mint(built_stores, offline, tmp_path / "a"))
-    other = asyncio.run(_mint(built_stores, offline, tmp_path / "b"))
+    finished = asyncio.run(World(built_stores, offline, tmp_path / "a").minted())
+    other = asyncio.run(World(built_stores, offline, tmp_path / "b").minted())
     a = minted_inner_tree(built_stores, finished.campaign_id, finished.cycle_id).projects_root
     b = minted_inner_tree(built_stores, other.campaign_id, finished.cycle_id).projects_root
     assert a != b

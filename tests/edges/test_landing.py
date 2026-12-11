@@ -14,7 +14,7 @@ from offline_world import Router
 from world import World
 
 from edges.factories import archive_row, booked, laid_ledger, sent_call
-from edges.security_world import _V091_KEY, _mint, _stamped
+from edges.security_world import _V091_KEY, _stamped
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance import landing as landing_module
@@ -344,7 +344,7 @@ class _Unread(NamedTuple):
 def unread(built_stores: Stores, offline: Router, tmp_path: Path) -> _Unread:
     campaigns = built_stores.campaigns
     # Minted first: a run lands the data root, which a stray file refuses.
-    kept_hop = asyncio.run(World(built_stores, offline, tmp_path / "world").minted())
+    kept_hop = asyncio.run(World(built_stores, offline, tmp_path).minted())
     user = User(user_id="u", tenant_id="u", created_at="2026-01-01T00:00:00Z")
     UserStore(campaigns.workspace).save(user)
     events = CycleEventLog.workspace_path(campaigns.workspace)
@@ -486,7 +486,7 @@ def test_a_reset_with_a_step_pending_refuses_naming_the_landing_that_resets_and_
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    hop = asyncio.run(World(built_stores, offline, tmp_path / "world").minted())
+    hop = asyncio.run(World(built_stores, offline, tmp_path).minted())
     _stamped(built_stores.root, "4c5723430cdfc331")
     home = built_stores.root.home
     before = {path: path.read_bytes() for path, _st in store_io.iter_files(home)}
@@ -507,7 +507,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     # Listed by no verb, it holds what its draft billed; it never goes while the job minting it
     # names it.
     campaigns = built_stores.campaigns
-    kept_hop = asyncio.run(_mint(built_stores, offline, tmp_path))
+    kept_hop = asyncio.run(World(built_stores, offline, tmp_path).minted())
     torn_hop = CycleHop(campaign_id="c__bbbbbb", cycle_id="y")
     torn = laid_ledger(campaigns.cycle_dir(torn_hop))
     torn.append(sent_call(built_stores.charges, torn.path, 0.25))
@@ -527,7 +527,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     spent = campaign_spend(campaigns.workspace, built_stores.charges, torn_hop.campaign_id)
     assert spent != NOTHING_PAID
     # A real mint torn before its manifest, whose manifest then lands as the mint writes it.
-    late_hop = asyncio.run(_mint(built_stores, offline, tmp_path))
+    late_hop = asyncio.run(World(built_stores, offline, tmp_path).minted())
     late_dir = campaigns.campaign_root_dir(late_hop.campaign_id)
     manifest = late_dir / "campaign.json"
     late = manifest.read_bytes()

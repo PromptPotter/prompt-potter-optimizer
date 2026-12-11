@@ -26,8 +26,6 @@ from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.run_scope import scoped
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 @pytest.fixture
 def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:

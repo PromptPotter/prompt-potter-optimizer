@@ -2,12 +2,12 @@
 an inner cell files about the nodes it ran."""
 
 from dataclasses import replace
-from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 from factories import cycle_result, measurement, pipeline_schema, priced, replayed_call, round_result, scorer_of
+from processes import REPO
 
 from promptpotter.application.bench.line import LineSpan, own_level
 from promptpotter.application.scoring.paired import grade_measurands
@@ -108,7 +108,7 @@ def test_an_l4_round_means_its_measured_cells_and_reads_its_floored_share_beside
             + [inner_cell_report(inner_cell_facts(owned[0]), compute_outer_proxies(*owned))]
         )
     ]
-    family = yaml.safe_load((Path(__file__).parents[2] / "research/datasets/promptpotter-self/family.yaml").read_text())
+    family = yaml.safe_load((REPO / "research/datasets/promptpotter-self/family.yaml").read_text())
     l4 = scorer_of(family["campaign"]["scoring"]["per_sample"])
     graded = l4.sheet(rows)
     round_fold = compute_composite_fitness(graded, l4, pipeline_schema([]))

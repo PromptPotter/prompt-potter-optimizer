@@ -11,7 +11,7 @@ from rules.identity_values import _GEOMETRY, _connector_config
 from world import mint_now
 
 from edges.factories import declaration_of, run_holding
-from edges.identity_world import _DECL, _INNER_NODES, _account_dataset, _Declared, _minted, _opened
+from edges.identity_world import _DECL, _INNER_NODES, _account_dataset, _DeclaredLaunch, _minted, _opened
 from promptpotter.application.datasets import loaders
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
@@ -44,9 +44,8 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores, inner
 from promptpotter.shared.errors import ConflictError, PayloadInvalidError
 from promptpotter.shared.identity import default_identity
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
 
-
+@pytest.mark.usefixtures("offline")
 def test_a_campaign_runs_the_config_it_froze_whatever_its_dataset_file_says_later(built_stores: Stores) -> None:
     stores = built_stores
     definition = stores.tenant_datasets.dataset_dir("fz") / DEFINITION_FILE
@@ -61,9 +60,9 @@ def test_a_campaign_runs_the_config_it_froze_whatever_its_dataset_file_says_late
     )
 
 
-def test_every_door_declares_through_one_seam_as_a_delta_over_todays_defaults(decl: _Declared) -> None:
+def test_every_door_declares_through_one_seam_as_a_delta_over_todays_defaults(declared_launch: _DeclaredLaunch) -> None:
     # A moved code default leaves the minted manifest alone and is named when it moves the origin.
-    opened, rows_30, _, door, declared = decl
+    opened, rows_30, _, door, declared = declared_launch
     assert effective_config(declared.spec).model_dump() == door.model_dump(), (
         "a seat runs another config than the one it declared"
     )
@@ -120,6 +119,7 @@ def _act(plans: list[CyclePlan]) -> list[Session]:
         return asyncio.run(minted(openings))
 
 
+@pytest.mark.usefixtures("offline")
 def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(built_stores: Stores) -> None:
     stores = built_stores
     arming, door_layers, rows = _arming(stores)
@@ -169,6 +169,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(built_st
     )
 
 
+@pytest.mark.usefixtures("offline")
 def test_a_replicate_is_numbered_at_the_mint_by_its_treatment_across_every_act(built_stores: Stores) -> None:
     # A later act's arm on a standing treatment is its next replicate, on its own seed, and arms of
     # one replicate share theirs (common random numbers).
@@ -209,10 +210,12 @@ def test_a_replicate_is_numbered_at_the_mint_by_its_treatment_across_every_act(b
     )
 
 
-def test_an_l4_seat_declares_through_the_door_every_campaign_takes(built_stores: Stores, decl: _Declared) -> None:
+def test_an_l4_seat_declares_through_the_door_every_campaign_takes(
+    built_stores: Stores, declared_launch: _DeclaredLaunch
+) -> None:
     # An arm so declared runs what a campaign minted on that declaration resolves to.
     stores = built_stores
-    opened, rows_30, solve, _, _ = decl
+    opened, rows_30, solve, _, _ = declared_launch
     seats = [Seat(kind="seat", id="decl/seed-3", run_seed=3)]
     panel = InnerTasks(inner_benchmark="decl", inner_campaign=_GEOMETRY, inner_nodes=_INNER_NODES, tasks=seats)
     cells, _ = panel.resolve_cells(stores)
@@ -336,10 +339,10 @@ def test_an_account_dataset_stating_one_axis_of_its_split_reads_the_rest_from_th
     ), "a seat lost the tolerance its family's panel lays under a member's bench"
 
 
-def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, decl: _Declared) -> None:
+def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, declared_launch: _DeclaredLaunch) -> None:
     # An inner run reads the account's datasets and names none of its banks: the outer's mint does.
     stores = built_stores
-    opened, rows_30, _, door, declared = decl
+    opened, rows_30, _, door, declared = declared_launch
     mint_now([resolve_cycle_plan(opened, effective_config(declared.spec), declared.purpose, rows_30)])
     labelled = stores.tenant_datasets.labels()
     assert "decl" in labelled, "a campaign's mint named no bank"

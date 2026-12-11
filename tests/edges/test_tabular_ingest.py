@@ -10,9 +10,6 @@ import pytest
 
 from promptpotter.application.datasets.tabular_ingest import IngestError, read_tabular
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
-
 _EXPORTED_ROWS = [{"query": "Café au lait?", "label": "Getränk"}, {"query": "Smørrebrød", "label": "Essen"}]
 
 

@@ -49,9 +49,8 @@ from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError, SlugTakenError
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
 
-
+@pytest.mark.usefixtures("offline")
 def test_an_upload_drafts_the_scorer_its_gold_fits_and_enumerates_labels_for_a_label_reader_alone(
     built_stores: Stores,
 ) -> None:
@@ -95,6 +94,7 @@ def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(built_s
     )
 
 
+@pytest.mark.usefixtures("offline")
 def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_checked(built_stores: Stores) -> None:
     checkin_bank = samples(40, "TRUE", query="claim ")
     built_stores.tenant_datasets.put_bank(heldout := Bank.of(checkin_bank))
@@ -125,6 +125,7 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     )
 
 
+@pytest.mark.usefixtures("offline")
 def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     monkeypatch: pytest.MonkeyPatch, built_stores: Stores
 ) -> None:
@@ -176,6 +177,7 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     )
 
 
+@pytest.mark.usefixtures("offline")
 def test_an_uploads_start_lands_nothing_before_its_first_plan(built_stores: Stores) -> None:
     rows = "".join(f"query {i},{i % 3}\n" for i in range(40)).encode()
     landed = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=b"q,a\n" + rows, filename="rows.csv"))
@@ -226,6 +228,7 @@ def _sent_origin(stores: Stores, draft: DraftFile) -> tuple[OptSearchPoint, JobS
     return asyncio.run(first_plan())
 
 
+@pytest.mark.usefixtures("offline")
 def test_a_closed_label_origin_holds_no_reply_form_and_sends_its_scorers(
     monkeypatch: pytest.MonkeyPatch, built_stores: Stores
 ) -> None:
@@ -252,6 +255,7 @@ def test_a_closed_label_origin_holds_no_reply_form_and_sends_its_scorers(
     assert tail == wanted, f"the origin sends {tail!r}, not the form its matcher reads"
 
 
+@pytest.mark.usefixtures("offline")
 def test_a_reply_form_authored_where_the_scorer_declares_one_is_refused_by_one_def(built_stores: Stores) -> None:
     authored = {REPLY_FORM_FIELD: "Say **yes**."}
     dataset_dir = built_stores.tenant_datasets.dataset_dir("formed")

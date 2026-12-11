@@ -9,7 +9,7 @@ import pytest
 from offline_world import Router
 
 from edges.factories import arm_walk, booked, run_holding, spend_book
-from edges.identity_world import _Declared, _Held
+from edges.identity_world import _DeclaredLaunch, _MintedRoot
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
 from promptpotter.application.cycle_reads import served_round
 from promptpotter.application.datasets.authored import effective_config
@@ -45,8 +45,6 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 class _Launch(NamedTuple):
     """A launch whose wiring is declared and whose observers are not yet built."""
@@ -72,10 +70,10 @@ class _Launch(NamedTuple):
 
 
 @pytest.fixture
-def launch(built_stores: Stores, decl: _Declared, held: _Held) -> _Launch:
-    opened, campaign = held
+def launch(built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot) -> _Launch:
+    opened, campaign = minted_root
     root_dir = CycleDir(built_stores.campaigns.cycle_dir(campaign.root_hop))
-    config = effective_config(decl.declared.spec)
+    config = effective_config(declared_launch.declared.spec)
     # The wiring a launch declares before its observers build.
     declare_run_wiring(opened, config.optimization.budget)
     return _Launch(built_stores, opened, campaign, config, CycleEventLog.open(root_dir), root_dir)
@@ -95,9 +93,9 @@ def test_a_pause_filed_while_a_launch_claims_or_folds_its_cycle_is_that_launchs_
     folding: list[str] = []
     voids = CampaignStore.void_inbox
 
-    def void_after_a_pause(held: CampaignStore, hop: CycleHop, *, sparing: str | None = None) -> None:
+    def void_after_a_pause(minted_root: CampaignStore, hop: CycleHop, *, sparing: str | None = None) -> None:
         folding.append(launch.pause("fold"))
-        voids(held, hop, sparing=sparing)
+        voids(minted_root, hop, sparing=sparing)
 
     with monkeypatch.context() as filing:
         filing.setattr(CampaignStore, "void_inbox", void_after_a_pause)
@@ -182,13 +180,13 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
 
 
 def test_a_stop_declared_inside_its_run_scope_reaches_dashboard_json(
-    built_stores: Stores, decl: _Declared, held: _Held
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # The scope lends the door its handle, and the door's own hold still checks the dashboard out.
     stores = built_stores
-    opened, held_campaign = held
+    opened, held_campaign = minted_root
     hop = held_campaign.root_hop
-    launched = effective_config(decl.declared.spec)
+    launched = effective_config(declared_launch.declared.spec)
     declare_run_wiring(opened, launched.optimization.budget)
     root_dir = CycleDir(stores.campaigns.cycle_dir(hop))
     with scoped(ledger=CycleEventLog.open(root_dir)):
@@ -200,13 +198,13 @@ def test_a_stop_declared_inside_its_run_scope_reaches_dashboard_json(
 
 
 def test_an_arm_landing_in_the_unfiled_round_moves_the_round_reads_validator(
-    built_stores: Stores, decl: _Declared, held: _Held
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # The round read 304s on the leaf store's version: an arm it missed would stay missing, unsaid.
     stores = built_stores
-    opened, held_campaign = held
+    opened, held_campaign = minted_root
     hop = held_campaign.root_hop
-    launched = effective_config(decl.declared.spec)
+    launched = effective_config(declared_launch.declared.spec)
     declare_run_wiring(opened, launched.optimization.budget)
     stood = entries_version([stores])
     arm_walk(CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))), [], individual="c0")
@@ -221,27 +219,27 @@ def test_an_arm_landing_in_the_unfiled_round_moves_the_round_reads_validator(
 
 
 def test_a_verb_refuses_a_scope_it_would_not_land_on_before_it_opens_its_cycle(
-    built_stores: Stores, held: _Held
+    built_stores: Stores, minted_root: _MintedRoot
 ) -> None:
     # A scope bound on another ledger would take the verb's lines.
     stores = built_stores
-    hop = CycleHop(campaign_id=held.campaign.campaign_id, cycle_id="cycle_unopened")
-    elsewhere = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held.campaign.root_hop)))
+    hop = CycleHop(campaign_id=minted_root.campaign.campaign_id, cycle_id="cycle_unopened")
+    elsewhere = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(minted_root.campaign.root_hop)))
     with scoped(ledger=elsewhere), pytest.raises(RuntimeError), verb_ledger(stores, hop):
         pass
     assert not stores.campaigns.cycle_dir(hop).exists(), "a refused verb opened its cycle"
 
 
 def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside(
-    built_stores: Stores, decl: _Declared, held: _Held
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # The stop record's lines read the count the book stopped on, never the bills alone. A pause
     # grades no selection, so its record lands with the set-aside held (`entry.py::_run_line`);
     # the caps bind the campaign, so a sibling cycle's priceless cell counts against them, while
     # the stopping cycle's own line reads its book alone.
     stores = built_stores
-    opened, held_campaign = held
-    launched = effective_config(decl.declared.spec)
+    opened, held_campaign = minted_root
+    launched = effective_config(declared_launch.declared.spec)
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
     sibling = CycleHop(campaign_id=held_campaign.campaign_id, cycle_id="cycle_sibling")
     stores.campaigns.mint_cycle(sibling)
@@ -295,13 +293,13 @@ def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside
 
 
 def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
-    built_stores: Stores, decl: _Declared, held: _Held
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # One journey: the pause run R0 admitted lands its accept after R1 took the cycle, which R0's
     # job held by its claim until it released, and that release ends the pause for its filer.
     stores = built_stores
-    opened, held_campaign = held
-    launched = effective_config(decl.declared.spec)
+    opened, held_campaign = minted_root
+    launched = effective_config(declared_launch.declared.spec)
     CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
     declare_run_wiring(opened, launched.optimization.budget)
     queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)

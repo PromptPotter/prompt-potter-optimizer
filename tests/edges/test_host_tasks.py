@@ -15,7 +15,7 @@ from offline_world import Router
 from world import World
 
 from edges.factories import claimed, run_holding
-from edges.security_world import _HostTenant, _mint, _producer_died, _promoted
+from edges.security_world import _HostTenant, _producer_died, _promoted
 from promptpotter.application import worker
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import _on_cycle
@@ -219,8 +219,8 @@ def test_the_daily_quota_counts_each_campaign_minted_today_never_a_resume_of_an_
     user_id = str(stores.identity.user_id)
     with pytest.MonkeyPatch.context() as then:
         then.setattr(init_mint, "utcnow_iso", lambda: "2026-01-01T00:00:00Z")
-        older = asyncio.run(_mint(stores, offline, tmp_path))
-    fresh = asyncio.run(_mint(stores, offline, tmp_path))
+        older = asyncio.run(World(stores, offline, tmp_path).minted())
+    fresh = asyncio.run(World(stores, offline, tmp_path).minted())
     # A resume of the older campaign, then the fresh one's mint and its resume.
     for hop in (older, fresh, fresh):
         job = registry.create(
@@ -241,7 +241,7 @@ async def test_an_ended_queued_launchs_retry_replays_it_and_its_task_reads_the_j
 ) -> None:
     # A queued launch records the cycle its job already knows; its retry is never a relaunch.
     caller = host_tenant.caller
-    step_hop = await _mint(caller.stores, offline, tmp_path)
+    step_hop = await World(caller.stores, offline, tmp_path).minted()
     queuing = JobRegistry(tmp_path / "queue" / "jobs", capacity=lambda _live: 0)
     stepping = HostSession(Caller(caller.stores, queuing))
     step = StartRunPayload(campaign_id=step_hop.campaign_id, cycle_id=step_hop.cycle_id, step_rounds=1)
@@ -279,7 +279,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_tenant: _HostTenant, offline: Router
 ) -> None:
     stores = host_tenant.caller.stores
-    hop = await _mint(stores, offline, tmp_path)
+    hop = await World(stores, offline, tmp_path).minted()
     machine = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     running = await asyncio.to_thread(
         machine.request_slot, user_id="ada-id", principal_id="ada-id",
@@ -313,7 +313,7 @@ class _HeldTask(NamedTuple):
 
 async def _held_at_arms_gate(tmp_path: Path, stores: Stores, offline: Router) -> _HeldTask:
     """A host's start-run task whose run holds at its arms gate, asking for its input."""
-    hop = await _mint(stores, offline, tmp_path)
+    hop = await World(stores, offline, tmp_path).minted()
     queuing = JobRegistry(tmp_path / "queue" / "jobs", capacity=lambda _live: 0)
     session = HostSession(Caller(stores, queuing))
     step = {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id, "step_rounds": 1}

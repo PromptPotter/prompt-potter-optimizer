@@ -58,9 +58,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import ConflictError, PayloadInvalidError, PotterError
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
-
 _PINNED = {
     "per_sample": "label_match(predicted, ground_truth)",
     "per_cell": "fitness * (0.92 + 0.08 * 120.0 / max(120.0, tokens))",
@@ -99,7 +96,7 @@ def ds_draft(built_stores: Stores) -> DraftFile:
 
 
 @pytest.fixture
-def planned(built_stores: Stores) -> Callable[..., CampaignConfig]:
+def planned(built_stores: Stores, offline: Router) -> Callable[..., CampaignConfig]:  # noqa: ARG001 -- its edit reads the backend
     def planned(on: DraftFile, **patch: Any) -> CampaignConfig:
         edited, _ = asyncio.run(patched_draft(built_stores, on, EditDraftPatch.model_validate(patch)))
         return source_config(built_stores, draft_source(built_stores, edited))
@@ -167,7 +164,7 @@ def test_a_switch_drops_the_knobs_the_old_optimizer_was_edited_on(
 
 
 @pytest.fixture
-def frozen(built_stores: Stores) -> Callable[..., Any]:
+def frozen(built_stores: Stores, offline: Router) -> Callable[..., Any]:  # noqa: ARG001 -- its edit reads the backend
     # A REUSED dataset: its file is not the check-in's to write, so the overlay rides the config.
     reused = built_stores.tenant_datasets.dataset_dir("d")
     write_yaml(
@@ -210,6 +207,7 @@ def test_an_unnamed_answer_slot_is_the_last_field(frozen: Callable[..., Any]) ->
     assert authored["llm_only"].laid_keys()["answer_fields"] == ["code"], "the answer slot is not the last field"
 
 
+@pytest.mark.usefixtures("offline")
 def test_a_reused_datasets_own_contract_reopens_no_axis(built_stores: Stores) -> None:
     # It is authored already.
     answer_schema = {"type": "object", "properties": {"reasoning": {"type": "string"}, "code": {"type": "string"}}}
@@ -246,7 +244,7 @@ class _KnobbedUpload(NamedTuple):
 
 
 @pytest.fixture
-def knobbed_upload(built_stores: Stores) -> _KnobbedUpload:
+def knobbed_upload(built_stores: Stores, offline: Router) -> _KnobbedUpload:  # noqa: ARG001 -- its draft reads the backend
     landed = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\nz,1\n", filename="up.csv"))
     upload = owned_draft(built_stores, landed.draft_id).patch(
         raw_task_description="Map q to a.", column_query="q", column_ground_truth="a"
@@ -465,6 +463,7 @@ def test_a_check_in_turn_its_model_answered_out_of_form_serves_a_typed_cause_not
     assert "Pydantic" not in served.message, served.message
 
 
+@pytest.mark.usefixtures("offline")
 def test_a_draft_run_init_refuses_buys_no_turn_and_no_price_and_serves_the_refusal_patchable(
     monkeypatch: pytest.MonkeyPatch, built_stores: Stores
 ) -> None:

@@ -29,8 +29,6 @@ from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 def _unranked() -> PipelineSchema:
     return pipeline_schema(

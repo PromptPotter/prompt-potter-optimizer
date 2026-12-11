@@ -6,8 +6,9 @@ from pathlib import Path
 import pytest
 from factories import workspace
 from offline_world import Router
+from world import World
 
-from edges.security_world import _command, _HostTenant, _mint, _TokenBox
+from edges.security_world import _command, _HostTenant, _TokenBox
 from promptpotter.application.host_surface import TaskResultOf
 from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandAckRecord, KeptRefusal
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct
@@ -45,7 +46,7 @@ async def test_a_rejected_act_read_twice_serves_its_kept_refusal_whole_both_time
 
 async def test_a_launch_refusal_on_the_run_dock_names_the_act_it_bars(offline: Router, tmp_path: Path) -> None:
     stores = workspace()
-    run = stores.campaigns.run_state(await _mint(stores, offline, tmp_path))
+    run = stores.campaigns.run_state(await World(stores, offline, tmp_path).minted())
     keyless = Refusal.of(NoApiKeyError(provider="openrouter", key="OPENROUTER_API_KEY"))
     admission = RunAdmission.of(run, launch_refusal=keyless, filable=tuple(CommandKind))
     assert admission.refusal is not None and admission.offers is None, "guard: a launch is offered"

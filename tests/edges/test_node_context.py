@@ -33,8 +33,6 @@ from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 @on_jumping_clock
 async def test_gepas_reflection_round_robins_a_lineage_across_the_prompt_nodes(

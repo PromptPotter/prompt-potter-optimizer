@@ -12,8 +12,9 @@ from factories import fact_root, workspace
 from fastapi.testclient import TestClient
 from offline_run import DATASET, campaign_config, stated
 from offline_world import Router
+from world import World
 
-from edges.security_world import _bearer, _mint, _minted, _promoted, _sent, _SignUp, _TokenBox
+from edges.security_world import _bearer, _minted, _promoted, _sent, _SignUp, _TokenBox
 from promptpotter.application import account, worker
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
@@ -117,9 +118,9 @@ async def full_box(token_box: _TokenBox, offline: Router, tmp_path: Path, monkey
     """~2 s once a fact: owner-9's account and writer-1's (its session's email), each a campaign."""
     for user_id, email in (("owner-9", None), ("writer-1", token_box.writer.email)):
         _owned(token_box.paths, user_id, email)
-        await _mint(
+        await World(
             workspace(account.registered_or_default_identity(fact_root(), user_id)), offline, tmp_path / user_id
-        )
+        ).minted()
     config = stated(campaign_config("potter", 0, bench_trigger="at_end"))
     asked = {
         "dataset_name": DATASET,

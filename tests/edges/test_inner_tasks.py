@@ -1,22 +1,23 @@
 """An L4 outer's panel (`application/inner/tasks.py`): its seats, its params, and what its generator is shown of
 the inner cells."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 from factories import PROMPT_INFO, arm_state, fact_root, pipeline_schema, round_result, samples, workspace
+from processes import REPO
 from rules.identity_values import _L1
 from world import Shared, World, shared_run
 
 from edges.factories import L4_PANEL, l4_panel, on_jumping_clock, opened_round, set_cycle
-from edges.identity_world import _Outer, inner_seat
+from edges.identity_world import inner_seat
 from promptpotter.application.bench.children import admission_failures, carried_writes, overlay_failures
 from promptpotter.application.bench.cycle import RoundContext
 from promptpotter.application.bench.node_context import BenchContext
-from promptpotter.application.datasets.authored import read_dataset_definition
+from promptpotter.application.datasets.authored import read_dataset_definition, runnable_definition
 from promptpotter.application.inner.spawn import promptpotter_wire_adapter
 from promptpotter.application.inner.tasks import InnerTasks
 from promptpotter.application.inner.transcript import TranscriptUnread
@@ -34,41 +35,76 @@ from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
 from promptpotter.application.optimizers.potter.l1 import parse_population
 from promptpotter.application.optimizers.potter.records import Ladder
 from promptpotter.application.origin import resolve_origin_opt_search_point
+from promptpotter.application.pipeline_resolve import experiment_outside_run, served_pipeline
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS
 from promptpotter.domain.opt_search_point import Locus, NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.infrastructure.store.dataset_access import resolve_dataset
-from promptpotter.infrastructure.store.stores import inner_tree
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, ResolvedDataset, resolve_dataset
+from promptpotter.infrastructure.store.io import write_yaml
+from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
+from promptpotter.shared.errors import DatasetAccessError, PayloadInvalidError
 from promptpotter.shared.identity import default_identity
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
+_RESEARCH = REPO / "research" / "datasets"
 
 
-_RESEARCH = Path(__file__).resolve().parents[2] / "research" / "datasets"
+class _OuterPanel(NamedTuple):
+    """The L4 outer's panel as a checkout resolves it, and the pipeline schema it is served."""
+
+    stores: Stores
+    dataset: ResolvedDataset
+    panel: dict[str, Any]
+    schema: Any
 
 
-def test_a_checkout_resolves_the_l4_panel_from_its_research_tier_and_refuses_an_unheld_seat(outer: _Outer) -> None:
-    assert (outer.dataset.tier, outer.dataset.tier_root) == ("research", _RESEARCH), (
+@pytest.fixture
+def outer_panel() -> _OuterPanel:
+    # A checkout resolves its research tier with no setting; a seat no committed tier holds is the
+    # account's: a panel the account cannot resolve refuses at init, naming the seat.
+    stores = build_stores(default_identity(), root=fact_root())
+    dataset = resolve_dataset(stores, "promptpotter-self/multistep-gen")
+    declared_panel = read_dataset_definition(dataset)
+    assert declared_panel is not None and declared_panel.panel is not None, "guard"
+    for seated in InnerTasks.model_validate(declared_panel.panel).datasets:
+        try:
+            resolve_dataset(stores, seated)
+        except DatasetAccessError:
+            write_yaml(
+                stores.tenant_datasets.dataset_dir(seated) / DEFINITION_FILE,
+                {"pipeline": {"connector": "termnorm"}, "campaign": {"optimization": {"degradation_threshold": 0.4}}},
+            )
+    definition = runnable_definition(dataset)
+    served = served_pipeline(
+        stores, definition.owner, endpoint=definition.endpoint, experiment=experiment_outside_run(stores, definition)
+    )
+    schema = parse_pipeline_response(asyncio.run(served).over(definition.pipeline))
+    return _OuterPanel(stores, dataset, declared_panel.panel, schema)
+
+
+def test_a_checkout_resolves_the_l4_panel_from_its_research_tier_and_refuses_an_unheld_seat(
+    outer_panel: _OuterPanel,
+) -> None:
+    assert (outer_panel.dataset.tier, outer_panel.dataset.tier_root) == ("research", _RESEARCH), (
         "a checkout did not resolve the L4 panel from its own research tier"
     )
     unheld = "unheld/seed-0"
     unheld_seat = {"kind": "seat", "id": unheld, "inner_dataset": "unheld", "run_seed": 0}
     with pytest.raises(PayloadInvalidError):
-        InnerTasks.model_validate({**outer.panel, "tasks": [unheld_seat]}).resolve_cells(outer.stores)
+        InnerTasks.model_validate({**outer_panel.panel, "tasks": [unheld_seat]}).resolve_cells(outer_panel.stores)
 
 
-def test_an_invented_or_mistyped_param_is_refused_by_the_schema_that_declares_none(outer: _Outer) -> None:
+def test_an_invented_or_mistyped_param_is_refused_by_the_schema_that_declares_none(outer_panel: _OuterPanel) -> None:
     for overlay, reasons in (
         ({"l1_generate": {"invented_knob": 1}}, [("l1_generate.invented_knob", "unknown_param")]),
         ({"l1_critique": {"layout": "hdr"}}, [("l1_critique.layout", "type_mismatch")]),
         ({"l1_critique": {"layout": {"instruction": ["plan"]}}}, []),
     ):
-        judged = overlay_failures(overlay, outer.schema, running=PipelineParams())
+        judged = overlay_failures(overlay, outer_panel.schema, running=PipelineParams())
         assert [(f.axis, f.reason) for f in judged] == reasons, (
             f"{overlay}: admitted a param the schema does not declare, or off its declared type"
         )
@@ -82,8 +118,10 @@ def _graded(outer_schema: Any) -> Any:
     return pipeline_schema([*outer_schema.declared_nodes, grade])
 
 
-def test_an_individual_a_variation_wrote_an_invented_knob_on_is_refused_and_a_wipe_is_a_move(outer: _Outer) -> None:
-    graded = _graded(outer.schema)
+def test_an_individual_a_variation_wrote_an_invented_knob_on_is_refused_and_a_wipe_is_a_move(
+    outer_panel: _OuterPanel,
+) -> None:
+    graded = _graded(outer_panel.schema)
     # On the outer's origin: each inner node's served start, where its slots stand.
     parent = OptSearchPoint.derive(
         [resolve_origin_opt_search_point(pipeline_params=PipelineParams(), schema=graded)],
@@ -100,11 +138,11 @@ def test_an_individual_a_variation_wrote_an_invented_knob_on_is_refused_and_a_wi
     assert [f.axis for f in refusals] == ["l1_generate.invented_knob"], "an invented knob was admitted"
 
 
-def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_child(outer: _Outer) -> None:
+def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_child(outer_panel: _OuterPanel) -> None:
     # A prompt locus the node does not declare, a config key aimed at a prompt field, and a node the
     # pipeline lacks are all refused on the child.
     _, config, carried = carried_writes(
-        _graded(outer.schema),
+        _graded(outer_panel.schema),
         writer="llm",
         prompt_loci={
             Locus("grade", "invented_field"): "x",
@@ -144,11 +182,11 @@ async def _l4_round(world: World) -> AsyncIterator[RoundContext]:
         yield outer
 
 
-def _view(outer: RoundContext, parent: OptSearchPoint, node: str = "l1_generate") -> PotterView:
+def _view(outer_panel: RoundContext, parent: OptSearchPoint, node: str = "l1_generate") -> PotterView:
     """What *node*'s prompt renders from, round 1 having elected *parent*."""
     latest = round_result(1, arms=[arm_state("parent", individual=parent)], selected=parent.id)
-    set_cycle(outer.cycle, line=[outer.cycle.rounds[0], latest])
-    view = PotterView(BenchContext(outer, NODE_MEMBERS.get(node)), Ladder())
+    set_cycle(outer_panel.cycle, line=[outer_panel.cycle.rounds[0], latest])
+    view = PotterView(BenchContext(outer_panel, NODE_MEMBERS.get(node)), Ladder())
     assert view.lineage.parent.id == parent.id, "vacuous — the subject is not the parent elected"
     return view
 

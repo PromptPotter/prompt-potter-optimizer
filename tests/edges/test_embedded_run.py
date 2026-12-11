@@ -39,8 +39,6 @@ from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 def test_an_l4_launch_whose_inner_backend_is_unaddressed_is_refused_before_its_mint(
     built_stores: Stores, offline: Router, monkeypatch: pytest.MonkeyPatch

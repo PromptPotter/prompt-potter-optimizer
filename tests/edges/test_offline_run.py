@@ -14,8 +14,6 @@ from offline_run import RAN_LINES, ROUND_CELLS, Stored, _unvouched, campaign_con
 
 from promptpotter.config.paths import PACKAGE_ROOT
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
     # A toolkit edit keyed by no built-in would reuse the origins banked before it.

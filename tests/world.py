@@ -25,6 +25,7 @@ from factories import fact_root, installed_family, ledger_records, workspace
 from offline_run import DATASET, campaign_config, stand_in_fetch, stated, synthetic_rows, text_templates
 from offline_world import NOT_A_KEY, PROVIDER_KEYS, Asked, Router, install_network, refuse_network
 from offline_world import child as child_line
+from processes import REPO
 from pydantic import SecretStr
 
 from promptpotter import connectors
@@ -72,6 +73,10 @@ if TYPE_CHECKING:
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.stop import CycleResult
     from promptpotter.infrastructure.store.stores import Stores
+
+
+# A child's import path: the repo root first, so the child imports the promptpotter this suite runs.
+CHILD_PYTHONPATH = os.pathsep.join(map(str, (REPO, REPO / "tests", REPO / "scripts")))
 
 
 @dataclass(frozen=True)
@@ -319,14 +324,13 @@ class World:
         yielded while the child holds it parked as its first cell is asked. Leaving the block kills
         the child: its cycle says RUNNING and no producer holds it."""
         hop = await self.minted(rows, config=campaign_config("potter", 1, bench_trigger="at_end"))
-        tests = Path(__file__).parent
         child = await asyncio.create_subprocess_exec(
             *child_line(_VANISHING, hop.campaign_id, hop.cycle_id, str(rows), self.stores.identity.tenant_id),
             stdout=asyncio.subprocess.PIPE,
             stderr=(said := (self.scratch / f"vanished-{hop.cycle_id}.err").open("w")),
             env={
                 **os.environ,
-                "PYTHONPATH": os.pathsep.join(map(str, (tests.parent, tests, tests.parent / "scripts"))),
+                "PYTHONPATH": CHILD_PYTHONPATH,
                 "BOX_KEY_FILE": settings.BOX_KEY_FILE,
                 "PROMPTPOTTER_ENV_FILE": str(self.scratch / ".env"),
             },

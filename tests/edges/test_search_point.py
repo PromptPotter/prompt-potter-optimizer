@@ -14,7 +14,7 @@ from rules.identity_values import _GEOMETRY, _connector_config
 from world import mint_now
 
 from edges.factories import declaration_of, jumping_clock, launched_bank
-from edges.identity_world import _INNER_NODES, _Declared, inner_seat
+from edges.identity_world import _INNER_NODES, _DeclaredLaunch, inner_seat
 from promptpotter.application.bench.task_context import checkin_output
 from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.datasets.authored import (
@@ -49,9 +49,6 @@ from promptpotter.infrastructure.store.layout import inner_trees_dir
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import CellUnscoreableError, PayloadInvalidError
 from promptpotter.shared.identity import default_identity
-
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 _INNER = "justlogic/d234"
 
@@ -220,10 +217,10 @@ def test_the_unframed_ablation_renders_no_framing_resumed_or_not(built_stores: S
 
 
 def test_a_task_text_on_the_unframed_ablation_pays_no_framing_and_writes_none(
-    built_stores: Stores, decl: _Declared
+    built_stores: Stores, declared_launch: _DeclaredLaunch
 ) -> None:
     # A check-in here bills and overwrites the dataset's committed framing for every later campaign.
-    opened, rows_30, _, _, _ = decl
+    opened, rows_30, _, _, _ = declared_launch
     built_stores.tenant_datasets.save_task_context("decl", TaskDecomposition(domain="claims"))
     unframed = declaration_of(opened, _connector_config(task_framing="off"), Optimize())
     plan = resolve_cycle_plan(opened, effective_config(unframed.spec), Optimize(), rows_30)

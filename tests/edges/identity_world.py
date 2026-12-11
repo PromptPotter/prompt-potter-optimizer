@@ -1,5 +1,5 @@
-"""The identity edges' shared builders: a campaign declared, opened and minted on an account dataset, and the
-L4 panel's outer."""
+"""The identity edges' shared builders: a campaign declared, opened and minted on an account dataset, and an
+L4 cell's inner seat."""
 
 import asyncio
 from collections.abc import Sequence
@@ -80,7 +80,7 @@ _INNER_NODES: dict[str, Any] = {"potter": {"adaptive_queue": {"config": {"sp_bud
 _MODELS = ["openai/gpt-oss-20b:nitro", "openai/gpt-oss-20b"]
 
 
-class _Declared(NamedTuple):
+class _DeclaredLaunch(NamedTuple):
     opened: Launch
     rows_30: list[Sample]
     solve: PipelineNode
@@ -122,15 +122,6 @@ def _account_dataset(stores: Stores, name: str, rows: Sequence[Sample]) -> None:
     stores.tenant_datasets.relabel(name, bank.dataset_hash)
 
 
-class _Held(NamedTuple):
+class _MintedRoot(NamedTuple):
     opened: Session
     campaign: Campaign
-
-
-class _Outer(NamedTuple):
-    """The L4 outer's panel as a checkout resolves it, and the pipeline schema it is served."""
-
-    stores: Stores
-    dataset: Any
-    panel: dict[str, Any]
-    schema: Any

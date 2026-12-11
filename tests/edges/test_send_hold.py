@@ -18,6 +18,7 @@ import offline_world
 import pytest
 from factories import fact_root, priced, replayed_call
 from offline_world import Hang, Router
+from processes import REPO
 from world import World
 
 from edges.factories import booked, jumping_clock, run_wiring, sent_call, spend_book
@@ -398,7 +399,7 @@ def test_a_price_list_that_could_not_be_fetched_is_an_outage_never_an_unpriced_c
     assert run_end(outage).reason is StopReason.PRICE_LIST_UNREACHABLE, "an outage read as no rate"
     held_back = subprocess.run(
         offline_world.child(_ASK_INSIDE_AN_OUTAGE, "vendor/model-x"),
-        cwd=Path(__file__).resolve().parents[2],
+        cwd=REPO,
         capture_output=True,
         text=True,
         check=False,

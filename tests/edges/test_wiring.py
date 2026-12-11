@@ -14,7 +14,7 @@ from offline_world import Router
 from world import World, mint_now
 
 from edges.factories import seat_definitions, spend_book
-from edges.identity_world import _DECL, _MODELS, _account_dataset, _Declared, _Held, _opened
+from edges.identity_world import _DECL, _MODELS, _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from promptpotter.application.bench.line import cycle_bench
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.embedded_run import run_campaign
@@ -48,15 +48,13 @@ from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import CellUnscoreableError, ConflictError
 
-pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
-
 
 def test_a_minted_campaign_holds_its_declaration_and_no_drifted_origin_remints_it(
-    built_stores: Stores, decl: _Declared, held: _Held
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # Its banked rounds stand on the origin it holds; a resume past the mint moves no launch.
-    stores, (opened, campaign) = built_stores, held
-    assert campaign.declaration == decl.declared, "the manifest holds another declaration than the door made"
+    stores, (opened, campaign) = built_stores, minted_root
+    assert campaign.declaration == declared_launch.declared, "the manifest holds another declaration than the door made"
     manifest_path = CampaignLayout(stores.campaigns.campaign_root_dir(campaign.campaign_id)).manifest
     manifest = manifest_path.read_bytes()
     with pytest.raises(ConflictError):
@@ -65,19 +63,19 @@ def test_a_minted_campaign_holds_its_declaration_and_no_drifted_origin_remints_i
         "a drifted origin re-minted over the campaign its banked rounds stand on"
     )
     pointed = read_active_pointer(stores.base_dir)
-    resolve_resume(opened, campaign, decl.rows_30)
+    resolve_resume(opened, campaign, declared_launch.rows_30)
     assert read_active_pointer(stores.base_dir) == pointed, (
         "a resume moved the latest launch before its run held the cycle"
     )
 
 
 def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
-    built_stores: Stores, decl: _Declared, held: _Held
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # What it runs under says so on the record every launch writes.
     stores = built_stores
-    declared = decl.declared
-    opened, held_campaign = held
+    declared = declared_launch.declared
+    opened, held_campaign = minted_root
     CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
     stale = held_campaign.model_copy(
         update={
@@ -109,13 +107,13 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
 
 
 def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
-    decl: _Declared, held: _Held, monkeypatch: pytest.MonkeyPatch
+    declared_launch: _DeclaredLaunch, minted_root: _MintedRoot, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A row is what moved under the resume and the leaves its refusal names: never an origin other
     # than its rounds stand on. The candidates a ranker reads beside the bank's answers are origin
     # content too; the origin hashes what it sends alone, so only the drawn record sees a moved grader.
-    opened, held_campaign = held
-    rows_30, last = decl.rows_30, opened.pipeline_read.declared_schema().active_steps[-1]
+    opened, held_campaign = minted_root
+    rows_30, last = declared_launch.rows_30, opened.pipeline_read.declared_schema().active_steps[-1]
     real = wiring.identity_layer
 
     def regraded(*args: Any, **kwargs: Any) -> dict[str, dict[str, Any]]:
@@ -136,7 +134,9 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
             "a resume under another grader than its cells were graded by ran, or named another leaf"
         )
     ran = BackendRevision(expected="r1", reported="r1", unread=None)
-    declare_run_wiring(replace(opened, backend_revision=ran), effective_config(decl.declared.spec).optimization.budget)
+    declare_run_wiring(
+        replace(opened, backend_revision=ran), effective_config(declared_launch.declared.spec).optimization.budget
+    )
     bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
     assert refused(bumped, rows_30)["backend_revision_moved"], (
         "a resume on a backend that moved its revision under an unmoved origin ran"
@@ -165,10 +165,10 @@ async def test_a_resume_past_a_moved_card_refuses_only_where_it_moved_the_laid_f
         ), f"{card}: the refusal named another leaf than the floor, or an unmoved origin as moved"
 
 
-def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(held: _Held) -> None:
+def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(minted_root: _MintedRoot) -> None:
     # Each launch restates what it resolved through run init's own door; the panel is the
     # workload's, as an owning connector reads it (no world connector owns an unpinned one).
-    opened, campaign = held
+    opened, campaign = minted_root
     hop, client = campaign.root_hop, opened.backend_client
     measured, moved = (DbllmbenchPanel(questions=[{"id": q}]) for q in ("q1", "q2"))
     for panel in (measured, moved, measured):
@@ -195,11 +195,13 @@ class _Moved(NamedTuple):
 
 
 @pytest.fixture
-def moved(built_stores: Stores, offline: Router, decl: _Declared, held: _Held) -> Iterator[_Moved]:
+def moved(
+    built_stores: Stores, offline: Router, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
+) -> Iterator[_Moved]:
     """A resume runs on the connector its campaign was minted on: its dataset re-pointed since is
     refused, before any probes or binds a connector. A continuing inner seat is minted in the
     outer's inner tree, under the id it spawns at."""
-    stores, held_campaign = built_stores, held.campaign
+    stores, held_campaign = built_stores, minted_root.campaign
     seats = inner_cells("potter", dataset="decl")
     (inner_seat,) = seats.cells
     owner = held_campaign.root_hop
@@ -213,8 +215,8 @@ def moved(built_stores: Stores, offline: Router, decl: _Declared, held: _Held) -
         purpose=Optimize(),
         ruler=0,
     )
-    in_tree, inner_config = _opened(inner_tree(stores, (owner,)), "decl", decl.rows_30)
-    plan = resolve_cycle_plan(in_tree, inner_config, Optimize(), decl.rows_30)
+    in_tree, inner_config = _opened(inner_tree(stores, (owner,)), "decl", declared_launch.rows_30)
+    plan = resolve_cycle_plan(in_tree, inner_config, Optimize(), declared_launch.rows_30)
     inner = select_optimizer(seats.held(inner_seat).campaign.optimization, stores.root)
     mint_now([plan], campaign_id=inner_campaign_id("decl", inner_seat, seats.own(inner_seat, {}), inner))
     decl_definition = stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE
@@ -308,11 +310,11 @@ def test_the_served_bench_offers_no_grade_on_a_moved_connector(built_stores: Sto
 
 
 def test_a_resume_after_a_recut_reads_the_bank_its_cycle_drew(
-    built_stores: Stores, decl: _Declared, held: _Held
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
 ) -> None:
     # Never the newer one its dataset's label moved to since.
-    opened, campaign = held
-    recut = [*decl.rows_30[:-1], decl.rows_30[-1].model_copy(update={"query": "x"})]
+    opened, campaign = minted_root
+    recut = [*declared_launch.rows_30[:-1], declared_launch.rows_30[-1].model_copy(update={"query": "x"})]
     _account_dataset(built_stores, "decl", recut)
     reopened, _ = _opened(built_stores, "decl")
     assert reopened.bank != opened.bank, "vacuous — the label never moved"

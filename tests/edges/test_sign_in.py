@@ -15,9 +15,10 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from factories import fact_root, workspace
 from fastapi import BackgroundTasks, FastAPI, Request
 from offline_world import Router
+from world import World
 
 from edges.factories import minted_inner_tree, run_holding
-from edges.security_world import _command, _mint
+from edges.security_world import _command
 from promptpotter.application import account, browser_sign_in, health
 from promptpotter.application.browser_sign_in import claim_box
 from promptpotter.application.jobs.launcher.admission import request_jobs
@@ -82,7 +83,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
     UserStore(terminal.campaigns.workspace).save(
         User(user_id="default", tenant_id="default", created_at="2026-01-01T00:00:00Z")
     )
-    live = asyncio.run(_mint(terminal, offline, tmp_path))
+    live = asyncio.run(World(terminal, offline, tmp_path).minted())
     producer = run_holding(terminal, live)
     (projects / "owner-9").mkdir(parents=True)
 
@@ -102,7 +103,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
 def test_a_pass_registered_on_a_terminal_cycle_refuses_the_hosts_claim(offline: Router, tmp_path: Path) -> None:
     projects = fact_root().projects_root
     terminal = workspace()
-    scored = asyncio.run(_mint(terminal, offline, tmp_path))
+    scored = asyncio.run(World(terminal, offline, tmp_path).minted())
     minted_dataset(terminal, terminal.campaigns.campaign(scored.campaign_id))
     request_jobs(
         stores=terminal,
@@ -268,7 +269,7 @@ async def test_an_accounts_trail_holds_its_sign_in_consent_and_commands_in_time_
 ) -> None:
     _, _, _, identity, stores = ada_signed_in
     # One before every account event and one after, on two subjects: only a merge by time places both.
-    trail_hop = await _mint(stores, offline, tmp_path)
+    trail_hop = await World(stores, offline, tmp_path).minted()
     stores.commands.append(
         _command(
             StartRunPayload(campaign_id=trail_hop.campaign_id, cycle_id=trail_hop.cycle_id),
@@ -313,7 +314,7 @@ async def test_a_deleted_inner_trees_run_stop_is_banked_at_its_cycles_address_in
     # The bank files each inner campaign inside its owner cycle, never the inner tree's directory
     # name, and the trail words the banked stop as it worded the live one.
     stores = built_stores
-    owner = await _mint(stores, offline, tmp_path)
+    owner = await World(stores, offline, tmp_path).minted()
     inner_dir = minted_inner_tree(stores, owner.campaign_id, owner.cycle_id).projects_root
     inner = inner_tree(stores, (owner,)).campaigns
     (inner_hop,) = inner.cycle_hops()
@@ -362,7 +363,7 @@ def test_an_unreadable_file_costs_the_trail_survey_only_what_it_holds(
     projects, stores = oidc.projects, ada_signed_in.stores
     bob = IdentityContext(user_id=UserId("bob-id"), tenant_id=TenantId("bob-id"), email="bob@x.com", provider="google")
     account.arrive(workspace(bob), device=None)
-    hops = [asyncio.run(_mint(stores, offline, tmp_path / f"world-{n}")) for n in range(2)]
+    hops = [asyncio.run(World(stores, offline, tmp_path / f"world-{n}").minted()) for n in range(2)]
     bob_consent = workspace(bob).base_dir / CONSENT_FILE
     bob_consent.write_bytes(bob_consent.read_bytes() + b"{not a row\n")
     for hop in hops:

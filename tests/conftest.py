@@ -22,7 +22,8 @@ import offline_world
 import pytest
 from factories import workspace
 from offline_world import Router, refuse_network
-from world import Shared, World, offline_network, shared_run
+from processes import REPO
+from world import CHILD_PYTHONPATH, Shared, World, offline_network, shared_run
 
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.config.settings import settings
@@ -30,8 +31,6 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt
 from promptpotter.infrastructure.store.stores import Stores
-
-_TESTS = Path(__file__).parent
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -133,15 +132,14 @@ def _start(name: str, code: str, tenant: str | None) -> Child:
     """*code* run in a child on a home of its own, off the data root as the box's is; held in
     `_started` so the directory outlives the child."""
     held = tempfile.TemporaryDirectory(prefix=f"pp-{name}-", ignore_cleanup_errors=True)
-    out, tests = Path(held.name), _TESTS
+    out = Path(held.name)
     with (out / "stderr").open("w") as stderr:
         process = subprocess.Popen(
             offline_world.child(code, str(out), *([tenant] if tenant else [])),
-            cwd=tests,
+            cwd=REPO / "tests",
             env={
                 **os.environ,
-                # The repo root first: the child imports the promptpotter this suite runs.
-                "PYTHONPATH": os.pathsep.join((str(tests.parent), str(tests), str(tests.parent / "scripts"))),
+                "PYTHONPATH": CHILD_PYTHONPATH,
                 "PROMPTPOTTER_HOME": str(out / "home"),
                 "PROMPTPOTTER_ENV_FILE": str(out / ".env"),
             },
