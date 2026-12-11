@@ -61,7 +61,7 @@ def session_scope(session: Session) -> Iterator[RunScope]:
 
 @contextmanager
 def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
-    # A run is refused at its mint (`initialization/mint.py::refuse_unrunnable`); a pass outside one, here.
+    # A run is refused at its mint (`initialization/mint.py::runnable_partition`); a pass outside one, here.
     refuse_below_reasoning_floor(session.pipeline_params.nodes.items())
     with session_scope(session):
         # Read for its refusal: its proof and judges refuse before the pass spends.

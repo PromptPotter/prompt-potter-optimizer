@@ -214,7 +214,7 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
 
 
 def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -> None:
-    """Over every node a pass sends to: a run's (`initialization/mint.py::refuse_unrunnable`), or a
+    """Over every node a pass sends to: a run's (`initialization/mint.py::runnable_partition`), or a
     pipeline scored outside every run (`scoring_scope.py::arm_diagnostic_scoring`). An ABSENT
     ``max_tokens`` is the sanctioned default, never a violation."""
     refused: list[str] = []

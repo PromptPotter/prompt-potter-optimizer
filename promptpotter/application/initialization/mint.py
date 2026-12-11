@@ -102,8 +102,8 @@ def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
     return f"cycle_{stable_hash([origin_hash, measured_address(declaration)], length=12)}"
 
 
-def refuse_unrunnable(res: Resolution, dataset: Sequence[Sample], *, stores: Stores) -> BankPartition:
-    """Every refusal a run owes on its connector, before anything is paid or written."""
+def runnable_partition(res: Resolution, dataset: Sequence[Sample], *, stores: Stores) -> BankPartition:
+    """The partition a run walks, every refusal it owes on its connector asked before anything is paid or written."""
     campaign_config, schema, selected = res.cycle.config, res.chain, res.optimizer
     refuse_unfit_pipeline(res)
     refuse_off_contract(res.params, schema)
@@ -216,7 +216,7 @@ def _planned(
     configured = bind_resolution(session, cycle)
     res = configured.bound_resolution
     schema, pipeline_params = res.declared, configured.pipeline_params
-    partition = refuse_unrunnable(res, dataset, stores=session.store)
+    partition = runnable_partition(res, dataset, stores=session.store)
     return CyclePlan(
         spec=spec,
         purpose=purpose,

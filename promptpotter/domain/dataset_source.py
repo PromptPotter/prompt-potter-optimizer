@@ -33,9 +33,27 @@ def _source_lacks(field: str, said: str) -> PayloadInvalidError:
 
 
 @dataclass(frozen=True, slots=True)
+class Recipe:
+    """The keys a recipe's code reads off its section; *fetches*: its rows are `dataset_hub.py::source_rows`'s."""
+
+    keys: tuple[str, ...]
+    fetches: bool = False
+
+
+# Every recipe a section may name, by its builder's: core's (`loaders.py`) or a connector's (`panel_recipes`).
+RECIPES: Mapping[str, Recipe] = {
+    "rows": Recipe(("items", "shuffled")),
+    "columns": Recipe(("query", "truth", "shuffled"), fetches=True),
+    "table": Recipe(("query", "truth")),
+    "repo_file": Recipe(("path", "tasks")),
+    "harbor_tasks": Recipe(("agent", "environment", "template", "fields", "task_prefix"), fetches=True),
+}
+
+
+@dataclass(frozen=True, slots=True)
 class Source:
-    """A definition's ``source:`` section: where the rows come from, at which commit, cut how; the
-    recipe it names is core's (`loaders.py::BANK_RECIPES`) or its connector's (`Connector.panel_recipes`)."""
+    """A definition's ``source:`` section: where the rows come from, at which commit, cut how by its
+    `RECIPES` row; a key the recipe reads and the section lacks refuses at this parse, never at a cut."""
 
     recipe: str
     kind: SourceKind
@@ -49,18 +67,23 @@ class Source:
             return None
         params = dict(section)
         recipe = str(params.pop("recipe", ""))
-        if not recipe:
-            raise _source_lacks("recipe", f"it names {sorted(section)}")
-        kind = next((k for k in (SourceKind.HUB, SourceKind.GITHUB, SourceKind.UPLOAD) if k.value in params), None)
-        if kind is None:
-            return cls(recipe, SourceKind.INLINE, "", "", params)
-        repo = str(params.pop(kind.value))
-        if kind is SourceKind.UPLOAD:
-            return cls(recipe, kind, repo, "", params)
+        if recipe not in RECIPES:
+            raise _source_lacks("recipe", f"it names `recipe: {recipe}`, none of {sorted(RECIPES)}")
+        kind = next(
+            (k for k in (SourceKind.HUB, SourceKind.GITHUB, SourceKind.UPLOAD) if k.value in params), SourceKind.INLINE
+        )
+        repo = str(params.pop(kind.value, ""))
         # A moving ref re-cuts the bank on the next machine that fetches it, under the name it has.
-        rev = str(params.pop("rev", ""))
-        if not rev:
+        rev = "" if kind.local else str(params.pop("rev", ""))
+        if not kind.local and not rev:
             raise _source_lacks("rev", f"it fetches {repo} at no pinned commit")
+        needs = [*RECIPES[recipe].keys]
+        if RECIPES[recipe].fetches and not kind.local and "path" not in params:
+            needs.append("split" if kind is SourceKind.HUB else "path")
+        if "stratum" in params:
+            needs += ["per_stratum", *(["held_per_stratum"] if params.get("cut") == "held" else [])]
+        if lacks := next((key for key in needs if key not in params), None):
+            raise _source_lacks(lacks, f"recipe `{recipe}` reads it")
         return cls(recipe, kind, repo, rev, params)
 
     @property
@@ -68,10 +91,7 @@ class Source:
         return (str(self["config"]),) if "config" in self.params else ()
 
     def __getitem__(self, key: str) -> Any:
-        try:
-            return self.params[key]
-        except KeyError:
-            raise ValueError(f"recipe {self.recipe!r} needs `source.{key}`") from None
+        return self.params[key]
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.params.get(key, default)

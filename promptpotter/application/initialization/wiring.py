@@ -30,11 +30,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.judges import JudgeSpec
-from promptpotter.domain.pipeline_parsing import (
-    parse_pipeline_response,
-    refuse_unowned_models,
-    refuse_unreached_prompts,
-)
+from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
 from promptpotter.domain.spend import Budget
@@ -273,12 +269,8 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         bank=session.bank,
         prompted_by=dataset if ships_prompts else None,
     )
-    schema, params = res.schema, res.params
-    refuse_unreached_prompts(schema, ships_prompts=ships_prompts, dataset=dataset_name)
-    refuse_unowned_models(params, schema, dataset=dataset_name)
-    client = session.backend_client
-    # Asked here so a channel the connector cannot run stops init, not every cell of the origin.
-    client.connector.prompt_delivery(params)
+    res.refuse_unrunnable(dataset=dataset_name, ships_prompts=ships_prompts)
+    schema, params, client = res.schema, res.params, session.backend_client
     identity = identity_layer(
         session.store,
         client.connector,

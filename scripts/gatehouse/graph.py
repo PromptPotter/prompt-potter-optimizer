@@ -32,6 +32,7 @@ from processes import (
 from gatehouse import web_tools
 from gatehouse.advisories import advisories, npm_audit, pip_audit
 from gatehouse.declared_extras import extras
+from gatehouse.definitions_open import definitions_open
 from gatehouse.doc_claims import doc_claims
 from gatehouse.e2e import PLAYWRIGHT_PEAK_MB, PLAYWRIGHT_WIDTH, playwright
 from gatehouse.engine_probes import EngineHost, Hosted, handler_tables, help_imports, refusal_words, schema_builds
@@ -221,9 +222,9 @@ class Host:
     slots: float = 1
 
 
-# Linux: its peak × 1.25, 246 MB answering all six (cloud, 4 cores, its max resident set off `wait4`,
-# 12-10). Windows: 228 MB on the desk (16 cores, a changed gate of all 31 checks, 12-10).
-ENGINE_HOST = Host("engine-host", mb=round(1.25 * (228 if sys.platform == "win32" else 246)), read_on=_BOTH)
+# Linux: its peak × 1.25, 253 MB answering all seven (cloud, 4 cores, its max resident set off `wait4`,
+# 12-10). Windows: 228 MB on the desk answering six (16 cores, a changed gate of all 31 checks, 12-10).
+ENGINE_HOST = Host("engine-host", mb=round(1.25 * (228 if sys.platform == "win32" else 253)), read_on=_BOTH)
 
 
 # Each `mb` is the job peak measured on a cold cache (after `#`, with the platform it was read on,
@@ -281,6 +282,13 @@ CHECKS: tuple[Check, ...] = (
     # A hosted check spawns no process of its own: `ENGINE_HOST`'s cap is its.
     Check("handler-tables", "py", handler_tables, mb=0, reads=_ENGINE_PROBES),
     Check("refusal-words", "py", refusal_words, mb=0, reads=_ENGINE_PROBES),
+    Check(
+        "definitions-open",
+        "py",
+        definitions_open,
+        mb=0,
+        reads=(*ENGINE_RUNTIME, "research/datasets/", *code("scripts/gatehouse/definitions_open.py")),
+    ),
     Check("instruction-files", "py", instruction_files, mb=45, tier="commit", reads=_TREE),  # 33 Windows
     Check("doc-claims", "py", doc_claims, mb=170, reads=_TREE),  # 135 Windows
     Check(

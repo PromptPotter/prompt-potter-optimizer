@@ -61,7 +61,9 @@ from promptpotter.domain.pipeline_parsing import (
     merge_node_blocks,
     parse_pipeline_response,
     parse_resolved_schema,
+    refuse_unowned_models,
     refuse_unplaced_variables,
+    refuse_unreached_prompts,
 )
 from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
@@ -417,6 +419,13 @@ class Resolution:
         refuse_unowned_terms(self.scorer.terms, (*owners, judges))
         return self.scorer
 
+    def refuse_unrunnable(self, *, dataset: str, ships_prompts: bool) -> None:
+        """What run init refuses before its first row read (`wiring.py::bind_resolution`), asked as well
+        where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin."""
+        refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
+        refuse_unowned_models(self.params, self.schema, dataset=dataset)
+        self.connector.prompt_delivery(self.params)
+
     def overlaid(self, *layers: Layer[str]) -> Self:
         return self.configured_as(self.cycle.config.overlaid(*layers))
 
@@ -616,6 +625,18 @@ def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> 
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)
     return merge_outside_run(stores, source.local, source.layers, served, bank=bank)
+
+
+def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | None) -> OperatorInputError | None:
+    """What run init refuses of *res* before its first row read (`Resolution.refuse_unrunnable`), on the
+    dataset *name* its mint holds: *dataset*'s shipped prompts, or ``None`` for an upload, whose prompts
+    its prompt nodes hold, so it ships none where a node-less chain is refused. Answered, so a draft
+    stays readable and patchable; a door that pays raises it."""
+    try:
+        res.refuse_unrunnable(dataset=name, ships_prompts=dataset is not None and bool(dataset.origin))
+    except OperatorInputError as refused:
+        return refused
+    return None
 
 
 def campaign_admits(cfg: CampaignConfig, schema: PipelineSchema) -> frozenset[Presumption]:

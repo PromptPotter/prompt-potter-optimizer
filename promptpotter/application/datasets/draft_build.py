@@ -9,7 +9,13 @@ from promptpotter.application.datasets.origin_readiness import SETUP_STEP_TITLES
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.hierarchy_listing import draft_starts
 from promptpotter.application.jobs.launcher.admission import account_wallet, draft_sends, launch_bound
-from promptpotter.application.pipeline_resolve import ServedPipeline, draft_pipeline, draft_source, source_served
+from promptpotter.application.pipeline_resolve import (
+    ServedPipeline,
+    draft_pipeline,
+    draft_source,
+    source_served,
+    unrunnable_refusal,
+)
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
@@ -145,11 +151,14 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
-    # The refusal this Start's press meets, its money's then its mint's routes'.
+    # The refusal this Start's press meets: its money's, run init's (`wiring.py::bind_resolution`), then
+    # its mint's routes'.
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
     tier = tier_ceiling(stores)
-    refused = launch_refusal(wallet, config.optimization.budget, sends, tier=tier, refusing=None) or route_refusal(
-        pipeline, stores=stores
+    refused = (
+        launch_refusal(wallet, config.optimization.budget, sends, tier=tier, refusing=None)
+        or unrunnable_refusal(pipeline, draft.dataset_name, draft_source(stores, draft).dataset)
+        or route_refusal(pipeline, stores=stores)
     )
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
     return DraftCampaignWire(

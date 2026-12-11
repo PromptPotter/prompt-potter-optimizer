@@ -6,7 +6,8 @@ install has no research tier. A name reads from the first tier holding it, tenan
 then here (`infrastructure/store/dataset_access.py::resolve_dataset`); no name here is one the
 install ships. **Nothing here is listed**: an L4
 campaign shows only because it exists. The install's `defaults.yaml` lays under each chain, so a
-`family.yaml` here reads as one under `assets/datasets/` does.
+`family.yaml` here reads as one under `assets/datasets/` does. The gate opens each one to its first row read
+(`scripts/gatehouse/definitions_open.py`), an L4 one to its config only.
 
 ## L4 — `promptpotter-self`
 

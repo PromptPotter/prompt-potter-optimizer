@@ -9,7 +9,8 @@ _ROWS = [{"id": n, "family": family} for n, family in enumerate("aaaaabbbbb")]
 
 
 def _source(**params: object) -> Source:
-    source = Source.of({"recipe": "harbor_tasks", "stratum": "family", "per_stratum": 2, **params})
+    harbor = dict.fromkeys(("agent", "environment", "template", "fields", "task_prefix"), "x")
+    source = Source.of({"recipe": "harbor_tasks", **harbor, "stratum": "family", "per_stratum": 2, **params})
     assert source is not None
     return source
 

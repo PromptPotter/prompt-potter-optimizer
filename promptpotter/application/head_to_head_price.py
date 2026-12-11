@@ -11,7 +11,13 @@ from promptpotter.application.bench.line import line_launches
 from promptpotter.application.datasets.authored import ConfigLayers, dataset_experiment
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
-from promptpotter.application.pipeline_resolve import Resolution, campaign_admits, merge_outside_run, served_pipeline
+from promptpotter.application.pipeline_resolve import (
+    Resolution,
+    campaign_admits,
+    merge_outside_run,
+    served_pipeline,
+    unrunnable_refusal,
+)
 from promptpotter.application.preflight import check_cap_funds_round, check_search_split_holds_round
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.domain.bench import partition_bank
@@ -142,6 +148,10 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
         for head in heads
         for arm in head.head_to_head.arms
     ]
+    # Nothing is priced that run init refuses: asked of each arm, whose layers differ.
+    for merge in merges:
+        if (refused := unrunnable_refusal(merge, dataset.name, dataset)) is not None:
+            raise refused
     # Every arm runs one environment (`Group.shared`): the first resolves what all run.
     config = merges[0].cycle.config
     partition = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)

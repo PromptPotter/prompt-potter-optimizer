@@ -19,9 +19,11 @@ from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.datasets import ingest, origin_resolve
 from promptpotter.application.datasets.authored import draft_definition, runnable_definition
+from promptpotter.application.datasets.draft_build import draft_wire
 from promptpotter.application.datasets.draft_campaign import DraftCriterion, draft_criterion, new_draft, owned_draft
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.origin_resolve import raised_commands
+from promptpotter.application.head_to_head_price import price_head_to_head
 from promptpotter.application.initialization.mint import upload_documents
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -40,6 +42,7 @@ from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import ResolveOriginPayload
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.failures import OptimizerPromptParseError
+from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.pipeline_schema import NodeOutputSchema, NodeSearchNarrowing, running_only
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import ScoringFormulaError
@@ -460,3 +463,50 @@ def test_a_check_in_turn_its_model_answered_out_of_form_serves_a_typed_cause_not
     served = Refusal.of(failed.value)
     assert (served.code, served.details["cause"]) == ("resolver_failed", "reply_unparsed")
     assert "Pydantic" not in served.message, served.message
+
+
+def test_a_draft_run_init_refuses_buys_no_turn_and_no_price_and_serves_the_refusal_patchable(
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores
+) -> None:
+    # A harbor dataset naming no `skill_delivery` resolved as a draft and was refused only at its
+    # Start, after a paid turn was bought on it (`pipeline_resolve.py::unrunnable_refusal`).
+    write_yaml(
+        built_stores.tenant_datasets.dataset_dir("hb") / DEFINITION_FILE,
+        {
+            "pipeline": {
+                "connector": "harbor",
+                "nodes": {
+                    "agent": {"type": "agent", "config": {"model": "m"}, "prompt_info": {"fields": ["instruction"]}}
+                },
+            },
+            "panel": {
+                "harbor_dataset": "terminal-bench-sample",
+                "harbor_dataset_version": "2.0",
+                "tasks_include": ["regex-log"],
+                "agent": {"name": "terminus-2", "environment": "docker"},
+            },
+        },
+    )
+    draft = new_draft(slug="hb", basis=DatasetBasis(dataset="hb"), n_samples=1, sample_preview=[], headers=[])
+    built_stores.drafts.write_draft(draft.patch(raw_task_description="fix the log"))
+    monkeypatch.setattr(origin_resolve, "paid_call", lambda **_: contextlib.nullcontext())
+    turns: list[object] = []
+
+    async def counted(**_: object) -> None:
+        turns.append(None)
+
+    monkeypatch.setattr(origin_resolve, "run_checkin", counted)
+    turn = ResolveOriginPayload(draft_id=draft.draft_id)
+    with pytest.raises(PotterError, match="skill_delivery"):
+        asyncio.run(CommandDispatcher(built_stores).dispatch(CommandCall(turn, door=Door.HOST)))
+    assert not turns, "a turn was bought on a draft run init refuses"
+    edit = EditDraftPatch.model_validate({"config": {"optimization": {"optimizer": "capo"}}})
+    patched, served = asyncio.run(patched_draft(built_stores, owned_draft(built_stores, draft.draft_id), edit))
+    refusal = draft_wire(built_stores, patched, served).launch_refusal
+    assert refusal is not None and "skill_delivery" in refusal.message, f"the draft served {refusal}"
+    arms = {"a": {"optimizer": "capo"}, "b": {"optimizer": "potter"}}
+    plan = HeadToHeadPlan.model_validate(
+        {"head_to_head_id": "h", "dataset_name": "hb", "arms": arms, "budgets": {"p": {"usd": 1.0}}}
+    )
+    with pytest.raises(PotterError, match="skill_delivery"):
+        asyncio.run(price_head_to_head(built_stores, plan))

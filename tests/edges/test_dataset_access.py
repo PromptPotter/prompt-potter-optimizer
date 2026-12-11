@@ -128,6 +128,7 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
                 "hub": "org/repo",
                 "rev": "c1",
                 "split": "test",
+                "shuffled": False,
                 "query": "q",
                 "truth": "t",
             },

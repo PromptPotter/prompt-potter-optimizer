@@ -571,6 +571,15 @@ runs, the second consuming the first. Params are one fold (`ParamLayers`); an op
 dataset file is a partial laid on its chain (`dataset_access.py::definition_chain`), and the overlay is the
 sole route for a backend tunable.
 
+- **A connector's recipe keys are core's** (definitions-open, 12-10): `dataset_source.py::RECIPES` names
+  `harbor_tasks`'s keys, so a plugin connector's `Connector.panel_recipes` entry refuses at parse until core holds
+  its row. Root: the parse reaches the recipe roster without a lookup, for example a registry completed at landing
+  (`landing.py::complete_registries`). **Re-test:** a plugin connector declaring a new panel recipe parses its
+  definition.
+- **A cut's identity reads module bytes and mtimes** (definitions-open, 12-10): `loaders.py::cut_identity` hashes
+  whole modules, so any edit to `Source` re-cuts every `columns` bank, and `recipe_code` keys a digest on module
+  mtimes. Root: the identity names the recipe's decisions, not its file. **Re-test:** a comment edit in
+  `dataset_source.py` moves no cut identity.
 - **Equal-size strata draw one permutation** (l4 seat wiring, 12-09): `dataset_source.py::stratified` shuffles each
   stratum with a fresh `random.Random(seed)`, so strata of one size take the same indices. Where rows align
   across strata (GSM-Plus's perturbation types of one seed problem), a bank of N strata is N views of the same
@@ -580,12 +589,6 @@ sole route for a backend tunable.
   subclasses the refusal though `BACKEND_UNREACHABLE` / `SOURCE_UNREACHABLE` / `MISSING_EXTRA` name no value anyone
   wrote, so a mid-run `datasets/loaders.py::fetch_bank` outage stops `input_refused`. Root: unstartable is its own
   error, not a refusal. **Re-test:** a source outage at a resume stops on no `*_refused` reason.
-- **A recipe's required source keys are read only when a bank is cut** (L4 seat C0, 12-09): `source.shuffled`
-  became required on 11-28, and `research/datasets/hotpotqa-distractor` and `legalbench-fods` lacked it for eleven
-  days, green in every gate, because a labelled bank was served without cutting; the run-data wipe dropped the
-  labels and `new promptpotter-self/run` died in `domain/dataset_source.py::Source`'s item read. Root: a
-  definition is checked against its recipe's keys where it parses, so every tier's definitions are read at the
-  gate. **Re-test:** deleting `shuffled` from a research definition fails the gate.
 - **One declaration mixes the backend's layer and the operator's** (x13-author, 12-02):
   `domain/pipeline_parsing.py::_refuse` refuses `served.over(local)` as the operator's. Root: each layer is parsed
   before the fold, so a refusal names the layer's author. **Re-test:** a malformed served declaration stops
@@ -669,11 +672,11 @@ sole route for a backend tunable.
   runs the old tasks with no word. A compiler added to `nemo-gym/native/tests/Dockerfile` never reached the run.
   Root: `panel.yaml` stamps the digest of what laid it (the source section and the template bytes), and a panel
   whose stamp differs is unbuilt. **Re-test:** after a template byte edit, the next `new` re-lays the tasks.
-- **A shipped definition that does not open ships green** (#100 desk proof, 12-09): n100's
-  `nemo-gym-reasoning-gym` refused `new` twice, once on a `prompt_info` with no `fields` and once on an unset
-  `skill_delivery`. No check resolves a research or install definition through run init's parse. Root: one
-  rule that opens every shipped definition the way `new` does, offline, before the run. **Re-test:** a
-  `prompt_info` with no `fields` in any shipped family fails the gate.
+- **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09): the
+  gate's `definitions-open` opens a definition to its first row read, whole only where its graph is its own (4);
+  a serving connector's graph is its backend's (9), and L4's derives from a panel whose resolve cuts each seat's
+  bank (12, `inner/tasks.py`). Root: a seat's geometry off its declared `dataset_split`; a serving connector
+  ships the schema it serves. **Re-test:** `gate.py --only definitions-open` prints no `short` line.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -823,7 +826,7 @@ AUC.
 
 - **An inner seat's selection refusal is typed the operator's** (x13-author, 12-02): an arm's edits laid at an inner
   seat (`inner/spawn.py::_laid_seat`) are refused by `optimizer_manifest.py::select_optimizer` and
-  `initialization/mint.py::refuse_unrunnable` as `OperatorInputError` (`optimizer_overlay`), and
+  `initialization/mint.py::runnable_partition` as `OperatorInputError` (`optimizer_overlay`), and
   `spawn.py::_open_seat`'s catch tells them the arm's by `code`, banking a `CellUnscoreableError`. Root: the arm's
   layer carries its author into the selection, so the catch reads the type. **Re-test:**
   `git grep -c 'code != "optimizer_overlay"' -- promptpotter` is 0.
