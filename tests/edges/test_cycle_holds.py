@@ -216,7 +216,7 @@ def test_a_slotless_run_holds_its_cycle_by_its_claim_on_the_book(built_stores: S
     (hosted,) = request_jobs(
         stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1", slot="host"), hop=hop
     ).jobs
-    with Opening(built_stores, registry, hosted) as opening:
+    with Opening.of(built_stores, hosted.job_id) as opening:
         assert built_stores.campaigns.claimer(hop) == opening.job_id, "a slotless run filed no claim of its cycle"
         for door in (launch, lambda: _destroyed(built_stores, registry, hop.campaign_id)):
             with pytest.raises(CycleBusyError):

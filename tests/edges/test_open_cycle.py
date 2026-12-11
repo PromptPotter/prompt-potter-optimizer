@@ -2,7 +2,6 @@
 
 import asyncio
 import json
-import time
 from typing import Any, NamedTuple
 from unittest.mock import Mock
 
@@ -19,9 +18,10 @@ from promptpotter.application.initialization.open_cycle import EnteredCycle, dra
 from promptpotter.application.initialization.scoring_scope import verb_ledger
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.jobs.launcher.admission import request_jobs
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_phase_control import RunBoundary
-from promptpotter.application.runner.entry import declare_run_stop, run_optimization
+from promptpotter.application.runner.entry import declare_run_stop, run_job
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.campaign_config import CycleConfig
 from promptpotter.domain.command_kinds import Door
@@ -33,8 +33,6 @@ from promptpotter.domain.phases import PauseCause, RunPhase, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.records.run_phase import RunPhaseRecord
-from promptpotter.domain.run_handles import LaunchClock
-from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import RunEnd
@@ -46,7 +44,6 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.clock import utcnow_iso
 
 pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
 
@@ -162,7 +159,6 @@ def test_a_build_that_raises_past_its_projections_checkout_lets_go_of_them(
 def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     monkeypatch: pytest.MonkeyPatch, launch: _Launch, offline: Router
 ) -> None:
-    entered = enter_cycle(launch.opened)
     # An exit on an error drains nothing: a drain's own fault would replace the error in flight.
     drained = Mock()
     monkeypatch.setattr(DashboardCheckout, "drain", drained)
@@ -170,14 +166,19 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     # A formula naming no scoring helper refuses inside the run, past its observers' build.
     unscored = launch.config.model_copy(update={"scoring": "no_such_helper(predicted)"})
     cycle = CycleConfig.laid(unscored, [])
-    run_holding(launch.stores, launch.opened.hop)
-    clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
+    held = run_holding(launch.stores, launch.opened.hop, started=False)
+    # Read as its job's exit opens: the stop that exit stamps checks the dashboard out through the store's own door.
+    unwound: list[bool] = []
+    job_exit = Opening.__exit__
+
+    def exiting(opening: Opening, *raised: Any) -> None:
+        unwound.append(drained.called or not launch.let_go())
+        job_exit(opening, *raised)
+
+    monkeypatch.setattr(Opening, "__exit__", exiting)
     with pytest.raises(ScoringFormulaError):
-        asyncio.run(
-            run_optimization(bind_resolution(launch.opened, cycle), mode=RunMode(), entered=entered, clock=clock)
-        )
-    assert launch.let_go(), "a run whose exit unwound kept its ledger's projections or its cycle"
-    assert not drained.called, "a run that raised drained its dashboard on the way out"
+        asyncio.run(run_job(held, bind_resolution(launch.opened, cycle), readout_sink=None))
+    assert unwound == [False], "a run that raised drained its dashboard on the way out, or kept its projections"
 
 
 def test_a_stop_declared_inside_its_run_scope_reaches_dashboard_json(

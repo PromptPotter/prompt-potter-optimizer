@@ -17,7 +17,6 @@ async def spawn_job(opening: Opening, hop: CycleHop) -> asyncio.Task[None]:
     a spawner gone before that, its producer lock with it, would leave a job a reconciling read
     releases under its child. Until a process takes the job nothing else will ever hand its slot back or stamp its
     cycle: *opening*'s exit does, on a raise. Answers the task that ends when the process exits."""
-    opening.owns(hop)
     log_path = CycleLayout(opening.stores.campaigns.cycle_dir(hop)).job_log
     loop, job_id = asyncio.get_running_loop(), opening.job_id
     with open_append(log_path) as log:
@@ -32,7 +31,7 @@ async def spawn_job(opening: Opening, hop: CycleHop) -> asyncio.Task[None]:
     spawning.on_adoption(child, job_id, settle)
     if not await said:
         raise RuntimeError(f"job {job_id}'s process exited before taking the job over (log {log_path})")
-    opening.hand_off()
+    # Its adoption line names the child: *opening*'s exit ends nothing from here (`JobRegistry.holds`).
 
     exited = asyncio.Event()
 

@@ -8,12 +8,12 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Self
 
-from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.fork import ForkDirection
-from promptpotter.domain.job import Job, LaunchMove
+from promptpotter.domain.job import LaunchMove
 from promptpotter.domain.phases import RunPhase, StopReason
 from promptpotter.domain.records.lineage import CycleSupersededRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -25,55 +25,45 @@ from promptpotter.shared.errors import CycleBusyError
 
 @dataclass(eq=False, slots=True)
 class Opening:
-    """Its exit releases the job with what ended it, unless the run's own process took the job over
-    (`hand_off`); every hold the job holds ends with it (`holders.py::in_flight`). A raise stamps the
-    cycle the job writes (`owns`), never an interrupt past the run's boundary (`running_on`), whose
-    pause the runner declared; a fork it minted and has not taken is withdrawn."""
+    """A job's exit, by its id, its one closer where this process holds it (`JobRegistry.holds`): the hold its
+    admission filed closes, then the job ENDs with what ended it, every hold under it ending too
+    (`holders.py::in_flight`). A raise stamps the cycle its release names (`JobRegistry.release`, off the job's
+    lines); a fork it minted and has not taken is withdrawn, never stamped first."""
 
     stores: Stores
     job_registry: JobRegistry
-    job: Job
+    job_id: str
     # The fork its stand minted, untaken until `take_fork`.
     fork: CycleHop | None = None
-    _stamps: CycleHop | None = None
-    _running: bool = False
-    _handed: bool = False
 
     @classmethod
     def of(cls, stores: Stores, job_id: str) -> Self:
         """A job's exit off its lines, in whichever process opens or runs it."""
         job_registry = JobRegistry.attach(stores.jobs_dir)
-        if (job := job_registry.get(job_id)) is None:
-            raise RuntimeError(f"job {job_id} is gone from the box log")
-        return cls(stores, job_registry, job)
-
-    @property
-    def job_id(self) -> str:
-        return self.job.job_id
+        job_registry.known(job_id)
+        return cls(stores, job_registry, job_id)
 
     def __enter__(self) -> Self:
         return self
 
     def __exit__(self, _type: type[BaseException] | None, exc: BaseException | None, _tb: TracebackType | None) -> None:
-        if self._handed:
+        # Queued for its own process, or another's since its claim or adoption: that process ends it.
+        if not self.job_registry.holds(self.job_id):
             return
-        release_run(self.stores, self.job_id)
-        # A raise before admission is its job's refused file alone; an interrupt past the boundary
-        # is the pause flag's SYNTHETIC one, its pause declared.
-        if (
-            self.job_registry.release(self.job_id, exc)
-            and exc is not None
-            and self._stamps is not None
-            and not (self._running and launch_interrupted(exc))
-        ):
+        # Its hold is filed with its ADMIT line; one with none (a raise between) its lease drops (`ChargeBook.money`).
+        if (job := self.job_registry.known(self.job_id)).admitted and not job.released:
+            self.stores.charges.release(self.job_id)
+        stop = self.job_registry.release(self.job_id, exc)
+        # A fork it withdraws stands unstamped: `cleanup_stub_fork_if_empty` keeps a stamped child.
+        if exc is not None and stop is not None and stop != self.fork:
             end = run_end(exc)
             # A stamp fault never masks *exc*, which its caller re-raises: it rides it as a note.
             try:
                 self.stores.campaigns.declare_stop(
-                    self._stamps, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
+                    stop, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
                 )
             except Exception as fault:  # noqa: BLE001
-                exc.add_note(f"cycle {self._stamps.cycle_id}'s stop was not declared ({fault!r})")
+                exc.add_note(f"cycle {stop.cycle_id}'s stop was not declared ({fault!r})")
         if exc is not None and self.fork is not None:
             withdraw_fork(self.stores, self.job_registry, self.fork, exc)
 
@@ -90,23 +80,19 @@ class Opening:
         """Its exit on *exc*, where the act that admitted it raised, or its asker left, before any run held it."""
         await self.__aexit__(type(exc), exc, exc.__traceback__)
 
-    @property
-    def current(self) -> Job:
-        """Its job as its lines read now, under the gate its caller holds: `job` is what its ask answered."""
-        if (job := self.job_registry.get(self.job_id)) is None:
-            raise RuntimeError(f"job {self.job_id} is gone from the box log")
-        return job
+    def start(self) -> str:
+        """THE START of every job past its last refusal, a raise from here no refusal (`JobRegistry.release`): the
+        instant its START line stamps, a run's clock (`LaunchClock`). One gone raises."""
+        if (job := self.job_registry.move(self.job_id, LaunchMove.START)) is None or job.started_at is None:
+            raise RuntimeError(f"job {self.job_id} is gone before its START")
+        return job.started_at
 
     @property
     def granted(self) -> HeldBudget:
         """What its admission granted it, its share of its campaign's ceiling included, off its ADMIT or LAND line."""
-        if (granted := self.current.granted) is None:
+        if (granted := self.job_registry.known(self.job_id).granted) is None:
             raise RuntimeError(f"job {self.job_id} is read before its admission granted it")
         return granted
-
-    def owns(self, hop: CycleHop | None) -> None:
-        """The cycle its job writes from here, which a raise stamps; ``None`` stamps none."""
-        self._stamps = hop
 
     def take_fork(self) -> None:
         """The fork's act on its parent: from here the fork stands, never withdrawn."""
@@ -114,22 +100,6 @@ class Opening:
             raise RuntimeError(f"job {self.job_id} minted no fork to take")
         supersede_parent(self.stores, self.fork)
         self.fork = None
-
-    def running_on(self, hop: CycleHop) -> None:
-        """Past the run's boundary on *hop*: the runner declares its own stops from here."""
-        self.owns(hop)
-        self._running = True
-
-    def hand_off(self) -> None:
-        """The run's own process holds the job: it releases it there."""
-        self._handed = True
-
-
-def release_run(stores: Stores, hold_id: str) -> None:
-    """The job's hold closes once, at its line's end or its job's release, as the job files its own
-    end; a job that dies first holds nothing all the same (`ChargeBook.money`)."""
-    if hold_id in stores.charges.money().open:
-        stores.charges.release(hold_id)
 
 
 def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget) -> None:

@@ -171,9 +171,10 @@ def claimed(stores: Stores, hop: CycleHop, job_id: str, share: Budget) -> None:
     stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), share)
 
 
-def run_holding(stores: Stores, hop: CycleHop) -> str:
-    """Minted *hop* held by a started run's job walking its loop, in this process: its claim of the cycle, the one
-    hold of it (`holders.py::holder_of`). The job's id; its release lets the cycle go."""
+def run_holding(stores: Stores, hop: CycleHop, *, started: bool = True) -> str:
+    """Minted *hop* held by a *started* run's job walking its loop, in this process, or by one its run has yet to
+    START: its claim of the cycle, the one hold of it (`holders.py::holder_of`). The job's id; its release lets the
+    cycle go."""
     registry = JobRegistry.attach(stores.jobs_dir)
     job = registry.create(
         user_id=str(stores.identity.user_id),
@@ -186,7 +187,8 @@ def run_holding(stores: Stores, hop: CycleHop) -> str:
     stores.charges.file(job_hold(job.job_id, Budget(), None))
     granted = HeldBudget(admitted=Budget(), standing=Budget(), job_id=job.job_id, step_rounds=None, share=Budget())
     registry.move(job.job_id, LaunchMove.ADMIT, granted=granted)
-    registry.move(job.job_id, LaunchMove.START)
+    if started:
+        registry.move(job.job_id, LaunchMove.START)
     claimed(stores, hop, job.job_id, Budget())
     return job.job_id
 

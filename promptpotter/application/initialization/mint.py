@@ -450,8 +450,6 @@ def _minted(plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening:
     lands on it once its ledger exists."""
     # Never sweep the inner tree here: its name carries the campaign id, so only ANOTHER's dies.
     hop = CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id)
-    if opening is not None:
-        opening.owns(hop)
     validate_path_component(hop.cycle_id)
     validate_path_component(hop.campaign_id)
     declaration = plan.declaration

@@ -240,8 +240,8 @@ class JobRegistry:
             job = self.get(job_id)
             if job is None or not job.queued:
                 return None
-            withdrawn = ConflictError("withdrawn from the queue")
-            return None if self._end(job_id, withdrawn) is None else job
+            self._end(job_id, ConflictError("withdrawn from the queue"))
+            return job
 
     def move(
         self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None, granted: HeldBudget | None = None
@@ -303,18 +303,20 @@ class JobRegistry:
                 self._log.append(LandingClosed(target=target))
             return held
 
-    def release(self, job_id: str, ended: BaseException | None = None) -> bool:
-        """Ends the job, answering whether its raise *ended* ends an admitted run, whose stop its
-        cycle declares (`opening.py::Opening`'s exit). Any other raise (queued, before its start,
-        by its campaign, past its producer) is filed on its ended line, so no reader finds it
-        released unsaid (`run_state.py::derive_run_state`). Its slot promotes the queue's head."""
+    def release(self, job_id: str, ended: BaseException | None = None) -> CycleHop | None:
+        """Ends the job, answering the cycle whose stop its raise *ended* declares (`opening.py::Opening`'s exit), off
+        its lines alone: an admitted run's cycle (`Job.hop`), an interrupt from its START on aside, which its runner
+        declares, no interrupt surfacing between a run's START and the region that declares it
+        (`runner/entry.py::run_job`). Any other raise (queued, before its start, by its campaign, past its producer) is filed on its
+        ended line, so no reader finds it released unsaid (`run_state.py::derive_run_state`). Its slot promotes the
+        queue's head."""
         with self.admission_gate():
-            declares = self._end(job_id, ended)
+            stop = self._end(job_id, ended)
         self.promote()
-        return bool(declares)
+        return stop
 
-    def _end(self, job_id: str, ended: BaseException | None) -> bool | None:
-        """`release` under the gate it holds; ``None`` where the job is gone or already ended."""
+    def _end(self, job_id: str, ended: BaseException | None) -> CycleHop | None:
+        """`release` under the gate it holds."""
         job = self.get(job_id)
         if job is None or job.released:
             return None
@@ -325,7 +327,9 @@ class JobRegistry:
         )
         said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended))) if refused else None
         self._moved(LaunchMove.END, JobEnded(job_id=job_id, at=utcnow_iso(), refusal=said))
-        return ended is not None and not refused and not job.queued
+        if ended is None or refused or job.queued or not isinstance(job.holder, CampaignLaunch):
+            return None
+        return None if job.started_at is not None and launch_interrupted(ended) else job.hop
 
     def refusal(self, job_id: str) -> Refusal | None:
         """What *job_id* ended on unsaid by its run, as filed; one unswept, as the sweep files it."""
@@ -350,6 +354,19 @@ class JobRegistry:
             why = "; ".join(fault.said() for fault in box.faults if fault.job_id == job_id)
             raise FileUnreadableError(FileKind.BOX_LOG, path=str(self._log.path), reason=why)
         return box.jobs.get(job_id)
+
+    def known(self, job_id: str) -> Job:
+        """*job_id* as its lines read now, under the gate its caller holds; one gone raises."""
+        if (job := self.get(job_id)) is None:
+            raise RuntimeError(f"job {job_id} is gone from the box log")
+        return job
+
+    def holds(self, job_id: str) -> bool:
+        """Whether this process ends *job_id* (`opening.py::Opening`'s exit): neither queued for its own process (its
+        QUEUED line) nor claimed or adopted by another producer since."""
+        box = self._box()
+        job = box.jobs.get(job_id)
+        return job is not None and job_id not in box.asks and job.producer_id == self._producer()[0]
 
     def list_all(self, *, user_id: str | None = None) -> list[Job]:
         """Every job the box log holds, released ones included, newest first."""

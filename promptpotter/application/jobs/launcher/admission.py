@@ -1,6 +1,6 @@
 import asyncio
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Sequence
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, suppress
 from functools import cmp_to_key, partial
 from types import TracebackType
@@ -140,11 +140,16 @@ def refuse_campaign(stores: Stores, campaign: Campaign) -> None:
 
 class Asked(list[Opening]):
     """The jobs one ask opened, withdrawn together: what an asker cancelled mid-admission gives back
-    (`admitted_off_loop`), and what a refusal past their slots takes back."""
+    (`admitted_off_loop`), and what a refusal past their slots takes back. *jobs* is the ask's answer, each
+    job as asked: whether it queued decides whether this process holds its run."""
 
-    @property
-    def jobs(self) -> list[Job]:
-        return [opening.job for opening in self]
+    def __init__(self, openings: Iterable[Opening] = (), jobs: Iterable[Job] = ()) -> None:
+        super().__init__(openings)
+        self.jobs = tuple(jobs)
+
+    @classmethod
+    def of(cls, stores: Stores, job_registry: JobRegistry, jobs: Sequence[Job]) -> Self:
+        return cls((Opening(stores, job_registry, job.job_id) for job in jobs), jobs)
 
     def __enter__(self) -> Self:
         return self
@@ -177,16 +182,14 @@ def request_jobs(
     assert not asks or len(asks) == count, "each job asked with its money is asked its own"
     # ONE gate: the quota count, the slot count and the money come off the same on-disk jobs and book.
     with job_registry.admission_gate(launching=True), ExitStack() as refused:
-        asked = Asked(
-            Opening(stores, job_registry, job) for job in _slots(stores, job_registry, holder, hop, count, command)
-        )
+        asked = Asked.of(stores, job_registry, _slots(stores, job_registry, holder, hop, count, command))
         # A job asked with its money never waits on another machine.
-        if (asks or isinstance(holder, PaidCall)) and asked[0].job.queued:
-            refuse_as_busy(job_registry, asked[0].job)
+        if (asks or isinstance(holder, PaidCall)) and asked.jobs[0].queued:
+            refuse_as_busy(job_registry, asked.jobs[0])
         refused.push(asked)
         # In the order a wallet read ranks its siblings (`money_admit.py::admitting_before`): a job admitted before an
         # earlier-ranked one still asked would read it contending.
-        for opening, ask in sorted(zip(asked, asks, strict=False), key=cmp_to_key(_ranked)):
+        for _, opening, ask in sorted(zip(asked.jobs, asked, asks, strict=False), key=cmp_to_key(_ranked)):
             admit_job(ask, opening)
         if isinstance(holder, PaidCall):
             # Unbounded: it holds what its calls out hold (`Money.held_back`).
@@ -260,7 +263,8 @@ def admit_job(ask: LaunchAsk, opening: Opening) -> HeldBudget:
     stands in filed in one write, whether its cycle is on disk or its stand cuts or its open mints one; the claim of a
     cycle not on disk yet waits for its LAND (`land_admitted`). A launch charges its account, a spawn its spawner's
     book."""
-    stores, job_registry, job = opening.stores, opening.job_registry, opening.job
+    stores, job_registry = opening.stores, opening.job_registry
+    job = job_registry.known(opening.job_id)
     money, running = _account_read(stores, job_registry)
     share = None if ask.campaign is None else campaign_share(stores, ask.campaign, running)
     on = None if ask.at is None else _landed(stores, job, ask.at.hop)
@@ -279,10 +283,10 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     """THE LAND of a launch onto the cycle its stand cut or its open minted, under the admission gate its caller holds:
     its claim of *at*'s cycle at the share its ask was admitted at, and the reshare of its campaign's ceiling that
     claim stands in, in one write. Its reserve is the hold its ask filed, so LAND refuses nothing its ask holds."""
-    stores, job_registry, job = opening.stores, opening.job_registry, opening.current
+    stores, job_registry = opening.stores, opening.job_registry
+    job = job_registry.known(opening.job_id)
     if job.state is not LaunchState.ADMITTED or (held := job.granted) is None:
         raise RuntimeError(f"job {job.job_id} lands with no admission waiting on its cycle: it is {job.state}")
-    opening.owns(at.hop)
     money, running = _account_read(stores, job_registry)
     share = campaign_share(stores, at.campaign, running)
     on = _landed(stores, job, at.hop)
@@ -291,8 +295,8 @@ def land_admitted(opening: Opening, at: CampaignCycle) -> None:
     job_registry.move(job.job_id, LaunchMove.LAND, hop=at.hop, granted=held)
 
 
-def _ranked(arm: tuple[Opening, object], other: tuple[Opening, object]) -> int:
-    return admitting_before(other[0].job, arm[0].job) - admitting_before(arm[0].job, other[0].job)
+def _ranked(arm: tuple[Job, Opening, LaunchAsk], other: tuple[Job, Opening, LaunchAsk]) -> int:
+    return admitting_before(other[0], arm[0]) - admitting_before(arm[0], other[0])
 
 
 class Withdrawable(Protocol):
@@ -350,6 +354,8 @@ async def paid_call(*, stores: Stores, bucket: CallBucket, provider: str) -> Asy
     )
     async with asked[0] as opening:
         reserve = await asyncio.to_thread(_call_headroom, stores, opening.job_id, provider)
+        # Past its one refusal, a contended wallet: from here its call is out, and a raise in it is no refusal.
+        await asyncio.to_thread(opening.start)
         book = SpendBook(
             charges=stores.charges,
             hold_id=opening.job_id,
@@ -442,7 +448,7 @@ def _pass_started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
     meters: CeilingMeter = "bill" if at is None else ceiling_meter(at.campaign.declaration.purpose)
     hop = None if at is None else at.hop
     book = open_spend_book(opening.granted, stores=stores, hop=hop, meters=meters, opened=time.monotonic(), live=False)
-    opening.job_registry.move(opening.job_id, LaunchMove.START)
+    opening.start()
     return book
 
 

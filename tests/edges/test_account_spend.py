@@ -45,13 +45,13 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.datasets.authored import ConfigLayers, dataset_campaign_block, runnable_definition
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner.tasks import enter_inner_cell
-from promptpotter.application.jobs.launcher.admission import admit_job
-from promptpotter.application.jobs.launcher.opening import Opening, release_run
+from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import MAX_SPEED, ChangeRunLimitsPayload, SetSampleLookaheadPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND
+from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.money import Hold, Release, RootFiling, SentPart, TokenUsageRecord
@@ -518,18 +518,18 @@ def test_a_run_spawned_under_a_cell_the_book_let_go_is_decided_by_its_spawners_j
         stores.charges.file(Hold.account(cell, Budget(usd=0.01), parent=book.hold_id))
         stores.charges.release(cell)
         if ended:
-            release_run(stores, book.hold_id)
-        job = registry.get(_live_job(stores))
-        assert job is not None
-        refused = None
+            stores.charges.release(book.hold_id)
+        refused, job_id = None, ""
         try:
             with scoped(reservation=in_scope):
                 spawner = Spawner(book, "bench", None, None, book.ledger.path)
                 ask = LaunchAsk(None, None, Budget(), (), spawner=spawner)
-                admit_job(ask, Opening(stores, registry, job))
+                holder = CampaignLaunch("ds1", slot="spawner")
+                (opening,) = request_jobs(stores=stores, job_registry=registry, holder=holder, asks=(ask,))
+                job_id = opening.job_id
         except PotterError as error:
             refused = error.code
-        filed = money_on(stores.charges.path).holds.get(job.job_id)
+        filed = money_on(stores.charges.path).holds.get(job_id)
         drew = None if filed is None else filed.parent
         assert (refused, drew) == (("spawner_ended", None) if ended else (None, book.hold_id)), (
             f"{cell}: the spawn was refused {refused} and drew on {drew}"

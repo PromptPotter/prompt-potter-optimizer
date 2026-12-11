@@ -93,7 +93,7 @@ async def open_diagnostic(
             enclosing=(stores.campaigns.subject(at.hop),),
             acting=() if acting is None else (acting,),
         )
-        # Its scope spawns as `run_optimization`'s: a pp-self point's connector dispatches no inner run without it.
+        # Its scope spawns as `run_job`'s: a pp-self point's connector dispatches no inner run without it.
         with scoped(pause=control), arm_diagnostic_scoring(session):
             yield OpenedDiagnostic(session, campaign_framing(stores, cycle.config, session.dataset))
 

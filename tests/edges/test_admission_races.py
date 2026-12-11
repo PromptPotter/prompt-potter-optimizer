@@ -24,8 +24,14 @@ from promptpotter.application.initialization.stages import admit
 from promptpotter.application.jobs import registry as registry_module
 from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.launcher import admission as admission_module
-from promptpotter.application.jobs.launcher.admission import account_wallet, admit_job, paid_call, paid_pass
-from promptpotter.application.jobs.launcher.opening import Opening, release_run
+from promptpotter.application.jobs.launcher.admission import (
+    account_wallet,
+    admit_job,
+    paid_call,
+    paid_pass,
+    request_jobs,
+)
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.command_kinds import Door
@@ -68,13 +74,16 @@ def _slot_of(stores: Stores, registry: JobRegistry, hop: CycleHop | None = None)
 
 
 def _admit(stores: Stores, registry: JobRegistry, job: Job) -> None:
-    """*job* past its money admission, its reserve the whole coupon."""
+    """*job* past its money admission, its reserve the whole coupon: a slot asked first and admitted apart, a race's
+    two steps, which the door takes as one (`request_jobs`)."""
     with registry.admission_gate():
-        admit_job(LaunchAsk(None, None, Budget(usd=0.15), _HOST_CELLS), Opening(stores, registry, job))
+        admit_job(LaunchAsk(None, None, Budget(usd=0.15), _HOST_CELLS), Opening(stores, registry, job.job_id))
 
 
 def _admitted_run(stores: Stores, registry: JobRegistry) -> Job:
-    _admit(stores, registry, job := _slot_of(stores, registry))
+    ask = LaunchAsk(None, None, Budget(usd=0.15), _HOST_CELLS)
+    holder = CampaignLaunch("ds1", slot="machine")
+    (job,) = request_jobs(stores=stores, job_registry=registry, holder=holder, asks=(ask,)).jobs
     return job
 
 
@@ -330,11 +339,11 @@ def test_a_runs_release_racing_its_own_admission_leaves_no_hold_held(monkeypatch
     stores = _metered(workspace(_who("ada-id")))
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = _slot_of(stores, registry)
-    opening = Opening(stores, registry, job)
+    opening = Opening.of(stores, job.job_id)
     gated, releasing = threading.Event(), threading.Event()
     release = JobRegistry.release
 
-    def released(self: JobRegistry, job_id: str, ended: BaseException | None = None) -> bool:
+    def released(self: JobRegistry, job_id: str, ended: BaseException | None = None) -> CycleHop | None:
         releasing.set()
         return release(self, job_id, ended)
 
@@ -362,7 +371,7 @@ def test_an_admission_reaching_the_gate_past_its_runs_release_holds_nothing() ->
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = _slot_of(stores, registry)
     cancelled = asyncio.CancelledError()
-    Opening(stores, registry, job).__exit__(type(cancelled), cancelled, None)
+    Opening.of(stores, job.job_id).__exit__(type(cancelled), cancelled, None)
     with pytest.raises(LaunchMoveError):
         _admit(stores, registry, job)
     assert job.job_id not in stores.charges.money().open, (
@@ -374,11 +383,10 @@ def test_a_limit_moved_as_its_runs_line_ends_holds_nothing_once_its_job_ends() -
     stores = _metered(workspace(_who("ada-id")))
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = _admitted_run(stores, registry)
-    # The set-limits read the run's hold; the run's line ended before its restate landed.
+    # The set-limits read the run's hold; its job's exit closed it and ended the job before its restate landed.
     read = stores.charges.money().open[job.job_id]
-    release_run(stores, job.job_id)
+    Opening.of(stores, job.job_id).__exit__(None, None, None)
     stores.charges.file(read.restated(read.bound.over(Budget(usd=0.10))))
-    registry.release(job.job_id)
     assert job.job_id not in stores.charges.money().open, (
         "a limit moved as its run's line ended held the coupon past its job's end"
     )

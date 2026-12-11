@@ -24,6 +24,7 @@ from promptpotter.application.initialization.mint import (
 )
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
 from promptpotter.application.jobs.launcher.admission import (
+    Asked,
     admit_job,
     campaign_sends,
     draft_sends,
@@ -114,7 +115,7 @@ class LaunchRequest:
     plans: tuple[CyclePlan, ...] = ()
     # What opened the session its planned arms share, which its admission's act closes.
     closing: AsyncExitStack = field(default_factory=AsyncExitStack)
-    openings: tuple[Opening, ...] = ()
+    openings: Asked = field(default_factory=Asked)
 
     @property
     def hosted(self) -> Hosted | None:
@@ -266,7 +267,7 @@ class LaunchRequest:
 
     @property
     def launches(self) -> list[LaunchedJob]:
-        return [LaunchedJob.of(opening.job) for opening in self.openings]
+        return [LaunchedJob.of(job) for job in self.openings.jobs]
 
     @property
     def answer(self) -> Launched:
@@ -275,8 +276,8 @@ class LaunchRequest:
     async def withdraw(self, exc: BaseException) -> None:
         """Each slot or place given back, where the act that admitted it raised before any run held it."""
         async with self.closing:
-            for opening in self.openings:
-                if opening.job.queued:
+            for opening, job in zip(self.openings, self.openings.jobs, strict=True):
+                if job.queued:
                     await asyncio.to_thread(opening.job_registry.cancel_queued, opening.job_id)
                 else:
                     await opening.withdraw(exc)
@@ -285,7 +286,7 @@ class LaunchRequest:
         """*holding* (`hold`, or a step acting once the runs are held) awaited, then each job detached to its own
         process unless this one runs it; a queued one answers its place (`JobRegistry.promote`). A raise before a job
         is handed on is its opening's exit: no other process would ever hand its share back."""
-        if any(opening.job.queued for opening in self.openings):
+        if any(job.queued for job in self.openings.jobs):
             if holding is not None:
                 holding.close()
             self.release()
@@ -297,7 +298,7 @@ class LaunchRequest:
             held = list(zip(self.openings, hops, strict=True))
             exits = [] if self._here else [await spawn_job(opening, hop) for opening, hop in held]
             unrun.pop_all()
-        launches = [LaunchedJob.of(opening.job, hop) for opening, hop in held]
+        launches = [LaunchedJob.of(job, hop) for job, hop in zip(self.openings.jobs, hops, strict=True)]
         return Launched(launches, launches if self._here else [], exits)
 
 
@@ -339,7 +340,7 @@ async def hold(request: LaunchRequest) -> list[CycleHop]:
     the job opens it (`job_cycle`)."""
     try:
         standing = request
-        if not (lone := request.openings[0]).current.admitted:
+        if not (lone := request.openings[0]).job_registry.known(lone.job_id).admitted:
             standing = await admit_and_hold(request, lone)
         return [standing.at.hop] if standing.at is not None else await standing.minted()
     finally:
@@ -356,7 +357,7 @@ async def job_cycle(stores: Stores, job_id: str, *, program: object | None = Non
     async with AsyncExitStack() as bound:
         async with AsyncExitStack() as refused:
             refused.push_async_exit(opening)
-            if (hop := opening.job.hop) is None:
+            if (hop := opening.job_registry.known(job_id).hop) is None:
                 raise RuntimeError(f"job {job_id} holds no cycle to open")
             refuse_campaign(stores, (at := stores.campaigns.campaign_cycle(hop)).campaign)
             dataset = campaign_dataset(stores, at.campaign)
@@ -380,23 +381,21 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
         openings = request_jobs(
             stores=stores, job_registry=job_registry, holder=holder, count=len(asks), command=request.command, asks=asks
         )
-        return replace(request, openings=tuple(openings))
+        return replace(request, openings=openings)
     if inline is not None and inline.claimed is not None:
-        opening = Opening(stores, job_registry, inline.claimed)
+        claimed = Asked.of(stores, job_registry, (inline.claimed,))
         with ExitStack() as refused:
-            refused.push(opening)
+            refused.push(claimed)
             # The slot door's claim held off an archive or a delete, never a moved definition.
             if (campaign := request.campaign) is not None:
                 refuse_campaign(stores, campaign)
             refused.pop_all()
-        return replace(request, openings=(opening,))
+        return replace(request, openings=claimed)
     if holder.slot == "machine":
         sweep(stores.root)
-    (opening,) = request_jobs(stores=stores, job_registry=job_registry, holder=holder, hop=hop, command=request.command)
-    if opening.job.queued and inline is not None and inline.no_wait:
-        refuse_as_busy(job_registry, opening.job)
-    if opening.job.queued:
-        # Its own process, started when a slot frees, holds it and releases it; its ask is
-        # filed by the command it acts for (`launching.py::_admitted`).
-        opening.hand_off()
-    return replace(request, openings=(opening,))
+    # A queued job's own process, started when a slot frees, holds it and releases it; its ask is filed by the
+    # command it acts for (`launching.py::_admitted`).
+    asked = request_jobs(stores=stores, job_registry=job_registry, holder=holder, hop=hop, command=request.command)
+    if (job := asked.jobs[0]).queued and inline is not None and inline.no_wait:
+        refuse_as_busy(job_registry, job)
+    return replace(request, openings=asked)

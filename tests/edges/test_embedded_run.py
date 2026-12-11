@@ -1,27 +1,43 @@
-"""An embedded launch (`application/embedded_run.py`): what it refuses before its mint and how it is filed."""
+"""An embedded launch (`application/embedded_run.py`): what it refuses before its mint, how it is filed, and what
+says the end of its held job's run (`application/runner/entry.py::run_job`), by the window a raise falls in."""
 
 import asyncio
+import inspect
+import threading
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
-from factories import LAUNCHED_DATASET, samples
+from factories import LAUNCHED_DATASET, defaulted_config, inner_cells, samples
 from offline_world import Router
 from rules.identity_values import _GEOMETRY
 from world import World
 
-from edges.factories import launched_bank
+from edges.factories import launched_bank, spend_book
 from edges.identity_world import _INNER_NODES
+from edges.spend_world import _inner_seat
 from promptpotter.application.embedded_run import run_campaign
+from promptpotter.application.initialization import open_cycle
+from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.runner import entry as run_entry
 from promptpotter.connectors import termnorm
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.connector import BackendUnreachableError
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LAUNCH_CLOCKS
+from promptpotter.domain.phases import ProducerState, StopReason
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.stop import StopLoop
+from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_yaml
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 
 pytestmark = pytest.mark.usefixtures("offline", "optimizing_memory")
 
@@ -79,4 +95,139 @@ def test_a_launchs_clock_is_its_jobs_start_line(world: World) -> None:
     assert len(clocks) == 2, f"a mint and a resume banked {len(clocks)} launch clocks"
     assert clocks == sorted(job.started_at for job in jobs if job.started_at), (
         "a launch's clock started at another instant than its job's START line"
+    )
+
+
+# A window of `run_job`, as the call its statement makes: the mode read (landed, no START line yet), the projections'
+# build (START filed, no RUNNING yet), the dead bench's close (RUNNING appended, before the run's region) and the
+# launch's opening (inside the region). The first three are one step off the loop (`entry.py::_start`).
+_WINDOWS: dict[str, tuple[Any, str]] = {
+    "landed": (run_entry, "job_run_mode"),
+    "started": (open_cycle, "cycle_projections"),
+    "entered": (open_cycle, "close_dead_bench"),
+    "region": (run_entry, "open_launch"),
+}
+
+
+async def _ended(
+    run: Callable[[], Awaitable[object]], patching: pytest.MonkeyPatch, window: str, thrown: BaseException | None
+) -> None:
+    """*run* to its end with *thrown* raised in *window*, or (``None``) its task cancelled while it stands there."""
+    module, name = _WINDOWS[window]
+    real = getattr(module, name)
+    reached, go = threading.Event(), threading.Event()
+
+    def held(*args: Any, **kwargs: Any) -> Any:
+        if thrown is not None:
+            raise thrown
+        reached.set()
+        go.wait()
+        return real(*args, **kwargs)
+
+    async def awaited(*_args: Any, **_kwargs: Any) -> None:
+        if thrown is not None:
+            raise thrown
+        reached.set()
+        await asyncio.Event().wait()
+
+    with patching.context() as patched:
+        patched.setattr(module, name, awaited if inspect.iscoroutinefunction(real) else held)
+        task = asyncio.ensure_future(run())
+        if thrown is None:
+            await asyncio.to_thread(reached.wait)
+            task.cancel()
+            # One turn of the loop: the cancel is delivered while the step still stands in its window.
+            await asyncio.sleep(0)
+            go.set()
+        await asyncio.wait([task])
+        if not task.cancelled():
+            # Read, so no raise is left unretrieved: the fact reads what the raise left on disk.
+            task.exception()
+
+
+def _said(stores: Stores, hop: CycleHop) -> tuple[str, bool]:
+    """What says how *hop*'s one job ended (its END line's refusal, else its cycle's stop, else nothing: ``running``
+    where the cycle then owes a producer, ``unsaid`` where it reads as it stood), and whether the cycle's projections
+    were let go."""
+    registry = JobRegistry.attach(stores.jobs_dir)
+    (job,) = [job for job in registry.list_all() if job.hop == hop]
+    assert job.released, "the run's exit left its job unended"
+    state = stores.campaigns.run_state(hop)
+    if registry.refusal(job.job_id) is not None:
+        said = "refused"
+    elif state.stop is not None:
+        said = str(state.stop.stop_reason)
+    else:
+        said = "running" if state.producer.state is ProducerState.SILENT else "unsaid"
+    return said, not LedgerIndex.of(stores.campaigns.ledger(hop)).pinned
+
+
+async def _read(
+    world: World, patching: pytest.MonkeyPatch, window: str, thrown: BaseException | None
+) -> tuple[str, bool]:
+    """A freshly minted cycle's run, resumed at the host's door and ended in *window*, as `_said` reads it."""
+    hop = await world.minted(24)
+
+    def resumed() -> Awaitable[object]:
+        return run_campaign(hop, stores=world.stores, budget=Budget(), mode=RunMode())
+
+    await _ended(resumed, patching, window, thrown)
+    return _said(world.stores, hop)
+
+
+async def test_an_interrupt_in_any_window_of_a_held_jobs_run_reads_as_a_pause_on_its_cycle(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Its START and its cycle's entry run to their end whatever cancels them, so the run's region declares the stop:
+    # none is left to an exit that reads a started job's interrupt as its runner's to say.
+    read = {window: await _read(world, monkeypatch, window, None) for window in _WINDOWS}
+    assert read == dict.fromkeys(_WINDOWS, ("paused", True)), (
+        "an interrupt of a held job's run ended it unsaid, or left its cycle RUNNING or its projections held"
+    )
+
+
+async def test_how_a_raise_in_each_window_of_a_held_jobs_run_reads(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # (window, a `RUN_STOPS` raise or any other) -> (what says the end, its projections let go)
+    expected = {
+        ("landed", True): ("refused", True),
+        ("landed", False): ("refused", True),
+        ("started", True): ("rounds_budget", True),
+        ("started", False): ("crashed", True),
+        ("entered", True): ("rounds_budget", False),
+        ("entered", False): ("crashed", False),
+        ("region", True): ("rounds_budget", True),
+        ("region", False): ("crashed", True),
+    }
+    read = {
+        (window, stops): await _read(
+            world, monkeypatch, window, StopLoop(StopReason.ROUNDS_BUDGET) if stops else RuntimeError("its step broke")
+        )
+        for window, stops in expected
+    }
+    assert read == expected, "a raise in a held job's run moved what says its end"
+
+
+@pytest.mark.usefixtures("run_bound")
+async def test_an_interrupt_past_an_inner_seats_start_reads_as_a_pause_on_its_cycle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, built_stores: Stores, offline: Router
+) -> None:
+    # The seat enters the same entry (`inner/spawn.py::_run_inner_campaign`): its cycle is its inner tree's.
+    launched_bank(built_stores, offline, samples(40, "TRUE"))
+    laid = defaulted_config({"optimization": {"optimizer": "potter", "degradation_threshold": 0.0}})
+    seats = inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid)
+    workload, cell = _inner_seat(built_stores, seats)
+    with (
+        scoped(account=built_stores),
+        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
+        scoped(book=spend_book(1000.0), round=0),
+    ):
+        await _ended(lambda: spawn.run_inner_cycle(workload, cell, {}), monkeypatch, "started", None)
+    store = inner_tree(built_stores, (workload.spawn.inside[-1],))
+    (campaign_id,) = store.campaigns.list_campaign_ids()
+    campaign = store.campaigns.load_campaign(campaign_id)
+    assert campaign is not None
+    assert _said(store, campaign.root_hop) == ("paused", True), (
+        "an interrupt past a seat's START ended it unsaid, or left its cycle RUNNING or its projections held"
     )

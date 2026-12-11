@@ -53,7 +53,7 @@ def bound_ledger(what: str) -> CycleEventLog:
     if (ledger := run_scope().ledger) is None:
         raise RuntimeError(
             f"{what}: no cycle ledger is bound, so this record would reach no file. Bind one "
-            "where the entry opens its run scope (`run_optimization`, `verb_ledger`)."
+            "where the entry opens its run scope (`run_job`, `verb_ledger`)."
         )
     return held(ledger, CycleEventLog)
 

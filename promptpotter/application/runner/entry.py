@@ -1,4 +1,4 @@
-"""A launch's run: a job's one entry (`run_job`), its line of cycles (`run_optimization`) and each cycle's close."""
+"""A launch's run: a job's one entry (`run_job`), its line of cycles (`_run_line`) and each cycle's close."""
 
 import asyncio
 import contextlib
@@ -30,7 +30,7 @@ from promptpotter.application.initialization.open_cycle import (
 )
 from promptpotter.application.initialization.scoring_scope import session_scope
 from promptpotter.application.jobs.launcher.admission import declare_round_allowance
-from promptpotter.application.jobs.launcher.opening import Opening, release_run
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
 from promptpotter.application.runner.loop import run_round_loop
@@ -44,7 +44,7 @@ from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, RESUMED_FROM_ROUND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
-from promptpotter.domain.job import Job, LaunchMove
+from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
@@ -127,10 +127,8 @@ def close_cycle(
             store.append(session.hop, CycleFinalRecord(final=final))
         if not rebasing:
             # A rebase's cut filed its stop in the step that moved its job off it (`bench/fork.py::cut_run_fork`).
-            job_id = session.run_grant().job_id
-            declare_run_stop(session, end, job_id=job_id)
-            # Its stop voided what the run was asked while its job held the cycle; then the hold closes.
-            release_run(session.store, job_id)
+            # Its hold closes at its job's exit, past the drain (`opening.py::Opening`).
+            declare_run_stop(session, end, job_id=session.run_grant().job_id)
         return result
     finally:
         drain_cycle(session, entered)
@@ -293,32 +291,6 @@ async def _run_line(
         entered.release()
 
 
-async def run_optimization(
-    session: Session, *, mode: RunMode, entered: EnteredCycle, clock: LaunchClock
-) -> tuple[Session, CycleResult]:
-    """*session*'s cycle MUST be *entered* (`enter_cycle`): its ledger is the run scope's, bound
-    here before origin, on the *clock* its START took.
-
-    Answers the session the run ENDED on: a fork run init or a rebase took is a cycle of its own.
-    """
-    try:
-        with launch_scope(session, clock):
-            try:
-                origin, framing = await open_launch(session)
-            except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
-                # Prep sits outside the line's try: unclosed, it leaves a dead run `running`.
-                ended = close_cycle(None, session, run_end(stop), entered=entered, rebasing=False)
-            else:
-                session, ended = await _run_line(origin, framing, session=session, entered=entered, mode=mode)
-            if ended.end.owed is not None:
-                # The caught instance, not a fresh class — it carries the reason its raise site named.
-                raise ended.end.owed
-            return session, ended
-    finally:
-        # Whatever path exits; the line released each cycle it moved onto (a second close is none).
-        entered.release()
-
-
 def job_run_mode(stores: Stores, job: Job) -> RunMode:
     """How *job*'s run walks its line, as the command it acts for filed it; plainly where it acts for none (an L4
     seat) or its kind asks no mode."""
@@ -329,12 +301,14 @@ def job_run_mode(stores: Stores, job: Job) -> RunMode:
     return record.payload.mode if isinstance(record.payload, StartRunPayload | ForkCyclePayload) else RunMode()
 
 
-def _start(stores: Stores, opening: Opening) -> tuple[LaunchClock, RunMode]:
-    """START: the launch's clock IS its job's START line, its monotonic read beside it."""
-    mode = job_run_mode(stores, opening.job)
-    if (job := opening.job_registry.move(opening.job_id, LaunchMove.START)) is None or job.started_at is None:
-        raise RuntimeError(f"job {opening.job_id} is gone before its START")
-    return LaunchClock(started_at=job.started_at, monotonic=time.monotonic()), mode
+def _start(
+    session: Session, opening: Opening, sink: Callable[[str], None] | None
+) -> tuple[LaunchClock, RunMode, EnteredCycle]:
+    """START, then the cycle's entry, in one step: the launch's clock IS its job's START line, its monotonic read
+    beside it; its mode read first, where a raise is still a refusal."""
+    mode = job_run_mode(session.store, opening.job_registry.known(opening.job_id))
+    clock = LaunchClock(started_at=opening.start(), monotonic=time.monotonic())
+    return clock, mode, enter_cycle(session, sink=sink)
 
 
 async def run_job(
@@ -343,17 +317,35 @@ async def run_job(
     """THE run of a held job at every door, a job's own process and an inner seat's too, on the *session* its
     opener bound (`stages.py::job_cycle`, a seat its own): START, the run, its END, the END being its exit, held from
     here. Where a person watches (*readout_sink*) the readout pointer names its cycle first. Answers the session the
-    run ENDED on (`run_optimization`). Its START and its hold wait on gates, off the loop."""
-    # Unstamped until its cycle is entered: nothing of this launch reached the cycle before, whose own producer
-    # may still be running it.
+    run ENDED on: a fork run init or a rebase took is a cycle of its own. Its START and its hold wait on gates, off
+    the loop."""
+    # Its job's claim holds the cycle: a raise stamps it (its release, `JobRegistry.release`), an interrupt from its
+    # START (`Opening.start`) on declared by its runner; its exit closes its hold, then ENDs it.
     async with await asyncio.to_thread(Opening.of, session.store, job_id) as opening:
         if readout_sink is not None:
             readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
             # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.
             with contextlib.suppress(OSError):
                 write_text(session.store.root.home / READOUT_POINTER, f"{readout}\n")
-        clock, mode = await asyncio.to_thread(_start, session.store, opening)
-        entered = await asyncio.to_thread(enter_cycle, session, sink=readout_sink)
-        # Anything raised from here fired OUTSIDE the runner's try, an interrupt aside: it stamps.
-        opening.running_on(session.hop)
-        return await run_optimization(session, mode=mode, entered=entered, clock=clock)
+        # Run to its end whatever cancels it: a cancel stops no thread, and one surfacing here would leave a START
+        # line, or a RUNNING cycle, that neither this exit nor the region below declares. The cancel is its first stop.
+        (clock, mode, entered), owed = await completing(asyncio.to_thread(_start, session, opening, readout_sink))
+        try:
+            # The entered cycle's ledger is the run scope's, bound before origin.
+            with launch_scope(session, clock):
+                try:
+                    if owed is not None:
+                        raise owed
+                    origin, framing = await open_launch(session)
+                except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
+                    # Prep sits outside the line's try: unclosed, it leaves a dead run `running`.
+                    ended = close_cycle(None, session, run_end(stop), entered=entered, rebasing=False)
+                else:
+                    session, ended = await _run_line(origin, framing, session=session, entered=entered, mode=mode)
+                if ended.end.owed is not None:
+                    # The caught instance, not a fresh class — it carries the reason its raise site named.
+                    raise ended.end.owed
+                return session, ended
+        finally:
+            # Whatever path exits; the line released each cycle it moved onto (a second close is none).
+            entered.release()

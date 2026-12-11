@@ -158,6 +158,8 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
         _sent_on(built_stores, CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(at))), usd)
 
     def launch(fork: CycleHop, usd: float | None) -> tuple[Any, HeldBudget]:
+        # Past the door's concurrent-cycles quota, which refuses the third sibling a fact holds: its slot and claim as
+        # the door files them (`admission.py::request_jobs`), its money through `admit_job`, which a fact spies on.
         job = shared.request_slot(
             user_id=payer.user_id,
             principal_id=payer.user_id,
@@ -165,13 +167,12 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
             holder=CampaignLaunch("ds1", slot="machine"),
             hop=fork,
         )
-        # Its cycle held as its opener holds it (`admission.py::request_jobs`).
         built_stores.charges.file_claim(job.job_id, built_stores.campaigns.ledger(fork), Budget())
         try:
             with shared.admission_gate():
                 at = _at(built_stores, fork)
                 ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
-                held = admission.admit_job(ask, Opening(built_stores, shared, job))
+                held = admission.admit_job(ask, Opening(built_stores, shared, job.job_id))
         except PotterError as exc:
             shared.release(job.job_id, exc)
             raise
@@ -242,7 +243,6 @@ def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
         stop = RunPhaseRecord.stop(ends.pop(0) if ends else StopReason.ROUNDS_BUDGET)
         await asyncio.to_thread(stores.campaigns.declare_stop, hop, stop)
         await asyncio.to_thread(opening.job_registry.release, opening.job_id)
-        opening.hand_off()
         return asyncio.create_task(asyncio.sleep(0))
 
     monkeypatch.setattr(stages, "spawn_job", ran_elsewhere)

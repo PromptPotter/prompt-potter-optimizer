@@ -198,8 +198,7 @@ async def test_a_start_refused_on_an_existing_cycle_reads_on_that_cycle(world: W
         return job
 
     def refused_then_claimed() -> None:
-        opening = Opening(stores, registry, start())
-        opening.owns(hop)
+        opening = Opening.of(stores, start().job_id)
         refusal = NoApiKeyError(provider="openai", key="K")
         opening.__exit__(type(refusal), refusal, None)
         assert stores.campaigns.run_state(hop).stop is None, "a refusal stamped its cycle's stop"

@@ -240,7 +240,7 @@ async def test_a_start_queued_and_handed_on_still_holds_its_draft_against_a_seco
     start = StartCheckinPayload(draft_id=draft["draft_id"])
     sender = CommandDispatcher(caller.stores, job_registry=full)
     queued = (await sender.dispatch(CommandCall(start, "first", door=Door.HOST))).launch.admitted
-    assert queued is not None and queued.openings[0].job.queued, "guard"
+    assert queued is not None and queued.openings.jobs[0].queued, "guard"
     await queued.launched()
     with pytest.raises(ConflictError) as held:
         await sender.dispatch(CommandCall(start, "second", door=Door.HOST))

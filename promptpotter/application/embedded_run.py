@@ -154,7 +154,6 @@ async def run_head_to_head(
         # that ran has ended, and its exit here finds nothing to end.
         for arm in arms:
             assert arm.hop is not None, "a held arm names its cycle"
-            (held := await asyncio.to_thread(Opening.of, stores, arm.job_id)).owns(arm.hop)
-            unrun.push_async_exit(held)
+            unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, arm.job_id))
         ran = [await _run(arm.job_id) for arm in arms]
     return [(arm.arm_key, *run) for arm, run in zip(request.arms, ran, strict=True)]

@@ -38,7 +38,7 @@ from promptpotter.application.commands.dispatcher import CommandDispatcher
 from promptpotter.application.jobs import registry as registry_mod
 from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.admission import account_wallet, change_budget, request_jobs
-from promptpotter.application.jobs.launcher.opening import Opening, destroying, release_run
+from promptpotter.application.jobs.launcher.opening import Opening, destroying
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.served_dashboard import current_caps
@@ -510,29 +510,6 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
     )
 
 
-# The window between a sibling's line end, which releases its hold, and its job's exit.
-def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_coupon(offline: Router) -> None:
-    own = _web_account("sub-6")
-    own.charges.grant(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
-    registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 2)
-    at = _minted(own, offline).hop
-    job = registry.request_slot(
-        user_id="sub-6",
-        principal_id="sub-6",
-        workspace=own.campaigns.workspace,
-        holder=CampaignLaunch("ds1", slot="machine"),
-        hop=at,
-    )
-    _admitted(own, registry, job.job_id, Budget(usd=0.5))
-    assert account_wallet(own).headroom.usd == pytest.approx(0.5), "vacuous: it held no coupon"
-    release_run(own, job.job_id)
-    exiting = registry.get(job.job_id)
-    assert exiting is not None and exiting.holds_spend, "its job exited before the window opened"
-    assert account_wallet(own).headroom.usd == pytest.approx(1.0), (
-        "a sibling whose line ended held the coupon back until its job exited"
-    )
-
-
 @pytest.mark.usefixtures("run_bound")
 def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_spend(offline: Router) -> None:
     # The campaign's past spend widens its ceiling's room, never the coupon's.
@@ -607,7 +584,7 @@ def _live_run(offline: Router) -> tuple[Stores, JobRegistry, Any, CycleHop, Spen
 @pytest.mark.usefixtures("run_bound")
 def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(offline: Router) -> None:
     # Its spend counts once, so a launch beside it is quoted what the coupon can still pay.
-    biller, billing, live, billed_hop, live_book = _live_run(offline)
+    biller, _, live, billed_hop, live_book = _live_run(offline)
     with scoped(account=biller):
         billed_ledger = CycleEventLog.open(CycleDir(biller.campaigns.cycle_dir(billed_hop)))
         _pay(billed_ledger, 0.08, input_tokens=1_000, output_tokens=0, book=live_book)
@@ -634,9 +611,7 @@ def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
     assert account_wallet(biller).headroom.usd == pytest.approx(0.10), (
         "a send open under a live run's reserve was held twice"
     )
-    stamped = billing.get(live.job_id)
-    assert stamped is not None
-    with pytest.raises(RuntimeError), Opening(biller, billing, stamped):
+    with pytest.raises(RuntimeError), Opening.of(biller, live.job_id):
         raise RuntimeError("the run raised")
     assert account_wallet(biller).headroom.usd == pytest.approx(0.20), (
         "an ended run kept its reserve, or the send it left open cost something"

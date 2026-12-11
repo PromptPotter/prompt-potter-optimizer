@@ -181,7 +181,9 @@ async def _admitted[P: CommandPayload](dispatched: Dispatched[P], request: Launc
 
     def admitted_and_asked() -> LaunchRequest:
         admitted = admit(request, stores=stores, job_registry=jobs)
-        for job in (opening.job for opening in admitted.openings if opening.job.queued):
+        for job in admitted.openings.jobs:
+            if not job.queued:
+                continue
             with ExitStack() as unasked:
                 unasked.callback(jobs.cancel_queued, job.job_id)
                 jobs.file_ask(job.job_id)

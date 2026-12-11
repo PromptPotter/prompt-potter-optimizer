@@ -479,6 +479,20 @@ box log lines, appended under the gate, a cold read resuming from its checkpoint
 `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
+- **`enter_cycle` closes its dead bench outside the `try` that lets its projections go** (start-in-the-run,
+  12-11): `open_cycle.py::enter_cycle` calls `close_dead_bench` after its `except BaseException`, so a raise there
+  leaves the ledger's index pinned in the process, with RUNNING appended. Root: the entry's every statement past
+  `projecting()` sits in the one `try`. **Re-test:** the `entered` rows of
+  `test_how_a_raise_in_each_window_of_a_held_jobs_run_reads` read let-go `True`.
+- **A cancel at a fork's move is unsaid** (start-in-the-run, 12-11; read, not reproduced):
+  `open_cycle.py::onto_fork` awaits `asyncio.to_thread(_rebased, …)` bare, reached from `entry.py::_run_line` and
+  `open_line`. A cancel surfaces there while the thread supersedes the parent and appends RUNNING on the fork; the
+  job's exit reads a started job's interrupt as its runner's. Root: every off-loop step that writes a line runs to
+  its end (`completing`), its cancel raised where the region declares. **Re-test:** a cancel during `_rebased`
+  reads as a pause on the fork.
+- **The job's exit decides the stamp a second time** (start-in-the-run, 12-11): `JobRegistry.release` answers the
+  cycle, then `Opening.__exit__` drops it where `stop == self.fork`. Root: an untaken fork is on the job's lines,
+  so `release` answers none for it. **Re-test:** `git grep -c "stop != self.fork" -- promptpotter` is 0.
 - **A pause's reason is filed and never read** (EP 08, 12-02): `pause --reason "…"` files its reason on the
   command, but `run_phase_control.py::RunControl.take_pause` words the stop `pause by {issued_by.display}`,
   so the readout's stop and the dashboard print "Paused by command: pause by default". Root: a commanded
@@ -500,10 +514,9 @@ box log lines, appended under the gate, a cold read resuming from its checkpoint
   (`from_candidate`). Split the two, with the edge on `CycleMintedRecord`. Potter's behaviour key may move
   (`escalation.py::rebase_request`). **Re-test:** `cut_fork` takes one ask value.
 - **A queued launch's ending files where an unasked one does** (w10-jobs): a released queued launch
-  files on its box log ended line though its ask carries its command id, and `commands/opening.py` stamps a fork
-  child it then withdraws on `__exit__`. Root: a launch's ending is its command's, filed once by kind.
-  **Rides with:** area 06's chain. **Re-test:** a released queued launch's ending is read off its
-  command, and an opened-then-withdrawn fork leaves no child stamp.
+  files on its box log ended line though its ask carries its command id. Root: a launch's ending is its command's,
+  filed once by kind. **Rides with:** area 06's chain. **Re-test:** a released queued launch's ending is read off its
+  command.
 - **Child-process facts idle the parent ~5 s** (tw-v, tw-v2): the API-start child (2.7 s) and the
   stdio host (2.4 s) run serially (`tests/conftest.py::dspy_child` now starts at collection's end and runs
   beside the first facts). Each peaks at 160–165 MB, so
@@ -543,21 +556,15 @@ box log lines, appended under the gate, a cold read resuming from its checkpoint
 - **A host's resumed run has no fact for its program** (carriers-go, 12-10): `embedded_run.py::run_campaign` passes
   `program` to `stages.py::job_cycle` at mint and resume; nothing in the suite reads it on a resume. Root: the hosted
   world (`tests/world.py`) has no program knob. **Re-test:** one `dspy_child` fact reads the program on a resume.
-- **"Does this raise end an admitted run" is decided twice** (carriers-go, 12-10): `jobs/registry.py:323` off
-  `started_at`, `jobs/launcher/opening.py:67` off `_running`, process memory of a line the log already has (START).
-  Root: read it off START; the exit becomes a release by job id. **Re-test:** `git grep -c "_running" --
-  promptpotter/application/jobs/launcher/opening.py` is 0.
-- **`Opening.job` is a snapshot** (carriers-go, 12-10): `opening.py:35` holds the `Job` as admitted, and `current`
-  sits beside it because the snapshot goes stale at each move. Root: the exit holds a job id alone.
 - **A held job has no exit between its dispatch's answer and `job_cycle`** (carriers-go, 12-10): `stages.py::launched`
   closes its guard on answering inline jobs and the caller reopens one at `job_cycle`; a crash between leaves a HELD
   job to the sweep. Root: the mint runs in the job's process (the operator's call: it moves a REST mint's refusal
   to the job's ended line; `LaunchRequest` and `Launched` go with it).
 - **`Launched.exits` has one reader** (carriers-go, 12-10): `cli/commands/launch.py`; a job's end is already a box
   line.
-- **Nine test sites hand-build an `Opening`** (carriers-go, 12-10) to reach `admit_job`
-  (`tests/edges/test_admission_races.py` ×3, `conftest.py`, `test_account_spend.py`, `test_admission_holds.py`,
-  `test_ceiling_admission.py`, `test_cycle_holds.py`, `test_host_tasks.py`), beside the door `request_jobs(asks=…)`.
+- **Two test sites hand-build an `Opening`** (carriers-go, 12-10) to reach `admit_job` beside the door
+  `request_jobs(asks=…)`: `tests/edges/conftest.py::shared_ceiling` (a third sibling past the door's concurrent-cycles
+  quota) and `test_admission_races.py::_admit` (a slot admitted apart, a race's two steps).
 - **The carry past a launch's ack is spelled at four doors** (carriers-go, 12-10): `routers/commands.py`,
   `host_surface.py`, `cli/commands/launch.py`, `worker.py`.
 - **`stages.py` is named for stages its classes no longer are** (carriers-go, 12-10): it holds the request, the

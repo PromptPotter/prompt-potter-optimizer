@@ -36,7 +36,7 @@ from promptpotter.application.initialization.stages import ForkAsk, Inline, Laun
 from promptpotter.application.jobs import interlock
 from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.admission import admit_job, change_budget, request_jobs
-from promptpotter.application.jobs.launcher.opening import Opening, release_run
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import laid_config
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
@@ -46,10 +46,8 @@ from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.job import CampaignLaunch, LaunchMove
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -107,22 +105,6 @@ def test_a_third_fork_is_refused_while_its_siblings_hold_the_ceiling_whole(
     _, fork_c, _, _ = _forks_a_and_b_admitted(world, ran_24, shared_ceiling)
     with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_held"):
         shared_ceiling.launch(fork_c, 1.0)
-
-
-# The window the operator forks in: the line ended, and its job has not exited yet.
-def test_a_sibling_whose_line_ended_holds_none_of_the_ceiling_while_its_job_exits(
-    built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
-) -> None:
-    fork_b, fork_c, job_b, _ = _forks_a_and_b_admitted(world, ran_24, shared_ceiling)
-    release_run(built_stores, job_b.job_id)
-    built_stores.campaigns.declare_stop(fork_b, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
-    still = shared_ceiling.shared.get(job_b.job_id)
-    assert still is not None and still.holds_spend, "fork b's job exited before the window opened"
-    _, held_c = shared_ceiling.launch(fork_c, 1.0)
-    assert shared_ceiling.share(held_c) == pytest.approx(0.5), (
-        "$1.00 ceiling, $0.375 spent, fork a holding $0.125 more: fork b's recorded end left fork c "
-        "$0.50, and its exiting job held it back"
-    )
 
 
 def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_run_opens(
@@ -406,16 +388,10 @@ def test_sharing_divides_the_campaigns_ceiling_never_what_the_account_admits(
     spender, claimed = _line(World(delegate, offline, tmp_path / "delegate"), 1)
     delegate.charges.grant(Budget(usd=50.0, tokens=50_000), afresh=False, opened_at=_OPENED)
     _sent_on(delegate, CycleEventLog.open(CycleDir(delegate.campaigns.cycle_dir(spender))), 3.0)
-    claim = shared.request_slot(
-        user_id="sub-d",
-        principal_id="sub-d",
-        workspace=delegate.campaigns.workspace,
-        holder=CampaignLaunch("ds1", slot="machine"),
-        hop=claimed,
-    )
     at = _at(delegate, claimed)
     ask = LaunchAsk(at, at.campaign, Budget(usd=10.0), _CELLS, requested=Budget(usd=10.0))
-    admit_job(ask, Opening(delegate, shared, claim))
+    holder = CampaignLaunch("ds1", slot="machine")
+    (claim,) = request_jobs(stores=delegate, job_registry=shared, holder=holder, hop=claimed, asks=(ask,)).jobs
     claim_held = shared.get(claim.job_id)
     assert claim_held is not None and _share_of(delegate, claim_held).usd == pytest.approx(7.0), (
         "a share was cut from its account's claim, not the campaign's $7 left"
