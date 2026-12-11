@@ -16,19 +16,19 @@ name and recount.
    `_drift_names_laid_leaves`). A BASE later than `bc1ed455a` may hold a newer key: then the check is that
    `landing_key.json`'s key is the `to` of `STEPS`' last step, your step leaves THAT key, and the report names
    the landing that moved it. A key that is no step's `to` stops the chain.
-3. **R29 has landed, or the dispatch names the shared files.** r29 is NOT on `bc1ed455a` and `r29b` is live
-   (`origin/wip/r29b-world-critique-amendments`). R29's own commits (r30b's merge apart) edit seven of your
-   files: `scripts/offline_run.py`, `tests/edges/conftest.py`, `tests/edges/test_served_reads.py`,
-   `test_supersede.py`, `test_landing_steps.py`, `promptpotter/infrastructure/store/read_model.py` (`_LineTail`,
-   `LedgerIndex`: none of your three defs), `docs/specs/code-debt-cleanup.md`. Link 1's probes cannot reach 0
-   without the first three (at r29b's tip each still names `ForkStart` or `operator_start`). Landed means:
-   `git grep -l 'usefixtures("served_home")' <BASE> -- tests` lists nothing (31 files at `bc1ed455a`, 0 at
-   r29b's tip). An eighth rides r29b's branch through its r30b merge: `promptpotter/assets/behaviour_keys.json`
-   (capo's key moves there), which link 2 regenerates if a request moves. Not landed: go on ONLY if the dispatch
-   names these eight as shared with r29b and says which arc merges the other; else stop, "waiting on r29".
-4. **The operator's yes to § The wipe's ASK block**, stated in the dispatch in his words (not a tree fact: the
-   dispatcher attests it). `docs/specs/roadmap.md` § Forks left to the operator still words the OLD, wrong
-   description; it is not that yes. No line in the dispatch: stop.
+3. **R29 has landed** (it has: `cf553c047` on release/next, 2026-12-12; its branches are deleted, no chain
+   shares a file with you but r18, below): `git grep -c 'READ = "read.json"' <BASE> -- scripts/offline_run.py`
+   is 1, and `git grep -c "^pytestmark = pytest.mark.usefixtures(\"served_home\")" <BASE> -- tests` lists
+   nothing (a per-test `@pytest.mark.usefixtures("served_home")` where a client opens is r29's rule, and
+   stands: `tests/edges/test_launch_refusals.py:192`). Seven of your files were last edited by that landing
+   (`scripts/offline_run.py`, `tests/edges/conftest.py`, `test_served_reads.py`, `test_supersede.py`,
+   `test_landing_steps.py`, `infrastructure/store/read_model.py`, the ledger): read each at BASE, not from this
+   brief's cites. `r18-landing-fates-and-step-proof` runs beside you and also adds one step to `steps.py` and
+   moves the landing key: the lander re-chains whichever lands second; touch no file of its Owns but those.
+4. **The operator's yes to § The wipe's ASK block: GIVEN.** The dispatcher attests it: he was read the Lost /
+   Kept / Money block as corrected (and that a fork with no filed command refuses the landing, never wiped) on
+   2026-12-11 and answered, verbatim, "Wipe scope yes". `docs/specs/roadmap.md` § Forks left to the operator
+   still words the OLD description: reword it to the corrected block in link 2's commit.
 **Already standing at `bc1ed455a`, not yours to build** (r04): `ForkAsk` is gone; the fork is cut in its job's
 act (`launching.py::_fork_act` :465–507 lays `acting.payload`); the handler `fork_cycle` (:448–462) lays the
 same start for its refusals before the command is filed; `fork_preview` (:190–206) prices through `_fork_ask`
