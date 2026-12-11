@@ -988,7 +988,9 @@ def _file_bell(subject: Path, address: str, filed: list[Path]) -> None:
 
 
 def _unfile(bell: Path) -> None:
-    with contextlib.suppress(FileNotFoundError):
+    """Gone, or left to the next ring: Windows refuses the unlink while a ringer reads the address, and
+    that ring, or the one after it, meets a dead address and unfiles it (`ring`)."""
+    with contextlib.suppress(FileNotFoundError, PermissionError):
         os.unlink(long_form(bell))
 
 
