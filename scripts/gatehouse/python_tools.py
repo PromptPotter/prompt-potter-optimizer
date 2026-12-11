@@ -1,5 +1,6 @@
 """The Python tools' checks: ruff, deptry, mypy, pytest."""
 
+import functools
 from collections.abc import Callable, Sequence
 
 from processes import MYPY_CACHE, REPO, Outcome, metered, run, tree_cache
@@ -28,7 +29,24 @@ def deptry(_: Selection) -> Outcome:
     return run(py("deptry", "."), REPO)
 
 
-def pytest(*argv: str) -> Callable[[Selection], Outcome]:
+# `tests/journeys/` judges the legs: its check (`journeys`) runs after `offline-run`, on its keys.
+JOURNEYS = "tests/journeys"
+
+
+@functools.cache
+def suite_code(*, journeys: bool) -> tuple[str, ...]:
+    """What the suite runs, journeys' or the rest's: its modules, the scripts they import bare off
+    pytest's `pythonpath`, and this module. Its check's key reads it, and its run compiles it."""
+    files = sorted((REPO / "tests").rglob("*.py"))
+    tests = (p.relative_to(REPO).as_posix() for p in files if p.is_relative_to(REPO / JOURNEYS) == journeys)
+    return code("scripts/gatehouse/python_tools.py", *tests)
+
+
+def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
+    # Bare, pyproject's `testpaths`: the rules and edges tiers.
+    argv = (JOURNEYS,) if journeys else ()
+    scripts = [rel for rel in suite_code(journeys=journeys) if rel.startswith("scripts/")]
+
     def check(sel: Selection) -> Outcome:
         if sel.narrowed == ():
             return 0, ""
@@ -36,9 +54,9 @@ def pytest(*argv: str) -> Callable[[Selection], Outcome]:
         # every module it imports is bytecode before the job meters it. The suite rewrites and collects
         # its own tests once, inside it.
         group, metered.group = metered.group, None
-        code, out = run(py("compileall", "-q", "promptpotter", "scripts"), REPO)
-        if code:
-            return code, out
+        rc, out = run(py("compileall", "-q", "promptpotter", *scripts), REPO)
+        if rc:
+            return rc, out
         metered.group = group
         return run(py("pytest", *(argv if sel.narrowed is None else sel.narrowed)), REPO)
 

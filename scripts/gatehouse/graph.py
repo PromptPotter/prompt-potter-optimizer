@@ -29,7 +29,7 @@ from processes import (
     open_group,
 )
 
-from gatehouse import python_tools, web_tools
+from gatehouse import web_tools
 from gatehouse.advisories import advisories, npm_audit, pip_audit
 from gatehouse.declared_extras import extras
 from gatehouse.doc_claims import doc_claims
@@ -42,7 +42,7 @@ from gatehouse.layering import layering
 from gatehouse.lockfile import lockfile
 from gatehouse.offline_legs import DEFAULT_ENTRIES, LEGS, WALK_WORLDS, equals_main, offline_run, served_values
 from gatehouse.optimizer_plugin import optimizer_plugin
-from gatehouse.python_tools import PY_FILES, deptry, moved_tests, mypy, pytest, ruff
+from gatehouse.python_tools import JOURNEYS, PY_FILES, deptry, moved_tests, mypy, pytest, ruff, suite_code
 from gatehouse.regenerators import optimizer_schemas, specs, ts_types, vendor_marks
 from gatehouse.selection import Selection
 from gatehouse.size_tokens import size_tokens
@@ -59,9 +59,6 @@ _ENGINE = ("!webapp/",)
 # What a Python type or import checker reads: Python sources, wherever they stand, and the config
 # naming its files and declared packages; a doc moving reruns neither.
 _PYTHON = ("*.py", "*.pyi", "pyproject.toml")
-# The gate's own code. A check reads only the module that runs it and what that imports (`kit.py::code`):
-# an edit to one check's module keys no other check.
-_GATE = ("scripts/gate.py", "scripts/gatehouse/", "scripts/last_green.py", "scripts/processes.py")
 _GENERATED_TYPES = "webapp/lib/api/types.generated.ts"
 _SERVED_VALUES = "webapp/lib/served-values.generated.ts"
 _ESTIMATE_WORDS = "webapp/lib/__tests__/estimate-words.generated.json"
@@ -87,15 +84,6 @@ _BELOW_PRESENTATION = (
     ),
     *(prefix for prefix in ENGINE_RUNTIME if not prefix.startswith("promptpotter/")),
 )
-# The suite imports scripts bare off pytest's `pythonpath`, so it reads what its modules import.
-# `tests/journeys/` judges the legs: its check (`journeys`) runs after `offline-run`, on its keys.
-_JOURNEYS = "tests/journeys"
-
-
-def _suite(*, journeys: bool) -> tuple[str, ...]:
-    files = sorted((REPO / "tests").rglob("*.py"))
-    return code(*(p.relative_to(REPO).as_posix() for p in files if p.is_relative_to(REPO / _JOURNEYS) == journeys))
-
 
 # Where a cap's peak was read: Windows meters a job's commit charge, Linux the tree's resident set.
 Platform = Literal["win32", "linux"]
@@ -118,8 +106,8 @@ class Check:
     # it reserves alone, never red, and the gate names the reading still owed (`owed_readings`).
     read_on: tuple[Platform, ...] = ("win32",)
     # `commit`: the pre-commit set, cheap and writing nothing a sibling gate reads, so a gate of
-    # only these never queues; `landing` proves a landing, so `--changed` leaves it out unless a
-    # script it reads moved (`query`).
+    # only these never queues; `landing` proves a landing: `--changed` leaves the product it reads
+    # to the landing, never a script it reads (`query`).
     tier: Literal["commit", "edit", "landing"] = "edit"
     # The cores it keeps busy, its CPU-s over its wall measured alone (`time gate.py --only NAME`,
     # after `#`); the schedule starts none while the running ones keep every core busy. Kept: with no
@@ -362,9 +350,9 @@ CHECKS: tuple[Check, ...] = (
     Check(
         "pytest",
         "py",
-        pytest(),  # pyproject's `testpaths`: the rules and edges tiers
+        pytest(journeys=False),
         mb=595,  # 541 Windows (the desk) at launch-lines' landing (2026-12-10; 481 before s3c's checkpoint frames), ~10% above
-        reads=(*ENGINE_RUNTIME, "tests/", *_suite(journeys=False), *python_tools.CODE, f"-{_JOURNEYS}/"),
+        reads=(*ENGINE_RUNTIME, "tests/", *suite_code(journeys=False), f"-{JOURNEYS}/"),
         narrow=moved_tests,
         platform_job="suite",
     ),
@@ -391,7 +379,7 @@ CHECKS: tuple[Check, ...] = (
     Check(
         "journeys",
         "py",
-        pytest(_JOURNEYS),
+        pytest(journeys=True),
         # One measured line per platform, judging alone: 929 MB Windows CI, 687 Linux (cloud, 4 cores), 12-10.
         mb=round(1.25 * (929 if sys.platform == "win32" else 687)),
         read_on=_BOTH,
@@ -401,9 +389,8 @@ CHECKS: tuple[Check, ...] = (
             *_DEFAULT_LEGS,
             _WALK_LEGS,
             "tests/conftest.py",
-            f"{_JOURNEYS}/",
-            *_suite(journeys=True),
-            *python_tools.CODE,
+            f"{JOURNEYS}/",
+            *suite_code(journeys=True),
         ),
         platform_job="legs",
     ),
@@ -819,15 +806,14 @@ def query(args: argparse.Namespace, sel: Selection) -> list[Check]:
         else [c for c in CHECKS if c.kind in asked_kinds(args) and (c.tier == "commit" or not args.staged)]
     )
     if sel.changed is not None and not asked:
-        # A landing check is left to the landing, unless what changed is a script it reads that the
-        # gate itself is not (`offline_run.py`, the world it reads): a break there shows nowhere else.
-        # `--staged` asks only commit checks, so it keeps each that reads a staged path.
+        # A check is kept by a changed path it reads; a landing check only by a script it reads, as
+        # each names its own module and that module's imports (`kit.py::code`): a break there shows
+        # nowhere else. `--staged` asks only commit checks, so it keeps each that reads a staged path.
         checks = [
             c
             for c in checks
             if any(
-                reads(path, c.inputs() or ())
-                and (c.tier != "landing" or (path.startswith("scripts/") and not reads(path, _GATE)))
+                reads(path, c.inputs() or ()) and (c.tier != "landing" or path.startswith("scripts/"))
                 for path in sel.changed
             )
         ]

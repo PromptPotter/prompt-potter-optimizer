@@ -1242,6 +1242,16 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
+- **A syntax error in a script a check reads crashes the gate** (gate-reads, 12-11):
+  `scripts/gatehouse/kit.py::_imported` runs `ast.parse` on every read script when `graph.py` is imported, so a
+  broken `scripts/build_specs.py` prints a traceback instead of a red `pytest`. Root: `code` assumes the files it
+  reads parse. **Re-test:** a syntax error in `scripts/build_specs.py` gives a named red under `--changed`.
+- **`launch.spec.ts` / `account.spec.ts` flake on the cloud box** (gate-reads, 12-11): on comment-only edits,
+  playwright went red 3 times in 7 runs: `cold/launch.spec.ts:84` socket hang up, `:34` `campaign_ceiling_held`,
+  `walk/account.spec.ts:68` tap timeout. **Re-test:** 5 runs of `--only playwright` on a green tree, all green.
+- **Three gate modules are read by 28 of 31 checks** (gate-reads, 12-11): an edit to `scripts/processes.py`,
+  `gatehouse/kit.py` or `gatehouse/selection.py` selects nearly the whole gate. Root: each holds several concerns
+  every check imports whole. **Re-test:** an edit to one concern selects only the checks that read it.
 - **The suite's memory peak rose 70 MB with the tier filing** (t1-test-tiers' landing, 12-09): pytest peaked at 488 MB
   on the desk (412–426 MB at the three gates before), so `gatehouse/graph.py`'s pytest cap went 460 → 540. Suspected
   root, unmeasured: `edges/conftest.py`'s `line`, `displaced` and `origin_forks` became session-scoped, so what they
@@ -1306,11 +1316,11 @@ budgets.
   each ledger whole and rewrites its checkpoint. Root: an identity a copy keeps and a re-mint does not. **Re-test:** a
   copied home's first read writes no fold checkpoint.
 - **The gate's cache spells each home twice** (g2-leg-store, 12-09; gate-probes, 12-10): the heavy gate removes
-  every entry no writer names (`scripts/processes.py::prune_caches`), but `last_green.py`, `complexity_ledger.py`
-  and `processes.py::queue_behind_siblings` spell their entries beside the table. Root: each writer asks the table
-  for its path. **Re-test:** after one heavy gate, the clone cache holds only
-  `scripts/processes.py::CLONE_CACHE_HOMES` and the tree's only `scripts/processes.py::TREE_CACHE_HOMES`, each
-  spelled once in `scripts/`.
+  every entry no writer names (`scripts/processes.py::prune_caches`), but the leg store (`last_green.py::LEG_STORE`)
+  and the surface ledger's counts (`complexity_ledger.py::_FACTS`) are spelled beside the table, which spells
+  `"legs"` and `"surface-ledger"` again. Root: each writer asks the table for its path. **Re-test:**
+  `git grep -cE '"legs"|"surface-ledger"' -- scripts/processes.py scripts/last_green.py scripts/complexity_ledger.py`
+  counts each name once, at its def.
 - **An offline-run invariant may say nothing** (y1-rows, 12-09, symptoms): `offline_run.py::spread_reads_the_selection`
   may be vacuous now that no leg cuts an arm on a C0-only row. Suspected root: no leg cuts early. **Re-test:** the
   invariant, broken by hand on one leg, fails it naming the rule.
@@ -1506,17 +1516,6 @@ budgets.
   `L3TerminatingOutput`, the symptom): `scripts/offline_world.py::ByCallIdentity` keys each layer on
   `node.startswith(…)`, so a reply model a builder renames loses its scripted fields. Root: the world dispatches on
   the layer's node. **Re-test:** `git grep -c "node.startswith(" -- scripts/offline_world.py` is 0.
-- **The gate's own code still skips per-check reads** (g1-gate-split, 12-09, symptom): `scripts/gatehouse/graph.py::query`'s
-  landing rule exempts `_GATE`, so an edit to `offline_legs.py` leaves offline-run to the landing though that module is
-  all the check runs; `python_tools.py::pytest` compiles all of `scripts/` though it reads only what the suite imports.
-  Suspected root: both predate per-check reads. **Re-test:** an `offline_legs.py` edit selects offline-run under
-  `--changed`; a syntax error in an unimported script leaves pytest green.
-- **An edit to a script both the gate and the legs run selects no landing check** (fx-day-b, 12-10): under
-  `--changed`, `scripts/gatehouse/graph.py::query` keeps a landing check only for a changed `scripts/` path `_GATE`
-  does not hold, and `_GATE` holds `scripts/processes.py` and `scripts/last_green.py`, which `offline_run.py` and
-  every leg run too; so an edit there leaves offline-run and journeys to the landing. Root: a landing check is kept
-  by what it reads, never by whether the gate reads it too. **Re-test:** an edit to `scripts/processes.py` alone
-  selects offline-run under `--changed`.
 - **Both SIGINT legs' `resume` once exited 1 with no output** (s0b-wake, 12-09, symptom): one `gate.py --changed`
   after a clean finish; three reruns did not reproduce it. **Re-test:** the legs' exits are logged with their
   stderr.

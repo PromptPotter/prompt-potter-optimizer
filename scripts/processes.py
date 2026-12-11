@@ -423,7 +423,7 @@ class Walls:
     def file(self) -> None:
         """This run's walls, merged under the file's lock into what a sibling run filed meanwhile."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with exclusive(self.path.with_name(f"{self.path.name}.lock")):
+        with exclusive(self.path.with_name(lock_name(self.path.name))):
             merged = Walls.read(self.path).secs | self.fresh
             replace_changed(self.path, json.dumps(merged, indent=1, sort_keys=True) + "\n")
 
@@ -463,10 +463,21 @@ def clone_root() -> Path:
 GATE_CACHE = ".gate_cache"
 #: mypy's cache, one directory per platform (`gatehouse/python_tools.py::mypy`).
 MYPY_CACHE = "mypy"
+#: The kept greens (`last_green.py::LastGreen`).
+GREENS = "greens.json"
+#: The heavy lock (`queue_behind_siblings`).
+GATE_LOCK = "gate.lock"
+
+
+def lock_name(name: str) -> str:
+    """The lock beside the file *name*, held by each writer merging into it."""
+    return f"{name}.lock"
+
+
 #: Every entry a writer names in the clone's cache: the leg store (`last_green.py::LEG_STORE`), the kept
-#: greens and their lock (`last_green.py::LastGreen`), the heavy lock (`queue_behind_siblings`) and the
-#: surface ledger's counts (`complexity_ledger.py::_FACTS`). `prune_caches` removes every other.
-CLONE_CACHE_HOMES = ("legs", "greens.json", "greens.json.lock", "gate.lock", "surface-ledger")
+#: greens and their lock, the heavy lock and the surface ledger's counts (`complexity_ledger.py::_FACTS`).
+#: `prune_caches` removes every other.
+CLONE_CACHE_HOMES = ("legs", GREENS, lock_name(GREENS), GATE_LOCK, "surface-ledger")
 #: Every entry a writer names in this worktree's cache.
 TREE_CACHE_HOMES = (MYPY_CACHE,)
 
@@ -521,7 +532,7 @@ def queue_behind_siblings(label: str) -> None:
     """One heavy job per clone at a time, every worktree's included: an OS lock, dropped when we exit.
     It guards the box's memory only, since each worktree's homes are its own (`tree_cache`), and an
     entry point alone takes it (the gate, `queue_then.py`), never the heavy work a holder starts."""
-    path = clone_cache() / "gate.lock"
+    path = clone_cache() / GATE_LOCK
     # Never closed: the process holds the lock to its end, whichever way it ends.
     fd = os.open(path, os.O_RDWR | os.O_CREAT)
     # No timeout: a whole gate legitimately holds it for many minutes, and a dead holder's lock

@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from stat import S_ISDIR, S_ISREG
 
-from processes import REPO, clone_cache, exclusive, git, replace_changed
+from processes import GREENS, REPO, clone_cache, exclusive, git, lock_name, replace_changed
 
 # No prose is among them, so a docs edit reruns nothing that only RUNS the engine.
 ENGINE_RUNTIME = ("promptpotter/", "examples/", "pyproject.toml", "uv.lock")
@@ -102,7 +102,7 @@ class LastGreen:
         """The tree's keys, whether or not a green is kept: ``None`` where git cannot list the
         tree, as a key over no files matches every tree."""
         code, listed = git("ls-files", "-co", "--exclude-standard", "-z")
-        return None if code else cls(listed, clone_cache() / "greens.json")
+        return None if code else cls(listed, clone_cache() / GREENS)
 
     def key(self, prefixes: Sequence[str]) -> str:
         sources = (rel for rel in self._files if reads(rel, prefixes))
@@ -122,7 +122,7 @@ class LastGreen:
     def record(self, verdicts: Mapping[str, str | None]) -> None:
         """A key files a green beside the others; ``None`` drops every green the check holds."""
         # Load, merge and replace under one lock: a sibling gate finishing alongside keeps its greens.
-        with exclusive(self._store.with_name(f"{self._store.name}.lock")):
+        with exclusive(self._store.with_name(lock_name(self._store.name))):
             green = self._load()
             for name, key in verdicts.items():
                 if key is None:
