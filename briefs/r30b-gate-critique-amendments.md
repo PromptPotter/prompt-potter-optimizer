@@ -206,12 +206,17 @@ pushed>` (`r29b` reads it and merges that branch) and the wall bound met or not 
 pushes no arc and says `ARC: none`; per link the parent's state found (built / stopped / not reached), +added/−deleted, probe
 before → after; legs per changed gate before → after; keys unmoved; gate and `--against`.
 **Put to the operator, verbatim in the report, NOT built:**
-1. Building entries on every product edit: 128.9 leg-s (desk) for four straight runs that never reach the
+Building entries on every product edit: 128.9 leg-s (desk) for four straight runs that never reach the
    settled path; the one leg that does is `capo/seed-1` (43.4 s, desk). Your measured walls beside these.
-2. capo's fingerprint hashes its straight run alone (`behaviour_keys`: decisions, requests, `unrun`), so a move
-   of the settled path shows at `--against` and never in `behaviour_keys.json`. Reading `capo/seed-1` into it
-   moves capo's key once. The call is his. The statistics row is deleted with this said, not hidden: the row
-   asked for a rebuild, which the store key and the gate's line now give.
+**DECIDED BY THE OPERATOR (2026-12-11): BUILD IT, as this chain's LAST link, one commit.** capo's fingerprint
+   hashes its straight run alone (`behaviour_keys`: decisions, requests, `unrun`), so a move of the settled path
+   shows at `--against` and never in `behaviour_keys.json`. The link: capo's behaviour key reads `capo/seed-1`
+   too, by the mechanism every key already uses (no second mechanism, no capo-only branch: if the general rule is
+   "a member's key reads every leg that reaches lines its straight run does not", write that rule and say which
+   other members' keys it moves; if it moves potter's, STOP and report instead of landing it). capo's key moves
+   ONCE: regenerate `behaviour_keys.json`, name old → new in the report, and say what it costs the changed gate
+   (the leg is 43.4 s on the desk; the wall bound above still binds on a product edit that does not touch capo).
+   Fact: an edit to the settled-race path alone moves capo's key.
 **For the lander:** land `r30` (this arc) BEFORE `r29`: it moves no key, and a `WORLD` 6 landing breaks every
 abreast chain's `--against 8b05fe366`. `r29b` is dispatched after this report and merges this arc's tip before
 it proves anything, so `r29`'s landing commit is its tip's tree over landed `r30`, never a squash of its range. Then the parent
