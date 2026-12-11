@@ -160,9 +160,9 @@ class DispatchHub:
             for region in L1_LAYOUT_REGIONS
             if (non_empty := [text for p in layout.region(region) if (text := rendered[p])])
         }
-        slotted = {name: view.rendered(name) for name in template.slots() if name in table}
-        view.ctx.record(*(cut for _, cut in slotted.values() if cut is not None))
-        injection_vars = {name: _joined(name, slot) for name, (slot, _) in slotted.items()}
+        tokens = {name: view.rendered(name) for name in template.slots() if name in table}
+        view.ctx.record(*(cut for _, cut in tokens.values() if cut is not None))
+        injection_vars = {name: _joined(name, items) for name, (items, _) in tokens.items()}
         shown = {**rendered, **injection_vars}
         injections = InjectionBreakdown(
             chars={name: len(text) for name, text in shown.items() if text},
@@ -350,11 +350,11 @@ class PotterView:
         return self.generate.recombine if self.recombination.pool else 0
 
     def recombines(self, host: str) -> bool:
-        """Whether *host*'s call is shown the pool and offered the slot."""
+        """Whether *host*'s call is shown the pool and offered the field."""
         return bool(self.recombination.pool) and self.generate.recombination_host == host
 
     def recombination_offer(self, host: str) -> RecombinationOffer | None:
-        """``None`` withdraws the slot."""
+        """``None`` withdraws the field."""
         if not self.recombines(host):
             return None
         pool = self.recombination.pool
@@ -389,7 +389,7 @@ class PotterView:
 
     @property
     def offers_shots(self) -> bool:
-        """0 `k_max` silences the shot menu as an empty demo pool does, withdrawing the `shots` slot."""
+        """0 `k_max` silences the shot menu as an empty demo pool does, withdrawing the `shots` field."""
         prompt_nodes = self.pipeline_schema.prompt_nodes()
         return bool(self.ctx.drawn(DemoPool) and prompt_nodes) and self.generate.k_max > 0
 

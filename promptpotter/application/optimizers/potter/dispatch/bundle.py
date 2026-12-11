@@ -1,11 +1,12 @@
 """``Cycle``-free by contract: what a renderer reads is the node's own, through ``facade.py::PotterView``."""
 
 import enum
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
+from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX, TrustedText, UntrustedText
 from promptpotter.domain.arms import arm_name, is_leader_eligible
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
@@ -24,6 +25,11 @@ def rotated_by_round[T](items: Sequence[T], round_num: int, step: int) -> list[T
     return [*items[start:], *items[:start]]
 
 
+# Tags alone: a path or an env-var name is an honest skill body's, never an injection's mark.
+MARKUP = re.compile(
+    rf"</?\s*(?:system|assistant|user)\b[^>]*>|{re.escape(FENCE_CLOSE)}|{re.escape(FENCE_OPEN_PREFIX)}", re.IGNORECASE
+)
+
 # What bounds an `output_schema_descriptions.<path>` value: a winner's description compounds.
 SCHEMA_DESCRIPTION_MAX_CHARS = 400
 
@@ -40,7 +46,7 @@ WIDE_REBUT = "exploration_budget=wide"
 SCHEMA_DESCRIPTIONS_INSTRUCTION = (
     "Each `output_schema_descriptions.<path>` key rewrites the JSON-Schema "
     "`description` of that field on this node's OWN output schema. This prose sits "
-    "adjacent to the slot it governs, inside the field-filling loop, so it steers the "
+    "adjacent to the field it governs, inside the field-filling loop, so it steers the "
     "model harder per token than the instruction does. Paths are FIXED — you describe "
     "a field, you never rename or add one. Rewrite one your prompt edit contradicts, "
     "or that underspecifies what the field should hold."
@@ -56,11 +62,11 @@ SCHEMA_RENAME_INSTRUCTION = (
 )
 
 LAYOUT_SCHEMA_INSTRUCTION = (
-    "Where in the reader node's own prompt each evidence panel is rendered. A slot is a "
+    "Where in the reader node's own prompt each evidence panel is rendered. A region is a "
     "position in that prompt, never the target-prompt field the evidence is about: the "
-    "reader gets every placed panel whichever slot holds it. Keyed by SLOT — the "
-    "properties are the only slots there are — each listing the panels to place there: a "
-    "listed panel MOVES to that slot, an omitted one stays where it is, and a panel is only "
+    "reader gets every placed panel whichever region holds it. Keyed by REGION — the "
+    "properties are the only regions there are — each listing the panels to place there: a "
+    "listed panel MOVES to that region, an omitted one stays where it is, and a panel is only "
     "ever in one place."
 )
 
@@ -216,7 +222,7 @@ class PoolParent:
 
 
 class RecombinationOffer(NamedTuple):
-    """What a host's recombination slot is closed on: the children it may name, the id heads a main
+    """What a host's `recombinations` field is closed on: the children it may name, the id heads a main
     and a donor may take, and the locus names a donor may give."""
 
     children: int

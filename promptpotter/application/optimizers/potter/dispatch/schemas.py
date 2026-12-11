@@ -15,23 +15,29 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     L3_NOTE_MAX_CHARS,
     L3_PLAN_MAX_CHARS,
     LAYOUT_SCHEMA_INSTRUCTION,
+    MARKUP,
     RecombinationOffer,
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, layout_json_schema
+from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_template import OptimizerResponseModel
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
 from promptpotter.shared.answer_text import truncate
 
 
 def _truncate(max_len: int) -> Callable[[Any], Any]:
-    """Pydantic's ``max_length`` alone would discard the ENTIRE reply on one overrun and force a paid repair."""
+    """Pydantic's ``max_length`` alone would discard the ENTIRE reply on one overrun and force a paid repair.
+    A dict's lists are each cut: a layout edit's regions."""
 
     def _v(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key: _v(held) for key, held in value.items()}
         if isinstance(value, (str, list)) and len(value) > max_len:
             return value[:max_len]
         return value
@@ -52,6 +58,21 @@ def _one_script(value: str) -> str:
     if any(len(r) <= _STRAY_RUN_MAX for r in runs) and 2 * sum(map(len, runs)) < letters:
         raise ValueError(f"stray {runs[0]!r} inside prose of another script: write it in one")
     return value
+
+
+def _free_of_markup(value: str) -> str:
+    """A layer's own prose, checked once here and trusted after: the next prompt renders it bare."""
+    if (tag := MARKUP.search(value)) is not None:
+        raise PydanticCustomError(
+            ValidationReason.INJECTED_MARKUP.value,
+            "holds the tag {tag}: write prose, never a role or fence tag",
+            {"tag": tag.group()},
+        )
+    return value
+
+
+# Every free-text field of a reply the next prompt renders bare.
+_PROSE = AfterValidator(_free_of_markup)
 
 
 def _one_script_values(value: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -92,7 +113,7 @@ class VariantEvidenceGrounding(OptimizerResponseModel):
     )
 
 
-# Keyed by the pipeline's nodes, so `l1_wire_schema.py` states each slot per pipeline.
+# Keyed by the pipeline's nodes, so `l1_wire_schema.py` states each field per pipeline.
 _PER_PIPELINE: dict[str, Any] = {"type": "object", "properties": {}, "additionalProperties": False}
 
 EditOp = Literal["replace", "insert_after", "delete"]
@@ -107,14 +128,14 @@ class L1Edit(OptimizerResponseModel):
 
 
 class L1Variant(OptimizerResponseModel):
-    """Slot keys stay loose so a backend-specific node name never fails the parse; a no-op variant parses beside one that edits, and `validators.py::detect_invariants` drops that arm alone."""
+    """Node keys stay loose so a backend-specific node name never fails the parse; a no-op variant parses beside one that edits, and `validators.py::detect_invariants` drops that arm alone."""
 
     # Field order is GENERATION order; optional at the PARSE boundary only, REQUIRED on the wire (`l1_wire_schema.py`).
     evidence_grounding: VariantEvidenceGrounding | None = None
     # The child's `changes_description`: decided before the edits, it can only state what they carry.
-    mechanism: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script)] = (
-        Field(description="The failure mechanism this variant tests and the change that tests it.")
-    )
+    mechanism: Annotated[
+        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
+    ] = Field(description="The failure mechanism this variant tests and the change that tests it.")
     # Rows, never a label: a name is coined freely, an id is checked against the prompt.
     targets_rows: list[int] = Field(
         default_factory=list,
@@ -157,7 +178,7 @@ class L1Recombination(OptimizerResponseModel):
         "differ on, one where they differ on two; more drops the child mechanically."
     )
     changes_description: Annotated[
-        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script)
+        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
     ]
 
 
@@ -166,45 +187,56 @@ class L1GenerateOutput(OptimizerResponseModel):
     recombinations: list[L1Recombination] = Field(default_factory=list)
 
 
-def build_l1_response_model(field_names: Mapping[str, str]) -> type[L1GenerateOutput]:
+def rows_bound(marked: int) -> int:
+    """The most rows one id list may name: every row the prompt marks, and never under the two a
+    cluster needs, so the list's schema stays answerable where a round marks fewer."""
+    return max(marked, CLUSTER_ROWS_MIN)
+
+
+def build_l1_response_model(
+    field_names: Mapping[str, str], *, marked: int, recombination: RecombinationOffer | None
+) -> type[L1GenerateOutput]:
     """``populate_by_name`` stays OFF: the original key must fail, never half-apply a rename. A
-    no-op variant is `validators.py::detect_invariants`' to read, on resolved node names."""
-    variant = _renamed_variant(tuple(sorted(field_names.items())))
+    no-op variant is `validators.py::detect_invariants`' to read, on resolved node names. A
+    ``targets_rows`` past the *marked* rows is cut to them, as the wire's ``maxItems`` states."""
+    variant = _wire_variant(tuple(sorted(field_names.items())), rows_bound(marked))
     # `__class_getitem__` builds `list[variant]` as a VALUE; the subscript form is a type expression mypy rejects.
-    variants_field: Any = (list.__class_getitem__(variant), ...)
-    return create_model("L1GenerateOutput", __base__=L1GenerateOutput, variants=variants_field)
+    fields: dict[str, Any] = {"variants": (list.__class_getitem__(variant), ...)}
+    if recombination is not None:
+        fields["recombinations"] = _recombinations_field(recombination)
+    return create_model("L1GenerateOutput", __base__=L1GenerateOutput, **fields)
 
 
 @functools.lru_cache(maxsize=16)
-def _renamed_variant(items: tuple[tuple[str, str], ...]) -> type[L1Variant]:
-    if not items:
-        return L1Variant
+def _wire_variant(items: tuple[tuple[str, str], ...], rows: int) -> type[L1Variant]:
+    names = dict(items)
     overrides: dict[str, Any] = {}
-    for field, wire in items:
+    for field in {*names, "targets_rows"}:
         info = L1Variant.model_fields[field]
-        kwargs: dict[str, Any] = {
-            "validation_alias": wire,
-            "serialization_alias": wire,
-            "description": info.description,
-        }
+        kwargs: dict[str, Any] = {"description": info.description}
+        if (wire := names.get(field)) is not None:
+            kwargs.update(validation_alias=wire, serialization_alias=wire)
         if info.default_factory is not None:
             kwargs["default_factory"] = info.default_factory
         elif not info.is_required():
             kwargs["default"] = info.default
-        overrides[field] = (info.annotation, Field(**kwargs))
+        annotation = Annotated[list[int], BeforeValidator(_truncate(rows))] if field == "targets_rows" else None
+        overrides[field] = (annotation or info.annotation, Field(**kwargs))
     return create_model("L1Variant", __base__=L1Variant, **overrides)
 
 
 class FailureCluster(OptimizerResponseModel):
     # GENERATION order: the cluster says what it holds before its list opens, so the list ends at
     # the last row showing that mechanism; ids first ran a list on to `max_tokens`.
-    mechanism: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_MECHANISM_MAX)), AfterValidator(_one_script)] = (
-        Field(description=("The ONE root cause, as a short label naming the cognitive move that fails."))
-    )
-    claim: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_CLAIM_MAX)), AfterValidator(_one_script)] = Field(
-        description=(
-            "WHY these rows land wrong, in your own words: the step that breaks and what was "
-            "said against the truth. General over the cluster, never one row's procedure."
+    mechanism: Annotated[
+        str, BeforeValidator(_truncate_marked(CLUSTER_MECHANISM_MAX)), AfterValidator(_one_script), _PROSE
+    ] = Field(description=("The ONE root cause, as a short label naming the cognitive move that fails."))
+    claim: Annotated[str, BeforeValidator(_truncate_marked(CLUSTER_CLAIM_MAX)), AfterValidator(_one_script), _PROSE] = (
+        Field(
+            description=(
+                "WHY these rows land wrong, in your own words: the step that breaks and what was "
+                "said against the truth. General over the cluster, never one row's procedure."
+            )
         )
     )
     # A host may ignore `minItems`; `critique_response_model` drops what it does not hold.
@@ -227,14 +259,14 @@ class L1CritiqueOutput(OptimizerResponseModel):
         json_schema_extra={"maxItems": CLUSTERS_MAX},
         description="One per DISTINCT failure cluster, ≤3, largest first.",
     )
-    priority_fix: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script)] = (
-        Field(
-            description=(
-                "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before "
-                "the colon, named VERBATIM from the axis list this node's prompt states. One you "
-                "invent is dropped downstream and takes the steer's axis menu with it, so the next "
-                "round reads a fix naming no lever it can pull."
-            )
+    priority_fix: Annotated[
+        str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), AfterValidator(_one_script), _PROSE
+    ] = Field(
+        description=(
+            "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before "
+            "the colon, named VERBATIM from the axis list this node's prompt states. One you "
+            "invent is dropped downstream and takes the steer's axis menu with it, so the next "
+            "round reads a fix naming no lever it can pull."
         )
     )
     suggested_axes: Annotated[list[str], BeforeValidator(_truncate(4))] = Field(
@@ -268,15 +300,29 @@ def _struck(clusters: list[FailureCluster], *, marked: frozenset[int] | None, le
 
 
 def critique_response_model(marked: frozenset[int], least: int) -> type[L1CritiqueOutput]:
-    """`_struck` over the *marked* roster; the reply's valid clusters, fix and axes stand."""
+    """`_struck` over the *marked* roster; the reply's valid clusters, fix and axes stand. The wire
+    bounds a cluster's ids by that roster's size, the one bound `_struck` already parses to."""
 
     def _capped(_cls: type, clusters: list[FailureCluster]) -> list[FailureCluster]:
         return _struck(clusters, marked=marked, least=least)
 
+    ids, highlights = FailureCluster.model_fields["sample_ids"], L1CritiqueOutput.model_fields["failure_highlights"]
+    spans: dict[str, Any] = {"minItems": CLUSTER_ROWS_MIN, "maxItems": rows_bound(len(marked))}
+    cluster = create_model(
+        "FailureCluster",
+        __base__=FailureCluster,
+        sample_ids=(list[int], Field(json_schema_extra=spans, description=ids.description)),
+    )
     # Named as the base's, so it replaces the cap rather than run after it.
     return create_model(
         "L1CritiqueOutput",
         __base__=L1CritiqueOutput,
+        failure_highlights=(
+            list.__class_getitem__(cluster),
+            Field(
+                default_factory=list, json_schema_extra=highlights.json_schema_extra, description=highlights.description
+            ),
+        ),
         __validators__={
             "_capped": cast(
                 "Callable[..., Any]", field_validator("failure_highlights", mode="after")(classmethod(_capped))
@@ -292,7 +338,7 @@ class ForkProposal(OptimizerResponseModel):
     """Carries no round offset: ``optimizers/potter/CLAUDE.md`` § The layer-control channel."""
 
     # Uncapped on the wire: a decoder held to a length cuts the reason mid-word.
-    reason: Annotated[str, BeforeValidator(_truncate_marked(FORK_REASON_MAX))] = Field(
+    reason: Annotated[str, BeforeValidator(_truncate_marked(FORK_REASON_MAX)), _PROSE] = Field(
         default="", description="1-2 sentences: why this line is exhausted, and what the fork changes."
     )
     unlock_schema_field_rename: bool = Field(
@@ -341,7 +387,7 @@ def proposed_fork(reply: BaseModel) -> ForkProposal | None:
 
 
 class TerminateProposal(OptimizerResponseModel):
-    reason: Annotated[str, BeforeValidator(_truncate_marked(150))] = Field(
+    reason: Annotated[str, BeforeValidator(_truncate_marked(150)), _PROSE] = Field(
         default="", description="1-2 sentences naming the cause and what the operator must fix."
     )
 
@@ -356,6 +402,15 @@ def proposed_terminate(reply: BaseModel) -> TerminateProposal | None:
     return reply.terminate_proposal if isinstance(reply, Terminating) else None
 
 
+def _layout_edit(withheld: frozenset[str]) -> tuple[BeforeValidator, WithJsonSchema]:
+    """What `l1_layout` carries less the *withheld* panels, on a plain dict on purpose (typed, one
+    off-enum panel fails the whole model before `validate_l1_layout` can report it): each region's
+    list cut at the panels it may place, as its wire's ``maxItems`` states."""
+    spec = NODE_LAYOUTS["l1_generate"]
+    schema = layout_json_schema(spec, description=LAYOUT_SCHEMA_INSTRUCTION, withheld=withheld)
+    return BeforeValidator(_truncate(len(spec.possible - withheld))), WithJsonSchema(schema)
+
+
 class L1Overrides(OptimizerResponseModel):
     temperature: NonNegativeWireFloat | None = Field(None, description="L1's sampling temperature.")
     n_variants: WireInt | None = Field(None, ge=1, description="How many variants L1 writes.")
@@ -364,23 +419,19 @@ class L1Overrides(OptimizerResponseModel):
 class L2ContextOutput(OptimizerResponseModel):
     """Carries neither ``task_context`` (operator-authored, frozen for the run) nor ``action``."""
 
-    axis_targeted: Annotated[str, BeforeValidator(_truncate_marked(60))] = Field(
+    axis_targeted: Annotated[str, BeforeValidator(_truncate_marked(60)), _PROSE] = Field(
         default="",
         description=(
             "Where the failure cluster's fix lands in the TARGET prompt, as `<node>.<field>` for "
             "a semantic failure or a param for a quantitative one — even where it shares a name "
-            "with an l1_layout slot. Name it on every fire; it is the anchor the lever is judged "
+            "with an l1_layout region. Name it on every fire; it is the anchor the lever is judged "
             "against, not a label for the lever."
         ),
     )
-    # A plain dict on purpose: typed, one off-enum panel fails the whole model before `validate_l1_layout` can report it.
-    l1_layout: Annotated[
-        dict[str, list[str]],
-        WithJsonSchema(layout_json_schema(NODE_LAYOUTS["l1_generate"], description=LAYOUT_SCHEMA_INSTRUCTION)),
-    ] = Field(default_factory=dict)
+    l1_layout: Annotated[dict[str, list[str]], *_layout_edit(frozenset())] = Field(default_factory=dict)
     l1_overrides: L1Overrides = Field(default_factory=L1Overrides)
     # Optional at PARSE time only, so a fire that omits it still lands its layout edit.
-    rationale: Annotated[str, BeforeValidator(_truncate_marked(400))] = Field(
+    rationale: Annotated[str, BeforeValidator(_truncate_marked(400)), _PROSE] = Field(
         default="",
         description=(
             "Why this fire, in 1-2 sentences: the failure cluster you are attacking and the "
@@ -396,7 +447,7 @@ class L2RecombiningOutput(L2ContextOutput):
 
 
 def recombinations_schema(offer: RecombinationOffer) -> dict[str, Any]:
-    """The slot's wire shape, closed on the pool's id heads and the loci a main can take."""
+    """The `recombinations` field's wire shape, closed on the pool's id heads and the loci a main can take."""
     described = L1Recombination.model_fields
     spec = {
         "type": "object",
@@ -407,6 +458,7 @@ def recombinations_schema(offer: RecombinationOffer) -> dict[str, Any]:
                 "type": "array",
                 "items": {"type": "string", "enum": list(offer.loci)},
                 "minItems": 1,
+                "maxItems": len(offer.loci),
                 "description": described["from_donor"].description,
             },
             "changes_description": {"type": "string"},
@@ -417,16 +469,29 @@ def recombinations_schema(offer: RecombinationOffer) -> dict[str, Any]:
     return {"type": "array", "items": spec, "maxItems": offer.children}
 
 
+def _recombinations_field(offer: RecombinationOffer) -> tuple[Any, Any]:
+    """A reply's `recombinations` under *offer*: its wire shape, and a `from_donor` past the loci
+    offered cut to their count."""
+    donated = Annotated[list[str], BeforeValidator(_truncate(len(offer.loci)))]
+    spec = create_model(
+        "L1Recombination",
+        __base__=L1Recombination,
+        from_donor=(donated, Field(description=L1Recombination.model_fields["from_donor"].description)),
+    )
+    held: Any = Annotated[list.__class_getitem__(spec), WithJsonSchema(recombinations_schema(offer))]
+    return held, Field(default_factory=list)
+
+
 def _controls(
     base: type[OptimizerResponseModel], terminating: bool, forking: bool, stand_on: tuple[str, ...]
 ) -> tuple[tuple[type[OptimizerResponseModel], ...], dict[str, Any]]:
-    """*base* with the terminate slot where *terminating*, the fork slot where *forking*, and the
+    """*base* with the terminate field where *terminating*, the fork field where *forking*, and the
     override putting ``stand_on`` on the wire where *stand_on* offers a re-election."""
-    slots: list[type[OptimizerResponseModel]] = [Terminating] if terminating else []
+    control: list[type[OptimizerResponseModel]] = [Terminating] if terminating else []
     if not forking:
-        return (base, *slots), {}
+        return (base, *control), {}
     named = {"fork_proposal": (fork_proposal_model(stand_on) | None, None)} if stand_on else {}
-    return (base, *slots, Forking), named
+    return (base, *control, Forking), named
 
 
 @functools.lru_cache(maxsize=4)
@@ -437,27 +502,21 @@ def build_l2_response_model(
     forking: bool = False,
     stand_on: tuple[str, ...] = (),
 ) -> type[L2ContextOutput]:
-    """``None`` *recombination* offers no slot; no *forking*, no fork slot; an empty *stand_on*
+    """``None`` *recombination* offers no field; no *forking*, no fork field; an empty *stand_on*
     offers no re-election."""
     base = L2ContextOutput if recombination is None else L2RecombiningOutput
     bases, fields = _controls(base, terminating, forking, stand_on)
     if withheld:
-        schema = layout_json_schema(
-            NODE_LAYOUTS["l1_generate"], description=LAYOUT_SCHEMA_INSTRUCTION, withheld=withheld
-        )
-        fields["l1_layout"] = (Annotated[dict[str, list[str]], WithJsonSchema(schema)], Field(default_factory=dict))
+        fields["l1_layout"] = (Annotated[dict[str, list[str]], *_layout_edit(withheld)], Field(default_factory=dict))
     if recombination is not None:
-        fields["recombinations"] = (
-            Annotated[list[L1Recombination], WithJsonSchema(recombinations_schema(recombination))],
-            Field(default_factory=list),
-        )
+        fields["recombinations"] = _recombinations_field(recombination)
     if not fields and bases == (base,):
         return base
     return cast(type[L2ContextOutput], create_model("L2ContextOutput", __base__=bases, **fields))
 
 
 class L3PlanOutput(OptimizerResponseModel):
-    plan: Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS))] = Field(
+    plan: Annotated[str, BeforeValidator(_truncate_marked(L3_PLAN_MAX_CHARS)), _PROSE] = Field(
         description=(
             "The strategy every later prompt reads until the next replan. Say what L2 and L1 "
             "should DO with the levers they hold — L2 moves which panels L1 sees and how wide it "
@@ -465,8 +524,8 @@ class L3PlanOutput(OptimizerResponseModel):
             "vocabulary instructs neither, and rides every downstream call regardless."
         )
     )
-    note: Annotated[str, BeforeValidator(_truncate_marked(L3_NOTE_MAX_CHARS))] = ""
-    rationale: Annotated[str, BeforeValidator(_truncate_marked(125))] = ""
+    note: Annotated[str, BeforeValidator(_truncate_marked(L3_NOTE_MAX_CHARS)), _PROSE] = ""
+    rationale: Annotated[str, BeforeValidator(_truncate_marked(125)), _PROSE] = ""
 
 
 @functools.lru_cache(maxsize=4)

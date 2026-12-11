@@ -175,6 +175,11 @@ the old area sections and is superseded by the root it names, or by none.
   `document.hidden`, even headed, so `live-stream.ts`'s hidden-tab close is proven only by a vitest and a driver
   that overrides `hidden`. Suspected root: Playwright's per-page focus emulation. **Re-test:** a walk that hides a
   tab sees its streams close.
+- **An `l1_critique` spent its whole output budget before any content** (r27, 12-11, a reading, no root named): one
+  inner call on `minimax/minimax-m3.1-flash` ended `finish=length` with 16,000 output tokens, 0 visible chars and
+  `reasoning_chars` 63,020, then a full `clean_reask`; 1 of 466 critique calls on the desk home
+  (`.promptpotter/.inner/…trec…`, the `llm_call` record's `schema_repair_errors`). No list ran, so no wire bound
+  ends it. **Re-test:** none; a second sighting names its node, model and `reasoning_chars` here.
 
 ## Run and store timings
 

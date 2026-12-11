@@ -45,7 +45,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | OPEN | none yet · 6 rows | T | decided 12-11: each stratum seeded by its key |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
-| C 6 | R27 | potter's wire is declared | PARTLY | none yet · 5 rows | P (paid) | decided 12-11: critique sees task and prompt; lists capped; derived text untrusted |
+| C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 17 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 1 row | none | first: every chain pays it |
@@ -589,40 +589,14 @@ readers in `webapp/components/compare/` · needs: the crown / `pool_parent` / `s
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 
-Lane C, after R22 · **PARTLY** (Window B) · probe: none yet; 5 rows stand · keys: P, each with its paid proof ·
-files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optimizers/potter/pipeline.yaml` · needs:
-the decisions first: `l1_critique`'s floor, the list caps, the fencing ([`roadmap.md`](roadmap.md) § Forks left to
-the operator). Its lead, L2's route: [`roadmap.md`](roadmap.md) § Optimizer tuning.
-
-- **"slot" survives in the text an LLM reads** (ren's report): prompt prose, `{{slot}}` tokens and the
-  `not_a_slot` / `stable_slot` names keep the word ren retired in code (arm position, prompt field,
-  region). Root: the optimizer prompts say what the code says; a prompt edit is a measured change,
-  so it lands with its paid comparison. **Rides with:** tune 1. **Re-test:**
-  `git grep -c "slot" -- 'promptpotter/assets/optimizers/*/pipeline.yaml'` is 0. "panel" likewise
-  (small-3): the prompts' "panel" means only a set of cells, never a round's arms (`RoundOutcome.proposed`).
-- **`l1_critique` on minimax runs a cluster's id list to `max_tokens`** (three sightings 2026-11-18,
-  `finish=length`, healed by `clean_reask` at a full call's price): ANY cluster's `sample_ids`
-  repeats ids without end (outer `908474` round 1 cycles 12 ids in cluster 0; inner `1544dc`'s
-  cluster 2 re-lists cluster 0's 15). potter-w1 closed both prompt facts feeding it: a cluster now
-  names `mechanism` and `claim` before `sample_ids` in the layout and `schemas.py::FailureCluster`'s
-  order, and each id appears once in the whole reply. Open: the paid proof. **Re-test:** the banked
-  inputs (`.scratch/wave-2/bank/row111/`) re-asked under `l1_critique/1` as it now renders finish `stop`.
-  **Also `l2_context`** (authored trec round 1, arm K3's inner cell, 12-10): `l1_layout.problem_description` cycled
-  the same seven panels until `max_tokens` (32,172 chars, `finish=length`), then a full `clean_reask`. Suspected root,
-  for both nodes: a wire list with no bound lets the decoder loop. The schema caps each list (a region at most the
-  placeable panels, each once), so a loop ends at the cap. **A third face** (authored trec round 2, an inner
-  `l1_critique`): `finish=length` with 0 content chars, the budget spent before any output, then a full
-  `clean_reask`.
-- **Dataset-derived text still ships as `TrustedText`** (x17-small, 12-03): `layer_state.py::_r_task_context`,
-  `_r_rendered_prompt`, `catalogues.py::_r_pipeline_param_catalogue`, `_r_block_pool` / `_pool_items` and
-  `panels.py::_r_answer_distribution` (`top_label`, a reply's answer) render text a dataset or a reply wrote, unfenced.
-  Root: each dataset- or reply-derived string is `UntrustedText`. **Re-test:** each site reviewed and typed by source.
-- **A critique that echoes a role or fence tag is not refused** (x17-small, 12-03): `l1.py::distil_critique` returns
-  a `Critique` with no validation, so the tag refusal covers generate edits only. Root: the critique passes the same
-  `validators.py` rule. **Re-test:** a critique reply holding `<system>` is refused `injected_markup`.
-- **A refused arm is offered as a crossover donor** (y1-rows, 12-09, a symptom): an arm refused before a cell
-  (`citation_not_in_panel`) reaches a crossover panel as `θ unread`. Suspected root: the host lists invalid arms as
-  donors. **Re-test:** an offline round with a refused arm offers no crossover panel naming it.
+Lane C, after R22 · **DONE** · probes: `tests/journeys/test_potter_wire.py::test_every_list_a_potter_reply_may_write_but_edits_is_bounded_on_the_schema_sent`
+(0 unbounded lists sent), `tests/journeys/test_potter_wire.py::test_what_the_dataset_or_a_solver_wrote_reaches_a_potter_node_only_inside_a_fence`
+(0 bare), `tests/rules/test_potter_schemas.py::test_a_reply_whose_prose_holds_a_role_or_fence_tag_fails_its_parse_as_injected_markup`,
+`tests/journeys/test_measured_pool.py::test_an_arm_refused_before_a_cell_is_no_pool_entry_and_no_childs_parent` (0 offers),
+`git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 0 rows stand · keys: P, moved once per
+link 1 to 4, each paid proof the lander's (a bound ends a loop only where the host's decoder enforces the schema) ·
+files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optimizers/potter/pipeline.yaml`,
+`bench/cycle.py`. The heading stands while [`roadmap.md`](roadmap.md) cites it.
 
 ## R28 · A matcher declares its contract and refuses a gold outside it
 

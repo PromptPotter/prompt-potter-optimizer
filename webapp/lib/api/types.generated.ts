@@ -4690,7 +4690,7 @@ export interface AccountTokens {
   grantable: string[];
 }
 
-/** Slot keys stay loose so a backend-specific node name never fails the parse; a
+/** Node keys stay loose so a backend-specific node name never fails the parse; a
  * no-op variant parses beside one that edits, and
  * `validators.py::detect_invariants` drops that arm alone. */
 export interface L1Variant {

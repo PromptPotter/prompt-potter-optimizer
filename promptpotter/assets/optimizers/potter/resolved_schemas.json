@@ -386,7 +386,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where the failure cluster's fix lands in the TARGET prompt, as `<node>.<field>` for a semantic failure or a param for a quantitative one — even where it shares a name with an l1_layout slot. Name it on every fire; it is the anchor the lever is judged against, not a label for the lever.",
+            "description": "Where the failure cluster's fix lands in the TARGET prompt, as `<node>.<field>` for a semantic failure or a param for a quantitative one — even where it shares a name with an l1_layout region. Name it on every fire; it is the anchor the lever is judged against, not a label for the lever.",
             "title": "Axis Targeted"
           },
           "l1_layout": {
@@ -422,6 +422,7 @@
                           ],
                           "type": "string"
                         },
+                        "maxItems": 20,
                         "type": "array"
                       },
                       {
@@ -439,7 +440,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where in the reader node's own prompt each evidence panel is rendered. A slot is a position in that prompt, never the target-prompt field the evidence is about: the reader gets every placed panel whichever slot holds it. Keyed by SLOT — the properties are the only slots there are — each listing the panels to place there: a listed panel MOVES to that slot, an omitted one stays where it is, and a panel is only ever in one place.",
+            "description": "Where in the reader node's own prompt each evidence panel is rendered. A region is a position in that prompt, never the target-prompt field the evidence is about: the reader gets every placed panel whichever region holds it. Keyed by REGION — the properties are the only regions there are — each listing the panels to place there: a listed panel MOVES to that region, an omitted one stays where it is, and a panel is only ever in one place.",
             "title": "L1 Layout"
           },
           "l1_overrides": {

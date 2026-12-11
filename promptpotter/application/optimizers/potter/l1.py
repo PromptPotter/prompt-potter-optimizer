@@ -103,15 +103,19 @@ async def l1_generate(view: PotterView) -> L1Generation:
         if view.ctx.access(BlockPool) == "closed"
         else None
     )
+    recombination = view.recombination_offer("l1_generate")
+    marked = len(clustered_sample_ids(view))
     output_schema = build_l1_response_schema(
         pipeline_schema,
         silent_panels=view.silent_l1_panels,
         schema_field_rename=schema_field_rename,
         n_variants=n_variants,
         pooled_fields=None if pooled is None else {f: list(ids) for f, ids in pooled.items()},
-        recombination=view.recombination_offer("l1_generate"),
+        recombination=recombination,
         field_names=field_names,
         length_budget=knobs.length_budget,
+        marked=marked,
+        k_max=knobs.k_max,
     )
     # The wire speaks the DEMO POOL panel's ids; an individual holds sample keys.
     key_of = {s.id: s.key for s in view.ctx.drawn(DemoPool)}
@@ -119,7 +123,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     hosted = l2.recombinations if l2.for_round == view.round_num else []
     try:
         generated = await calls.answer(
-            build_l1_response_model(field_names),
+            build_l1_response_model(field_names, marked=marked, recombination=recombination),
             replace(filled, prompt_vars={"n_variants": str(n_variants), **filled.prompt_vars}),
             response_schema=output_schema,
         )

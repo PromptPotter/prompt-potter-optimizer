@@ -5073,7 +5073,7 @@
             "type": "boolean"
           },
           "k_max": {
-            "description": "The most shots a variant may carry per prompt node in ``shots``, drawn by id from the demo pool's active subset — its access to that pool. ``0`` is ``off``: it withdraws the shot slot and its panel, as does a campaign declaring no demo pool.",
+            "description": "The most shots a variant may carry per prompt node in ``shots``, drawn by id from the demo pool's active subset — its access to that pool. ``0`` is ``off``: it withdraws the ``shots`` field and its panel, as does a campaign declaring no demo pool.",
             "minimum": 0,
             "title": "K Max",
             "type": "integer"
@@ -5104,7 +5104,7 @@
             "type": "integer"
           },
           "recombination_host": {
-            "description": "Which call writes those children, the pool panel and the reply slot moving with it. ``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, its children joining the next round's arms.",
+            "description": "Which call writes those children, the pool panel and the reply field moving with it. ``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, its children joining the next round's arms.",
             "enum": [
               "l1_generate",
               "l2_context"
@@ -5113,7 +5113,7 @@
             "type": "string"
           },
           "recombine": {
-            "description": "The children a host call may name per call by recombination, ``l1_generate`` adding them beside its variants: from the RECOMBINATION POOL (the campaign's measured individuals, highest θ first) a main of the population, the line the child continues, and a donor of any round giving it a minority of loci, every value a parent's. ``0`` is off: it withdraws the panel and the slot, so the prompt is bit-for-bit a no-recombination run.",
+            "description": "The children a host call may name per call by recombination, ``l1_generate`` adding them beside its variants: from the RECOMBINATION POOL (the campaign's measured individuals, highest θ first) a main of the population, the line the child continues, and a donor of any round giving it a minority of loci, every value a parent's. ``0`` is off: it withdraws the panel and the reply field, so the prompt is bit-for-bit a no-recombination run.",
             "minimum": 0,
             "title": "Recombine",
             "type": "integer"

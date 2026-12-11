@@ -8,9 +8,9 @@ from itertools import pairwise
 from typing import Any
 
 from promptpotter.application.optimizer_contract import llm_nodes
-from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     L1_HELD_PROMPT_FIELDS,
+    MARKUP,
     SCHEMA_DESCRIPTION_MAX_CHARS,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import holds_run, word_tokens
@@ -192,18 +192,13 @@ def l1_prose_within_ceiling(overlay: Mapping[str, Any], *, schema: PipelineSchem
     return failures
 
 
-# Tags alone: a path or an env-var name is an honest skill body's, never an injection's mark.
-_MARKUP = re.compile(
-    rf"</?\s*(?:system|assistant|user)\b[^>]*>|{re.escape(FENCE_CLOSE)}|{re.escape(FENCE_OPEN_PREFIX)}", re.IGNORECASE
-)
-
-
 def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Locus, Any]) -> list[ValidationFailure]:
-    """The tags an edit ADDS to its field: one the parent's field already held is the dataset's own."""
+    """The tags an edit ADDS to its field: one the parent's field already held is the dataset's own,
+    the one thing a reply's parse (`dispatch/schemas.py::_free_of_markup`) cannot know."""
     failures: list[ValidationFailure] = []
     for locus, text in prompt_edit.items():
-        held = Counter(m.lower() for m in _MARKUP.findall(str(parent.get(locus, ""))))
-        if added := Counter(m.lower() for m in _MARKUP.findall(text)) - held:
+        held = Counter(m.lower() for m in MARKUP.findall(str(parent.get(locus, ""))))
+        if added := Counter(m.lower() for m in MARKUP.findall(text)) - held:
             failures.append(
                 ValidationFailure(
                     axis=locus.name,

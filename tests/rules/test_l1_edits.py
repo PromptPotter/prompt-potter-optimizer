@@ -3,7 +3,7 @@
 
 from factories import PROMPT_INFO, pipeline_schema
 
-from promptpotter.application.optimizers.fence import FENCE_CLOSE
+from promptpotter.application.optimizers.fence import FENCE_CLOSE, UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.potter.dispatch.schemas import L1Edit
 from promptpotter.application.optimizers.potter.l1 import applied_edits, parse_population
 from promptpotter.application.optimizers.potter.validators import (
@@ -23,7 +23,18 @@ def test_a_grounding_reads_its_quote_in_one_line_of_the_cited_rows_own_entry() -
     trace = "[#156] QUERY:\nhow many apples\nMODEL REASONING:\nI count three"
     other = "  [#032] δ=-0.20 | which colour | true: red"
     head = "FAILING SAMPLES (2 the parent still misses):"
-    rendered = {"failing_samples": f"{head}\n{miss}\n{other}", "sample_transcripts": trace, "x": "concatenate"}
+    # A line quoted inside the fence grounds as any other: the fence tags are lines of their own.
+    framing = f"TASK CONTEXT:\n\n{fence_untrusted(UntrustedText('  domain: sums of fruit, by the crate'))}"
+    tally = fence_untrusted(
+        UntrustedText('  the truth  : 4 12 (60%)\n  Answering "4" to EVERY sample would score 0.60.')
+    )
+    rendered = {
+        "failing_samples": f"{head}\n{miss}\n{other}",
+        "sample_transcripts": trace,
+        "x": "concatenate",
+        "task_context": framing,
+        "answer_distribution": f"ANSWER DISTRIBUTION (over the parent's 20 samples):\n\n{tally}",
+    }
     rows = {156: {"failing_samples": miss, "sample_transcripts": trace}, 32: {"failing_samples": other}}
     for citation, row, panel, refused in (
         ("δ=+0.10 | how many apples", 156, "failing_samples", None),
@@ -45,6 +56,8 @@ def test_a_grounding_reads_its_quote_in_one_line_of_the_cited_rows_own_entry() -
         ),  # a row the prompt never placed
         ("which colour", None, "failing_samples", None),
         ("conc", None, None, ("conc — no line holds a word of it", [])),  # whole words only
+        ("sums of fruit, by the crate", None, "task_context", None),
+        ('Answering "4" to EVERY sample', None, "answer_distribution", None),
         (
             "how many pears",
             156,
@@ -80,6 +93,10 @@ def test_an_l1_edit_lands_on_its_one_anchor_in_order_and_never_writes_answer_for
         texts, failures = applied_edits(edits, parent, pooled=None)
         got = failures[0].reason if failures else texts[Locus("solve", "instruction")]
         assert got == written, f"{steps} wrote {got!r}, not {written!r}"
+    # The anchor is read in the PARENT's text, never the fenced render, which breaks a fence tag it holds.
+    tagged = OptSearchPoint(prompts={"solve": NodePrompt(fields={"instruction": f"Quote {FENCE_CLOSE} whole."})})
+    edit = L1Edit.model_validate({"at": "solve.instruction", "op": "replace", "anchor": FENCE_CLOSE, "text": "it"})
+    assert applied_edits([edit], tagged, pooled=None)[0] == {Locus("solve", "instruction"): "Quote it whole."}
     schema = pipeline_schema(nodes=[PipelineNode(name="solve", tunes_llm=False, prompt_info=PROMPT_INFO)])
     writes = {Locus("solve", "answer_format"): "Say anything.", Locus("solve", "instruction"): "x"}
     refused = l1_prompt_fields_open(writes, pipeline_schema=schema)

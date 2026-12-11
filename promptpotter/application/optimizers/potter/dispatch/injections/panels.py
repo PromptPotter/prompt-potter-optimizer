@@ -231,13 +231,11 @@ def _r_axis_memory(b: PotterView) -> list[Item]:
             "AXIS MEMORY (loci ranked over this run's measured arms — "
             "CRITIQUE IS SEMANTIC: config-axis rankings hidden, target a prompt-field axis):"
         )
-    lines = [header]
-    for key, val in digest.items():
-        if semantic and key == "top_values":
-            continue
-        label = key.replace("_", " ")
-        lines.append(f"  {label}: {val}")
-    return trusted("\n".join(lines) if len(lines) > 1 else "")
+    # A ranked value is a locus's text, a prompt field's among them: the digest is the run's, never a steer.
+    lines = [
+        f"  {key.replace('_', ' ')}: {val}" for key, val in digest.items() if not (semantic and key == "top_values")
+    ]
+    return [*trusted(header), Item(UntrustedText("\n".join(lines)))] if lines else []
 
 
 def _query_stem(cell: GradedCell, n: int = 70) -> str:
@@ -465,14 +463,13 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
         f"{_tally(said, n, rows=ANSWER_TALLY_ROWS) if said else '(nothing parsed)'}"
         + chr(10)
         + f"  the truth  : {_tally(truth, n)}"
+        + chr(10)
+        + f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
+        f"You score {scored.value:.2f}."
     )
     return [
         *trusted(f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.target.measured_unit)}):"),
         Item(UntrustedText(tally)),
-        *trusted(
-            f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
-            f"You score {scored.value:.2f}."
-        ),
     ]
 
 

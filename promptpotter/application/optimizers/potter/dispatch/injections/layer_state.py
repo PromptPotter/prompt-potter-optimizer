@@ -2,6 +2,7 @@ import json
 from collections.abc import Collection, Sequence
 
 from promptpotter.application.optimizer_contract import Steer
+from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     CRITIQUE_MAX_CHARS,
     L3_NOTE_MAX_CHARS,
@@ -60,7 +61,6 @@ HELD_PROMPT_FIELD_MARK = " — held, not yours to replace"
 # Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
 @signal("rendered_prompt", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
-    sections: list[str] = []
     # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
     # A HELD field still renders: the fields replaced must fit around it.
     prompts = b.lineage.parent.prompts
@@ -71,10 +71,16 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
         for f in node.prompt_fields
         if (text := prompt.fields.get(f, ""))
     ]
-    if fields:
-        sections.append(_TARGET_PROMPT_HEADER)
-        sections.extend(f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}" for locus, text, held in fields)
-    return trusted("\n\n".join(sections))
+    if not fields:
+        return []
+    # Label and text are one item, ending on the blank line an anchor is copied up to, the last field's too.
+    return [
+        *trusted(_TARGET_PROMPT_HEADER),
+        *(
+            Item(UntrustedText(f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}\n"))
+            for locus, text, held in fields
+        ),
+    ]
 
 
 @signal("l1_overrides", kind=InjectionKind.TRACE, char_cap=None, citable=False)
@@ -94,11 +100,11 @@ def _r_l1_layout(b: PotterView) -> list[Item]:
     offered = NODE_LAYOUTS["l1_generate"].possible - b.silent_l1_panels
     if unplaced := sorted(offered - set(layout.all_placeholders())):
         lines.append(
-            f"  in no slot; to place one, add it to a slot's list — {VOLATILE_REGION!r} unless the "
+            f"  in no region; to place one, add it to a region's list — {VOLATILE_REGION!r} unless the "
             f"failures need it read earlier: {json.dumps(unplaced)}"
         )
     return trusted(
-        "CURRENT L1 LAYOUT — each slot of l1_generate's OWN prompt, and the panels it reads "
+        "CURRENT L1 LAYOUT — each region of l1_generate's OWN prompt, and the panels it reads "
         "there today:\n" + "\n".join(lines)
     )
 
@@ -114,8 +120,8 @@ def _r_task_context(b: PotterView) -> list[Item]:
     body = tc.raw_description.strip()
     if not pairs and not body:
         return []
-    lines = ["TASK CONTEXT:", *(f"  {k}: {v}" for k, v in pairs)]
-    return trusted("\n".join(lines) + (f"\n\n{body}" if body else ""))
+    framing = "\n".join(f"  {k}: {v}" for k, v in pairs)
+    return [*trusted("TASK CONTEXT:"), Item(UntrustedText("\n\n".join(part for part in (framing, body) if part)))]
 
 
 # What bounds the critique panel: a cluster's size is its count, and a target needs only two of its rows.
@@ -254,8 +260,8 @@ def _stand_on_read(reading: PairedReading) -> str:
 
 
 _ELECTIONS_HEADER = (
-    "ELECTIONS — each round's pick and how it won (locked in on part of its panel, or on the full "
-    "panel), else the leader the line moved on to uncrowned, its reads as the parent in the "
+    "ELECTIONS — each round's pick and how it won (locked in on part of its draw, or on the full "
+    "draw), else the leader the line moved on to uncrowned, its reads as the parent in the "
     "rounds after, and the arms it beat; fitness on cells read."
 )
 
@@ -271,9 +277,9 @@ def _how_won(rr: Round, key: ArmKey) -> str:
     arm = rr.arms[key]
     if isinstance(arm, Measured) and arm.locked_in is not None:
         walk = ArmSamples.of(arm, rr.folds[key], len(rr.caught.get(key, ())))
-        panel = "" if walk.own == walk.expected else f" of {walk.expected}"
-        return f"locked in at {walk.own}{panel} cells, {_read(rr, key)}"
-    return f"on the full panel, {_read(rr, key)}"
+        drawn = "" if walk.own == walk.expected else f" of {walk.expected}"
+        return f"locked in at {walk.own}{drawn} cells, {_read(rr, key)}"
+    return f"on the full draw, {_read(rr, key)}"
 
 
 def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:

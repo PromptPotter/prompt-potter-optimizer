@@ -107,7 +107,7 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
         description=(
             "The most shots a variant may carry per prompt node in ``shots``, drawn by id from the "
             "demo pool's active subset — its access to that pool. ``0`` is ``off``: it withdraws "
-            "the shot slot and its panel, as does a campaign declaring no demo pool."
+            "the ``shots`` field and its panel, as does a campaign declaring no demo pool."
         ),
     )
     pool_window: Annotated[int, Knob(Estimand.SEARCH)] = Field(
@@ -125,13 +125,13 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
             "them beside its variants: from the RECOMBINATION POOL (the campaign's measured "
             "individuals, highest θ first) a main of the population, the line the child continues, "
             "and a donor of any round giving it a minority of loci, every value a parent's. "
-            "``0`` is off: it withdraws the panel and the slot, so the prompt is bit-for-bit a "
+            "``0`` is off: it withdraws the panel and the reply field, so the prompt is bit-for-bit a "
             "no-recombination run."
         ),
     )
     recombination_host: Annotated[Literal["l1_generate", "l2_context"], Knob(Estimand.SEARCH)] = Field(
         description=(
-            "Which call writes those children, the pool panel and the reply slot moving with it. "
+            "Which call writes those children, the pool panel and the reply field moving with it. "
             "``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, "
             "its children joining the next round's arms."
         )

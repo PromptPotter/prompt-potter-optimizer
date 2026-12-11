@@ -13,7 +13,7 @@ from promptpotter.application.optimizer_contract import RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import ManifestSelection, RoundPlan, steered_selection
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
-from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
+from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
@@ -202,14 +202,14 @@ class Cycle:
         return measured_arm(self.rounds, individual_id)
 
     def measured_pool(self) -> dict[str, tuple[OptSearchPoint, CellSheet]]:
-        """Every individual a CLOSED round concluded, by id in the order first measured, with its cells merged."""
+        """Every individual a CLOSED round concluded but one refused before a cell, by id in the order first measured, with its cells merged."""
         if self._pool is not None and self._pool[0] == self._rounds_version:
             return self._pool[1]
         closed = self.closed_rounds
         held: dict[str, tuple[OptSearchPoint, CellSheet]] = {}
         for rr in closed:
             for key, arm in rr.arms.items():
-                if isinstance(arm, Concluded):
+                if isinstance(arm, Concluded) and arm_end(arm) != "invalid":
                     # By individual, never arm key: a key names a slot, and readers ask by id.
                     individual = arm.individual
                     _, rows = held.get(individual.id, (individual, NO_CELLS))

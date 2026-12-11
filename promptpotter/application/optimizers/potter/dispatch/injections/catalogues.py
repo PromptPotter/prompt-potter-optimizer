@@ -31,21 +31,23 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import Access, BlockPool, DemoPool
 
 
-def _schema_description_block(node: PipelineNode, keys: list[str], current: dict[str, Any]) -> list[str]:
+def _schema_description_block(node: PipelineNode, keys: list[str], current: dict[str, Any]) -> list[Item]:
     """Read off the point being improved, never the declaration, which shows the prose earlier winners replaced."""
     schema = current.get(OUTPUT_SCHEMA_KEY) or (node.output_schema.json_schema if node.output_schema else None)
-    lines = [
-        f"    {SCHEMA_DESCRIPTION_PREFIX}<path> — sent with the node's prompt, at most "
-        f"{SCHEMA_DESCRIPTION_MAX_CHARS} characters each; rewrite any your edit contradicts:"
+    prose = {
+        path: (described_field(schema, path) or {}).get("description")
+        for path in (key.removeprefix(SCHEMA_DESCRIPTION_PREFIX) for key in keys)
+    }
+    return [
+        *trusted(
+            f"    {SCHEMA_DESCRIPTION_PREFIX}<path> — sent with the node's prompt, at most "
+            f"{SCHEMA_DESCRIPTION_MAX_CHARS} characters each; rewrite any your edit contradicts:"
+        ),
+        Item(UntrustedText("\n".join(f"      {path}: {said or '(undescribed)'}" for path, said in prose.items()))),
     ]
-    for key in keys:
-        path = key.removeprefix(SCHEMA_DESCRIPTION_PREFIX)
-        prose = (described_field(schema, path) or {}).get("description")
-        lines.append(f"      {path}: {prose or '(undescribed)'}")
-    return lines
 
 
-def _schema_toggle_block(matcher: str | None) -> list[str]:
+def _schema_toggle_block(matcher: str | None) -> list[Item]:
     """The only channel a precondition on an axis WITH a menu reaches L1."""
     note = "" if matcher is None else MATCHERS.get(matcher).note
     lines = [
@@ -54,7 +56,7 @@ def _schema_toggle_block(matcher: str | None) -> list[str]:
     ]
     if note:
         lines.append(f"      the scorer reads: {note}")
-    return lines
+    return trusted("\n".join(lines))
 
 
 # Uncitable: a value-space menu is what a mutation may SAY, never why it should be made.
@@ -65,7 +67,7 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     by_node = param_offers(schema, schema_field_rename=b.generate.schema_field_rename)
     if not by_node:
         return []
-    lines = ["PIPELINE PARAM CATALOGUE:"]
+    items: list[Item] = []
     for node_name, offered in by_node.items():
         node = schema.get_node(node_name)
         assert node is not None, "param_offers reads the declared nodes"
@@ -90,17 +92,18 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
         # A bare `name:` reads as an axis whose values went missing.
         if not bits and not described:
             continue
-        lines.append(f"  {node_name}: {', '.join(bits)}".rstrip())
+        # The backend's own words: a param's name, its values and its description.
+        items.append(Item(UntrustedText(f"  {node_name}: {', '.join(bits)}".rstrip())))
         if described:
             current = b.ctx.read(Parent).point.pipeline_params.node(node_name).laid_keys()
-            lines.extend(_schema_description_block(node, described, current))
+            items += _schema_description_block(node, described, current)
         # Only where the other arm is reachable: the cost of a move nobody can make is prompt mass.
         if ANSWER_AS_JSON in (schema.param_options(node, SCHEMA_TOGGLE_PARAM) or ()):
-            lines.extend(_schema_toggle_block(b.target.matcher))
-    return trusted("\n".join(lines))
+            items += _schema_toggle_block(b.target.matcher)
+    return [*trusted("PIPELINE PARAM CATALOGUE:"), *items] if items else []
 
 
-# `off` renders nothing, so the slot is bit-for-bit a no-pool ablation run.
+# `off` renders nothing, so the prompt is bit-for-bit a no-pool ablation run.
 _BLOCK_POOL_HEADERS: dict[Access, str] = {
     "open": "PROMPT BLOCK POOL (reuse one verbatim, adapt one, or write your own):",
     "closed": "PROMPT BLOCK POOL — a pooled field takes one of these ids, never your own text:",
@@ -113,11 +116,19 @@ def _r_block_pool(b: PotterView) -> list[Item]:
     if not window:
         return []
     closed = b.ctx.access(BlockPool) == "closed"
-    lines = [_BLOCK_POOL_HEADERS[b.ctx.access(BlockPool)]]
-    for field, blocks in window.items():
-        lines.append(f"  {field}:")
-        lines.extend(f"    - {f'{blk.id}: ' if closed else ''}{blk.text}" for blk in blocks)
-    return trusted("\n".join(lines))
+    return [
+        *trusted(_BLOCK_POOL_HEADERS[b.ctx.access(BlockPool)]),
+        *(
+            Item(
+                UntrustedText(
+                    "\n".join(
+                        [f"  {field}:", *(f"    - {f'{blk.id}: ' if closed else ''}{blk.text}" for blk in blocks)]
+                    )
+                )
+            )
+            for field, blocks in window.items()
+        ),
+    ]
 
 
 @signal("demo_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
@@ -175,7 +186,7 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
             + (" ".join(str(loci[locus]).split())[:RECOMBINATION_VALUE_STEM] if locus in loci else "(unset)")
             for locus in b.recombination.loci
         )
-        items += trusted("\n".join(lines))
+        items.append(Item(UntrustedText("\n".join(lines))))
     return items
 
 
@@ -192,11 +203,11 @@ def _r_l2_recombination_pool(b: PotterView) -> list[Item]:
 
 @signal("l1_signal_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_l1_signal_catalogue(b: PotterView) -> list[Item]:
-    """ONLY what the wire schema cannot say: a constraint ACROSS the slots, binding the MERGED layout."""
+    """ONLY what the wire schema cannot say: a constraint ACROSS the regions, binding the MERGED layout."""
     mandatory = sorted(NODE_LAYOUTS["l1_generate"].mandatory - b.silent_l1_panels)
     return trusted(
-        "L1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal "
+        "L1 LAYOUT — the response schema's `l1_layout` carries the legal regions and the signal "
         "enum; pick from there and invent nothing.\n"
         "  The one rule it cannot state: after your edit is applied, each of these must still sit "
-        f"under SOME slot, or the whole edit rolls back —\n    {', '.join(mandatory)}"
+        f"under SOME region, or the whole edit rolls back —\n    {', '.join(mandatory)}"
     )

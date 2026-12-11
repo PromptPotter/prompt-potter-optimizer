@@ -17,6 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1GenerateOutput,
     L1Variant,
     recombinations_schema,
+    rows_bound,
 )
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import wire_closed
@@ -41,13 +42,13 @@ def _inline_refs(node: Any, defs: dict[str, dict[str, Any]]) -> Any:
     return node
 
 
-def _arm(slot: dict[str, Any]) -> dict[str, Any]:
-    return cast("dict[str, Any]", next(a for a in slot["anyOf"] if a.get("type") != "null"))
+def _arm(field: dict[str, Any]) -> dict[str, Any]:
+    return cast("dict[str, Any]", next(a for a in field["anyOf"] if a.get("type") != "null"))
 
 
-def _said(slot: dict[str, Any]) -> dict[str, Any]:
-    """The slot's non-null arm alone, its description kept."""
-    return {**_arm(slot), **{k: slot[k] for k in ("description",) if k in slot}}
+def _said(field: dict[str, Any]) -> dict[str, Any]:
+    """The field's non-null arm alone, its description kept."""
+    return {**_arm(field), **{k: field[k] for k in ("description",) if k in field}}
 
 
 def effective_l1_field_names(levers: Mapping[str, Any]) -> dict[str, str]:
@@ -136,8 +137,8 @@ def _pooled_edit(props: dict[str, Any], locus: str, block_ids: Sequence[str]) ->
     }
 
 
-# A slot whose panel produced nothing is withdrawn: L1 cannot fill a value space it was not shown.
-_SLOT_PANEL: dict[str, str] = {
+# A field whose panel produced nothing is withdrawn: L1 cannot fill a value space it was not shown.
+_FIELD_PANEL: dict[str, str] = {
     "edits": "rendered_prompt",
     "pipeline_overlay": "pipeline_param_catalogue",
     "shots": "demo_pool",
@@ -154,9 +155,11 @@ def build_l1_response_schema(
     recombination: RecombinationOffer | None = None,
     field_names: Mapping[str, str],
     length_budget: int,
+    marked: int,
+    k_max: int,
 ) -> dict[str, Any]:
     """Returns the BARE schema: an envelope nests it where the provider reads no ``type`` and every constraint goes inert.
-    ``None`` *recombination* withdraws the slot."""
+    ``None`` *recombination* withdraws the field."""
     raw_schema = L1GenerateOutput.model_json_schema()
     defs = raw_schema.pop("$defs", {})
     inlined = _inline_refs(raw_schema, defs)
@@ -167,8 +170,7 @@ def build_l1_response_schema(
     if recombination is None:
         del inlined["properties"]["recombinations"]
     else:
-        slot = inlined["properties"]["recombinations"]
-        slot["anyOf"] = [recombinations_schema(recombination), {"type": "null"}]
+        inlined["properties"]["recombinations"]["anyOf"] = [recombinations_schema(recombination), {"type": "null"}]
 
     variant_items = inlined["properties"]["variants"]["items"]
     variant_props = variant_items["properties"]
@@ -220,17 +222,19 @@ def build_l1_response_schema(
     else:
         del variant_props["edits"]
     if prompt_nodes:
-        shot_list = {"type": "array", "items": {"type": "integer"}}
+        # `validators.py::l1_shots_in_demo_pool` refuses the arm past it.
+        shot_list = {"type": "array", "items": {"type": "integer"}, "maxItems": k_max}
         _arm(variant_props["shots"])["properties"] = {node.name: shot_list for node in prompt_nodes}
     else:
         del variant_props["shots"]
 
-    for slot, panel in _SLOT_PANEL.items():
+    for field, panel in _FIELD_PANEL.items():
         if panel in silent_panels:
-            variant_props.pop(slot, None)
+            variant_props.pop(field, None)
 
     variant_props["evidence_grounding"] = _said(variant_props["evidence_grounding"])
-    variant_props["targets_rows"] = _said(variant_props["targets_rows"])
+    # A host may ignore it: `schemas.py::build_l1_response_model` cuts the list at the same bound.
+    variant_props["targets_rows"] = {**_said(variant_props["targets_rows"]), "maxItems": rows_bound(marked)}
 
     # Rename LAST: every key above is addressed by its real field name.
     if field_names:

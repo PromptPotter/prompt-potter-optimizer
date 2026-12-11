@@ -102,11 +102,17 @@ NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
     # The rows and their transcripts sit on the floor; an L4 row's transcript is its inner run.
     "l1_critique": NodeLayoutSpec(
         extras=frozenset({"measurand", "axis_memory"}),
-        # The rows a cluster may span and their runs, as many as its `TranscriptKnobs` declare.
-        # `mutation_memory` is the one carrier of the tried mechanisms a cluster must not restate.
-        mandatory=frozenset({"diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}),
+        # The prompt the rows failed under, whole or the call does not run; the rows a cluster may
+        # span and their runs, as many as its `TranscriptKnobs` declare. `mutation_memory` is the
+        # one carrier of the tried mechanisms a cluster must not restate.
+        mandatory=frozenset(
+            {"rendered_prompt", "diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}
+        ),
         floor=L1Layout(
+            # What the task asks, as `l1_generate` reads it: an unframed run renders none.
+            task_intent=["task_context"],
             problem_description=[
+                "rendered_prompt",
                 # The rows a cluster must span, or `schemas.py::critique_response_model` drops it.
                 "detectable_move",
                 "confounds",
@@ -117,7 +123,7 @@ NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
                 "sample_transcripts",
                 "failing_samples",
                 "l1_failures",
-            ]
+            ],
         ),
     ),
     # `task_context` is off the floor (L2 cannot write the framing); the directives are mandatory so no L4 edit severs the channel.
@@ -201,12 +207,13 @@ del _node, _spec, _floor_ph, _early
 def layout_json_schema(
     spec: NodeLayoutSpec, *, description: str, withheld: frozenset[str] = frozenset()
 ) -> dict[str, Any]:
-    """Keyed by the spec's REGIONS, each an array of its legal panels, so the wire states both menus; a host may enforce none of it, so `unplaceable_edit` and `validate_l1_layout` still decide."""
-    panels = {"type": "string", "enum": sorted(spec.possible - withheld)}
+    """Keyed by the spec's REGIONS, each an array of its legal panels and no longer than they are many, so the wire states both menus; a host may enforce none of it, so `unplaceable_edit` and `validate_l1_layout` still decide."""
+    legal = sorted(spec.possible - withheld)
+    region = {"type": "array", "items": {"type": "string", "enum": legal}, "maxItems": len(legal)}
     return {
         "type": "object",
         "description": description,
-        "properties": {region: {"type": "array", "items": panels} for region in spec.regions},
+        "properties": dict.fromkeys(spec.regions, region),
         "additionalProperties": False,
     }
 
@@ -232,7 +239,7 @@ def unplaceable_edit(raw_layout: object, spec: NodeLayoutSpec) -> ValidatorOutco
         return None
     return ValidatorOutcome(
         validator_id="l1_layout_unparseable",
-        evidence={"not_a_slot": stray, "placed_twice": twice, "slots": list(spec.regions)},
+        evidence={"not_a_region": stray, "placed_twice": twice, "regions": list(spec.regions)},
     )
 
 
@@ -284,14 +291,16 @@ def validate_l1_layout(
     if early:
         outcomes.append(
             ValidatorOutcome(
-                validator_id="l1_layout_voids_prefix", evidence={"panels": early, "stable_slot": VOLATILE_REGION}
+                validator_id="l1_layout_voids_prefix", evidence={"panels": early, "volatile_region": VOLATILE_REGION}
             )
         )
 
     # SOFT: L2 spent a fire on nothing.
     if prior_layout is not None and layout == prior_layout:
         outcomes.append(
-            ValidatorOutcome(validator_id="l1_layout_unchanged_from_prior", evidence={"slots": list(L1_LAYOUT_REGIONS)})
+            ValidatorOutcome(
+                validator_id="l1_layout_unchanged_from_prior", evidence={"regions": list(L1_LAYOUT_REGIONS)}
+            )
         )
 
     return LayoutValidationResult(is_valid=is_valid, outcomes=outcomes)
@@ -310,7 +319,7 @@ def edit_layout(
     raw_layout: Any, spec: NodeLayoutSpec, *, base: L1Layout
 ) -> tuple[L1Layout | None, LayoutValidationResult]:
     """The one door of a layout edit: *raw_layout* refused (`unplaceable_edit`), else laid on
-    *base* as a per-slot edit and judged against it. The layout is ``None`` where none was asked
+    *base* as a per-region edit and judged against it. The layout is ``None`` where none was asked
     or it fails."""
     if breach := unplaceable_edit(raw_layout, spec):
         return None, LayoutValidationResult(False, [breach])
