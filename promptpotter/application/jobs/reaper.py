@@ -13,6 +13,7 @@ from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.llm.pricing import refresh_rates, refresh_route_answers
 from promptpotter.infrastructure.store.io import refuse_on_event_loop
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
+from promptpotter.infrastructure.store.read_model import file_checkpoints
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said
@@ -22,7 +23,7 @@ from promptpotter.shared.identity import default_identity
 SWEEP_EVERY_S = 900.0
 
 # The periodic steps, each returning its faults to `_recorded`, any process's.
-SWEEP_STEP, ORPHANS_STEP = "sweep", "orphans"
+SWEEP_STEP, ORPHANS_STEP, CHECKPOINTS_STEP = "sweep", "orphans", "checkpoints"
 ROUTE_ANSWERS_STEP, RATES_STEP, RELEASE_STEP = "route-answers", "rates", "release"
 _PRICES = (
     (RATES_STEP, lambda: [f] if (f := refresh_rates().unfetched()) else []),
@@ -117,8 +118,13 @@ def sweep(root: Root) -> None:
         )
         return undeleted
 
+    def checkpoints() -> list[str]:
+        file_checkpoints()  # no read files one: what this process read of a file nobody appends to is filed here
+        return []
+
     sweep_dead_cycles(root)
     _recorded(root, ORPHANS_STEP, orphans)
+    _recorded(root, CHECKPOINTS_STEP, checkpoints)
 
 
 async def periodic_sweep(root: Root, *, interval_s: float = SWEEP_EVERY_S) -> None:

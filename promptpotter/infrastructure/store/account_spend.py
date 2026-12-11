@@ -14,7 +14,7 @@ from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.spend import ZERO_SPEND, PaidSpend, UserSpend
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
-from promptpotter.infrastructure.store.read_model import LedgerIndex, folded, money_on
+from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 
 
@@ -115,7 +115,7 @@ def account_bill(charges: ChargeBook) -> PaidSpend:
 
 def billed_under(charges: ChargeBook, roots: Iterable[Path]) -> dict[Path, UserSpend]:
     """What the host's key billed the account in its coupon's window (`Granted.since`) for the sends that landed under
-    each of *roots* (a torn mint's directory): a landing that deletes it refunds that (`Refund`). Folded once, held by no
-    index, so a landing's plan writes nothing (no fold checkpoint)."""
-    bills = folded(charges.path, _Bills, start=None, until=None)
-    return {root: bills.billed_under(PurePosixPath(charges.held_on(root))) for root in roots}
+    each of *roots* (a torn mint's directory): a landing that deletes it refunds that (`Refund`)."""
+    return LedgerIndex.of(charges.path).view(
+        _Bills, read=lambda bills: {root: bills.billed_under(PurePosixPath(charges.held_on(root))) for root in roots}
+    )

@@ -295,6 +295,10 @@ class _LineTail:
     def _feed(self, raw: bytes) -> None:
         self._feeder.line(self._lines, raw)
 
+    def _file(self) -> None:
+        """Under the lock, by a WRITER alone (this process's append, `file_checkpoints`), never a read: what its
+        checkpoint files once the lock is released. A tail that keeps none files nothing."""
+
     def _refresh(self) -> None:
         sig = file_sig(self._path)
         if sig == self._sig:
@@ -311,12 +315,13 @@ class _LineTail:
     def _take(self, raw: bytes, at: range) -> bool:
         """Under the lock: whether *raw*, appended at *at*, was this tail's next line, now fed. A tail that met its
         file absent takes an append landing at byte 0, the file's first line, its folds restarted on the file as it now
-        starts (a fork's mint names its parent), and the inode it landed in marks it."""
+        starts (a fork's mint names its parent), and the inode it landed in marks it: a mark with an inode is a file
+        read up to its end, whatever the signature, so a batch's later lines are taken too."""
         sig = file_sig(self._path)
         if self._mark.inode is None and sig is not None and not at.start:
             self._reset()
             self._mark = FileMark(0, sig[0])
-        elif self._sig is None or self._mark.end != at.start:
+        elif self._mark.inode is None or self._mark.end != at.start:
             return False
         self._feed(raw)
         self._lines += 1
@@ -636,10 +641,9 @@ class _Frames:
                         self._unwritten.pop(number, None)
                     self._naming = {serial: names for serial, names in self._naming.items() if serial > head.serial}
                     self._keep(head.names.union(*self._naming.values()))
-        except NotFoundError:
-            return
-        except OSError as exc:
-            logger.warning("fold checkpoint %s not written: %s", self.path, exc)
+        except OSError, NotFoundError:
+            # A cache: its fault stops no append, and a home that takes no checkpoint is its probe's to report
+            # (`application/health.py::probes`).
             return
         if not subject.exists():
             drop_checkpoints(subject)
@@ -649,9 +653,10 @@ class _CheckpointedTail(_LineTail):
     """A line file's tail, which a cold process resumes from its ONE checkpoint, filed by the subject alone (its
     directory's path under its home, `io.py::checkpoints_of`, which its delete takes, its name and *name*): its *kept*
     folds at a `FileMark`, which the file proves it still holds at the next read (`io.py::holds_mark`: the line ending at
-    that offset, never an inode, which a copy of the home does not keep, or a clock), or it is read whole. Every `CHECKPOINT_EVERY_LINES` lines read past one,
-    and at each round close, the next head replaces it in place, so a cold read folds fewer lines than that past the
-    last; no line of the file is cut. Before the head, the file keeps the kept folds at each round close (`_cut`), read
+    that offset, never an inode, which a copy of the home does not keep, or a clock), or it is read whole. A WRITER files
+    it, never a read: the process that appends, every `CHECKPOINT_EVERY_LINES` lines past one and at each round close,
+    and the sweep, for a file this process read and no process appends to (`file_checkpoints`). The next head replaces
+    the last in place, so a cold read folds fewer lines than that past it; no line of the file is cut. Before the head, the file keeps the kept folds at each round close (`_cut`), read
     alone where a cut starts, each added once (`_Frames`). Only this process's code writes the home's cache, so its
     pickle is trusted; one that does not load, holds another roster or was folded by other code is refolded and
     overwritten."""
@@ -696,10 +701,6 @@ class _CheckpointedTail(_LineTail):
         # The round closes the file keeps, and those folded since it was written, pickled as they stood.
         self._cuts = []
         self._pending: list[tuple[int, _Pickled]] = []
-
-    def _refresh(self) -> None:
-        super()._refresh()
-        self._file()
 
     def _kept_of(self, feeder: _Feeder) -> _Cut | None:
         if not self._kept <= feeder.folds.keys():
@@ -806,6 +807,7 @@ class Log[R]:
                 for raw, at in appended.each():
                     if not tail._take(raw, at):
                         break
+                tail._file()
         ring(self.path)
         return appended
 
@@ -1084,6 +1086,7 @@ class LedgerIndex(_CheckpointedTail):
         with self._lock:
             if not self._take(raw, at):
                 self._refresh()
+            self._file()
             offset = self._lines - 1
             if self._mark.end > at.stop:
                 with open(self._path, "rb") as fh:
@@ -1164,11 +1167,10 @@ class LedgerIndex(_CheckpointedTail):
 
     def bank(self, until: int | None, book: Money, through: int, *, enclosed: bool) -> None:
         """The money fold to *until*: its usage lines below *through* banked at their price on *book*, read after
-        them (`MoneyFold.bank`), so the checkpoint written next resumes them priced."""
+        them (`MoneyFold.bank`), so the checkpoint a writer files next resumes them priced: a read reaches this."""
         with self._lock:
             if cast("MoneyFold", self._slot(MoneyFold, until)).bank(book, through, enclosed=enclosed):
                 self._rebanked |= until is None or until >= self._lines
-                self._file()
 
     def _slot(self, fold: _Make, until: int | None) -> LedgerFold[Any, Any]:
         self._open(fold)
@@ -1192,7 +1194,6 @@ class LedgerIndex(_CheckpointedTail):
         self._feeder.refused = refused
         for stale in [key for key in self._prefixes if key[0] in joining]:
             del self._prefixes[stale]
-        self._file()
 
     def _prefix(self, fold: _Make, until: int) -> LedgerFold[Any, Any]:
         held = self._prefixes.pop((fold, until), None)
@@ -1427,6 +1428,16 @@ def line_view[V](path: Path, fold: type[LineFold[V]]) -> V:
         tail._refresh()
         tail._feeder.vouch(fold)
         return cast("LineFold[V]", tail._feeder.folds[fold]).value()
+
+
+def file_checkpoints() -> None:
+    """Each tail this process holds files what an append to it would file now. A file no process appends to (a finished
+    run's ledger, once the code that folded it moved) has no other writer: the sweep's step (`reaper.py::sweep`)."""
+    with _REGISTRIES_LOCK:
+        held = [*LedgerIndex._registry.values(), *_LINE_TAILS.values()]
+    for tail in held:
+        with tail._lock:
+            tail._file()
 
 
 class Moment(NamedTuple):

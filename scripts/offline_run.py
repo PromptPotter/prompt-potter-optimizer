@@ -1988,19 +1988,17 @@ def served_reads(cycle: Path) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for minted in sorted(cycle.parent.iterdir()):
         held = LedgerIndex.of(CycleLayout(minted).ledger)
-        tails = held.view(CycleState, read=CycleState.ray)
+        pages = [held.live(CycleState).ray_page(inner, None, None) for inner in (False, True)]
         out[minted.name] = _plain(
             {
                 "audits": round_audits(minted, sorted(read_line(minted, OWN_ROUNDS).rounds)),
                 "chat": held.view(CycleState, read=CycleState.chat),
                 "ray": [
                     {
-                        "total": tail.total,
-                        "rows": [
-                            {"at_offset": r.offset, "ts": r.ts, "heard": r.heard, "row": r.row} for r in tail.rows
-                        ],
+                        "total": len(rows),
+                        "rows": [{"at_offset": r.offset, "ts": r.ts, "heard": r.heard, "row": r.row} for r in rows],
                     }
-                    for tail in tails
+                    for rows, _ in pages
                 ],
             }
         )

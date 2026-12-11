@@ -222,6 +222,8 @@ class LiveDashboard(DashboardFacts):
     round_walk_cells_ceiling: int
     # Each arm's latest verify and bench pass, in flight or ended; served on its `LineArm`.
     verification: list[VerificationMark] = Field(default_factory=list)
+    # How many lines moved what `rounds` serves (a close, a graded pass): the closed series' stamp, in no checkout.
+    series_moves: int = Field(default=0, exclude=True)
 
     def orphaned(self, spare: MeasurementRole | None = None) -> list[VerificationMark]:
         """The passes, each still running and not of kind *spare* ended stopped: its process is gone ungraded."""
@@ -261,6 +263,7 @@ _Dashboarded = (
     | BackendWarningRecord
     | PhaseRecord
     | PassGradedRecord
+    | RoundClosedRecord
     | ArmRecord
     | SampleStartedRecord
     | SampleScoredRecord
@@ -335,6 +338,8 @@ class DashboardFold:
                 self._phase(record)
             case PassGradedRecord():
                 self._pass_graded(record)
+            case RoundClosedRecord():
+                self.state.series_moves += 1
             case ArmRecord():
                 self._arm(record, live)
             case SampleStartedRecord():
@@ -405,6 +410,7 @@ class DashboardFold:
             self._set_phase(around[0], step=around[1])
 
     def _pass_graded(self, record: PassGradedRecord) -> None:
+        self.state.series_moves += 1
         taken = record.verification
         opened = _opened(taken.kind, taken.arm, len(taken.sample_keys))
         match read := record.reading:

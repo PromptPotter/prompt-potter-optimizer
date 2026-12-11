@@ -282,8 +282,7 @@ def move_tree(src: Path, dst: Path) -> None:
         for name in [held for held in _STAMPS if _spelled(held).startswith(under)]:
             os.close(_STAMPS.pop(name))
         os.rename(long_form(src), long_form(dst))
-    if (kept := checkpoints_of(src)) is not None:
-        rmtree_robust(kept)
+    drop_checkpoints(src)
 
 
 # The stamp truncates at this length, its epoch one byte longer before and after (odd between), so

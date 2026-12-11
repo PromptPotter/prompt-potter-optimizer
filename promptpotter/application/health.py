@@ -18,7 +18,7 @@ from promptpotter import connectors
 from promptpotter.application.account import SignInRefusal, record_refusal, registered_or_default_identity
 from promptpotter.application.datasets.startability import offer_connectors
 from promptpotter.application.preflight import probe_backend
-from promptpotter.config.paths import source_checkout_root, webapp_static_root
+from promptpotter.config.paths import FOLD_CHECKPOINTS_DIR, source_checkout_root, webapp_static_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
@@ -230,9 +230,30 @@ def _webapp_probe() -> Probe:
     return Probe(WEBAPP_BUNDLE, check, REBUILD)
 
 
+FOLD_CHECKPOINTS = "home:fold-checkpoints"
+
+
+def _fold_checkpoints(home: Path) -> Probe:
+    """A fold's checkpoint is a cache, so a write it is refused stops no append and is said nowhere else
+    (`read_model.py::_Frames.write`): a home that takes none folds every file whole at each cold read."""
+    kept = home / FOLD_CHECKPOINTS_DIR
+
+    def written() -> Reading:
+        try:
+            kept.mkdir(parents=True, exist_ok=True)
+            tempfile.TemporaryFile(dir=kept, suffix=".pickle").close()
+        except OSError as refusal:
+            return Reading("broken", f"{kept} takes no write ({type(refusal).__name__}): every cold read folds whole")
+        return Reading("held", "takes a write")
+
+    fix = f"make {kept} a directory the app's user writes"
+    return Probe(FOLD_CHECKPOINTS, partial(asyncio.to_thread, written), fix)
+
+
 def probes(root: Root) -> list[Probe]:
     """The roster: every remote backend endpoint the offer reaches, an unaddressed backend included, every configured
-    sign-in provider, every LLM key, the operator's channel where one is configured, and a checkout's built page."""
+    sign-in provider, every LLM key, the operator's channel where one is configured, a checkout's built page, and the
+    home's fold checkpoints."""
     paths = IdentityPaths(root.projects_root)
     bundle = build_identity_bundle(paths)
     redeem = {
@@ -255,6 +276,7 @@ def probes(root: Root) -> list[Probe]:
             else []
         ),
         *([_webapp_probe()] if source_checkout_root() is not None else []),
+        _fold_checkpoints(root.home),
     ]
 
 

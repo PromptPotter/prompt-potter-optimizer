@@ -35,7 +35,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY | none yet · 16 rows | L, B unv. | — |
-| B | R14 | a fault is a filed fact | OPEN | none yet · 5 rows | L unv. | beside R13 where files allow |
+| B | R14 | a fault is a filed fact | OPEN | none yet · 4 rows | L unv. | beside R13 where files allow |
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | R13; decision: a run's budget read live |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | PARTLY | `code="…"` literals 145/56 | L | — |
@@ -50,7 +50,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 17 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 8 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | none yet · 3 rows | none | — |
-| D 1 | R25 | a served value is its aggregate plus the live round | PARTLY | none yet · 5 rows | none | — |
+| D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
 | D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a–c) | hand-read states → 0 · 3 rows | none | — |
 
@@ -405,12 +405,10 @@ stand · keys: L (record kinds); B unv. where a walk's ordinal reaches the trace
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
-Lane B, beside R13 where files allow (its `opening.py` rows ride R04, its `read_model.py` row R25) · **OPEN** ·
-probe: none yet; 5 rows stand · keys: L unv. · files: `read_model.py`, `campaign_store.py`,
+Lane B, beside R13 where files allow (its `opening.py` rows ride R04) · **OPEN** ·
+probe: none yet; 4 rows stand · keys: L unv. · files: `campaign_store.py`,
 `jobs/launcher/opening.py`, `run_stop.py`.
 
-- **A checkpoint that never lands is reported nowhere** (checkpoint-frames-bounded, 12-11):
-  `read_model.py::_Frames.write` turns an `OSError` into a warning. Root: a checkpoint's fault has no record.
 - **`list_campaigns` drops an unreadable manifest into a log** (hubs-2, 11-18):
   `promptpotter/infrastructure/store/campaign_store.py::CampaignStore.list_campaigns` —
   `logger.warning` then `continue`: the account holds a campaign no surface reports — the
@@ -1016,30 +1014,14 @@ Lane D · **PARTLY** (`e8feb5f63`) · probe: none yet; 3 rows stand · keys: non
 
 ## R25 · A served value is its aggregate plus the live round; a checkpoint is written by a writer
 
-Lane D · **PARTLY** (`eb40b1b33`) · probe: none yet; 5 rows stand · keys: none · files: `read_model.py`,
-`served_dashboard.py`, `dashboard_fold.py`. Its readings (a re-score that disagrees, a cold dashboard read's race, a
-cold read's unpickling): [`gate-readings.md`](../operations/gate-readings.md).
-
-- **The live reads re-serve history per poll** (a hot-path pass, ✓ unless reported): `snapshot_frame`
-  re-folds per connect, a ray page re-folds per "older", and `served_dashboard.py::_serve` dumps every
-  closed round and arm per poll to hash `series_version` and asks `line_retired`, which re-reads every
-  cycle's rounds (the wire half is closed: a held series re-sends no closed round). Root: a value is its
-  aggregate plus the live round, never a copy of its history: the series version and the line's
-  aggregates are a dashboard fold stamped at each close. **Re-test:** a poll naming the series it holds
-  reads no closed round.
-- **A read through the shared index writes a snapshot** (x15-kern, 12-02): `read_model.py::_CheckpointedTail._file`
-  writes under an opened home on a read path, so any read a landing's plan adds would bring the dry-run write back.
-  Root: a snapshot is written by a writer, never a read. **Re-test:** a dry-run that reads through the index leaves
-  the data root's file list unchanged.
-- **An install or research definition edit ticks no feed** (those tiers sit off every stamp); the cells ETag
-  does move (`dataset_access.py::definition_version`). **Re-test:** a definition edit moves the dataset's feed version.
-- **A run's last round close may never be filed as a cut** (checkpoint-frames-bounded, 12-11): a close folded by
-  `_take` after the last `_file` stays in `_pending` until a refresh. **Re-test:** a finished run's checkpoint
-  holds a cut at its last close.
-- **A nested address's input stamp walks the whole family** (S1b, 12-04): `read_params.py::HierarchySubtreeParams`'
-  `validated` stamps every store of the top campaign's family, which is 53% of an inner run's 0.5 s read. Root: the
-  stamp covers the stores the body reads. Needs a proof that an outer-only write never serves a stale 304.
-  **Re-test:** an inner read's stamp reads its own campaign's stores, and an outer write still moves the outer's.
+Lane D · **DONE** · probe: `git grep -cE "self\._file\(\)|version = stable_hash\(|line_retired\(|iter_family_cycles\(|rmtree_robust\(kept\)"
+-- promptpotter/infrastructure/store/read_model.py promptpotter/application/served_dashboard.py
+promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 3 lines (`LedgerIndex.land`'s, an
+append; the one kept read of `line_retired`; a nested address's walk of its own family), and
+`tests/edges/test_family_ray_queries.py::test_every_page_of_a_long_ray_is_a_slice_that_folds_no_line_and_opens_no_file`;
+0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
+disagrees, a cold dashboard read's race, a cold read's unpickling): [`gate-readings.md`](../operations/gate-readings.md).
+The heading stands while R24 cites it.
 
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
@@ -1169,8 +1151,6 @@ tables) · probe:
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
-- `promptpotter/infrastructure/store/io.py` · `move_tree`'s `rmtree_robust(kept)` over `checkpoints_of(src)` →
-  `drop_checkpoints(src)`; a moved subject leaves nothing under its old mirror (R25)
 - `promptpotter/infrastructure/store/campaign_store.py` · `git grep -n "int | None" --
   promptpotter/infrastructure/store/campaign_store.py` names `CampaignStore.append` → names no append;
   `promptpotter/infrastructure/llm/telemetry.py` · `git grep -c "def billing_ledger" -- promptpotter` 1 → 0, its

@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from factories import fact_root
+from factories import LAUNCHED_DATASET, fact_root, installed_family
 from fastapi import Response
 from offline_world import Router
 from world import World
@@ -25,6 +25,7 @@ from promptpotter.domain.command_payloads import SetCampaignLabelPayload
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import RunPhase
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import rmtree_robust
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for
 from promptpotter.infrastructure.store.session_pointer import save_active_pointer, swap_pointer
@@ -195,4 +196,23 @@ def test_clearing_the_active_pointer_moves_the_accounts_feed_version(
     swap_pointer(built_stores.base_dir, held_cycle.hop, None)
     assert cycle_reads.feed_versions(built_stores, jobs, "account")["account"].n > pointed.n, (
         "clearing the active pointer left the account's feed version standing"
+    )
+
+
+def test_a_hand_edit_to_a_definition_no_campaign_names_moves_the_feed_its_picker_stands_on(
+    built_stores: Stores, tmp_path: Path
+) -> None:
+    # An authored tier has no writer and this definition no campaign (one a campaign names moves `store:`,
+    # `test_supersede.py`'s fact): the dataset picker's read stands on `account`, which is all that can re-ask it.
+    installed_family(built_stores)
+    assert not built_stores.campaigns.list_campaign_ids(), "guard: no campaign names it"
+    jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    stood = cycle_reads.feed_versions(built_stores, jobs, "account")["account"]
+    assert cycle_reads.feed_versions(built_stores, jobs, "account")["account"] == stood, "an unmoved account moved"
+    with (resolve_dataset(built_stores, LAUNCHED_DATASET).directory / DEFINITION_FILE).open(
+        "a", encoding="utf-8"
+    ) as hand:
+        hand.write("\n# an operator's hand edit\n")
+    assert cycle_reads.feed_versions(built_stores, jobs, "account")["account"].n > stood.n, (
+        "a hand edit to an offered definition left the feed its picker stands on unmoved"
     )

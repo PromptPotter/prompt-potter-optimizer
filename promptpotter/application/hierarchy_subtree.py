@@ -4,7 +4,7 @@ A fork IS a cycle, hung off the candidate it was cut from; status is derived aft
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
 from difflib import SequenceMatcher
@@ -33,6 +33,7 @@ from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, fila
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.hierarchy import (
     CampaignDeep,
@@ -62,7 +63,7 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
-from promptpotter.infrastructure.store.read_model import Moment
+from promptpotter.infrastructure.store.read_model import LedgerIndex, LedgerSpan, Moment, derived
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import NotFoundError
 
@@ -756,13 +757,37 @@ def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: Cycle
     return Moment(layout.ledger, at)
 
 
+def _placing(state: CycleState) -> Hashable:
+    """What `_place_lines` reads of one cycle's ledger: its mint is the ledger's own, so the rest is the fork that
+    superseded it, the rounds it states and each arm it announced, as it stands."""
+    arms = state.narration
+    return (
+        state.facts.superseded_by,
+        state.standing.entered,
+        tuple(state.standing.rounds),
+        tuple((at, arms.state(*at).role) for at in arms),
+    )
+
+
 def line_retired(stores: Stores, hop: CycleHop, moment: Moment | None) -> frozenset[str]:
     """Every candidate of *hop*'s campaign the tree tags `superseded` (retired or rewound), by
-    address: its cycles' lines placed as the tree places them, and nothing of the tree built."""
-    inside = stores.campaigns.subject(hop).inside
-    held = campaign_cycle_reads(stores, stores.campaigns.campaign(hop.campaign_id), moment=moment)
-    placed = _place_lines(stores, _listed(held, inside), moment)
-    return frozenset(a for a, c in placed.items() if c.status != "live")
+    address: its cycles' lines placed as the tree places them, and nothing of the tree built. A campaign of one
+    cycle retires none; another's set is kept until a mint, a supersede, a round or an arm moves what places it."""
+    cycles = stores.campaigns.campaign_cycle_hops(hop.campaign_id)
+    if len(cycles) < 2:
+        return frozenset()
+    ledgers = map(stores.campaigns.ledger, cycles)
+    spans = [LedgerSpan(ledger) if moment is None else moment.span(ledger) for ledger in ledgers]
+
+    def placed() -> frozenset[str]:
+        inside = stores.campaigns.subject(hop).inside
+        held = campaign_cycle_reads(stores, stores.campaigns.campaign(hop.campaign_id), moment=moment)
+        return frozenset(
+            a for a, c in _place_lines(stores, _listed(held, inside), moment).items() if c.status != "live"
+        )
+
+    sig = tuple(LedgerIndex.of(span.path).view(CycleState, span.until, read=_placing) for span in spans)
+    return derived(("line_retired", *spans), sig=sig, compute=placed)
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:

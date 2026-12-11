@@ -532,16 +532,23 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
         return _addressed(caller, self.address)
 
     def validated(self, caller: Caller) -> Validated:
-        """Every store the TOP campaign's family spans: the body is built from all of them, a
-        scoring pass on one among its live jobs (`hierarchy_listing.py::store_version`)."""
+        """The stores the body reads for its address, a scoring pass on one among its live jobs
+        (`hierarchy_listing.py::store_version`): its own campaign's family, which it builds, and each campaign
+        enclosing it, down whose lines it is placed (`hierarchy_subtree.py::_Build.holding`); a sibling's is none."""
         stores = self.stores(caller)
-        root = Subject.parse_address(self.address).root_campaign_id
-        family = iter_family_cycles(stores, (stores.campaigns.campaign(root).root_hop,))
+        subject = Subject.parse_address(self.address)
+        own = inner_tree(stores, subject.inside).campaigns.campaign(subject.campaign_id).root_hop
+        read = [
+            *(
+                (inner_tree(stores, subject.inside[:depth]), hop.campaign_id)
+                for depth, hop in enumerate(subject.inside)
+            ),
+            *((c.store, c.path[-1].campaign_id) for c in iter_family_cycles(stores, (*subject.inside, own))),
+        ]
         campaigns: dict[Path, frozenset[str]] = {}
-        for cycle in family:
-            held = campaigns.get(cycle.store.base_dir, frozenset())
-            campaigns[cycle.store.base_dir] = held | {cycle.path[-1].campaign_id}
-        version = entries_version([c.store for c in family], campaigns)
+        for store, campaign_id in read:
+            campaigns[store.base_dir] = campaigns.get(store.base_dir, frozenset()) | {campaign_id}
+        version = entries_version([store for store, _ in read], campaigns)
         return Validated((version, self), lambda: self.answer(caller))
 
     def answer(self, caller: Caller) -> HierarchyEntry:

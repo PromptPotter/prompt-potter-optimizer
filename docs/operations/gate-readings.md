@@ -134,6 +134,8 @@ the old area sections and is superseded by the root it names, or by none.
   read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both green on rerun.
   Suspected root: a read of a half-written banked file, or a model built before its class completes; wr2-fold: not
   reproduced offline, and the fold does not touch it; the half-written-file suspect is `served_dashboard.py`'s.
+  r25 (12-11): not reproduced, a replay of every line of the offline straight and walk homes' 24 ledgers (7 651
+  dashboard reads) raised none, and a read files nothing now, so the half-written-file suspect is no read's.
   **Rides with:** area 11's chain. **Re-test:** a dashboard read during a launch's first write answers the starting
   state, never a 500.
 - **A re-score under the served formula disagrees with the served tree** (S1, 12-04, PLAUSIBLE, root unmeasured;
@@ -203,7 +205,10 @@ the old area sections and is superseded by the root it names, or by none.
 - **A cold read's wall is its objects frames' unpickling** (s3c-store-rowsb, 12-10; restated by
   checkpoint-frames-bounded; R25): a cold process's first read · the offline walk home (24 ledgers) · 1.4 s, 0.88 s
   of 0.95 in `_Frames._read_past` and 0.34 of that in `find_class`, mostly `model_rebuild` of deferred models ·
-  owed, **Re-test:** a profile of the first read on the desk-sized home, by function.
+  r25 (12-11), every cycle's dashboard · the same home (23 cycles), past its imports: 0.60 s and 119 lines fed on
+  checkpoints the sweep filed, 1.05 s and 13 695 lines where they are another code's (a read files none:
+  `read_model.py::file_checkpoints`), 0.79 s and 358 lines at `d1526bc71` · owed, **Re-test:** a profile of the first
+  read on the desk-sized home, by function.
 - **The paid L4 browser walk's stop was sized for one inner round** (reported):
   `research/datasets/promptpotter-self/e2e/dataset.yaml:30`'s `usd: 0.05` predates the depth-2 floor, and the same
   stop now pays the held-out seat's outer bench passes (the origin's, one per adoption), so

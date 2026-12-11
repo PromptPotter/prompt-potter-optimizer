@@ -3,12 +3,14 @@
 import base64
 import hashlib
 import json
+import math
 from bisect import bisect_left
+from functools import partial
 from pathlib import Path
 
 from promptpotter.domain import activity, cycle_state, narration
 from promptpotter.domain.cycle_paths import CyclePath, Subject
-from promptpotter.domain.cycle_state import CycleState, LedgerClock, RayRow, RayTail
+from promptpotter.domain.cycle_state import CycleState, RayRow
 from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFacts
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import FamilyCycle
@@ -27,26 +29,15 @@ _CURATION_TAG = (
 )
 
 
-def _tail(ledger: Path, depth: int, until: int | None = None) -> RayTail:
-    return LedgerIndex.of(ledger).view(CycleState, until, read=CycleState.ray)[min(depth, 1)]
-
-
-def _read_curated(
-    ledger: Path, *, encoded_path: str, depth: int, keep: int, bound: RayCursor | None
-) -> tuple[list[RayRow], bool]:
-    tail = _tail(ledger, depth)
+def _page(cycle: FamilyCycle, key: str, keep: int, bound: RayCursor | None) -> tuple[list[RayRow], bool]:
+    """The cycle's newest *keep* rows below *bound*, and whether rows stand below them. A ledger's rows sort by
+    `(epoch, offset)`, so where its key is not the bound's, the key decides every row at the bound's epoch at once."""
+    below = None
     if bound is not None:
-        below = [r for r in tail.rows if (r.epoch, encoded_path, r.offset) < bound]
-        if len(below) < keep and tail.total > len(tail.rows):
-            # A row's epoch is its ledger's clock, which never runs back, so the rows below the
-            # bound are a prefix's: the state at the first line past it holds them.
-            clock = LedgerIndex.of(ledger).view(LedgerClock)
-            until = next((at for at, epoch in enumerate(clock) if (epoch, encoded_path, at) >= bound), len(clock))
-            deeper = _tail(ledger, depth, until)
-            return deeper.rows[-keep:], deeper.total > keep
-        older = tail.total - len(tail.rows) + len(below)
-        return below[-keep:], older > keep
-    return tail.rows[-keep:], tail.total > keep
+        epoch, path, offset = bound
+        below = (epoch, math.inf if key < path else offset if key == path else -1)
+    read = partial(CycleState.ray_page, inner=cycle.depth > 0, below=below, keep=keep)
+    return LedgerIndex.of(cycle.store.campaigns.ledger(cycle.path[-1])).view(CycleState, read=read)
 
 
 def _encode_ray_cursor(key: RayCursor) -> str:
@@ -97,9 +88,8 @@ def build_family_ray(cycles: list[FamilyCycle], *, limit: int, before: RayCursor
     truncated = False
 
     for cycle in cycles:
-        ledger = cycle.store.campaigns.ledger(cycle.path[-1])
         key = Subject.of(cycle.path).address
-        rows, dropped = _read_curated(ledger, encoded_path=key, depth=cycle.depth, keep=limit, bound=before)
+        rows, dropped = _page(cycle, key, limit, before)
         truncated = truncated or dropped
         for row in rows:
             pool.append(((row.epoch, key, row.offset), cycle.path, row))

@@ -33,6 +33,7 @@ from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
+from promptpotter.infrastructure.store.dataset_access import definition_names, definition_version
 from promptpotter.infrastructure.store.family_ray_queries import (
     RayCursor,
     build_family_ray,
@@ -189,9 +190,10 @@ class CycleFrame(ProjectionEnvelope):
 
 
 def _snapshot(tail: CycleLedgerTail, cycle: ViewedCycle) -> CycleFrame:
-    dash = served_dashboard(cycle.stores, cycle.hop)
-    folded = dash.at_offset if isinstance(dash, ServedDashboard) else None
-    return CycleFrame(**dict(tail.snapshot_frame(folded)), payload=dash)
+    """The frame names the head its tail met, and the dashboard, read after it, holds at least that head: a line
+    landing between the two is in the dashboard and is the tail's next frame too, a re-ask, never a line missed."""
+    frame = tail.snapshot_frame()
+    return CycleFrame(**dict(frame), payload=served_dashboard(cycle.stores, cycle.hop))
 
 
 async def cycle_event_frames(caller: Caller, cycle: ViewedCycle) -> AsyncGenerator[CycleFrame]:
@@ -311,6 +313,16 @@ class _Owned:
 _OWNED: dict[str, _Owned] = {}
 
 
+def _offered_definitions(stores: Stores) -> tuple[object, ...]:
+    """Each definition the account is offered, its own then the install's, at its files' stats: an authored tier has no
+    writer, so a hand edit moves no stamp, and the listing that offers one no campaign names stands on `account`."""
+    if not stores.holds_account:
+        return ()
+    install = stores.install_datasets_root
+    names = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
+    return tuple(definition_version(stores, name) for name in sorted(names))
+
+
 def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[str, FeedVersion]:
     """Each subject *named* covers, by prefix (every one by default), at its version, counted from
     its writers' stamps, never a walk, per the kinds its reader files."""
@@ -324,7 +336,7 @@ def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[st
             if _EXHIBIT.startswith(named) and (exhibit := exhibit_stores(stores)) is not None:
                 found[_EXHIBIT] = store_version(exhibit)
             if "account".startswith(named):
-                found["account"] = account_version(stores)
+                found["account"] = (*account_version(stores), *_offered_definitions(stores))
             versions |= owned.counted(reader, named, found)
     if "machine".startswith(named):
         machined = _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{owner}", _Owned())

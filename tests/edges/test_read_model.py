@@ -6,6 +6,7 @@ import pickle
 import shutil
 import sys
 import threading
+from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
@@ -40,6 +41,15 @@ def test_a_derived_read_is_keyed_by_its_files_signature(tmp_path: Path) -> None:
     assert derived(("probe", probe), sig=file_sig(probe), compute=sized) == 3, "a written file kept its absent answer"
 
 
+def _swept(ledger: Path) -> LedgerIndex:
+    """A process's read of *ledger*, then its sweep: what files a ledger nobody appends to (`file_checkpoints`)."""
+    with pytest.MonkeyPatch.context() as process:
+        process.setattr(LedgerIndex, "_registry", OrderedDict())
+        (index := LedgerIndex.of(ledger)).view(CycleState)
+        read_model.file_checkpoints()
+    return index
+
+
 def test_a_restart_after_an_append_folds_only_its_tail_and_a_rewritten_ledger_whole(
     built_stores: Stores, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -48,7 +58,7 @@ def test_a_restart_after_an_append_folds_only_its_tail_and_a_rewritten_ledger_wh
     line = RoundWarningRecord(kind="layer_parse_failure", message="x").model_dump_json().encode() + b"\n"
     with ledger.open("ab") as fh:
         fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
-    LedgerIndex(ledger).view(CycleState)
+    _swept(ledger)
     fed: list[int] = []
     real = read_model._Feeder.line
 
@@ -87,7 +97,7 @@ def test_a_ledger_keeps_one_checkpoint_across_code_moves_and_its_delete_takes_it
         with ledger.open("ab") as fh:
             fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
         monkeypatch.setattr(read_model, "_CODE", code)
-        LedgerIndex(ledger).view(CycleState)
+        _swept(ledger)
     assert [p.name for p in kept.rglob("*.pickle")] == ["cycle_events.jsonl.ledger.pickle"], (
         "a code move left a second checkpoint"
     )
@@ -105,11 +115,10 @@ def test_a_checkpoint_write_racing_its_subjects_delete_leaves_no_checkpoint(
         with ledger.open("ab") as fh:
             fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
 
-        index = LedgerIndex(ledger)
         with monkeypatch.context() as racing:
             # The delete lands between the fold's pickle and its write.
             racing.setattr(read_model, "held_bytes", _deleted_first(built_stores, hop, gone))
-            index.view(CycleState)
+            _swept(ledger)
         kept = io.checkpoints_of(ledger.parent)
         assert kept is not None and not list(kept.parent.rglob("*.pickle")), f"a {gone} delete left a checkpoint"
 
@@ -125,14 +134,14 @@ def test_a_subjects_delete_leaves_nothing_under_its_checkpoints_mirror(
         ledger = built_stores.campaigns.ledger(hop)
         with ledger.open("ab") as fh:
             fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
-        LedgerIndex(ledger).view(CycleState)
+        _swept(ledger)
         with ledger.open("ab") as fh:
             fh.write(line * read_model.CHECKPOINT_EVERY_LINES)
-        mirror, index = io.checkpoints_of(ledger.parents[0 if gone == "ledger" else 3]), LedgerIndex(ledger)
+        mirror = io.checkpoints_of(ledger.parents[0 if gone == "ledger" else 3])
         with monkeypatch.context() as racing:
             if held:
                 racing.setattr(read_model, "held_bytes", _deleted_first(built_stores, hop, gone, held=True))
-            index.view(CycleState)
+            _swept(ledger)
         if not held:
             _delete(built_stores, hop, gone)
         assert mirror is not None and not mirror.exists(), f"a {gone} delete left {mirror} standing"
@@ -173,7 +182,7 @@ def test_a_checkpoint_filed_after_the_source_moved_on_disk_carries_the_code_the_
     moved.write_text("MOVED = True\n")
     try:
         assert read_model._code_key() != ran, "the probe moved no hashed source"
-        LedgerIndex(ledger).view(CycleState)
+        _swept(ledger)
     finally:
         moved.unlink()
     filed = io.checkpoints_of(ledger.parent)
@@ -233,7 +242,7 @@ def test_a_cold_cut_folds_on_from_the_round_close_its_checkpoint_keeps(
     ledger = stores.campaigns.ledger(hop)
     # Refolded whole, so its checkpoint keeps a cut at every round close.
     io.drop_checkpoints(ledger)
-    LedgerIndex(ledger).view(CycleState)
+    _swept(ledger)
     closes = [at for at, record in enumerate(ledger_records(ledger)) if isinstance(record, RoundClosedRecord)]
     until = closes[-1] + 2
     fed: list[int] = []
@@ -256,15 +265,16 @@ def test_a_checkpoints_writer_holds_what_its_head_names_and_an_old_cut_still_ans
 ) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     ledger = stores.campaigns.ledger(hop)
-    index = LedgerIndex(ledger)
+    index = LedgerIndex.of(ledger)
     index.view(CycleState)
     held: list[int] = []
     for n in range(4):
-        with ledger.open("ab") as fh:
-            for k in range(read_model.CHECKPOINT_EVERY_LINES):
-                fh.write(RoundWarningRecord(kind="layer_parse_failure", message=f"{n}.{k}").model_dump_json().encode())
-                fh.write(b"\n")
-        index.view(CycleState)
+        ledger_log(ledger).append(
+            *(
+                RoundWarningRecord(kind="layer_parse_failure", message=f"{n}.{k}")
+                for k in range(read_model.CHECKPOINT_EVERY_LINES)
+            )
+        )
         frames, kept = index._frames, index._kept_of(index._feeder)
         assert frames is not None and kept is not None
         values = set(frames._values)
@@ -306,7 +316,7 @@ def test_a_tail_takes_its_own_process_appends_without_reopening_the_file(
     assert len(index.view(LedgerClock)) == 4 and not opened, "a tail re-read its own process's appends off the file"
 
 
-def test_a_tail_that_met_its_file_absent_takes_the_first_append_without_opening_it(
+def test_a_tail_that_met_its_file_absent_takes_a_whole_batch_without_opening_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ledger = laid_ledger(tmp_path / "campaigns" / "c" / "cycles" / "absent")
@@ -319,9 +329,8 @@ def test_a_tail_that_met_its_file_absent_takes_the_first_append_without_opening_
         return io.read_tail(path, mark)
 
     monkeypatch.setattr(read_model, "read_tail", counted)
-    for n in range(2):
-        ledger_log(ledger.path).append(RoundWarningRecord(kind="layer_parse_failure", message=str(n)))
-    assert len(index.view(LedgerClock)) == 2 and not opened, "a tail first read absent re-opened its own appends"
+    ledger_log(ledger.path).append(*(RoundWarningRecord(kind="layer_parse_failure", message=str(n)) for n in range(3)))
+    assert len(index.view(LedgerClock)) == 3 and not opened, "a tail first read absent re-opened its own batch"
 
 
 def test_a_batch_append_reads_none_of_its_lines_back(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

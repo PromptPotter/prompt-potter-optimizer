@@ -2,7 +2,8 @@
 `read_model.py::read_line`, which resolves each line's scope by its name."""
 
 import copy
-from collections import deque
+import sys
+from bisect import bisect_left
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from operator import attrgetter, methodcaller
@@ -36,7 +37,6 @@ from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.fitness_fold import FoldBasis
-from promptpotter.domain.hierarchy import MAX_STEP_LIMIT
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
 from promptpotter.domain.paired_reading import ArmKey
@@ -359,9 +359,31 @@ class RayRow(NamedTuple):
     heard: float | None
 
 
-class RayTail(NamedTuple):
-    rows: list[RayRow]
-    total: int
+class _Shared[T]:
+    """An append-only run of values that a copy shares and never copies: each holder reads its own count of them, and
+    one fed on past an end another holder fed past already keeps its own slice from there."""
+
+    def __init__(self, run: list[T] | None = None, count: int = 0) -> None:
+        self._run: list[T] = [] if run is None else run
+        self._count = count
+
+    def __deepcopy__(self, memo: dict[int, object]) -> _Shared[T]:
+        return _Shared(self._run, self._count)
+
+    def __len__(self) -> int:
+        return self._count
+
+    def __getitem__(self, at: int) -> T:
+        return self._run[at]
+
+    def append(self, value: T) -> None:
+        if len(self._run) != self._count:
+            self._run = self._run[: self._count]
+        self._run.append(value)
+        self._count += 1
+
+    def span(self, start: int, stop: int) -> list[T]:
+        return self._run[start:stop]
 
 
 # What an enclosing cycle's ray shows of an inner one: a provider hold is filed on its sender alone.
@@ -370,20 +392,28 @@ RAY_INNER_KINDS: frozenset[str] = frozenset(
 )
 
 
+def _stamp(row: RayRow) -> tuple[float, float]:
+    return row.epoch, row.offset
+
+
 class _Ray:
-    """The ray's rows of one ledger, the latest `MAX_STEP_LIMIT` of each tail: every narrated line
-    and, for an enclosing cycle's ray, the inner kinds alone. Its clock reads every line's stamp."""
+    """The ray's rows of one ledger, whole and in `(epoch, offset)` order: every narrated line, and which of them an
+    enclosing cycle's ray shows (the inner kinds). Its clock reads every line's stamp."""
 
     def __init__(self) -> None:
-        self._own: deque[RayRow] = deque(maxlen=MAX_STEP_LIMIT)
-        self._inner: deque[RayRow] = deque(maxlen=MAX_STEP_LIMIT)
-        self._own_total = 0
-        self._inner_total = 0
+        self._rows: _Shared[RayRow] = _Shared()
+        # Where each inner kind's row stands among them: a selection, never a second copy.
+        self._inner: _Shared[int] = _Shared()
+        # Each line's kind at its offset, none where no fold took the line (a blank one).
+        self._kinds: _Shared[str | None] = _Shared()
         self._last_epoch: float | None = None
         self._last_ts = ""
         self._heard: float | None = None
 
     def feed(self, offset: int, record: CycleRecord, said: Narrated | None) -> None:
+        for _ in range(len(self._kinds), offset):
+            self._kinds.append(None)
+        self._kinds.append(sys.intern(record.record_type))
         own = epoch_seconds(record.timestamp)
         if own is None or (self._last_epoch is not None and own < self._last_epoch):
             if self._last_epoch is None:
@@ -399,14 +429,22 @@ class _Ray:
         assert self._last_epoch is not None
         row = RayRow(offset, self._last_epoch, self._last_ts, said, self._heard)
         self._heard = self._last_epoch
-        self._own.append(row)
-        self._own_total += 1
         if record.record_type in RAY_INNER_KINDS:
-            self._inner.append(row)
-            self._inner_total += 1
+            self._inner.append(len(self._rows))
+        self._rows.append(row)
 
-    def value(self) -> tuple[RayTail, RayTail]:
-        return (RayTail(list(self._own), self._own_total), RayTail(list(self._inner), self._inner_total))
+    def page(self, inner: bool, below: tuple[float, float] | None, keep: int | None) -> tuple[list[RayRow], bool]:
+        """The newest *keep* rows (every row, with none) whose `(epoch, offset)` stands below *below* (the head, with
+        none), the inner kinds' alone for an enclosing cycle's ray; and whether rows stand below the page."""
+        run: _Shared[Any] = self._inner if inner else self._rows
+        stamp = (lambda at: _stamp(self._rows[at])) if inner else _stamp
+        stop = len(run) if below is None else bisect_left(run, below, 0, len(run), key=stamp)
+        start = 0 if keep is None else max(0, stop - keep)
+        held = run.span(start, stop)
+        return ([self._rows[at] for at in held] if inner else held), start > 0
+
+    def kinds_past(self, line: int) -> list[tuple[int, str]]:
+        return [(at, kind) for at, kind in enumerate(self._kinds.span(line, len(self._kinds)), line) if kind]
 
 
 class LineSaid(NamedTuple):
@@ -720,8 +758,12 @@ class CycleState:
             bench=self._benched,
         )
 
-    def ray(self) -> tuple[RayTail, RayTail]:
-        return self._ray.value()
+    def lines_past(self, line: int) -> tuple[ActivityAt, list[tuple[int, str]]]:
+        """The chat at this head and each line's kind from *line* on, by its offset: one head for both."""
+        return self.chat(), self._ray.kinds_past(line)
+
+    def ray_page(self, inner: bool, below: tuple[float, float] | None, keep: int | None) -> tuple[list[RayRow], bool]:
+        return self._ray.page(inner, below, keep)
 
 
 # The lines that move which rounds stand: a view of them re-reads the fold at each.

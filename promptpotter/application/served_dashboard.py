@@ -524,8 +524,25 @@ def _serve(
         elif (held := state.backpressure) is not None:
             banked["backpressure"] = ServedBackpressure.at(held, standing.at)
     verify = None if standing is None else standing.verify
+    # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
+    # fold's count of closes and graded passes, the marks a closed arm carries (an orphaned pass among them), how many
+    # passes the verify line graded (a replay reads none), each closed round's bill, which a late bill on the account's
+    # book and an inner run's ledger move, the retired set, and the pinned set's ids.
+    bills = [(r.round, spend.by_round.get(r.round)) for r in state.rounds]
+    stamp = stable_hash(
+        [
+            state.series_moves,
+            [m.model_dump(mode="json") for m in passes],
+            None if verify is None else len(verify.passes),
+            [[at, None if bill is None else bill.model_dump(mode="json")] for at, bill in bills],
+            sorted(retired),
+            None if samples is None else sorted(samples),
+        ]
+    )
+    elided = stamp == held_series
     graded = {} if verify is None else {key: read for key, (_, read) in verify.graded.items()}
-    rounds = [r.served(graded, spend.by_round.get(r.round)) for r in state.rounds]
+    # A held series is not built: what the answer says of its closed rounds, it reads off the fold's own.
+    rounds = state.rounds if elided else [r.served(graded, spend.by_round.get(r.round)) for r in state.rounds]
     current = banked["current_round"] = state.current_round.served(spend.by_round.get(state.current_round.round))
     formula = state.composite_fitness_formula
     dials = None if formula is None else anchored_criterion_dials(formula)
@@ -556,9 +573,6 @@ def _serve(
         # Only the arms on the line: a tail a supersede cut retired is the tree's to draw.
         return [a for a in arms if a.address not in retired]
 
-    def closed(subset: Mapping[str, MaskReading | None] | None) -> list[LineArm]:
-        return kept(line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates)
-
     in_flight_line = kept(
         line_arm(current.round, c.reading, None, bool(c.open_cells))
         for c in current.candidates
@@ -566,19 +580,17 @@ def _serve(
     )
     # A pinned set's rates are a function of the closed state and the set, so the set's ids
     # version them and the subset is folded only for a closed line sent.
-    closed_line = closed(None)
-    version = stable_hash(
-        [r.model_dump(mode="json") for r in rounds]
-        # A closed arm's pass marks ride it, so a pass's progress re-sends the series.
-        + [a.model_dump(mode="json") for a in closed_line]
-        + ([] if samples is None else [sorted(samples)])
-    )
-    elided = version == held_series
-    if samples is not None and not elided:
-        closed_line = closed(_subset_readings(stores, hop, samples))
-    line = [*closed_line, *in_flight_line]
-    scored = sum(1 for arm in line if arm.reading.role.is_proposal and arm.reading.own is not None)
-    replayed = sum(1 for arm in line if arm.reading.samples.cached)
+    subset = None if samples is None or elided else _subset_readings(stores, hop, samples)
+    closed_line = [] if elided else kept(line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates)
+    # The line's counts read every arm on it, sent or held: a closed arm off the fold, its address only where one retires.
+    on_line = [
+        c.reading
+        for r in state.rounds
+        for c in r.candidates
+        if not retired or owners(r.round, c.reading.arm.key) not in retired
+    ] + [arm.reading for arm in in_flight_line]
+    scored = sum(1 for reading in on_line if reading.role.is_proposal and reading.own is not None)
+    replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": [] if elided else rounds},
         sample_coverage=SampleCoverage.of(rounds),
@@ -629,17 +641,17 @@ def _serve(
         live=live,
         active=state.active if live else None,
         successor=run.successor,
-        series_version=version,
+        series_version=stamp,
         series_held=elided,
-        line=[*([] if elided else closed_line), *in_flight_line],
+        line=[*closed_line, *in_flight_line],
         line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=str(scored)),
         line_replayed=Figure(
             key="replayed",
             tone="quiet",
             label="Replayed",
-            value=f"{replayed} of {len(line)}" if replayed else None,
+            value=f"{replayed} of {len(on_line)}" if replayed else None,
             detail=PREFIX_STATE_TITLES["replayed"]
-            + (f" {replayed} of the line's {len(line)} carry a replayed cell." if replayed else ""),
+            + (f" {replayed} of the line's {len(on_line)} carry a replayed cell." if replayed else ""),
         ),
         observed=_observed(state, live=live),
         walk=_walk(state, hop, live=live),
@@ -684,6 +696,7 @@ def served_dashboard(
     folded = stores.campaigns.run_limits(seat, offset=at)
     assert folded is not None, "a folded state stands on its wiring"
     spend = stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment)
+    retired = line_retired(stores, hop, moment)
     if at is not None:
         return _serve(
             state,
@@ -695,7 +708,7 @@ def served_dashboard(
             run_limits=folded,
             standing=None,
             stores=stores,
-            retired=line_retired(stores, hop, moment),
+            retired=retired,
             held_series=series,
             samples=samples or None,
             spend=spend,
@@ -727,7 +740,7 @@ def served_dashboard(
             at=time.time(),
         ),
         stores=stores,
-        retired=line_retired(stores, hop, None),
+        retired=retired,
         held_series=series,
         samples=samples or None,
         spend=spend,

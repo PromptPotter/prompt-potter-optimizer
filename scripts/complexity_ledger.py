@@ -2,6 +2,7 @@
 
     python scripts/complexity_ledger.py            # print the ledger
     python scripts/complexity_ledger.py --check    # the gate's `surface-ledger` check
+    python scripts/complexity_ledger.py --rebaseline   # each ceiling to its count: the lander's, at a landing
 
 A row fails only where it rose above its count at the merge-base with the line the branch was cut
 from (``processes.py::branch_base``, as ``gate.py --changed`` reads it), counted by
@@ -37,20 +38,19 @@ from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
-from gatehouse.kit import EXAMPLE_PLUGIN_DIR
-from gatehouse.layering import ladder, ladder_knots, piece_pairs, pieces
+from gatehouse.layering import Walked, ladder, ladder_knots, piece_pairs, pieces, plugin_files, without_code
 from gatehouse.surface_ledger import SURFACE_LEDGER_READS
-from processes import REPO, branch_base, clone_cache, clone_root, exclusive, git, replace_changed, run
+from processes import REPO, SURFACE_LEDGER, branch_base, clone_cache, clone_root, exclusive, git, replace_changed, run
 
-from promptpotter.shared.import_walk import import_statements
+from promptpotter.shared.import_walk import import_statements, package_modules, resolved
 
 # The ceiling each row's last raise declared; a row that never rose past it in this branch ignores it.
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 104060,
+    "package_lines": 104934,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 136,
+    "model_copy_updates": 129,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -77,10 +77,10 @@ BASELINE = {
     "type_cycles": 6,
     # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
-    "ladder_edges": 9,
+    "ladder_edges": 8,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 402,
+    "piece_edges": 389,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 11,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -98,9 +98,9 @@ BASELINE = {
     # and the public members of each object one of its properties exposes.
     "p_member": 12,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
-    "p_reads": 273,
+    "p_reads": 271,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 141,
+    "test_files": 152,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -171,8 +171,8 @@ def _blob_id(data: bytes) -> str:
 def _blob_ids(root: Path) -> dict[str, str]:
     """Each counted file the index at *root* holds as the work tree does, to its blob id, read off
     the index and never off the file; none where git holds no tree at *root*."""
-    code, held = run(["git", "ls-files", "-s", "-z", "--", *SURFACE_LEDGER_READS], root)
-    code, moved = (code, "") if code else run(["git", "diff-files", "--name-only", "-z"], root)
+    code, held = run(["git", "ls-files", "-s", "-z", "--", *SURFACE_LEDGER_READS], root, apart=True)
+    code, moved = (code, "") if code else run(["git", "diff-files", "--name-only", "-z"], root, apart=True)
     if code:
         return {}
     changed = set(moved.split("\0"))
@@ -193,8 +193,10 @@ def _kept_facts(store: Path) -> dict[str, Any]:
 
 # Where a clone keeps them, under its cache, and the trees' worth it keeps: enough for main, a few
 # worktrees and a pushed tip.
-_FACTS = Path("surface-ledger", "files.json")
+_FACTS = Path(SURFACE_LEDGER, "files.json")
 _KEPT_TREES = 4
+# Beside them, each merge-base's counts (`_counted_at`), the same trees' worth.
+_COUNTS = Path(SURFACE_LEDGER, "counts.json")
 
 
 class Facts:
@@ -833,14 +835,19 @@ def _source_counts(root: Path, modules: dict[str, dict[str, Any]]) -> dict[str, 
 
 def _imports(files: Facts) -> dict[str, list[list[Any]]]:
     """Each package module's import statements, as the files each names and whether it sits under
-    ``TYPE_CHECKING``: kept per the module table, which names the files a name resolves to."""
-    package = files.listed["package"]
-    table = hashlib.sha256("\0".join(sorted(package)).encode()).hexdigest()[:16]
+    ``TYPE_CHECKING``: each file's raw statements kept by its blob alone, resolved here over the module
+    table, so an added file re-reads no other file's imports."""
+    modules = package_modules(files.root)
+    return {rel: _resolved(files, rel, modules) for rel in files.listed["package"]}
+
+
+def _resolved(files: Facts, rel: str, modules: dict[str, str]) -> list[list[Any]]:
+    """*rel*'s import statements as the package files each names, off its raw ones kept by blob."""
 
     def read(path: Path) -> list[list[Any]]:
-        return [[sorted(named), typed] for named, typed in import_statements(path)]
+        return [[named, typed] for named, typed in import_statements(path)]
 
-    return {rel: files.of("imports", rel, read, table) for rel in package}
+    return [[sorted(named), typed] for named, typed in resolved(files.of("imports", rel, read), modules)]
 
 
 def _type_cycles(statements: dict[str, list[list[Any]]]) -> int:
@@ -868,29 +875,29 @@ def _type_cycles(statements: dict[str, list[list[Any]]]) -> int:
     )
 
 
-def _edges_against(
-    files: Facts, statements: dict[str, list[list[Any]]], order: Callable[[dict[str, set[str]]], tuple[Any, ...]]
-) -> int:
-    """The edges *order* (`gatehouse/layering.py::ladder` or `::pieces`) counts against it, its last answer,
-    over the package's imports, kept per everything it reads: those imports, the files it reads itself
-    in the tree the gate counts (each `__init__.py`, for whether it holds code, and the example
-    plugin's, a member), and the gate's own code."""
-    walked = {
-        rel.removeprefix(_PACKAGE): sorted({t.removeprefix(_PACKAGE) for f, _ in found for t in f})
-        for rel, found in statements.items()
-    }
-    reads = [
-        *(files.rel(REPO / rel) for rel in statements if rel.endswith("/__init__.py")),
-        *sorted(map(files.rel, (REPO / EXAMPLE_PLUGIN_DIR).rglob("*.py"))),
-    ]
+def _walked(files: Facts, statements: dict[str, list[list[Any]]]) -> Walked:
+    """What `gatehouse/layering.py` reads, off the kept facts: the package's imports, its `__init__.py`
+    files holding no code, and the example plugin's imports."""
+
+    def named(found: list[list[Any]]) -> set[str]:
+        return {t.removeprefix(_PACKAGE) for f, _ in found for t in f}
+
+    modules = package_modules(files.root)
+    inits = (rel for rel in statements if rel.endswith("/__init__.py"))
+    return Walked(
+        {rel.removeprefix(_PACKAGE): named(found) for rel, found in statements.items()},
+        frozenset(rel.removeprefix(_PACKAGE) for rel in inits if files.of("bare", rel, without_code)),
+        {rel: named(_resolved(files, rel, modules)) for rel in sorted(map(files.rel, plugin_files(files.root)))},
+    )
+
+
+def _edges_against(files: Facts, walk: Walked, order: Callable[[Walked], tuple[Any, ...]]) -> int:
+    """The edges *order* (`gatehouse/layering.py::ladder` or `::pieces`) counts against it, its last
+    answer, kept per what it reads (*walk*) and the gate's own code."""
     gate = files.blob(files.rel(Path(inspect.getfile(order))))
-    held = "\0".join([json.dumps(walked, sort_keys=True), *map(files.blob, reads), gate])
-
-    def walk() -> int:
-        files.read.update(reads)
-        return len(order({rel: set(targets) for rel, targets in walked.items()})[-1])
-
-    return int(files.kept(f"{order.__name__}\0{hashlib.sha256(held.encode()).hexdigest()}", walk))
+    held = json.dumps([sorted((k, sorted(v)) for k, v in d.items()) for d in (walk.imports, walk.plugin)])
+    key = hashlib.sha256("\0".join([held, *sorted(walk.bare), gate]).encode()).hexdigest()
+    return int(files.kept(f"{order.__name__}\0{key}", lambda: len(order(walk)[-1])))
 
 
 def _unread_imports(tree: ast.Module) -> list[list[Any]]:
@@ -961,6 +968,7 @@ def compute_ledger(files: Facts) -> dict[str, int]:
     for member in NODE_MEMBERS.table.values():
         priced.update(member.priced_surface)
     imports = _imports(files)
+    walk = _walked(files, imports)
 
     return {
         "package_lines": source["package_lines"],
@@ -975,8 +983,8 @@ def compute_ledger(files: Facts) -> dict[str, int]:
         **priced,
         "deferred_imports": source["deferred_imports"],
         "type_cycles": _type_cycles(imports),
-        "ladder_edges": _edges_against(files, imports, ladder),
-        "piece_edges": _edges_against(files, imports, pieces),
+        "ladder_edges": _edges_against(files, walk, ladder),
+        "piece_edges": _edges_against(files, walk, pieces),
         "p_record": records,
         "p_record_drift": records_left_out,
         "p_served": _served_unread(_readers(sites), package, contract),
@@ -1012,12 +1020,20 @@ def _git(*args: str) -> str:
 
 def _counted_at(sha: str) -> dict[str, int]:
     """The ledger *sha*'s own script prints over *sha*'s tree, kept per sha and per counted paths in
-    the clone's cache (a count over fewer paths is no count of this ledger's rows)."""
+    the clone's cache (a count over fewer paths is no count of this ledger's rows), the `_KEPT_TREES`
+    newest counted or read."""
     paths = hashlib.sha256("\0".join(SURFACE_LEDGER_READS).encode()).hexdigest()[:12]
-    kept = clone_cache() / "surface-ledger" / f"{sha}-{paths}.json"
-    if kept.is_file():
-        counts: dict[str, int] = json.loads(kept.read_text(encoding="utf-8"))
-        return counts
+    key, store = f"{sha}-{paths}", clone_cache() / _COUNTS
+    if (counts := _kept_facts(store).get(key)) is None:
+        counts = _count_at(sha)
+    store.parent.mkdir(parents=True, exist_ok=True)
+    with exclusive(store.with_name(f"{store.name}.lock")):
+        held = {k: v for k, v in _kept_facts(store).items() if k != key}
+        replace_changed(store, json.dumps(dict([*held.items(), (key, counts)][-_KEPT_TREES:])))
+    return dict(counts)
+
+
+def _count_at(sha: str) -> dict[str, int]:
     archive = subprocess.run(
         ["git", "archive", sha, "--", *SURFACE_LEDGER_READS], cwd=REPO, capture_output=True, check=True
     )
@@ -1034,10 +1050,7 @@ def _counted_at(sha: str) -> dict[str, int]:
         code, out = run([sys.executable, "scripts/complexity_ledger.py"], Path(tree), PYTHONPATH=tree)
     if code:
         raise SystemExit(f"surface-ledger: the ledger at {sha[:12]} did not count:\n{out}")
-    counts = {name: int(n) for name, n in _ROW.findall(out)}
-    kept.parent.mkdir(exist_ok=True)
-    replace_changed(kept, json.dumps(counts))
-    return counts
+    return {name: int(n) for name, n in _ROW.findall(out)}
 
 
 def _baseline_at(sha: str) -> dict[str, int]:
@@ -1051,16 +1064,28 @@ def _baseline_at(sha: str) -> dict[str, int]:
     return ceilings
 
 
+def _rebaseline(counted: dict[str, int]) -> None:
+    """Each `BASELINE` ceiling rewritten to its count: the lander's, at each landing."""
+    text = Path(__file__).read_text(encoding="utf-8")
+    for row, count in counted.items():
+        text, n = re.subn(rf'^(    "{row}": )\d+,$', rf"\g<1>{count},", text, count=1, flags=re.MULTILINE)
+        assert n == 1, f"BASELINE spells no {row!r} row"
+    replace_changed(Path(__file__), text)
+    print(f"BASELINE rewritten to the counts of {len(counted)} rows")
+
+
 def check(ledger: dict[str, int], base: dict[str, int], ceilings: dict[str, int]) -> list[str]:
     """Each row that rose above *base*, the merge-base's counts, past a ceiling this branch did not
-    raise from the merge-base's *ceilings* to hold it; a row new here rose from nothing."""
+    raise above the merge-base's *ceilings* to hold it; a row new here rose from nothing. A ceiling
+    above its count is never red: each equals its count at a landing (`--rebaseline`), so a branch
+    edits `BASELINE` only to raise."""
     if set(ledger) != set(BASELINE):
         moved = sorted(set(ledger) ^ set(BASELINE))
         return [f"complexity-ledger dimensions changed ({moved}); update BASELINE in this commit"]
     risen = {
         k: (v, base.get(k))
         for k, v in ledger.items()
-        if (k not in base or v > base[k]) and (BASELINE[k] == ceilings.get(k) or v > BASELINE[k])
+        if (k not in base or v > base[k]) and (BASELINE[k] <= ceilings.get(k, -1) or v > BASELINE[k])
     }
     if not risen:
         return []
@@ -1080,6 +1105,9 @@ if __name__ == "__main__":
     files = Facts(REPO, clone_cache() / _FACTS)
     counted = compute_ledger(files)
     files.keep()
+    if "--rebaseline" in sys.argv[1:]:
+        _rebaseline(counted)
+        raise SystemExit(0)
     if "--check" not in sys.argv[1:]:
         print(_format(counted, files))
         raise SystemExit(0)
