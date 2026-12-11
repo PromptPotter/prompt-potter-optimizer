@@ -36,7 +36,7 @@ class KindTable[M: BaseModel]:
         return dict(sorted(self._held.items()))
 
     def schemas(self) -> dict[str, object]:
-        """Every kind's shape, so a reshape of any moves what hashes them (`scripts/build_specs.py::derived_landing_key`);
+        """Every kind's shape, so a reshape of any moves what hashes them (`scripts/build_specs.py::landing_key_table`);
         built once, since a complete table registers no other."""
         if self._schemas is None:
             self._schemas = {kind: model.model_json_schema() for kind, model in self.registered().items()}

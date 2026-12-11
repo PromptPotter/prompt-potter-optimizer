@@ -96,21 +96,22 @@ def _parent_ledger(ledger: Path, minted: dict[str, Any]) -> Path | None:
 def _mend_ledgers(tree: StepTree, name: str, start: Callable[[Path], _Mend]) -> None:
     """Each ledger called *name* through its mend, a fork's after its parent's, going on with what its parent's mend
     had read at its cut. A fork cuts its parent by line (`CycleMintedRecord.forked_at_offset`): a dropped parent line
-    re-points it, and only a moved ledger is written."""
-    lines_of = {ledger: tree.lines(ledger) for ledger in _ledgers(tree, name)}
+    re-points it; a moved ledger is written. All are read first, then each as its mend starts (`translated`)."""
+    firsts = {ledger: next(iter(tree.lines(ledger)), {}) for ledger in _ledgers(tree, name)}
     forks: dict[Path, list[Path]] = {}
-    for ledger, lines in lines_of.items():
-        if (parent := _parent_ledger(ledger, lines[0] if lines else {})) in lines_of:
+    for ledger, first in firsts.items():
+        if (parent := _parent_ledger(ledger, first)) in firsts:
             forks.setdefault(parent, []).append(ledger)
     born = {fork for held in forks.values() for fork in held}
 
-    def mend_chain(ledger: Path, mend: _Mend, *, repointed: bool) -> None:
-        lines = lines_of[ledger]
-        cuts = {fork: int(lines_of[fork][0]["forked_at_offset"]) for fork in forks.get(ledger, ())}
+    def mend_chain(ledger: Path, mend: _Mend, cut_to: int | None = None) -> None:
+        lines = tree.lines(ledger)
+        if moved := cut_to is not None and cut_to != lines[0]["forked_at_offset"]:
+            lines[0]["forked_at_offset"] = cut_to
+        cuts = {fork: int(firsts[fork]["forked_at_offset"]) for fork in forks.get(ledger, ())}
         inherited: dict[Path, _Mend] = {}
         kept: list[dict[str, Any]] = []
         kept_before: list[int] = []
-        moved = repointed
         for at, line in enumerate(lines):
             inherited |= {fork: mend.forked(fork) for fork, cut in cuts.items() if cut == at}
             kept_before.append(len(kept))
@@ -129,13 +130,12 @@ def _mend_ledgers(tree: StepTree, name: str, start: Callable[[Path], _Mend]) -> 
             if cut > len(lines):
                 raise StepRefusedError(fork, f"a fork cut past its parent's last line ({cut} of {len(lines)})")
             if (now := kept_before[cut]) != cut:
-                lines_of[fork][0]["forked_at_offset"] = now
                 tree.did["fork cut(s) re-pointed past dropped parent lines"] += 1
-            mend_chain(fork, inherited.get(fork) or mend.forked(fork), repointed=now != cut)
+            mend_chain(fork, inherited.get(fork) or mend.forked(fork), now)
 
-    for ledger in lines_of:
+    for ledger in firsts:
         if ledger not in born:
-            mend_chain(ledger, start(ledger), repointed=False)
+            mend_chain(ledger, start(ledger))
 
 
 def _mend_lines(tree: StepTree, name: str, mend: Callable[[Path, dict[str, Any]], bool | None]) -> None:
@@ -246,7 +246,7 @@ def _mend_export_benches(tree: StepTree, mend: Callable[[Path, dict[str, Any]], 
         if (bench := (doc := tree.json(export)).get("bench")) is None:
             continue
         mend(export, bench)
-        tree.write(export, json.dumps(doc, indent=2).encode("utf-8"))
+        tree.write_json(export, doc)
         tree.did["export(s) carried"] += 1
 
 
@@ -255,7 +255,7 @@ def _mend_drafts(tree: StepTree, mend: Callable[[dict[str, Any]], bool]) -> None
     written, as its store writes it."""
     for path in _drafts(tree):
         if mend(draft := tree.json(path)):
-            tree.write(path, json.dumps(draft, indent=2).encode("utf-8"))
+            tree.write_json(path, draft)
             tree.did["draft(s) carried"] += 1
 
 
@@ -1415,7 +1415,7 @@ def _races_name_their_statistic(tree: StepTree) -> None:
     file, the command that asked it, and the resolution its cycle stamped."""
     for path in tree.files(*(f"{ws}/campaigns/*/campaign.json" for ws in _WORKSPACES)):
         if _stops_on(doc := tree.json(path)):
-            tree.write(path, json.dumps(doc, indent=2).encode("utf-8"))
+            tree.write_json(path, doc)
             tree.did["campaign declaration(s) carried"] += 1
     for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
         lines = tree.lines(log)

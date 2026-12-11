@@ -97,12 +97,15 @@ def _wordless(node: object) -> object:
     return node
 
 
-def derived_landing_key(members: Iterable[tuple[str, object]]) -> str:
-    """Every row's patterns, fate and shape, a ledger's every record kind's, and each shipped member's
-    models: a move in any is what a landing has to land, an added knob with a default as much as a
-    required one. Words are not shape, so a reworded description never moves the key."""
+def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
+    """The landing key beside a digest of each part it hashes: every row's patterns, fate and shape, a
+    ledger's every record kind's, and each shipped member's models. A move in any is what a landing has
+    to land, an added knob with a default as much as a required one, and two revisions' tables name the
+    rows that moved between their keys. Words are not shape, so a reworded description moves neither."""
     rows = {kind.name: row_schema(kind) for kind in KINDS}
-    return stable_hash(_wordless({"kinds": rows, "members": member_models(members)}), length=16)
+    hashed = cast(dict[str, dict[str, object]], _wordless({"kinds": rows, "members": member_models(members)}))
+    digests = {part: {name: stable_hash(one, length=16) for name, one in of.items()} for part, of in hashed.items()}
+    return {"key": stable_hash(hashed, length=16), **digests}
 
 
 def openapi() -> dict[str, Any]:
@@ -150,7 +153,7 @@ def main() -> int:
         (_ASYNCAPI_PATH, asyncapi(contract["paths"])),
         (_DATA_ROOT_PATH, data_root()),
         # Shipped, so an entry reads the key its code lands under, never derives it.
-        (SHIPPED_KEY, {"description": _REGENERATE, "key": derived_landing_key(shipped_members())}),
+        (SHIPPED_KEY, {"description": _REGENERATE, **landing_key_table(shipped_members())}),
     ):
         # `sort_keys` so a registration reorder is not a diff.
         content = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n"

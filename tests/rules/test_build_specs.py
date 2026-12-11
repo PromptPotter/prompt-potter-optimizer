@@ -1,11 +1,11 @@
-"""What moves the landing key (`scripts/build_specs.py::derived_landing_key`): a shipped member's knob
+"""What moves the landing key (`scripts/build_specs.py::landing_key_table`): a shipped member's knob
 model, and a row-built one's data model, are shapes a manifest shadow holds, so a field either adds
 moves the key and a reworded one does not."""
 
 import copy
 from typing import Any, cast
 
-from build_specs import derived_landing_key
+from build_specs import landing_key_table
 from pydantic import BaseModel, Field
 
 from promptpotter.application.maintenance.landing import shipped_members
@@ -27,12 +27,12 @@ def _key(member: str, models: Any) -> str:
         copied.__class__ = type(type(entry).__name__, (type(entry),), models(entry))
         return copied
 
-    return derived_landing_key([(module, swapped(entry)) for module, entry in shipped_members()])
+    return str(landing_key_table([(module, swapped(entry)) for module, entry in shipped_members()])["key"])
 
 
 def test_a_knob_added_moves_the_key_and_a_reworded_one_does_not() -> None:
     # A key that stayed would land no shadow the release strands (accept-knobs, 12-11).
-    shipped = derived_landing_key(shipped_members())
+    shipped = _key("", lambda _: {})
     (_, first), *_ = shipped_members()
     name = cast(NodeMember, first).name
 
@@ -46,6 +46,6 @@ def test_a_knob_added_moves_the_key_and_a_reworded_one_does_not() -> None:
 
 def test_a_field_added_to_a_row_built_members_data_moves_the_key() -> None:
     # `rewrite`'s `member_data` is a shadow's as much as its knobs are.
-    shipped = derived_landing_key(shipped_members())
+    shipped = _key("", lambda _: {})
     assert _key("rewrite", lambda m: {"made_of": _widened(m.made_of)}) == shipped
     assert _key("rewrite", lambda m: {"made_of": _widened(m.made_of, added=Field(...))}) != shipped

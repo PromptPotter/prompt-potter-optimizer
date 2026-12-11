@@ -111,7 +111,7 @@ from promptpotter.shared.identity import default_identity
 from promptpotter.shared.named_rows import walked
 
 # The key a data root lands under (`LandedStamp`): derived from the shapes it stores and each
-# shipped member's models a manifest shadow holds (`scripts/build_specs.py::derived_landing_key`), so
+# shipped member's models a manifest shadow holds (`scripts/build_specs.py::landing_key_table`), so
 # a code move that keeps every shape keeps the key, and shipped beside this module, so no entry hashes a schema.
 SHIPPED_KEY = Path(__file__).with_name("landing_key.json")
 

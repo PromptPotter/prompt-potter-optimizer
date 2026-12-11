@@ -122,6 +122,31 @@ async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_drop
     assert stamp is not None and stamp.key == landing_key()
 
 
+def test_a_stray_error_in_a_step_refuses_the_landing_naming_the_file_under_translation(built_stores: Stores) -> None:
+    root = built_stores.root
+    ledger = root.home / "projects/a/campaigns/c/cycles/x/.runtime/cycle_events.jsonl"
+    ledger.parent.mkdir(parents=True)
+    # A close filing no `election`, which r13's step indexes with no guard of its own.
+    ledger.write_text('{"record_type":"round_closed"}\n', encoding="utf-8")
+    _stamped(root, "9ab505120376e654")
+    before = {p: p.read_bytes() for p, _st in store_io.iter_files(root.home)}
+    landed = land(root, reset=False, writes=True)
+    assert landed.refused is not None and landed.refused.paths == (ledger,), landed.refusal
+    assert {p: p.read_bytes() for p, _st in store_io.iter_files(root.home)} == before, "a refused step wrote the root"
+
+
+def test_a_stray_error_in_a_ledgers_mend_names_that_ledger_not_the_last_one_read(built_stores: Stores) -> None:
+    root = built_stores.root
+    cycles = root.home / "projects/a/campaigns/c/cycles"
+    bad, good = (cycles / name / ".runtime/cycle_events.jsonl" for name in ("x", "y"))
+    for ledger, line in ((bad, '{"record_type":"round_closed"}'), (good, '{"record_type":"run_start"}')):
+        ledger.parent.mkdir(parents=True)
+        ledger.write_text(f"{line}\n", encoding="utf-8")
+    _stamped(root, "9ab505120376e654")
+    landed = land(root, reset=False, writes=True)
+    assert landed.refused is not None and landed.refused.paths == (bad,), landed.refusal
+
+
 _PRE_BOOK_KEY = "6af47ef7f9288c63"  # the key 7d7d's money shapes were written under, one step before v0.9.1's
 
 

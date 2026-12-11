@@ -36,6 +36,8 @@ class StepTree:
         # Listed once, then kept by the steps' own writes and removes: a root's archive is large.
         self._present: set[Path] | None = None
         self.did: Counter[str] = Counter()
+        # The file a stray error in a translator is laid to (`translated`).
+        self.last_read: Path | None = None
 
     def _listed(self) -> set[Path]:
         if self._present is None:
@@ -48,6 +50,7 @@ class StepTree:
         return sorted(p for p in self._listed() if matcher.match(p.relative_to(self.home).as_posix()) is not None)
 
     def read(self, path: Path) -> bytes:
+        self.last_read = path
         if (raw := read_bytes_optional(path)) is None:
             raise StepRefusedError(path, "gone since the step listed it")
         return raw
@@ -78,6 +81,10 @@ class StepTree:
         self._listed().add(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         write_bytes(path, raw)
+
+    def write_json(self, path: Path, doc: object) -> None:
+        """A JSON document as its store writes one (`io.py::write_json`): a text outside ASCII as itself."""
+        self.write(path, json.dumps(doc, indent=2, ensure_ascii=False).encode("utf-8"))
 
     def write_lines(self, path: Path, rows: Iterable[dict[str, Any]]) -> None:
         self.write(path, "".join(f"{json.dumps(row, separators=(',', ':'))}\n" for row in rows).encode("utf-8"))
@@ -125,9 +132,18 @@ def steps_from(key: str, current: str, steps: Sequence[Step]) -> tuple[Step, ...
 
 
 def translated(tree: StepTree, walk: Sequence[Step]) -> Iterator[tuple[Step, str]]:
-    """Each step translated over *tree* in order, with its line: a caller that writes stamps each before the next."""
+    """Each step translated over *tree* in order, with its line: a caller that writes stamps each before the next.
+
+    Any other error a translator raises (a key a shape it did not expect lacks) refuses on the file the tree, the one
+    read door, read last, its type and text the why. One that reads A, then B, then fails on A's data is laid to B:
+    its read order is what moves then, never a second tracker."""
     for step in walk:
-        tree.did = Counter()
+        tree.did, tree.last_read = Counter(), None
         if step.translate is not None:
-            step.translate(tree)
+            try:
+                step.translate(tree)
+            except Exception as stray:
+                if isinstance(stray, StepRefusedError):
+                    raise
+                raise StepRefusedError(tree.last_read, f"{type(stray).__name__}: {stray}") from stray
         yield step, step.said(tree.did)
