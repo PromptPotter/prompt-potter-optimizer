@@ -1,5 +1,18 @@
 # r23b-resolution-critique-amendments: a campaign-less log grades each measurement under its own campaign's scorer; link 6 leaves this arc
 
+**OVERRIDES (2026-12-11; these win over every line below):**
+1. **You FINISH the parent, you do not only amend it.** The parent `arc/r23-one-resolution` built links 1–4 and half
+   of 5. Build what its report names unbuilt (link 5's drift-by-leaf half; the probes it reports "target not met";
+   the parity facts through a launch door) as `git show origin/brief/wave-5:briefs/r23-one-resolution.md` states
+   them, corrected by this brief. The rule below, "you amend a finished chain, you do not finish one", is VOID.
+   No file is "paused": `evidence/head_to_head.py` is free.
+2. **Push your result to `arc/r23b-resolution-critique-amendments`** (the only arc your runner may push), never
+   `arc/r23-one-resolution-2` or `-3`; if the conditional last link runs, it is one more commit on that same arc.
+3. The parent's "Rows to file" (a launch compiles its scorer three times; `open_cell`'s fourth `graded_scorer(`
+   site) are R23's own: close them here (one bind per launch) or stop with the reason; nothing is filed as new.
+4. The parent asks "may a recorded cycle be re-fenced?": decide it from the tree toward the end state (a recorded
+   cycle's fence is a fact of its record; a resume or fork reads it there) and say what you chose in the report.
+
 **BASE:** the tip of `origin/arc/r23-one-resolution`. `git fetch origin`; if that head is absent the parent has not
 finished: **stop and report, build nothing** (never start from `wip/r23-one-resolution`). The parent based on
 `8b05fe366`; call that `REL`. **Read first:** `git show origin/out/r23-one-resolution-report:report.md`, then

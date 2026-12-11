@@ -1,5 +1,15 @@
 # r04b-launch-critique-amendments: a launch's refusal, now its job's END line's, is typed and shown at every door
 
+**OVERRIDES (2026-12-11; these win over every line below):**
+1. **You FINISH the parent, you do not only amend it.** Where the parent's report shows a link unbuilt or a probe
+   not met, build it as `git show origin/brief/wave-5:briefs/r04-launch-is-its-jobs-lines.md` states it, corrected
+   by this brief. The rule below, "you amend a finished chain, you do not finish one", is VOID. A row is closed
+   here or the chain stops with the reason; nothing is filed as a new row.
+2. **Push your result to `arc/r04b-launch-critique-amendments`** (the only arc your runner may push), never
+   `arc/r04-launch-is-its-jobs-lines-2`.
+3. Two runs built the parent. BASE is the tip of `origin/arc/r04-launch-is-its-jobs-lines` only; ignore any other
+   `r04` branch.
+
 **BASE:** the tip of `origin/arc/r04-launch-is-its-jobs-lines`. `git fetch origin`; if that head is absent the
 parent has not finished: **stop and report, build nothing** (never start from `wip/r04-launch-is-its-jobs-lines`).
 The parent based on `8b05fe366`; call that `REL`. **Read first:** `git show

@@ -1,5 +1,16 @@
 # r13b-facts-critique-amendments: R13 closes whole, and its one step carries only what was filed
 
+**OVERRIDES (2026-12-11; these win over every line below):**
+1. **You FINISH the parent, you do not only amend it.** The parent `arc/r13-facts-filed-once` stopped at links 1
+   and 3 of 5. Build its links 2, 4 and 5 as `git show origin/brief/wave-5:briefs/r13-facts-filed-once.md` states
+   them, corrected by this brief. The rule below, "you amend a finished chain, you do not finish one", is VOID.
+2. **Where the parent appended no step, the first landing-key move here appends its own ONE step**; "extend the
+   parent's step" then means "write it".
+3. **Push your result to `arc/r13b-facts-critique-amendments`** (the only arc your runner may push), never
+   `arc/r13-facts-filed-once-2`. `wip/` and `out/` under your own id as written.
+4. The parent's report lists "Link 1 remainder" and reverted attempts: a row is closed here or the chain stops with
+   the reason; nothing is filed as a new row.
+
 **BASE:** the tip of `origin/arc/r13-facts-filed-once`. `git fetch origin`; if that head is absent the parent has not
 finished: **stop and report, build nothing** (never start from `wip/r13-facts-filed-once`). The parent based on
 `8b05fe366`; call that `REL`. **Read first:** `git show origin/out/r13-facts-filed-once-report:report.md`, then

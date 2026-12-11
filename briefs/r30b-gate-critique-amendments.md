@@ -1,5 +1,14 @@
 # r30b: the changed gate reports what it left unbuilt and is no slower than at BASE (R30, follow-up to r30)
 
+**OVERRIDES (2026-12-11; these win over every line below):**
+1. **Names.** The parent arc is exactly `origin/arc/r30-gate-answers-from-what-changed` and its report
+   `origin/out/r30-gate-answers-from-what-changed-report`; every shorter name below (`arc/r30-gate-answers`) is
+   wrong. **Push your result to `arc/r30b-gate-critique-amendments`** (the only arc your runner may push), never a
+   `-2` or `-3` of the parent; your report's first line is `ARC: arc/r30b-gate-critique-amendments`.
+2. **You FINISH the parent, you do not only amend it.** Where its report shows a link unbuilt or a probe not met,
+   build it as `git show origin/brief/wave-5:briefs/r30-gate-answers-from-what-changed.md` states it, corrected by
+   this brief. A row is closed here or the chain stops with the reason; nothing is filed as a new row.
+
 **What this is:** an independent critique read `r30` after it was dispatched. You run on `r30`'s finished arc and
 make it right BEFORE it lands. The lander squashes `r30` and you into ONE commit, so you may undo what a link of
 `r30` built; nothing you undo needs a transition. Same root (R30), same rows, same Owns.

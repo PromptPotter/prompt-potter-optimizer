@@ -1,5 +1,19 @@
 # r29b: the world's new legs and doors are paid for once, proven on r30's tree (R29, follow-up to r29)
 
+**OVERRIDES (2026-12-11; these win over every line below):**
+1. **Names.** The parent arc is exactly `origin/arc/r29-offline-world-doors` and its report
+   `origin/out/r29-offline-world-doors-report`; `arc/r29-world-doors` below is wrong. r30b's arc is
+   `origin/arc/r30b-gate-critique-amendments` (absent: stop, "waiting on r30b"). **Push your result to
+   `arc/r29b-world-critique-amendments`** (the only arc your runner may push), never a `-2` or `-3` of the parent.
+2. **You FINISH the parent, you do not only amend it.** The parent built links 1, 3 (the registry door only) and 4
+   (marks and name) of 5. Build what its report names unbuilt (link 3's other doors, link 4's shared dead run, the
+   world's act stepping, link 5) as `git show origin/brief/wave-5:briefs/r29-offline-world-doors.md` states them,
+   corrected by this brief. Its link 2 premise is false (the wire names only the reply model): take the parent's
+   "Rows to file" root instead, the call names its node where the world reads it, and close it here; the fork's
+   random cycle id row likewise. Nothing is filed as a new row.
+3. The parent raised `package_lines` by 2 against its brief: keep the fix, and take the two lines back elsewhere in
+   an owned file, or say why not.
+
 **What this is:** an independent critique read `r29` after it was dispatched. You run on `r29`'s finished arc and
 make it right BEFORE it lands. The lander squashes `r29` and you into ONE commit, so you may undo what a link of
 `r29` built; nothing you undo needs a transition. Same root (R29), same rows, same Owns.
