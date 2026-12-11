@@ -746,12 +746,14 @@ _Naming = SampleScoredRecord | RoundClosedRecord | PassGradedRecord
 class _Answers:
     """Every answer a ledger names — a slotted walk's (a catch-up's among them), a close's rows, a
     verify pass's — displaced rounds included: what a campaign has walked, read through the extractors
-    `line_walks` reads what STANDS through, so memory holds all evidence."""
+    `line_walks` reads what STANDS through, so memory holds all evidence; and the part its walks
+    bought, never replayed: an answer's id is minted per filing, so one ledger buys it."""
 
     records: ClassVar[RecordClasses] = get_args(_Naming)
 
     def __init__(self) -> None:
         self._found: set[str] = set()
+        self._bought: set[str] = set()
         self._frozen: frozenset[str] | None = frozenset()
 
     def feed(self, record: _Naming) -> None:
@@ -765,6 +767,7 @@ class _Answers:
                 walked = banked.cells
             case _:
                 assert_never(record)
+        self._bought.update(answer for _, answer, replayed in walked if not replayed)
         named = [answer for _, answer, _ in walked]
         if not self._found.issuperset(named):
             self._found.update(named)
@@ -775,6 +778,9 @@ class _Answers:
         if self._frozen is None:
             self._frozen = frozenset(self._found)
         return self._frozen
+
+    def bought(self) -> frozenset[str]:
+        return frozenset(self._bought)
 
 
 class VerifyLedger(NamedTuple):
@@ -1159,6 +1165,8 @@ def _launched[F: tuple[Any, ...]](
 
 
 WALKED_ANSWERS = line_union(_Answers, CAMPAIGN_WALKS)
+# What a cycle's own ledger bought: a fork's walks of its parent's span are its parent's.
+BOUGHT_ANSWERS = replace(line_union(_Answers, CYCLE), read=methodcaller("bought"))
 PRICED_KEYS = line_union(_PricedKeys, CAMPAIGN)
 
 

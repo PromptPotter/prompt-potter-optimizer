@@ -38,7 +38,7 @@ class LLMCallProgressRecord(CycleRecord):
     round: int | None = None
     elapsed_s: float
     detail: str | None = None
-    # The cycle the waited-on cell runs (`Connector.cell_hop`), in THIS cycle's inner tree; ``None`` on an ordinary call.
+    # The cycle the waited-on cell runs (`Connector.cell_hop`), in the tree its process entered; ``None`` on an ordinary call.
     inner: CycleHop | None = None
 
 

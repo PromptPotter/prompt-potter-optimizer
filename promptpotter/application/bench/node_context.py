@@ -89,6 +89,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
+from promptpotter.infrastructure.store.archive_queries import buying_cycle
 from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -374,7 +375,10 @@ class BenchTarget(_BenchRead, Target):
         if (read := client.connector.cell_transcript) is not None:
             seen = cell.facts.answer or cell.key
             if seen not in self._inner_runs:
-                self._inner_runs[seen] = read(client.workload, self._sent(cell), pipeline)
+                # Read off the ledgers, never memory: Optimize and Compare read a replay's buyer alike.
+                answer, store = cell.facts.answer, self._cycle.session.store
+                buyer = None if answer is None else buying_cycle(store, answer)
+                self._inner_runs[seen] = read(client.workload, buyer, self._sent(cell), pipeline)
             if (said := self._inner_runs[seen]) is not None:
                 return Transcript("INNER RUN", said)
         trace = pipeline.reasoning_trace
@@ -382,7 +386,7 @@ class BenchTarget(_BenchRead, Target):
 
     def _sent(self, cell: GradedCell) -> tuple[Sample, PipelineParams] | None:
         """The cell as its connector sent it, found by its content: the point that measured it,
-        laid over its row; a replay another line measured names none."""
+        laid over its row; ``None`` where it filed no answer the archive holds."""
         session = self._cycle.session
         archive = session.store.archive
         filed = None if cell.facts.answer is None else archive.answer(cell.facts.answer)

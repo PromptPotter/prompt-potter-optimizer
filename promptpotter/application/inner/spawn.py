@@ -25,7 +25,7 @@ from promptpotter.application.inner.tasks import (
     panel_cell,
     seat_layer,
 )
-from promptpotter.application.inner.transcript import inner_transcript
+from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
 from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import resolved_overrides
@@ -37,7 +37,8 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import CycleHop, sibling_cycle_id
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
 from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
 from promptpotter.domain.l4.proxies import (
@@ -374,17 +375,42 @@ def promptpotter_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -
     return payload
 
 
+def _forked_from(campaigns: CampaignStore, hop: CycleHop) -> CycleHop | None:
+    minted = campaigns.read(hop, CYCLE_FACTS, moment=None).minted
+    parent = None if minted is None or minted.parent is None else sibling_cycle_id(minted.parent)
+    return None if parent is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent)
+
+
+def _ran_where(
+    workload: InProcessWorkload, buyer: CycleHop | None, sent: tuple[Sample, PipelineParams] | None
+) -> tuple[CampaignStore, CycleHop] | TranscriptUnread:
+    """The inner run the buying cycle's cell ran: in its own inner tree or, a fork minted in its asker's process,
+    in the tree of the cycle up its sibling chain that process entered (`session.py::retarget_inner_spawn`)."""
+    if sent is None:
+        return TranscriptUnread.NO_ANSWER
+    if buyer is None:
+        return TranscriptUnread.NO_BUYER
+    cell = _resolve_inner_cell(workload, sent[0], promptpotter_wire_adapter(*sent))
+    while buyer is not None:
+        campaigns = inner_tree(cell.ctx.stores, (buyer,)).campaigns
+        if (campaign := campaigns.load_campaign(cell.campaign_id)) is not None:
+            deleted = campaign.lifecycle_status == "deleted"
+            return TranscriptUnread.GONE if deleted else (campaigns, campaigns.live_cycle(campaign.root_hop))
+        buyer = _forked_from(cell.ctx.stores.campaigns, buyer)
+    return TranscriptUnread.GONE
+
+
 def _cell_transcript(
-    workload: InProcessWorkload, sent: tuple[Sample, PipelineParams] | None, pipeline: PipelineData
+    workload: InProcessWorkload,
+    buyer: CycleHop | None,
+    sent: tuple[Sample, PipelineParams] | None,
+    pipeline: PipelineData,
 ) -> str | None:
-    """The cell's inner campaign, read in THIS cycle's inner tree through its store."""
+    """The cell's inner campaign, read where the cycle that bought its answer ran it."""
     scored, inner = outer_proxies_of(pipeline), inner_facts_of(pipeline)
     if scored is None or inner is None:
         return None
-    ctx: InnerSpawnContext | None = workload.spawn
-    tree = None if ctx is None else inner_tree(ctx.stores, ctx.inside[-1:])
-    hop = None if tree is None or sent is None else cell_hop(workload, *sent)
-    return inner_transcript(tree, hop, inner, floored=bool(scored.floored))
+    return inner_transcript(_ran_where(workload, buyer, sent), inner, floored=bool(scored.floored))
 
 
 CONNECTOR = Connector(

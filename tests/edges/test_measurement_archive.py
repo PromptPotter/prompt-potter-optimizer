@@ -52,6 +52,7 @@ from promptpotter.infrastructure.store.archive_queries import (
     CampaignWalks,
     OpenAt,
     bench_reads,
+    buying_cycle,
     list_populations,
     load_population,
     sample_fold_rows,
@@ -555,6 +556,27 @@ def test_a_controlled_arm_remembers_only_the_answers_its_campaign_walked(world: 
         assert sample_fold_rows(stores, dataset_hash=bank.dataset_hash) == [], (
             "an arm read the shared fold every campaign writes"
         )
+
+
+def test_an_answer_resolves_to_the_cycle_that_bought_it_never_one_that_replayed_it(
+    world: World, origin_forks: Shared
+) -> None:
+    # The unmodified steer's origin replays the crown's cells its parent bought; the edited one buys its own.
+    adopted, forks = world.adopt(origin_forks), origin_forks.made
+    stores = adopted.stores
+
+    def walked(hop: CycleHop, *, cached: bool) -> set[str]:
+        cells = [r.result.facts for r in adopted.records(hop) if isinstance(r, SampleScoredRecord)]
+        return {c.answer for c in cells if c.answer is not None and c.cached is cached}
+
+    replayed = walked(forks.unmodified, cached=True)
+    assert replayed and replayed <= forks.paid, "vacuous — the unmodified steer replayed none of its parent's cells"
+    assert {buying_cycle(stores, answer) for answer in replayed} == {forks.hop}, "a replay was read as a buy"
+    bought = walked(forks.edited, cached=False)
+    assert bought and {buying_cycle(stores, answer) for answer in bought} == {forks.edited}, (
+        "a fork's own buy resolved to another cycle"
+    )
+    assert buying_cycle(stores, "0" * 16 + ".0") is None, "an answer no cycle bought named a buyer"
 
 
 # A fork re-walks round 2 as its parent did, then a round of its own: what it files moves a

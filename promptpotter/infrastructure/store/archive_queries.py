@@ -9,7 +9,8 @@ from pydantic import Field
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_line import CAMPAIGN_WALKS, Line, RecordClasses, line_union
-from promptpotter.domain.cycle_state import WALKED_ANSWERS
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, WALKED_ANSWERS
 from promptpotter.domain.records.passes import UntakenBoughtRecord
 from promptpotter.domain.scoring import MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
@@ -110,6 +111,13 @@ def every_campaign_now() -> bool:
             return False
         case _:
             assert_never(scope)
+
+
+def buying_cycle(stores: Stores, answer: str) -> CycleHop | None:
+    """The cycle of *stores*' account whose own walks bought *answer*, never one that replayed it;
+    ``None`` where none it holds did. It reads the ledgers, never memory, so Optimize and Compare read it alike."""
+    campaigns = stores.campaigns
+    return next((hop for hop in campaigns.cycle_hops() if answer in campaigns.read(hop, BOUGHT_ANSWERS)), None)
 
 
 def walked_answers(stores: Stores, cells: Iterable[WalkedCell]) -> list[MeasuredCell]:

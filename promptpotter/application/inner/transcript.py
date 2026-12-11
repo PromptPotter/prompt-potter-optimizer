@@ -1,3 +1,4 @@
+from enum import StrEnum
 from pathlib import Path
 
 from promptpotter.domain.arm_reading import fold_fitness_text
@@ -12,8 +13,8 @@ from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.ruler import LevelSeries, withheld
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import round_audits
-from promptpotter.infrastructure.store.stores import Stores
 
 # One line's clip: a round shows every arm and cluster, each in a line.
 CLAIM_CAP = 200
@@ -103,20 +104,32 @@ def _head(hop: CycleHop, stop: StopReason, facts: InnerCellFacts, *, floored: bo
     return head
 
 
-def inner_transcript(tree: Stores | None, hop: CycleHop | None, facts: InnerCellFacts, *, floored: bool) -> str:
-    """Every round the inner run closed, read where it ran (*hop* in *tree*, this cycle's inner tree):
-    what it was told, what each arm tried and how it measured."""
-    unread = "inner run: UNREADABLE — no campaign of this cycle's inner tree ran it; only this cell's numbers remain."
-    if tree is None or hop is None:
-        return unread
-    campaigns = tree.campaigns
-    campaign = campaigns.load_campaign(hop.campaign_id)
-    if campaign is None or campaign.lifecycle_status == "deleted":
-        return unread
-    ran = campaigns.read(hop, CYCLE_FACTS, moment=None)
-    if ran.final is None or ran.stop_reason is None:
-        return unread
-    head = _head(hop, ran.stop_reason, facts, floored=floored)
+class TranscriptUnread(StrEnum):
+    """Why a cell's inner run reads nothing: each a fact of the record, never a guess at a cause."""
+
+    NO_ANSWER = "the cell filed no answer"
+    # A deleted buyer and another account's alike: neither is named.
+    NO_BUYER = "no cycle this account holds bought its answer"
+    GONE = "the inner tree of the cycle that bought its answer no longer holds the run"
+    UNCLOSED = "the run never closed"
+
+
+def _unread(why: TranscriptUnread) -> str:
+    return f"inner run: UNREADABLE — {why}; only this cell's numbers remain."
+
+
+def inner_transcript(
+    ran: tuple[CampaignStore, CycleHop] | TranscriptUnread, facts: InnerCellFacts, *, floored: bool
+) -> str:
+    """Every round the inner run closed, read where it ran (*ran*, the buying cycle's inner tree and
+    the run's hop in it): what it was told, what each arm tried and how it measured."""
+    if isinstance(ran, TranscriptUnread):
+        return _unread(ran)
+    campaigns, hop = ran
+    stated = campaigns.read(hop, CYCLE_FACTS, moment=None)
+    if stated.final is None or stated.stop_reason is None:
+        return _unread(TranscriptUnread.UNCLOSED)
+    head = _head(hop, stated.stop_reason, facts, floored=floored)
     scanned = campaigns.standing_rounds(hop, moment=None)
     closes = [scanned.rounds[n] for n in sorted(scanned.rounds)]
     if not closes:

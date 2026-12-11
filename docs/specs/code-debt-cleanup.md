@@ -831,6 +831,16 @@ is `domain/l4/`, the machinery `inner/`; inner trees a flat per-cycle registry; 
 behaviour key on the offline world, so a rename on a run line re-keys no cell. Goal (operator): early-round
 AUC.
 
+- **An L4 fork's inner tree is its process's, not a fact of the fork** (replayed-cell, 12-11):
+  `session.py::retarget_inner_spawn` moves only the asker, so a fork minted in-process runs its cells in the tree
+  of the cycle its process entered; `inner/spawn.py::_ran_where` finds that tree by walking up the buyer's sibling
+  chain, and `domain/connector.py::CellHop`'s comment still says "the measuring cycle's own inner tree". No leg or
+  edge world forks an L4 outer, so the fork cases hold no fact. Root: the owner is filed, or it follows the asker
+  (a step). **Re-test:** an L4 outer forked in-process and later resumed reads each of its cells' transcripts
+  with no chain walk.
+- **A cell's sent params are derived twice** (replayed-cell, 12-11): `bench/node_context.py::BenchTarget._sent`
+  re-derives them from the archive entry per cell, and `_ran_where` derives the content id again through the wire
+  adapter. Suspected root: the cell's own address carries the content id.
 - **An inner seat's selection refusal is typed the operator's** (x13-author, 12-02): an arm's edits laid at an inner
   seat (`inner/spawn.py::_laid_seat`) are refused by `optimizer_manifest.py::select_optimizer` and
   `initialization/mint.py::runnable_partition` as `OperatorInputError` (`optimizer_overlay`), and
@@ -861,15 +871,6 @@ AUC.
   `inner/spawn.py::_continue_inner_campaign` raises `CellUnscoreableError` with refusal prose that may reach the
   outer optimizer. Root: the fault carries a code its reader words. **Re-test:**
   `git grep -n "CellUnscoreableError(" -- promptpotter/application/inner/spawn.py`: none in it raises prose.
-- **A replayed L4 cell reaches the outer critique blind** (l4-authored test, 12-04): `inner/spawn.py::_cell_transcript`
-  reads only this cycle's inner tree, so a cell the archive served (an origin's C0 always, and since the babysat cap an
-  authored arm too) renders `inner/transcript.py::inner_transcript`'s UNREADABLE line; on e2e-wide all 4 origin cells
-  did, and one review-mode draft proposed curing that blindness, not the task. A lookup by the content-addressed
-  campaign id can pair another run's transcript with these numbers (one arm ran in two inner trees). Root: the answer
-  resolves to the cycle that filed it and its inner tree is read through `stores.py::inner_tree`, own cycle the same path;
-  no index maps an answer to its filer yet. Author mode calls no critique, so it is unaffected. **Held:** the
-  answer→filer mechanism. **Re-test:** an L4 outer replaying another cycle's cell shows that cell's `inner run`
-  transcript.
 - **An authored arm cannot reach `l1_generate.answer_format`** (authored trec round 1, 12-10, a symptom): the inner
   schema omits the held field entirely (`dispatch/layout.py:29`, `bundle.py::L1_HELD_PROMPT_FIELDS`). So
   `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and refuses

@@ -240,7 +240,8 @@ class Connector:
     """Rides the cell's ONE heartbeat as an ADDRESS, so a cell that runs a whole campaign names it."""
 
     cell_transcript: CellTranscript | None = None
-    """A cell that runs a whole campaign: what that run said, for the optimizer reading the cell."""
+    """A cell that runs a whole campaign: what that run said, read where the cycle that bought its answer
+    ran it, for the optimizer reading the cell."""
 
     cell_attempts: int = SEND_ATTEMPTS
     """Sends in all, the first included: only the backend knows what a resend costs."""

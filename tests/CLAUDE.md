@@ -47,7 +47,7 @@
   | `origin_forks` | `edges/conftest.py` | on `line`: two steers off round 1's crown, origin unmodified and edited, each its origin only | ~0.8 s | 2 |
   | `raised_in_round_two` | `edges/test_run_stop.py` | potter, 3 rounds asked, a raise in round 2 | ~1.4 s | 2 |
   | `steered_line` | `edges/test_fork_steer.py` | a root on a served menu (its origin only), forked at 0 on a wider one | ~1.7 s | 7 |
-  | `l4_outer` | `edges/test_inner_tasks.py` | an L4 outer over a potter and a CAPO seat (`l4_panel`) opened through `opened_round`, making its origin cells' transcripts as its own cycle reads them; a fact re-opens its copy, the inner cells read off the archive | ~1.8 s | 4 (3 re-open, ~0.3 s each) |
+  | `l4_outer` | `edges/test_inner_tasks.py` | an L4 outer over a potter and a CAPO seat (`l4_panel`) opened through `opened_round`, making its origin cells' transcripts as the cycle that bought them reads them; a fact re-opens its copy, another campaign replaying the inner cells off the archive | ~1.8 s | 9 (8 re-open, ~0.3 s each) |
 - `Ran.session`, `Ran.result`, `Ran.hop`; `world.ledger(hop)`, `world.records(hop)`; `world.net` is the `Router` (`net.backend.faults`, `net.llm.sent`, `net.rates`).
 - Its teardown is the fixtures': `offline` restores the network and asserts nothing went unrouted, `own_home`'s tree goes with `tmp_path`.
 

@@ -19,6 +19,7 @@ from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.inner.spawn import promptpotter_wire_adapter
 from promptpotter.application.inner.tasks import InnerTasks
+from promptpotter.application.inner.transcript import TranscriptUnread
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Calls, Children, Target
 from promptpotter.application.optimizer_manifest import (
     base_optimizer_template,
@@ -41,6 +42,7 @@ from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
+from promptpotter.infrastructure.store.stores import inner_tree
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import default_identity
 
@@ -122,15 +124,16 @@ def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_c
 def l4_outer(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     """`L4_PANEL`'s outer opened once, its potter and CAPO seats' inner campaigns banked: ~2.2 s
     once, ~0.3 s a fact re-opening its own copy, each inner cell read back off the archive. It
-    makes what its origin's cells' transcripts read in the cycle that ran them: a re-opened copy
-    is another cycle, whose inner tree ran none."""
+    makes what its origin's cells' transcripts read in the cycle that bought them: a re-opened copy
+    is another campaign, whose inner tree ran none, replaying them."""
+    return shared_run(tmp_path_factory, _transcripts)
 
-    async def opened(w: World) -> list[Any]:
-        async with _l4_round(w) as outer:
-            target = BenchContext(outer, NODE_MEMBERS.get("l1_critique")).read(Target)
-            return [target.transcript(cell) for cell in outer.cycle.rounds[0].results]
 
-    return shared_run(tmp_path_factory, opened)
+async def _transcripts(world: World) -> list[Any]:
+    """What the critique is shown of each origin cell of an outer opened in *world*."""
+    async with _l4_round(world) as outer:
+        target = BenchContext(outer, NODE_MEMBERS.get("l1_critique")).read(Target)
+        return [target.transcript(cell) for cell in outer.cycle.rounds[0].results]
 
 
 @asynccontextmanager
@@ -204,14 +207,61 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(worl
     )
 
 
-def test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_inner_tree(l4_outer: Shared) -> None:
-    # Through the connector's door, on the spawn its session's scope lays, in the cycle that ran the
+def test_an_l4_cells_transcript_is_its_inner_run_read_in_the_buying_cycles_inner_tree(l4_outer: Shared) -> None:
+    # Through the connector's door, on the spawn its session's scope lays, in the cycle that bought the
     # cells (`l4_outer`'s own): unread, the optimizer is told only that.
     said = l4_outer.made
     assert said, "vacuous — the origin measured no cell"
     for read in said:
         assert read is not None and read.heading == "INNER RUN", f"no inner run read: {read}"
         assert read.text.startswith("inner run ") and "UNREADABLE" not in read.text, read.text
+
+
+@on_jumping_clock
+async def test_a_replayed_l4_cell_reads_the_inner_run_of_the_cycle_that_bought_it(
+    world: World, l4_outer: Shared
+) -> None:
+    adopted = world.adopt(l4_outer)
+    (buyer,) = adopted.stores.campaigns.cycle_hops()
+    assert inner_tree(adopted.stores, (buyer,)).campaigns.cycle_hops(), "guard: the copy lost the buyer's tree"
+    replayed = await _transcripts(adopted)
+    assert len(adopted.stores.campaigns.cycle_hops()) == 2, "guard: the re-open is no other cycle"
+    assert [r.text for r in replayed] == [r.text for r in l4_outer.made], (
+        "a replayed cell's critique read other words than its buying cycle's own"
+    )
+
+
+@on_jumping_clock
+async def test_a_replayed_l4_cell_whose_buyer_is_deleted_reads_unreadable_naming_no_cycle(
+    world: World, l4_outer: Shared
+) -> None:
+    adopted = world.adopt(l4_outer)
+    (buyer,) = adopted.stores.campaigns.cycle_hops()
+    assert adopted.stores.campaigns.delete_campaign(buyer.campaign_id, keep_results=False), "guard"
+    for read in await _transcripts(adopted):
+        assert read is not None and TranscriptUnread.NO_BUYER in read.text and buyer.campaign_id not in read.text, read
+
+
+@on_jumping_clock
+async def test_a_replayed_l4_cell_whose_buyers_tree_is_reclaimed_reads_unreadable_saying_so(
+    world: World, l4_outer: Shared
+) -> None:
+    adopted = world.adopt(l4_outer)
+    (buyer,) = adopted.stores.campaigns.cycle_hops()
+    adopted.stores.campaigns.delete_inner_tree((buyer,))
+    for read in await _transcripts(adopted):
+        assert read is not None and TranscriptUnread.GONE in read.text, read
+
+
+@on_jumping_clock
+async def test_an_l4_cell_that_filed_no_answer_reads_unreadable_saying_so(world: World, l4_outer: Shared) -> None:
+    async with _l4_round(world.adopt(l4_outer)) as outer:
+        client = outer.cycle.session.backend_client
+        read = client.connector.cell_transcript
+        assert read is not None, "guard"
+        for cell in outer.cycle.rounds[0].results:
+            said = read(client.workload, None, None, cell.facts.pipeline)
+            assert said is not None and TranscriptUnread.NO_ANSWER in said, said
 
 
 @on_jumping_clock

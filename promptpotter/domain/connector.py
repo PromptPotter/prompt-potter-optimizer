@@ -139,9 +139,12 @@ InProcessRun = Callable[
 CellEnvelopeSeconds = Callable[[InProcessWorkload, Sample, PipelineParams], float | None]
 # The cycle one cell in flight runs, in the measuring cycle's own inner tree; `None`: not yet one.
 CellHop = Callable[[InProcessWorkload, Sample, PipelineParams], CycleHop | None]
-# `(workload, the cell and the params it was sent with, its pipeline) -> what the run it ran said`, read where it ran:
-# `None` sent where no answer of this cycle's names them, `None` said where the cell ran no run of its own.
-CellTranscript = Callable[[InProcessWorkload, tuple[Sample, PipelineParams] | None, PipelineData], str | None]
+# `(workload, the cycle that bought its answer, the cell and the params it was sent with, its pipeline) -> what the
+# run it ran said`, read where the buyer ran it: `None` sent where the cell filed no answer, `None` buyer where no
+# cycle of the account bought it, `None` said where the cell ran no run of its own.
+CellTranscript = Callable[
+    [InProcessWorkload, CycleHop | None, tuple[Sample, PipelineParams] | None, PipelineData], str | None
+]
 
 # `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can
 # bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
