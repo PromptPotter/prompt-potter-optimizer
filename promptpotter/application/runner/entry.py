@@ -3,8 +3,8 @@
 import asyncio
 import contextlib
 import time
-from collections.abc import Awaitable, Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import AbstractAsyncContextManager, contextmanager
 from dataclasses import replace
 
 from promptpotter.application.bench.cycle import Cycle
@@ -22,6 +22,7 @@ from promptpotter.application.bench.line import (
 from promptpotter.application.initialization.open_cycle import (
     EnteredCycle,
     close_init,
+    completing,
     drain_cycle,
     enter_cycle,
     onto_fork,
@@ -172,20 +173,6 @@ async def open_line(
     return cycle, entered
 
 
-async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError | None]:
-    """*work* run to its end whatever cancels its awaiter: its answer, and the cancel still owed
-    to its asker."""
-    task = asyncio.ensure_future(work)
-    owed: asyncio.CancelledError | None = None
-    while True:
-        try:
-            return await asyncio.shield(task), owed
-        except asyncio.CancelledError as exc:
-            if task.cancelled():
-                raise
-            owed = owed or exc
-
-
 def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]) -> CycleHop:
     """``config_overrides`` land on the fork's start, which its resolution lays (`onto_fork`). The fork's cap is what
     its line has left; its working state is what the optimizer *learned* on the line up to the fire that asked for the
@@ -309,17 +296,22 @@ def _start(
     return clock, mode, enter_cycle(session, sink=sink)
 
 
+# A job's act past its ask, in the process that runs it: everything from its money admission to its cycle, held and
+# opened (`commands/launching.py::job_act` for the command it acts, an L4 seat its own). Handed in: the acts sit above.
+type JobAct = Callable[[Opening], AbstractAsyncContextManager[Session]]
+
+
 async def run_job(
-    job_id: str, session: Session, *, readout_sink: Callable[[str], None] | None
+    job_id: str, stores: Stores, act: JobAct, *, readout_sink: Callable[[str], None] | None = None
 ) -> tuple[Session, CycleResult]:
-    """THE run of a held job at every door, a job's own process and an inner seat's too, on the *session* its
-    opener bound (`stages.py::job_cycle`, a seat its own): START, the run, its END, the END being its exit, held from
-    here. Where a person watches (*readout_sink*) the readout pointer names its cycle first. Answers the session the
-    run ENDED on: a fork run init or a rebase took is a cycle of its own. Its START and its hold wait on gates, off
-    the loop."""
+    """THE run of a job at every door, a job's own process and an inner seat's too, from its id alone: its exit from
+    the first line, its *act* (admitted, held on its cycle, the cycle opened), START, the run, its END. Until its
+    START a raise is the job's refusal, on its END line, and its cycle keeps the stop it had. Where a person watches
+    (*readout_sink*) the readout pointer names its cycle first. Answers the session the run ENDED on: a fork run init
+    or a rebase took is a cycle of its own. Its START and its hold wait on gates, off the loop."""
     # Its job's claim holds the cycle: a raise stamps it (its release, `JobRegistry.release`), an interrupt from its
     # START (`Opening.start`) on declared by its runner; its exit closes its hold, then ENDs it.
-    async with await asyncio.to_thread(Opening.of, session.store, job_id) as opening:
+    async with await asyncio.to_thread(Opening.of, stores, job_id) as opening, act(opening) as session:
         if readout_sink is not None:
             readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
             # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.

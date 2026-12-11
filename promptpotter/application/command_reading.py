@@ -2,13 +2,16 @@
 status, and for a launch each job it launched (its cycle's stop since the launch, worded by `STOP_REASON_INFO`, or how
 its job left before any run). The host's task, the `command` read and the `cancel` of a launch read it here."""
 
-from typing import Literal
+from collections.abc import Collection
+from typing import Literal, NamedTuple
 
+from promptpotter.application.initialization.mint import standing_arms
 from promptpotter.application.jobs.launcher.admission import PassStoppedError
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
+from promptpotter.domain.command_payloads import HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import Job
 from promptpotter.domain.phases import (
@@ -21,6 +24,7 @@ from promptpotter.domain.phases import (
     StopReading,
     StopReason,
 )
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
@@ -64,28 +68,57 @@ class ArmsHold(FrozenModel):
     drafts: int
 
 
-def _on_cycle(
-    stores: Stores, jobs: JobRegistry, job: Job
-) -> tuple[tuple[TaskStatus, str, tuple[NextAct, ...]], ArmsHold | None]:
+class LaunchStanding(FrozenModel):
+    """One launched job as its lines stand: whether its run STARTed, and where it ended on no stop of its cycle, the
+    refusal its END line filed, whole (`JobEnded.refusal`)."""
+
+    job_id: str
+    started: bool
+    refusal: Refusal | None
+
+
+def _refused(what: str, refusal: Refusal, *, stopped: bool, left: str = "") -> tuple[TaskStatus, str]:
+    """A refusal's task status and its words, its code first; one that stopped its subject on request is a cancel,
+    said bare."""
+    if stopped:
+        return "cancelled", f"{what}: {refusal.message}{left}"
+    return "failed", f"{what}: {refusal.code}: {refusal.message}{left}"
+
+
+class _JobRead(NamedTuple):
+    status: TaskStatus
+    said: str
+    acts: tuple[NextAct, ...] = ()
+    hold: ArmsHold | None = None
+    refusal: Refusal | None = None
+
+
+def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
     """One job's task status, its words and the acts past them, with its cycle's hold while its run waits on an answer.
     No longer in flight, its end filed or not, it reads as its cycle's stop since its launch, else as the ending its
     release filed (`JobRegistry.refusal`, what ended it unsaid by its run, its producer's death included), else as
-    returned."""
+    returned; what its exit could not do (`JobRegistry.undone`) is said beside each, and alone fails it."""
     state = None if (hop := job.hop) is None else stores.campaigns.run_state(hop)
     if jobs.in_flight(job):
         if hop is None or state is None or state.run_phase is not RunPhase.GATE:
-            return ("working", f"{job.what}: {job.stage}", ()), None
+            return _JobRead("working", f"{job.what}: {job.stage}")
         held = f"{job.what}: holding at a gate for its answer"
-        hold = ArmsHold(hop=hop, held_at=state.held_at, drafts=state.drafts)
-        return ("input_required", held, _HOLDING_ACTS), hold
+        return _JobRead(
+            "input_required", held, _HOLDING_ACTS, ArmsHold(hop=hop, held_at=state.held_at, drafts=state.drafts)
+        )
     stop = None if state is None else state.stop
+    undone = jobs.undone(job.job_id)
+    left = "" if undone is None else f" ({undone})"
     if stop is not None and stop.stop_reason is not None and stop.at >= job.created_at:
-        return _ended(job.what, stop.stop_reason, stop), None
-    if (refused := jobs.refusal(job.job_id)) is not None:
-        # A launch withdrawn from the queue never ran: a cancel, never a failure.
-        status: TaskStatus = "cancelled" if job.stage is RunPhase.QUEUED else "failed"
-        return (status, f"{job.what}: {refused.message}", refused.next_acts), None
-    return ("completed", f"{job.what}: returned", ()), None
+        status, said, acts = _ended(job.what, stop.stop_reason, stop)
+        return _JobRead(status, said + left, acts)
+    if (refusal := jobs.refusal(job.job_id)) is not None:
+        # Never STARTed and stopped on request (withdrawn from the queue, interrupted in its opening): a cancel.
+        stopped = job.started_at is None and refusal.code == "command_cancelled"
+        return _JobRead(*_refused(job.what, refusal, stopped=stopped, left=left), refusal.next_acts, refusal=refusal)
+    if undone is not None:
+        return _JobRead("failed", f"{job.what}: {undone}")
+    return _JobRead("completed", f"{job.what}: returned")
 
 
 class CommandReading(FrozenModel):
@@ -107,6 +140,8 @@ class CommandReading(FrozenModel):
     launches: list[LaunchedJob] | None
     # Each launched cycle holding for its answer, in launch order.
     holds: list[ArmsHold]
+    # Each launched job as its lines stand, in launch order; empty for a command launching none.
+    standings: list[LaunchStanding]
 
 
 class OwnedCommand(FrozenModel):
@@ -140,6 +175,36 @@ def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
     return launched
 
 
+class RefusedArm(FrozenModel):
+    """A head-to-head's arm that minted no campaign, by its seat's key: the refusal its job's END line filed, whole,
+    and the command that asked it. Every reader of the head-to-head names it; none counts an arm fewer."""
+
+    head_to_head_id: str
+    arm_key: str
+    command_id: str
+    refusal: Refusal
+
+
+def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[RefusedArm]:
+    """Each arm of *head_to_head_ids* whose newest ask ended refused before it minted, in the order asked, off the
+    account's filings and their jobs' lines. An arm asked again reads as that ask: in flight or minted, it is none."""
+    jobs, book = JobRegistry.attach(stores.jobs_dir), stores.commands.book()
+    asked: dict[tuple[str, str], RefusedArm | Refusal | None] = {}
+    for _, filed in book.lines():
+        arms, end = getattr(filed.payload, "head_to_head", None), book.end(filed.command_id)
+        if not isinstance(arms, HeadToHeadRequest) or (h2h_id := arms.head_to_head_id) not in head_to_head_ids:
+            continue
+        for launch in end.effect.launches if end is not None and isinstance(end.effect, LaunchedEffect) else ():
+            if launch.arm is None or (job := jobs.get(launch.job_id)) is None:
+                continue
+            refusal = jobs.refusal(job.job_id) if job.hop is None else None
+            asked[h2h_id, launch.arm] = refusal and RefusedArm(
+                head_to_head_id=h2h_id, arm_key=launch.arm, command_id=filed.command_id, refusal=refusal
+            )
+    minted = {(h2h_id, key) for h2h_id in head_to_head_ids for key in standing_arms(stores, h2h_id)}
+    return [arm for seat, arm in asked.items() if isinstance(arm, RefusedArm) and seat not in minted]
+
+
 def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandReading:
     owned = owned_command(stores, command_id)
     filed, end = owned.filed, owned.end
@@ -147,16 +212,21 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
     status: TaskStatus
     acts: tuple[NextAct, ...] = ()
     holds: list[ArmsHold] = []
+    standings: list[LaunchStanding] = []
     # The acts and holds its reader may answer, by the dispatcher's own rule.
     kinds = filable(stores.identity)
     answers = CommandKind.SUBMIT_ARMS in kinds
     launched = launched_jobs(jobs, owned)
     if launched is not None:
         read = [_on_cycle(stores, jobs, job) for job in launched]
-        holds = [hold for _, hold in read if hold is not None and answers]
-        status = next(s for s in _PRECEDENCE if s in {st for (st, _, _), _ in read})
-        said = "; ".join(words for (_, words, _), _ in read)
-        acts = tuple(dict.fromkeys(act for (_, _, named), _ in read for act in named))
+        holds = [job.hold for job in read if job.hold is not None and answers]
+        standings = [
+            LaunchStanding(job_id=j.job_id, started=j.started_at is not None, refusal=r.refusal)
+            for j, r in zip(launched, read, strict=True)
+        ]
+        status = next(s for s in _PRECEDENCE if s in {job.status for job in read})
+        said = "; ".join(job.said for job in read)
+        acts = tuple(dict.fromkeys(act for job in read for act in job.acts))
         updated = max([updated, *(j.released_at or j.started_at or j.created_at for j in launched)])
     elif end is None and owned.status == "cancelled":
         status, said = "cancelled", f"{filed.kind}: its filer died before it ended"
@@ -176,11 +246,7 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
                 status, said = "cancelled", f"{filed.kind}: cancelled"
             case "rejected" if end.refusal is not None:
                 refusal = end.refusal.refusal
-                stopped = refusal.code == PassStoppedError.code
-                status = "cancelled" if stopped else "failed"
-                said = f"{filed.kind}: {refusal.message}"
-                if not stopped:
-                    said = f"{filed.kind}: {refusal.code}: {refusal.message}"
+                status, said = _refused(filed.kind, refusal, stopped=refusal.code == PassStoppedError.code)
                 acts = refusal.next_acts
             case "rejected":
                 status, said = "failed", f"{filed.kind}: {end.detail}"
@@ -196,4 +262,5 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
         last_updated_at=updated,
         launches=None if launched is None else [LaunchedJob.of(job) for job in launched],
         holds=holds,
+        standings=standings,
     )

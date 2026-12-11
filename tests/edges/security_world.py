@@ -101,6 +101,7 @@ def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(spawning, "start", start)
     monkeypatch.setattr(worker, "tell_spawner", lambda: None)
+    monkeypatch.setattr(worker, "say_into", lambda _log: None)
     return asks
 
 

@@ -72,7 +72,7 @@ without it rather than inherit one.
 | `PP_E2E_DATASET` | `email-tagging` | what the spend tier starts from; must be a dataset the ingest seam resolves rows for |
 | `PP_E2E_BUDGET_USD` | `0.05` | the spend tier's USD ceiling, applied DOWNWARD only — the account's own allowance often binds tighter |
 | `PP_E2E_KEEP` | — | `1` keeps the throwaway workspace instead of resetting it |
-| `PP_E2E_DROP_CACHES` | — | `1` resets the paid caches too, so the next spend pass re-records them |
+| `PP_E2E_DROP_CACHES` | — | `1` resets the paid caches too, so the next spend pass re-records them; an offline home always resets whole |
 | `PP_E2E_TAPE` | — | `1` REQUIRES the caches to answer — a pass that pays real money then fails |
 
 ## The second pass is free, and `PP_E2E_TAPE` is what proves it

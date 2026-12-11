@@ -17,7 +17,6 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
 from promptpotter.application.hierarchy_subtree import _Build, hierarchy_subtree
-from promptpotter.application.initialization.stages import Inline
 from promptpotter.application.jobs.launcher.opening import deletable_stubs, supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import HierarchyParams, HierarchySubtreeParams
@@ -372,8 +371,8 @@ def test_a_superseded_cycle_offers_no_start_and_its_launch_door_refuses_one(worl
     start = StartRunPayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id)
 
     async def launch() -> object:
-        dispatcher = CommandDispatcher(stores, inline=Inline())
-        return (await dispatcher.dispatch(CommandCall(start, door=Door.TERMINAL))).result
+        call = CommandCall(start, door=Door.TERMINAL, here=True)
+        return (await CommandDispatcher(stores).dispatch(call)).result
 
     with pytest.raises(ConflictError, match=fork.cycle_id):
         asyncio.run(launch())

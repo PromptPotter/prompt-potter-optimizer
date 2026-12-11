@@ -173,7 +173,7 @@ def cut_run_fork(
     start: CycleStart | None = None,
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
-    landed on the child and the parent's REBASED stop filed, as `LaunchRequest.stand` cuts an
+    landed on the child and the parent's REBASED stop filed, as `launching.py::_fork_act` cuts an
     operator's: no set-limits between them re-shares the campaign without the fork, and no sweep or
     launch reads the parent unheld and unended. Its share is what the line has left, since
     *session*'s metered spend is the campaign's."""

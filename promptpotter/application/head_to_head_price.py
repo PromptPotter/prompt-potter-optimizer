@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import Field
 
 from promptpotter.application.bench.line import line_launches
+from promptpotter.application.command_reading import RefusedArm, refused_arms
 from promptpotter.application.datasets.authored import ConfigLayers, dataset_experiment
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
@@ -61,6 +62,9 @@ class ArmPrice(StrictModel):
     )
     serial_s: float | None = Field(description="One cell at a time; null as `wall_clock_s` is.")
     refused: str | None = Field(description="Its mint's refusal (`spend_cap_below_round`): it closes no round.")
+    ended_refused: RefusedArm | None = Field(
+        description="Asked before under this key and minted no campaign: the refusal its job ended on."
+    )
 
 
 class HeadToHeadPrice(StrictModel):
@@ -173,6 +177,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
         cell=cell,
         optimizers={d: optimizer_round_price(stores, d) for d in sorted({d for _, d in armed})},
         cells_in_flight=connector.max_cells_in_flight,
+        refused=refused_arms(stores, {head.head_to_head.head_to_head_id for head in heads}),
     )
 
 
@@ -186,9 +191,12 @@ def priced_head_to_head(
     cell: CellPrice,
     optimizers: Mapping[str, OptimizerRoundPrice | None],
     cells_in_flight: int,
+    refused: Sequence[RefusedArm] = (),
 ) -> HeadToHeadPrice:
     """*armed*: each arm resolved as its mint declares it (`mint.py::arm_config`), beside its
-    treatment's digest (`arm_treatment`), in *heads*' order."""
+    treatment's digest (`arm_treatment`), in *heads*' order; *refused*: the arms of them asked before that minted
+    no campaign (`command_reading.py::refused_arms`)."""
+    ended = {(arm.head_to_head_id, arm.arm_key): arm for arm in refused}
     keyed = [(head.head_to_head.head_to_head_id, arm.arm_key) for head in heads for arm in head.head_to_head.arms]
     arms = [
         _arm_price(
@@ -201,6 +209,7 @@ def priced_head_to_head(
             cell=cell,
             optimizers=optimizers,
             cells_in_flight=cells_in_flight,
+            ended_refused=ended.get((head_to_head_id, arm_key)),
         )
         for (head_to_head_id, arm_key), (res, treatment) in zip(keyed, armed, strict=True)
     ]
@@ -235,6 +244,7 @@ def _arm_price(
     cell: CellPrice,
     optimizers: Mapping[str, OptimizerRoundPrice | None],
     cells_in_flight: int,
+    ended_refused: RefusedArm | None,
 ) -> ArmPrice:
     if (unfit := check_search_split_holds_round(res, search)) is not None:
         raise OperatorInputError(unfit, code="search_split_holds_no_round")
@@ -271,6 +281,7 @@ def _arm_price(
         wall_clock_s=wall_clock_s,
         serial_s=serial_s,
         refused=None if refusal is None else refusal.title,
+        ended_refused=ended_refused,
     )
 
 

@@ -85,12 +85,14 @@ class JobStarted(FrozenModel):
 
 
 class JobEnded(FrozenModel):
-    """Its release; *refusal* is the ending no run of it declared, filed in the same line (`JobRegistry.release`)."""
+    """Its release; *refusal* is the ending no run of it declared, *undone* what its exit could not do (a stop it
+    failed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`)."""
 
     event: Literal["ended"] = "ended"
     job_id: str
     at: str
     refusal: Refusal | None
+    undone: str | None = None
 
 
 class LandingClosed(FrozenModel):
@@ -186,6 +188,8 @@ class Box:
     # Each queued job whose ask is filed, while it waits.
     asks: frozenset[str]
     refusals: Mapping[str, Refusal]
+    # What each ended job's exit could not do (`JobEnded.undone`).
+    undone: Mapping[str, str]
     faults: tuple[BoxFault, ...]
     landing: str | None
     unswept: Mapping[str, tuple[str, ...]]
@@ -214,6 +218,7 @@ class BoxFold:
         self._jobs: dict[str, Job] = {}
         self._asks: set[str] = set()
         self._refusals: dict[str, Refusal] = {}
+        self._undone: dict[str, str] = {}
         self._faults: list[BoxFault] = []
         self._landing: str | None = None
         self._unswept: dict[str, tuple[str, ...]] = {}
@@ -246,12 +251,15 @@ class BoxFold:
             self._asks.discard(job.job_id)
         if isinstance(line, JobEnded) and line.refusal is not None:
             self._refusals[job.job_id] = line.refusal
+        if isinstance(line, JobEnded) and line.undone is not None:
+            self._undone[job.job_id] = line.undone
 
     def value(self) -> Box:
         return Box(
             jobs=dict(self._jobs),
             asks=frozenset(self._asks),
             refusals=dict(self._refusals),
+            undone=dict(self._undone),
             faults=tuple(self._faults),
             landing=self._landing,
             unswept={step: faults for step, faults in self._unswept.items() if faults},

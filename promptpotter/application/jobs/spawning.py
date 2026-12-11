@@ -45,6 +45,13 @@ def tell_spawner() -> None:
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
 
 
+def say_into(log: IO[bytes]) -> None:
+    """The child's words from here on, its stderr and the stdout that joined it (`tell_spawner`), written to *log*."""
+    sys.stderr.flush()
+    os.dup2(log.fileno(), sys.stderr.fileno())
+    os.dup2(log.fileno(), sys.stdout.fileno())
+
+
 def on_adoption(child: subprocess.Popen[bytes], job_id: str, then: Callable[[bool], object]) -> None:
     """*then* told `adopted`'s answer on a daemon thread: an executor's holds the server's exit."""
     threading.Thread(target=lambda: then(adopted(child)), name=f"job-{job_id}-adopt", daemon=True).start()

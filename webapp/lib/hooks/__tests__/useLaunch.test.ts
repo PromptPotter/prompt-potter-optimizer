@@ -12,19 +12,31 @@ import {
 import { FakeStream, feedVersion } from "@/lib/__tests__/fake-stream";
 import { ThreadProvider } from "@/lib/state/chat-thread";
 import { useIngestFlow } from "@/lib/hooks/useIngestFlow";
-import { useQueuedStart } from "@/lib/hooks/useQueuedStart";
+import { useLaunch } from "@/lib/hooks/useLaunch";
 import { clearReadCache } from "@/lib/read-cache";
 import { AuthProvider } from "@/lib/state/auth";
 
 const wrapper = ({ children }: { children: ReactNode }) => createElement(AuthProvider, null, children);
 const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
 
-describe("a queued Start follows its whole command reading on the feed", () => {
-  const minted: CycleHop = { campaign_id: "camp_new", cycle_id: "cyc_1" };
-  let served: Pick<CommandReading, "status" | "said"> & { hop: CycleHop | null };
+describe("a launch follows its whole command reading on the feed", () => {
+  const run: CycleHop = { campaign_id: "camp_new", cycle_id: "cyc_1" };
+  type Standing = CommandReading["standings"][number];
+  let served: Pick<CommandReading, "status" | "said"> & {
+    hop: CycleHop | null;
+    started: boolean;
+    refusal: Standing["refusal"];
+  };
   let asked: number;
   // The account's store at the version the server reads it at, which the command's answer stood on.
   let store: number;
+  const queued = () => ({
+    status: "working" as const,
+    said: "the check-in's run: queued",
+    hop: null,
+    started: false,
+    refusal: null,
+  });
 
   const reading = (): CommandReading => ({
     command_id: "cmd_1",
@@ -36,22 +48,28 @@ describe("a queued Start follows its whole command reading on the feed", () => {
     next_acts: [],
     created_at: "2026-11-11T00:00:00Z",
     last_updated_at: "2026-11-11T00:00:00Z",
-    launches: [{ job_id: "job_1", hop: served.hop, what: "the check-in's run" }],
+    launches: [{ job_id: "job_1", hop: served.hop, what: "the check-in's run", arm: null }],
     holds: [],
+    standings: [{ job_id: "job_1", started: served.started, refusal: served.refusal }],
   });
 
   const followed = async () => {
-    const view = renderHook(() => useQueuedStart("cmd_1"), { wrapper });
+    const onStarted = vi.fn();
+    const view = renderHook(({ scope }) => useLaunch<"start">("test", scope, onStarted), {
+      wrapper,
+      initialProps: { scope: "A" },
+    });
+    act(() => view.result.current.follow("cmd_1"));
     await settle();
     expect(asked).toBe(1);
-    expect(view.result.current).toEqual({ stage: "waiting" });
+    expect(view.result.current).toMatchObject({ waiting: true, failure: null });
     const [feed] = FakeStream.opened;
     if (!feed) throw new Error("no feed opened");
     act(() => feed.frame("store:", store));
-    // Nothing asks on a clock: a queued launch waits on the feed alone.
+    // Nothing asks on a clock: a launch waits on the feed alone.
     await act(() => vi.advanceTimersByTimeAsync(60_000));
     expect(asked).toBe(1);
-    return { view, feed };
+    return { view, feed, onStarted };
   };
 
   beforeEach(() => {
@@ -59,7 +77,7 @@ describe("a queued Start follows its whole command reading on the feed", () => {
     vi.stubGlobal("EventSource", FakeStream);
     clearReadCache(true);
     vi.useFakeTimers();
-    served = { status: "working", said: "the check-in's run: queued", hop: null };
+    served = queued();
     asked = 0;
     store = 1;
     vi.stubGlobal("fetch", async (url: string) => {
@@ -81,37 +99,65 @@ describe("a queued Start follows its whole command reading on the feed", () => {
     vi.useRealTimers();
   });
 
-  it("lands on the minted hop when its store moves, with no reload and no clock", async () => {
-    const { view, feed } = await followed();
-    // A slot frees: the job names its cycle, and the minted run's appends move the store.
-    served = { status: "working", said: "the check-in's run: running", hop: minted };
+  it("lands on its job's cycle once that job STARTs, never on a cycle it only names", async () => {
+    const { view, feed, onStarted } = await followed();
+    // A resume's job names its cycle at its ask: no run of it yet.
+    served = { ...queued(), said: "camp_new/cyc_1: held", hop: run };
     store = 2;
     act(() => feed.frame("store:", store));
     await settle();
     expect(asked).toBe(2);
-    expect(view.result.current).toEqual({ stage: "minted", hop: minted });
+    expect(view.result.current.waiting).toBe(true);
+    expect(onStarted).not.toHaveBeenCalled();
+    served = { ...served, said: "camp_new/cyc_1: running", started: true };
+    store = 3;
+    act(() => feed.frame("store:", store));
+    await settle();
+    expect(view.result.current).toMatchObject({ waiting: false, failure: null });
+    expect(onStarted).toHaveBeenCalledWith(run);
   });
 
-  it("ends unminted, in the served words, when its slot refuses it or it is withdrawn", async () => {
-    const endings: Pick<CommandReading, "status" | "said">[] = [
-      { status: "failed", said: "the check-in's run: the backend did not answer its probe" },
-      { status: "cancelled", said: "the check-in's run: withdrawn" },
-    ];
-    for (const [at, ending] of endings.entries()) {
-      cleanup();
-      clearReadCache(true);
-      FakeStream.opened = [];
-      served = { status: "working", said: "the check-in's run: queued", hop: null };
-      asked = 0;
-      store = 1;
-      const { view, feed } = await followed();
-      served = { ...ending, hop: null };
-      store = 2 + at;
-      act(() => feed.frame("store:", store));
-      await settle();
-      expect(asked).toBe(2);
-      expect(view.result.current, ending.status).toEqual({ stage: "ended", said: ending.said });
-    }
+  it("reads a hop AND a failed status as refused, by the code and details its job's END line filed", async () => {
+    const { view, feed, onStarted } = await followed();
+    const refusal: Standing["refusal"] = {
+      code: "campaign_ceiling_held",
+      message: "This campaign's ceiling is held whole by its running cycles.",
+      details: { ceiling_usd: 1 },
+      next_acts: [],
+      notes: [],
+    };
+    served = {
+      status: "failed",
+      said: `camp_new/cyc_1: ${refusal.code}: ${refusal.message}`,
+      hop: run,
+      started: false,
+      refusal,
+    };
+    store = 2;
+    act(() => feed.frame("store:", store));
+    await settle();
+    expect(view.result.current.waiting).toBe(false);
+    expect(view.result.current.failure).toEqual({
+      kind: "refused",
+      message: refusal.message,
+      errorId: null,
+      code: refusal.code,
+      details: refusal.details,
+    });
+    expect(view.result.current.endedRefused).toBe(true);
+    // On the subject it was sent on alone.
+    view.rerender({ scope: "B" });
+    expect(view.result.current.failure).toBeNull();
+    expect(onStarted).not.toHaveBeenCalled();
+  });
+
+  it("ends in the served words where its command was withdrawn on no refusal", async () => {
+    const { view, feed } = await followed();
+    served = { ...queued(), status: "cancelled", said: "the check-in's run: withdrawn" };
+    store = 2;
+    act(() => feed.frame("store:", store));
+    await settle();
+    expect(view.result.current.failure).toMatchObject({ message: served.said, code: null });
   });
 });
 
@@ -187,8 +233,9 @@ describe("a reopened queued Start follows the Start's own command, as the tab th
           next_acts: [],
           created_at: "2026-11-11T00:00:00Z",
           last_updated_at: "2026-11-11T00:00:00Z",
-          launches: [{ job_id: "job_1", hop: command.hop, what: "the check-in's run" }],
+          launches: [{ job_id: "job_1", hop: command.hop, what: "the check-in's run", arm: null }],
           holds: [],
+          standings: [{ job_id: "job_1", started: command.hop !== null, refusal: null }],
         };
         return Response.json(body, { headers: stood() });
       }

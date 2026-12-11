@@ -5,6 +5,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
+from promptpotter.application.command_reading import RefusedArm, refused_arms
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.hierarchy_listing import campaign_status
@@ -237,8 +238,8 @@ VERDICT_ABSENT_INFO: Worded[ReadingState, str] = Worded(
     {
         ReadingState.UNDER_TWO_CELLS: ("No verdict: a head-to-head needs two campaigns with a graded bench set."),
         ReadingState.PENDING: (
-            "No verdict yet: a declared arm of this head-to-head has no bench headline, so the "
-            "graded rows are not the comparison that was declared."
+            "No verdict yet: a declared arm of this head-to-head has no bench headline or minted no campaign, so "
+            "the graded rows are not the comparison that was declared."
         ),
     }
 )
@@ -304,6 +305,9 @@ class HeadToHead(StrictModel):
     guard: PairGuard
     headline: BenchColumn
     verdict: bool | None = Field(description="Null where it gives none: `verdict_line` says why")
+    refused_arms: list[RefusedArm] = Field(
+        description="Declared arms that minted no campaign, by key, each with the refusal its job ended on."
+    )
     contrasts: list[ArmContrast] = Field(description="Every two bench-graded treatments, oldest arm as `a`.")
     ratio_reference: str | None
     verdict_line: str
@@ -373,11 +377,12 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
         for g in read
         if g.row.bench.graded is None and record is not None and _joins(g.row.member, record)
     ]
+    refused = [] if record is None else refused_arms(entries[0].stores, [record.group_id])
     verdict_absent = (
         ReadingState.UNDER_TWO_CELLS
         if len(graded) < 2
         else ReadingState.PENDING
-        if ungraded_arms and guard.state is not GuardState.DIFFERS
+        if (ungraded_arms or refused) and guard.state is not GuardState.DIFFERS
         else None
     )
     verdict = None if verdict_absent is not None else guard.state is not GuardState.DIFFERS
@@ -399,9 +404,10 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
         guard=guard,
         headline=BENCH_HEADLINE,
         verdict=verdict,
+        refused_arms=refused,
         contrasts=_contrasts(graded, record, scorer, origins),
         ratio_reference=None if base is None else base.campaign_id,
-        verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms),
+        verdict_line=_verdict_line(guard, verdict_absent, len(graded), ungraded_arms, refused),
         notes=_notes(
             verdict,
             guard,
@@ -611,11 +617,18 @@ def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: Pair
     )
 
 
-def _verdict_line(guard: PairGuard, absent: ReadingState | None, n_graded: int, ungraded_arms: list[str]) -> str:
+def _verdict_line(
+    guard: PairGuard, absent: ReadingState | None, n_graded: int, ungraded_arms: list[str], refused: list[RefusedArm]
+) -> str:
     if absent is None:
         return guard.sentence
-    counted = f"Ungraded: {', '.join(ungraded_arms)}." if absent is ReadingState.PENDING else f"{n_graded} here."
-    return f"{VERDICT_ABSENT_INFO[absent]} {counted}"
+    if absent is not ReadingState.PENDING:
+        return f"{VERDICT_ABSENT_INFO[absent]} {n_graded} here."
+    counted = [f"Ungraded: {', '.join(ungraded_arms)}."] if ungraded_arms else []
+    counted += (
+        [f"Refused: {', '.join(f'arm {arm.arm_key} ({arm.refusal.code})' for arm in refused)}."] if refused else []
+    )
+    return " ".join([VERDICT_ABSENT_INFO[absent], *counted])
 
 
 def _notes(

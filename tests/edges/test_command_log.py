@@ -21,7 +21,6 @@ from promptpotter.application.commands.dispatcher import Applier, CommandCall, C
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.initialization.mint import fresh_campaign_id, resolve_cycle_plan
-from promptpotter.application.initialization.stages import Launched
 from promptpotter.application.jobs.launcher.admission import PassStoppedError, admitted, paid_pass
 from promptpotter.application.jobs.reaper import sweep_dead_cycles
 from promptpotter.application.jobs.registry import JobRegistry
@@ -29,7 +28,7 @@ from promptpotter.application.run_phase_control import RunControl
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.checkin_draft import DatasetBasis
-from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob, StandingEffect
+from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob, StandingEffect
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
@@ -366,11 +365,13 @@ async def test_a_starts_mint_lands_its_drafts_commands_on_the_cycle_and_its_retr
         plan = resolve_cycle_plan(starting, effective_config(declared.spec), declared.purpose, rows)
     moved, edit = await _drafted(monkeypatch, log, "moved")
 
-    async def started(_: object) -> Applier[Launched]:
-        async def admitted() -> Launched:
-            return Launched([LaunchedJob(job_id="started", hop=None, what="the Start")])
+    async def started(_: object) -> Applier[LaunchAnswer]:
+        async def asked() -> LaunchAnswer:
+            return LaunchAnswer(
+                command_id="start", launches=[LaunchedJob(job_id="started", hop=None, what="the Start")]
+            )
 
-        return Applier(admitted, effect_fn=lambda ran: LaunchedEffect(launches=ran.launches), ack="accepted")
+        return Applier(asked, ack="accepted")
 
     monkeypatch.setattr(launching, "start_checkin", started)
     start = CommandCall(StartCheckinPayload(draft_id=moved), "start", door=Door.HOST)

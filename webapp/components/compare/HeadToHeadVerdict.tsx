@@ -2,6 +2,7 @@ import type { HeadToHead } from "@/lib/api/types";
 import { GuardBadge } from "./GuardBadge";
 import { fmtEstimate, fmtPValue, PLACEHOLDER, sideTone } from "@/lib/format";
 
+import { refusalText } from "@/lib/derivations";
 import { DataTable, Said, type Column } from "@/components/ui";
 
 export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId: string }) {
@@ -24,6 +25,15 @@ export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId
           graded by <code className="cmp-verdict-scorer">{scorerId}</code>
         </span>
       </p>
+      {/* A declared arm that minted no campaign, by its key, with the refusal its job ended on. */}
+      {h2h.refused_arms.map((arm) => (
+        <Said
+          key={arm.arm_key}
+          tone="warn"
+          label={`Arm ${arm.arm_key} minted no campaign`}
+          sub={`${arm.refusal.code}: ${refusalText(arm.refusal)}`}
+        />
+      ))}
       {h2h.notes.length > 0 && (
         <ul className="cmp-verdict-notes">
           {h2h.notes.map((note) => (

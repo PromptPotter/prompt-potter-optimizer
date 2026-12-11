@@ -1,6 +1,8 @@
 """The edge tier's fixtures: each edge's network and home, and the runs several of its files read."""
 
 import asyncio
+import contextvars
+import threading
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
@@ -35,7 +37,7 @@ from edges.spend_world import (
 from promptpotter import connectors
 from promptpotter.application import free_tier
 from promptpotter.application.account import account_of, registered_or_default_identity
-from promptpotter.application.initialization import stages
+from promptpotter.application.commands.launching import job_act
 from promptpotter.application.initialization.wiring import bind_resolution
 from promptpotter.application.jobs import quota
 from promptpotter.application.jobs.launcher import admission
@@ -169,7 +171,7 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
             with shared.admission_gate():
                 at = _at(built_stores, fork)
                 ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
-                held = admission.admit_job(ask, Opening(built_stores, shared, job.job_id))
+                held = admission.admit_job(ask, Opening.of(built_stores, job.job_id))
         except PotterError as exc:
             shared.release(job.job_id, exc)
             raise
@@ -234,15 +236,20 @@ def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
     detached: list[CycleHop] = []
     ends: list[StopReason] = []
 
-    async def ran_elsewhere(opening: Opening, hop: CycleHop) -> asyncio.Task[None]:
-        """The arm's own process, run and exited: its stop filed, its slot handed back."""
-        detached.append(hop)
-        stop = RunPhaseRecord.stop(ends.pop(0) if ends else StopReason.ROUNDS_BUDGET)
-        await asyncio.to_thread(stores.campaigns.declare_stop, hop, stop)
-        await asyncio.to_thread(opening.job_registry.release, opening.job_id)
-        return asyncio.create_task(asyncio.sleep(0))
+    async def arm(job_id: str) -> None:
+        async with Opening.of(stores, job_id) as opening, job_act()(opening) as session:
+            detached.append(session.hop)
+            stop = RunPhaseRecord.stop(ends.pop(0) if ends else StopReason.ROUNDS_BUDGET)
+            await asyncio.to_thread(stores.campaigns.declare_stop, session.hop, stop)
 
-    monkeypatch.setattr(stages, "spawn_job", ran_elsewhere)
+    def ran_elsewhere(_registry: JobRegistry, job_id: str) -> bool:
+        """The arm's own process, acted and exited: its cycle minted, its stop filed, its slot handed back."""
+        process = threading.Thread(target=contextvars.copy_context().run, args=(asyncio.run, arm(job_id)))
+        process.start()
+        process.join()
+        return True
+
+    monkeypatch.setattr(JobRegistry, "start", ran_elsewhere)
     return _Duel(stores, definition, pipeline, detached, ends)
 
 

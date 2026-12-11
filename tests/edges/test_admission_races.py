@@ -21,7 +21,6 @@ from edges.security_world import _held_slot, _HostTenant, _promoted, _who
 from promptpotter.application import worker
 from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.initialization.stages import admit
 from promptpotter.application.jobs import registry as registry_module
 from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.launcher import admission as admission_module
@@ -78,7 +77,7 @@ def _admit(stores: Stores, registry: JobRegistry, job: Job) -> None:
     """*job* past its money admission, its reserve the whole coupon: a slot asked first and admitted apart, a race's
     two steps, which the door takes as one (`request_jobs`)."""
     with registry.admission_gate():
-        admit_job(LaunchAsk(None, None, Budget(usd=0.15), _HOST_CELLS), Opening(stores, registry, job.job_id))
+        admit_job(LaunchAsk(None, None, Budget(usd=0.15), _HOST_CELLS), Opening.of(stores, job.job_id))
 
 
 def _admitted_run(stores: Stores, registry: JobRegistry) -> Job:
@@ -202,8 +201,8 @@ async def test_a_queued_launch_whose_asker_is_cancelled_mid_admission_leaves_not
     stores = host_tenant.caller.stores
     hop = await World(stores, offline, tmp_path).minted()
     full = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
-    held = _HeldUp.of(admit)
-    monkeypatch.setattr(launching, "admit", held.act)
+    held = _HeldUp.of(request_jobs)
+    monkeypatch.setattr(launching, "request_jobs", held.act)
     step = StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, step_rounds=1)
     dispatcher = CommandDispatcher(stores, job_registry=full)
     await held.cancelled(asyncio.create_task(dispatcher.dispatch(CommandCall(step, door=Door.API))))
@@ -267,7 +266,7 @@ def test_a_job_dead_between_its_book_hold_and_its_admit_line_ends_refused_and_ho
         raise RuntimeError("the process died past its money write")
 
     with monkeypatch.context() as dying:
-        dying.setattr(registry, "move", crashed)
+        dying.setattr(JobRegistry, "move", crashed)
         with pytest.raises(RuntimeError):
             _admit(stores, registry, job)
     assert job.job_id in money_on(stores.charges.path).open, "vacuous: no hold was filed before the crash"
@@ -344,9 +343,9 @@ def test_a_runs_release_racing_its_own_admission_leaves_no_hold_held(monkeypatch
     gated, releasing = threading.Event(), threading.Event()
     release = JobRegistry.release
 
-    def released(self: JobRegistry, job_id: str, ended: BaseException | None = None) -> CycleHop | None:
+    def released(self: JobRegistry, job_id: str, ended: BaseException | None = None, **said: str | None) -> None:
         releasing.set()
-        return release(self, job_id, ended)
+        release(self, job_id, ended, **said)
 
     def admitting() -> None:
         with registry.admission_gate():

@@ -848,6 +848,17 @@
             "title": "Bench Cells",
             "type": "integer"
           },
+          "ended_refused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefusedArm"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Asked before under this key and minted no campaign: the refusal its job ended on."
+          },
           "head_to_head_id": {
             "description": "The budget point's head-to-head this arm joins.",
             "title": "Head To Head Id",
@@ -956,7 +967,8 @@
           "usd",
           "wall_clock_s",
           "serial_s",
-          "refused"
+          "refused",
+          "ended_refused"
         ],
         "title": "ArmPrice",
         "type": "object"
@@ -2380,6 +2392,17 @@
         "additionalProperties": false,
         "description": "A campaign run on its *slot*: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
         "properties": {
+          "arm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arm"
+          },
           "campaign_id": {
             "anyOf": [
               {
@@ -4185,6 +4208,13 @@
             "title": "Said",
             "type": "string"
           },
+          "standings": {
+            "items": {
+              "$ref": "#/components/schemas/LaunchStanding"
+            },
+            "title": "Standings",
+            "type": "array"
+          },
           "status": {
             "$ref": "#/components/schemas/TaskStatus"
           },
@@ -4215,7 +4245,8 @@
           "created_at",
           "last_updated_at",
           "launches",
-          "holds"
+          "holds",
+          "standings"
         ],
         "title": "CommandReading",
         "type": "object"
@@ -8143,6 +8174,14 @@
             ],
             "title": "Ratio Reference"
           },
+          "refused_arms": {
+            "description": "Declared arms that minted no campaign, by key, each with the refusal its job ended on.",
+            "items": {
+              "$ref": "#/components/schemas/RefusedArm"
+            },
+            "title": "Refused Arms",
+            "type": "array"
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/HeadToHeadRow"
@@ -8173,6 +8212,7 @@
           "guard",
           "headline",
           "verdict",
+          "refused_arms",
           "contrasts",
           "ratio_reference",
           "verdict_line",
@@ -8369,7 +8409,7 @@
       },
       "HeadToHeadRequest-Input": {
         "additionalProperties": false,
-        "description": "Arms of one head-to-head asked in one act: all minted and admitted, or none.",
+        "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
             "description": "An id already declared takes these as further arms, each held to its record.",
@@ -8402,7 +8442,7 @@
       },
       "HeadToHeadRequest-Output": {
         "additionalProperties": false,
-        "description": "Arms of one head-to-head asked in one act: all minted and admitted, or none.",
+        "description": "Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone.",
         "properties": {
           "arms": {
             "description": "An id already declared takes these as further arms, each held to its record.",
@@ -9669,10 +9709,52 @@
         "title": "LaunchAnswer",
         "type": "object"
       },
+      "LaunchStanding": {
+        "additionalProperties": false,
+        "description": "One launched job as its lines stand: whether its run STARTed, and where it ended on no stop of its cycle, the\nrefusal its END line filed, whole (`JobEnded.refusal`).",
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "job_id",
+          "started",
+          "refusal"
+        ],
+        "title": "LaunchStanding",
+        "type": "object"
+      },
       "LaunchedJob": {
         "additionalProperties": false,
         "description": "One job a launch launched: the job, the cycle it holds or will, and its words.",
         "properties": {
+          "arm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arm"
+          },
           "hop": {
             "anyOf": [
               {
@@ -10702,7 +10784,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "The refusal, in the words the launch's own error carried",
+            "description": "The refusal, in the words the launch's own error carried, then what its exit could not do",
             "title": "Reason",
             "type": "string"
           },
@@ -15308,6 +15390,35 @@
           "details"
         ],
         "title": "Refusal",
+        "type": "object"
+      },
+      "RefusedArm": {
+        "additionalProperties": false,
+        "description": "A head-to-head's arm that minted no campaign, by its seat's key: the refusal its job's END line filed, whole,\nand the command that asked it. Every reader of the head-to-head names it; none counts an arm fewer.",
+        "properties": {
+          "arm_key": {
+            "title": "Arm Key",
+            "type": "string"
+          },
+          "command_id": {
+            "title": "Command Id",
+            "type": "string"
+          },
+          "head_to_head_id": {
+            "title": "Head To Head Id",
+            "type": "string"
+          },
+          "refusal": {
+            "$ref": "#/components/schemas/Refusal"
+          }
+        },
+        "required": [
+          "head_to_head_id",
+          "arm_key",
+          "command_id",
+          "refusal"
+        ],
+        "title": "RefusedArm",
         "type": "object"
       },
       "ReleaseNotice": {

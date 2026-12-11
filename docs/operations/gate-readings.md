@@ -190,7 +190,7 @@ the old area sections and is superseded by the root it names, or by none.
   applied, while offline its `open_launch`, `open_cycle` and `close_init` total about 0.3 s and the landing stamps
   once per schema, so the wait sits on the backend's network edges (every symbol is present, but the box half is
   unchecked; bac873699, landing 41, changed the TermNorm term push, so that candidate's cost may have moved). Every
-  resume opens its session once, in the process that runs its job (`stages.py::job_cycle`); a fork opens its child
+  resume opens its session once, in the process that runs its job (`commands/launching.py::job_act`); a fork opens its child
   once more, before its take · owed: time `probe_backend`, `served_pipeline`, `ensure_model_capabilities` and the
   term push on the box for one paused cycle, then drop whichever one a resume re-does. **Rides with:** box (it needs
   the box measured), whose Owns gain `initialization/open_cycle.py` and `initialization/wiring.py`. **Re-test:**

@@ -148,7 +148,7 @@ def _change_run_limits(
         campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=budget, overshoot=overshoot
     )
     at = _at(dispatcher.stores, hop)
-    dispatched = DispatchedToCycle(dispatcher, payload, "limits", at, door=Door.HOST)
+    dispatched = DispatchedToCycle(dispatcher, CommandCall(payload, command_id="limits", door=Door.HOST), at)
 
     async def apply() -> Applier[ArmedCaps]:
         applier = await change_run_limits(dispatched)

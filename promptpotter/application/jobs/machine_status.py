@@ -62,7 +62,9 @@ class MachineRefusal(StrictModel):
     job_id: str
     what: str = Field(description=_WHAT_DOC)
     released_at: str | None = Field(description="When the launch was refused; null where no release was stamped")
-    reason: str = Field(description="The refusal, in the words the launch's own error carried")
+    reason: str = Field(
+        description="The refusal, in the words the launch's own error carried, then what its exit could not do"
+    )
 
 
 class MachineNoticeKind(StrEnum):
@@ -181,7 +183,12 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
             landing=jobs.landing(), busy=busy, oldest=oldest if oldest in running else None, queue=queue
         ),
         refused=[
-            MachineRefusal(job_id=job.job_id, what=job.what, released_at=job.released_at, reason=refused.message)
+            MachineRefusal(
+                job_id=job.job_id,
+                what=job.what,
+                released_at=job.released_at,
+                reason="; ".join(filter(None, [refused.message, jobs.undone(job.job_id)])),
+            )
             # `list_launched_today` answers newest first.
             for job in jobs.list_launched_today()
             if job.principal_id == principal_id and (refused := jobs.refusal(job.job_id))

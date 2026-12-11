@@ -12,7 +12,6 @@ from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.capacity import resolve_run_capacity
 from promptpotter.application.jobs.interlock import AdmissionGate, landing_of
 from promptpotter.config.settings import CODE_REVISION, settings
-from promptpotter.domain.campaign import CampaignRefusedError
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import (
     LAUNCH_MOVES,
@@ -45,6 +44,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, held_faults, in_flight
 from promptpotter.infrastructure.producer_lock import this_producer
+from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import ConflictError, FileKind, FileUnreadableError, PotterError
 
@@ -78,6 +78,12 @@ def launch_interrupted(exc: BaseException) -> bool:
     return isinstance(exc, KeyboardInterrupt | asyncio.CancelledError)
 
 
+def _withdrawn(said: str) -> ConflictError:
+    """A launch stopped on request before it started, which reads as a cancel, never a failure
+    (`command_reading.py::_on_cycle`)."""
+    return ConflictError(said, code="command_cancelled")
+
+
 class JobRegistry:
     """The box log's one writer (`holders.py::BoxLog`): no process reaps another's live job without proving its
     producer gone."""
@@ -91,7 +97,7 @@ class JobRegistry:
         # Made by its first write (a line, a lock), never here: a landing's plan reads it and writes nothing.
         self._log = BoxLog(jobs_dir)
         # Every thread's and process's, reentrant: under `admission_gate`, `release` retakes it.
-        self._gate = AdmissionGate(jobs_dir)
+        self._gate = AdmissionGate.over(jobs_dir)
         self._capacity = capacity
 
     def capacity(self, live: int) -> int:
@@ -199,29 +205,41 @@ class JobRegistry:
 
     def promote(self) -> None:
         """What frees a slot (a release, the sweep) promotes, never a waiter's clock. Off the gate:
-        the process it starts takes it. Its log is its own from its start: one dying before it
-        adopts its job is refused with its last words."""
-        while (job_id := self._claim_head()) is not None:
-            with ExitStack() as unstarted:
-                said = unstarted.enter_context(tempfile.TemporaryFile())
-                try:
-                    child = spawning.start(job_id, log=said)
-                except OSError as refused:
-                    # Its claimer lives on, so no lease ends it: ended here, with why. The rest wait
-                    # for the next promotion, as a start this machine refused it refuses again.
-                    with self.admission_gate():
-                        self._end(job_id, ConflictError(f"its process did not start: {refused}"))
-                    return
-                # Its adoption's word closes it.
-                unstarted.pop_all()
+        the process it starts takes it. The rest wait for the next promotion where a start is refused, as a start
+        this machine refused it refuses again."""
+        while (job_id := self._claim_head()) is not None and self.start(job_id):
+            pass
 
-            def unadopted(took: bool, job_id: str = job_id, said: IO[bytes] = said) -> None:
-                with said:
-                    if not took:
-                        self.release(job_id, ConflictError(f"refused before its admission{_last_words(said)}"))
+    def start(self, job_id: str) -> bool:
+        """THE start of a job's own process (`worker.py`), the queue's head a freed slot promotes and a job that took
+        its slot at its ask alike, off the gate. Its words until it lands are its own: one dying before it adopts its
+        job is refused with its last words, and from its LAND its log is its cycle's (`worker.py::work`). ``False``
+        where no process started, the job ended with why."""
+        with ExitStack() as unstarted:
+            said = unstarted.enter_context(tempfile.TemporaryFile())
+            try:
+                child = spawning.start(job_id, log=said)
+            except OSError as refused:
+                # Its asker or claimer lives on, so no lease ends it: ended here, with why.
+                with self.admission_gate():
+                    self._end(job_id, ConflictError(f"its process did not start: {refused}"))
+                return False
+            # Its adoption's word closes it.
+            unstarted.pop_all()
 
-            # This process may exit first, and the sweep then ends a job never taken.
-            spawning.on_adoption(child, job_id, unadopted)
+        def unadopted(took: bool) -> None:
+            with said:
+                if not took:
+                    self.release(job_id, ConflictError(f"refused before its admission{_last_words(said)}"))
+
+        # This process may exit first, and the sweep then ends a job never taken.
+        spawning.on_adoption(child, job_id, unadopted)
+        return True
+
+    async def until[T](self, take: Callable[[Box], T | None]) -> T:
+        """What *take* first answers of the box, read now and again at each line appended: how a job waits on
+        another's line (a head-to-head's arm on the arm before it, a terminal on its arms' ends), never on a clock."""
+        return await rung_until(lambda: take(self._box()), self._log.path)
 
     def _claim_head(self) -> str | None:
         # A landing holds the queue: what an older process promotes, it starts on older code.
@@ -241,7 +259,7 @@ class JobRegistry:
             job = self.get(job_id)
             if job is None or not job.queued:
                 return None
-            self._end(job_id, ConflictError("withdrawn from the queue"))
+            self._end(job_id, _withdrawn("withdrawn from the queue"))
             return job
 
     def move(
@@ -304,33 +322,44 @@ class JobRegistry:
                 self._log.append(LandingClosed(target=target))
             return held
 
-    def release(self, job_id: str, ended: BaseException | None = None) -> CycleHop | None:
-        """Ends the job, answering the cycle whose stop its raise *ended* declares (`opening.py::Opening`'s exit), off
-        its lines alone: an admitted run's cycle (`Job.hop`), an interrupt from its START on aside, which its runner
-        declares, no interrupt surfacing between a run's START and the region that declares it
-        (`runner/entry.py::run_job`). Any other raise (queued, before its start, by its campaign, past its producer) is filed on its
-        ended line, so no reader finds it released unsaid (`run_state.py::derive_run_state`). Its slot promotes the
+    def stops(self, job_id: str, ended: BaseException) -> CycleHop | None:
+        """The cycle whose stop the raise *ended* declares, asked by the job's exit before its release
+        (`opening.py::Opening`), off its lines alone: a started launch's cycle (`Job.hop`), for a raise that is no
+        interrupt, which its runner declares, none surfacing between a run's START and the region that declares it
+        (`runner/entry.py::run_job`). Before its START a job's ending is its ended line's alone (`release`): its cycle
+        keeps the stop it had."""
+        job = self.get(job_id)
+        if job is None or job.released or not isinstance(job.holder, CampaignLaunch):
+            return None
+        return None if self._refused(job) or launch_interrupted(ended) else job.hop
+
+    def _refused(self, job: Job) -> bool:
+        return job.started_at is None or not self.in_flight(job)
+
+    def release(self, job_id: str, ended: BaseException | None = None, *, undone: str | None = None) -> None:
+        """Ends the job. A raise no cycle's stop declares (`stops`: before its START, an interrupt there a launch
+        stopped on request, `_withdrawn`; past its producer) is filed on its ended line, so no reader finds it released
+        unsaid (`run_state.py::derive_run_state`), beside what its exit could not do (*undone*). Its slot promotes the
         queue's head."""
         with self.admission_gate():
-            stop = self._end(job_id, ended)
+            self._end(job_id, ended, undone)
         self.promote()
-        return stop
 
-    def _end(self, job_id: str, ended: BaseException | None) -> CycleHop | None:
-        """`release` under the gate it holds."""
-        job = self.get(job_id)
+    def _end(self, job_id: str, ended: BaseException | None, undone: str | None = None) -> None:
+        """`release` under the gate it holds. A job a line cannot be read for ends as far as its lines fold."""
+        job = self._box().jobs.get(job_id)
         if job is None or job.released:
-            return None
-        refused = ended is not None and (
-            isinstance(ended, CampaignRefusedError)
-            or (job.started_at is None and not launch_interrupted(ended))
-            or not self.in_flight(job)
-        )
-        said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended))) if refused else None
-        self._moved(LaunchMove.END, JobEnded(job_id=job_id, at=utcnow_iso(), refusal=said))
-        if ended is None or refused or job.queued or not isinstance(job.holder, CampaignLaunch):
-            return None
-        return None if job.started_at is not None and launch_interrupted(ended) else job.hop
+            return
+        said = None
+        if ended is not None and self._refused(job):
+            if launch_interrupted(ended):
+                ended = _withdrawn("stopped on request before it started")
+            said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended)))
+        self._log.append(JobEnded(job_id=job_id, at=utcnow_iso(), refusal=said, undone=undone))
+
+    def undone(self, job_id: str) -> str | None:
+        """What *job_id*'s exit could not do, as its ended line filed it."""
+        return self._box().undone.get(job_id)
 
     def refusal(self, job_id: str) -> Refusal | None:
         """What *job_id* ended on unsaid by its run, as filed; one unswept, as the sweep files it."""
@@ -402,6 +431,12 @@ class JobRegistry:
         """`holders.py::in_flight` over this box: what every live listing reads, and the quota."""
         return in_flight(self.jobs_dir, job, self._box())
 
+    def _holds(self, job: Job, box: Box) -> bool:
+        """What the sweep leaves standing: a job in flight, or one a line cannot be read for while the producer that
+        line names holds (`Box.held_faults`)."""
+        faulted = any(fault.job_id == job.job_id for fault in held_faults(self.jobs_dir, box))
+        return faulted or in_flight(self.jobs_dir, job, box)
+
     def _live(self, box: Box, wanted: Callable[[Job], bool], *, user_id: str | None) -> list[Job]:
         """Oldest first: each unreleased job *wanted* whose producer holds, none a box log line cannot be read for."""
         live = [
@@ -437,16 +472,16 @@ class JobRegistry:
         Its scan is off the gate, which takes each orphan alone, asked again."""
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         box = self._box()
-        for job in [j for j in box.jobs.values() if not j.released and not box.faulted(j.job_id)]:
+        for job in [j for j in box.jobs.values() if not j.released]:
             # A launch queued past the longest wait is withdrawn: nothing ran or was spent.
-            if job.queued and job.created_at < waited_from:
+            if job.queued and job.created_at < waited_from and not box.faulted(job.job_id):
                 self.cancel_queued(job.job_id)
                 continue
-            if in_flight(self.jobs_dir, job, box):
+            if self._holds(job, box):
                 continue
             with self.admission_gate():
                 # JobAsked again: an adoption since the scan moved it to a live producer.
-                if not self.in_flight(self.get(job.job_id) or job):
+                if not self._holds((now := self._box()).jobs.get(job.job_id) or job, now):
                     self._end(job.job_id, _died(job))
         # A slot a dead producer held, or a landing reopened, is the queue's head's.
         self.promote()

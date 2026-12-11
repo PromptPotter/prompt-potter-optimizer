@@ -2,21 +2,20 @@
 
 import asyncio
 import dataclasses
-import json
 from typing import Any
 
 import httpx
 import pytest
-from fastapi import Request
 from world import Shared, World
 
+from edges.factories import run_here
 from promptpotter.application.bench.fork import cut_operator_fork
+from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import fork_start
-from promptpotter.application.initialization import stages
-from promptpotter.application.initialization.stages import Inline, Launched
+from promptpotter.application.commands.launching import fork_cycle, fork_start, job_act
 from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.launcher.opening import deletable_stubs, supersede_parent, untaken_fork
+from promptpotter.application.jobs.launcher.opening import Opening, deletable_stubs, supersede_parent, untaken_fork
+from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, permitted_narrowing
 from promptpotter.application.scoring.closed_rounds import closed_round
@@ -40,7 +39,6 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.main import potter_error_handler
 from promptpotter.shared.errors import ConflictError, PotterError
 
 
@@ -106,7 +104,7 @@ def test_a_rewind_its_launch_refuses_has_written_nothing_on_its_parent(world: Wo
             campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=refused_round, keep_rounds=True
         )
         with pytest.raises(PotterError):
-            asyncio.run(CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST)))
+            asyncio.run(run_here(CommandDispatcher(stores), CommandCall(asked, door=Door.HOST)))
         assert store.last(hop, CycleSupersededRecord) is None, (
             f"a refused rewind at round {refused_round} superseded its parent"
         )
@@ -127,26 +125,25 @@ def test_a_fork_that_raises_past_its_cut_before_its_take_leaves_no_stub(
         raise OSError("the write tore")
 
     # Its land (between the cut and the land), and its act on its parent (after its run is held).
-    for owner, name in ((stages, "land_admitted"), (type(store), "act")):
+    for owner, name in ((launching, "land_admitted"), (type(store), "act")):
         with monkeypatch.context() as tearing:
             tearing.setattr(owner, name, torn)
             asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
             with pytest.raises(OSError, match="tore"):
-                asyncio.run(CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST)))
+                asyncio.run(run_here(CommandDispatcher(stores), CommandCall(asked, door=Door.HOST)))
         assert sorted(d.name for d in store.campaign_cycle_dirs(hop.campaign_id)) == cycles, (
             f"a fork whose {name} raised past its cut left its stub cycle"
         )
 
 
-# A withdraw whose delete fails keeps the rewind minted and untaken: the API's refusal body names it,
-# and so does its tree, where the sweep never takes it for an empty stub.
+# A withdraw whose delete fails or refuses keeps the rewind minted and untaken: its job's ended line names it, which
+# `machine-status` serves beside its refusal, and so does its tree, where the sweep never takes it for an empty stub.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_rewind_whose_withdraw_fails_stands_untaken_named_by_its_refusal_and_its_tree(
+def test_a_rewind_whose_withdraw_fails_stands_untaken_named_by_its_jobs_end_and_its_tree(
     monkeypatch: pytest.MonkeyPatch, world: World, line: Shared
 ) -> None:
     ran = world.adopt(line)
     stores, store, (hop, _) = ran.stores, ran.stores.campaigns, line.made
-    cycles = {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)}
 
     def taken(*_args: object, **_kwargs: object) -> None:
         raise ConflictError("the cycle is taken")
@@ -154,21 +151,49 @@ def test_a_rewind_whose_withdraw_fails_stands_untaken_named_by_its_refusal_and_i
     def held(*_args: object, **_kwargs: object) -> None:
         raise OSError("the stub is held")
 
-    monkeypatch.setattr(stages, "land_admitted", taken)
-    monkeypatch.setattr(CampaignStore, "cleanup_stub_fork_if_empty", held)
+    monkeypatch.setattr(launching, "land_admitted", taken)
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, keep_rounds=True)
-    with pytest.raises(ConflictError, match="taken") as refused:
-        asyncio.run(CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST)))
-    (stub,) = {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)} - cycles
-    request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
-    served = json.loads(bytes(asyncio.run(potter_error_handler(request, refused.value)).body))
-    assert any(stub in note for note in served["notes"]), (
-        f"the API's refusal body does not name the stub its failed withdraw kept: {served}"
+    for delete in (held, lambda *_args, **_kwargs: (False, "the stub holds a round")):
+        cycles = {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)}
+        monkeypatch.setattr(CampaignStore, "cleanup_stub_fork_if_empty", delete)
+        with pytest.raises(ConflictError, match="taken") as refused:
+            asyncio.run(run_here(CommandDispatcher(stores), CommandCall(asked, door=Door.HOST)))
+        (stub,) = {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)} - cycles
+        assert not getattr(refused.value, "__notes__", ()), "what the withdrawal kept rode its refusal as a note"
+        status = machine_status(JobRegistry.attach(stores.jobs_dir), identity=stores.identity)
+        assert stub in status.refused[0].reason and "taken" in status.refused[0].reason, (
+            f"the launch's ended line does not name the stub its withdraw kept: {status.refused[0].reason}"
+        )
+        kept = CycleHop(campaign_id=hop.campaign_id, cycle_id=stub)
+        assert untaken_fork(stores, kept) and kept not in deletable_stubs(stores, hop), (
+            "a rewind its failed withdraw kept read as an empty stub the sweep deletes"
+        )
+
+
+def test_a_refused_offshoot_is_withdrawn_by_the_scope_that_cut_it(
+    monkeypatch: pytest.MonkeyPatch, world: World, line: Shared
+) -> None:
+    ran = world.adopt(line)
+    stores, store, (hop, scorer) = ran.stores, ran.stores.campaigns, line.made
+    branch = closed_round(stores, hop, 1, scorer, moment=None)
+    assert branch is not None
+
+    def taken(*_args: object, **_kwargs: object) -> None:
+        raise ConflictError("the cycle is taken")
+
+    monkeypatch.setattr(launching, "land_admitted", taken)
+    cycles = {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)}
+    steer = ForkCyclePayload(
+        campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=1, candidate_id=str(branch.election.ended_on)
     )
-    kept = CycleHop(campaign_id=hop.campaign_id, cycle_id=stub)
-    assert untaken_fork(stores, kept) and kept not in deletable_stubs(stores, hop), (
-        "a rewind its failed withdraw kept read as an empty stub the sweep deletes"
+    with pytest.raises(ConflictError, match="taken"):
+        asyncio.run(run_here(CommandDispatcher(stores), CommandCall(steer, door=Door.HOST)))
+    assert {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)} == cycles, (
+        "a refused offshoot's stub outlived the launch that cut it"
     )
+    registry = JobRegistry.attach(stores.jobs_dir)
+    (refused,) = [job for job in registry.list_all() if registry.refusal(job.job_id) is not None]
+    assert refused.released and registry.undone(refused.job_id) is None, "a withdrawn offshoot was said kept"
 
 
 # The steered forks cut from the applied scenario's fork, and from each other.
@@ -318,13 +343,13 @@ def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(worl
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, keep_rounds=True)
 
     async def forked() -> None:
-        dispatched = await CommandDispatcher(other, job_registry=queue, inline=Inline()).dispatch(
-            CommandCall(asked, door=Door.HOST)
+        dispatched = await CommandDispatcher(other, job_registry=queue).answer(
+            fork_cycle, CommandCall(asked, door=Door.HOST, here=True)
         )
-        launched = dispatched.result
-        assert isinstance(launched, Launched)
-        (held,) = launched.inline
-        # The journey asks what the held fork does to its parent, not what its run does next.
+        (held,) = dispatched.result.launches
+        # The journey asks what the fork's act does to its parent, not what its run does next.
+        async with job_act()(Opening(other, queue, held.job_id)):
+            pass
         await asyncio.to_thread(queue.release, held.job_id)
 
     asyncio.run(forked())

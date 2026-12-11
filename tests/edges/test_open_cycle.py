@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 from offline_world import Router
 
-from edges.factories import arm_walk, booked, run_holding, spend_book
+from edges.factories import arm_walk, booked, held_on, run_holding, spend_book
 from edges.identity_world import _DeclaredLaunch, _MintedRoot
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
 from promptpotter.application.cycle_reads import served_round
@@ -175,7 +175,7 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
 
     monkeypatch.setattr(Opening, "__exit__", exiting)
     with pytest.raises(ScoringFormulaError):
-        asyncio.run(run_job(held, bind_resolution(launch.opened, cycle), readout_sink=None))
+        asyncio.run(run_job(held, launch.stores, held_on(bind_resolution(launch.opened, cycle))))
     assert unwound == [False], "a run that raised drained its dashboard on the way out, or kept its projections"
 
 

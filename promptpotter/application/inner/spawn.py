@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_spans
@@ -16,7 +16,6 @@ from promptpotter.application.initialization.mint import (
     resolve_resume,
     resumed_session,
 )
-from promptpotter.application.initialization.stages import LaunchRequest, MintAsk, admit, admit_and_hold
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner.tasks import (
     InnerTasks,
@@ -26,13 +25,21 @@ from promptpotter.application.inner.tasks import (
     seat_layer,
 )
 from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
-from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal
+from promptpotter.application.jobs.launcher.admission import (
+    admit_alone,
+    admitted_off_loop,
+    campaign_refusal,
+    request_jobs,
+)
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
+from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.runner.entry import run_job
+from promptpotter.application.runner.entry import JobAct, run_job
 from promptpotter.application.scoring.formula.compiler import scoring_revisions
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
+from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
@@ -40,6 +47,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop, sibling_cycle_id
 from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
 from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
 from promptpotter.domain.l4.proxies import (
@@ -55,6 +63,7 @@ from promptpotter.domain.l4.proxies import (
     outer_proxies_of,
 )
 from promptpotter.domain.layer_fold import Layer
+from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, HEALED_HOLES, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -224,9 +233,10 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
 @asynccontextmanager
 async def _open_seat(
     cell: _InnerCell, store: Stores, spawner: Spawner, minted: list[CycleHop], spawned_by: dict[str, Any]
-) -> AsyncIterator[tuple[str, Session]]:
-    """The seat's job held on its cycle and the session it runs on, its own: its layers are its spawn context's,
-    never its job's. Until its run takes the job (`run_job`) a raise is its opening's exit."""
+) -> AsyncIterator[tuple[str, JobAct]]:
+    """The seat's job, asked at the one door (`request_jobs`), and the act its run does on it (`run_job`): admitted
+    on its spawner's book and held on its cycle, the session it runs on its own: its layers are its spawn context's,
+    never its job's."""
     ctx = cell.ctx
     # The campaign that exists decides, never an id its origin content derives: a drifted origin
     # reaches the drift refusal rather than a fresh root.
@@ -249,23 +259,31 @@ async def _open_seat(
                 raise
             # The arm's fault, banked on its cell in the selection's own words, before anything is sent.
             raise CellUnscoreableError(str(refused), spent={}) from refused
-        # Admitted BEFORE the mint, as every job is asked (`request_jobs`): a refusal mints no seat.
-        opens = MintAsk(campaign_id=cell.campaign_id) if at is None else at
-        seat = LaunchRequest(dataset, Budget(), opens, spawner=spawner, plans=(plan,))
-        jobs = JobRegistry.attach(store.jobs_dir)
-        admitted = await admitted_off_loop(lambda: admit(seat, stores=store, job_registry=jobs))
-        (opening,) = admitted.openings
-        async with AsyncExitStack() as unrun:
-            unrun.push_async_exit(opening)
-            await admit_and_hold(admitted, opening)
+        # A spawner's run sends nothing of its own: each send is admitted by its book AND the ROOT's.
+        declared = plan.cycle.config.optimization.budget
+        armed = Budget() if at is None else store.campaigns.armed_budget(at)
+        ask = LaunchAsk(at, None if at is None else at.campaign, declared, (), armed, spawner=spawner)
+        connector = dataset.owner if at is None else CONNECTORS.get(at.campaign.connector)
+        jobs, holder = JobRegistry.attach(store.jobs_dir), CampaignLaunch(dataset.name, slot="spawner")
+        hop = None if at is None else at.hop
+        (asked,) = await admitted_off_loop(
+            lambda: request_jobs(stores=store, job_registry=jobs, holder=holder, hop=hop)
+        )
+
+        @asynccontextmanager
+        async def act(opening: Opening) -> AsyncIterator[Session]:
+            # Admitted BEFORE the mint, as every job is: a refusal mints no seat.
+            await refuse_unreachable(store, dataset, connector, dataset.endpoint)
+            await admit_alone(ask, opening)
             if at is None:
                 (seated,) = [s async for s in mint([plan], openings=(opening,), campaign_id=cell.campaign_id)]
             else:
                 seated = resumed_session(plan)
             seated.store.campaigns.append(seated.hop, SpawnedRecord(spawned_by=SpawnedBy.model_validate(spawned_by)))
             minted.append(seated.hop)
-            unrun.pop_all()
-        yield opening.job_id, seated
+            yield seated
+
+        yield asked.job_id, act
 
 
 async def _run_inner_campaign(
@@ -279,9 +297,9 @@ async def _run_inner_campaign(
     # Its own control and gauge over the spawner's this task copied: its pause hears every run enclosing it.
     control = RunControl(commands=store.commands, enclosing=cell.ctx.enclosing, acting=cell.ctx.acting)
     with scoped(memory=memory, spawner=spawner, pause=control, flight=None):
-        async with _open_seat(cell, store, spawner, minted, spawned_by) as (job_id, session):
+        async with _open_seat(cell, store, spawner, minted, spawned_by) as (job_id, act):
             # The seat's run ends inside: its exit is its END.
-            ended, result = await run_job(job_id, session, readout_sink=None)
+            ended, result = await run_job(job_id, store, act)
             spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
             declared = ended.store.campaigns.last(ended.hop, RunPhaseRecord)
     # Its words alone: the site its error filed is its own run state's to serve.

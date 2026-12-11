@@ -27,12 +27,11 @@ from edges.spend_world import (
 )
 from promptpotter import connectors
 from promptpotter.application.account import account_of
-from promptpotter.application.bench.fork import operator_start
-from promptpotter.application.commands.dispatcher import CommandDispatcher
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.launching import fork_cycle, job_act
 from promptpotter.application.datasets.authored import ConfigLayers
-from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
+from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import optimizer_round_price
-from promptpotter.application.initialization.stages import ForkAsk, Inline, LaunchRequest, admit, admit_and_hold
 from promptpotter.application.jobs import interlock
 from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.admission import admit_job, change_budget, request_jobs
@@ -40,14 +39,17 @@ from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import laid_config
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
+from promptpotter.config.paths import ADMISSION_LOCK
+from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.job import CampaignLaunch, LaunchMove
 from promptpotter.domain.money_admit import LaunchAsk
+from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -107,21 +109,42 @@ def test_a_third_fork_is_refused_while_its_siblings_hold_the_ceiling_whole(
         shared_ceiling.launch(fork_c, 1.0)
 
 
+def test_a_fork_asked_between_its_siblings_declared_stop_and_that_siblings_end_is_admitted(
+    built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
+) -> None:
+    # `cold/launch.spec.ts:34`: a run declares its stop before its exit closes its hold, and a fork asked between
+    # read the stopped line's unspent share as held.
+    shared, launch, share, _ = shared_ceiling
+    fork_b, fork_c, job_b, _ = _forks_a_and_b_admitted(world, ran_24, shared_ceiling)
+    shared.move(job_b.job_id, LaunchMove.START)
+    built_stores.campaigns.append(fork_b, RunPhaseRecord(state=Running()))
+    with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_held"):
+        launch(fork_c, 1.0)
+    built_stores.campaigns.declare_stop(fork_b, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
+    assert shared.in_flight(shared.known(job_b.job_id)), "vacuous: the stopped sibling's job ended"
+    _, held_c = launch(fork_c, 1.0)
+    assert share(held_c) == pytest.approx(0.5), (
+        "$1.00 ceiling, $0.375 spent, fork a holding $0.125 more: fork c may reach what stopped fork b held"
+    )
+
+
 def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_run_opens(
     built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
 ) -> None:
     shared, launch, share, bill = shared_ceiling
     root, fork_a = _line(world, 1, ran_24)
     bill(root, 0.25)
-    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
-    at = _at(built_stores, root)
-    dataset = campaign_dataset(built_stores, at.campaign)
-    fork = ForkAsk(at, asked, operator_start(built_stores, asked, CycleStart()))
-    request = LaunchRequest(dataset, Budget(usd=0.5), fork, inline=Inline())
-    forking = admit(request, stores=built_stores, job_registry=shared)
-    (opening,) = forking.openings
-    asyncio.run(admit_and_hold(request, opening))
-    held = opening.granted
+    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id, budget=Budget(usd=0.5))
+
+    async def stood() -> HeldBudget:
+        # Asked at the door and held by its act, its run never started.
+        call = CommandCall(asked, door=Door.HOST, here=True)
+        (job,) = (await CommandDispatcher(built_stores, shared).answer(fork_cycle, call)).result.launches
+        opening = Opening.of(built_stores, job.job_id)
+        async with job_act()(opening):
+            return opening.granted
+
+    held = asyncio.run(stood())
     _, sibling = launch(fork_a, 1.0)
     spent = built_stores.campaigns.spend(root, LEDGER_SPEND).spend.total_used_usd
     assert share(sibling) == pytest.approx(1.0 - spent - held.share.usd_amount), (
@@ -354,7 +377,11 @@ def test_a_busy_admission_gate_refuses_a_launch_and_never_a_running_jobs_stamp(
             raised.append(exc)
 
     monkeypatch.setattr(interlock, "LOCK_TIMEOUT", 0.0)
-    with JobRegistry(jobs, capacity=lambda _live: 4).admission_gate():
+    # Another process's hold is the OS lock's alone: this process's registries share one gate and nest in it.
+    with contextlib.ExitStack() as other_process:
+        held = take_lock(jobs / ADMISSION_LOCK, wait_s=0.0)
+        assert held is not None
+        other_process.callback(held.release)
         with pytest.raises(PotterError, check=lambda e: e.code == "admission_gate_stuck") as refused:
             request_jobs(
                 stores=built_stores,

@@ -107,7 +107,7 @@ def _arming(stores: Stores) -> tuple[Launch, ConfigLayers, list[Sample]]:
 
 def _act(plans: list[CyclePlan]) -> list[Session]:
     """*plans* minted as one act mints a head-to-head's arms, each on its job asked at the door
-    (`initialization/stages.py::admit`), released with the act."""
+    (`jobs/launcher/admission.py::request_jobs`), released with the act."""
     stores = plans[0].session.store
     asks = [LaunchAsk(None, None, effective_config(p.spec).optimization.budget, ()) for p in plans]
     registry, holder = JobRegistry.attach(stores.jobs_dir), CampaignLaunch(dataset_name="arms", slot="machine")
@@ -115,7 +115,7 @@ def _act(plans: list[CyclePlan]) -> list[Session]:
     async def minted(openings: Asked) -> list[Session]:
         return [cycle async for cycle in mint(plans, openings=openings)]
 
-    with request_jobs(stores=stores, job_registry=registry, holder=holder, count=len(asks), asks=asks) as openings:
+    with request_jobs(stores=stores, job_registry=registry, holder=[holder] * len(asks), asks=asks) as openings:
         return asyncio.run(minted(openings))
 
 

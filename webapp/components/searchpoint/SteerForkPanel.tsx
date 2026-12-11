@@ -7,7 +7,7 @@ import {
   type ForkStart,
 } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { useCommand } from "@/lib/hooks/useCommand";
+import { useLaunch } from "@/lib/hooks/useLaunch";
 import {
   type NodePrompt,
   type ParamIntent,
@@ -81,8 +81,9 @@ export function SteerForkPanel({
   const editedNarrowing = useRef<Record<string, ParamIntent[]>>({});
   const limits = useRef<RunLimitOverrides>({});
 
-  const cmd = useCommand<"steer-fork">("steer-fork", encodeCyclePath(path));
-  const pending = cmd.pending !== null;
+  // Its ack answers a job: the panel stays until that job's fork runs, or says why it did not.
+  const launch = useLaunch<"steer-fork">("steer-fork", encodeCyclePath(path), onDone);
+  const pending = launch.sending !== null || launch.waiting;
 
   const confirm = () => {
     const { budget, nodes } = limits.current;
@@ -96,17 +97,14 @@ export function SteerForkPanel({
         ? { node_narrowing: editedNarrowing.current }
         : {}),
     };
-    void cmd.run(
-      "steer-fork",
-      () =>
-        commands["fork-cycle"]({
-          ...cycleAddress(path),
-          round: candidate.round,
-          candidate_id: candidate.arm,
-          start: forkStart,
-          ...(budget ? { budget } : {}),
-        }),
-      onDone,
+    void launch.send("steer-fork", () =>
+      commands["fork-cycle"]({
+        ...cycleAddress(path),
+        round: candidate.round,
+        candidate_id: candidate.arm,
+        start: forkStart,
+        ...(budget ? { budget } : {}),
+      }),
     );
   };
 
@@ -177,7 +175,7 @@ export function SteerForkPanel({
       <LimitReconcile path={path} onChange={(l) => (limits.current = l)} />
 
       {launchRefusal ? <Said tone="warn" label={refusalText(launchRefusal)} /> : null}
-      <FailureLine failure={cmd.failure} lead="fork:" />
+      <FailureLine failure={launch.failure} lead="fork:" />
 
       <div className="steer-fork-actions">
         <button type="button" className="steer-fork-cancel" onClick={onCancel} disabled={pending}>

@@ -21,20 +21,17 @@ from offline_run import stand_in_fetch, text_templates
 from offline_world import Asked, Router
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
-from promptpotter.application.datasets.authored import (
-    ConfigLayers,
-    RunnableDefinition,
-    dataset_campaign_block,
-    runnable_definition,
-)
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.launching import job_act, mint_campaign
+from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import enter
-from promptpotter.application.initialization.mint import Hosted, run_spec
+from promptpotter.application.initialization.mint import run_spec
 from promptpotter.application.initialization.open_cycle import close_init, enter_cycle, open_launch
-from promptpotter.application.initialization.stages import Inline, LaunchRequest, MintAsk, admit, hold, job_cycle
 from promptpotter.application.jobs.launcher.admission import spawned_of
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.runner.entry import launch_scope, open_line
+from promptpotter.application.runner.entry import JobAct, launch_scope, open_line, run_job
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init
 from promptpotter.application.scoring.formula.matchers import MATCHERS
@@ -46,6 +43,9 @@ from promptpotter.domain.arms import ArmPosition, ArmRole, Proposed
 from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.campaign import Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.command_effects import LaunchAnswer
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import MintCampaignPayload
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, WorkspaceDir
 from promptpotter.domain.fitness_fold import FoldBasis
@@ -64,6 +64,7 @@ from promptpotter.domain.run_handles import LaunchClock, Spawner
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import GradedCell, MeasuredCell, WalkedCell
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget, KeySource, TokenUsageKind
+from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
@@ -349,24 +350,37 @@ async def opened_round(
         "dataset_split": split or {"bench": 0, "demo": 0},
         "task_framing": "off",
     } | (layer or {})
-    entered = await enter(stores)
-    layers = ConfigLayers.over_defaults(raw)
-    admitted = await asyncio.to_thread(
-        admit,
-        LaunchRequest(
-            runnable_definition(resolve_dataset(entered, dataset)),
-            Budget(),
-            MintAsk(layers),
-            inline=Inline(hosted=Hosted()),
-        ),
-        stores=stores,
-        job_registry=JobRegistry.attach(stores.jobs_dir),
+    call = CommandCall(
+        MintCampaignPayload.model_validate({"dataset_name": dataset, "campaign_config": raw}),
+        door=Door.HOST,
+        here=True,
+        slot="host",
     )
-    (opening,) = admitted.openings
-    async with opening:
-        await hold(admitted)
-        async with job_cycle(stores, opening.job_id) as session, launched(session, round_num=round_num) as ctx:
-            yield ctx
+    (launch,) = (await CommandDispatcher(await enter(stores)).answer(mint_campaign, call)).result.launches
+    async with (
+        Opening.of(stores, launch.job_id) as opening,
+        job_act()(opening) as session,
+        launched(session, round_num=round_num) as ctx,
+    ):
+        yield ctx
+
+
+async def run_here(dispatcher: CommandDispatcher, call: CommandCall[Any]) -> tuple[Session, CycleResult]:
+    """A lone launch dispatched and its job run in this process, as a door that runs its job here does."""
+    answer = (await dispatcher.dispatch(replace(call, here=True))).answer
+    assert isinstance(answer, LaunchAnswer), f"{call.kind} answers no launch"
+    (launch,) = answer.launches
+    return await run_job(launch.job_id, dispatcher.stores, job_act())
+
+
+def held_on(session: Session) -> JobAct:
+    """A job's act that holds it on *session*, bound by the fact: for a run on a session no command's act opens."""
+
+    @asynccontextmanager
+    async def act(_: Opening) -> AsyncIterator[Session]:
+        yield session
+
+    return act
 
 
 @asynccontextmanager

@@ -92,6 +92,7 @@ from promptpotter.application import optimizers
 from promptpotter.application.bench.fork import cut_operator_fork, operator_start
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.launching import fork_cycle, job_act
 from promptpotter.application.commands.measuring import held_out
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
@@ -109,7 +110,6 @@ from promptpotter.application.embedded_run import (
 from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
-from promptpotter.application.initialization.stages import Inline, Launched, job_cycle
 from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
@@ -1375,16 +1375,16 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
         one_family(stores, [(cycle.name, cid) for cycle, cid in arms.values()])
     # An act on an arm is admitted, and takes its campaign out (decisions.md § 0009).
     name, (cycle, cid) = next(iter(arms.items()))
-    forked = await CommandDispatcher(stores, inline=Inline()).dispatch(
+    forked = await CommandDispatcher(stores).answer(
+        fork_cycle,
         CommandCall(
-            ForkCyclePayload(campaign_id=cid, cycle_id=cycle.name, round=1, keep_rounds=True), door=Door.TERMINAL
-        )
+            ForkCyclePayload(campaign_id=cid, cycle_id=cycle.name, round=1, keep_rounds=True),
+            door=Door.TERMINAL,
+            here=True,
+        ),
     )
-    launched = forked.result
-    assert isinstance(launched, Launched)
-    (launch,) = launched.inline
-    async with job_cycle(stores, launch.job_id) as forked_session:
-        await run_job(launch.job_id, forked_session, readout_sink=print)
+    (launch,) = forked.result.launches
+    await run_job(launch.job_id, stores, job_act(), readout_sink=print)
     after = subject_evidence(stores, [Subject(c) for c in subjects]).head_to_head
     assert after is not None
     row = next(r for r in after.rows if r.campaign_id == cid)

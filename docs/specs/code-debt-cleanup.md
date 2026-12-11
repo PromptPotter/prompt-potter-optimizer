@@ -26,16 +26,16 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 
 | Lane | Root | Invariant | Status | Probe today | Keys | Needs / operator decision |
 |---|---|---|---|---|---|---|
-| A 1 | R04 | a launch is its job's lines | PARTLY | `LaunchRequest`, `Launched` 64/8 | L | decided 12-11: the two carriers go |
+| A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | PARTLY | `class ForkStart` 1 | L | decided 12-11: the `cycle_minted` lines are wiped |
 | A 3 | R01 | a command is decided by its handler | OPEN | `Applier(` 18/5 · `inner_refusal` 21/4 | L | R04; decision: a last claim's refusal |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
-| A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 5 rows | none | rides the first link opening `interlock.py` |
+| A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the first link opening `interlock.py` |
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY | none yet · 3 rows | L, B unv. | — |
-| B | R14 | a fault is a filed fact | OPEN | none yet · 2 rows | L unv. | beside R13 where files allow |
+| B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | R13; decision: a run's budget read live |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | PARTLY | `code="…"` literals 145/56 | L | — |
@@ -59,38 +59,8 @@ order (`piece_edges` 402, a count that only falls) · R12 the browser's command 
 
 ## R04 · A launch is its job's lines: the mint runs in the job's process; no carrier
 
-Lane A, first · **PARTLY** · probe: `git grep -cE "\b(LaunchRequest|Launched)\b" -- promptpotter` 64 / 8 files
-(`HeldLaunch` 0) · keys: L if a box-line kind is added · files: `initialization/stages.py`, `open_cycle.py`,
-`jobs/launcher/`, `runner/entry.py`, the four doors · needs: the decision first, `LaunchRequest`/`Launched` go
-([`roadmap.md`](roadmap.md) § Forks left to the operator).
-
-- **A held job has no exit between its dispatch's answer and `job_cycle`** (carriers-go, 12-10): `stages.py::launched`
-  closes its guard on answering inline jobs and the caller reopens one at `job_cycle`; a crash between leaves a HELD
-  job to the sweep. Root: the mint runs in the job's process (the operator's call: it moves a REST mint's refusal
-  to the job's ended line; `LaunchRequest` and `Launched` go with it).
-- **`Launched.exits` has one reader** (carriers-go, 12-10): `cli/commands/launch.py`; a job's end is already a box
-  line.
-- **The carry past a launch's ack is spelled at four doors** (carriers-go, 12-10): `routers/commands.py`,
-  `host_surface.py`, `cli/commands/launch.py`, `worker.py`.
-- **`stages.py` is named for stages its classes no longer are** (carriers-go, 12-10): it holds the request, the
-  answer, `hold` and `job_cycle`. Root: a rename with its doc rows.
-- **`enter_cycle` closes its dead bench outside the `try` that lets its projections go** (start-in-the-run,
-  12-11): `open_cycle.py::enter_cycle` calls `close_dead_bench` after its `except BaseException`, so a raise there
-  leaves the ledger's index pinned in the process, with RUNNING appended. Root: the entry's every statement past
-  `projecting()` sits in the one `try`. **Re-test:** the `entered` rows of
-  `test_how_a_raise_in_each_window_of_a_held_jobs_run_reads` read let-go `True`.
-- **A cancel at a fork's move is unsaid** (start-in-the-run, 12-11; read, not reproduced):
-  `open_cycle.py::onto_fork` awaits `asyncio.to_thread(_rebased, …)` bare, reached from `entry.py::_run_line` and
-  `open_line`. A cancel surfaces there while the thread supersedes the parent and appends RUNNING on the fork; the
-  job's exit reads a started job's interrupt as its runner's. Root: every off-loop step that writes a line runs to
-  its end (`completing`), its cancel raised where the region declares. **Re-test:** a cancel during `_rebased`
-  reads as a pause on the fork.
-- **The job's exit decides the stamp a second time** (start-in-the-run, 12-11): `JobRegistry.release` answers the
-  cycle, then `Opening.__exit__` drops it where `stop == self.fork`. Root: an untaken fork is on the job's lines,
-  so `release` answers none for it. **Re-test:** `git grep -c "stop != self.fork" -- promptpotter` is 0.
-- **A head-to-head's end lines name no arm key** (x23-launchverbs, 12-03): `views/render/answers.py::command` says
-  each job by its `what` (campaign/cycle), so a terminal reader maps arms by campaign. Root: `LaunchedJob`/`Job.what`
-  carries no arm seat. **Re-test:** `head-to-head`'s end text names each arm key.
+Lane A, first · **DONE** (r04) · probe: `git grep -cE "\b(LaunchRequest|Launched)\b" -- promptpotter` 0; no row
+stands · keys: L moved once (an empty step).
 
 ## R05 · A fork is its mint and its supersede; its ask is its start
 
@@ -140,10 +110,13 @@ withholds the offer ([`roadmap.md`](roadmap.md) § Forks left to the operator).
   so the readout's stop and the dashboard print "Paused by command: pause by default". Root: a commanded
   stop's detail is its command's reason and author. **Re-test:** a run paused with `--reason x` reads x in
   its stop.
-- **A queued launch's ending files where an unasked one does** (w10-jobs): a released queued launch
-  files on its box log ended line though its ask carries its command id. Root: a launch's ending is its command's,
-  filed once by kind. **Rides with:** area 06's chain. **Re-test:** a released queued launch's ending is read off its
-  command.
+- **Every launch's ending files on its box END line** (w10-jobs, r04): every launch, queued or not, is asked with
+  its command id and ends on its box log ended line: the refusal no run of it declared (`JobEnded.refusal`) and what
+  its exit could not do (`JobEnded.undone`). Both are served by command through `command_reading.py::_on_cycle`
+  (`LaunchStanding`), which R01 re-sources; beside it `machine_status.py::machine_status` words them by job,
+  `quota.py::campaigns_today` asks only whether one was filed, and `run_state.py::derive_run_state` serves a cycle's
+  last claim's (`RunState.refused_with`). Root: a launch's ending is its command's, filed once by kind. **Rides
+  with:** area 06's chain. **Re-test:** a released launch's ending is read off its command.
 - **Propose reads the launch refusal, not its turn's** (x14-refuse, 12-02): a check-in's Propose is disabled
   by the draft's served `launch_refusal`, which also holds refusals that bar a launch but not a check-in turn,
   so a draft a turn could serve can read refused. Root: the draft serves its turn's own refusal beside the
@@ -212,36 +185,14 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
 ## R03 · Every holder is a job; one admission gate per jobs dir
 
 Lane A, its rest rides the first link that opens `interlock.py` · **PARTLY** (mostly done) · probe:
-`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 5 rows stand · keys: none · files: `jobs/interlock.py`,
+`git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 1 row stands · keys: none · files: `jobs/interlock.py`,
 `jobs/registry.py`, `store/io.py::ring`.
 
-- **A registry's admission gate is its instance's, not its jobs dir's, and its OS lock per open file** (s2-holders,
-  12-09; x23-box, 12-03; one fact, filed twice until the reshape): `interlock.py::AdmissionGate` nests by an `RLock`
-  per `JobRegistry` and counts re-entry per instance, and `JobRegistry.attach` makes a new one per call (23 sites).
-  Two registries on one jobs dir in one process do not nest: the second `take_lock` re-enters a per-process OS lock
-  (fcntl) or waits on itself (msvcrt); a non-launching gate taken inside another instance's on the same jobs dir, in
-  one thread, waits forever on `flock`. No path does today (whole suite under a nesting probe: 0). Root: one gate
-  per jobs dir per process. **Re-test:** two `attach`es on one dir, nesting under one thread, return: they neither
-  deadlock nor let a second thread in.
 - **A doorbell rings only the tmp namespace it shares** (s0b-wake, 12-09, symptom): `store/io.py::ring` puts its bells
   in the machine tempdir, so under `PrivateTmp=true` (`deploy-linux/hardening.sh`) another unit's waiter is not rung.
   A claimant that dies holding its claim wakes its waiter only at the next release or a pause. Suspected root: the bell
   lives beside the subject it rings for; a waiter also wakes when the holder's lock dies. **Re-test:** two units
   with `PrivateTmp` on one store wake each other; killing a claimant wakes its waiter.
-- **A resumed run's cycle is emptied under it** (W parity, 11-29): at `a94f68ad0` under a loaded desk, offline
-  `capo/pressed-resumed` exited 1 at `runner/entry.py::close_cycle` → `bench/line.py::bench_line` →
-  `pipeline_resolve.py::drawn_partition`: "cycle_cb299c43893b holds no bank partition". The cycle's directory was
-  empty while the run held it. The same leg is green at each of W's six remainder commits run alone. Suspected
-  root: a resume's opening or a landing deletes a cycle it reads as a stub (`jobs/launcher/opening.py::deletable_stubs`,
-  `destroying`) while the press's process still writes it. **Re-test:** the leg run 20× beside a CPU load
-  stays green, and a delete under a held cycle refuses.
-- **A faulted job is never filed ended** (x26-append, 12-04): `jobs/registry.py::JobRegistry.reap_orphans` skips it
-  and `get` raises on it, so `machine-status` names it until a wipe, though it holds nothing. Root: the sweep ends a
-  fault whose producer is gone. **Re-test:** the sweep files an end for a faulted job whose producer is gone.
-- **A steered fork is refused while its paused sibling's hold stands** (x14-gate, 12-02): `cold/launch.spec.ts:34`
-  went red 1 in 3 `--web` runs, the fork refused `campaign_ceiling_held` with $0.0236 of a $0.0250 ceiling still
-  held by the line's other cycle. Suspected root: a paused cycle's hold is released after the fork's admission
-  reads it (`jobs/launcher/admission.py`). **Re-test:** `gate.py --web` green three runs running.
 
 ## R02 · An inner run differs from a run in values, never in mechanism
 
@@ -347,19 +298,9 @@ bought · keys: L (record kinds); B unv. where a walk's ordinal reaches the trac
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
-Lane B, beside R13 where files allow (its `opening.py` rows ride R04) · **OPEN** ·
-probe: none yet; 2 rows stand · keys: L unv. · files: `campaign_store.py`,
+Lane B, beside R13 where files allow · **DONE** (its rows went with r13 and r04) ·
+probe: none yet; no row stands · keys: L unv. · files: `campaign_store.py`,
 `jobs/launcher/opening.py`, `run_stop.py`.
-
-- **A withdrawn launch drops its stub delete's refusal** (wr4-hub, 11-29): `jobs/launcher/opening.py::withdraw`
-  ignores the `(False, reason)` a refused or OSError stub delete returns, so a kept stub carries no note.
-  Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
-  **Re-test:** a refused stub delete under a withdrawal leaves a note naming the kept stub.
-- **A failed claim stamp is swallowed into a note** (b5-refusal2, 11-29): `jobs/launcher/opening.py::Opening.__exit__`
-  catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the pattern
-  `refusal-design.md` already names (a fork its withdrawal kept reads untaken, `opening.py::untaken_fork`, x26-fork).
-  Root: the stamp rides the release's own write (`jobs/registry.py::JobRegistry.release`, its END line). **Rides with:**
-  E1. **Re-test:** a stamp that fails leaves the claim reading its failure.
 
 ## R15 · A stop is declared at one door and owns its cut
 
@@ -865,11 +806,8 @@ probe: none yet; 17 rows stand · keys: B (`WORLD` bumps once per landing that n
   counts one `provider_hold` over every ledger, so the rule filing it on its sender's ledger is proven only by
   pytest. **Re-test:** the L4 leg asserts each `ProviderHoldRecord` on its sender's ledger.
 - **A host's resumed run has no fact for its program** (carriers-go, 12-10): `embedded_run.py::run_campaign` passes
-  `program` to `stages.py::job_cycle` at mint and resume; nothing in the suite reads it on a resume. Root: the hosted
+  `program` to `launching.py::job_act` at mint and resume; nothing in the suite reads it on a resume. Root: the hosted
   world (`tests/world.py`) has no program knob. **Re-test:** one `dspy_child` fact reads the program on a resume.
-- **Two test sites hand-build an `Opening`** (carriers-go, 12-10) to reach `admit_job` beside the door
-  `request_jobs(asks=…)`: `tests/edges/conftest.py::shared_ceiling` (a third sibling past the door's concurrent-cycles
-  quota) and `test_admission_races.py::_admit` (a slot admitted apart, a race's two steps).
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
   `race.py::PairedTTest.cut`'s `settled` signal is reached by no leg, so a change to it moves no
   key. **Rides with:** area 09's chain, with area 14's offline legs. **Re-test:** `offline_run.py

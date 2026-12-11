@@ -80,8 +80,12 @@ test("Start runs the round live, and it pauses, resumes and forks", async ({ pag
   await shot(page, "04-resumed");
 
   // A fork off a candidate the ended run measured: the campaign's tree gains it, and it runs its round.
-  await expect(pause, "the resumed run never ended its rounds").toBeHidden({ timeout: 300_000 });
+  // Ended as its served stop says: a resume answers its job before that job's run shows "Pause run".
   const tree = async () => (await request.get(`/api/v1/hierarchy/${run!.id}`)).text();
+  await expect
+    .poll(tree, { message: "the resumed run never ended its rounds", timeout: 300_000 })
+    .toMatch(/"stop_reason":"rounds_budget"/);
+  await expect(pause).toBeHidden({ timeout: 120_000 });
   await page.getByRole("button", { name: "Dashboard" }).click();
   await page.getByRole("button", { name: /^Candidate C1\.\d/ }).first().click();
   await page.getByRole("button", { name: "Steer & fork" }).click();
@@ -99,4 +103,56 @@ test("Start runs the round live, and it pauses, resumes and forks", async ({ pag
     })
     .toBeGreaterThan(0);
   await shot(page, "06-forked");
+});
+
+test("a resume, an applied lens and a steered fork refused at their money admission say so on their pane", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  // The campaign's token ceiling under what it billed: its handler still acks a launch, and the job's
+  // own money admission refuses it (`campaign_ceiling_held`) on its END line.
+  const [run] = await campaigns(request);
+  const at = { campaign_id: run!.id, cycle_id: run!.cycleId };
+  expect((await command(request, "set-limits", { ...at, budget: { tokens: 1 } })).status).toBe(200);
+  await open(page, run!.addr);
+  const used = /This campaign's ceiling .* is used up/;
+
+  const acked = page.waitForResponse((r) => r.url().includes("/api/v1/commands/start-run"));
+  await page.getByRole("button", { name: /^(Resume|Start) run$/ }).click({ timeout: 60_000 });
+  expect((await acked).ok(), "the resume was refused before its ack").toBeTruthy();
+  // Said once, by the cycle's served last claim, with the act its code names.
+  await expect(page.getByText(used)).toHaveCount(1, { timeout: 120_000 });
+  await expect(page.getByText(used)).toContainText(/set-limits|limit|ceiling/i);
+  await shot(page, "07-resume-refused");
+
+  await page.getByRole("button", { name: "Dashboard" }).click();
+  // A lens applied as a fork: the same refusal, on the panel under the mask.
+  await page.getByRole("button", { name: "More candidate options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Scoring mask" }).click();
+  // Tokens: the one cost term the offline world's origin measured above 0.
+  const dial = page.getByRole("textbox", { name: "tokens importance, percent" });
+  await dial.fill("20");
+  await dial.press("Tab");
+  const scenario = page.locator(".mask-apply");
+  const apply = scenario.getByRole("button", { name: /apply from round \d+/i });
+  await expect(apply).toBeVisible({ timeout: 60_000 });
+  const applied = page.waitForResponse((r) => r.url().includes("/api/v1/commands/fork-cycle"));
+  await apply.click();
+  expect((await applied).ok(), "the applied lens was refused before its ack").toBeTruthy();
+  await expect(scenario.getByText(used)).toBeVisible({ timeout: 120_000 });
+  await expect(apply, "the panel still waits on a job that ended").toBeEnabled();
+  await shot(page, "08-apply-refused");
+
+  await page.getByRole("button", { name: /^Candidate C1\.\d/ }).first().click();
+  await page.getByRole("button", { name: "Steer & fork" }).click();
+  const panel = page.locator(".steer-fork");
+  const confirm = panel.getByRole("button", { name: /Confirm steered fork|Stop & steer-fork/ });
+  await expect(confirm).toBeVisible({ timeout: 60_000 });
+  const forked = page.waitForResponse((r) => r.url().includes("/api/v1/commands/fork-cycle"));
+  await confirm.click();
+  expect((await forked).ok(), "the fork was refused before its ack").toBeTruthy();
+  await expect(panel.getByText(used)).toBeVisible({ timeout: 120_000 });
+  await expect(confirm, "the panel still waits on a job that ended").toBeEnabled();
+  await shot(page, "08-fork-refused");
 });

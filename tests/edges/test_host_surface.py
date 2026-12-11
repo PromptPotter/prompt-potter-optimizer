@@ -31,7 +31,7 @@ from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.embedded_run import host_dispatcher
 from promptpotter.application.host_surface import CallTool, HostSession, HostTool
-from promptpotter.application.initialization.stages import Launched, MintAsk
+from promptpotter.application.initialization.mint import CyclePlan, arm_plans
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.config import settings as settings_mod
@@ -46,6 +46,7 @@ from promptpotter.domain.command_payloads import (
     StartCheckinPayload,
 )
 from promptpotter.domain.draft_edit import ConfigEdit, EditDraftPatch, OptimizationOverrides
+from promptpotter.domain.job import Job
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.identity.accounts import build_identity_bundle
@@ -208,22 +209,23 @@ async def test_a_reopen_of_a_draft_its_queued_start_holds_serves_that_starts_sta
     draft = await answered("ingest-upload", keyed(upload))
     full = JobRegistry(caller.stores.jobs_dir, capacity=lambda _live: 0)
 
-    async def started() -> tuple[CommandCall[Any], Launched]:
+    async def started() -> tuple[CommandCall[Any], Job]:
         call = CommandCall(StartCheckinPayload(draft_id=draft["draft_id"]), uuid.uuid4().hex, door=Door.HOST)
-        sent = await CommandDispatcher(caller.stores, job_registry=full).dispatch(call)
-        return call, sent.launch
+        sent = await CommandDispatcher(caller.stores, job_registry=full).answer(launching.start_checkin, call)
+        (asked,) = sent.result.launches
+        return call, full.known(asked.job_id)
 
     with pytest.raises(PayloadInvalidError):
         await started()
     monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
     start, queued_start = await started()
-    assert queued_start.admitted is not None, "guard: the Start was not queued"
+    assert queued_start.queued, "guard: the Start was not queued"
     reopened = await answered("draft", {"draft_id": draft["draft_id"]})
     assert reopened["start"] == {"stage": "queued", "command_id": start.command_id}, (
         "a reopen served another Start than the one holding its draft"
     )
-    await queued_start.withdraw(RuntimeError("left the queue"))
-    queued_start.admitted.release()
+    withdrawn = await asyncio.to_thread(full.cancel_queued, queued_start.job_id)
+    assert withdrawn is not None, "guard: its place in line was not withdrawn"
     assert (await answered("draft", {"draft_id": draft["draft_id"]}))["start"] is None, (
         "a withdrawn Start still held its reopened draft"
     )
@@ -239,16 +241,15 @@ async def test_a_start_queued_and_handed_on_still_holds_its_draft_against_a_seco
     monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
     start = StartCheckinPayload(draft_id=draft["draft_id"])
     sender = CommandDispatcher(caller.stores, job_registry=full)
-    queued = (await sender.dispatch(CommandCall(start, "first", door=Door.HOST))).launch.admitted
-    assert queued is not None and queued.openings.jobs[0].queued, "guard"
-    await queued.launched()
+    first = await sender.answer(launching.start_checkin, CommandCall(start, "first", door=Door.HOST))
+    assert full.known(first.result.launches[0].job_id).queued, "guard"
     with pytest.raises(ConflictError) as held:
         await sender.dispatch(CommandCall(start, "second", door=Door.HOST))
     assert held.value.code == "draft_held", "a second Start landed beside a queued one"
 
 
 @pytest.mark.usefixtures("offline")
-async def test_a_head_to_head_start_withdrawn_unrun_closes_the_client_its_arms_opened(
+async def test_a_head_to_head_start_closes_the_client_its_arms_were_planned_on(
     monkeypatch: pytest.MonkeyPatch, host_tenant: _HostTenant
 ) -> None:
     _, caller, _, answered, keyed, upload = host_tenant
@@ -271,15 +272,21 @@ async def test_a_head_to_head_start_withdrawn_unrun_closes_the_client_its_arms_o
         ],
         budget=Budget(usd=50.0, rounds=1),
     )
-    call = CommandCall(StartCheckinPayload(draft_id=draft["draft_id"], head_to_head=arms), "k", door=Door.HOST)
-    admitted = (await dispatcher.dispatch(call)).launch.admitted
-    assert admitted is not None, "guard"
-    ask = admitted.cycle
-    assert isinstance(ask, MintAsk) and ask.claim is not None, "guard"
-    client = admitted.plans[0].session.backend_client
-    await admitted.withdraw(RuntimeError("the act raised past its answer"))
-    ask.claim.release()
-    assert client.http.is_closed, "a head-to-head withdrawn before its launch left its arms' backend client open"
+    start = StartCheckinPayload(draft_id=draft["draft_id"], head_to_head=arms)
+    call = CommandCall(start, "k", door=Door.HOST, here=True, slot="host")
+    planned: list[CyclePlan] = []
+
+    async def plans(*args: Any, **kwargs: Any) -> list[CyclePlan]:
+        planned.extend(made := await arm_plans(*args, **kwargs))
+        return made
+
+    monkeypatch.setattr(launching, "arm_plans", plans)
+    # Its arms are left to this process, which runs none: each job's own act plans its seat again.
+    answer = await dispatcher.answer(launching.start_checkin, call)
+    for arm in answer.result.launches:
+        await asyncio.to_thread(dispatcher.job_registry.release, arm.job_id, RuntimeError("left unrun"))
+    client = planned[0].session.backend_client
+    assert client.http.is_closed, "a head-to-head's ask left the backend client its arms planned on open"
 
 
 async def test_a_knob_sent_at_its_default_is_another_act_than_the_knob_unsent(host_tenant: _HostTenant) -> None:

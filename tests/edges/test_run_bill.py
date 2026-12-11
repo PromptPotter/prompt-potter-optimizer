@@ -242,7 +242,7 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
     def _refused(*_a: object, **_kw: object) -> NoReturn:
         raise PotterError("busy", code="machine_busy", details={"holding": "", "holder_user": "", "started_at": None})
 
-    monkeypatch.setattr(spawn, "admit", _refused)
+    monkeypatch.setattr(spawn, "request_jobs", _refused)
     with (
         scoped(account=built_stores),
         scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),

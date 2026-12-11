@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { commands, cycleAddress } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
+import { useLaunch } from "@/lib/hooks/useLaunch";
 import type { RunAdmission } from "@/lib/api/types";
 import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
@@ -29,7 +30,8 @@ export function useRunControl(): RunControl | null {
   const viewed = useViewed();
   const viewedPath = viewed?.path ?? null;
   const address = viewed?.address ?? null;
-  const cmd = useCommand<"pause" | "start-run">("run-control", address);
+  const cmd = useCommand<"pause">("run-control", address);
+  const launch = useLaunch<"start-run">("run-control", address);
   // The address a pause was pressed on: its note is that cycle's alone.
   const [pausedAt, setPausedAt] = useState<string | null>(null);
 
@@ -55,13 +57,13 @@ export function useRunControl(): RunControl | null {
     }
     // A paused cycle's worker has exited, so resume is a relaunch: the same branch as start.
     // Sent as served: a diverged cycle's relaunch forks (`RunAdmission.payload`).
-    void cmd.run("start-run", () =>
+    void launch.send("start-run", () =>
       commands["start-run"]({ ...cycleAddress(viewedPath), ...admission?.payload }),
     );
   };
 
   const step = (rounds: number) =>
-    void cmd.run("start-run", () =>
+    void launch.send("start-run", () =>
       commands["start-run"]({
         ...cycleAddress(viewedPath),
         ...admission?.payload,
@@ -69,19 +71,24 @@ export function useRunControl(): RunControl | null {
       }),
     );
 
+  // A resume's job claims its cycle at its ask, so a refusal on its END line is the cycle's last
+  // claim's, served as `refused_with` to every tab and past a reload: the note says it, once.
+  const refusedNote = refusalText(admission?.refused_with ?? null);
+  const launchFailure = launch.endedRefused && refusedNote !== null ? null : launch.failure;
+
   return {
     action,
     running: action === "pause",
-    pending: cmd.pending !== null,
+    pending: cmd.pending !== null || launch.sending !== null,
     // A refused pause retires the note, or it promises a wait that never ends.
     pausing: pausedAt === address && cmd.failure === null,
     pausingNote: dash?.pausing_note ?? "",
-    failure: cmd.failure,
+    failure: cmd.failure ?? launchFailure,
     label: admission?.label ?? "",
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
     stopNote: stop ? stopNote(stop, admission?.stop_acts ?? []) : null,
-    refusedNote: refusalText(admission?.refused_with ?? null),
+    refusedNote,
     toggle,
     step: action === null || action === "pause" ? null : step,
   };

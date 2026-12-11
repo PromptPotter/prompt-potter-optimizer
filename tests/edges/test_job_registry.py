@@ -4,6 +4,7 @@
 import contextlib
 import json
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,42 @@ def test_a_box_log_line_no_fold_takes_is_named_and_holds_a_slot_while_its_produc
     assert served.occupied == 2 and served.busy, "a line no fold takes held no slot, or held one past its producer"
     # Its producer died and nobody released it: when it ended is unknown, never its creation.
     assert [(gone.job_id, gone.released_at) for gone in served.refused] == [(dead.job_id, None)]
+
+
+def test_the_sweep_ends_a_job_a_line_cannot_be_read_for_once_the_producer_it_names_is_gone(tmp_path: Path) -> None:
+    registry = JobRegistry(tmp_path / "jobs", capacity=lambda _live: 2)
+    held, job = (
+        registry.create(
+            user_id="u",
+            principal_id="u",
+            workspace=box_workspace(tmp_path),
+            hop=None,
+            holder=CampaignLaunch("ds1", slot="machine"),
+        )
+        for _ in range(2)
+    )
+    # A fault holds while the producer its job read under before it does: *held*'s is this process.
+    _producer_died(registry, job.job_id)
+    with (tmp_path / "jobs" / BOX_LOG_FILE).open("ab") as log:
+        for faulted in (held, job):
+            log.write(json.dumps({"event": "admitted", "job_id": faulted.job_id}).encode() + b"\n")
+    registry.reap_orphans()
+    box = read_box(registry.jobs_dir)
+    assert not box.jobs[held.job_id].released, "the sweep ended a faulted job its live producer holds"
+    assert box.jobs[job.job_id].released and job.job_id in box.refusals, "a faulted job outlived its producer unended"
+    assert registry.occupied() == 1 and len(registry.unloadable()) == 2, "a line stopped being named, or held"
+
+
+def test_two_registries_on_one_jobs_dir_nest_their_gate_in_one_thread(tmp_path: Path) -> None:
+    outer, inner = JobRegistry.attach(tmp_path / "jobs"), JobRegistry.attach(tmp_path / "jobs")
+    returned = threading.Event()
+
+    def nested() -> None:
+        with outer.admission_gate(), inner.admission_gate(), outer.admission_gate():
+            returned.set()
+
+    threading.Thread(target=nested, daemon=True).start()
+    assert returned.wait(10), "a gate taken inside another registry's on the same jobs dir waited on itself"
 
 
 def test_a_box_log_line_its_fold_cannot_take_is_refused_at_append_and_never_lands(tmp_path: Path) -> None:

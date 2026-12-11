@@ -39,7 +39,8 @@ const home = process.env.PROMPTPOTTER_HOME;
 // `reset_world.py` decides WHAT to delete and does it — never an `fs.rmSync` here.
 if (home && process.env.PP_E2E_RESET === "1" && process.env.PP_E2E_KEEP !== "1") {
   const args = [path.join(WEBAPP, "e2e", "reset_world.py"), path.resolve(home)];
-  if (process.env.PP_E2E_DROP_CACHES === "1") args.push("--drop-caches");
+  // An offline world's caches cost nothing, and a warm one changes what its campaigns bill.
+  if (BACKEND === "offline" || process.env.PP_E2E_DROP_CACHES === "1") args.push("--drop-caches");
   const reset = spawnSync(PYTHON, args, { cwd: REPO, stdio: "inherit", env: PYTHON_ENV });
   if (reset.status !== 0) process.exit(reset.status ?? 2);
 }

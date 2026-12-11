@@ -104,7 +104,8 @@ def test_a_retry_under_the_acts_key_at_the_rest_door_answers_the_arms_it_minted(
         )
         for _ in range(2)
     ]
-    assert answers[0] == answers[1], "a retry under the act's key answered other arms"
+    first, again = ([(launch.job_id, launch.arm) for launch in answer.launches] for answer in answers)
+    assert first == again, "a retry under the act's key answered other arms"
     assert len(_campaigns(stores)) == len(minted) + 2 and len(duel.detached) == 2, (
         "a retry under the act's key minted or launched its arms again"
     )
@@ -255,4 +256,7 @@ def test_the_terminals_head_to_head_exits_on_a_crashed_arm_naming_it(
     said = capsys.readouterr().out
     crashed = STOP_REASON_INFO[StopReason.CRASHED].label
     assert crashed in said, said
+    # Each end line names its arm's seat, off its job's asked line: no reader maps arms by campaign.
+    ended = [line for line in said.splitlines() if crashed in line]
+    assert ended and all(f"arm {key} on " in ended[0] for key in "ab"), f"an arm's end named no arm key: {ended}"
     assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.ROUNDS_BUDGET) == 0

@@ -9,10 +9,10 @@ import pytest
 from factories import PROMPT_INFO, pipeline_schema, prompted, samples
 from offline_world import LLM_ONLY_NODE, Router, prompt_node
 
+from edges.factories import run_here
 from promptpotter.application.bench.task_context import CheckinOutput
 from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import dispatch_launch
 from promptpotter.application.datasets import ingest, origin_resolve
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.datasets.draft_campaign import owned_draft
@@ -21,7 +21,6 @@ from promptpotter.application.datasets.origin_resolve import build_origin_consul
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.initialization import mint as init_mint
 from promptpotter.application.initialization.mint import resolve_cycle_plan
-from promptpotter.application.initialization.stages import Inline
 from promptpotter.application.initialization.wiring import laid_session
 from promptpotter.application.pipeline_resolve import (
     basis_source,
@@ -146,8 +145,8 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     for attempt in ("first", "retry"):
         with pytest.raises(PayloadInvalidError):
             asyncio.run(
-                dispatch_launch(
-                    CommandDispatcher(built_stores, inline=Inline()),
+                run_here(
+                    CommandDispatcher(built_stores),
                     CommandCall(StartCheckinPayload(draft_id=uploaded.draft_id), attempt, door=Door.HOST),
                 )
             )
@@ -164,8 +163,8 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     held_before = sorted((p.name, p.read_bytes()) for p in banks.glob("*") if p.is_file())
     with pytest.raises(SlugTakenError):
         asyncio.run(
-            dispatch_launch(
-                CommandDispatcher(built_stores, inline=Inline()),
+            run_here(
+                CommandDispatcher(built_stores),
                 CommandCall(StartCheckinPayload(draft_id=uploaded.draft_id), "onto-install", door=Door.HOST),
             )
         )

@@ -162,8 +162,7 @@ def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(monke
     admitted = request_jobs(
         stores=host,
         job_registry=JobRegistry.attach(host.jobs_dir),
-        holder=CampaignLaunch("ds1", slot="host"),
-        count=6,
+        holder=[CampaignLaunch("ds1", slot="host")] * 6,
         asks=[money_admit.LaunchAsk(None, None, Budget(usd=0.1), _CELLS)] * 6,
     )
     assert all(arm.granted.admitted.usd == pytest.approx(0.1) for arm in admitted), (
@@ -685,7 +684,7 @@ def test_a_head_to_head_priced_below_its_round_or_on_an_unsplit_bank_mints_no_ar
 def test_a_full_machine_no_job_holds_names_its_holder_unknown(built_stores: Stores) -> None:
     full = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 0)
     with pytest.raises(PotterError, check=lambda e: e.code == "machine_busy") as busy:
-        request_jobs(stores=built_stores, job_registry=full, holder=CampaignLaunch("ds1", slot="machine"), count=2)
+        request_jobs(stores=built_stores, job_registry=full, holder=[CampaignLaunch("ds1", slot="machine")] * 2)
     assert (busy.value.details["holding"], busy.value.details["holder_user"]) == (None, None), (
         "a slot no job holds was served as held by an empty name, not by no one known"
     )

@@ -6,7 +6,7 @@ import threading
 
 import pytest
 
-from promptpotter.application.runner.entry import completing
+from promptpotter.application.initialization.open_cycle import completing
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.run_scope import scoped

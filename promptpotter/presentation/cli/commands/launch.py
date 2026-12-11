@@ -1,5 +1,5 @@
 """The launch verbs: their flags parsed into one payload, dispatched through the application's one
-launch door (`launching.py::dispatch_launch`), and a run held here watched under its Ctrl+C."""
+run def (`runner/entry.py::run_job`) where its job runs here, watched under its Ctrl+C."""
 
 import argparse
 import asyncio
@@ -17,13 +17,12 @@ from pydantic_core import to_jsonable_python
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, CommandOutcome
-from promptpotter.application.commands.launching import dispatch_launch, fork_preview
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.launching import fork_preview, job_act
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.authored import campaign_file_block
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
-from promptpotter.application.initialization.stages import Inline, Launched, job_cycle
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import arm_request, path_patch, set_pairs
@@ -34,6 +33,7 @@ from promptpotter.application.views.render.phase import refusal_text, render_com
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.checkin_draft import OriginResolution
+from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
     CancelPayload,
@@ -50,7 +50,9 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.phases import stop_reason_outcome, worst_exit
+from promptpotter.domain.job import Job
+from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_exit
+from promptpotter.domain.records.box import Box
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
@@ -72,26 +74,31 @@ def _launch_verb(verb: _Verb) -> Callable[[argparse.Namespace], Coroutine[Any, A
         if not args.json_output:
             ensure_api_key()
         setup_logging(style="full" if args.verbose else "cli")
-        inline = Inline(no_wait=getattr(args, "no_wait", False))
-        return verb(args, CommandDispatcher(args.stores, inline=inline))
+        return verb(args, CommandDispatcher(args.stores))
 
     return preamble
 
 
 def ctrl_c_stops_pass(dispatcher: CommandDispatcher, call: CommandCall[Any]) -> contextlib.AbstractContextManager[None]:
     """A paid pass's Ctrl+C: the `cancel` of *call*'s command, as every other door's; the second press force-quits."""
-    return _ctrl_c(dispatcher, [CancelPayload(command_id=call.command_id)])
+    return _ctrl_c(dispatcher, lambda: [CancelPayload(command_id=call.command_id)])
 
 
 @contextlib.contextmanager
-def _ctrl_c(dispatcher: CommandDispatcher, stops: Sequence[CommandPayload]) -> Iterator[None]:
-    """The first Ctrl+C sends *stops* in order as any door's press; a refusal is said, and the run
-    goes on. The second force-quits."""
+def _ctrl_c(
+    dispatcher: CommandDispatcher, stops: Callable[[], Sequence[CommandPayload]], *, unheld: bool = False
+) -> Iterator[None]:
+    """The first Ctrl+C sends *stops*, read at the press, in order as any door's; a refusal is said, and the run
+    goes on. The second force-quits. *unheld*: a press that finds nothing to stop yet (a launch whose job holds no
+    cycle) cancels the launch watched here, which its job's END line then says."""
     loop = asyncio.get_running_loop()
     asked: set[asyncio.Task[None]] = set()
+    watched = asyncio.current_task()
 
     async def stop() -> None:
-        for payload in stops:
+        if not (sent := stops()) and unheld and watched is not None:
+            watched.cancel()
+        for payload in sent:
             try:
                 await dispatcher.dispatch(CommandCall(payload, door=Door.TERMINAL))
             except PotterError as exc:
@@ -113,34 +120,48 @@ def _ctrl_c(dispatcher: CommandDispatcher, stops: Sequence[CommandPayload]) -> I
         signal.signal(signal.SIGINT, previous)
 
 
-async def _launch(dispatcher: CommandDispatcher, payload: CommandPayload) -> CommandOutcome[Launched, Any]:
-    """Dispatched through the one launch door; a dataset refusal keeps its own words, then says what
-    this account can start."""
+async def _launch(
+    args: argparse.Namespace, dispatcher: CommandDispatcher, payload: CommandPayload, *, here: bool = True
+) -> LaunchAnswer:
+    """Dispatched as any door's, answering the jobs it asked, its job this terminal's to run (*here*) and a full
+    machine refused under `--no-wait`; a dataset refusal keeps its own words, then says what this account can start."""
+    call = CommandCall(payload, door=Door.TERMINAL, here=here, no_wait=getattr(args, "no_wait", False))
     try:
-        return await dispatch_launch(dispatcher, CommandCall(payload, door=Door.TERMINAL))
+        answer = (await dispatcher.dispatch(call)).answer
     except DatasetAccessError as refused:
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise
+    assert isinstance(answer, LaunchAnswer), f"{payload.kind} answers no launch"
+    return answer
 
 
-async def _watch(dispatcher: CommandDispatcher, launched: Launched) -> CommandResult:
-    """The run held here, watched to its end, Ctrl+C pausing it; a launch queued on a full machine says its place in
-    line, as `machine-status` words it, and ends this process: its own starts it when a slot frees."""
-    if not launched.inline:
-        (launch,) = launched.launches
-        status = await asyncio.to_thread(machine_status, dispatcher.job_registry, identity=dispatcher.stores.identity)
+async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
+    """The job run here, through the one run def, watched to its end, Ctrl+C pausing the cycle it holds; a launch
+    queued on a full machine says its place in line, as `machine-status` words it, and ends this process: its own
+    starts it when a slot frees."""
+    (launch,) = answer.launches
+    stores, jobs = dispatcher.stores, dispatcher.job_registry
+    if (await asyncio.to_thread(jobs.known, launch.job_id)).queued:
+        status = await asyncio.to_thread(machine_status, jobs, identity=stores.identity)
         lines = [] if status.notice is None else [said_text(status.notice)]
         lines.append(
             f"Queued as job {launch.job_id}: it starts in its own process when a slot frees. "
             f"Withdraw it: python -m promptpotter cancel-queued {launch.job_id}"
         )
         return CommandResult(data=launch.model_dump(mode="json"), human="\n".join(lines))
-    (launch,) = launched.inline
-    # The render's session is the one opened: under `--on-divergence fork`, the run's differs.
-    async with job_cycle(dispatcher.stores, launch.job_id) as session:
-        pause = PauseCyclePayload(**dict(session.hop), reason="Ctrl+C")
-        with _ctrl_c(CommandDispatcher(session.store), [pause]):
-            _, ended = await run_job(launch.job_id, session, readout_sink=functools.partial(print, flush=True))
+
+    def pause() -> list[CommandPayload]:
+        hop = jobs.known(launch.job_id).hop
+        return [] if hop is None else [PauseCyclePayload(**dict(hop), reason="Ctrl+C")]
+
+    with _ctrl_c(dispatcher, pause, unheld=True):
+        # The render's session is the one the run ended on: under `--on-divergence fork`, it differs.
+        sink = functools.partial(print, flush=True)
+        try:
+            session, ended = await run_job(launch.job_id, stores, job_act(), readout_sink=sink)
+        except asyncio.CancelledError:
+            # Stopped before its job held a cycle: its END line says so, and the terminal quits as on a Ctrl+C.
+            raise KeyboardInterrupt from None
     return CommandResult(
         data={
             **ended.final.model_dump(),
@@ -207,7 +228,7 @@ def _said_incomplete(
     return refused
 
 
-async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Launched:
+async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> LaunchAnswer:
     """A FILE ingested, or a kept `--draft`, edited by `--set` and resolved as the browser's Send
     does, then started; a refusal past the ingest says the check-in is kept."""
     if args.draft and args.dataset:
@@ -233,7 +254,7 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             if refused.code != campaign_acts.RESOLVER_NOT_OWED:
                 raise
         try:
-            return (await _launch(dispatcher, payload)).launch
+            return await _launch(args, dispatcher, payload)
         except OriginIncompleteError as refused:
             raise _said_incomplete(refused, turn, draft_id) from None
     except PotterError as exc:
@@ -281,7 +302,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
 @_launch_verb
 async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     if args.draft is None and not (args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)):
-        launched = (await _launch(dispatcher, _named_mint(args, dispatcher))).launch
+        launched = await _launch(args, dispatcher, _named_mint(args, dispatcher))
     else:
         launched = await _checkin(args, dispatcher)
     return await _watch(dispatcher, launched)
@@ -289,8 +310,8 @@ async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Co
 
 @_launch_verb
 async def cmd_head_to_head(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
-    """Each arm runs in its own process, as a server launch does; this waits on them all. Arms never
-    queue, so each names its cycle."""
+    """Each arm runs in its own process, as a server launch does; this waits on every arm's END line, woken by its
+    write. An arm refused before it minted fails the act, named by its key."""
     request = {
         "head_to_head_id": args.head_to_head,
         "arms": [arm_request(raw) for raw in args.arms],
@@ -299,23 +320,42 @@ async def cmd_head_to_head(args: argparse.Namespace, dispatcher: CommandDispatch
     payload = OperatorInputError.validating(
         MintHeadToHeadPayload, {"dataset_name": args.dataset, "head_to_head": request}
     )
-    outcome = await _launch(dispatcher, payload)
-    hops = [launch.hop for launch in outcome.launch.launches if launch.hop is not None]
+    answer = await _launch(args, dispatcher, payload, here=False)
+    stores, jobs = dispatcher.stores, dispatcher.job_registry
+    asked = [launch.job_id for launch in answer.launches]
     logger.info("Each arm writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every arm.")
-    pauses = [PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C") for hop in hops]
+
+    def pauses() -> list[CommandPayload]:
+        held = [job.hop for job in map(jobs.known, asked) if job.hop is not None and not job.released]
+        return [PauseCyclePayload(**dict(hop), reason="Ctrl+C") for hop in held]
+
+    def every_end(box: Box) -> list[Job] | None:
+        arms = [box.jobs[job_id] for job_id in asked]
+        return arms if all(arm.released for arm in arms) else None
+
     with _ctrl_c(dispatcher, pauses):
-        await asyncio.gather(*outcome.launch.exits)
-    stores = dispatcher.stores
+        ended = await jobs.until(every_end)
+    hops = [arm.hop for arm in ended if arm.hop is not None]
     stops = [stores.campaigns.run_state(hop).stop for hop in hops]
-    params = CommandParams(command_id=outcome.accepted.command_id)
-    read = await asyncio.to_thread(read_command, stores, dispatcher.job_registry, params.command_id)
-    said = answers.command(params, read, Caller(stores, dispatcher.job_registry))
+    params = CommandParams(command_id=answer.command_id)
+    read = await asyncio.to_thread(read_command, stores, jobs, params.command_id)
+    # An arm that minted no cycle ended on its job's refusal, which the read says by its key: a failure, never a
+    # silent arm fewer; one withdrawn on request reads as an end unobserved.
+    unminted = [
+        StopOutcome.FAILED if standing.refusal.code != "command_cancelled" else None
+        for standing in read.standings
+        if standing.refusal is not None and not standing.started
+    ]
+    said = answers.command(params, read, Caller(stores, jobs))
     subjects = " ".join(f"--subject campaign:{hop.campaign_id}" for hop in hops)
     return CommandResult(
-        data=to_jsonable_python(outcome.answer),
+        data=to_jsonable_python(LaunchAnswer(command_id=answer.command_id, launches=list(map(LaunchedJob.of, ended)))),
         human=f"{said.human}\n\nRead it: python -m promptpotter evidence {subjects}",
         exit_code=worst_exit(
-            [None if s is None or s.stop_reason is None else stop_reason_outcome(s.stop_reason) for s in stops]
+            [
+                *(None if s is None or s.stop_reason is None else stop_reason_outcome(s.stop_reason) for s in stops),
+                *unminted,
+            ]
         ),
     )
 
@@ -388,12 +428,12 @@ async def cmd_resume(args: argparse.Namespace, dispatcher: CommandDispatcher) ->
     if isinstance(payload, ForkCyclePayload) and payload.start.pipeline_overlay:
         _confirm_steer(dispatcher, hop, payload.start.pipeline_overlay)
     try:
-        launched = (await _launch(dispatcher, payload)).launch
-        for held in (launch.hop for launch in launched.inline if launch.hop is not None):
+        launched = await _launch(args, dispatcher, payload)
+        if isinstance(payload, StartRunPayload):
             after = "" if args.resume_from_round is None else f" from after round {args.resume_from_round}"
-            logger.info("Resuming cycle %s%s", held.cycle_id, after)
+            logger.info("Resuming cycle %s%s", payload.cycle_id, after)
         # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
         return await _watch(dispatcher, launched)
     except ConfigDriftError as drift:
-        # Refused where its cycle is opened, by this process (`job_cycle`): no round of it ran.
-        return await _watch(dispatcher, (await _launch(dispatcher, _fresh_mint(args, drift))).launch)
+        # Refused where its cycle is opened, by its job's act in this process: no round of it ran.
+        return await _watch(dispatcher, await _launch(args, dispatcher, _fresh_mint(args, drift)))

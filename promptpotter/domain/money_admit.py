@@ -550,7 +550,7 @@ class Spawned(NamedTuple):
 
 class LaunchAsk(NamedTuple):
     """What a run's, an arm's or a pass's money admission asks, stated in the process its run
-    holds in (`LaunchRequest.ask`); *at* is the cycle it claims, none where its open mints one."""
+    holds in (its act, `commands/launching.py::job_act`); *at* is the cycle it claims, none where its open mints one."""
 
     at: CampaignCycle | None
     campaign: Campaign | None

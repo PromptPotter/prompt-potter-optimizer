@@ -12,6 +12,7 @@ from world import World
 
 from edges.factories import arm_walk
 from promptpotter.application.initialization import mint
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.bank import Sample
@@ -22,7 +23,6 @@ from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ReadingState, UnreadPair
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundAdvance
 from promptpotter.domain.run_standing import LineOutlay, RunStanding
@@ -216,7 +216,7 @@ def test_the_climb_prices_c0s_lift_by_what_the_line_paid_and_an_absent_denominat
     assert at_c0.climb is None and held.climb is not None and standing_now.climb is not None
 
 
-def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_refused(
+def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_as_it_ran(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     drawn = mint.fresh_campaign_id
@@ -233,9 +233,10 @@ def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_refused(
         asyncio.run(world.head_to_head({"p": "potter", "c": "capo"}, "torn", rows=60))
     (first,) = world.stores.campaigns.list_campaigns(lifecycle="all")
     hop = CycleHop(campaign_id=first.campaign_id, cycle_id=first.root_cycle_id)
-    # Never admitted to a run, so its job's refused file is its one home, read as its last claim.
-    stops = [r for r in world.records(hop) if isinstance(r, RunPhaseRecord)]
-    assert not any(isinstance(r.state, Ended) for r in stops), "a refusal stamped its cycle"
-    assert world.stores.campaigns.run_state(hop).refused_with is not None, (
-        "an arm minted before its sibling's raise read as never claimed"
-    )
+    # Each arm mints in its own job's act, in its turn: the first ran before the second's mint was asked.
+    assert world.stores.campaigns.run_state(hop).refused_with is None, "a sibling's raise refused an arm that ran"
+    jobs = JobRegistry.attach(world.stores.jobs_dir).list_all()
+    assert sorted((job.hop == hop, job.hop is None, job.released) for job in jobs) == [
+        (False, True, True),
+        (True, False, True),
+    ], "the arm whose mint raised kept its job, or named a cycle it never minted"

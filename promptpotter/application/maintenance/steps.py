@@ -1796,4 +1796,9 @@ STEPS: tuple[Step, ...] = (
     Step(
         "9ab505120376e654", "93d406c1512eecb4", "r13: a fact is filed once, on the line that made it", _facts_filed_once
     ),
+    Step(
+        "93d406c1512eecb4",
+        "55b5506b7a494050",
+        "r04: a job names its arm seat and what its exit could not do; no file's shape",
+    ),
 )

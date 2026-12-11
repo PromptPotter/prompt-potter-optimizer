@@ -1,59 +1,84 @@
 import asyncio
 import contextlib
-from collections.abc import Awaitable
-from contextlib import AsyncExitStack, ExitStack
-from dataclasses import replace
-from typing import Any, cast
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass, replace
+from typing import Any
 
 from promptpotter.application import library
-from promptpotter.application.bench.fork import operator_start
+from promptpotter.application.bench.fork import cut_operator_fork, fork_config, operator_start
 from promptpotter.application.commands.dispatcher import (
     Applier,
     CommandCall,
     CommandDispatcher,
-    CommandOutcome,
     Dispatched,
     DispatchedToCycle,
     DispatchedToDraft,
     Replaying,
 )
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.authored import ConfigLayers, RunnableDefinition, effective_config
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
-from promptpotter.application.initialization.mint import assert_origin_ready
-from promptpotter.application.initialization.stages import (
-    ForkAsk,
-    Launched,
-    LaunchRequest,
-    MintAsk,
-    admit,
-    hold,
-    job_cycle,
+from promptpotter.application.initialization.mint import (
+    OpenedSource,
+    arm_plans,
+    assert_origin_ready,
+    mint,
+    open_source,
+    resolve_cycle_plan,
+    resolve_resume,
+    resumed_session,
 )
-from promptpotter.application.jobs.launcher.admission import account_wallet, admitted_off_loop
+from promptpotter.application.initialization.open_cycle import completing
+from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
+from promptpotter.application.jobs.launcher.admission import (
+    Asked,
+    account_wallet,
+    admit_alone,
+    admit_job,
+    admitted_off_loop,
+    campaign_sends,
+    draft_sends,
+    land_admitted,
+    refuse_as_busy,
+    refuse_campaign,
+    request_jobs,
+    sends_on,
+)
+from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
+from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
+    ServedPipeline,
     cycle_config,
     draft_pipeline,
     draft_source,
+    laid_config,
     permitted_narrowing,
     resolved,
+    source_config,
     source_served,
     steer_verdict,
 )
 from promptpotter.application.pipeline_responses import ForkPreviewResponse, resolve_pipeline_for_campaign
-from promptpotter.domain.campaign import CampaignCycle
+from promptpotter.application.preflight import refuse_unreachable
+from promptpotter.application.runner.entry import JobAct
+from promptpotter.application.session import Session
+from promptpotter.connectors import CONNECTORS
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
-from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
+from promptpotter.domain.checkin_draft import DraftFile
+from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelQueuedRunPayload,
     CommandPayload,
     ForkCyclePayload,
     ForkStart,
+    HeadToHeadRequest,
     LaunchPayload,
-    LookaheadPress,
     MintCampaignPayload,
     MintHeadToHeadPayload,
     PauseCyclePayload,
@@ -63,13 +88,14 @@ from promptpotter.domain.command_payloads import (
     sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.job import Job, LaunchCommand
+from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand
 from promptpotter.domain.layer_fold import wire_value
-from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
+from promptpotter.domain.money_admit import LaunchAsk, declare_run_budget, launch_refusal
 from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
 from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema, narrowing_of
+from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget
@@ -141,20 +167,28 @@ def fork_start(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
     return operator_start(stores, payload, start)
 
 
+def _fork_ask(stores: Stores, parent: CampaignCycle, payload: ForkCyclePayload, start: CycleStart) -> LaunchAsk:
+    """What a fork's money admission asks, on its parent's campaign before any cut, so a refused fork writes nothing:
+    bounded as a start-run is, the payload's own budget, admitted from what the parent leaves. It inherits no standing
+    budget of its parent's cycle."""
+    config = fork_config(stores, parent, start).config
+    sends = sends_on(stores, config, CONNECTORS.get(parent.campaign.connector))
+    armed = stores.campaigns.read_campaign_ceiling(parent.campaign)
+    return LaunchAsk(None, parent.campaign, config.optimization.budget, sends, armed, payload.budget)
+
+
 def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
-    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight."""
+    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight, on the ask
+    its act would admit (`_fork_ask`)."""
     at = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
     narrowing = permitted_narrowing(stores, at)
     steer = steer_verdict(stores, narrowing, overlay)
     refused = None
     if steer != "refused":
         payload = ForkCyclePayload(**dict(hop), start=ForkStart(pipeline_overlay=overlay))
-        fork = LaunchRequest(
-            campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, fork_start(stores, at, payload))
-        )
-        declared, sends = fork.declares(stores)
-        asked, _ = declare_run_budget(declared, armed=fork.armed_budget(stores), requested=fork.budget)
-        refused = launch_refusal(account_wallet(stores), asked, sends, tier=tier_ceiling(stores), refusing=None)
+        ask = _fork_ask(stores, at, payload, fork_start(stores, at, payload))
+        asked, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
+        refused = launch_refusal(account_wallet(stores), asked, ask.sends, tier=tier_ceiling(stores), refusing=None)
     return ForkPreviewResponse(
         steer=steer,
         permitted=permitted_models_from_narrowing(narrowing),
@@ -163,66 +197,60 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
 
 
 def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> None:
-    """A launch at depth needs the press's own rung, refused before anything is admitted."""
+    """A launch at depth needs the press's own rung, refused before anything is asked."""
     if payload.lookahead is not None:
         kind = CommandKind.SET_SAMPLE_LOOKAHEAD
         require_capability(dispatcher.stores.identity, kind.capability, subject=f"command {kind}")
 
 
-async def _admitted[P: CommandPayload](dispatched: Dispatched[P], request: LaunchRequest) -> LaunchRequest:
-    """*request*, held where its dispatcher holds it (`Inline`), planned (`LaunchRequest.planned`),
-    then admitted for the command it acts, which each of its jobs names (`Job.command`), off the loop: its sweep and its
-    admission wait on the gate. A refusal closes what its arms planned off. A queued one's ask, which its own process
-    acts again (`worker.py`), is filed in the same act, so an asker gone meanwhile leaves neither."""
-    dispatcher = dispatched.dispatcher
+async def _asked[P: CommandPayload](
+    dispatched: Dispatched[P],
+    holder: CampaignLaunch | Sequence[CampaignLaunch],
+    *,
+    hop: CycleHop | None = None,
+    asks: Sequence[LaunchAsk] = (),
+) -> Asked:
+    """A launch's jobs asked at the one door (`request_jobs`) for the command it acts, which each names
+    (`Job.command`), off the loop: its sweep and its ask wait on the gate. Call AFTER everything a person types: a
+    slot held across an interactive check-in is lost. A queued one's ask, which its own process acts (`worker.py`),
+    is filed in the same act, so an asker gone meanwhile leaves neither; a call that does not wait refuses it instead.
+    Nothing past the ask is its handler's: the rest is each job's act (`job_act`), in the process that runs it."""
+    dispatcher, call = dispatched.dispatcher, dispatched.call
     stores, jobs = dispatcher.stores, dispatcher.job_registry
     command = LaunchCommand(dispatched.command_id, Asker.of(stores.identity), dispatched.door)
-    request = await replace(request, inline=dispatcher.inline, command=command).planned(stores)
 
-    def admitted_and_asked() -> LaunchRequest:
-        admitted = admit(request, stores=stores, job_registry=jobs)
-        for job in admitted.openings.jobs:
+    def asked() -> Asked:
+        if call.slot == "machine" or asks:
+            sweep(stores.root)
+        openings = request_jobs(stores=stores, job_registry=jobs, holder=holder, hop=hop, command=command, asks=asks)
+        if (lone := openings.jobs[0]).queued and call.no_wait:
+            refuse_as_busy(jobs, lone)
+        with contextlib.ExitStack() as unasked:
+            unasked.push(openings)
+            for job in openings.jobs:
+                if job.queued:
+                    jobs.file_ask(job.job_id)
+            unasked.pop_all()
+        return openings
+
+    return await admitted_off_loop(asked)
+
+
+def _answered[P: CommandPayload](dispatched: Dispatched[P], asked: Asked) -> LaunchAnswer:
+    """Every launch kind's one answer, its jobs as asked: one that took its slot started in its own process
+    (`JobRegistry.start`) unless the door that asked runs it (`CommandCall.here`), a queued one left to the slot that
+    frees."""
+    if not dispatched.call.here:
+        for job in asked.jobs:
             if not job.queued:
-                continue
-            with ExitStack() as unasked:
-                unasked.callback(jobs.cancel_queued, job.job_id)
-                jobs.file_ask(job.job_id)
-                unasked.pop_all()
-        return admitted
-
-    async with AsyncExitStack() as refused:
-        refused.push_async_exit(request.closing)
-        admitted = await admitted_off_loop(admitted_and_asked)
-        refused.pop_all()
-    return admitted
+                dispatched.dispatcher.job_registry.start(job.job_id)
+    return LaunchAnswer(command_id=dispatched.command_id, launches=[LaunchedJob.of(job) for job in asked.jobs])
 
 
-async def _hand_over(
-    dispatcher: CommandDispatcher,
-    door: Door,
-    press: LookaheadPress | None,
-    admitted: LaunchRequest,
-    holding: Awaitable[list[CycleHop]] | None = None,
-) -> Launched:
-    """*admitted* handed where its runs go (*holding*: a held step acting once the run is held, a
-    fork's take on its parent; else its hold), its depth *press* filed as `set-sample-lookahead` on each cycle its runs
-    now hold: before the walk's first cell, so an origin's cells are held ahead too."""
-
-    async def at_depth() -> list[CycleHop]:
-        hops = await (holding or hold(admitted))
-        if press is not None:
-            for hop in hops:
-                pressed = SetSampleLookaheadPayload.model_validate({**dict(hop), **press.model_dump()})
-                await dispatcher.dispatch(CommandCall(pressed, door=door))
-        return hops
-
-    return await admitted.launched(at_depth())
-
-
-async def relaunched(replaying: Replaying[Any]) -> Launched:
+async def relaunched(replaying: Replaying[Any]) -> LaunchAnswer:
     """Every launch kind's retry: each job its first act's ack recorded, read live as `read_command` reads them (the
-    cycle a queued mint took since that ack included), as the ack recorded them once a record is reaped; arm by arm
-    where it asked a head-to-head, watching no exit (another act owns them)."""
+    cycle a mint took since that ack included), as the ack recorded them once a record is reaped; arm by arm where it
+    asked a head-to-head."""
     if not isinstance(effect := replaying.end.effect, LaunchedEffect):
         raise replaying.misread(f"a launch's ack names no job, its effect is {effect.kind!r}")
     recorded = effect.launches
@@ -235,10 +263,9 @@ async def relaunched(replaying: Replaying[Any]) -> Launched:
     payload = replaying.payload
     arms = payload.head_to_head if isinstance(payload, MintHeadToHeadPayload | StartCheckinPayload) else None
     asked = 1 if arms is None else len(arms.arms)
-    # Arms never queue, so every arm names its cycle.
-    if len(launches) != asked or (arms is not None and any(at.hop is None for at in launches)):
+    if len(launches) != asked:
         raise replaying.misread(f"a launch's ack names {len(launches)} jobs for {asked} asked")
-    return Launched(launches)
+    return LaunchAnswer(command_id=replaying.end.command_id, launches=launches)
 
 
 def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandCall[CommandPayload]]:
@@ -267,68 +294,159 @@ def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandC
     return acts
 
 
-async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[Launched]:
-    dispatcher, payload, hop = dispatched.dispatcher, dispatched.payload, dispatched.at.hop
+@dataclass(frozen=True, slots=True)
+class _Acting[P: CommandPayload]:
+    """A job's act past its ask: the payload its command filed, on the job, in the process that runs it, on a host's
+    own *program* and *rows* where that process is one."""
+
+    dispatcher: CommandDispatcher
+    opening: Opening
+    job: Job
+    payload: P
+    program: object | None
+    rows: Sequence[Sample] | None
+
+    @property
+    def stores(self) -> Stores:
+        return self.dispatcher.stores
+
+    @property
+    def door(self) -> Door:
+        assert self.job.command is not None, "an act is its command's"
+        return self.job.command.door
+
+    @property
+    def seat(self) -> str | None:
+        """The arm its job is, where it acts for one of a head-to-head's."""
+        return self.job.holder.arm if isinstance(self.job.holder, CampaignLaunch) else None
+
+    async def minted(
+        self,
+        source: AbstractAsyncContextManager[OpenedSource],
+        *,
+        arms: HeadToHeadRequest | None = None,
+        task_text: str | None = None,
+        adopting: str | None = None,
+    ) -> CycleHop:
+        """Its cycle planned on *source* (its own seat of *arms*, the arms before it standing by then: `_arm_turn`)
+        and minted on its job, every refusal its plan owes asked before its draft lands; what the plan opened is
+        closed with the mint."""
+        async with source as opened:
+            session, override = opened.session, opened.origin_override
+            if arms is not None:
+                own = [arm for arm in arms.arms if arm.arm_key == self.seat]
+                seat = HeadToHeadRequest(**{**dict(arms), "arms": own})
+                plans = await arm_plans(session, opened.layers, seat, session.bank.samples, origin_override=override)
+            else:
+                laid, config = laid_session(session, opened.layers)
+                plans = [resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples, origin_override=override)]
+            await asyncio.to_thread(opened.land)
+            minting = mint(plans, openings=[self.opening], task_text=task_text, adopting=adopting)
+            (hop,) = [minted.hop async for minted in minting]
+            return hop
+
+
+async def _reachable(stores: Stores, campaign: Campaign) -> None:
+    dataset = campaign_dataset(stores, campaign)
+    await refuse_unreachable(stores, dataset, CONNECTORS.get(campaign.connector), dataset.endpoint)
+
+
+def _start_refused(stores: Stores, hop: CycleHop, payload: StartRunPayload, *, own_job: str | None) -> None:
+    """Refused before a slot is taken, and again in its job's act, its own claim refusing nothing: a rewind past the
+    last close is the operator's to fix."""
+    run_state = stores.campaigns.run_state(hop, own_job=own_job)
+    if run_state.start_refusal:
+        raise ConflictError(run_state.start_refusal, code="command_rejected")
+    if (after := payload.mode.from_round) is not None:
+        stores.campaigns.rewind_enters(hop, after)
+
+
+async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[LaunchAnswer]:
+    dispatcher, payload, at = dispatched.dispatcher, dispatched.payload, dispatched.at
     stores = dispatcher.stores
     _press_admitted(dispatcher, payload)
 
-    # A retry under its key answers its ack (`relaunched`) before this start refusal is asked; a
-    # promoted launch's own claim is on the cycle since it queued, and refuses nothing.
-    claimed = None if dispatcher.inline is None else dispatcher.inline.claimed
-
-    async def _apply_start() -> Launched:
-        run_state = stores.campaigns.run_state(hop, own_job=None if claimed is None else claimed.job_id)
-        if run_state.start_refusal:
-            raise ConflictError(run_state.start_refusal, code="command_rejected")
-        # Refused before a slot is taken: a rewind past the last close is the operator's to fix.
-        if (after := payload.mode.from_round) is not None:
-            stores.campaigns.rewind_enters(hop, after)
-        dataset = campaign_dataset(stores, dispatched.at.campaign)
-        ask = LaunchRequest(dataset, payload.budget, dispatched.at, step_rounds=payload.step_rounds)
-        admitted = await _admitted(dispatched, ask)
-        return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
+    # A retry under its key answers its ack (`relaunched`) before this start refusal is asked.
+    async def _apply_start() -> LaunchAnswer:
+        _start_refused(stores, at.hop, payload, own_job=None)
+        holder = CampaignLaunch(campaign_dataset(stores, at.campaign).name, slot=dispatched.call.slot)
+        return _answered(dispatched, await _asked(dispatched, holder, hop=at.hop))
 
     return Applier(_apply_start)
 
 
-async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier[Launched]:
+async def _start_run_act(acting: _Acting[StartRunPayload]) -> CycleHop:
+    """Admits, on the cycle its job claimed at its ask."""
+    stores, payload = acting.stores, acting.payload
+    at = stores.campaigns.campaign_cycle(CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id))
+    _start_refused(stores, at.hop, payload, own_job=acting.job.job_id)
+    await _reachable(stores, at.campaign)
+    declared, armed = cycle_config(stores, at).config.optimization.budget, stores.campaigns.armed_budget(at)
+    sends = campaign_sends(stores, at)
+    ask = LaunchAsk(at, at.campaign, declared, sends, armed, payload.budget, payload.step_rounds)
+    await admit_alone(ask, acting.opening)
+    return at.hop
+
+
+async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier[LaunchAnswer]:
     dispatcher, payload, at = dispatched.dispatcher, dispatched.payload, dispatched.at
     stores = dispatcher.stores
     _press_admitted(dispatcher, payload)
-    start = fork_start(stores, at, payload)
+    # Every refusal its start owes, before it is filed: its job's act lays the start again.
+    fork_start(stores, at, payload)
+    name, on = campaign_dataset(stores, at.campaign).name, at.campaign.campaign_id
 
-    async def _apply_fork() -> Launched:
+    async def _apply_fork() -> LaunchAnswer:
         # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
         await asyncio.to_thread(library.bank_versions, stores, payload.start, experiment=payload.campaign_id)
-        # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
-        dataset = campaign_dataset(stores, at.campaign)
-        fork = ForkAsk(at, payload, start)
-        request = LaunchRequest(dataset, payload.budget, fork)
-        admitted = await _admitted(dispatched, request)
-        held = _held_fork(dispatched.dispatcher, at.hop, dispatched.door, admitted)
-        return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
+        holder = CampaignLaunch(name, slot=dispatched.call.slot, campaign_id=on)
+        return _answered(dispatched, await _asked(dispatched, holder))
 
     return Applier(_apply_fork)
 
 
-async def _held_fork(
-    dispatcher: CommandDispatcher, parent: CycleHop, door: Door, admitted: LaunchRequest
-) -> list[CycleHop]:
-    """Its parent untouched until the fork's run is held: a refused fork minted nothing that stands, and leaves its
-    parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its parent and the comparison,
-    BEFORE it is taken, so a fork that fails names no parent superseded; its opening's exit withdraws it. Its cycle
-    is opened once here, at every door, before its parent is touched: one its run could not open refuses the fork."""
-    held = await hold(admitted)
-    (opening,) = admitted.openings
-    async with job_cycle(dispatcher.stores, opening.job_id):
-        pass
-    fork = opening.fork
-    assert fork is not None, "a fork's admission minted it"
-    # It spends the arm's ceiling and moves its parent, so the campaign leaves.
-    dispatcher.stores.campaigns.act(parent, ArmAct.FORK)
-    await _leave_parent(dispatcher, parent, fork, door)
-    await asyncio.to_thread(opening.take_fork)
-    return held
+async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
+    """Admits and stands under one gate, which a sibling admitted after it reads: its share, its cut and its admission
+    filed on the cut, its parent untouched until the fork's run is held, so a refused fork minted nothing that stands
+    and leaves its parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its parent and
+    the comparison, BEFORE it is taken, so a fork that fails names no parent superseded; from its cut to its take this
+    scope withdraws it (`Opening.withdrawn`), its asker gone during its stand included. Its cycle is opened once here,
+    before its parent is touched: one its run could not open refuses the fork."""
+    stores, payload, opening = acting.stores, acting.payload, acting.opening
+    parent = stores.campaigns.campaign_cycle(CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id))
+    start = fork_start(stores, parent, payload)
+    await _reachable(stores, parent.campaign)
+    ask = _fork_ask(stores, parent, payload, start)
+
+    def stood() -> CycleHop:
+        cut: CycleHop | None = None
+        try:
+            with opening.job_registry.admission_gate():
+                admit_job(ask, opening)
+                cut = cut_operator_fork(stores, payload, start)
+                land_admitted(opening, parent._replace(cycle_id=cut.cycle_id))
+                return cut
+        except BaseException as exc:
+            if cut is not None:
+                opening.withdrawn(cut, exc)
+            raise
+
+    # To its end whatever cancels its asker: a cancel surfacing mid-stand would leave a fork no scope knows it cut.
+    fork, owed = await completing(asyncio.to_thread(stood))
+    try:
+        if owed is not None:
+            raise owed
+        async with AsyncExitStack() as bound:
+            await cycle_opened(stores, fork, bound)
+        # It spends the arm's ceiling and moves its parent, so the campaign leaves.
+        stores.campaigns.act(parent.hop, ArmAct.FORK)
+        await _leave_parent(acting.dispatcher, parent.hop, fork, acting.door)
+        # The fork's act on its parent: from here the fork stands.
+        await asyncio.to_thread(supersede_parent, stores, fork)
+    except BaseException as exc:
+        await asyncio.to_thread(opening.withdrawn, fork, exc)
+        raise
+    return fork
 
 
 async def _leave_parent(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop, door: Door) -> None:
@@ -346,68 +464,207 @@ async def _leave_parent(dispatcher: CommandDispatcher, parent: CycleHop, fork: C
         await dispatcher.dispatch(CommandCall(pause, door=door))
 
 
-async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[Launched]:
+def _mint_ask(stores: Stores, payload: MintCampaignPayload) -> tuple[RunnableDefinition, ConfigLayers, LaunchAsk]:
+    """A mint's definition, the layers it lays and what its money admission asks, bound to no node: what the mint
+    admits and sends reads no pipeline."""
+    dataset = offered_dataset(stores, payload.dataset_name)
+    layers = ConfigLayers.of(dataset, payload.campaign_config).over(sent(payload.optimization))
+    config = laid_config(stores, layers, connector=dataset.owner, schema=None)[0]
+    sends = sends_on(stores, config, dataset.owner)
+    ask = LaunchAsk(None, None, config.optimization.budget, sends, Budget(), payload.budget, payload.step_rounds)
+    return dataset, layers, ask
+
+
+async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[LaunchAnswer]:
     dispatcher, payload = dispatched.dispatcher, dispatched.payload
     _press_admitted(dispatcher, payload)
 
-    async def _apply_mint() -> Launched:
-        dataset = offered_dataset(dispatcher.stores, payload.dataset_name)
-        layers = ConfigLayers.of(dataset, payload.campaign_config).over(sent(payload.optimization))
-        ask = MintAsk(layers, payload.task_text)
-        request = LaunchRequest(dataset, payload.budget, ask, step_rounds=payload.step_rounds)
-        # Refused here, before a slot is asked for: a queued mint would refuse it only later.
-        request.declares(dispatcher.stores)
-        admitted = await _admitted(dispatched, request)
-        return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
+    async def _apply_mint() -> LaunchAnswer:
+        # Its ask refuses here, before a slot is asked for: its job would refuse it only later.
+        dataset, _, _ = _mint_ask(dispatcher.stores, payload)
+        holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
+        return _answered(dispatched, await _asked(dispatched, holder))
 
     return Applier(_apply_mint)
 
 
-async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Applier[Launched]:
-    """A host's arms are held for its own loop to run, one after another (`embedded_run.py::run_head_to_head`)."""
-    dispatcher, payload = dispatched.dispatcher, dispatched.payload
-    stores, request, name = dispatcher.stores, payload.head_to_head, payload.dataset_name
-
-    async def _act() -> Launched:
-        dataset = offered_dataset(stores, name)
-        ask = MintAsk(ConfigLayers.of(dataset, payload.campaign_config), arms=request)
-        admitted = await _admitted(dispatched, LaunchRequest(dataset, Budget(), ask))
-        return await admitted.launched()
-
-    return Applier(_act, rides=Launched.withdraw)
+async def _mint_act(acting: _Acting[MintCampaignPayload]) -> CycleHop:
+    """Admits, plans, mints."""
+    stores, payload = acting.stores, acting.payload
+    dataset, layers, ask = _mint_ask(stores, payload)
+    await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
+    await admit_alone(ask, acting.opening)
+    source = open_source(stores, dataset, layers, program=acting.program, rows=acting.rows)
+    return await acting.minted(source, task_text=payload.task_text)
 
 
-async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Applier[Launched]:
+async def _arms_asked[P: CommandPayload](
+    dispatched: Dispatched[P],
+    holder: CampaignLaunch,
+    arms: HeadToHeadRequest,
+    source: AbstractAsyncContextManager[OpenedSource],
+) -> Asked:
+    """A head-to-head's arms planned as a read on one opened *source*, every plan's refusal and their all-or-none
+    money answered here: asked together, each job naming its seat and holding what its budget and sends were granted,
+    or none. What the plans opened is closed before any is answered: each arm's job plans its own seat again."""
+    stores = dispatched.dispatcher.stores
+    async with source as opened:
+        session, override = opened.session, opened.origin_override
+        plans = await arm_plans(session, opened.layers, arms, session.bank.samples, origin_override=override)
+        await asyncio.to_thread(opened.land)
+        configs = [(effective_config(p.spec), p.session.backend_client.connector) for p in plans]
+        asks = [LaunchAsk(None, None, c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
+        seats = [replace(holder, arm=arm.arm_key) for arm in arms.arms]
+        return await _asked(dispatched, seats, asks=asks)
+
+
+async def _arm_turn(acting: _Acting[Any], arms: HeadToHeadRequest) -> None:
+    """An arm mints in its turn, the order its act asked them in: once each arm before it STARTed or ended, read off
+    their lines. So its replicate counts the arms standing before it, the group's record, a framing its dataset owes
+    and a check-in's draft are each one arm's at a time, as when one act minted them in a row."""
+    holder, command = acting.job.holder, acting.job.command
+    assert isinstance(holder, CampaignLaunch) and command is not None, "an arm's job names its seat and its command"
+    order = [arm.arm_key for arm in arms.arms]
+    before = set(order[: order.index(holder.arm)] if holder.arm in order else ())
+
+    def turn(box: Box) -> bool | None:
+        ahead = (
+            job for job in box.jobs.values() if job.command is not None and job.command.command_id == command.command_id
+        )
+        waits = any(
+            isinstance(job.holder, CampaignLaunch) and job.holder.arm in before and job.started_at is None
+            for job in ahead
+            if not job.released
+        )
+        return None if waits else True
+
+    await acting.dispatcher.job_registry.until(turn)
+
+
+async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Applier[LaunchAnswer]:
+    """A host's arms are left for its own loop to run, one after another (`embedded_run.py::run_head_to_head`)."""
+    stores, payload = dispatched.dispatcher.stores, dispatched.payload
+
+    async def _act() -> LaunchAnswer:
+        dataset = offered_dataset(stores, payload.dataset_name)
+        await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
+        source = open_source(stores, dataset, ConfigLayers.of(dataset, payload.campaign_config))
+        holder = CampaignLaunch(dataset.name, slot=dispatched.call.slot)
+        return _answered(dispatched, await _arms_asked(dispatched, holder, payload.head_to_head, source))
+
+    return Applier(_act)
+
+
+async def _arm_act(acting: _Acting[MintHeadToHeadPayload]) -> CycleHop:
+    """Plans its own seat on the group its act asked, in its turn, and mints it: its money was its ask's."""
+    stores, payload = acting.stores, acting.payload
+    await _arm_turn(acting, payload.head_to_head)
+    dataset = offered_dataset(stores, payload.dataset_name)
+    source = open_source(stores, dataset, ConfigLayers.of(dataset, payload.campaign_config))
+    return await acting.minted(source, arms=payload.head_to_head)
+
+
+async def _checkin_served(stores: Stores, draft_id: str) -> tuple[DraftFile, ServedPipeline]:
+    """Refused on the Start's one backend read, which its open lands on."""
+    draft = owned_draft(stores, draft_id)
+    served = await source_served(stores, draft_source(stores, draft))
+    assert_origin_ready(draft, draft_pipeline(stores, draft, served))
+    return draft, served
+
+
+async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Applier[LaunchAnswer]:
     dispatcher, start, claim = dispatched.dispatcher, dispatched.payload, dispatched.claim
     stores = dispatcher.stores
     _press_admitted(dispatcher, start)
 
-    # The claim and the slot ride the admitted launch to its mint; a second Start refuses while it
-    # holds the claim, and is not found once it minted. A retry under its key answers the first
-    # launch, minted or not (`relaunched`). Arms land its draft once every arm passed its refusals.
-    async def _run() -> Launched:
-        # Refused before the ack, on the Start's one backend read, which its open lands on.
-        draft = owned_draft(stores, claim.draft_id)
-        served = await source_served(stores, draft_source(stores, draft))
-        assert_origin_ready(draft, draft_pipeline(stores, draft, served))
-        ask = MintAsk(checkin=served, claim=claim, label=draft.dataset_name, arms=start.head_to_head)
-        return (await _admitted(dispatched, LaunchRequest(None, start.budget, ask))).answer
+    # Its job's asked line holds the draft from here (`JobRegistry.draft_starts`): a second Start refuses while it
+    # waits, and is not found once it minted. A retry under its key answers the first launch, minted or not
+    # (`relaunched`). The handler's own claim is let go before a job's process starts: its act takes it again.
+    async def _run() -> LaunchAnswer:
+        draft, served = await _checkin_served(stores, claim.draft_id)
+        # Named for its queue by the draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
+        holder = CampaignLaunch(draft.dataset_name, slot=dispatched.call.slot, draft_id=claim.draft_id)
+        if (arms := start.head_to_head) is not None:
+            await refuse_unreachable(stores, None, served.connector, served.endpoint)
+            source = open_source(stores, None, None, claim=claim, served=served)
+            asked = await _arms_asked(dispatched, holder, arms, source)
+        else:
+            asked = await _asked(dispatched, holder)
+        claim.release()
+        return _answered(dispatched, asked)
 
-    return Applier(_run, ack="accepted", rides=Launched.withdraw)
-
-
-async def launched(result: Launched, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door) -> Launched:
-    """A launch kind's act carried past its ack: a Start's admission, minted and launched at the
-    depth it asked, as every door that waits on the launch takes it."""
-    if result.admitted is None:
-        return result
-    press = payload.lookahead if isinstance(payload, LaunchPayload) else None
-    return await _hand_over(dispatcher, door, press, result.admitted)
+    return Applier(_run, ack="accepted")
 
 
-async def dispatch_launch[P: CommandPayload](
-    dispatcher: CommandDispatcher, call: CommandCall[P]
-) -> CommandOutcome[Launched, P]:
-    """A launch kind dispatched and carried past its ack (`launched`), as every door waiting on its launch serves it."""
-    outcome = cast("CommandOutcome[Launched, P]", await dispatcher.dispatch(call))
-    return replace(outcome, result=await launched(outcome.launch, outcome.payload, dispatcher, call.door))
+async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
+    """Admits, plans, mints, adopting its draft under the claim it takes here, which ends with its act however it
+    ends: the draft is untouched until its job holds a slot. Arms each take it in their turn, their money their
+    ask's, and the draft is paid toward the cycle that adopts it: its one cycle, or its last arm's, every arm before
+    it having planned on the draft."""
+    stores, start = acting.stores, acting.payload
+    if (arms := start.head_to_head) is not None:
+        await _arm_turn(acting, arms)
+    owned_draft(stores, start.draft_id)
+    claim = stores.drafts.claim(start.draft_id)
+    try:
+        draft, served = await _checkin_served(stores, start.draft_id)
+        if arms is None:
+            await refuse_unreachable(stores, None, served.connector, served.endpoint)
+            declared = source_config(stores, draft_source(stores, draft)).optimization.budget
+            ask = LaunchAsk(None, None, declared, draft_sends(stores, draft), Budget(), start.budget)
+            await admit_alone(ask, acting.opening)
+        adopting = start.draft_id if arms is None or acting.seat == arms.arms[-1].arm_key else None
+        source = open_source(stores, None, None, claim=claim, served=served)
+        return await acting.minted(source, arms=arms, adopting=adopting)
+    finally:
+        claim.release()
+
+
+async def cycle_opened(
+    stores: Stores, hop: CycleHop, bound: AsyncExitStack, *, program: object | None = None
+) -> Session:
+    """THE open of a held job's cycle, in whichever process runs it: its campaign asked again under its claim, its
+    cycle bound on what its backend serves now and drift-checked as a resume's, on a host's *program*; what it binds is
+    closed by *bound*. A raise is its job's refusal (its exit), never the cycle's stop: the cycle keeps the one it had."""
+    refuse_campaign(stores, (at := stores.campaigns.campaign_cycle(hop)).campaign)
+    dataset = campaign_dataset(stores, at.campaign)
+    session = await bound.enter_async_context(bind_cycle_session(stores, at, dataset, program=program))
+    return resumed_session(resolve_resume(session, at.campaign, session.bank.samples))
+
+
+_ACTS: Mapping[CommandKind, Callable[[_Acting[Any]], Awaitable[CycleHop]]] = {
+    CommandKind.START_RUN: _start_run_act,
+    CommandKind.FORK_CYCLE: _fork_act,
+    CommandKind.MINT_CAMPAIGN: _mint_act,
+    CommandKind.HEAD_TO_HEAD: _arm_act,
+    CommandKind.START_CHECKIN: _checkin_act,
+}
+
+
+def job_act(program: object | None = None, rows: Sequence[Sample] | None = None) -> JobAct:
+    """THE act of a job for the command it names, handed to its run (`runner/entry.py::run_job`) by whoever runs it:
+    its own process, or the door that asked it (a host's on its own *program* and *rows*). Read off its lines and its
+    command's filing alone: one whose filing is gone refuses, and its rung is asked again, as its asker's account
+    stands now. Its kind's act holds it on its cycle (past its money admission, each job on the cycle its mint wrote
+    or its ask named), its depth press is filed on that cycle before its START, and the cycle is opened for the run."""
+
+    @asynccontextmanager
+    async def act(opening: Opening) -> AsyncIterator[Session]:
+        stores, jobs = opening.stores, opening.job_registry
+        job = jobs.known(opening.job_id)
+        if (command := job.command) is None:
+            raise RuntimeError(f"job {job.job_id} acts for no command, so no command's act runs it")
+        book = await asyncio.to_thread(stores.commands.book)
+        if (record := book.filing(command.command_id)) is None:
+            raise NotFoundError(f"the command {command.command_id} job {job.job_id} acts for is gone")
+        dispatcher, payload = CommandDispatcher(stores, jobs), record.payload
+        await dispatcher.require_rung(payload)
+        hop = await _ACTS[record.kind](_Acting(dispatcher, opening, job, payload, program, rows))
+        if isinstance(payload, LaunchPayload) and payload.lookahead is not None:
+            # Before the walk's first cell, so an origin's cells are held ahead too.
+            pressed = SetSampleLookaheadPayload.model_validate({**dict(hop), **payload.lookahead.model_dump()})
+            await dispatcher.dispatch(CommandCall(pressed, door=command.door))
+        async with AsyncExitStack() as bound:
+            yield await cycle_opened(stores, hop, bound, program=program)
+
+    return act

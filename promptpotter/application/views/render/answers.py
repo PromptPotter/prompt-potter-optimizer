@@ -270,7 +270,12 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
             _priced(arm.usd),
             _clock(arm.wall_clock_s),
             f"  ({_clock(arm.serial_s)})",
-            "" if arm.refused is None else f"  REFUSED: {arm.refused}",
+            ("" if arm.refused is None else f"  REFUSED: {arm.refused}")
+            + (
+                ""
+                if (ended := arm.ended_refused) is None
+                else f"  ASKED BEFORE, MINTED NONE: {ended.refusal.code}: {ended.refusal.message}"
+            ),
         )
         for arm in price.arms
     ]

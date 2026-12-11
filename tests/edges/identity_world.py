@@ -67,8 +67,9 @@ async def inner_seat(
                     Spawner(outer, "backend", 0, None, stores.campaigns.ledger(owner)),
                     [],
                     spawn._spawn_provenance(cell, 0, cell_seat.id),
-                ) as (job_id, seated),
-                Opening.of(seated.store, job_id),
+                ) as (job_id, act),
+                Opening.of(inner_tree(stores, (owner,)), job_id) as opening,
+                act(opening) as seated,
                 launched(seated, round_num=round_num) as ctx,
             ):
                 return ctx

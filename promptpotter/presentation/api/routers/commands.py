@@ -10,11 +10,9 @@ from pydantic import BaseModel
 
 from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, command_answer
-from promptpotter.application.commands.launching import dispatch_launch
 from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER, FeedVersion, feed_moves_said, feed_versions
 from promptpotter.application.datasets.draft_build import DraftCampaignWire
 from promptpotter.application.read_workers import off_loop
-from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import COMMAND_ID_CHARS, PAYLOAD_MODELS, CommandAcceptedBody, CommandPayload
 from promptpotter.presentation.api.deps import CallerDep, IdempotencyKeyDep, JobRegistryDep, bounded_read
@@ -120,9 +118,7 @@ class _Dispatching:
         if command_id is not None:
             call = replace(call, command_id=command_id)
         stood = await _stood(dispatcher)
-        outcome = await (dispatch_launch if self.answers is LaunchAnswer else CommandDispatcher.dispatch)(
-            dispatcher, call
-        )
+        outcome = await dispatcher.dispatch(call)
         await _stamped(response, dispatcher, stood)
         return outcome.answer
 

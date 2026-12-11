@@ -32,12 +32,12 @@ from promptpotter.application.host_surface import (
     TaskStatusOf,
 )
 from promptpotter.application.initialization import mint as init_mint
-from promptpotter.application.initialization.stages import Launched
 from promptpotter.application.jobs import quota
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import HierarchySubtreeParams
+from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import CommandPayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
@@ -79,7 +79,7 @@ def launches(host_tenant: _HostTenant) -> _Launches:
     def read(job: Job) -> str:
         read_back = registry.launched_by([job.job_id], principal_id=principal)
         assert read_back is not None, "a held job read as another's"
-        return _on_cycle(caller.stores, registry, read_back[0])[0][0]
+        return _on_cycle(caller.stores, registry, read_back[0]).status
 
     return _Launches(registry, launch, read)
 
@@ -159,18 +159,19 @@ def test_a_launch_whose_run_died_reads_failed_and_the_daily_quota_counts_only_wh
     running = launch()
     _producer_died(registry, running.job_id)
     assert read(running) == "failed", "a launch whose run died reads as still working"
-    # The daily quota counts a launch admitted or in flight, never one that spent nothing: any
-    # raise in the queue withdraws it, one before its admission refuses it, and a launch whose
-    # producer is gone counts no more before the sweep releases it than after.
+    # The daily quota counts a launch admitted or in flight, never one that spent nothing: one withdrawn from the
+    # queue or interrupted before its start is cancelled, a raise before its admission refuses it, and a launch
+    # whose producer is gone counts no more before the sweep releases it than after.
     slotted, waiting = launch(), launch()
     assert waiting.queued and not slotted.queued
     user_id = str(caller.stores.identity.user_id)
     assert quota.campaigns_today(caller.stores, registry, user_id) == 2
     for job, thrown, status in (
-        (waiting, RuntimeError("its wait raised"), "cancelled"),
+        (waiting, asyncio.CancelledError(), "cancelled"),
         (slotted, PotterError("its probe failed"), "failed"),
     ):
-        assert not registry.release(job.job_id, thrown), "a launch that never ran read a run's stop"
+        assert registry.stops(job.job_id, thrown) is None, "a launch that never ran read a run's stop"
+        registry.release(job.job_id, thrown)
         assert read(job) == status, f"a launch whose {thrown} ended it read {read(job)}"
     assert registry.refusal(slotted.job_id) is not None, "a refused launch kept no refusal"
     spent = launch()
@@ -256,7 +257,7 @@ async def test_an_ended_queued_launchs_retry_replays_it_and_its_task_reads_the_j
         ran = await CommandDispatcher(caller.stores, job_registry=queuing).dispatch(
             CommandCall(step, key, door=Door.HOST)
         )
-        assert isinstance(ran.result, Launched)
+        assert isinstance(ran.result, LaunchAnswer)
         (launched,) = ran.result.launches
         assert launched.hop == step_hop, "a queued step recorded no cycle its job knew"
         if ending is None:
@@ -287,7 +288,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     )  # fmt: skip
     step = StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, step_rounds=1)
     asked = await CommandDispatcher(stores, job_registry=machine).dispatch(CommandCall(step, door=Door.TERMINAL))
-    assert isinstance(asked.result, Launched) and not asked.result.inline
+    assert isinstance(asked.result, LaunchAnswer)
     (queued,) = machine.list_queued()
     asks = _promoted(monkeypatch)
     await asyncio.to_thread(machine.release, running.job_id)

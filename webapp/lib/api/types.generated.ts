@@ -266,6 +266,7 @@ export interface CampaignLaunch {
   slot: 'machine' | 'spawner' | 'host';
   draft_id: string | null;
   campaign_id: string | null;
+  arm: string | null;
   kind: 'campaign_launch';
 }
 
@@ -300,7 +301,8 @@ export interface MachineRefusal {
   what: string;
   /** When the launch was refused; null where no release was stamped */
   released_at: string | null;
-  /** The refusal, in the words the launch's own error carried */
+  /** The refusal, in the words the launch's own error carried, then what its exit
+   * could not do */
   reason: string;
 }
 
@@ -320,6 +322,7 @@ export interface CommandReading {
   last_updated_at: string;
   launches: LaunchedJob[] | null;
   holds: ArmsHold[];
+  standings: LaunchStanding[];
 }
 
 /** One job a launch launched: the job, the cycle it holds or will, and its words. */
@@ -327,6 +330,7 @@ export interface LaunchedJob {
   job_id: string;
   hop: CycleHop | null;
   what: string;
+  arm: string | null;
 }
 
 /** A launched job's cycle holding at its arms gate, the hold `submit-arms`
@@ -336,6 +340,29 @@ export interface ArmsHold {
   hop: CycleHop;
   held_at: string;
   drafts: number;
+}
+
+/** One launched job as its lines stand: whether its run STARTed, and where it
+ * ended on no stop of its cycle, the refusal its END line filed, whole
+ * (`JobEnded.refusal`). */
+export interface LaunchStanding {
+  job_id: string;
+  started: boolean;
+  refusal: Refusal | null;
+}
+
+/** A refusal as served: the rest of the answer it rides in serves on beside it. */
+export interface Refusal {
+  /** The code a client branches on: the refusal's kind. */
+  code: string;
+  /** The sentence an operator reads, naming its remedy; never a verb or flag. */
+  message: string;
+  /** The refusal's facts, by name. */
+  details: Record<string, unknown>;
+  /** The acts past it, as a stop's; each door spells its own. */
+  next_acts: NextAct[];
+  /** What the refusal's path left past its sentence, each line as said. */
+  notes: string[];
 }
 
 /** The optimizers this install can run, the default first: one per manifest the
@@ -420,20 +447,6 @@ export interface LibraryAuthored {
   version: number;
   /** The `id` of the snippet it was edited from; null for a new one */
   supersedes: string | null;
-}
-
-/** A refusal as served: the rest of the answer it rides in serves on beside it. */
-export interface Refusal {
-  /** The code a client branches on: the refusal's kind. */
-  code: string;
-  /** The sentence an operator reads, naming its remedy; never a verb or flag. */
-  message: string;
-  /** The refusal's facts, by name. */
-  details: Record<string, unknown>;
-  /** The acts past it, as a stop's; each door spells its own. */
-  next_acts: NextAct[];
-  /** What the refusal's path left past its sentence, each line as said. */
-  notes: string[];
 }
 
 export interface BackendResponse {
@@ -2463,6 +2476,9 @@ export interface HeadToHead {
   headline: 'fitness' | 'composite';
   /** Null where it gives none: `verdict_line` says why */
   verdict: boolean | null;
+  /** Declared arms that minted no campaign, by key, each with the refusal its job
+   * ended on. */
+  refused_arms: RefusedArm[];
   /** Every two bench-graded treatments, oldest arm as `a`. */
   contrasts: ArmContrast[];
   ratio_reference: string | null;
@@ -2631,6 +2647,16 @@ export interface SpendBucket {
   unpriced_tokens: number;
   incurred_usd: number;
   incurred_unpriced_tokens: number;
+}
+
+/** A head-to-head's arm that minted no campaign, by its seat's key: the refusal
+ * its job's END line filed, whole, and the command that asked it. Every
+ * reader of the head-to-head names it; none counts an arm fewer. */
+export interface RefusedArm {
+  head_to_head_id: string;
+  arm_key: string;
+  command_id: string;
+  refusal: Refusal;
 }
 
 /** Arm `b` over arm `a` per shared bench row (replicate means differenced), the
@@ -2894,7 +2920,8 @@ export interface MintHeadToHeadPayload {
   campaign_config: CampaignLayer | null;
 }
 
-/** Arms of one head-to-head asked in one act: all minted and admitted, or none. */
+/** Arms of one head-to-head asked in one act: all admitted or none; each arm
+ * mints or refuses alone. */
 export interface HeadToHeadRequest {
   head_to_head_id: string;
   /** An id already declared takes these as further arms, each held to its record. */
@@ -3266,6 +3293,9 @@ export interface ArmPrice {
   serial_s: number | null;
   /** Its mint's refusal (`spend_cap_below_round`): it closes no round. */
   refused: string | null;
+  /** Asked before under this key and minted no campaign: the refusal its job ended
+   * on. */
+  ended_refused: RefusedArm | null;
 }
 
 /** A re-opened check-in: its draft and what the last resolver turn left. */
@@ -5354,7 +5384,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "67d0051e603b0de0";
+export const SERVED_CONTRACT = "2c359d7ea1a0c46d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5909,7 +5939,7 @@ export const GUARD_STATE_INFO: Record<GuardState, GuardStateInfo> = {
 // Mirror of application/evidence/head_to_head.py::VERDICT_ABSENT_INFO, in display order.
 export const VERDICT_ABSENT_INFO: Partial<Record<ReadingState, string>> = {
   "under_two_cells": "No verdict: a head-to-head needs two campaigns with a graded bench set.",
-  "pending": "No verdict yet: a declared arm of this head-to-head has no bench headline, so the graded rows are not the comparison that was declared.",
+  "pending": "No verdict yet: a declared arm of this head-to-head has no bench headline or minted no campaign, so the graded rows are not the comparison that was declared.",
 };
 
 // Mirror of application/evidence/subjects.py::SUBJECT_KIND_LABELS, in display order.

@@ -39,8 +39,8 @@ from promptpotter.application.commands.dispatcher import (
     CommandDispatcher,
     command_answer,
     kept_answer,
+    launches,
 )
-from promptpotter.application.commands.launching import launched
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.optimizer_manifest import checkin_template
 from promptpotter.application.read_params import PARAMS_FOR_READ, HierarchyParams, HierarchySubtreeParams, ReadParams
@@ -441,13 +441,14 @@ class HostSession:
     async def _open(self, sent: CommandCall[CommandPayload]) -> CommandReading:
         """Its act runs on past the answer; the task answered is the command it filed, or the
         first act's where the call was a retry. A refusal before its filing is the call's answer,
-        and a launch's before its admission too: a launch's task opens on its admitted jobs."""
+        and a launch's before its ask too: a launch's task opens on the jobs it asked."""
         opened = await self._dispatcher().open(sent)
         command_id = opened.accepted.command_id
         act: Coroutine[Any, Any, object] = opened.act
-        if command_answer(sent.kind) is LaunchAnswer:
-            outcome = await opened.act
-            act = launched(outcome.launch, outcome.payload, self._dispatcher(), sent.door)
+        if launches(sent.kind):
+            # Its act past the ask is each job's, in that job's process: nothing of it is left to run here.
+            await act
+            return await self._read(command_id)
         acting = asyncio.create_task(act)
         self._acting[command_id] = acting
         acting.add_done_callback(functools.partial(self._settled, command_id))
@@ -493,6 +494,10 @@ class HostSession:
             accepted = CommandAcceptedBody(command_id=task_id, subject=read.subject)
             return tool.name, HostAnswer(_jsonable(accepted))
         if read.launches is not None:
+            refused = [standing.refusal for standing in read.standings if standing.refusal is not None]
+            if read.status == "failed" and len(refused) == len(read.standings):
+                # No job of it ran: its result is the refusal its END line filed, as a rejected command's is.
+                raise RefusalError(refused[0])
             answer = LaunchAnswer(command_id=task_id, launches=read.launches)
             return tool.name, HostAnswer(_jsonable(answer))
         assert owned.end is not None, "a terminal command has ended"

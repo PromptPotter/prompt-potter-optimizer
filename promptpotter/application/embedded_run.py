@@ -8,8 +8,7 @@ from contextlib import AsyncExitStack
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.initialization.mint import Hosted
-from promptpotter.application.initialization.stages import Inline, job_cycle
+from promptpotter.application.commands.launching import job_act, mint_campaign, mint_head_to_head, start_run
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
@@ -95,7 +94,7 @@ async def run_campaign(
     """*target* is a dataset (a host's, written past the one `enter`, since a landing refuses a
     definition written before it that does not load), whose campaign the run mints under *campaign_config* (the dataset's own where none),
     or a cycle, which it resumes under its campaign's declaration and *mode*. Filed as `mint-campaign` or `start-run` at
-    the host's door, held here (`Hosted`). Answers the session bound to the cycle the run ended on, whose backend client
+    the host's door, its job run here on the host's slot (`CommandCall.here`). Answers the session bound to the cycle the run ended on, whose backend client
     it closes on every exit. Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an
     ``arm_gate`` it blocks until ``submit-arms`` answers."""
     stores = await enter(stores)
@@ -118,11 +117,10 @@ async def run_campaign(
         payload = MintCampaignPayload(
             dataset_name=target, budget=budget, step_rounds=step_rounds, campaign_config=campaign_config
         )
-    dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted(program, rows)))
-    launched = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch
-    (launch,) = launched.inline  # a hosted launch is this loop's to run
-    async with job_cycle(stores, launch.job_id, program=program) as session:
-        return await run_job(launch.job_id, session, readout_sink=readout_sink)
+    handler = start_run if isinstance(payload, StartRunPayload) else mint_campaign
+    call = CommandCall(payload, door=Door.HOST, here=True, slot="host")
+    (launch,) = (await CommandDispatcher(stores).answer(handler, call)).result.launches
+    return await run_job(launch.job_id, stores, job_act(program, rows), readout_sink=readout_sink)
 
 
 async def run_head_to_head(
@@ -142,18 +140,13 @@ async def run_head_to_head(
     stores = await enter(stores)
     await _tell_release(readout_sink)
 
-    async def _run(job_id: str) -> tuple[Session, CycleResult]:
-        async with job_cycle(stores, job_id) as session:
-            return await run_job(job_id, session, readout_sink=readout_sink)
-
     payload = MintHeadToHeadPayload(dataset_name=dataset_name, head_to_head=request, campaign_config=campaign_config)
-    dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted()))
-    arms = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch.inline
+    call = CommandCall(payload, door=Door.HOST, here=True, slot="host")
+    arms = (await CommandDispatcher(stores).answer(mint_head_to_head, call)).result.launches
     async with AsyncExitStack() as unrun:
         # A raise closes every arm after it, whose share no other process would ever hand back; an arm
         # that ran has ended, and its exit here finds nothing to end.
         for arm in arms:
-            assert arm.hop is not None, "a held arm names its cycle"
             unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, arm.job_id))
-        ran = [await _run(arm.job_id) for arm in arms]
+        ran = [await run_job(arm.job_id, stores, job_act(), readout_sink=readout_sink) for arm in arms]
     return [(arm.arm_key, *run) for arm, run in zip(request.arms, ran, strict=True)]

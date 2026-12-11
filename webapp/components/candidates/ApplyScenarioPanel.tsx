@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { commands, cycleAddress } from "@/lib/api";
-import { useCommand } from "@/lib/hooks/useCommand";
+import { useLaunch } from "@/lib/hooks/useLaunch";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { FailureLine, HoverCard, Said } from "@/components/ui";
 import { encodeCyclePath, type CyclePath } from "@/lib/ids";
@@ -17,30 +17,27 @@ export function ApplyScenarioPanel({
   criterion: string | null;
   fork: LensFork | null;
 }) {
-  const scope = path && encodeCyclePath(path);
-  const cmd = useCommand<"apply-scenario">("apply-scenario", scope);
   // The fork is the cycle's and criterion's it was applied on: another paints its own button.
-  const here = `${scope}\n${criterion}`;
+  const here = `${path && encodeCyclePath(path)}\n${criterion}`;
   const [doneAt, setDoneAt] = useState<string | null>(null);
+  // Its ack answers a job: forked once that job's branch runs, else the job's own refusal.
+  const launch = useLaunch<"apply-scenario">("apply-scenario", here, () => setDoneAt(here));
   // The readout is every reader's; the fork is pressed only where its reader files one.
   const forks = useFiles(path)("fork-cycle");
 
   if (!criterion || !path || !fork) return null;
   const at = fork.round;
-  const pending = cmd.pending !== null;
+  const pending = launch.sending !== null || launch.waiting;
 
   const apply = () =>
-    void cmd.run(
-      "apply-scenario",
-      () =>
-        commands["fork-cycle"]({
-          ...cycleAddress(path),
-          round: at,
-          // No `origin_prompts`: the lifted round 0 is the origin, and the server refuses the pair.
-          start: { config_overrides: { scoring: { per_cell: criterion } } },
-          keep_rounds: true,
-        }),
-      () => setDoneAt(here),
+    void launch.send("apply-scenario", () =>
+      commands["fork-cycle"]({
+        ...cycleAddress(path),
+        round: at,
+        // No `origin_prompts`: the lifted round 0 is the origin, and the server refuses the pair.
+        start: { config_overrides: { scoring: { per_cell: criterion } } },
+        keep_rounds: true,
+      }),
     );
 
   return (
@@ -55,7 +52,7 @@ export function ApplyScenarioPanel({
         be re-read under, so it forks with no preview — that is the steer panel on a searchpoint.
         Budget and sample look-ahead are the only two that move a running cycle in place.
       </p>
-      <FailureLine failure={cmd.failure} lead="apply:" />
+      <FailureLine failure={launch.failure} lead="apply:" />
       {doneAt === here ? (
         <p className="note-info">
           Forked at round {at}. The sidebar follows the new branch as it comes up.

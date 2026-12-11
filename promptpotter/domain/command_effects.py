@@ -4,7 +4,7 @@ from dataclasses import replace
 from typing import Literal
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job
+from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded
 
@@ -36,12 +36,15 @@ class LaunchedJob(FrozenModel):
     job_id: str
     hop: CycleHop | None
     what: str
+    # The seat of a head-to-head's arm; null for every other launch, and on an ack filed before arms named theirs.
+    arm: str | None = None
 
     @classmethod
     def of(cls, job: Job, hop: CycleHop | None = None) -> LaunchedJob:
         """*hop* the cycle its hold took; unsaid, the one the job already knows."""
         hop = hop or job.hop
-        return cls(job_id=job.job_id, hop=hop, what=replace(job, hop=hop).what)
+        arm = job.holder.arm if isinstance(job.holder, CampaignLaunch) else None
+        return cls(job_id=job.job_id, hop=hop, what=replace(job, hop=hop).what, arm=arm)
 
 
 class LaunchedEffect(FrozenModel):

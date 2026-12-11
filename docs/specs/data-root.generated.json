@@ -1495,6 +1495,18 @@
             "additionalProperties": false,
             "description": "A campaign run on its *slot*: its hop is ``None`` until a fresh mint or a fork's cut lands it.",
             "properties": {
+              "arm": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Arm"
+              },
               "campaign_id": {
                 "anyOf": [
                   {
@@ -1873,7 +1885,7 @@
           },
           "JobEnded": {
             "additionalProperties": false,
-            "description": "Its release; *refusal* is the ending no run of it declared, filed in the same line (`JobRegistry.release`).",
+            "description": "Its release; *refusal* is the ending no run of it declared, *undone* what its exit could not do (a stop it\nfailed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`).",
             "properties": {
               "at": {
                 "title": "At",
@@ -1898,6 +1910,18 @@
                     "type": "null"
                   }
                 ]
+              },
+              "undone": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Undone"
               }
             },
             "required": [

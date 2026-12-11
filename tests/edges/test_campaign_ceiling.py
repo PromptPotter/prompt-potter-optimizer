@@ -22,8 +22,9 @@ from edges.spend_world import (
     _SharedCeiling,
     _stopped_on,
 )
+from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.initialization import mint, open_cycle, stages
+from promptpotter.application.initialization import mint, open_cycle
 from promptpotter.application.initialization.wiring import declare_run_wiring
 from promptpotter.application.jobs.launcher import admission
 from promptpotter.application.jobs.launcher.admission import paid_pass
@@ -86,7 +87,7 @@ def _admissions(monkeypatch: pytest.MonkeyPatch) -> list[collections.Counter[str
         return read(charges)
 
     monkeypatch.setattr(admission, "admit_job", admitting)
-    monkeypatch.setattr(stages, "admit_job", admitting)
+    monkeypatch.setattr(launching, "admit_job", admitting)
     monkeypatch.setattr(Log, "append", appending)
     monkeypatch.setattr(ChargeBook, "money", reading)
     return admissions

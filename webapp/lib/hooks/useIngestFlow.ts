@@ -20,7 +20,7 @@ import type {
 import { draftRead } from "@/lib/api/reads";
 import { checkinThreadKey, useThreads } from "@/lib/state/chat-thread";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
-import { useQueuedStart } from "@/lib/hooks/useQueuedStart";
+import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import {
   type ReadFailure,
@@ -129,15 +129,15 @@ export function useIngestFlow({
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
   const [minting, setMinting] = useState(false);
-  // A queued Start's command, followed on the feed until a slot mints its campaign or it ends.
-  const [following, setFollowing] = useState<string | null>(null);
-  // How a queued Start ended unminted, beside Start as its own refusal would be.
+  // How a Start's job ended unminted, beside Start as its handler's own refusal would be.
   const [unminted, setUnminted] = useState<CommandFailure | null>(null);
   // Every write rides a slot; a draft's edits are a queue on one, so overlapping blurs land in order.
   const opening = useCommand<"upload" | "dataset" | "origin">("checkin-open", subject);
   const resolving = useCommand<"resolve">("checkin-resolve", draftId);
   const writing = useCommand<"edit" | "library">("checkin-edit", draftId);
-  const starting = useCommand<"start">("checkin-start", draftId);
+  // A Start's send, its command followed on the feed until a job of it runs its campaign or it ends.
+  const starting = useLaunch<"start">("checkin-start", draftId);
+  const following = starting.following;
   // A counter, not a boolean: the first queued edit to land must not clear a sibling's flag.
   const [pendingPatches, setPendingPatches] = useState(0);
   const draftWrites = useRef<Promise<unknown>>(Promise.resolve());
@@ -156,7 +156,7 @@ export function useIngestFlow({
       setDraftId(null);
       setInputText("");
       setMinting(false);
-      setFollowing(null);
+      starting.release();
       setUnminted(null);
       setResets((n) => n + 1);
     }
@@ -209,26 +209,36 @@ export function useIngestFlow({
   if (served !== landedServed) {
     setLandedServed(served);
     if (served) commitDraftUpdate(served.draft);
+    // A followed Start stands where its draft's read serves it: queued on a slot, or starting.
+    const stood = served?.start ?? null;
+    if (stood !== null && stood.command_id === following) setPhase({ stage: stood.stage });
   }
 
-  const queued = useQueuedStart(following);
+  // Starting, its job consumes the draft: its read asks nothing more until the Start ends unminted.
+  const flying = following !== null && served?.start?.command_id === following && served.start.stage === "starting";
   useEffect(() => {
-    if (following === null || queued.stage === "waiting") return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setFollowing(null);
-    if (queued.stage === "minted") {
-      // The slot freed and minted it: the view moves onto the campaign, as an unqueued Start's does.
+    if (flying && draftId !== null) retireRead(draftRead(draftId).id);
+  }, [flying, draftId]);
+
+  const launch = starting.launch;
+  useEffect(() => {
+    if (following === null || launch.stage === "waiting") return;
+    starting.release();
+    if (launch.stage === "started") {
+      // Its job runs it: the view moves onto the campaign.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPhase({ stage: "idle" });
       setDraftId(null);
-      onMint({ campaignId: queued.hop.campaign_id, cycleId: queued.hop.cycle_id });
+      onMint({ campaignId: launch.hop.campaign_id, cycleId: launch.hop.cycle_id });
       return;
     }
-    // Refused when its slot freed, or withdrawn: the draft is back in review, the refusal beside Start.
-    say(queued.said, "warn");
-    setUnminted({ kind: "refused", message: queued.said, errorId: null, code: null, details: null });
+    // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.
+    if (draftId !== null) reaskRead(draftRead(draftId).id);
+    say(launch.failure.message, "warn");
+    setUnminted(launch.failure);
     setPhase(served ? review(served) : { stage: "idle" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [following, queued]);
+  }, [following, launch]);
 
   // The server decides whether a turn is bought (`resolver_not_owed`): only a re-run forces one.
   const runCheckin = async (draft: DraftCampaignWire, rerun = false) => {
@@ -354,7 +364,7 @@ export function useIngestFlow({
       if (told) say(res.start.stage === "queued" ? QUEUED_LINE : STARTING_LINE);
       setPhase({ stage: res.start.stage });
       // Followed as the tab that tapped Start follows it, until it mints or ends.
-      setFollowing(res.start.command_id);
+      starting.follow(res.start.command_id, draft.draft_id);
       return;
     }
     // No task on file: asked for first, as `resolution_pending` serves; an empty Send is the ask.
@@ -487,36 +497,23 @@ export function useIngestFlow({
     const read = draftRead(id).id;
     retireRead(read);
     // Sparse, so the filed `CommandRecord` shows what the operator declared.
-    const r = await starting.run("start", () =>
+    const r = await starting.send("start", () =>
       commands["start-checkin"]({ draft_id: id, ...limits }),
     );
-    // One launch answer: a head-to-head's arms never queue, and the view opens on the first job.
-    const [first] = r.ok ? r.value.launches : [];
-    if (!first?.hop) reaskRead(read);
-    if (!r.ok || !alive() || first === undefined) {
-      setMinting(false);
-      return;
-    }
-    const hop = first.hop;
-    // No hop is the start's own answer that it queued: the draft stays the subject until a slot frees.
-    if (hop === null) {
-      say(QUEUED_LINE);
-      setMinting(false);
-      setPhase({ stage: "queued" });
-      setFollowing(r.value.command_id);
-      return;
-    }
+    // The Start answers its job, never a cycle: the job mints in its own process. The draft stays the
+    // subject, its read serving where the Start stands, and its command is followed until it mints or ends.
+    reaskRead(read);
     setMinting(false);
-    setPhase({ stage: "idle" });
-    setDraftId(null);
-    onMint({ campaignId: hop.campaign_id, cycleId: hop.cycle_id });
+    if (!r.ok || !alive() || r.value.launches.length === 0) return;
+    say(STARTING_LINE);
+    setPhase({ stage: "starting" });
   };
 
   const discarded = (id: string) => {
     threads.clear(checkinThreadKey(id));
     if (draftId === id) {
       epoch.current += 1;
-      setFollowing(null);
+      starting.release();
       setUnminted(null);
       setPhase({ stage: "idle" });
       setDraftId(null);

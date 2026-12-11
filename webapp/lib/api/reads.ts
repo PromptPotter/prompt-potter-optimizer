@@ -137,10 +137,14 @@ export function draftRead(draftId: string): ReadDescriptor<ReadAnswers["draft"]>
   return { ...read("draft", readUrl("draft", { draft_id: draftId })), subject: ACCOUNT };
 }
 
-// A command as every door reads it: a queued launch's job names its cycle once a slot mints it, and
-// the minted run's appends move its store.
+// A command as every door reads it: a queued launch's job names its cycle once a slot mints it, the
+// minted run's appends move its store, and a job refused before it minted ends on the machine's log alone.
 export function commandRead(commandId: string): ReadDescriptor<ReadAnswers["command"]> {
-  return { ...read("command", readUrl("command", { command_id: commandId })), auth: true, subject: STORES_AND_ACCOUNT };
+  return {
+    ...read("command", readUrl("command", { command_id: commandId })),
+    auth: true,
+    subject: [...STORES_AND_ACCOUNT, MACHINE],
+  };
 }
 
 export function activityRead(

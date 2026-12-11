@@ -620,14 +620,6 @@ def assert_origin_ready(draft: DraftFile, pipeline: Resolution) -> None:
         raise OriginIncompleteError(readiness.gaps)
 
 
-@dataclass(frozen=True, slots=True)
-class Hosted:
-    """A host program's own run (`embedded_run.py`): no slot, as the host schedules itself."""
-
-    program: object | None = None
-    rows: Sequence[Sample] | None = None
-
-
 def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> DefinitionDocuments | None:
     """What an upload's Start writes as its definition; ``None`` for a reused dataset."""
     if isinstance(basis := draft.basis, DatasetBasis):
@@ -676,14 +668,16 @@ async def open_source(
     *,
     claim: DraftClaim | None = None,
     served: ServedPipeline | None = None,
-    hosted: Hosted | None = None,
+    program: object | None = None,
+    rows: Sequence[Sample] | None = None,
 ) -> AsyncIterator[OpenedSource]:
+    """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`), or a check-in's
+    draft under its *claim*."""
     if claim is None:
         assert dataset is not None and layers is not None, "a source opens a definition or a draft"
-        hosted = hosted or Hosted()
-        async with init_services(dataset, stores=stores, program=hosted.program) as session:
-            if hosted.rows is not None:
-                bank = Bank.of(hosted.rows)
+        async with init_services(dataset, stores=stores, program=program) as session:
+            if rows is not None:
+                bank = Bank.of(rows)
                 stores.tenant_datasets.put_bank(bank)
                 session = replace(session, bank=bank)
             yield OpenedSource(session, layers)

@@ -30,11 +30,11 @@ from pydantic import SecretStr
 
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.launching import fork_cycle, job_act
 from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
 from promptpotter.application.embedded_run import run_campaign, run_head_to_head
 from promptpotter.application.initialization.mint import CyclePlan, mint, resolve_cycle_plan
 from promptpotter.application.initialization.scoring_scope import arm_diagnostic_scoring
-from promptpotter.application.initialization.stages import Inline, Launched, job_cycle
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_manifest import manifest_file, running_prompt, select_optimizer
@@ -412,14 +412,11 @@ class World:
     async def fork(self, hop: CycleHop, round_num: int, **asked: Any) -> Ran:
         """A fork of *hop* at *round_num* through the `fork_cycle` command door, run inline."""
         payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, **asked)
-        dispatched = await CommandDispatcher(self.stores, inline=Inline()).dispatch(
-            CommandCall(payload, door=Door.TERMINAL)
+        dispatched = await CommandDispatcher(self.stores).answer(
+            fork_cycle, CommandCall(payload, door=Door.TERMINAL, here=True)
         )
-        launched = dispatched.result
-        assert isinstance(launched, Launched), launched
-        (launch,) = launched.inline
-        async with job_cycle(self.stores, launch.job_id) as opened:
-            session, result = await run_job(launch.job_id, opened, readout_sink=None)
+        (launch,) = dispatched.result.launches
+        session, result = await run_job(launch.job_id, self.stores, job_act())
         return self._ran(session, result)
 
     def edit_proposer(self) -> None:

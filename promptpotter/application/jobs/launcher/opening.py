@@ -27,14 +27,12 @@ from promptpotter.shared.errors import CycleBusyError
 class Opening:
     """A job's exit, by its id, its one closer where this process holds it (`JobRegistry.holds`): the hold its
     admission filed closes, then the job ENDs with what ended it, every hold under it ending too
-    (`holders.py::in_flight`). A raise stamps the cycle its release names (`JobRegistry.release`, off the job's
-    lines); a fork it minted and has not taken is withdrawn, never stamped first."""
+    (`holders.py::in_flight`). A raise stamps the cycle its lines name (`JobRegistry.stops`); a fork it cut and has
+    not taken is withdrawn by the scope that cut it (`withdrawn`); what either could not do is its ended line's."""
 
     stores: Stores
     job_registry: JobRegistry
     job_id: str
-    # The fork its stand minted, untaken until `take_fork`.
-    fork: CycleHop | None = None
 
     @classmethod
     def of(cls, stores: Stores, job_id: str) -> Self:
@@ -47,25 +45,32 @@ class Opening:
         return self
 
     def __exit__(self, _type: type[BaseException] | None, exc: BaseException | None, _tb: TracebackType | None) -> None:
+        self._end(exc)
+
+    def withdrawn(self, fork: CycleHop, exc: BaseException) -> None:
+        """Its exit on *exc* from the scope that cut *fork* and has not taken it: the fork deleted first, while its job
+        still holds it, a fork its delete kept said on its ended line."""
+        self._end(exc, withdraw_fork(self.stores, self.job_registry, fork, by=self.job_id))
+
+    def _end(self, exc: BaseException | None, kept: str | None = None) -> None:
         # Queued for its own process, or another's since its claim or adoption: that process ends it.
         if not self.job_registry.holds(self.job_id):
             return
         # Its hold is filed with its ADMIT line; one with none (a raise between) its lease drops (`ChargeBook.money`).
         if (job := self.job_registry.known(self.job_id)).admitted and not job.released:
             self.stores.charges.release(self.job_id)
-        stop = self.job_registry.release(self.job_id, exc)
-        # A fork it withdraws stands unstamped: `cleanup_stub_fork_if_empty` keeps a stamped child.
-        if exc is not None and stop is not None and stop != self.fork:
+        # What it could not do never masks *exc*, which its caller re-raises: its ended line says it.
+        undone = [] if kept is None else [kept]
+        stop = None if exc is None else self.job_registry.stops(self.job_id, exc)
+        if exc is not None and stop is not None:
             end = run_end(exc)
-            # A stamp fault never masks *exc*, which its caller re-raises: it rides it as a note.
             try:
                 self.stores.campaigns.declare_stop(
                     stop, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
                 )
             except Exception as fault:  # noqa: BLE001
-                exc.add_note(f"cycle {stop.cycle_id}'s stop was not declared ({fault!r})")
-        if exc is not None and self.fork is not None:
-            withdraw_fork(self.stores, self.job_registry, self.fork, exc)
+                undone.append(f"cycle {stop.cycle_id}'s stop was not declared ({fault!r})")
+        self.job_registry.release(self.job_id, exc, undone="; ".join(undone) or None)
 
     async def __aenter__(self) -> Self:
         return self.__enter__()
@@ -93,13 +98,6 @@ class Opening:
         if (granted := self.job_registry.known(self.job_id).granted) is None:
             raise RuntimeError(f"job {self.job_id} is read before its admission granted it")
         return granted
-
-    def take_fork(self) -> None:
-        """The fork's act on its parent: from here the fork stands, never withdrawn."""
-        if self.fork is None:
-            raise RuntimeError(f"job {self.job_id} minted no fork to take")
-        supersede_parent(self.stores, self.fork)
-        self.fork = None
 
 
 def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget) -> None:
@@ -132,17 +130,18 @@ def open_spend_book(
 
 @contextmanager
 def destroying(
-    stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None
+    stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None, by: str | None = None
 ) -> Iterator[None]:
     """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's mint, a landing's torn
-    mint): under the admission gate, no cycle it destroys is taken, so no launch or pass is admitted between the check
-    and the act. *cycle_id* ``None`` destroys every cycle of *campaign_id*, listed under the gate."""
+    mint): under the admission gate, no cycle it destroys is taken but by the job *by* that destroys it, so no launch
+    or pass is admitted between the check and the act. *cycle_id* ``None`` destroys every cycle of *campaign_id*,
+    listed under the gate."""
     with job_registry.admission_gate():
         cycle_ids = (
             [d.name for d in stores.campaigns.campaign_cycle_dirs(campaign_id)] if cycle_id is None else [cycle_id]
         )
         for one in cycle_ids:
-            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=one))
+            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=one), own_job=by)
         yield
 
 
@@ -163,10 +162,10 @@ def deletable_stubs(stores: Stores, hop: CycleHop) -> list[CycleHop]:
     return free
 
 
-def refuse_taken_cycle(stores: Stores, hop: CycleHop) -> None:
+def refuse_taken_cycle(stores: Stores, hop: CycleHop, *, own_job: str | None = None) -> None:
     """ONE check for launches, passes and destroyers alike, asked under the admission gate: the
-    cycle's holder (`holders.py::holder_of`)."""
-    if (held := stores.campaigns.holder(hop)) is None:
+    cycle's holder (`holders.py::holder_of`), unless it is the asking job's own (*own_job*)."""
+    if (held := stores.campaigns.holder(hop)) is None or held.job.job_id == own_job:
         return
     holder = held.job
     status = RunPhase.SCORING if held.scoring else stores.campaigns.run_state(hop).run_phase
@@ -207,11 +206,12 @@ def _left_behind(stores: Stores, hop: CycleHop) -> CycleHop | None:
     return None if parent_id is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_id)
 
 
-def withdraw_fork(stores: Stores, job_registry: JobRegistry, fork: CycleHop, refusal: BaseException) -> None:
-    """A refused fork is deleted; one its delete keeps stands untaken (`untaken_fork`). The fault
-    never masks *refusal*, which its caller re-raises: it rides it as a note."""
+def withdraw_fork(stores: Stores, job_registry: JobRegistry, fork: CycleHop, *, by: str) -> str | None:
+    """A refused fork is deleted by the job that cut it (*by*, its holder still); one its delete keeps stands untaken
+    (`untaken_fork`), answered in the words its job's ended line files (`JobEnded.undone`)."""
     try:
-        with destroying(stores, job_registry, fork.campaign_id, cycle_id=fork.cycle_id):
-            stores.campaigns.cleanup_stub_fork_if_empty(fork)
+        with destroying(stores, job_registry, fork.campaign_id, cycle_id=fork.cycle_id, by=by):
+            deleted, kept = stores.campaigns.cleanup_stub_fork_if_empty(fork)
     except Exception as fault:  # noqa: BLE001
-        refusal.add_note(f"the fork {fork.cycle_id} was kept untaken: its withdrawal failed ({fault!r})")
+        deleted, kept = False, repr(fault)
+    return None if deleted else f"the fork {fork.cycle_id} was kept untaken: its withdrawal failed ({kept})"

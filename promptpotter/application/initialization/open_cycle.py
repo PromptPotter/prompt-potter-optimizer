@@ -2,7 +2,7 @@
 the launch's book on its own cycle (`onto_fork`)."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 
 from promptpotter.application.bench.cycle import Cycle
@@ -132,10 +132,10 @@ def enter_cycle(
             store.campaigns.void_inbox(session.hop, sparing=hold.control.hold)
         # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
         save_active_pointer(store.base_dir, session.hop)
+        close_dead_bench(store, session.hop)
     except BaseException:
         projecting.close(drain=False)
         raise
-    close_dead_bench(store, session.hop)
     return EnteredCycle(projecting, readout)
 
 
@@ -147,6 +147,20 @@ def drain_cycle(session: Session, entered: EnteredCycle) -> None:
         rescope(book=book.enclosing)
 
 
+async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError | None]:
+    """*work* run to its end whatever cancels its awaiter: its answer, and the cancel still owed
+    to its asker."""
+    task = asyncio.ensure_future(work)
+    owed: asyncio.CancelledError | None = None
+    while True:
+        try:
+            return await asyncio.shield(task), owed
+        except asyncio.CancelledError as exc:
+            if task.cancelled():
+                raise
+            owed = owed or exc
+
+
 def _rebased(session: Session, parent: EnteredCycle) -> EnteredCycle:
     # The fork's take, its share included (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
     supersede_parent(session.store, session.hop)
@@ -154,12 +168,15 @@ def _rebased(session: Session, parent: EnteredCycle) -> EnteredCycle:
 
 
 async def onto_fork(session: Session, parent: EnteredCycle, fork: CycleHop) -> tuple[Session, EnteredCycle]:
-    """THE in-process move onto a fork, a rebase's and a divergence's: *parent* let go once it stands."""
+    """THE in-process move onto a fork, a rebase's and a divergence's: *parent* let go once it stands. The take and
+    the entry run to their end whatever cancels them (a cancel stops no thread, and one surfacing mid-move would leave
+    the fork RUNNING with no region to declare its stop); the cancel is then asked of the line again, so it surfaces
+    in the region that declares it, on the fork."""
     budget = session.run_budget()
     # The fork resolves what its own chain lays, its start's overrides included.
     at = CampaignCycle(session.campaign, fork.cycle_id)
     session = bind_resolution(session.bound(at), cycle_config(session.store, at))
-    entered = await asyncio.to_thread(_rebased, session, parent)
+    entered, owed = await completing(asyncio.to_thread(_rebased, session, parent))
     try:
         # A rebase's own caps over the parent's run, wired as its projections open.
         if (start := session.bound_resolution.cycle.own_start) is not None:
@@ -173,6 +190,8 @@ async def onto_fork(session: Session, parent: EnteredCycle, fork: CycleHop) -> t
         raise
     # Its job moved off it at the cut, which filed its stop (`bench/fork.py::cut_run_fork`).
     parent.release()
+    if owed is not None and (line := asyncio.current_task()) is not None:
+        line.cancel(*owed.args)
     return session, entered
 
 

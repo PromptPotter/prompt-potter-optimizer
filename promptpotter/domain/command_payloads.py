@@ -640,7 +640,7 @@ class ArmRequest(StrictModel):
 
 
 class HeadToHeadRequest(StrictModel):
-    """Arms of one head-to-head asked in one act: all minted and admitted, or none."""
+    """Arms of one head-to-head asked in one act: all admitted or none; each arm mints or refuses alone."""
 
     head_to_head_id: ArmName
     arms: list[ArmRequest] = Field(
