@@ -21,7 +21,8 @@ from offline_run import (
 )
 
 from journeys.served_leg import filed_arms
-from promptpotter.config.paths import MEASUREMENTS_DIR, PROJECTS_DIR
+from promptpotter.config.paths import MEASUREMENTS_DIR
+from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import StopReason

@@ -9,6 +9,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import (
     HOP_SEP,
     ID_COMPONENT_RE,
+    INNER_TREES_DIR,
     CycleHop,
     CyclePath,
     WorkspaceDir,
@@ -17,13 +18,7 @@ from promptpotter.domain.cycle_paths import (
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.infrastructure.store.file_kinds import LEDGER, LayoutFile, Leaf, Parsed, layout_files
-from promptpotter.infrastructure.store.io import (
-    ARCHIVE_HOMES_DIR,
-    CAMPAIGNS_DIR,
-    CYCLES_DIR,
-    DRAFTS_DIR,
-    INNER_TREES_DIR,
-)
+from promptpotter.infrastructure.store.io import ARCHIVE_HOMES_DIR, CAMPAIGNS_DIR, CYCLES_DIR, DRAFTS_DIR
 from promptpotter.shared.identity import IdentityContext
 
 

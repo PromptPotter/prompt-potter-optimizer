@@ -106,8 +106,8 @@ def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bi
 
 
 def account_bill(charges: ChargeBook) -> PaidSpend:
-    """Every send the account made, a deleted campaign's and an L4 inner tree's included: no delete reaches a charge, and a
-    landing's refund is a line of its own, less. What the coupon drew is its window's (`Money.coupon_spent`)."""
+    """Every send since the book's first line, a deleted campaign's and an L4 inner tree's included: no campaign delete or
+    wipe reaches a charge, and a landing's refund is a line of its own, less. The coupon's draw: `Money.coupon_spent`."""
     money = money_on(charges.path)
     bill = money.spent.plus(still_held(money.unpriced))
     return bill._replace(host=bill.host.less(money.refunded))

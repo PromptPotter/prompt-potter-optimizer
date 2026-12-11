@@ -95,7 +95,6 @@ FOLD_CHECKPOINTS_DIR = f"{INSTALL_CACHE_DIR}/fold-checkpoints"
 READOUT_POINTER = "logs/latest-readout-path.txt"
 
 
-PROJECTS_DIR = "projects"
 # Under the projects root: held while an account opens.
 ACCOUNTS_LOCK = ".accounts.lock"
 

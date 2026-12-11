@@ -483,9 +483,10 @@ class AccountDeleted(StrictModel):
 def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountDeleted:
     """The host-admin deleter (decisions.md § 0004), the one writer that removes an account: every
     survivor row it owns goes, its door first (its tokens, the grants it stands on either side of,
-    its sign-ins), then its bulletin dismissals, then its tree (its user, consent trail and held
-    keys, and its run data). Held under the accounts lock and the admission gate, so no sign-in
-    reopens it and no launch admits meanwhile; refused for the host's and while it runs anything."""
+    its sign-ins), then its bulletin dismissals, then its tree (its user, consent trail, held
+    keys, charges book, coupon and own datasets with their uploads, and its run data). Held under the
+    accounts lock and the admission gate, so no sign-in reopens it and no launch admits meanwhile;
+    refused for the host's and while it runs anything."""
     workspace = tenant_workspace(projects_root, user_id)
     paths = IdentityPaths(projects_root)
     registry = JobRegistry.attach(jobs_dir(projects_root))

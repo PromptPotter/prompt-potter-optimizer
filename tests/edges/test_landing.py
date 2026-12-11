@@ -15,6 +15,7 @@ from world import World
 
 from edges.factories import archive_row, booked, laid_ledger, sent_call
 from edges.security_world import _V091_KEY, _stamped
+from promptpotter.application.datasets.startability import dataset_reading
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance import landing as landing_module
@@ -29,17 +30,20 @@ from promptpotter.application.maintenance.landing import (
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.config.paths import PRODUCERS_DIR, jobs_dir
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.dataset_start import StartBlock
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, ScoringPass
 from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
 from promptpotter.domain.records.money import Hold
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import NOTHING_PAID, Budget
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.data_root import LANDING_PROOF_DIR
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store import io as store_io
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
+from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
 from promptpotter.infrastructure.store.io import append_jsonl, write_json, write_jsonl, write_text
-from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.layout import CycleLayout, tenant_workspace
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
@@ -227,7 +231,11 @@ def test_a_landing_refuses_a_charge_book_whose_settle_another_writer_split(built
     assert found.refused and [one.path for one in found.unloadable] == [book.path], "a book that does not fold landed"
     with pytest.raises(PotterError):
         apply_landing(built_stores.root, found)
-    assert book.path.is_file(), "a landing dropped the money a book held"
+    # A billed number is never erased unasked: a reset refuses it too, and offers no wipe.
+    split_bytes = book.path.read_bytes()
+    wiped = land(built_stores.root, reset=True, writes=True)
+    assert wiped.refused is not None and book.path in wiped.refused.paths, wiped.said
+    assert "--reset" not in (wiped.refusal or "") and book.path.read_bytes() == split_bytes, wiped.refusal
 
 
 def test_a_landing_that_deletes_a_torn_mint_gives_its_coupon_back_what_it_billed_there(built_stores: Stores) -> None:
@@ -247,6 +255,9 @@ def test_a_landing_that_deletes_a_torn_mint_gives_its_coupon_back_what_it_billed
     planned = plan_landing(built_stores.root, reset=False)
     unit = campaigns.campaign_root_dir(hop.campaign_id)
     assert [one.unit for one in planned.refunds] == [unit] and planned.torn, planned.said
+    _stamped(built_stores.root, STEPS[-1].leaves)  # a step pending: the dry run proves on a clone
+    proof = land(built_stores.root, reset=False, writes=False)
+    assert proof.on_clone and proof.torn and not any(LANDING_PROOF_DIR in line for line in proof.said), proof.said
     applied = apply_landing(built_stores.root, planned)
     assert account_bill(book).host.used_usd == pytest.approx(before - 0.25), (
         "a landing that deleted a torn mint kept its bills on the account's coupon"
@@ -467,6 +478,49 @@ def _verb(monkeypatch: pytest.MonkeyPatch, stores: Stores, *argv: str) -> int:
         except SystemExit as exited:
             return int(exited.code or 0)
     return 0
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_wipe_at_each_door_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
+    built_stores: Stores,
+    offline: Router,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    stores, book = built_stores, built_stores.charges
+    book.grant(Budget(usd=5.0), afresh=True, opened_at="2026-12-11T00:00:00Z")
+    upload = stores.tenant_datasets.keep_upload(b"query,truth\nq,t\n", "csv")
+    source = {"recipe": "table", "upload": upload.name, "query": "query", "truth": "truth"}
+    authored = DefinitionDocuments(
+        "kept", source, {"connector": "termnorm"}, {}, "Sort the row.", TaskDecomposition(), {}
+    )
+    own = write_own_definition(stores, authored)
+    # A data file of its connector's, which no row of the definition set names.
+    write_text(own / "rows.csv", "query,truth\nq,t\n")
+    survivors = [book.path, stores.grant.path, upload, *sorted(own.iterdir())]
+    asyncio.run(World(stores, offline, tmp_path).minted())
+    planned = land(stores.root, reset=True, writes=False)
+    assert planned.reset is not None and planned.reset.drops, "vacuous: the dry run plans no wipe"
+    assert not {drop.path for drop in planned.reset.drops} & set(survivors), "a dry run plans a survivor's wipe"
+    for argv in (("reset", "--yes"), ("reset", "--all-tenants", "--yes"), ("land-data", "--reset")):
+        hop = asyncio.run(World(stores, offline, tmp_path).minted())
+        sent_call(book, CycleLayout(stores.campaigns.cycle_dir(hop)).ledger, 0.25)
+        bill, before = account_bill(book), {path: path.read_bytes() for path in survivors}
+        assert _verb(monkeypatch, stores, *argv) == 0, capsys.readouterr()
+        assert {path: path.read_bytes() for path in survivors} == before, f"{argv} wiped a survivor"
+        assert not stores.campaigns.campaign_root_dir(hop.campaign_id).exists(), f"{argv} kept a run"
+        spent = campaign_spend(stores.campaigns.workspace, book, hop.campaign_id)
+        assert account_bill(book) == bill and spent != NOTHING_PAID, f"{argv} moved a billed number"
+    fresh = asyncio.run(World(stores, offline, tmp_path).minted())
+    assert campaign_spend(stores.campaigns.workspace, book, fresh.campaign_id) == NOTHING_PAID, "a new run bills old"
+    coupon, granted = stores.grant.load(), book.money().granted
+    assert coupon is not None and granted is not None and granted.face == coupon.face, "the coupon's two faces split"
+    # Its upload is kept with it, so its rows still read; one removed by hand blocks it, named by its kept file.
+    assert dataset_reading(stores, "kept").n_held == 1
+    upload.unlink()
+    gone = dataset_reading(stores, "kept")
+    assert gone.block is StartBlock.UNREADABLE and upload.name in str(gone.refused), gone
 
 
 @pytest.mark.usefixtures("optimizing_memory")

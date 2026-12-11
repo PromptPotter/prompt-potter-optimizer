@@ -178,6 +178,6 @@ def resetting(plan: ResetPlan, registry: JobRegistry) -> Iterator[None]:
 
 
 def apply_reset(plan: ResetPlan) -> None:
-    """Reads no ledger: a reset follows a reshape this build cannot read, and the money on the book is run data it wipes."""
+    """Reads no ledger: a reset follows a reshape this build cannot read."""
     with resetting(plan, JobRegistry.attach(jobs_dir(plan.projects_root))):
         return

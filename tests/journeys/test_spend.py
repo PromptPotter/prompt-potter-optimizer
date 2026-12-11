@@ -9,7 +9,7 @@ from offline_run import CAPPED, UNPRICED, _jsonl, data_root, leg_ledger
 
 from journeys.conftest import Legs
 from journeys.leg_reads import stopped_at
-from promptpotter.config.paths import PROJECTS_DIR
+from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.infrastructure.store.wallet_store import CHARGES_FILE

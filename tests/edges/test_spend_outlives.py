@@ -543,7 +543,7 @@ def test_a_mint_that_dies_before_its_commit_leaves_no_campaign_to_list_run_or_bi
 
 
 @pytest.mark.usefixtures("account_bound")
-def test_a_reset_over_a_reshaped_ledger_drops_it_and_the_accounts_charges_with_it(
+def test_a_reset_over_a_reshaped_ledger_drops_it_and_keeps_the_accounts_charges(
     built_stores: Stores, offline: Router, spent_campaign: _SpentCampaign
 ) -> None:
     stores = built_stores
@@ -587,10 +587,11 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_the_accounts_charges_with_i
     calls = JobRegistry.attach(stores.jobs_dir)
     for job in calls.list_all():
         calls.release(job.job_id)
+    billed_before = account_usd()
     apply_reset(plan_reset(stores.projects_root, tenant_id=None))
     assert not stores.campaigns.iter_campaign_dirs(), "a reset kept a campaign it cannot read"
-    # The account's charges are run data until the operator is no longer a solo developer (§0011).
-    assert account_usd() == 0.0, "a reset kept the account's charges"
+    # A billed number is never erased unasked: the book is a survivor (§0011, 2026-12-11).
+    assert account_usd() == billed_before > 0.0, "a reset moved the account's bill"
 
 
 @pytest.mark.usefixtures("account_bound")

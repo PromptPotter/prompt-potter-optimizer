@@ -49,18 +49,6 @@ blocked root is asked before any free chain is picked):
   round boundary, so a budget raised mid-round now binds inside that round. No leg moved. Decide whether a round
   reads one budget, and name it. **Re-test:** a fact that raises the budget mid-round and states which round reads
   the new value.
-- **R18 — a run-data wipe takes an account's own dataset definitions** (desk landing, 12-09): `data_root.py`'s
-  "dataset definition" row (`datasets/**/dataset.yaml`) is filed as run data, so `land-data --reset` dropped the
-  desk's own (thirteen in the 12-04 desk backup), `bbh-word-sorting-8b` among them (now in the research tier). On the
-  box the same wipe drops every user's uploaded definitions. Open: whether a definition is a survivor beside users,
-  keys and grants ([`../decisions.md`](../decisions.md) § 0011); decided before the box landing. **Re-test:**
-  `land-data --reset --dry-run` on a root holding one tenant definition names it kept or names the decision dropping
-  it.
-- **R18 — a run-data wipe drops the account's charges** (s2-holders recon, 12-09): `data_root.py::CHARGES` is filed
-  `Fate.RUN`, so `reset.py::plan_reset` drops the charge book with the run files, while `reset.py`'s own docstring
-  says "the account's charges hold its spend". A billed number is erased by a wipe, against architecture §0.
-  Unchecked: whether a spend cap or the wallet reads the book, so that a wipe also resets them. Root: the book is the
-  account's, a survivor. **Re-test:** `reset` on a home with charges keeps `CHARGES_FILE` byte for byte.
 - **R19 — equal-size strata draw one permutation** (l4 seat wiring, 12-09): `dataset_source.py::stratified` shuffles
   each stratum with a fresh `random.Random(seed)`, so strata of one size take the same indices. Where rows align
   across strata (GSM-Plus's perturbation types of one seed problem), a bank of N strata is N views of the same

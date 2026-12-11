@@ -7,6 +7,7 @@ from typing import cast
 
 from promptpotter.config import paths
 from promptpotter.config.settings import settings
+from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.spend import KeySource
 from promptpotter.infrastructure.store import io
 
@@ -56,7 +57,7 @@ class Root:
 
     @property
     def projects_root(self) -> Path:
-        return self.home / paths.PROJECTS_DIR
+        return self.home / PROJECTS_DIR
 
     @property
     def jobs_dir(self) -> Path:

@@ -1,4 +1,5 @@
 import enum
+import re
 from collections.abc import Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
@@ -8,7 +9,7 @@ from typing import Annotated, ClassVar, Literal, assert_never, get_args
 from pydantic import ConfigDict, Field
 
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
+from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR, CycleHop, WorkspaceDir
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.shared.identity import Asker
@@ -118,14 +119,17 @@ JobHolder = Annotated[CampaignLaunch | ScoringPass | PaidCall, Field(discriminat
 # L4 inner tree's (`.inner/<owner path>/<tenant>`: one segment, whatever named it, since the log keeps a job past its
 # tree), so a home that moved (a restored backup, a landing's clone) still reads it. Nothing else is admitted, at the
 # write and at the fold.
-HomeWorkspace = Annotated[str, Field(pattern=r"^(projects|\.inner/[A-Za-z0-9_.~-]+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]$")]
+_HOME_WORKSPACE = (
+    rf"^({re.escape(PROJECTS_DIR)}|{re.escape(INNER_TREES_DIR)}/[A-Za-z0-9_.~-]+)/[A-Za-z0-9_.-]*[A-Za-z0-9_-]$"
+)
+HomeWorkspace = Annotated[str, Field(pattern=_HOME_WORKSPACE)]
 
 
 def under_home(workspace: WorkspaceDir) -> str:
     """*workspace* as a `HomeWorkspace`, cut where its own shape says its home ends: an inner tree's part lies three
     directories under its home, an account's two. A directory that is neither is refused by the line it would file."""
     parts = workspace.parts
-    return "/".join(parts[-3:] if parts[-3:-2] == (".inner",) else parts[-2:])
+    return "/".join(parts[-3:] if parts[-3:-2] == (INNER_TREES_DIR,) else parts[-2:])
 
 
 @dataclass(frozen=False)

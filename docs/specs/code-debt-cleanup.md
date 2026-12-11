@@ -39,7 +39,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | R13; decision: a run's budget read live |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | none yet · 4 rows | L | decided 12-11: charges and definitions survive a wipe |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 3 rows | L (moved once, r18c) | — |
 | C 1 | R23 | one `Resolution` reads a run | OPEN | none yet · 9 rows | B unv. | decision: a cycleless log's scorer |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decision: `answer_format` |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
@@ -390,10 +390,10 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
-Lane B, last · **PARTLY** · probe: none yet; 4 rows stand · keys: L · files: `data_root.py`, `maintenance/`,
-`jobs/interlock.py` (the landing marker; `AdmissionGate` is R03's), `deploy-linux/update.sh` · needs: the decisions
-first, the two fates: the charges and an account's definitions ([`roadmap.md`](roadmap.md) § Forks left to the
-operator).
+Lane B, last · **PARTLY** · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 3 rows stand · keys: L · files:
+`data_root.py`, `maintenance/`, `jobs/interlock.py` (the landing marker; `AdmissionGate` is R03's),
+`deploy-linux/update.sh` · needs: a design pass for the step proof and the wait (`r18b`).
 
 - **A landing waits on every live producer on another commit, whether or not the ledger shape moved**,
   and on nothing else (`jobs/registry.py::JobRegistry.close_for_landing` reads the jobs holding spend):
@@ -413,15 +413,12 @@ operator).
   server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
   Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
   the live one, and switches at the stop. **Re-test:** `deploy-linux/update.sh` runs no `git reset` on the live tree.
-- **The two workspace forms are spelled in three files** (box-lines, 12-11): `io.py::WORKSPACE_SHAPES`,
-  `domain/job.py::HomeWorkspace` with `under_home`, and the literals `projects` / `.inner` each holds
-  (`config/paths.py::PROJECTS_DIR`, `io.py::INNER_TREES_DIR`). The domain cannot import either constant. Root: the
-  two directory names live in `domain/cycle_paths.py` and `io.py` builds its shapes from them. **Re-test:**
-  `HomeWorkspace`'s pattern and `WORKSPACE_SHAPES` are built from the same two names.
-- **A torn mint's why names its path twice** (landing-proof-reads-its-root, 12-11): `landing.py::plan_landing`
-  builds `why = f"{unit}: a mint torn before its manifest"`, and the `kept` whys in `apply_landing` do the same,
-  while `Unloadable.said` prints the path too, so a proof re-rooted by `_on_root` still names the clone in that
-  text. Root: a why holds no path. **Re-test:** a dry-run proof over a torn mint says no `.landing-proof` path.
+- **A step has no generic proof** (r18c, 12-11): `migration.py::steps_from` and `landing.py::walk_steps` are walked by
+  no gate check, so each step is proven only by its author's hand-built facts in `tests/edges/test_landing_steps.py`
+  on shapes built from today's files; rule 7's "walked twice" is unmet for a `translate=None` step. r18 measured a
+  proof over the leg homes (`gate-readings.md`) and nothing in the store maps a revision to its entries. Root: the
+  gate walks every pending step over a home the leaving key's code wrote. **Re-test:** `git grep -cE
+  "steps_from|walk_steps" -- scripts` prints nothing.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 

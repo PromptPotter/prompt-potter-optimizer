@@ -4,7 +4,6 @@
 import asyncio
 import json
 import re
-import shutil
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +119,21 @@ async def test_a_landing_carries_a_root_v0_9_1_wrote_into_this_codes_shapes_drop
     assert read_yaml(origin) == {"llm_only": taken}, "an origin lost a word, or kept the labels its form lays"
     stamp = last_landing(root.projects_root)
     assert stamp is not None and stamp.key == landing_key()
+
+
+async def test_a_reset_landing_walks_a_kept_v0_9_1_book_and_definition_whose_runs_it_dropped_first(
+    world: World,
+) -> None:
+    # A reset drops run data before the steps walk (`landing.py::land`): each step then reads survivors alone.
+    ran = await world.campaign(rounds=0)
+    stores = world.stores
+    spent = stores.charges.money().spent
+    origin = _as_v091_wrote_it(stores, CycleLayout(stores.campaigns.cycle_dir(ran.hop)).ledger)
+    producer_lock.retire_producer(stores.jobs_dir)  # an entry lands before its process mints a token
+    landed = await asyncio.to_thread(land, stores.root, reset=True, writes=True)
+    assert landed.refused is None and landed.reset is not None and landed.reset.drops, landed.said
+    assert stores.charges.money().spent == spent, "a reset landing moved the money its kept book held"
+    assert origin.is_file() and not stores.campaigns.iter_campaign_dirs(), landed.tally
 
 
 def test_a_stray_error_in_a_step_refuses_the_landing_naming_the_file_under_translation(built_stores: Stores) -> None:
@@ -256,9 +270,7 @@ def test_an_origin_start_refuses_fails_the_landing_named_until_its_step_walks_an
     built_stores: Stores,
 ) -> None:
     root = built_stores.root
-    upload = _uploaded_as_v09x(built_stores, "upload").parent
-    # An L4 inner tree's workspace holds the same shapes, which the step translates as the proof reads them.
-    shutil.copytree(upload, root.home / ".inner/k/owner/datasets/inner")
+    _uploaded_as_v09x(built_stores, "upload")
     # Its backend serves the graph, which names the node its scorer's form is laid on: the landing reads it unproven.
     served = built_stores.tenant_datasets.dataset_dir("served")
     write_yaml(served / "dataset.yaml", {"pipeline": {"connector": "termnorm"}})
@@ -269,7 +281,7 @@ def test_an_origin_start_refuses_fails_the_landing_named_until_its_step_walks_an
             _stamped(root, stamped)
         proof = land(root, reset=False, writes=False)
         refused = [] if proof.refused is None else [path.parent.name for path in proof.refused.paths]
-        assert refused == ([] if stamped else ["inner", "upload"]), f"steps from {stamped}: {proof.said}"
+        assert refused == ([] if stamped else ["upload"]), f"steps from {stamped}: {proof.said}"
         assert [one.path.parent.name for one in proof.unproven] == ["served"], proof.tally
 
 

@@ -296,7 +296,11 @@ def held_bank(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     if src is None or src.recipe not in BANK_RECIPES:
         return stores.tenant_datasets.labelled(dataset.name)
     if src.kind.local:
-        return _cut(_loader(stores, src))
+        try:
+            return _cut(_loader(stores, src))
+        except FileNotFoundError as gone:
+            # A kept upload is a survivor: one gone was removed by hand, and its definition says which.
+            raise unstartable(dataset.name, StartBlock.UNREADABLE, source=f"upload {src.repo}") from gone
     return stores.tenant_datasets.cut(cut_identity(src))
 
 

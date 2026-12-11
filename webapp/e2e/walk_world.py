@@ -12,8 +12,8 @@ from pathlib import Path
 
 from promptpotter.application.account import accept_terms, registered_or_default_identity
 from promptpotter.application.maintenance.landing import complete_registries, entry_root
-from promptpotter.config.paths import PROJECTS_DIR
 from promptpotter.config.settings import TERMS_VERSION
+from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.infrastructure.store.io import rmtree_robust
 from promptpotter.infrastructure.store.layout import inner_trees_dir
 from promptpotter.infrastructure.store.stores import build_stores

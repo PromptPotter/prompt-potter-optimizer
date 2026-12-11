@@ -275,7 +275,7 @@ class Landing(NamedTuple):
         survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
         if unread := tuple(one.path for one in survivors if one.found.kind.shape is not BOX_LINE):
             return LandingRefusal(
-                "a survivor does not load", unread, "run the release that wrote it, or restore it from a backup"
+                "a survivor does not load", unread, "a step, the release that wrote it, a backup, or your own hand"
             )
         if survivors:
             # The code that wrote a box log line is the code its run ends on.
@@ -317,9 +317,9 @@ class Landing(NamedTuple):
             *(f"complete the definition swap {swap}" for swap in self.swaps),
             *(f"drop {one.said}" for one in self.caches),
             *(f"drop {one.said}" for one in self.rows),
-            *(f"delete {one.why}, its spend banked" for one in self.torn),
+            *(f"delete {one.said}, its spend banked" for one in self.torn),
             *(one.said for one in self.refunds),
-            *(f"kept {one.why}" for one in self.kept),
+            *(f"kept {one.said}" for one in self.kept),
             *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
         )
 
@@ -358,7 +358,7 @@ def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
 
 def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ...]:
     """Each deleted torn mint's host-billed sends, refunded to each account that paid for them since
-    its coupon's grant: the coupon draws from there (`Money.coupon_spent`)."""
+    its coupon's grant (`Money.coupon_spent`): the one write a landing makes to a survivor, the book."""
     refunds: list[Refunded] = []
     for path in books:
         book = ChargeBook(path.parent)
@@ -369,7 +369,7 @@ def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ..
 
 
 def plan_landing(root: Root, *, reset: bool) -> Landing:
-    """Writes nothing under the data root."""
+    """Writes nothing under the data root; an origin's Start proof reads it whatever its fate (`_start_why`)."""
     data_root, projects_root = root.home, root.projects_root
     found_at: dict[Path, Found | None] = {}
     why_at: dict[Path, str | None] = {}
@@ -392,13 +392,15 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     gone = set() if swept is None else {drop.path for drop in swept.drops if drop.kind is not None}
     unproven: list[Unloadable] = []
     for path, found in found_at.items():
-        if path not in gone and found is not None and path not in why_at:
+        if path in gone or found is None:
+            continue
+        if path not in why_at:
             why_at[path] = unloadable_why(path, found)
-            if found.kind is DATASET_ORIGIN and why_at[path] is None:
-                why_at[path], proven_at_start = _start_why(root, path)
-                if not proven_at_start:
-                    why = "no campaign resolved it, and only its backend's graph names its scored node"
-                    unproven.append(Unloadable(path, found, why))
+        if found.kind is DATASET_ORIGIN and why_at[path] is None:
+            why_at[path], proven_at_start = _start_why(root, path)
+            if not proven_at_start:
+                why = "no campaign resolved it, and only its backend's graph names its scored node"
+                unproven.append(Unloadable(path, found, why))
     # A job file that does not load refuses the landing as a survivor: no run is asked about then.
     jobs = () if survivor_refuses else live_jobs(JobRegistry.attach(jobs_dir(projects_root)))
     unloadable: list[Unloadable] = []
@@ -417,7 +419,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
             manifestless.setdefault(unit, found)
     torn: list[Unloadable] = []
     for unit, found in manifestless.items():
-        why = f"{unit}: a mint torn before its manifest"
+        why = "a mint torn before its manifest"
         if (holder := _minting(jobs, unit, data_root)) is not None:
             unloadable.append(Unloadable(unit, found, f"{why}, while {holder} mints it"))
         else:
@@ -571,10 +573,10 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             # its parent's live claim), so only a mint that wrote its manifest since the plan can be
             # held: it is no torn one. The plan's own question, so an unreadable manifest never raises.
             if CampaignLayout(mint.path).manifest.is_file():
-                kept.append(mint._replace(why=f"{mint.path}: minted since the plan"))
+                kept.append(mint._replace(why="minted since the plan"))
                 continue
             if (held := _minting(jobs, mint.path, data_root)) is not None:
-                kept.append(mint._replace(why=f"{mint.path}: {held} mints it"))
+                kept.append(mint._replace(why=f"{held} mints it"))
                 continue
             stores = build_stores(default_identity(tenant_id=mint.path.parent.parent.name), root=root)
             with destroying(stores, registry, mint.path.name):

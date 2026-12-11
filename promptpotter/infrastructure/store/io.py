@@ -21,15 +21,9 @@ from typing import IO, Any, ClassVar, NamedTuple
 
 import yaml
 
-from promptpotter.config.paths import (
-    FOLD_CHECKPOINTS_DIR,
-    JOBS_DIR,
-    MEASUREMENTS_DIR,
-    PROJECTS_DIR,
-    long_form,
-    short_form,
-)
+from promptpotter.config.paths import FOLD_CHECKPOINTS_DIR, JOBS_DIR, MEASUREMENTS_DIR, long_form, short_form
 from promptpotter.config.settings import LOCK_TIMEOUT
+from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR
 from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import ConflictError, NotFoundError
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
@@ -498,8 +492,6 @@ def _atomic_replace(tmp: str, path: Path) -> None:
 CAMPAIGNS_DIR = "campaigns"
 CYCLES_DIR = "cycles"
 DRAFTS_DIR = "drafts"
-# Flat, each inner tree named by its owner's path: nested in its owning cycle, a tree exceeds Windows' MAX_PATH.
-INNER_TREES_DIR = ".inner"
 # Beside `projects/`, never in it: no tenant walk can take an install's home for an account.
 ARCHIVE_HOMES_DIR = ".archives"
 # Under a workspace: its own ledger and active pointer, its head-to-heads.

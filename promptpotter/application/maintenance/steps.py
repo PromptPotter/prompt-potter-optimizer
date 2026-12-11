@@ -1870,4 +1870,5 @@ STEPS: tuple[Step, ...] = (
     ),
     Step("55b5506b7a494050", "ef3160c3827c2b4d", "r17: a kept refusal is its refusal alone", _filed_codes),
     Step("ef3160c3827c2b4d", "437e5045d3700d5a", "r23: a drift names its laid leaves", _drift_names_laid_leaves),
+    Step("437e5045d3700d5a", "3a8fc9644951b8a3", "fates: a wipe keeps an account's charges, coupon and datasets"),
 )

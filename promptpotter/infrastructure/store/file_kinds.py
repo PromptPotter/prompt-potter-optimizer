@@ -10,7 +10,7 @@ from typing import Any, NamedTuple, overload
 
 from pydantic import TypeAdapter
 
-from promptpotter.config.paths import PROJECTS_DIR
+from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
 from promptpotter.infrastructure.store.io import (
@@ -24,8 +24,8 @@ from promptpotter.shared.worded import Worded
 
 
 class Fate(Enum):
-    # Who an account is, what the install is configured with, what launched today, who the host is,
-    # or what it told the accounts: kept, and one that does not load refuses a landing.
+    # Who an account is, what it was charged and granted and authored, what the install is configured with, what
+    # launched today, who the host is, or what it told the accounts: kept, and one that does not load refuses a landing.
     SURVIVOR = "SURVIVOR"
     # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed and paid for,
     # or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
@@ -117,9 +117,8 @@ class Kind(NamedTuple):
 
     @property
     def durable(self) -> bool:
-        """Its write fsyncs file and directory (`io.py::complete_durable`): who an account is
-        and what the install is set with, which a power loss must not empty; run data stays fast,
-        and a charge line is durable by its record (`ChargeBook.append`)."""
+        """Its write fsyncs file and directory (`io.py::complete_durable`): who an account is, its book and what the
+        install is set with, which a power loss must not empty; run data stays fast."""
         return self.fate is Fate.SURVIVOR
 
     @property

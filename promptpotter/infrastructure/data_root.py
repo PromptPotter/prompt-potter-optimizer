@@ -21,7 +21,6 @@ from promptpotter.config.paths import (
     MEASUREMENTS_DIR,
     OPTIMIZER_REUSE_DIR,
     PRODUCERS_DIR,
-    PROJECTS_DIR,
     READOUT_POINTER,
 )
 from promptpotter.config.prompt_blocks import PACK_FILE
@@ -31,7 +30,7 @@ from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.campaign import Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleHop
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
@@ -202,15 +201,15 @@ INSTALL_KINDS: tuple[Kind, ...] = (
 
 _DATASETS = "datasets"
 _WS = Scope.WORKSPACE
-# The account's charge book: a landing refunds on it what a run it drops billed.
-CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _RUN, FoldedLines(charge_book_fold, Money))
+# The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
+# is the face `grant.json` keeps): a landing refunds on it what a torn mint it deletes billed (`landing.py::_refunds`).
+CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, Money))
 _DEFINITION = Parsed(definition_layer, dict[str, Any] | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
 # definition and scorer (`maintenance/landing.py`).
-DATASET_ORIGIN = Kind(
-    "dataset origin", _WS, f"{_DATASETS}/**/{ORIGIN_FILE}", _RUN, Parsed(origin_layer, dict[str, dict[str, Any]] | None)
-)
+_ORIGIN = Parsed(origin_layer, dict[str, dict[str, Any]] | None)
+DATASET_ORIGIN = Kind("dataset origin", Scope.ACCOUNT, f"{_DATASETS}/**/{ORIGIN_FILE}", _SURVIVOR, _ORIGIN)
 _TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)
 
 ACCOUNT_KINDS: tuple[Kind, ...] = (
@@ -219,26 +218,30 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("user", USER_FILE, _SURVIVOR, TypeAdapter(User)),
         # A terms acceptance is its line alone (`UserStore.accepted_terms`).
         ("consent trail", CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
-        ("grant", GRANT_FILE, _RUN, TypeAdapter(CouponGrant)),
+        ("grant", GRANT_FILE, _SURVIVOR, TypeAdapter(CouponGrant)),
         ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
     ),
     CHARGES,
     *rows(
         Scope.ACCOUNT,
         ("bank", f"{BANKS_DIR}/*.json", Fate.CACHE, Parsed(read_bank, Bank)),
-        # An upload definition's `source:` reads it.
-        ("upload", f"{UPLOADS_DIR}/**", _RUN, Opaque("an uploaded file's bytes")),
+        # An upload definition's `source:` reads it, so it is kept with the definition it feeds.
+        ("upload", f"{UPLOADS_DIR}/**", _SURVIVOR, Opaque("an uploaded file's bytes")),
     ),
-    # A file two rows name takes the first one's shape.
+    # An account's own definition, the set one swap lays (`dataset_access.py::_DEFINITION_SET`), under the account
+    # alone: no inner tree holds one (`stores.py::build_stores`). A file two rows name takes the first one's shape.
     *rows(
-        _WS,
-        ("dataset definition", f"{_DATASETS}/**/{DEFINITION_FILE}", _RUN, _DEFINITION),
-        ("dataset framing", f"{_DATASETS}/**/{FRAMING_FILE}", _RUN, _FRAMING),
+        Scope.ACCOUNT,
+        ("dataset definition", f"{_DATASETS}/**/{DEFINITION_FILE}", _SURVIVOR, _DEFINITION),
+        ("dataset framing", f"{_DATASETS}/**/{FRAMING_FILE}", _SURVIVOR, _FRAMING),
     ),
     DATASET_ORIGIN,
+    # The rest of that directory, the data its definition reads: the account's alone, and kept with it.
+    *rows(
+        Scope.ACCOUNT, ("dataset file", f"{_DATASETS}/**", _SURVIVOR, Opaque("a dataset's own file, its connector's"))
+    ),
     *rows(
         _WS,
-        ("dataset file", f"{_DATASETS}/**", _RUN, Opaque("a dataset's own file, its connector's")),
         ("task context", f"{TASK_CONTEXT_DIR}/*.yaml", _RUN, _TASK_CONTEXT),
         ("bank labels", f"{BANKS_DIR}/{LABELS_FILE}", _RUN, TypeAdapter(BankLabel)),
         ("account block pack", _BLOCK_PACK, _RUN, TypeAdapter(BlockPack)),
@@ -374,13 +377,16 @@ def run_owner(rel: PurePath) -> PurePath | None:
 
 
 def _named_first(kind: Kind, pattern: str) -> bool:
-    rel = PurePosixPath(pattern.replace("**", "d/e").replace("*", "x"))
-    rows = [k for k in KINDS if k.matches(rel)]
-    return rows[0] is kind and all(k.fate is kind.fate for k in rows)
+    rows = [k for k in KINDS if k.matches(_SAMPLE[pattern])]
+    wider = (k for k in rows[1:] if k.fate is not kind.fate)
+    return rows[0] is kind and all(any(not kind.matches(_SAMPLE[p]) for p in k.patterns) for k in wider)
+
+
+_SAMPLE = {p: PurePosixPath(p.replace("**", "d/e").replace("*", "x")) for kind in KINDS for p in kind.patterns}
 
 
 assert all(_named_first(kind, p) for kind in KINDS for p in kind.patterns), (
-    "a file two rows name takes the first one's fate, so a later row naming it is never read"
+    "a file two rows name takes the first one's fate: a later row of another fate is the wider pattern, else never read"
 )
 
 
