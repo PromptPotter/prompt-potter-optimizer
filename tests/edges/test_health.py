@@ -81,3 +81,31 @@ def test_health_probes_only_the_backends_the_offer_reaches(monkeypatch: pytest.M
     everywhere = backends()
     monkeypatch.setattr(settings, "DATASET_OFFER", "email-tagging")
     assert backends() == {"termnorm"} < everywhere, "health probed a backend no offered dataset names"
+
+
+@pytest.mark.usefixtures("built_stores")
+def test_the_served_health_says_what_each_probe_stands_on_now_its_words_included(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A served `held "admits <old host>"` after the host moved, or `held` with no origin, hides a door answering 421.
+    root = fact_root()
+
+    def served(name: str) -> tuple[object, object]:
+        row = health.briefing(root)[name]
+        return row["state"], row["said"]
+
+    for origin, standing in [
+        ("https://app.example.com", ("held", "admits app.example.com")),
+        ("https://new.example.com", ("held", "admits new.example.com")),
+        ("", ("unverified", "no PUBLIC_ORIGIN: the MCP door answers 421 to every host")),
+    ]:
+        monkeypatch.setattr(settings, "PUBLIC_ORIGIN", origin)
+        assert served("door:mcp") == standing, origin
+    assert "door:mcp" in health.verdict(root).unverified
+    # A filed probe whose words change is filed again: the served row is the last read's, not the first's.
+    token = "123456:telegram-bot-token-xyz"
+    monkeypatch.setattr(settings, "ADMIN_BOT_TELEGRAM_TOKEN", SecretStr(token))
+    for refused in ("HTTP 401", "HTTP 409", "HTTP 409"):
+        checked = health.poll_answered(root, token, refused)
+    assert checked.change is None, "the same words were filed twice"
+    assert health.briefing(root)["channel:telegram"]["said"] == "refused: HTTP 409"

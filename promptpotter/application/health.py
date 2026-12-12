@@ -1,5 +1,6 @@
 """What this box answers for, each checked one way: a probe reads held, broken or unverified, and
-only a CHANGE of state lands on the box's own workspace ledger, which is also what gets told."""
+only a CHANGE of standing (its state or its words) lands on the box's own workspace ledger, and only
+a change of state is told. A probe whose fact is configuration is read at every read, never filed."""
 
 import asyncio
 import tempfile
@@ -37,6 +38,8 @@ class Probe(NamedTuple):
     name: str
     check: Callable[[], Awaitable[ProbeReading]]
     fix: str
+    # Its fact is configuration, read with no outside call: its standing is this read, now, at every read.
+    configured: Callable[[], ProbeReading] | None = None
 
 
 def _backend(connector: Connector, endpoint: str | None) -> Probe:
@@ -147,6 +150,17 @@ def _webapp_probe() -> Probe:
     return Probe(WEBAPP_BUNDLE, check, REBUILD)
 
 
+def _mcp_door() -> Probe:
+    def read() -> ProbeReading:
+        # Mounted on every install; a desk serving no MCP client is not broken: said at every read, never told.
+        if (host := settings.public_host) is None:
+            return ProbeReading("unverified", "no PUBLIC_ORIGIN: the MCP door answers 421 to every host")
+        return ProbeReading("held", f"admits {host}")
+
+    fix = "set PUBLIC_ORIGIN in the app's .env (on a box: PUBLIC_HOSTNAME in deploy.config, then update.sh)"
+    return Probe("door:mcp", partial(asyncio.to_thread, read), fix, configured=read)
+
+
 FOLD_CHECKPOINTS = "home:fold-checkpoints"
 
 
@@ -171,8 +185,8 @@ def _fold_checkpoints(home: Path) -> Probe:
 
 def probes(root: Root) -> list[Probe]:
     """The roster: every remote backend endpoint the offer reaches, an unaddressed backend included, every configured
-    sign-in provider, every LLM key, the operator's channel where one is configured, a checkout's built page, and the
-    home's fold checkpoints."""
+    sign-in provider, every LLM key, the operator's channel where one is configured, a checkout's built page, the MCP
+    door's admitted host (`door:mcp`), and the home's fold checkpoints."""
     paths = IdentityPaths(root.projects_root)
     bundle = build_identity_bundle(paths)
     redeem = {
@@ -195,6 +209,7 @@ def probes(root: Root) -> list[Probe]:
             else []
         ),
         *([_webapp_probe()] if source_checkout_root() is not None else []),
+        _mcp_door(),
         _fold_checkpoints(root.home),
     ]
 
@@ -231,19 +246,22 @@ class Checked(NamedTuple):
     reading: ProbeReading
     # The change this check recorded, or None where the probe stood where it was.
     change: HealthRecord | None
-    # The probe had no standing before this check: its first held reading is no news.
-    first: bool
+    # The probe's standing before this check; None where it had none, so its first held reading is no news.
+    last: HealthRecord | None
 
 
 def _recorded(root: Root, probe: Probe, reading: ProbeReading, last: HealthRecord | None) -> Checked:
-    """*reading* lands on the ledger where it changes *last*, its probe's standing, or is its first;
-    `unverified` never does, so what was last read stands."""
+    """*reading* lands on the ledger where its state or its words change *last*, its probe's standing,
+    or is its first; `unverified` never does, so what was last read stands, and a configured probe's
+    standing is its read, never filed."""
     change: HealthRecord | None = None
     match reading.state:
-        case "held" | "broken" as state if last is None or state != last.state:
+        case "held" | "broken" as state if probe.configured is None and (
+            last is None or (state, reading.said) != (last.state, last.said)
+        ):
             change = HealthRecord(probe=probe.name, state=state, said=reading.said, by=reading.by)
             CycleEventLog.open_workspace(box_stores(root).base_dir).append(change)
-    return Checked(probe, reading, change, first=last is None)
+    return Checked(probe, reading, change, last)
 
 
 async def _read(probe: Probe, last: HealthRecord | None) -> ProbeReading:
@@ -273,17 +291,23 @@ def poll_answered(root: Root, token: str, refused: str | None) -> Checked:
 
 
 def notice(checked: Checked) -> str | None:
-    """What the operator hears: a change, and nothing else."""
-    if checked.change is None:
+    """What the operator hears: a change of state, and nothing else; a probe's new words are filed, never told."""
+    if checked.change is None or (was := checked.last.state if checked.last else None) == checked.change.state:
         return None
     if checked.change.state == "broken":
         return f"⚠ {checked.probe.name} is BROKEN: {checked.reading.said}\nFix: {checked.probe.fix}"
-    return None if checked.first else f"✓ {checked.probe.name} works again."
+    return None if was is None else f"✓ {checked.probe.name} works again."
+
+
+def needs_fix(checked: Checked) -> bool:
+    """Broken, or a configured probe unverified: its fix is what makes it hold."""
+    state = checked.reading.state
+    return state == "broken" or (state == "unverified" and checked.probe.configured is not None)
 
 
 def row(checked: Checked) -> str:
     said = f"{checked.probe.name}: {checked.reading.state} ({checked.reading.said})"
-    return f"{said}; fix: {checked.probe.fix}" if checked.reading.state == "broken" else said
+    return f"{said}; fix: {checked.probe.fix}" if needs_fix(checked) else said
 
 
 class Verdict(NamedTuple):
@@ -296,17 +320,19 @@ class Verdict(NamedTuple):
 
 
 def briefing(root: Root) -> dict[str, dict[str, str | None]]:
-    """Every probe's standing, what its read said, since when, and its fix; one never read is unverified."""
+    """Every probe's standing, what its read said, since when, and its fix; one never read is unverified,
+    and a configured probe's is read now (since unknown)."""
     last = standing(root)
     return {
         probe.name: {
             "state": read.state if read else "unverified",
             "said": read.said if read else None,
-            "since": read.timestamp if read else None,
+            "since": filed.timestamp if filed else None,
             "fix": probe.fix,
         }
         for probe in probes(root)
-        for read in [last.get(probe.name)]
+        for filed in [last.get(probe.name) if probe.configured is None else None]
+        for read in [filed if probe.configured is None else probe.configured()]
     }
 
 

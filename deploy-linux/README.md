@@ -63,9 +63,9 @@ still says *which install* this is in our colours. Why each constraint exists �
 [`promptpotter-web/BRAND.md`](../../promptpotter-web/BRAND.md) § Replacing the mark.
 
 **Tier 2** is the rest of `deploy.config` — systemd unit, cloudflared tunnel, install dir, public
-hostname — which the `deploy-linux/*.sh` scripts read and nothing else. **Two files the scripts
-do not write, and sign-in stays broken until both move:** `.env`'s `ALLOWED_ORIGINS` and
-`.promptpotter/identity/oidc.json`'s `redirect_uri`, plus the matching redirect URI in the OAuth
+hostname — which the `deploy-linux/*.sh` scripts read and nothing else (`.env`'s `PUBLIC_ORIGIN` is
+written from `PUBLIC_HOSTNAME`). **One file the scripts do not write, and sign-in stays broken until it
+moves:** `.promptpotter/identity/oidc.json`'s `redirect_uri`, plus the matching redirect URI in the OAuth
 provider's console. The failure is silent from the app's side — the provider rejects the callback, so
 nothing on the box logs a cause.
 
@@ -144,7 +144,7 @@ key with why it exists — the brand block included; this is the map:
 | `BACKEND_DIR` / `BACKEND_SERVICE` / `BACKEND_PORT` | empty / empty / `8000` | the co-managed backend; empty skips it |
 | `TUNNEL_NAME` | `$APP_NAME` | cloudflared tunnel name |
 | `PUBLIC_HOSTNAME` | `app.example.com` | public hostname to route |
-| `ALLOWED_ORIGINS` | `https://app.example.com` | CORS origin written into `.env` |
+| `PUBLIC_ORIGIN` (in `.env`) | `https://$PUBLIC_HOSTNAME`, derived | the MCP door's one host and a CORS origin; `brand-env.sh` writes it |
 | `OIDC_CALLBACK_PATH` | `/api/v1/auth/callback/google` | OAuth callback path |
 
 ## What's where after install
@@ -265,13 +265,12 @@ INSTALL_DIR="$HOME/myapp/preview/your-repo"
 BIND_PORT="8002"
 DATA_DIR=/var/lib/myapp-preview              # never live's: a branch's land-data would reshape it
 PUBLIC_HOSTNAME="preview.example.com"
-ALLOWED_ORIGINS="https://preview.example.com"
 BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which instance this is
 # BACKEND_DIR stays unset: a preview deploy never syncs or restarts the backend, or rewrites its token.
 ```
 
 **Its `.env`.** Copy live's, then edit it:
-- Set `ALLOWED_ORIGINS` to the preview's origin.
+- Leave `PUBLIC_ORIGIN` as copied: the preview's first `update.sh` rewrites it from its own `PUBLIC_HOSTNAME`; empty `ALLOWED_ORIGINS`, which names live's other origins.
 - Add `MAX_ACCOUNTS=0`, so only `HOST_ADMIN_EMAIL` opens an account.
 - Add `MACHINE_RUN_CAPACITY=1`. Run slots, the daily quota and provider rate ceilings are counted per data
   root, so two instances otherwise double-book the machine and the provider key.

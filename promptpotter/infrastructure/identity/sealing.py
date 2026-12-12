@@ -15,14 +15,12 @@ import base64
 import binascii
 import hashlib
 import hmac
-import os
 import secrets
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from promptpotter.config.paths import short_form
-from promptpotter.config.settings import settings
+from promptpotter.config.settings import desk_key_file, settings
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_bytes, write_lock
 
 _FORMAT = 1
@@ -39,20 +37,10 @@ class SealError(ValueError):
 
 def key_path(data_root: Path) -> Path:
     named = settings.BOX_KEY_FILE
-    path = Path(short_form((Path(named).expanduser() if named else _desk_key()).resolve()))
+    path = Path(short_form((Path(named).expanduser() if named else desk_key_file()).resolve()))
     if path.is_relative_to(short_form(data_root)):
         raise SealError(f"BOX_KEY_FILE={path} is inside the data root, which a backup carries")
     return path
-
-
-def _desk_key() -> Path:
-    if sys.platform == "win32":
-        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "PromptPotter"
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Preferences" / "PromptPotter"
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "promptpotter"
-    return base / "box.key"
 
 
 def _valid(key: bytes, where: object) -> bytes:

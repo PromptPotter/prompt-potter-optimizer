@@ -2,6 +2,7 @@
 (`promptpotter/infrastructure/identity/sealing.py`)."""
 
 import json
+from pathlib import Path
 
 import pytest
 from factories import fact_root, workspace
@@ -10,7 +11,8 @@ from rules.security_values import _seal_refuses
 
 from edges.security_world import _who
 from promptpotter.application.account import put_account_key, remove_account_key
-from promptpotter.config.settings import settings
+from promptpotter.config.paths import short_form
+from promptpotter.config.settings import desk_key_file, settings
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.io import write_bytes, write_json
 
@@ -62,3 +64,15 @@ def test_a_lost_box_key_is_never_replaced_while_a_seal_waits_and_an_account_can_
     assert newcomer.api_keys.load()["groq"].secret.get_secret_value() == "sk-groq-0123456789ab"
     monkeypatch.setattr(settings, "BOX_KEY_FILE", str(fact_root().home / "identity" / "box.key"))
     assert _seal_refuses(newcomer.api_keys.load), "a box key inside the data root was read"
+
+
+def test_an_install_naming_no_box_key_file_seals_under_the_desk_key_read_once() -> None:
+    # A key looked for where the environment points NOW finds none, and the landing makes a second.
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(settings, "BOX_KEY_FILE", "")
+        elsewhere = Path(__file__).parent
+        desk = sealing.key_path(elsewhere)
+        assert desk == Path(short_form(desk_key_file().resolve()))
+        for name in ("APPDATA", "XDG_CONFIG_HOME"):
+            mp.setenv(name, str(elsewhere / "moved"))
+        assert sealing.key_path(elsewhere) == desk, "the desk key moved with the environment"

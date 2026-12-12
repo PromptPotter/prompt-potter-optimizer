@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | DONE | none yet · 0 rows | none | first: every chain pays it |
-| D 1 | R20 | env, home and public host read once | PARTLY | none yet · 2 rows | none | — |
+| D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
 | D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a–c) | hand-read states → 0 · 3 rows | none | — |
@@ -620,23 +620,12 @@ start): [`gate-readings.md`](../operations/gate-readings.md).
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
-Lane D · **PARTLY** (`e8feb5f63`) · probe: none yet; 2 rows stand · keys: none · files: `cli/main.py`,
-`datasets/authored.py`, `mcp/server.py`.
+Lane D · **PARTLY** (`e8feb5f63`) · probe: `git grep -cE 'install_datasets_root\(\)|research_datasets_root\(\)|[^.A-Za-z_]Root\([a-z]|Root\.from_env\(\)|os\.environ\.get\(|allowed_hosts=\[urlsplit|landing\.entry_root\(\)' -- promptpotter ':!promptpotter/config' ':!promptpotter/infrastructure/store/root.py' ':!promptpotter/application/maintenance/landing.py'`
+11 lines / 6 files; 1 row stands · keys: none · files: `datasets/authored.py`, `datasets/startability.py`,
+`store/dataset_access.py`, `store/stores.py`, `application/worker.py`, `cli/main.py`. Counted by the probe with
+no row of their own, and closed with the row once R18 lands: a `Root` built past its door (`Root.at`, the default
+pacing book), the worker's second `Root.from_env()` and § Nits' `cli/main.py` line.
 
-- **The MCP door's host guard reads the CORS origins** (box landing, 11-28):
-  `presentation/mcp/server.py::_manager` takes `TransportSecuritySettings.allowed_hosts` from the netlocs
-  of `ALLOWED_ORIGINS`, a CORS list. The SDK checks the host by default
-  (`enable_dns_rebinding_protection=True`).
-  - The box's value reads `https://app.promptpotter.dev` while its public host is
-    `app.promptpotter.com`, live since before that day's env merge. So an MCP client at the public host
-    is likely refused (unverified).
-  - CORS is its only other reader: the webapp is same-origin, and sign-in reads `oidc.json`'s
-    `redirect_uri`. So `deploy-linux/README.md` § Tier 2's "sign-in stays broken until both move" is
-    stale for it.
-
-  Root: the install's public host is one fact that the guard and the CORS list both derive from, never
-  a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
-  `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
 - **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
   is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
   `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
