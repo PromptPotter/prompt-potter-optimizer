@@ -6,6 +6,7 @@ import {
   FEED_VERSIONS_HEADER,
   type DraftCampaignWire,
   type DraftReopenResponse,
+  type Refusal,
 } from "@/lib/api/types";
 import { poolToggle } from "@/components/pipeline/NodeKnobsPanel";
 import { FakeStream, feedVersion } from "@/lib/__tests__/fake-stream";
@@ -31,6 +32,9 @@ describe("a check-in's draft writes build on the served draft, in the order they
   // The task on file, and every command the flow sent, by kind.
   let task: string | null;
   let sent: string[];
+  // What the read serves as refusing Start, and as refusing a check-in turn.
+  let launchRefusal: Refusal | null;
+  let turnRefusal: Refusal | null;
 
   const draft = (): DraftCampaignWire =>
     ({
@@ -41,6 +45,7 @@ describe("a check-in's draft writes build on the served draft, in the order they
       recap: "",
       answer_terms_size: 0,
       readiness: { complete: true },
+      launch_refusal: launchRefusal,
       pipeline: {
         optimizer_setup: { pools: [{ pool: "p", initializer: "init", active, packs: [] }] },
       },
@@ -92,6 +97,8 @@ describe("a check-in's draft writes build on the served draft, in the order they
     release = () => {};
     task = "label each row";
     sent = [];
+    launchRefusal = null;
+    turnRefusal = null;
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       const path = new URL(url, "http://x").pathname;
       if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
@@ -104,6 +111,7 @@ describe("a check-in's draft writes build on the served draft, in the order they
           draft: asked,
           resolution: { last_resolution: null, raised: [], degraded_cause: null },
           turn_owed: false,
+          turn_refusal: turnRefusal,
           start: null,
         };
         return Response.json(body, { headers: at });
@@ -153,6 +161,20 @@ describe("a check-in's draft writes build on the served draft, in the order they
     await settle();
     expect(sent).toEqual([]);
     expect(view.result.current.phase.stage).toBe("ready");
+  });
+
+  it("serves a turn's own refusal off the draft's read, apart from Start's, moved by a re-read", async () => {
+    task = null;
+    const routed = { code: "model_unlisted", message: "no list holds it", details: {}, next_acts: [], notes: [] };
+    launchRefusal = routed as Refusal;
+    const view = await opened();
+    // A draft refused only for its route still offers Propose: its turn's refusal is null.
+    expect(view.result.current.phase.stage).toBe("awaiting-context");
+    expect(view.result.current.turnRefusal).toBeNull();
+    turnRefusal = { ...routed, code: "no_api_key", message: "no key pays the turn" };
+    act(() => reaskRead(draftRead("d1").id));
+    await settle();
+    expect(view.result.current.turnRefusal?.code).toBe("no_api_key");
   });
 
   it("never shows the draft as it stood before an edit once the edit has shown", async () => {

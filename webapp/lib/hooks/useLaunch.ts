@@ -68,7 +68,8 @@ export function useLaunch<V extends string>(
     waiting: following !== null && launch.stage === "waiting",
     following,
     launch,
-    /** Whether `failure` is a job's END refusal, which its cycle's read serves too (`refused_with`). */
+    /** Whether `failure` is a job's END refusal, which its cycle's read serves too (`refused_with`, or the offer's
+     *  `refusal` where that says the same). */
     endedRefused: cmd.failure === null && launch.stage === "ended",
     failure: cmd.failure ?? (launch.stage === "ended" ? launch.failure : null),
     send: (verb: V, post: () => Promise<{ command_id: string; launches: unknown[] }>) => {

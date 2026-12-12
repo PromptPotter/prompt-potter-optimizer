@@ -374,7 +374,7 @@ def laid_config(
 
 
 def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
-    """The draft's config, bound to no node: what its Start admits and sends reads no pipeline."""
+    """The draft's config, bound to no node: what its Start sends reads no pipeline."""
     return laid_config(stores, source.layers, connector=source.connector, schema=None)[0]
 
 

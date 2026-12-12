@@ -200,7 +200,9 @@ def served_row(asked: str | int) -> tuple[ServedCode | RetiredCode, int]:
 
 class PotterError[C: ServedCode = ServedCode](Exception):
     """Constructed nowhere: a refusal is raised by its status's class, the ones below, or a subclass
-    of one, so `except ConflictError` reads every 409. A class's own code is its class attribute."""
+    of one, so `except ConflictError` reads every 409 but a refusal kept whole
+    (`domain/refusal.py::RefusalError`, every run verb's), served at its code's status under no
+    class of that status. A class's own code is its class attribute."""
 
     code: ServedCode | RetiredCode
 

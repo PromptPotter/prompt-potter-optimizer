@@ -44,10 +44,10 @@ blocked root is asked before any free chain is picked):
   run before landing.
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
 - **R22 and R27 — the crown / `pool_parent` / `stops_on` defaults (DECIDED 2026-12-11: they stand)** (no ledger row of its own).
-- **R01 — the CLI prints a last claim's `refused:` beside `next: start`** (EP 08, 12-02): `views/render/answers.py`'s
-  `cycles` and `dashboard` print `RunAdmission.refused_with` (how the cycle's last claim ended) while
-  `domain/hierarchy.py::RunAdmission.of` still offers the act it may bar. **Held:** a decision, whether a last
-  claim's refusal withholds the offer. **Re-test:** a refused draft's `cycles` names no act its refusal bars.
+- **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
+  history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
+  `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: start`, and where the offer's own
+  `refusal` says the same, the admission serves it as that alone (`RunAdmission.of`).
 - **R15 — a run's budget is read live, where it was laid per round boundary** (launch-lines, 12-10):
   `Session.run_budget` reads the job's standing budget each time it is asked. Before, the runner laid it once at each
   round boundary, so a budget raised mid-round now binds inside that round. No leg moved. Decide whether a round

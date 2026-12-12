@@ -11,8 +11,9 @@ from typing import Any, NamedTuple
 
 import pytest
 from offline_world import Router
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from rules.identity_values import _chain_schema, _connector_config
+from world import World
 
 from promptpotter.application.bench.task_context import CheckinOutput, OriginFinding
 from promptpotter.application.commands import campaign_acts
@@ -25,6 +26,7 @@ from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.origin_resolve import raised_commands
 from promptpotter.application.head_to_head_price import price_head_to_head
 from promptpotter.application.initialization.mint import upload_documents
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -35,6 +37,7 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.pipeline_responses import node_rows
 from promptpotter.application.scoring.formula.compiler import campaign_terms
+from promptpotter.config.settings import settings
 from promptpotter.connectors import upload_connector
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
@@ -47,6 +50,7 @@ from promptpotter.domain.pipeline_schema import NodeOutputSchema, NodeSearchNarr
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.infrastructure.llm import pricing
+from promptpotter.infrastructure.llm.capabilities import snapshot_path
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     campaign_defaults,
@@ -429,6 +433,40 @@ def test_a_drafts_read_says_whether_a_turn_is_owed(built_stores: Stores, offline
         assert asyncio.run(reopen_draft(built_stores, draft.draft_id)).turn_owed is owed, case
 
 
+async def test_a_draft_refused_only_for_its_route_serves_no_turn_refusal_beside_its_launch_refusal(
+    world: World,
+) -> None:
+    # Propose and Re-run read the turn's own refusal: a turn may set the model that clears a route.
+    world.net.catalogue = [{"id": "minimax/minimax-m3.1-flash"}]
+    snapshot_path().unlink(missing_ok=True)
+    landed = await ingest.ingest_draft(stores=world.stores, blob=b"q,a\nx,1\n", filename="u.csv")
+    typo = {"config": {"pipeline_overlay": {"llm_only": {"model": "minimax/minimax-m3.1-flsh"}}}}
+    patched, _ = await patched_draft(
+        world.stores, owned_draft(world.stores, landed.draft_id), EditDraftPatch.model_validate(typo)
+    )
+    world.stores.drafts.write_draft(patched)
+    reopened = await reopen_draft(world.stores, patched.draft_id)
+    launch = reopened.draft.launch_refusal
+    assert launch is not None and launch.code == "model_unlisted", launch
+    assert reopened.turn_refusal is None, f"a route bars its turn: {reopened.turn_refusal}"
+
+
+def test_a_keyless_check_in_serves_its_turns_refusal_and_its_turn_meets_it_before_any_job(
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores, knobbed_upload: _KnobbedUpload
+) -> None:
+    for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.setattr(settings, key, SecretStr(""))
+    served = asyncio.run(reopen_draft(built_stores, knobbed_upload.draft_id)).turn_refusal
+    assert served is not None and served.code == "no_api_key", served
+    known = JobRegistry.attach(built_stores.jobs_dir).list_all()
+    rerun = ResolveOriginPayload(draft_id=knobbed_upload.draft_id, rerun=True)
+    with pytest.raises(PotterError) as refused:
+        asyncio.run(CommandDispatcher(built_stores).dispatch(CommandCall(rerun, door=Door.HOST)))
+    kept = Refusal.of(refused.value)
+    assert (kept.code, kept.message) == (served.code, served.message), f"its turn met {kept}, its read served {served}"
+    assert JobRegistry.attach(built_stores.jobs_dir).list_all() == known, "a turn no key pays asked a job"
+
+
 def test_a_new_draft_a_turn_set_up_files_no_turn(
     monkeypatch: pytest.MonkeyPatch, built_stores: Stores, knobbed_upload: _KnobbedUpload
 ) -> None:
@@ -523,9 +561,11 @@ def test_a_draft_run_init_refuses_buys_no_turn_and_no_price_and_serves_the_refus
 
     monkeypatch.setattr(origin_resolve, "run_checkin", counted)
     turn = ResolveOriginPayload(draft_id=draft.draft_id)
-    with pytest.raises(PotterError, match="skill_delivery"):
+    with pytest.raises(PotterError, match="skill_delivery") as refused:
         asyncio.run(CommandDispatcher(built_stores).dispatch(CommandCall(turn, door=Door.HOST)))
     assert not turns, "a turn was bought on a draft run init refuses"
+    kept, owed = Refusal.of(refused.value), asyncio.run(reopen_draft(built_stores, draft.draft_id)).turn_refusal
+    assert owed is not None and (owed.code, owed.message) == (kept.code, kept.message), owed
     edit = EditDraftPatch.model_validate({"config": {"optimization": {"optimizer": "capo"}}})
     patched, served = asyncio.run(patched_draft(built_stores, owned_draft(built_stores, draft.draft_id), edit))
     refusal = draft_wire(built_stores, patched, served).launch_refusal

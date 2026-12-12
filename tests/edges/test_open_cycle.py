@@ -10,6 +10,7 @@ from offline_world import Router
 
 from edges.factories import arm_walk, booked, held_on, run_holding, spend_book
 from edges.identity_world import _DeclaredLaunch, _MintedRoot
+from edges.security_world import _producer_died
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
 from promptpotter.application.cycle_reads import served_round
 from promptpotter.application.datasets.authored import effective_config
@@ -26,14 +27,20 @@ from promptpotter.application.runner.entry import declare_run_stop, run_job
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.campaign_config import CycleConfig
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import PauseCyclePayload
+from promptpotter.domain.command_payloads import (
+    CommandPayload,
+    PauseCyclePayload,
+    SkipSearchpointPayload,
+    SubmitArmsPayload,
+    SubmittedArm,
+)
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phases import PauseCause, RunPhase, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
-from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.records.run_phase import ArmsGate, Running, RunPhaseRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -337,3 +344,29 @@ def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
     asyncio.run(own.act)
     assert r1.control.pause_requested(), "a run missed a pause admitted against its own hold"
     r1.release()
+
+
+def test_a_gate_whose_producer_died_asks_its_resumed_run_again(launch: _Launch) -> None:
+    # Seated as `test_host_tasks.py::_held_at_arms_gate` (no world door kills a producer at its gate): R0 walks, is
+    # asked a skip, holds at its gate, is answered, and dies; R1 claims the cycle and enters it.
+    stores, hop = launch.stores, launch.opened.hop
+    r0 = run_holding(stores, hop)
+    stores.campaigns.append(hop, RunPhaseRecord(state=Running()))
+
+    def press(payload: CommandPayload) -> str:
+        return asyncio.run(CommandDispatcher(stores).dispatch(CommandCall(payload, door=Door.HOST))).accepted.command_id
+
+    address = {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
+    skip = press(SkipSearchpointPayload(**address))
+    stores.campaigns.append(hop, gate := RunPhaseRecord(state=ArmsGate()))
+    arm = SubmittedArm(prompt_fields={"solve": {"instruction": "Held."}}, changes_description="mine")
+    answer = press(SubmitArmsPayload(**address, arms=[arm]))
+    _producer_died(JobRegistry.attach(stores.jobs_dir), r0)
+    assert launch.acked(answer) == "voided", "an answer to a dead producer's gate reads as standing"
+    run_holding(stores, hop)
+    entered = enter_cycle(launch.opened)
+    r1 = RunBoundary(stores, hop).control
+    # Asked of the gate it reads as R0's, so only its hold keeps it from R1.
+    assert r1.standing_submission(gate.timestamp) is None, "a resumed gate took an answer given its dead run"
+    assert launch.acked(skip) == "voided" and not r1.skip_requested(), "R1 took a skip asked of R0"
+    entered.release()

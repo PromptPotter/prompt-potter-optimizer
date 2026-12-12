@@ -40,11 +40,11 @@ from promptpotter.domain.fork import Declined, ForkDecline, RebaseRequest
 from promptpotter.domain.origin_panel import line_by_individual
 from promptpotter.domain.paired_reading import CellSetName, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.phases import PauseCause, RunPhase
+from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import NotSeparatedStall, Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.run_standing import round_clocks, rounds_without_advance, stalls_left
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import ConflictError
 from promptpotter.shared.identity import Principal
 
 
@@ -173,7 +173,7 @@ async def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_neve
 
     async with world.walking(RunPhase.GATE) as held:
         # No walk is there to spend it: accepted, the next launch would drop it.
-        with pytest.raises(ConflictError, check=lambda e: e.code == "command_rejected"):
+        with pytest.raises(RefusalError, check=lambda e: e.refusal.code == "run_declined"):
             await press(held, SkipSearchpointPayload, "skip-1")
     assert not _human_intervened(commanded, held), "a refused press marked it babysat"
     async with world.walking() as hop:
@@ -189,7 +189,7 @@ async def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_neve
     assert stopped.run_phase is RunPhase.PAUSED
     assert stopped.stop is not None and stopped.stop.cause is PauseCause.COMMAND
     for late, key in ((SkipSearchpointPayload, "skip-3"), (PauseCyclePayload, "pause-2")):
-        with pytest.raises(ConflictError):
+        with pytest.raises(RefusalError):
             await press(hop, late, key)
     inbox = commanded.commands.book().controls(commanded.campaigns.subject(hop))
     assert (inbox.skips, inbox.pauses) == ((), ()), "a press with no run to take it was left standing"

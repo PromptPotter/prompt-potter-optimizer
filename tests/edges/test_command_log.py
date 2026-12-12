@@ -7,7 +7,7 @@ import functools
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 from factories import workspace
@@ -18,19 +18,22 @@ from world import Shared, World, minted_plans
 from edges.factories import declaration_of, minted_inner_tree, run_holding
 from edges.identity_world import _DeclaredLaunch, _MintedRoot
 from edges.security_world import _GONE_FILER, _forked
+from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts, launching, measuring
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Handled, replay_of
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree
+from promptpotter.application.host_surface import HostSession, TaskResultOf
 from promptpotter.application.initialization.mint import fresh_campaign_id, resolve_cycle_plan
-from promptpotter.application.initialization.open_cycle import enter_cycle
+from promptpotter.application.initialization.open_cycle import EnteredCycle, enter_cycle
 from promptpotter.application.initialization.wiring import declare_run_wiring
 from promptpotter.application.jobs.launcher.admission import PassStoppedError, admitted, paid_pass, request_jobs
 from promptpotter.application.jobs.reaper import sweep_dead_cycles
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_phase_control import RunBoundary, RunControl
+from promptpotter.application.session import Session
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.checkin_draft import DatasetBasis
@@ -49,6 +52,7 @@ from promptpotter.domain.command_payloads import (
     EditDraftCampaignPayload,
     ForkCyclePayload,
     LookaheadPress,
+    LoopPayload,
     MintCampaignPayload,
     PauseCyclePayload,
     ResolveOriginPayload,
@@ -57,6 +61,8 @@ from promptpotter.domain.command_payloads import (
     SetUserSettingsPayload,
     SkipSearchpointPayload,
     StartCheckinPayload,
+    SubmitArmsPayload,
+    SubmittedArm,
     VerifyCandidatePayload,
 )
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, Subject
@@ -66,7 +72,8 @@ from promptpotter.domain.hierarchy import HierarchyCampaign, RunAdmission
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, RUN_PHASE_INFO, RunPhase, StopReason
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
+from promptpotter.domain.records.run_phase import ArmsGate, Running, RunPhaseRecord
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.account_trail import workspace_lines
@@ -516,7 +523,7 @@ def test_a_loop_press_asked_of_no_run_is_refused_at_its_act_though_a_run_took_th
     declare_run_wiring(opened, launched.optimization.budget)
     queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
     campaign_id, cycle_id = opened.hop.campaign_id, opened.hop.cycle_id
-    asked: list[tuple[CommandPayload, str | None]] = [
+    asked: list[tuple[CommandPayload, Refusal | None]] = [
         (PauseCyclePayload(campaign_id=campaign_id, cycle_id=cycle_id), PAUSE_NO_RUN),
         (SetSampleLookaheadPayload(campaign_id=campaign_id, cycle_id=cycle_id, cells=2), LOOKAHEAD_NO_RUN),
         (SetSampleLookaheadPayload(campaign_id=campaign_id, cycle_id=cycle_id, cells=2, auto=True), None),
@@ -527,7 +534,7 @@ def test_a_loop_press_asked_of_no_run_is_refused_at_its_act_though_a_run_took_th
     run = RunBoundary(stores, opened.hop)
     for (payload, refusal), pressed in zip(asked, opens, strict=True):
         if refusal is not None:
-            with pytest.raises(ConflictError):
+            with pytest.raises(RefusalError):
                 asyncio.run(pressed.act)
         else:
             assert run.control.sample_lookahead() == UNARMED, "a refused one-round press armed the run"
@@ -535,7 +542,7 @@ def test_a_loop_press_asked_of_no_run_is_refused_at_its_act_though_a_run_took_th
         end = stores.commands.book().end(pressed.accepted.command_id)
         assert end is not None, payload.kind
         if refusal is not None:
-            assert end.status == "rejected" and end.refusal is not None and end.refusal.message == refusal, (
+            assert end.status == "rejected" and end.refusal == refusal, (
                 f"{payload.kind} asked of no run was taken by the run that came after"
             )
         else:
@@ -543,6 +550,118 @@ def test_a_loop_press_asked_of_no_run_is_refused_at_its_act_though_a_run_took_th
     assert not run.control.pause_requested(), "a run took a pause asked before it held the cycle"
     assert run.control.sample_lookahead().auto, "an `auto` look-ahead asked of no run did not stand"
     run.release()
+
+
+class _Runs(NamedTuple):
+    """A cycle wired for its runs, asked presses before any R1: *r0* is the job of the run R0 walking it (its claim,
+    its `Running` declared), ``None`` where no run does."""
+
+    stores: Stores
+    opened: Session
+    r0: str | None = None
+
+    def press(self, kind: type[LoopPayload], **asked: Any) -> str:
+        payload = kind(campaign_id=self.opened.hop.campaign_id, cycle_id=self.opened.hop.cycle_id, **asked)
+        call = CommandCall(payload, door=Door.HOST)
+        return asyncio.run(CommandDispatcher(self.stores).dispatch(call)).accepted.command_id
+
+    def statuses(self, *command_ids: str) -> list[str | None]:
+        return [self.stores.commands.book().status(c) for c in command_ids]
+
+    def release(self) -> None:
+        """R0's hold released untaken."""
+        assert self.r0 is not None, "no run R0 holds the cycle"
+        JobRegistry.attach(self.stores.jobs_dir).release(self.r0)
+
+    def r1(self) -> tuple[EnteredCycle, RunControl]:
+        """R0's hold released untaken, R1 claims the cycle and enters it."""
+        self.release()
+        run_holding(self.stores, self.opened.hop)
+        return enter_cycle(self.opened), RunBoundary(self.stores, self.opened.hop).control
+
+
+@pytest.fixture
+def wired(built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot) -> _Runs:
+    opened, held_campaign = minted_root
+    CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(held_campaign.root_hop)))
+    declare_run_wiring(opened, effective_config(declared_launch.declared.spec).optimization.budget)
+    return _Runs(built_stores, opened)
+
+
+@pytest.fixture
+def runs(wired: _Runs) -> _Runs:
+    r0 = run_holding(wired.stores, wired.opened.hop)
+    wired.stores.campaigns.append(wired.opened.hop, RunPhaseRecord(state=Running()))
+    return wired._replace(r0=r0)
+
+
+def test_a_skip_and_a_one_round_press_stand_for_their_run_alone(runs: _Runs) -> None:
+    # Read before R1 enters: nothing at R0's release voids them by record, so only their hold can.
+    stores, subject = runs.stores, runs.stores.campaigns.subject(runs.opened.hop)
+    skip, one = runs.press(SkipSearchpointPayload), runs.press(SetSampleLookaheadPayload, cells=3)
+    runs.release()
+    assert runs.statuses(skip, one) == ["voided"] * 2, "a press of a released run reads as standing"
+    held = stores.commands.book().controls(subject)
+    assert (held.skips, held.lookahead) == ((), None), "the inbox kept a press whose run released"
+    read = read_command(stores, JobRegistry.attach(stores.jobs_dir), skip)
+    assert read.status == "cancelled", "a door read a released run's skip as working"
+    assert read.said.endswith(": its run released the cycle untaken"), f"a released skip, misworded: {read.said}"
+    with pytest.raises(ConflictError) as ended:
+        asyncio.run(HostSession(Caller(stores)).answer(TaskResultOf(skip)))
+    assert ended.value.code == "command_voided", "a host's task read a released run's skip as answered"
+    entered, r1 = runs.r1()
+    assert not r1.skip_requested() and r1.sample_lookahead() == UNARMED, "R1 took a press asked of R0"
+    entered.release()
+
+
+def test_every_round_turned_off_stays_off_across_its_runs_death(runs: _Runs) -> None:
+    # The switch's press ends the `auto` mode at its ack; its own depth stood for its run alone.
+    stores, subject = runs.stores, runs.stores.campaigns.subject(runs.opened.hop)
+    mode = runs.press(SetSampleLookaheadPayload, cells=2, auto=True)
+    off = runs.press(SetSampleLookaheadPayload, cells=3)
+    assert runs.statuses(mode, off) == ["voided", "accepted"], "a mode its slot no longer holds reads as standing"
+    read = read_command(stores, JobRegistry.attach(stores.jobs_dir), mode)
+    assert read.said.endswith(": a later look-ahead press ended it"), f"a replaced mode read as its run's: {read.said}"
+    with pytest.raises(ConflictError, match="a later look-ahead press ended it"):
+        asyncio.run(HostSession(Caller(stores)).answer(TaskResultOf(mode)))
+    runs.release()
+    assert runs.statuses(off) == ["voided"], "a released run's one-round press reads as standing"
+    assert stores.commands.book().lookahead(subject).press == UNARMED, "a dead run brought `auto` back"
+    entered, r1 = runs.r1()
+    assert r1.sample_lookahead() == UNARMED, "the next run walked at a mode turned off"
+    entered.release()
+
+
+def test_an_auto_asked_under_a_run_stands_for_the_next(runs: _Runs) -> None:
+    mode = runs.press(SetSampleLookaheadPayload, cells=2, auto=True)
+    runs.release()
+    assert runs.statuses(mode) == ["accepted"], "a mode fell with the run it was asked under"
+    entered, r1 = runs.r1()
+    assert r1.sample_lookahead().auto, "a mode asked under R0 did not stand for R1"
+    entered.release()
+
+
+def test_a_gates_close_voids_every_other_answer_it_held(runs: _Runs) -> None:
+    # A third answer lands after the take while the ledger still reads the gate.
+    runs.stores.campaigns.append(runs.opened.hop, gate := RunPhaseRecord(state=ArmsGate()))
+    arm = SubmittedArm(prompt_fields={"solve": {"instruction": "Held."}}, changes_description="mine")
+    first, second = (runs.press(SubmitArmsPayload, arms=[arm]) for _ in range(2))
+    control = RunBoundary(runs.stores, runs.opened.hop).control
+    control.take_submission(first)
+    third = runs.press(SubmitArmsPayload, arms=[arm])
+    control.void_submissions()
+    assert runs.statuses(first, second, third) == ["applied", "voided", "voided"], "an answer outlived its gate"
+    assert control.standing_submission(gate.timestamp) is None, "a closed gate's answer stands for the next gate"
+
+
+def test_turning_every_round_off_needs_no_run(wired: _Runs) -> None:
+    # No boundary comes to void the mode it ends: the mode reads ended off its slot.
+    mode = wired.press(SetSampleLookaheadPayload, cells=2, auto=True)
+    off = wired.press(SetSampleLookaheadPayload, cells=3)
+    assert wired.statuses(off) == ["applied"], "a press turning `auto` off was refused for want of a run"
+    assert wired.statuses(mode) == ["voided"], "a mode a press turned off reads as standing"
+    slot = wired.stores.commands.book().lookahead(wired.stores.campaigns.subject(wired.opened.hop))
+    assert slot.press == UNARMED, "`auto` stood after a press turned it off with no run"
 
 
 # Taken and voided are the next states of the one loop's two commands.

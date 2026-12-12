@@ -4,12 +4,15 @@ from typing import Any
 
 from pydantic import Field
 
+from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.draft_campaign import DraftCriterion, draft_modes, mode_exclusions, owned_draft
 from promptpotter.application.datasets.origin_readiness import SETUP_STEP_TITLES, OriginReadiness, origin_readiness
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.hierarchy_listing import draft_starts
-from promptpotter.application.jobs.launcher.admission import account_wallet, draft_sends, launch_bound
+from promptpotter.application.jobs.launcher.admission import NO_REQUEST, account_wallet, draft_sends, launch_bound
+from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import (
+    Resolution,
     ServedPipeline,
     draft_pipeline,
     draft_source,
@@ -25,7 +28,7 @@ from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, Setup
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.money_admit import launch_refusal
+from promptpotter.domain.money_admit import declare_run_budget, launch_refusal
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
@@ -34,7 +37,9 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import PotterError
 
 
 class DraftDependency(PipelineDependency):
@@ -113,6 +118,7 @@ class DraftReopenResponse(StrictModel):
     turn_owed: bool = Field(
         description="A check-in turn is owed: none set this draft up and no prompt is authored; false, only a re-run buys one."
     )
+    turn_refusal: Refusal | None = Field(description="What refuses a check-in turn now; null where one may be bought.")
     start: HeldStart | None = Field(description="The Start holding it; set, a reopen offers no second Start.")
 
 
@@ -132,16 +138,51 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
         for event in stores.commands.book().subject_events(draft_subject(draft.draft_id))
         if isinstance(event, CommandRecord) and event.kind == CommandKind.START_CHECKIN
     ]
+    pipeline = draft_pipeline(stores, draft, served)
+    refused = turn_refusal(stores, draft, pipeline, draft_source(stores, draft).dataset)
     return DraftReopenResponse(
         draft=draft_wire(stores, draft, served),
         resolution=draft.resolution,
         turn_owed=draft.resolver_owed(),
+        turn_refusal=None if refused is None else Refusal.of(refused),
         start=None if stage is None else HeldStart(stage=stage, command_id=filed[-1]),
     )
 
 
 # What the draft holds that its wire serves as held: every other field is a read of it.
 _SERVED_AS_HELD = set(DraftCampaignWire.model_fields) & set(DraftFile.model_fields) - {"config"}
+
+
+def checkin_provider(stores: Stores) -> str:
+    """The provider answering a check-in's call: a turn's, and a launch's framing."""
+    return checkin_manifest(stores.root).config.answered_by()[0]
+
+
+def turn_refusal(
+    stores: Stores, draft: DraftFile, pipeline: Resolution, dataset: DatasetDefinition | None
+) -> PotterError | None:
+    """THE refusal a check-in turn on *draft* meets before its paid call, answered, never raised: what run init
+    refuses (a turn's prompt slots are the chain's), then its provider's unpaid key. `resolve-origin` raises it, a
+    reopened draft serves it; a route stands, since a turn may set the model that clears it."""
+    if (refused := unrunnable_refusal(pipeline, draft.dataset_name, dataset)) is not None:
+        return refused
+    send = provider_send(stores.api_keys.load(), checkin_provider(stores))
+    return send.unpaid() if send.payer is None else None
+
+
+def draft_launch_refusal(
+    stores: Stores, draft: DraftFile, pipeline: Resolution, requested: Budget
+) -> PotterError | None:
+    """THE refusal a single-run Start of *draft* asking *requested* meets, answered, never raised: its money's as its
+    act declares it, run init's (`wiring.py::bind_resolution`), then its mint's routes'. `start-checkin` raises it at
+    its ask, the draft serves it."""
+    declared, _ = declare_run_budget(pipeline.cycle.config.optimization.budget, armed=Budget(), requested=requested)
+    sends, tier = draft_sends(stores, draft), tier_ceiling(stores)
+    return (
+        launch_refusal(account_wallet(stores), declared, sends, tier=tier, refusing=None)
+        or unrunnable_refusal(pipeline, draft.dataset_name, draft_source(stores, draft).dataset)
+        or route_refusal(pipeline, stores=stores)
+    )
 
 
 def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftCampaignWire:
@@ -153,15 +194,8 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
-    # The refusal this Start's press meets: its money's, run init's (`wiring.py::bind_resolution`), then
-    # its mint's routes'.
+    refused = draft_launch_refusal(stores, draft, pipeline, NO_REQUEST)
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
-    tier = tier_ceiling(stores)
-    refused = (
-        launch_refusal(wallet, config.optimization.budget, sends, tier=tier, refusing=None)
-        or unrunnable_refusal(pipeline, draft.dataset_name, draft_source(stores, draft).dataset)
-        or route_refusal(pipeline, stores=stores)
-    )
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
     return DraftCampaignWire(
         **draft.model_dump(include=_SERVED_AS_HELD),

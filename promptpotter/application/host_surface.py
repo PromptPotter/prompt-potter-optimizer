@@ -489,7 +489,9 @@ class HostSession:
                 raise RefusalError(refusal)
             case CommandAckRecord(status="rejected", detail=detail):
                 raise ConflictError(f"{read.kind}: {detail}", code="command_rejected")
-            case CommandAckRecord(status="cancelled" | "voided" as ended):
+            # The book's status, never the end's: a press its run released untaken still ends `accepted` until a
+            # boundary voids it, and a filing whose filer died has no end.
+            case _ if (ended := owned.status) in ("cancelled", "voided"):
                 raise ConflictError(read.said, code="command_cancelled" if ended == "cancelled" else "command_voided")
         if tool.answers() is None:
             accepted = CommandAcceptedBody(command_id=task_id, subject=read.subject)

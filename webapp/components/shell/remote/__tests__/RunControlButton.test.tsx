@@ -85,7 +85,7 @@ describe("RunControlButton — the dock words the cycle it views", () => {
         <RunControlButton />
       </InWorkspace>,
     );
-    expect(await screen.findByText(REFUSED_WORDS)).toBeTruthy();
+    expect(await screen.findByText(`Last launch refused: ${REFUSED_WORDS}`)).toBeTruthy();
     expect(screen.getByRole("button", { name: START_WORDS })).toBeTruthy();
   });
 

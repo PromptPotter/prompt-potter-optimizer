@@ -84,6 +84,13 @@ READ_ONLY = worded_refusal("read_only", "You read this run; acting on it is not 
 
 
 RUN_ACTION_WORDS: Worded[RunAction, str] = Worded({"pause": "Pause run", "resume": "Resume run", "start": "Start run"})
+#: How every surface words a cycle's last launch's refusal beside the offer it never withholds.
+REFUSED_WITH_WORDS: Worded[Literal["refused_with"], str] = Worded({"refused_with": "Last launch refused"})
+
+
+def _said(refusal: Refusal) -> dict[str, object]:
+    """What a refusal says, as served: a kept one read back off its line equals the live one it was."""
+    return refusal.model_dump(mode="json", include={"code", "message", "details"})
 
 
 class RunAdmission(FrozenModel):
@@ -94,7 +101,9 @@ class RunAdmission(FrozenModel):
     refusal: Refusal | None = Field(description="Why none is offered; null where one is.")
     payload: dict[str, dict[str, ActValue]] = Field(description="What the offered start or resume sends, as served.")
     stop_acts: tuple[NextAct, ...] = Field(description="Acts past the stop its reader files, `start-run` if admitted.")
-    refused_with: Refusal | None = Field(description="How the last claim ended before a run; null once a job claims.")
+    refused_with: Refusal | None = Field(
+        description="Last claim's end before any run, never a bar; null once claimed, or where `refusal` says the same."
+    )
 
     @staticmethod
     def launches(run: RunState) -> bool:
@@ -107,40 +116,41 @@ class RunAdmission(FrozenModel):
         """Read only through `admission.py::admitted`: a verb either input refuses is not offered."""
         info = RUN_PHASE_INFO[run.run_phase]
         pausing = info.action == "pause"
+        # The phase's verb is refused by the def its handler raises, read whole.
         declined = run.pause_refusal if pausing else run.start_refusal
-        refusal: Refusal | None = None
-        if info.action is None:
-            refusal = info.refusal
-        elif declined:
-            # The phase names a verb its producer does not admit yet; a pause, an inner run and a
-            # line moved on say their own refusal.
-            own = pausing or run.inner or run.runs_on is not None
-            refusal = worded_refusal("run_declined", declined) if own else info.refusal
+        refusal = info.refusal if info.action is None else declined
         refuses_launch = cls.launches(run) and (launch_refusal is not None or run.runs_on is not None)
+        # The refusal the offer says, as raised, before it is worded as the act it bars.
+        says = refusal
         if refuses_launch and refusal is None and launch_refusal and (action := info.action):
             # A preflight refusal names the act it bars, the dock's collapsed line being its head.
             said = f"{RUN_ACTION_WORDS[action]} is refused: {launch_refusal.message}"
-            refusal = Refusal(**{**dict(launch_refusal), "message": said})
+            refusal, says = Refusal(**{**dict(launch_refusal), "message": said}), launch_refusal
         if refusal is None:
             # The run asks its verb alone: a reader who may not file it reads the run.
             if info.action and not any(info.action in k.run_actions for k in filable):
                 refusal = READ_ONLY
         elif refusal.next_acts:
             # Its own refusal stands with the acts past it its reader files; none, it reads the run.
-            filed = acts_filed(refusal.next_acts, filable)
-            refusal = Refusal(**{**dict(refusal), "next_acts": filed}) if filed else READ_ONLY
+            if filed := acts_filed(refusal.next_acts, filable):
+                refusal = Refusal(**{**dict(refusal), "next_acts": filed})
+            else:
+                refusal, says = READ_ONLY, None
         stop = None if run.stop is None else run.stop.stop_reason
         named = () if stop is None else STOP_REASON_INFO[stop].next_acts
         acts = acts_filed(tuple(a for a in named if not refuses_launch or a.kind != "start-run"), filable)
         offers = info.action if refusal is None else None
+        ended = run.refused_with
+        if ended is not None and says is not None and _said(ended) == _said(says):
+            # The last claim's end the offer's own refusal says is said once, by the offer, at every door.
+            ended = None
         return cls(
             offers=offers,
             label=offers and RUN_ACTION_WORDS[offers],
             refusal=refusal,
             payload={} if pausing else {k: v for act in acts for k, v in act.payload.items()},
             stop_acts=acts,
-            refused_with=(ended := run.refused_with)
-            and Refusal(**{**dict(ended), "next_acts": acts_filed(ended.next_acts, filable)}),
+            refused_with=ended and Refusal(**{**dict(ended), "next_acts": acts_filed(ended.next_acts, filable)}),
         )
 
 

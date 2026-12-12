@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 | L (r01c) | r01b: offers, a draft's turn refusal, presses taken by their run; r01c: a per-read host column, the listing a read; r01e: a launch's ending on its box END line, waits on R18's box-line step |
+| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (r01c) | r01c: a per-read host column, the listing a read, a banked answer's command, a skip's searchpoint; r01e: R18's box-line step |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
@@ -39,7 +39,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | decision: a run's budget read live |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row | L (moved once, r18c) | — |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 2 rows | L (moved once, r18c) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decision: `answer_format` |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
@@ -64,10 +64,9 @@ stands · keys: L moved once (an empty step).
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
-Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · keys: L (the command log) · files: `commands/`,
-`command_kinds.py`, `command_payloads.py`, `phases.py` · needs: `r01b` (offers, a draft's turn refusal, presses taken
-by their run), `r01c` (a per-read host column, the listing a read), `r01e` (a launch's ending on its box END line; waits
-on R18's box-line step).
+Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
+files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: `r01c` (a per-read host column, the
+listing a read, a banked answer's command, a skip's searchpoint), `r01e` (a launch's ending on its box END line; waits on R18's box-line step).
 
 - **Every launch's ending files on its box END line** (w10-jobs, r04): every launch, queued or not, is asked with
   its command id and ends on its box log ended line: the refusal no run of it declared (`JobEnded.refusal`) and what
@@ -75,16 +74,21 @@ on R18's box-line step).
   (`LaunchStanding`), which R01 re-sources; beside it `machine_status.py::machine_status` words them by job,
   `quota.py::campaigns_today` asks only whether one was filed, and `run_state.py::derive_run_state` serves a cycle's
   last claim's (`RunState.refused_with`). Root: a launch's ending is its command's, filed once by kind. **Rides
-  with:** area 06's chain, `r01b` link 7; waits on R18's box-line step. **Re-test:** a released launch's ending is read off its command.
-- **Propose reads the launch refusal, not its turn's** (x14-refuse, 12-02): a check-in's Propose is disabled
-  by the draft's served `launch_refusal`, which also holds refusals that bar a launch but not a check-in turn,
-  so a draft a turn could serve can read refused. Root: the draft serves its turn's own refusal beside the
-  launch's. **Rides with:** `r01b` links 5–6 (operator, 2026-12-12: a last launch refused keeps Start offered,
-  worded "last launch refused"). **Re-test:** a draft refused only for launch offers Propose.
+  with:** area 06's chain, `r01e` (designed after R18's box-line step). **Re-test:** a released launch's ending is read off its command.
 - **A read is filed as a command** (g3-schedule, 12-09): `list-api-tokens` appends `commands.jsonl` and moves the
   workspace feed, which is why the walk needs a writer project (`touch-writes`). Root: a read goes through a read
   route. **Rides with:** `r01c` (operator, 2026-12-12: no host tool; a per-read host column). **Re-test:** after the walk, the walk home's
   `commands.jsonl` is unchanged.
+- **A banked answer reads `voided`** (r01b, 12-12): an arms answer is banked before its ack
+  (`runner/round.py::operator_arms`, `_take`). A producer lost between the two leaves a resume that uses the banked
+  answer (`standing.submitted`), while the command reads `voided`, because its hold was released. The banked
+  `RoundProposedRecord` names no command. Root: a banked round names the command it answers, so the press reads what
+  took it (key L, one step). **Rides with:** `r01c`. **Re-test:** a producer killed between bank and ack, then
+  resumed, leaves the press `applied`.
+- **A skip names no searchpoint** (r01b, 12-12): a `skip-searchpoint` asked for candidate A and taken after A's walk
+  ended cuts the next candidate's walk. `SkipSearchpointPayload` names no candidate. Root: a skip names what it skips,
+  and only that walk takes it (key L, one step). **Rides with:** `r01c`. **Re-test:** a skip taken after its
+  candidate's walk ended reads `voided`, and the next walk runs whole.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
@@ -326,7 +330,7 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
 Lane B, last · **PARTLY** · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · keys: L · files:
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 2 rows stand · keys: L · files:
 `data_root.py`, `maintenance/`, `deploy-linux/update.sh`.
 
 - **A deploy moves the live tree under the running server** (deploy gap, 11-29): `deploy-linux/update.sh`
@@ -337,6 +341,11 @@ framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row s
   the live one, and switches at the stop. The window `update.sh`'s deploy lock covers shrinks to stop→start when this lands. **Re-test:**
   `deploy-linux/update.sh` runs no `git reset` on the live tree. Unrun until the first deploy carrying the lock:
   `update.sh`'s `flock -w` riding out a probe's shared lock, and `land-data` under the held lock on Linux.
+- **A command's kept answer is outside the landing key** (r01b, 12-12): a replayed ask answers from its kept
+  `CommandAckRecord.answer: dict[str, Any] | None` (`domain/command_events.py:124`), e.g. `resolve-origin`'s
+  `DraftCampaignWire`. `scripts/build_specs.py::landing_key_table` hashes no answer's shape, so a wire field added or
+  renamed breaks an old kept answer on replay, with no step. Root: a kept answer is a typed row whose shape the key
+  hashes, so its move is one step. **Re-test:** a field added to `DraftCampaignWire` moves `landing_key.json`.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 

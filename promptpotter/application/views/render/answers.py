@@ -28,7 +28,7 @@ from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.command_payloads import CommandPayload, HeadToHeadRequest, MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import AHEAD_LABELS
-from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyResponse
+from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
 from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
@@ -52,6 +52,9 @@ def command(_params: ReadParams, read: CommandReading, _caller: Caller) -> Comma
     return CommandResult(
         data=read.model_dump(mode="json"), human="\n".join((f"{said} {read.said}", *acts_line(read.next_acts)))
     )
+
+
+_LAST_LAUNCH = REFUSED_WITH_WORDS["refused_with"]
 
 
 def _cycle_line(cycle: HierarchyCycle, *, active: bool) -> str:
@@ -79,7 +82,7 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
         for cycle in campaign.children:
             lines.append(_cycle_line(cycle, active=cycle.address == active))
             if (refused := cycle.state.admission.refused_with) is not None:
-                lines += [f"    refused: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
+                lines += [f"    {_LAST_LAUNCH}: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
             if (climb := cycle.climb) is not None:
                 lines.append(f"    {said_text(climb)}")
             lines.append("    " + " · ".join(said_text(r) for r in cycle.figures))
@@ -140,7 +143,7 @@ def dashboard(
     if dash.stop is not None:
         lines.append(dash.stop.said)
     if (refused := admission.refused_with) is not None:
-        lines += [f"refused: {refused.message}", *acts_line(refused.next_acts)]
+        lines += [f"{_LAST_LAUNCH}: {refused.message}", *acts_line(refused.next_acts)]
     if admission.refusal is None:
         lines.append(f"next: {admission.offers}")
     else:

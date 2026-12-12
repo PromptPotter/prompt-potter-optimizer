@@ -257,14 +257,18 @@ class ProducerReading(FrozenModel):
         return self.open_for_s is not None and self.open_for_s >= CALL_HOLDS_AFTER_S
 
 
+def worded_refusal(code: ServedCode, said: str, *acts: NextAct) -> Refusal:
+    return Refusal(code=code, message=said, details={}, next_acts=acts)
+
+
 # `RunState`'s inner branches say each kind's row's sentence (`Row.on_inner`), as the refusing command and the served
 # offer do.
 # What a loop press says of a cycle no run holds: its run state's, and its handler's for an ask that found no job
 # holding the cycle (`cycle_acts.py::accepted_standing`).
-PAUSE_NO_RUN = "No run of this cycle is in flight to pause."
-SKIP_NO_WALK = "No searchpoint is being scored to skip."
-ARMS_NO_GATE = "This cycle is not holding for a round's arms."
-LOOKAHEAD_NO_RUN = "No run of this cycle is in flight to hold calls ahead for."
+PAUSE_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in flight to pause.")
+SKIP_NO_WALK = worded_refusal("run_declined", "No searchpoint is being scored to skip.")
+ARMS_NO_GATE = worded_refusal("run_declined", "This cycle is not holding for a round's arms.")
+LOOKAHEAD_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in flight to hold calls ahead for.")
 
 
 class RunState(NamedTuple):
@@ -303,22 +307,25 @@ class RunState(NamedTuple):
         )
 
     @property
-    def start_refusal(self) -> str:
-        """Why `start-run` / `resume` is refused; empty where one is admitted."""
+    def start_refusal(self) -> Refusal | None:
+        """Why `start-run` / `resume` is refused, as its handler raises and its offer serves; null where
+        one is admitted. An inner or superseded cycle is refused even where resumable."""
         if self.inner:
-            return INNER_LAUNCH_REFUSAL
+            return worded_refusal("run_declined", INNER_LAUNCH_REFUSAL)
         if self.successor is not None:
-            return self.successor.label
+            return worded_refusal("run_declined", self.successor.label)
         if self.resumable:
-            return ""
-        return "A run of this cycle is in flight. Pause it or let it end, then ask again."
+            return None
+        return RUN_PHASE_INFO[self.run_phase].refusal or worded_refusal(
+            "run_declined", "A run of this cycle is in flight. Pause it or let it end, then ask again."
+        )
 
     @property
-    def pause_refusal(self) -> str:
-        """Why `pause` is refused; empty where it is admitted."""
+    def pause_refusal(self) -> Refusal | None:
+        """Why `pause` is refused; null where it is admitted."""
         if self.inner:
-            return INNER_PAUSE_REFUSAL
-        return "" if self.producer.attached else PAUSE_NO_RUN
+            return worded_refusal("run_declined", INNER_PAUSE_REFUSAL)
+        return None if self.producer.attached else PAUSE_NO_RUN
 
     @property
     def _walking(self) -> bool:
@@ -326,34 +333,36 @@ class RunState(NamedTuple):
         return RUN_PHASE_INFO[self.run_phase].walks and self.producer.appending
 
     @property
-    def skip_refusal(self) -> str:
-        """Why `skip-searchpoint` is refused; empty where it is admitted."""
+    def skip_refusal(self) -> Refusal | None:
+        """Why `skip-searchpoint` is refused; null where it is admitted."""
         if self.inner:
-            return INNER_SKIP_REFUSAL
-        return "" if self._walking else SKIP_NO_WALK
+            return worded_refusal("run_declined", INNER_SKIP_REFUSAL)
+        return None if self._walking else SKIP_NO_WALK
 
     @property
-    def lookahead_refusal(self) -> str:
-        """Why `set-sample-lookahead` for ONE round is refused; empty where it is admitted. `auto`
+    def lookahead_refusal(self) -> Refusal | None:
+        """Why `set-sample-lookahead` for ONE round is refused; null where it is admitted. `auto`
         is a mode and a disarm removes an arming, so neither needs a walk and neither is refused.
         A launch still starting takes it too: its run boundary spares what its own hold was asked."""
         if self._walking or self.run_phase in (RunPhase.QUEUED, RunPhase.STARTING):
-            return ""
+            return None
         return LOOKAHEAD_NO_RUN
 
-    def arms_refusal(self, keep: Sequence[int]) -> str:
-        """Why `submit-arms` keeping the drafts at *keep* is refused; empty where it is admitted."""
+    def arms_refusal(self, keep: Sequence[int]) -> Refusal | None:
+        """Why `submit-arms` keeping the drafts at *keep* is refused; null where it is admitted."""
         if self.inner:
-            return INNER_ARMS_REFUSAL
+            return worded_refusal("run_declined", INNER_ARMS_REFUSAL)
         if self.run_phase is not RunPhase.GATE:
             return ARMS_NO_GATE
         if not keep:
-            return ""
+            return None
         if not self.drafts:
-            return "No proposer ran this round, so there is no draft to keep."
+            return worded_refusal("run_declined", "No proposer ran this round, so there is no draft to keep.")
         if stray := sorted(i for i in keep if i >= self.drafts):
-            return f"This round holds drafts 0 to {self.drafts - 1}; there is no draft {stray}."
-        return ""
+            return worded_refusal(
+                "run_declined", f"This round holds drafts 0 to {self.drafts - 1}; there is no draft {stray}."
+            )
+        return None
 
 
 class RunPhaseInfo(NamedTuple):
@@ -374,10 +383,6 @@ class RunPhaseInfo(NamedTuple):
 
 
 QUEUE_STARTS_ITSELF = "it starts by itself when a slot frees"
-
-
-def worded_refusal(code: ServedCode, said: str, *acts: NextAct) -> Refusal:
-    return Refusal(code=code, message=said, details={}, next_acts=acts)
 
 
 RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(

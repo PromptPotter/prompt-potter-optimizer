@@ -7,7 +7,12 @@ from typing import Any, Final, Self, get_args
 
 from promptpotter.application import library
 from promptpotter.application.commands.dispatcher import Dispatched, DispatchedToDraft, Handled, Replaying
-from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire, read_draft_wire
+from promptpotter.application.datasets.draft_build import (
+    DraftCampaignWire,
+    kept_draft_wire,
+    read_draft_wire,
+    turn_refusal,
+)
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
@@ -20,7 +25,7 @@ from promptpotter.application.maintenance.archive_maintenance import (
     reclaim_dataset,
     restore_measurement_archive,
 )
-from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served, unrunnable_refusal
+from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import DraftOpenedEffect
 from promptpotter.domain.command_payloads import (
@@ -169,12 +174,10 @@ async def resolve_origin(dispatched: DispatchedToDraft[ResolveOriginPayload]) ->
             "authored. Re-run the check-in to buy one.",
             code=RESOLVER_NOT_OWED,
         )
-    # Before the paid call: the turn's prompt slots are the chain's declared prompt fields, and no turn
-    # is bought on what run init refuses (the routes stand: a turn may set the model that clears one).
     source = draft_source(stores, draft)
     served = await source_served(stores, source)
     pipeline = draft_pipeline(stores, draft, served)
-    if (refused := unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)) is not None:
+    if (refused := await asyncio.to_thread(turn_refusal, stores, draft, pipeline, source.dataset)) is not None:
         raise refused
     try:
         turned = await resolve_origin_turn(stores=stores, draft=draft, pipeline=pipeline)

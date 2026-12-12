@@ -130,7 +130,7 @@ function SetupBlocks({ flow }: { flow: IngestFlow }) {
             cases the model must respect — a few sentences is plenty.
           </p>
           {!flow.inputText.trim() && flow.phase.stage === "awaiting-context" ? (
-            <ProposeFromRows refusal={flow.phase.draft.launch_refusal} onPropose={flow.submitContext} />
+            <ProposeFromRows refusal={flow.turnRefusal} onPropose={flow.submitContext} />
           ) : null}
         </div>
       ) : null}
@@ -138,15 +138,25 @@ function SetupBlocks({ flow }: { flow: IngestFlow }) {
   );
 }
 
-// A paid turn reads its refusal off the draft, as Start does: refused, it is disabled beside why.
+// A paid turn reads its own refusal off the draft's read, as Start reads its: refused, it is disabled beside why.
 export function ProposeFromRows({ refusal, onPropose }: { refusal: Refusal | null; onPropose: () => void }) {
   return (
     <>
       <Button onClick={onPropose} disabled={refusal !== null}>
         Propose it from the rows
       </Button>
-      {refusal ? <Said tone="warn" label={refusal.message} /> : null}
-      {refusal ? <RefusalDoors refusal={refusal} /> : null}
+      <RefusedBeside refusal={refusal} />
+    </>
+  );
+}
+
+// A paid turn's refusal beside the button it disables: its sentence, then its doors.
+function RefusedBeside({ refusal }: { refusal: Refusal | null }) {
+  if (refusal === null) return null;
+  return (
+    <>
+      <Said tone="warn" label={refusal.message} />
+      <RefusalDoors refusal={refusal} />
     </>
   );
 }
@@ -267,9 +277,10 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         <p role="status">
           The check-in came back degraded — {degradedCause}. Re-run it, or adjust the setup
           below by hand before starting.{" "}
-          <button type="button" disabled={flow.busy} onClick={flow.rerunCheckin}>
+          <button type="button" disabled={flow.busy || flow.turnRefusal !== null} onClick={flow.rerunCheckin}>
             {flow.busy ? "Re-running…" : "Re-run check-in"}
           </button>
+          <RefusedBeside refusal={flow.turnRefusal} />
         </p>
       ) : null}
 

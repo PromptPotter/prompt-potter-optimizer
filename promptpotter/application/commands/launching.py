@@ -23,6 +23,7 @@ from promptpotter.application.datasets.authored import (
     committed_task_context,
     effective_config,
 )
+from promptpotter.application.datasets.draft_build import checkin_provider, draft_launch_refusal
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
@@ -45,6 +46,7 @@ from promptpotter.application.jobs.launcher.admission import (
     admit_job,
     admitted_off_loop,
     campaign_sends,
+    cycle_launch_refusal,
     draft_sends,
     land_admitted,
     paid_call,
@@ -55,15 +57,15 @@ from promptpotter.application.jobs.launcher.admission import (
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent
 from promptpotter.application.jobs.reaper import sweep
-from promptpotter.application.optimizer_manifest import checkin_manifest, select_optimizer
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
+    Resolution,
     ServedPipeline,
     cycle_config,
     draft_pipeline,
     draft_source,
     laid_config,
     permitted_narrowing,
-    source_config,
     source_served,
     steer_verdict,
 )
@@ -99,13 +101,13 @@ from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing
 from promptpotter.domain.pipeline_schema import NodeConfigParam
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError
+from promptpotter.shared.errors import ConflictError, NotFoundError, SendRefusedError
 from promptpotter.shared.identity import Asker, acting_principal
 
 
@@ -142,18 +144,26 @@ def _fork_ask(stores: Stores, parent: CampaignCycle, payload: ForkCyclePayload, 
     return LaunchAsk(None, parent.campaign, config.optimization.budget, sends, armed, payload.budget)
 
 
+def fork_refusal(
+    stores: Stores, at: CampaignCycle, payload: ForkCyclePayload, config: CampaignConfig
+) -> SendRefusedError | None:
+    """THE money refusal a fork of *at* laid as *config* meets, answered, never raised, on the ask its act admits
+    (`_fork_ask`): its handler raises it at the ask, its preview serves it."""
+    ask = _fork_ask(stores, at, payload, config)
+    asked, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
+    return launch_refusal(account_wallet(stores), asked, ask.sends, tier=tier_ceiling(stores), refusing=None)
+
+
 def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
-    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight, on the ask
-    its act would admit (`_fork_ask`)."""
+    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight
+    (`fork_refusal`)."""
     at = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
     narrowing = permitted_narrowing(stores, at)
     steer = steer_verdict(stores, narrowing, overlay)
     refused = None
     if steer != "refused":
         payload = ForkCyclePayload(**dict(hop), start=CycleStart(pipeline_overlay=overlay))
-        ask = _fork_ask(stores, at, payload, fork_laid(stores, at, payload)[1].config)
-        asked, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
-        refused = launch_refusal(account_wallet(stores), asked, ask.sends, tier=tier_ceiling(stores), refusing=None)
+        refused = fork_refusal(stores, at, payload, fork_laid(stores, at, payload)[1].config)
     return ForkPreviewResponse(
         steer=steer,
         permitted=permitted_models_from_narrowing(narrowing),
@@ -239,14 +249,12 @@ def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandC
         if job.queued:
             acts.append(CommandCall(CancelQueuedRunPayload(job_id=job.job_id), key, door=door))
             continue
-        if job.holder.slot == "spawner":
-            raise ConflictError(f"{job.what}: {CommandKind.PAUSE.on_inner}", code="task_uncancellable")
         if job.hop is None:
             raise ConflictError(f"{job.what} names no cycle to pause yet; cancel again", code="task_uncancellable")
         if not job.runs_in(stores.campaigns.workspace):
             raise ConflictError(f"{job.what} runs in a workspace this caller does not hold", code="task_uncancellable")
         if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
-            raise ConflictError(f"{job.what}: {refusal}", code="task_uncancellable")
+            raise ConflictError(f"{job.what}: {refusal.message}", code="task_uncancellable")
         pause = PauseCyclePayload(**dict(job.hop), reason="command cancelled")
         acts.append(CommandCall(pause, key, door=door))
     return acts
@@ -329,7 +337,7 @@ async def framing_paid(session: Launch, task_text: str | None, *, adopting: str 
     stores, draft_id = session.store, mint_draft_id()
     make_dirs(stores.drafts.draft_dir(draft_id))
     try:
-        provider = checkin_manifest(stores.root).config.answered_by()[0]
+        provider = checkin_provider(stores)
         # Each prompt field the chain's prompt nodes declare, once per node declaring it.
         fields = (f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields)
         with scoped(ledger=draft_ledger(stores, draft_id)):
@@ -356,19 +364,21 @@ async def _reachable(stores: Stores, campaign: Campaign) -> None:
     await refuse_unreachable(stores, dataset, CONNECTORS.get(campaign.connector), dataset.endpoint)
 
 
-def _start_refused(stores: Stores, hop: CycleHop, payload: StartRunPayload, *, own_job: str | None) -> None:
-    """Refused before a slot is taken, and again in its job's act, its own claim refusing nothing: a rewind past the
-    last close is the operator's to fix."""
-    run_state = stores.campaigns.run_state(hop, own_job=own_job)
-    if run_state.start_refusal:
-        raise ConflictError(run_state.start_refusal, code="command_rejected")
+def _start_refused(stores: Stores, at: CampaignCycle, payload: StartRunPayload, *, own_job: str | None) -> None:
+    """Refused at its ask, as its offer serves (`cycle_launch_refusal`), and again in its job's act, its own claim
+    refusing nothing and its money its live admission's; a rewind past the last close is the operator's to fix."""
+    run_state = stores.campaigns.run_state(at.hop, own_job=own_job)
+    if refused := run_state.start_refusal:
+        raise RefusalError(refused)
+    if own_job is None and (barred := cycle_launch_refusal(stores, at, payload.budget)) is not None:
+        raise barred
     if (after := payload.mode.from_round) is not None:
-        stores.campaigns.rewind_enters(hop, after)
+        stores.campaigns.rewind_enters(at.hop, after)
 
 
 async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> LaunchAnswer:
     stores, payload, at = dispatched.dispatcher.stores, dispatched.payload, dispatched.at
-    _start_refused(stores, at.hop, payload, own_job=None)
+    await asyncio.to_thread(_start_refused, stores, at, payload, own_job=None)
     holder = CampaignLaunch(campaign_dataset(stores, at.campaign).name, slot=dispatched.call.slot)
     return _answered(dispatched, await _asked(dispatched, holder, hop=at.hop))
 
@@ -377,7 +387,7 @@ async def _start_run_act(acting: _Acting[StartRunPayload]) -> CycleHop:
     """Admits, on the cycle its job claimed at its ask."""
     stores, payload = acting.stores, acting.payload
     at = stores.campaigns.campaign_cycle(CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id))
-    _start_refused(stores, at.hop, payload, own_job=acting.job.job_id)
+    _start_refused(stores, at, payload, own_job=acting.job.job_id)
     await _reachable(stores, at.campaign)
     declared, armed = cycle_config(stores, at).config.optimization.budget, stores.campaigns.armed_budget(at)
     sends = campaign_sends(stores, at)
@@ -389,7 +399,9 @@ async def _start_run_act(acting: _Acting[StartRunPayload]) -> CycleHop:
 async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> LaunchAnswer:
     stores, payload, at = dispatched.dispatcher.stores, dispatched.payload, dispatched.at
     # Every refusal its start owes, before a slot is asked: its job's act lays the start again.
-    fork_laid(stores, at, payload)
+    laid = fork_laid(stores, at, payload)[1]
+    if (refused := await asyncio.to_thread(fork_refusal, stores, at, payload, laid.config)) is not None:
+        raise refused
     name, on = campaign_dataset(stores, at.campaign).name, at.campaign.campaign_id
     # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
     await asyncio.to_thread(library.bank_versions, stores, payload.start, experiment=payload.campaign_id)
@@ -453,7 +465,7 @@ async def _leave_parent(dispatcher: CommandDispatcher, parent: CycleHop, fork: C
     if await asyncio.to_thread(dispatcher.job_registry.cancel_queued, holder.job.job_id) is not None:
         return
     pause = PauseCyclePayload(**dict(parent), reason=f"superseded by fork {fork.cycle_id}")
-    with contextlib.suppress(ConflictError):
+    with contextlib.suppress(RefusalError):
         await dispatcher.dispatch(CommandCall(pause, door=door))
 
 
@@ -547,12 +559,12 @@ async def _arm_act(acting: _Acting[MintHeadToHeadPayload]) -> CycleHop:
     return await acting.minted(source, arms=payload.head_to_head)
 
 
-async def _checkin_served(stores: Stores, draft_id: str) -> tuple[DraftFile, ServedPipeline]:
+async def _checkin_served(stores: Stores, draft_id: str) -> tuple[DraftFile, ServedPipeline, Resolution]:
     """Refused on the Start's one backend read, which its open lands on."""
     draft = owned_draft(stores, draft_id)
     served = await source_served(stores, draft_source(stores, draft))
-    assert_origin_ready(draft, draft_pipeline(stores, draft, served))
-    return draft, served
+    assert_origin_ready(draft, pipeline := draft_pipeline(stores, draft, served))
+    return draft, served, pipeline
 
 
 async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Handled[LaunchAnswer]:
@@ -560,7 +572,7 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> H
     waits, and is not found once it minted. A retry under its key answers the first launch, minted or not
     (`relaunched`). The handler's own claim is let go before a job's process starts: its act takes it again."""
     stores, start, claim = dispatched.dispatcher.stores, dispatched.payload, dispatched.claim
-    draft, served = await _checkin_served(stores, claim.draft_id)
+    draft, served, pipeline = await _checkin_served(stores, claim.draft_id)
     # Named for its queue by the draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
     holder = CampaignLaunch(draft.dataset_name, slot=dispatched.call.slot, draft_id=claim.draft_id)
     if (arms := start.head_to_head) is not None:
@@ -568,6 +580,8 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> H
         source = open_source(stores, None, None, claim=claim, served=served)
         asked = await _arms_asked(dispatched, holder, arms, source)
     else:
+        if refused := await asyncio.to_thread(draft_launch_refusal, stores, draft, pipeline, start.budget):
+            raise refused
         asked = await _asked(dispatched, holder)
     claim.release()
     return Handled(_answered(dispatched, asked), ack="accepted")
@@ -584,10 +598,10 @@ async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:
     owned_draft(stores, start.draft_id)
     claim = stores.drafts.claim(start.draft_id)
     try:
-        draft, served = await _checkin_served(stores, start.draft_id)
+        draft, served, pipeline = await _checkin_served(stores, start.draft_id)
         if arms is None:
             await refuse_unreachable(stores, None, served.connector, served.endpoint)
-            declared = source_config(stores, draft_source(stores, draft)).optimization.budget
+            declared = pipeline.cycle.config.optimization.budget
             ask = LaunchAsk(None, None, declared, draft_sends(stores, draft), Budget(), start.budget)
             await admit_alone(ask, acting.opening)
         adopting = start.draft_id if arms is None or acting.seat == arms.arms[-1].arm_key else None

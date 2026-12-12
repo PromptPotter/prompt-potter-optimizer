@@ -35,6 +35,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.phases import ARMS_NO_GATE, LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, SKIP_NO_WALK
 from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import MONEY_AXES
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.shared.errors import ConflictError, CycleBusyError, NotFoundError, OperatorInputError
@@ -114,13 +115,13 @@ def read_payload_file(path: Path) -> Any:
         raise OperatorInputError(str(exc)) from exc
 
 
-def accepted_standing(hold: str | None, refusal: str, unheld: str = "") -> Handled[None]:
+def accepted_standing(hold: str | None, refusal: Refusal | None, unheld: Refusal | None = None) -> Handled[None]:
     """A loop press, accepted for the loop to take and stamped with *hold*, the job that held its cycle when it was
     asked, so a run takes only a press of its own. Refused where no running loop will take it: *refusal*, its kind's of
     the cycle's run state at the act, else *unheld* where its ask found no job holding the cycle (accepted then, no
     run would take it and nothing would say so)."""
-    if said := refusal or (unheld if hold is None else ""):
-        raise ConflictError(said, code="command_rejected")
+    if refused := refusal or (unheld if hold is None else None):
+        raise RefusalError(refused)
     return Handled(None, ack="accepted", effect=StandingEffect(hold=hold))
 
 
@@ -146,9 +147,15 @@ def set_sample_lookahead(dispatched: DispatchedToLoop[SetSampleLookaheadPayload]
         return Handled(None)
     if payload.auto:
         # A mode: it stands across launches, held by no run.
-        return accepted_standing(dispatched.hold, "")
-    # One press is spent by its round, so it needs a run.
-    state = dispatched.dispatcher.stores.campaigns.run_state(dispatched.at.hop)
+        return accepted_standing(dispatched.hold, None)
+    # One press is spent by its round, so it needs a run; turning the mode off never does: applied, it ends a
+    # standing `auto` at its own ack and arms nothing.
+    stores = dispatched.dispatcher.stores
+    state = stores.campaigns.run_state(dispatched.at.hop)
+    if state.lookahead_refusal is not None or dispatched.hold is None:
+        mode = stores.commands.book().controls(stores.campaigns.subject(dispatched.at.hop)).lookahead
+        if mode is not None and mode.press.auto:
+            return Handled(None)
     return accepted_standing(dispatched.hold, state.lookahead_refusal, LOOKAHEAD_NO_RUN)
 
 

@@ -6408,12 +6408,24 @@
             "description": "A check-in turn is owed: none set this draft up and no prompt is authored; false, only a re-run buys one.",
             "title": "Turn Owed",
             "type": "boolean"
+          },
+          "turn_refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What refuses a check-in turn now; null where one may be bought."
           }
         },
         "required": [
           "draft",
           "resolution",
           "turn_owed",
+          "turn_refusal",
           "start"
         ],
         "title": "DraftReopenResponse",
@@ -16340,7 +16352,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the last claim ended before a run; null once a job claims."
+            "description": "Last claim's end before any run, never a bar; null once claimed, or where `refusal` says the same."
           },
           "stop_acts": {
             "description": "Acts past the stop its reader files, `start-run` if admitted.",

@@ -5,9 +5,9 @@ A read is its `read_model.py::line_view` fold, fed from the last byte it read: i
 that set it, so a book is that state read at one line and no later line moves what it reads."""
 
 from bisect import bisect_right
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence, Set
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar, Literal, NamedTuple
 
 from promptpotter.domain.command_effects import StandingEffect
 from promptpotter.domain.command_events import (
@@ -20,7 +20,6 @@ from promptpotter.domain.command_events import (
     CommandRecord,
     CommandStatus,
 )
-from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import (
     UNARMED,
     CancelPayload,
@@ -62,9 +61,20 @@ class PauseAsk(NamedTuple):
         return f"{self.reason} ({asker})" if self.reason else asker
 
 
+class LoopAsk(NamedTuple):
+    """A skip or an arms answer, by the hold it stands for (`standing_hold`) and when it was filed: an answer filed
+    before its gate opened answers none (`RunControl.standing_submission`)."""
+
+    command_id: str
+    hold: str | None
+    at: str
+
+
 class LookaheadAsk(NamedTuple):
     command_id: str
     press: LookaheadPress
+    # Its `standing_hold`: ``None`` for the `auto` mode, which stands for no run.
+    hold: str | None
     taken: bool = False
 
 
@@ -73,16 +83,33 @@ class Controls(NamedTuple):
 
     # The first pause standing for each hold, in log order.
     pauses: tuple[PauseAsk, ...] = ()
-    skips: tuple[str, ...] = ()
+    skips: tuple[LoopAsk, ...] = ()
     lookahead: LookaheadAsk | None = None
-    submissions: tuple[tuple[str, SubmitArmsPayload], ...] = ()
+    submissions: tuple[tuple[LoopAsk, SubmitArmsPayload], ...] = ()
 
     @property
     def pause(self) -> PauseAsk | None:
         return self.pauses[0] if self.pauses else None
 
-    def for_hold(self, hold: str | None) -> Controls:
-        return self._replace(pauses=tuple(p for p in self.pauses if p.hold == hold))
+    @property
+    def holds(self) -> set[str | None]:
+        """The hold each entry stands for."""
+        asks = (*self.pauses, *self.skips, *(ask for ask, _ in self.submissions), self.lookahead)
+        return {ask.hold for ask in asks if ask is not None}
+
+    def for_holds(self, holds: Set[str | None]) -> Controls:
+        """Each entry standing for a hold in *holds*, or for none: the `auto` mode stands for no run."""
+
+        def kept(hold: str | None) -> bool:
+            return hold is None or hold in holds
+
+        ask = self.lookahead
+        return Controls(
+            pauses=tuple(p for p in self.pauses if kept(p.hold)),
+            skips=tuple(s for s in self.skips if kept(s.hold)),
+            lookahead=ask if ask is None or kept(ask.hold) else None,
+            submissions=tuple(s for s in self.submissions if kept(s[0].hold)),
+        )
 
 
 class HeldLookahead(NamedTuple):
@@ -110,6 +137,15 @@ def effective_lookahead(press: LookaheadPress, ceiling: int, *, fixed: bool = Fa
 
 
 _Event = CommandRecord | CommandAckRecord
+# Why a press its log still reads accepted reads ``voided`` (`CommandBook.void_cause`); a reader words each.
+type VoidCause = Literal["hold_released", "later_press"]
+
+
+def standing_hold(filed: CommandRecord, effect: StandingEffect) -> str | None:
+    """The hold an accepted loop press stands for: its stamp, but an `auto` look-ahead's, a mode that stands for
+    no run however its ack was stamped."""
+    payload = filed.payload
+    return None if isinstance(payload, SetSampleLookaheadPayload) and payload.auto else effect.hold
 
 
 class _Inbox:
@@ -128,19 +164,25 @@ class _Inbox:
             case CommandAckRecord(command_id=command_id, status="accepted", effect=effect):
                 if asked := self._asked.pop(command_id, None):
                     assert isinstance(effect, StandingEffect), "a loop command is accepted standing"
-                    self._arm(asked, effect.hold)
+                    self._arm(asked, standing_hold(asked, effect))
             case CommandAckRecord(command_id=command_id, status="rejected"):
                 self._asked.pop(command_id, None)
             case CommandAckRecord(command_id=command_id, status="applied"):
-                if asked := self._asked.pop(command_id, None):
-                    # Applied with no accept before it: a look-ahead DISARM, nothing to take.
-                    self._arm(asked, None)
+                if self._asked.pop(command_id, None):
+                    # Applied with no accept before it: a look-ahead DISARM, or a one-round press no run held, which
+                    # ends the `auto` mode at its own ack: nothing to take, the slot empty.
+                    self._unarm()
                 elif kind := self._kinds.pop(command_id, None):
                     self._take(command_id, kind, dropped=False)
             case CommandAckRecord(command_id=command_id):
                 self._asked.pop(command_id, None)
                 if kind := self._kinds.pop(command_id, None):
                     self._take(command_id, kind, dropped=True)
+
+    def _unarm(self) -> None:
+        if (ask := self._held.lookahead) is not None:
+            self._kinds.pop(ask.command_id, None)
+            self._held = self._held._replace(lookahead=None)
 
     def _arm(self, asked: CommandRecord, hold: str | None) -> None:
         command_id, held = asked.command_id, self._held
@@ -153,17 +195,14 @@ class _Inbox:
                 ask = PauseAsk(command_id, asked.issued_by, asked.timestamp, hold, payload.reason)
                 held = held._replace(pauses=(*held.pauses, ask))
             case SkipSearchpointPayload():
-                held = held._replace(skips=(*held.skips, command_id))
+                held = held._replace(skips=(*held.skips, LoopAsk(command_id, hold, asked.timestamp)))
             case SubmitArmsPayload() as submitted:
-                held = held._replace(submissions=(*held.submissions, (command_id, submitted)))
+                answer = LoopAsk(command_id, hold, asked.timestamp)
+                held = held._replace(submissions=(*held.submissions, (answer, submitted)))
             case SetSampleLookaheadPayload(cells=cells, abreast=abreast, auto=auto):
-                if held.lookahead is not None:
-                    self._kinds.pop(held.lookahead.command_id, None)
+                self._unarm()
                 press = LookaheadPress(cells=cells, abreast=abreast, auto=auto)
-                held = held._replace(lookahead=LookaheadAsk(command_id, press) if press.armed else None)
-                if not press.armed:
-                    self._held = held
-                    return
+                held = self._held._replace(lookahead=LookaheadAsk(command_id, press, hold))
         self._kinds[command_id] = type(payload)
         self._held = held
 
@@ -172,9 +211,9 @@ class _Inbox:
         if kind is PauseCyclePayload:
             held = held._replace(pauses=tuple(p for p in held.pauses if p.command_id != command_id))
         elif kind is SkipSearchpointPayload:
-            held = held._replace(skips=tuple(s for s in held.skips if s != command_id))
+            held = held._replace(skips=tuple(s for s in held.skips if s.command_id != command_id))
         elif kind is SubmitArmsPayload:
-            held = held._replace(submissions=tuple(s for s in held.submissions if s[0] != command_id))
+            held = held._replace(submissions=tuple(s for s in held.submissions if s[0].command_id != command_id))
         else:
             ask = held.lookahead
             if ask is not None and ask.press.auto and not dropped:
@@ -303,17 +342,29 @@ class CommandBook:
 
     def status(self, command_id: str) -> CommandStatus | None:
         """A filing with no end reads ``cancelled`` once its filer is gone: its act died with it.
-        A pause standing for a hold released untaken reads ``voided``: no run will take it."""
+        A loop press its log still reads accepted reads ``voided`` where it has a `void_cause`."""
         if (moved := self._moved(command_id)) is None:
             return None
         filed = self._state.filed[command_id][1]
         if moved.status == "filed" and not producer_alive(self._jobs_dir, filed.filer):
             return "cancelled"
-        if moved.status == "accepted" and filed.kind == CommandKind.PAUSE:
-            assert moved.end is not None and isinstance(moved.end.effect, StandingEffect)
-            if hold_released(self._jobs_dir, moved.end.effect.hold):
-                return "voided"
-        return moved.status
+        return "voided" if self.void_cause(command_id) is not None else moved.status
+
+    def void_cause(self, command_id: str) -> VoidCause | None:
+        """Why a loop press its log still reads accepted stands for no run, before any ack says so: the hold it stands
+        for released untaken, or, a look-ahead press, a later one ended it (its slot holds that one, or none where a
+        press turning `auto` off emptied it)."""
+        match self._moved(command_id):
+            case _Moved(status="accepted", end=CommandAckRecord(effect=StandingEffect() as effect)):
+                filed = self._state.filed[command_id][1]
+                if hold_released(self._jobs_dir, standing_hold(filed, effect)):
+                    return "hold_released"
+                if isinstance(filed.payload, SetSampleLookaheadPayload):
+                    held = self._state.inboxes.get(self._spelled(filed.subject))
+                    slot = None if held is None else (held[1].at(self._line) or Controls()).lookahead
+                    if slot is None or slot.command_id != command_id:
+                        return "later_press"
+        return None
 
     def end(self, command_id: str) -> CommandAckRecord | None:
         """The status event that last moved it: its effect, or the refusal it kept."""
@@ -334,11 +385,12 @@ class CommandBook:
         return tuple(events if held is None else [*events, *held.upto(self._line)])
 
     def controls(self, subject: Subject) -> Controls:
-        """Less each pause whose hold is released: it stands for that hold alone."""
+        """Less each press whose hold is released: it stands for that hold alone."""
         held = self._state.inboxes.get(self._spelled(subject))
         controls = (None if held is None else held[1].at(self._line)) or Controls()
-        live = tuple(p for p in controls.pauses if not hold_released(self._jobs_dir, p.hold))
-        return controls if live == controls.pauses else controls._replace(pauses=live)
+        holds = controls.holds - {None}
+        live = {hold for hold in holds if not hold_released(self._jobs_dir, hold)}
+        return controls if live == holds else controls.for_holds(live)
 
     def lookahead(self, subject: Subject) -> HeldLookahead:
         """*subject*'s own press; unpressed, an inner run follows its enclosing run's Max speed."""
@@ -352,7 +404,8 @@ class CommandBook:
 
     def untaken(self, subject: Subject, *, sparing: str | None = None) -> list[str]:
         """The loop commands on *subject* accepted and never taken, less an ``auto`` look-ahead, which is a mode, and
-        less those standing for the hold *sparing* names: what a run boundary voids."""
+        less those standing for the hold *sparing* names: what a run boundary voids. One whose hold released reads
+        ``voided`` already, and the boundary's ack ends it on the log too."""
         kept = self.controls(subject).lookahead
         keep = kept.command_id if kept is not None and kept.press.auto else None
         return [
@@ -361,14 +414,15 @@ class CommandBook:
             if isinstance(record, CommandRecord)
             and isinstance(record.payload, LoopPayload)
             and record.command_id != keep
-            and self.status(record.command_id) == "accepted"
+            and (moved := self._moved(record.command_id)) is not None
+            and moved.status == "accepted"
             and (sparing is None or self._standing_for(record.command_id) != sparing)
         ]
 
     def _standing_for(self, command_id: str) -> str | None:
-        end = self.end(command_id)
+        end, filed = self.end(command_id), self._state.filed[command_id][1]
         assert end is not None and isinstance(end.effect, StandingEffect), "accepted standing"
-        return end.effect.hold
+        return standing_hold(filed, end.effect)
 
     def keyed(
         self, subject: str, kind: str, act_digest: str, idempotency_key: str
@@ -462,9 +516,9 @@ class CommandLog(Log[CommandLogRow]):
     def ack(self, command_id: str, status: CommandAckStatus, detail: str = "") -> None:
         self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail))
 
-    def void(self, subject: Subject, detail: str, *, sparing: str | None = None) -> None:
-        """A run boundary: every loop command *subject* accepted and the run never took, less those
-        standing for the hold *sparing* names."""
-        untaken = self.book().untaken(subject, sparing=sparing)
-        if untaken:
-            self.append(*(CommandAckRecord(command_id=c, status="voided", detail=detail) for c in untaken))
+    def void(self, command_ids: Sequence[str], detail: str) -> None:
+        """Ends each of *command_ids* ``voided``: a run boundary's untaken presses (`CommandBook.untaken`), the
+        answers a gate closed on another (`RunControl.void_submissions`), or one asked before its gate opened
+        (`RunControl.standing_submission`)."""
+        if command_ids:
+            self.append(*(CommandAckRecord(command_id=c, status="voided", detail=detail) for c in command_ids))
