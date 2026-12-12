@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate answers from what changed | PARTLY | none yet · 1 row | none | first: every chain pays it |
+| D 1 | R30 | the gate answers from what changed | DONE | none yet · 0 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | none yet · 2 rows | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01, R13; decision: the served-unread fields |
@@ -614,22 +614,9 @@ r29, r29b) · probe: none yet; 7 rows stand · keys: B (`WORLD` bumps once per l
 
 ## R30 · The gate answers from what changed: a check keys on the blobs it reads, engine-free, and the engine's cold import is cheap
 
-Lane D, first, beside R29 · **PARTLY** · probe: none yet; 1 row stands · keys: none · files: `scripts/gatehouse/`,
+Lane D, first, beside R29 · **DONE** · probe: none yet; 0 rows stand · keys: none · files: `scripts/gatehouse/`,
 `scripts/processes.py`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import, vitest's
 start): [`gate-readings.md`](../operations/gate-readings.md).
-
-- **A cold gate on 4 cores is CPU-bound behind the leg pool** (g6-loop-cost, 12-10; r30b, 12-11).
-  - The pool reserved 3.36 of 4 slots whatever it built; it reserves 0.84 per process its plan runs at once
-    (`leg_store.py::at_once`): none where the store stands, 0.84 for a walk-alone build, 3.36 for a full build,
-    and 3.36 where no reach fact keys the plan, which is every engine edit until its build files one.
-  - So a full build still fills the box. A cold gate, every green cleared: 320.4 s at `8b05fe366`, 295.3 s at
-    r30b's tip (cloud, 4 cores, one run each, inside the box's drift), pytest 246 → 228 s beside the pool.
-  - Opening the box on an engine edit was built and cut: with 0.84 reserved there, twelve checks start beside
-    pytest's first 14 s and the changed gate read 202.6–203.7 s (4 runs) against 180.3–206.6 s at `8b05fe366`,
-    interleaved; with 3.36, 174.9–181.5 s against 177.6–201.0 s. The box drifts by as much: not shown either way.
-  - Not claimed: the desk's doubling of pytest beside the stack. 6.72 of 16 slots does not explain it.
-  - Root: the suite and the checks beside its start want more than 4 cores, unmeasured which check costs it.
-  - **Re-test:** a changed gate on 4 cores with 0.84 reserved on an engine edit is no slower, six interleaved runs.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 

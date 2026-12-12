@@ -196,21 +196,22 @@ def _spelled(path: Path | str) -> str:
     return os.path.normcase(short_form(path))
 
 
-# The data roots this process opened (`store/root.py::Root`), each spelled with its separator, the
-# deepest first: a path is placed in the one it sits under, never in a root the environment names.
-_HOMES: list[str] = []
+# The data roots this process opened (`store/root.py::Root`), as spelled: a path is placed by its own
+# parents, the deepest first, in the one it sits under, never in a root the environment names.
+_HOMES: set[str] = set()
 
 
 def open_home(home: Path) -> None:
     with _STAMPS_LOCK:
-        if (root := _spelled(home) + os.sep) not in _HOMES:
-            _HOMES.append(root)
-            _HOMES.sort(key=len, reverse=True)
+        _HOMES.add(_spelled(home))
 
 
 def _placed(at: str) -> tuple[str, str] | None:
-    root = next((root for root in _HOMES if at.startswith(root)), None)
-    return None if root is None else (root[:-1], at[len(root) :].replace(os.sep, "/"))
+    cut = len(at)
+    while (cut := at.rfind(os.sep, 0, cut)) > 0:
+        if (home := at[:cut]) in _HOMES:
+            return home, at[cut + 1 :].replace(os.sep, "/")
+    return None
 
 
 def _from_root(path: Path | str) -> tuple[str, str] | None:
