@@ -1,10 +1,17 @@
-import type { PairwiseComparison, CellRow } from "@/lib/api/types";
-import type { ObservePoint } from "@/lib/derivations";
+import type { PairwiseComparison, CellRow, DatasetItem } from "@/lib/api/types";
 import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
+import type { CyclePath } from "@/lib/ids";
 import { cx } from "@/lib/cx";
-import { FailureLine, HoverCard } from "@/components/ui";
+import { DataTable, FailureLine, HoverCard, type Column } from "@/components/ui";
 import { fmtSampleTag } from "@/lib/format";
+
+// A point whose cells a flip is read off, on the cycle that measured it.
+export interface FlipPoint {
+  path: CyclePath;
+  round: number;
+  key: string;
+}
 
 export function SubjectFlips({
   vsOrigin,
@@ -14,9 +21,9 @@ export function SubjectFlips({
 }: {
   vsOrigin: PairwiseComparison | null;
   partial: { scored: number | null; expected: number | null } | null;
-  // The two points whose cells the flips are read off, on the viewed cycle.
-  before: ObservePoint | null;
-  after: ObservePoint | null;
+  // The two points whose cells the flips are read off, each where it ran.
+  before: FlipPoint | null;
+  after: FlipPoint | null;
 }) {
   if (!vsOrigin || vsOrigin.hit.state !== "read") return null;
   const { flips: counts } = vsOrigin.hit.headline;
@@ -57,10 +64,24 @@ function FlipSep() {
   );
 }
 
-type FlipArms = { before: ObservePoint | null; after: ObservePoint | null };
+type FlipArms = { before: FlipPoint | null; after: FlipPoint | null };
 
-const cellsOf = (p: ObservePoint | null) =>
-  p && { candidateId: p.key, round: p.round, scope: "cycle" as const };
+const cellsOf = (p: FlipPoint | null) =>
+  p && { path: p.path, candidateId: p.key, round: p.round, scope: "cycle" as const };
+
+interface Flip {
+  key: string;
+  item: DatasetItem | undefined;
+  was: CellRow | undefined;
+  now: CellRow | undefined;
+}
+
+const FLIP_COLUMNS: readonly Column<Flip>[] = [
+  { id: "sample", label: "sample", width: "6ch", cell: (f) => (f.item === undefined ? "#—" : fmtSampleTag(f.item.position)) },
+  { id: "was", label: "origin", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.was?.predicted || "∅" },
+  { id: "now", label: "now", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.now?.predicted || "∅" },
+  { id: "want", label: "want", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.item?.ground_truth ?? "—" },
+];
 
 function FlipKeys({
   label,
@@ -106,22 +127,15 @@ function FlipList({ keys, arms }: { keys: string[]; arms: FlipArms }) {
         failure={failureOf(was.read) ?? failureOf(now.read)}
         lead="Could not read the flipped cells."
       />
-      <ul className="subject-flip-list">
-        {keys.map((key) => {
+      <DataTable
+        ariaLabel="The rows that changed hands"
+        columns={FLIP_COLUMNS}
+        rows={keys.map((key): Flip => {
           const it = item.get(key);
-          return (
-            <li key={key}>
-              <span className="subject-flip-id">
-                {it === undefined ? "#—" : fmtSampleTag(it.position)}
-              </span>
-              <span className="subject-flip-was">{(it && wasAt.get(it.position)?.predicted) || "∅"}</span>
-              <span aria-hidden="true">→</span>
-              <span className="subject-flip-now">{(it && nowAt.get(it.position)?.predicted) || "∅"}</span>
-              <span className="subject-flip-gt">want {it?.ground_truth ?? "—"}</span>
-            </li>
-          );
+          return { key, item: it, was: it && wasAt.get(it.position), now: it && nowAt.get(it.position) };
         })}
-      </ul>
+        getRowId={(f) => f.key}
+      />
     </>
   );
 }

@@ -30,9 +30,8 @@ class SubjectMember(NamedTuple):
 
 
 def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> PairedReading:
-    held = a.rows
     pairs = RoundPairs(
-        path=held.address.path, instrument_id=held.instrument_id, dataset_hash=held.dataset_hash, measurands=()
+        path=a.rows.address.path, instrument_id=a.rows.instrument_id, dataset_hash=a.rows.dataset_hash, measurands=()
     )
     return pairs.read(
         a.rows,
@@ -48,14 +47,31 @@ def metric_measurand(spec: MetricSpec, scorer: Scorer) -> Measurand:
     """Only the core `fitness` channel reads its grade's declaration; a connector key of a grade's name, or an
     expression, is graded."""
     kind = MeasurandKind.EXPR if spec.key == CUSTOM_METRIC_KEY else MeasurandKind.CHANNEL
-    fitness = kind is MeasurandKind.CHANNEL and spec.expression == "fitness"
     return Measurand(
         kind=kind,
         key=spec.expression,
         scorer_id=scorer.id,
-        binary=fitness and "fitness" in scorer.two_valued,
+        binary=kind is MeasurandKind.CHANNEL and spec.expression == "fitness" and "fitness" in scorer.two_valued,
         unit=spec.unit,
     )
+
+
+class ConfigKeys(StrictModel):
+    """Every configured key across two configs, in exactly one band."""
+
+    differs: list[str] = Field(description="Both configure it, and not alike")
+    one_sided: list[str] = Field(description="One alone configures it: a different pipeline, not a disagreement")
+    same: list[str] = Field(description="Both configure it alike")
+
+    @classmethod
+    def of(cls, a: Mapping[str, str], b: Mapping[str, str]) -> ConfigKeys:
+        bands = cls(differs=[], one_sided=[], same=[])
+        for key in sorted({*a, *b}):
+            band = (
+                bands.one_sided if key not in a or key not in b else bands.differs if a[key] != b[key] else bands.same
+            )
+            band.append(key)
+        return bands
 
 
 class PairwiseComparison(StrictModel):
@@ -69,6 +85,9 @@ class PairwiseComparison(StrictModel):
     hit: PairedReading = Field(description="The same pair on the hit grade, whatever the metric; its `flips` net out.")
     gained: list[str] = Field(description="`Sample.key`s `subject_a` missed and `subject_b` hit.")
     lost: list[str] = Field(description="The cells `hit` counts as lost, as `Sample.key`s.")
+    config_keys: ConfigKeys | None = Field(
+        description="What the pair's two configs set apart; null where config was not asked or either recorded none."
+    )
 
 
 class MetricReading(StrictModel):
@@ -145,14 +164,12 @@ class EnvironmentReading(StrictModel):
 
 
 class RankAgreement(StrictModel):
-    """Friedman over shared cells (ties at average rank) with Kendall's W; low W at high p: no shared ordering."""
+    """Friedman over shared cells (ties at average rank); a high p: no shared ordering."""
 
     n_cells: int
     n_subjects: int
     statistic: float
-    df: int
     p_value: float
-    kendall_w: float
     mean_rank: dict[str, float] = Field(description="Mean rank per subject; 1 is the favoured (else lowest) value.")
 
 
@@ -176,13 +193,12 @@ def metric_reading(
     scorer: Scorer,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
-    shared = sorted(set.intersection(*(set(r.values) for r in scored))) if scored else []
     pairwise = _pairwise(scored, members, measurand, scorer)
     return MetricReading(
         spec=spec,
         catalogue=list(catalogue_for(available)),
         namespace=sorted(available),
-        scored_cells=shared,
+        scored_cells=sorted(set.intersection(*(set(r.values) for r in scored))) if scored else [],
         covered_cells=sorted({c for r in rows for c in (*r.values, *r.unscorable_cells)}),
         pairwise=pairwise,
         n_tests=sum(1 for p in pairwise if p.reading.state is ReadingState.READ),
@@ -192,25 +208,23 @@ def metric_reading(
 def _pairwise(
     rows: list[SubjectReading], members: Mapping[str, SubjectMember], measurand: Measurand, scorer: Scorer
 ) -> list[PairwiseComparison]:
-    pairs = [(a.key, b.key) for i, a in enumerate(rows) for b in rows[i + 1 :]]
+    pairs = [(a, b) for i, a in enumerate(rows) for b in rows[i + 1 :]]
     readings = as_family(
-        [pair_subjects(members[a], members[b], measurand) for a, b in pairs], f"pairwise:{measurand.key}"
+        [pair_subjects(members[a.key], members[b.key], measurand) for a, b in pairs], f"pairwise:{measurand.key}"
     )
     (hit,) = (m for m in grade_measurands(scorer) if m.key == "hit")
-    out: list[PairwiseComparison] = []
-    for (a, b), reading in zip(pairs, readings, strict=True):
-        flips = flipped_keys(members[a].rows.by_key(), members[b].rows.by_key())
-        out.append(
-            PairwiseComparison(
-                subject_a=a,
-                subject_b=b,
-                reading=reading,
-                hit=pair_subjects(members[a], members[b], hit),
-                gained=flips.gained,
-                lost=flips.lost,
-            )
+    return [
+        PairwiseComparison(
+            subject_a=a.key,
+            subject_b=b.key,
+            reading=reading,
+            hit=pair_subjects(members[a.key], members[b.key], hit),
+            gained=(flips := flipped_keys(members[a.key].rows.by_key(), members[b.key].rows.by_key())).gained,
+            lost=flips.lost,
+            config_keys=None if not (a.config and b.config) else ConfigKeys.of(a.config, b.config),
         )
-    return out
+        for (a, b), reading in zip(pairs, readings, strict=True)
+    ]
 
 
 class _RowVerdict(NamedTuple):
@@ -259,25 +273,22 @@ def stamp_comparable(rows: list[SubjectReading]) -> list[SubjectReading]:
     ]
 
 
-def replicates(rows: list[SubjectReading]) -> list[ArmReplicate]:
+def replicates(rows: list[SubjectReading], campaign_of: Mapping[str, str]) -> list[ArmReplicate]:
     by_arm: dict[tuple[str, str, tuple[tuple[str, str], ...]], list[SubjectReading]] = {}
     for row in rows:
         if row.kind == "campaign":
             ran = (row.cycle.arm_id, row.cycle.dataset_hash, tuple(sorted(row.models.items())))
             by_arm.setdefault(ran, []).append(row)
-    out = []
-    for (arm, _, _), same in sorted(by_arm.items()):
-        levels = [r.estimate.value for r in same if r.estimate is not None]
-        if len(levels) > 1:
-            out.append(
-                ArmReplicate(
-                    arm_id=arm,
-                    campaign_ids=[r.campaign_id for r in same],
-                    level_spread=max(levels) - min(levels),
-                    n_instruments=len({r.cycle.instrument_id for r in same}),
-                )
-            )
-    return out
+    return [
+        ArmReplicate(
+            arm_id=arm,
+            campaign_ids=[campaign_of[r.key] for r in same],
+            level_spread=max(levels) - min(levels),
+            n_instruments=len({r.cycle.instrument_id for r in same}),
+        )
+        for (arm, _, _), same in sorted(by_arm.items())
+        if len(levels := [r.estimate.value for r in same if r.estimate is not None]) > 1
+    ]
 
 
 # In PRECEDENCE order: the first reason any row carries is the selection's.
@@ -311,11 +322,7 @@ def comparability(rows: list[SubjectReading]) -> Comparability:
     carried = {v.reason for v in verdicts}
     notes = {v.note for v in verdicts}
     # An empty selection is UNKNOWN, never a yes.
-    reason: ComparabilityReason = "ruler_unstamped"
-    for candidate in _SELECTION_VERDICT:
-        if candidate in carried:
-            reason = candidate
-            break
+    reason: ComparabilityReason = next((c for c in _SELECTION_VERDICT if c in carried), "ruler_unstamped")
     verdict, note = _SELECTION_VERDICT[reason]
     return Comparability(
         verdict=verdict,
@@ -326,8 +333,7 @@ def comparability(rows: list[SubjectReading]) -> Comparability:
 
 
 def variance(by_subject: dict[str, dict[str, float]]) -> EvidenceVariance | None:
-    decomposed = two_way_effect_sds(by_subject)
-    if decomposed is None:
+    if (decomposed := two_way_effect_sds(by_subject)) is None:
         return None
     cell_sd, subject_sd, residual = decomposed
     n_cells = len(set.intersection(*(set(v) for v in by_subject.values())))
@@ -354,9 +360,7 @@ def power(decomposition: EvidenceVariance | None, rows: list[SubjectReading]) ->
 
     gap = max(levels) - min(levels)
     # Same k the MDE used, re-solved for the cell count: n = 2 * (k * residual / gap)^2.
-    needed = None
-    if gap > 0.0 and se > 0.0:
-        needed = math.ceil(2.0 * ((mde / se) * decomposition.residual_sd / gap) ** 2)
+    needed = math.ceil(2.0 * ((mde / se) * decomposition.residual_sd / gap) ** 2) if gap > 0.0 and se > 0.0 else None
     return EvidencePower(
         paired_se=se,
         min_detectable_effect=mde,
@@ -400,10 +404,8 @@ def environments(
         for cell in sorted({c for values in source.values() for c in values}):
             levels = {key: values[cell] for key, values in source.items() if cell in values}
             signal = sample_sd(list(levels.values()))
-            best = None
-            if higher_is_better is not None and levels:
-                pick = max if higher_is_better else min
-                best = pick(levels, key=levels.__getitem__)
+            pick = max if higher_is_better else min
+            best = pick(levels, key=levels.__getitem__) if higher_is_better is not None and levels else None
             out.append(
                 EnvironmentReading(
                     cell=cell,
@@ -426,16 +428,13 @@ def rank_agreement(
         return None
     shared = sorted(set.intersection(*(set(by_subject[k]) for k in keys)))
     sign = -1.0 if higher_is_better else 1.0
-    read = friedman([[sign * by_subject[k][cell] for k in keys] for cell in shared])
-    if read is None:
+    if (read := friedman([[sign * by_subject[k][cell] for k in keys] for cell in shared])) is None:
         return None
     return RankAgreement(
         n_cells=len(shared),
         n_subjects=len(keys),
         statistic=read.statistic,
-        df=read.df,
         p_value=read.p_value,
-        kendall_w=read.kendall_w,
         mean_rank=dict(zip(keys, read.mean_ranks, strict=True)),
     )
 

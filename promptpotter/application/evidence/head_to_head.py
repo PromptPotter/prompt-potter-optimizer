@@ -1,4 +1,4 @@
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import NamedTuple
 
@@ -28,18 +28,17 @@ from promptpotter.domain.campaign import (
     ceiling_meter,
     worked_seconds,
 )
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
 from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
-from promptpotter.shared.errors import BadRequestError
 from promptpotter.shared.statistics import bh_adjusted
 from promptpotter.shared.worded import Worded
 
@@ -195,16 +194,11 @@ def pair_guard(members: Sequence[GuardMember], record: Group | None, *, origins:
     # The mint refused an arm off its record's stopping or clamp; only its budget moves after it.
     standing = defaults_config().optimization.budget
     off_record = record is not None and any(m.budget != standing.over(record.shared.budget) for m in members)
-    differs_on = [
-        GuardDifference(field)
-        for field in BenchSet.model_fields
-        if _apart([getattr(bench_set, field) for bench_set in bench_sets])
-    ]
+    differs_on = [GuardDifference(f) for f in BenchSet.model_fields if _apart([getattr(b, f) for b in bench_sets])]
     if _apart(budgets) or off_record:
         differs_on.append(GuardDifference.BUDGET)
     pins = [m.bench_defaults_pin for m in members]
-    on_record = record is None or all(p == record.shared.bench_defaults_pin for p in pins)
-    if _apart(pins) or not on_record:
+    if _apart(pins) or not (record is None or all(p == record.shared.bench_defaults_pin for p in pins)):
         differs_on.append(GuardDifference.DEFAULTS)
     if len({m.optimizer_models for m in members}) > 1:
         differs_on.append(GuardDifference.OPTIMIZER_MODELS)
@@ -304,24 +298,27 @@ class HeadToHead(StrictModel):
     covers_selection: bool
     guard: PairGuard
     headline: BenchColumn
-    verdict: bool | None = Field(description="Null where it gives none: `verdict_line` says why")
+    verdict: bool | None = Field(description="Null where it gives none: `verdict_line` says why.")
     refused_arms: list[RefusedArm] = Field(
         description="Declared arms that minted no campaign, by key, each with the refusal its job ended on."
     )
     contrasts: list[ArmContrast] = Field(description="Every two bench-graded treatments, oldest arm as `a`.")
     ratio_reference: str | None
-    verdict_line: str
+    verdict_line: Said
     notes: list[str]
 
 
 class HeadToHeadEntry(NamedTuple):
     reading: SubjectReading
     stores: Stores
+    campaign_id: str
 
 
 class Grader(NamedTuple):
     scorer: Scorer
     record: Group | None
+    # The campaigns its scorer grades, by address: every other campaign's subjects are unread.
+    grades: frozenset[str]
 
 
 class _Entry(NamedTuple):
@@ -346,25 +343,24 @@ def _declared(campaigns: list[tuple[Stores, Campaign]]) -> Group | None:
     return stores.campaigns.load_group(h2h_id)
 
 
-def comparison_grader(campaigns: list[tuple[Stores, Campaign]]) -> Grader:
-    graders = {scorer.id: scorer for scorer in (resolved(stores, c.root_cycle).scorer for stores, c in campaigns)}
-    if len(graders) > 1:
-        raise BadRequestError(
-            f"These subjects are graded under {len(graders)} scorers ({', '.join(sorted(graders))}) and share none, so "
-            "no column reads them as one quantity. Compare subjects one formula grades."
-        )
-    (scorer,) = graders.values()
-    return Grader(scorer, _declared(campaigns))
+def comparison_grader(
+    campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
+) -> Grader:
+    """One scorer grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
+    *campaigns* (by address). A campaign another scorer grades is outside it, never a refusal of the read."""
+    scorers = {address: resolved(stores, c.root_cycle).scorer for address, (stores, c) in campaigns.items()}
+    oldest = sorted(campaigns, key=lambda address: campaigns[address][1].created_at)
+    scorer = scorers[oldest[0]] if graded_by is None else resolved(graded_by[0], graded_by[1].root_cycle).scorer
+    grades = [address for address in oldest if scorers[address].id == scorer.id]
+    return Grader(scorer, _declared([campaigns[address] for address in grades]), frozenset(grades))
 
 
 def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collection[str]) -> HeadToHead | None:
     """*entries* oldest first: the ratio reference and the reference-row tie both read that order."""
     if not entries:
         return None
-    campaigns = [entry.stores.campaigns.campaign(entry.reading.campaign_id) for entry in entries]
-    configs = [cycle_config(e.stores, c.root_cycle).config for e, c in zip(entries, campaigns, strict=True)]
-    scorer, record = grader
-    read = [_read(e, c, config, scorer, record) for e, c, config in zip(entries, campaigns, configs, strict=True)]
+    scorer, record = grader.scorer, grader.record
+    read = [_read(e, scorer, record) for e in entries]
     base = next((g.row for g in read if g.row.spend is not None and g.row.worked_s is not None), None)
     graded = [g for g in read if g.row.bench.graded is not None]
     origins = _origins_read(graded, scorer)
@@ -425,7 +421,7 @@ def head_to_head(entries: list[HeadToHeadEntry], grader: Grader, asked: Collecti
 type _Origins = dict[frozenset[str], OriginsRead]
 
 
-def _pairs(graded: Sequence[_Entry]) -> Iterator[tuple[_Entry, _Entry]]:
+def _pairs[T](graded: Sequence[T]) -> Iterator[tuple[T, T]]:
     return ((a, b) for i, a in enumerate(graded) for b in graded[i + 1 :])
 
 
@@ -438,8 +434,7 @@ def _origins_read(graded: Sequence[_Entry], scorer: Scorer) -> _Origins:
             a.origin_pairings.get((b.row.campaign_id, scorer.id)),
             b.origin_pairings.get((a.row.campaign_id, scorer.id)),
         )
-        read = [pairing for pairing in held if isinstance(pairing, ReadPair)]
-        if not read:
+        if not (read := [pairing for pairing in held if isinstance(pairing, ReadPair)]):
             return OriginsRead.UNREAD
         return OriginsRead.APART if any(pairing.headline.separated for pairing in read) else OriginsRead.ALIKE
 
@@ -480,14 +475,13 @@ def _overlapped(a: _Entry, b: _Entry) -> bool:
     return any(sa < eb and sb < ea for sa, ea in a.windows for sb, eb in b.windows)
 
 
-def _read(
-    entry: HeadToHeadEntry, campaign: Campaign, config: CampaignConfig, scorer: Scorer, record: Group | None
-) -> _Entry:
-    reading, stores = entry
+def _read(entry: HeadToHeadEntry, scorer: Scorer, record: Group | None) -> _Entry:
+    reading, stores, campaign_id = entry
+    campaign = stores.campaigns.campaign(campaign_id)
+    config = cycle_config(stores, campaign.root_cycle).config
     at = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
     hop = at.hop
     selected = select_optimizer(config.optimization, stores.root)
-    optimizer_models = sorted({selected.model(node) for node in selected.llm_nodes})
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
     line, bench, (origin_pass, selected_pass) = read_bench(
@@ -496,20 +490,8 @@ def _read(
     drawn = line.drawn
     rounds = stores.campaigns.standing_rounds(hop, moment=None).rounds
     origin_round = rounds.get(0)
-    pick = run.selection
-    electing = None if pick is None else rounds.get(pick.round)
+    electing = None if (pick := run.selection) is None else rounds.get(pick.round)
     election = None if electing is None else electing.election
-    bench_set = bench_set_of(
-        dataset_hash=drawn.dataset_hash,
-        split=drawn.split,
-        bench_rows=drawn.bench_rows,
-        scorer_id=scorer.id,
-        instrument_id=drawn.instrument_id,
-        origin_params=None if origin_round is None else origin_round.origin.individual.pipeline_params,
-        origin=campaign.root_content_hash,
-    )
-    budget = next_launch_budget(config, stores=stores, at=at)
-    optimization = config.optimization
     # Live off the line's ledgers once a launch has ended: before one, nothing is banked to read.
     launches = line_launches(stores, campaign)
     cost = stores.campaigns.spend(campaign.root_hop, LINE_SPEND) if launches else None
@@ -522,19 +504,27 @@ def _read(
     left: list[ArmAct] = stores.campaigns.read(hop, ARM_ACTS)
     member = GuardMember(
         purpose=campaign.declaration.purpose,
-        bench_set=bench_set,
-        budget=budget,
-        stopping=optimization.stopping,
-        determinism=optimization.determinism,
+        bench_set=bench_set_of(
+            dataset_hash=drawn.dataset_hash,
+            split=drawn.split,
+            bench_rows=drawn.bench_rows,
+            scorer_id=scorer.id,
+            instrument_id=drawn.instrument_id,
+            origin_params=None if origin_round is None else origin_round.origin.individual.pipeline_params,
+            origin=campaign.root_content_hash,
+        ),
+        budget=next_launch_budget(config, stores=stores, at=at),
+        stopping=config.optimization.stopping,
+        determinism=config.optimization.determinism,
         bench_defaults_pin=campaign.declaration.spec.bench_defaults_pin,
-        optimizer_models=tuple(optimizer_models),
+        optimizer_models=tuple(sorted({selected.model(node) for node in selected.llm_nodes})),
         human_intervened=reading.human_intervened,
         left_comparison=tuple(left),
     )
     return _Entry(
         row=HeadToHeadRow(
             subject=reading.key,
-            campaign_id=reading.campaign_id,
+            campaign_id=campaign_id,
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
@@ -570,12 +560,7 @@ def _contrasts(graded: list[_Entry], record: Group | None, scorer: Scorer, origi
         if g.selected is not None:
             arms.setdefault(g.row.treatment_digest, []).append(g)
     headline = next(m for m in grade_measurands(scorer) if m.key == COLUMN_GRADE[BENCH_HEADLINE])
-    groups = list(arms.values())
-    read = [
-        _contrast(a, b, headline, _guard([*a, *b], record, origins))
-        for i, a in enumerate(groups)
-        for b in groups[i + 1 :]
-    ]
+    read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
     # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
     for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):
         at = [i for i, c in enumerate(read) if c.guard.state is state]
@@ -619,16 +604,21 @@ def _contrast(a: list[_Entry], b: list[_Entry], headline: Measurand, guard: Pair
 
 def _verdict_line(
     guard: PairGuard, absent: ReadingState | None, n_graded: int, ungraded_arms: list[str], refused: list[RefusedArm]
-) -> str:
-    if absent is None:
-        return guard.sentence
-    if absent is not ReadingState.PENDING:
-        return f"{VERDICT_ABSENT_INFO[absent]} {n_graded} here."
+) -> Said:
+    """Its title names the head-to-head; an unknown verdict warns like a refused one."""
     counted = [f"Ungraded: {', '.join(ungraded_arms)}."] if ungraded_arms else []
-    counted += (
-        [f"Refused: {', '.join(f'arm {arm.arm_key} ({arm.refusal.code})' for arm in refused)}."] if refused else []
+    if refused:
+        counted.append(f"Refused: {', '.join(f'arm {arm.arm_key} ({arm.refusal.code})' for arm in refused)}.")
+    sentence = (
+        guard.sentence
+        if absent is None
+        else f"{VERDICT_ABSENT_INFO[absent]} {n_graded} here."
+        if absent is not ReadingState.PENDING
+        else " ".join([VERDICT_ABSENT_INFO[absent], *counted])
     )
-    return " ".join([VERDICT_ABSENT_INFO[absent], *counted])
+    held = absent is None and guard.state is not GuardState.DIFFERS
+    named = "" if guard.head_to_head_id is None else f" {guard.head_to_head_id}"
+    return Said(key="verdict", tone="success" if held else "warn", label=f"Bench head-to-head{named}", sub=sentence)
 
 
 def _notes(

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { type ServedRound, ROWS_RAN_LABELS, SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
 import { Matrix, SegmentedControl, Toolbar, ToolbarSpacer } from "@/components/ui";
-import { type SelectMode, buildSorted } from "@/lib/derivations";
+import { type SelectMode, buildSorted, roundLabel } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { SeriesView } from "./TrajectorySeriesView";
 
@@ -43,14 +43,14 @@ export function SampleTrajectory() {
           corner="Round"
           rows={sorted.rounds.map((r) => ({
             key: String(r.round),
-            label: `R${r.round}`,
+            label: roundLabel(r.round),
             title: shared === null && r.rows_ran !== null ? `rows ${ROWS_RAN_LABELS[r.rows_ran]}` : undefined,
           }))}
           columns={columns.map((sid) => ({ key: String(sid), label: `s${sid}` }))}
           cell={(round, sid) => {
             const kind = at.get(round)?.get(Number(sid));
             if (kind === undefined) return null;
-            return { label: `R${round} · s${sid} · ${SAMPLE_MOVEMENT_LABELS[kind]}`, mark: "·", tone: SAMPLE_MOVEMENT_TONE[kind] };
+            return { label: `${roundLabel(Number(round))} · s${sid} · ${SAMPLE_MOVEMENT_LABELS[kind]}`, mark: "·", tone: SAMPLE_MOVEMENT_TONE[kind] };
           }}
           maxHeight="40vh"
         />

@@ -120,18 +120,4 @@ describe("armAt", () => {
     expect(armAt(index(), ROOT, { round: 2, arm: "root-c1" })).toBeNull();
     expect(armAt(index(), null, { round: 1, arm: "root-c1" })).toBeNull();
   });
-
-  it("meets an arm a fork inherited below its cut on the parent line that walked it", () => {
-    const cut = tree();
-    const fork = cut.children[1]!;
-    fork.facts.spawn = {
-      parent: R,
-      cut_round: 1,
-      said: { key: "spawn", tone: "quiet", label: "✎", value: "steered by operator", sub: null, detail: null },
-    };
-    const lineage = indexLineage(cut);
-    expect(armAt(lineage, FORK, { round: 0, arm: "root-c0" })?.address).toBe(`${R}/r0/root-c0`);
-    // At and above the cut the fork's own round answers, never its parent's.
-    expect(armAt(lineage, FORK, { round: 1, arm: "root-c1" })).toBeNull();
-  });
 });

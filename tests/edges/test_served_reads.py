@@ -341,7 +341,9 @@ def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared)
         [read] = select_evidence(stores, subjects=[Subject(hop.campaign_id)]).subjects
 
     def twin(**moved: object) -> SubjectReading:
-        return read.model_copy(update={"key": "twin", "campaign_id": "twin", **moved})
+        return read.model_copy(update={"key": "twin", **moved})
+
+    campaign_of = {read.key: hop.campaign_id, "twin": "twin"}
 
     alone = comparability([read]).reason
     cases: list[tuple[dict[str, object], ComparabilityReason, int, bool]] = [
@@ -353,7 +355,7 @@ def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared)
     for moved, reason, n_replicates, factor in cases:
         rows = [read, twin(**moved)]
         assert comparability(rows).reason == reason, f"{moved}: {comparability(rows).reason}"
-        assert len(replicates(rows)) == n_replicates, f"{moved}: {replicates(rows)}"
+        assert len(replicates(rows, campaign_of)) == n_replicates, f"{moved}: {replicates(rows, campaign_of)}"
         levels = levels_by_subject(rows, {})
         assert ("dataset" in levels[read.key]) == factor, f"{moved}: {levels}"
 

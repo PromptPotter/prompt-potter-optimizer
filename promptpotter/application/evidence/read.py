@@ -110,6 +110,7 @@ class RankedEdit(StrictModel):
     reading: PairedReading = Field(
         description="Over its campaign's origin under the metric; `family` is Holm across edits; unread ones last."
     )
+    rank: int | None = Field(description="Its place among the read edits, 1 first; null where its pair was not read.")
 
 
 class EditSpread(StrictModel):
@@ -117,28 +118,6 @@ class EditSpread(StrictModel):
 
     edit_effect_sd: float | None = None
     n_edits: int = 0
-
-
-class ConfigKeys(StrictModel):
-    """Every configured key across the subjects that carry a config, in exactly one band."""
-
-    differs: list[str] = Field(description="Every subject configures it, and not all alike")
-    one_sided: list[str] = Field(
-        description="Not every subject configures it: a different pipeline, not a disagreement"
-    )
-    same: list[str] = Field(description="Every subject configures it alike")
-
-    @classmethod
-    def of(cls, configs: list[dict[str, str]]) -> ConfigKeys:
-        bands = cls(differs=[], one_sided=[], same=[])
-        for key in sorted({k for config in configs for k in config}):
-            if any(key not in config for config in configs):
-                bands.one_sided.append(key)
-            elif len({config[key] for config in configs}) > 1:
-                bands.differs.append(key)
-            else:
-                bands.same.append(key)
-        return bands
 
 
 class Evidence(StrictModel):
@@ -154,8 +133,10 @@ class Evidence(StrictModel):
     comparability: Comparability
     head_to_head: HeadToHead | None = None
     metric: MetricReading
-    unread_subjects: list[str] = Field(default_factory=list)
-    config_keys: ConfigKeys | None = None
+    unread_subjects: list[str] = Field(
+        description="Asked and absent from every number under the metric: nothing scored, another scorer grades "
+        "them, or no cell of theirs reads under it."
+    )
     factors: list[FactorReading] = Field(default_factory=list)
     grid: FactorGridReading | None = None
     replicates: list[ArmReplicate] = Field(default_factory=list)
@@ -170,6 +151,65 @@ class Evidence(StrictModel):
     ranking_computed: bool = False
     edits: list[RankedEdit] = Field(default_factory=list)
     spread: EditSpread = Field(default_factory=EditSpread)
+    said: list[Said] = Field(
+        default_factory=list, description="What the readings above settle, in words, each keyed by its reading."
+    )
+
+
+def _said(e: Evidence, unit: MeasurandUnit, ungraded: Sequence[str]) -> list[Said]:
+    """Every sentence a surface prints about this read, worded once beside the numbers it states."""
+    m, v, p, g, oc, at = e.metric, e.variance, e.power, e.grid, e.order_confound, partial(level_text, unit=unit)
+    out: list[Said] = []
+
+    def say(key: str, label: str, sub: str | None = None, *, warn: bool = False) -> None:
+        out.append(Said(key=key, tone="warn" if warn else "quiet", label=label, sub=sub))
+
+    if e.unread_subjects:
+        # A subject with a row was read, and none of its cells evaluates under the metric.
+        labels = {r.key: r.label for r in e.subjects}
+        other = f"another scorer than {e.scorer_id} grades it"
+        why = [
+            f"{labels[k]} (no cell reads under it)"
+            if k in labels
+            else f"{k} ({other if k in ungraded else 'nothing scored'})"
+            for k in e.unread_subjects
+        ]
+        say("unread", f"Not read under {m.spec.label}: {'; '.join(why)}.", "Absent from every number, never low.")
+    if missing := [f"{r.label} ({len(r.unscorable_cells)})" for r in e.subjects if r.unscorable_cells]:
+        say("unreadable", f"Cells measured but unreadable: {', '.join(missing)}.", "Absent, never zero.")
+    shared = f"{len(m.covered_cells)} cell(s) any subject reached; {len(m.scored_cells)} shared by all of them,"
+    say("coverage", shared, "which is what the pairs and the variance split are over.")
+    if e.chain_points is not None:
+        say("chains", f"{e.chain_points} point(s) across {e.branch_subjects} branch(es),", "each on its round's cells.")
+    for r in e.replicates:
+        ran = f"Arm {r.arm_id[:8]} ran {len(r.campaign_ids)} times, spread {at(r.level_spread)}."
+        drift = f"Not a replicate: {r.n_instruments} measurement identities, so the spread is engine drift."
+        noise = r.n_instruments == 1
+        say(f"replicate:{r.arm_id}", ran, "A replicate: that spread is noise." if noise else drift, warn=not noise)
+    if v is not None:
+        over = f"Over {v.n_cells} cell(s) all {v.n_subjects} subjects measured, a mean scatters by "
+        null = f"{at(v.null_subject_scatter)} under the null:"
+        apart = "nothing here is told apart from noise." if v.subject_sd_below_noise else "the subjects differ."
+        say("variance", over + null, apart, warn=v.subject_sd_below_noise)
+    if p is not None:
+        se = f"At {p.cells_per_subject} cells/subject the paired SE is {at(p.paired_se)},"
+        mde = f"{se} so the smallest detectable effect is {at(p.min_detectable_effect)}."
+        cost = "" if p.cells_for_largest_gap is None else f"; resolving it takes ~{p.cells_for_largest_gap} cells"
+        say("power", mde, f"The widest gap on the roster is {at(p.largest_subject_gap)}{cost}.")
+    if oc is not None and oc.level_vs_order is not None:
+        rho = f"Run-order confound: value vs order \N{GREEK SMALL LETTER RHO} {oc.level_vs_order:+.2f}."
+        chronology = "The order is also the chronology: subject and run time cannot be told apart."
+        say("order_confound", rho, chronology if oc.order_confounded else None, warn=oc.order_confounded)
+    if m.pairwise:
+        say("pairs", f"Holm corrects across the {m.n_tests} pair(s) read here,", "never across metrics.")
+    axes = () if g is None else (g.row_key, g.col_key)
+    if aliases := [f for f in e.factors if f.key in axes and f.confounded_with]:
+        aliased = "; ".join(f"{f.key} is aliased by {', '.join(f.confounded_with)}" for f in aliases)
+        say("aliased", f"{aliased}.", "They cut this selection into identical groups: one contrast.", warn=True)
+    if g is not None and g.marginalised:
+        pooled = f"Pooled into every cell: {', '.join(g.marginalised)}."
+        say("marginalised", pooled, "Narrow the selection to hold one.")
+    return out
 
 
 class _Accum:
@@ -201,6 +241,7 @@ def select_evidence(
     include_winner_chain: bool = False,
     include_config: bool = False,
     metric: str = MEASURAND,
+    graded_by: Subject | None = None,
 ) -> Evidence:
     specs = list(subjects)
     if dataset:
@@ -224,6 +265,7 @@ def select_evidence(
         include_config=include_config,
         metric=metric,
         grid=(axes[0], axes[1]) if axes else None,
+        graded_by=graded_by,
     )
 
 
@@ -237,8 +279,7 @@ class _ChainPoint(NamedTuple):
 
     @property
     def concluded(self) -> Concluded | None:
-        state = self.arm.state
-        return state if isinstance(state, Concluded) else None
+        return state if isinstance(state := self.arm.state, Concluded) else None
 
 
 class _Cycle(NamedTuple):
@@ -251,8 +292,7 @@ class _Cycle(NamedTuple):
         """A `;samples=` mask names slots in the bank the cycle drew; rows pair on keys."""
         if samples is None:
             return None
-        position_of = cycle_bank(self.stores, self.hop).position_of
-        return frozenset(k for k, s in position_of.items() if s in samples)
+        return frozenset(k for k, s in cycle_bank(self.stores, self.hop).position_of.items() if s in samples)
 
     def sheet(self, individual_id: str, scope: RoleScope = RoleScope.REPORT) -> CellSheet:
         return self.cells.sheet(individual_id, scope)
@@ -312,25 +352,31 @@ def subject_evidence(
     include_config: bool = False,
     metric: str = MEASURAND,
     grid: tuple[str, str] | None = None,
+    graded_by: Subject | None = None,
 ) -> Evidence:
     wanted: dict[str, Subject] = {s.key: s for s in specs}
-    located = {key: at for key, spec in wanted.items() if (at := _at(stores, spec)) is not None}
     answering = {
         key: at
-        for key, at in located.items()
-        if derived(
-            ("evidence_answers", at.campaign_dir, key), sig=_files_read(at), compute=partial(_answers, at, wanted[key])
+        for key, spec in wanted.items()
+        if (at := _at(stores, spec)) is not None
+        and derived(
+            ("evidence_answers", at.campaign_dir, key), sig=_files_read(at), compute=partial(_answers, at, spec)
         )
     }
-    owners: dict[tuple[tuple[tuple[str, str], ...], str], tuple[Stores, Campaign]] = {}
-    for key, at in answering.items():
-        spec = wanted[key]
-        inside = tuple((h.campaign_id, h.cycle_id) for h in spec.inside)
-        owners.setdefault((inside, spec.campaign_id), (at.stores, at.campaign))
-    grader = comparison_grader(sorted(owners.values(), key=lambda o: o[1].created_at)) if owners else None
+    campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
+    campaign_at = {key: Subject(spec.campaign_id, inside=spec.inside).address for key, spec in wanted.items()}
+    owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
+    named = None if graded_by is None else _at(stores, graded_by)
+    if graded_by is not None and named is None:
+        raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read a scorer off.")
+    grader = comparison_grader(owners, named and (named.stores, named.campaign)) if owners else None
+    # Another scorer's subject is unread beside the rest, never a refusal of the read.
+    ungraded = [] if grader is None else [key for key in answering if campaign_at[key] not in grader.grades]
     reads: dict[str, _SubjectRead] = {}
     leaves: dict[str, Stores] = {}
     for key, at in answering.items():
+        if key in ungraded:
+            continue
         spec = wanted[key]
         read = partial(_read_subject, at, spec)
         # A lens grades through the campaign's resolved config, which no signature here covers.
@@ -343,11 +389,11 @@ def subject_evidence(
             continue
         reads[key] = found
         leaves[key] = at.stores
-    heads = {key: found.head for key, found in reads.items()}
 
-    if grader is None or not heads:
+    if grader is None or not reads:
+        other = f" Another scorer than {grader.scorer.id} grades {', '.join(ungraded)}." if grader and ungraded else ""
         raise BadRequestError(
-            f"None of {', '.join(sorted(wanted)) or 'the subjects named'} has scored rows to read. "
+            f"None of {', '.join(sorted(wanted)) or 'the subjects named'} has scored rows to read.{other} "
             "A campaign answers here once its origin has run, a cycle once its branch has, a "
             "candidate once it has been measured; one that does not exist answers never."
         )
@@ -369,7 +415,7 @@ def subject_evidence(
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
     rows = stamp_comparable(rows)
     # Not behind `include_config`: that flag gates serving the map, and the factors need levels on every read.
-    levels = levels_by_subject(rows, {k: _config_of(h.point) for k, h in heads.items()})
+    levels = levels_by_subject(rows, {k: _config_of(found.head.point) for k, found in reads.items()})
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
     members = {key: _member(wanted[key], found.head, found.cycle) for key, found in reads.items()}
@@ -377,11 +423,9 @@ def subject_evidence(
     unranked: list[RankedEdit] = []
     if include_ranking:
         for row in (r for r in rows if r.kind == "campaign"):
-            head = heads[row.key]
-            report = head.point.concluded
-            anchor = "" if report is None else report.sp_hash
-            cycle = _graded_cycle(leaves[row.key], row.campaign_id, head.cycle_dir)
-            if cycle is not None:
+            head = reads[row.key].head
+            anchor = "" if (report := head.point.concluded) is None else report.sp_hash
+            if (cycle := _graded_cycle(leaves[row.key], campaign_of[row.key], head.cycle_dir)) is not None:
                 unranked += _campaign_edits(
                     cycle, members[row.key], measurand, anchor_hash=anchor, campaign_label=row.label
                 )
@@ -392,22 +436,20 @@ def subject_evidence(
     decomposition = variance(scored)
     direction = spec_metric.higher_is_better
     reading = metric_reading(spec_metric, rows, available, members=members, measurand=measurand, scorer=grader.scorer)
-    return Evidence(
+    arms = [HeadToHeadEntry(r, leaves[r.key], campaign_of[r.key]) for r in _campaign_channels(rows, campaign_at)]
+    answer = Evidence(
         scorer_id=grader.scorer.id,
         subjects=rows,
         subjects_read=sum(1 for r in rows if r.n_cells),
         branch_subjects=sum(1 for r in rows if r.kind != "campaign"),
         chain_points=sum(len(r.winner_chain or ()) for r in rows) if include_winner_chain else None,
         comparability=comparability(rows),
-        head_to_head=head_to_head(
-            [HeadToHeadEntry(r, leaves[r.key]) for r in _campaign_channels(rows)], grader, wanted
-        ),
+        head_to_head=head_to_head(arms, grader, wanted),
         metric=reading,
-        unread_subjects=sorted(set(wanted) - set(heads)),
-        config_keys=(ConfigKeys.of([r.config for r in rows if r.config is not None]) if include_config else None),
+        unread_subjects=sorted(set(wanted) - {r.key for r in rows if r.values}),
         factors=factors(rows, levels, spec_metric),
         grid=grid_reading(rows, levels, spec_metric, grid) if grid else None,
-        replicates=replicates(rows),
+        replicates=replicates(rows, campaign_of),
         variance=decomposition,
         power=power(decomposition, rows),
         order_confound=order_confound(rows),
@@ -418,15 +460,17 @@ def subject_evidence(
         edits=edits,
         spread=_edit_spread(edits),
     )
+    answer.said += _said(answer, spec_metric.unit, ungraded)
+    return answer
 
 
-def _campaign_channels(rows: list[SubjectReading]) -> list[SubjectReading]:
+def _campaign_channels(rows: list[SubjectReading], campaign_at: Mapping[str, str]) -> list[SubjectReading]:
     """One row per campaign: each reads that campaign's result, so a second pairs it with itself."""
-    chosen: dict[tuple[str, ...], SubjectReading] = {}
+    chosen: dict[str, SubjectReading] = {}
     for r in rows:
         if r.kind == "candidate" or r.mask is not None:
             continue
-        ident = (*(f"{h.campaign_id}/{h.cycle_id}" for h in r.inside), r.campaign_id)
+        ident = campaign_at[r.key]
         if ident not in chosen or (r.kind == "campaign" and chosen[ident].kind != "campaign"):
             chosen[ident] = r
     picked = {r.key for r in chosen.values()}
@@ -447,10 +491,7 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
     try:
         leaf = inner_tree(stores, spec.inside)
         campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
-        if campaign_dir is None:
-            return None
-        campaign = leaf.campaigns.load_campaign(spec.campaign_id)
-        if campaign is None:
+        if campaign_dir is None or (campaign := leaf.campaigns.load_campaign(spec.campaign_id)) is None:
             return None
         # The root cycle by the manifest, never a directory walk: a fork sits beside it.
         cycle_id = validate_path_component(spec.cycle_id or campaign.root_cycle_id)
@@ -481,10 +522,7 @@ def _answers(at: _Located, spec: Subject) -> bool:
 
 def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
-    if head is None:
-        return None
-    channels = cell_channels(head.point.sheet)
-    if not channels:
+    if head is None or not (channels := cell_channels(head.point.sheet)):
         return None
     return _SubjectRead(
         head,
@@ -514,8 +552,7 @@ def _member_rows(
 
 def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     stores, cycle_dir = at.stores, at.cycle_dir
-    cycle = _graded_cycle(stores, spec.campaign_id, cycle_dir)
-    if cycle is None:
+    if (cycle := _graded_cycle(stores, spec.campaign_id, cycle_dir)) is None:
         return None
     index = stores.campaigns.load(cycle.hop, moment=None)
     scenario, chain = (None, None)
@@ -559,12 +596,10 @@ def _masked(point: _ChainPoint, keys: frozenset[str] | None) -> _ChainPoint:
 
 def _scenario(stores: Stores, spec: Subject, cycle: _Cycle) -> tuple[Said, list[_ChainPoint]] | None:
     record = load_mask_record(stores, spec.campaign_id, spec.samples, lens=spec.lens)
-    recorded = next((c for c in record.cycles if c.cycle_id == spec.cycle_id), None)
-    if recorded is None:
+    if (recorded := next((c for c in record.cycles if c.cycle_id == spec.cycle_id), None)) is None:
         return None
     steps = scenario_spine(recorded)
-    points = [p for s in steps if (p := cycle.point(s.round, candidate_id=s.scenario_key))]
-    if not points:
+    if not (points := [p for s in steps if (p := cycle.point(s.round, candidate_id=s.scenario_key))]):
         return None
     last = steps[-1]
     parted = last.scenario_key != last.recorded_key
@@ -660,8 +695,7 @@ SIDE_CHANNELS: dict[str, _SideChannel] = {
 def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
     means: list[CellMean] = []
     for channel, side in SIDE_CHANNELS.items():
-        carried = [cell[channel] for cell in channels.values() if channel in cell]
-        if carried:
+        if carried := [cell[channel] for cell in channels.values() if channel in cell]:
             mean = sum(carried) / len(carried)
             text = f"{round(mean):,} chars" if side.unit is None else level_text(mean, side.unit)
             means.append(CellMean(key=channel, label=side.label, value=mean, text=text, lead=side.lead))
@@ -678,7 +712,6 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, Judgi
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
     spent = stores.campaigns.spend(hop, LEDGER_SPEND)
-    spend_by_round = spent.by_round
     drawn = drawn_partition(stores.campaigns, hop)
     opt = cycle_config(stores, at).config.optimization
     scale = None if series is None else restamped(stores.ruler, series.stamp, n_min=opt.elimination_n_min)
@@ -687,9 +720,9 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, Judgi
         dataset_hash=drawn.dataset_hash,
         dataset_name=campaign.dataset_name,
         instrument_id=drawn.instrument_id,
-        spend_usd=spent.spend.total_used_usd if spend_by_round else None,
+        spend_usd=spent.spend.total_used_usd if spent.by_round else None,
         rounds_scored=closed_after_origin(list(standing)),
-        spend_to_round=_spend_to_round(spend_by_round),
+        spend_to_round=_spend_to_round(spent.by_round),
     )
     return cycle, scale
 
@@ -709,13 +742,12 @@ def _reading_row(
     bench_values, _ = _score_cells(compiled, read.bench_channels)
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
-    report = head.point.concluded
     return SubjectReading(
         key=spec.key,
         kind=spec.kind,
-        inside=list(spec.inside),
-        campaign_id=spec.campaign_id,
-        cycle_id=spec.cycle_id or head.cycle_dir.name,
+        address=spec._replace(
+            cycle_id=spec.cycle_id or head.cycle_dir.name, round=head.point.round, candidate_id=head.point.candidate_id
+        ).address,
         candidate_id=head.point.candidate_id,
         label=head.label,
         cycle=read.cycle,
@@ -741,7 +773,7 @@ def _reading_row(
         human_intervened=head.human_intervened,
         status=state.state,
         expected_samples=None if isinstance(state, Proposed) else state.expected_samples,
-        cached_samples=None if report is None or (fold := head.point.arm.fold) is None else fold.cached,
+        cached_samples=None if head.point.concluded is None or (fold := head.point.arm.fold) is None else fold.cached,
         ability=None if read.scale is None else read.scale.frontier(head.point.sheet),
         round=head.point.round,
         cell_means=_cell_means(channels),
@@ -754,8 +786,7 @@ def _reading_row(
 
 
 def _lift(edit: RankedEdit) -> float | None:
-    reading = edit.reading
-    return reading.headline.estimate.value if reading.state is ReadingState.READ else None
+    return edit.reading.headline.estimate.value if edit.reading.state is ReadingState.READ else None
 
 
 def _edit_spread(rows: list[RankedEdit]) -> EditSpread:
@@ -770,7 +801,11 @@ def _ranked(edits: list[RankedEdit], family_id: str) -> list[RankedEdit]:
 
     ordered = sorted(edits, key=rank)
     stamped = as_family([r.reading for r in ordered], family_id)
-    return [r.model_copy(update={"reading": reading}) for r, reading in zip(ordered, stamped, strict=True)]
+    # Unread edits sort last, so a read one's place in the served order is its rank.
+    return [
+        r.model_copy(update={"reading": reading, "rank": n if _lift(r) is not None else None})
+        for n, (r, reading) in enumerate(zip(ordered, stamped, strict=True), 1)
+    ]
 
 
 def _campaign_edits(
@@ -784,15 +819,13 @@ def _campaign_edits(
         state = arm.state
         if not isinstance(state, Concluded) or state.sp_hash == anchor_hash:
             continue
-        sp_hash = state.sp_hash
-        acc = accums.setdefault(sp_hash, _Accum(arm_name(cand_id, state, round_num)))
+        acc = accums.setdefault(state.sp_hash, _Accum(arm_name(cand_id, state, round_num)))
         acc.provenance.append(
             EffectProvenance(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, candidate_id=cand_id)
         )
-        if cand_id in pooled:
-            continue
-        pooled.add(cand_id)
-        acc.sheet = acc.sheet.merged(cycle.sheet(cand_id))
+        if cand_id not in pooled:
+            pooled.add(cand_id)
+            acc.sheet = acc.sheet.merged(cycle.sheet(cand_id))
     return [
         RankedEdit(
             sp_hash=sp_hash,
@@ -808,6 +841,7 @@ def _campaign_edits(
                 ),
                 measurand,
             ),
+            rank=None,  # placed by `_ranked`, once every edit is read
         )
         for sp_hash, acc in accums.items()
     ]

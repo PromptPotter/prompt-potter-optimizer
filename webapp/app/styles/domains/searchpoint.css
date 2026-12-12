@@ -43,9 +43,33 @@
 .subject-flip-line.is-gained strong{color:var(--color-success)}
 .subject-flip-line.is-lost strong{color:var(--color-danger)}
 .subject-flip-card{--hovercard-max-w:340px;--hovercard-max-h:280px}
-.subject-flip-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px;font-size:var(--text-xs)}
-.subject-flip-list li{display:flex;align-items:baseline;gap:var(--space-6);white-space:nowrap}
-.subject-flip-id{font-family:var(--font-mono);color:var(--color-text-primary);flex:0 0 auto}
-.subject-flip-was{font-family:var(--font-mono);color:var(--color-text-secondary);text-decoration:line-through}
-.subject-flip-now{font-family:var(--font-mono);color:var(--color-text-primary)}
-.subject-flip-gt{margin-left:auto;color:var(--color-text-secondary)}
+
+/* Leader's roster and its Evidence detail (`EvidenceDetail.tsx`, `LeaderRoster.tsx`). */
+.ev-roster{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
+.ev-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:baseline}
+.ev-detail{display:flex;flex-direction:column;gap:var(--space-16);min-width:0}
+.ev-section{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
+.ev-title{margin:0;margin-right:auto;font-size:var(--text-base);font-weight:600}
+.ev-badges{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6);margin:0}
+.ev-row-muted{opacity:.6}
+.ev-row-nested{padding-left:var(--space-16)}
+.ev-expr{display:flex;flex-direction:column;gap:var(--space-4);margin-bottom:var(--space-12)}
+.ev-expr-label{color:var(--color-text-secondary);font-size:var(--text-sm)}
+.ev-expr input{width:min(28rem,100%);padding:var(--space-6) var(--space-8);font-family:var(--font-mono);font-size:var(--input-text-floor)}
+/* The outer signal under an L4 root's Leader (`OuterSignalPanel.tsx`). */
+.ov-head{margin:0 0 var(--space-6);font-size:var(--text-base);font-weight:600}
+.ov-latest{font-weight:700}
+.ov-interval-rows{display:flex;flex-direction:column;gap:1px;margin-top:var(--space-6)}
+.l4-readings{display:flex;flex-wrap:wrap;gap:var(--space-16);margin:var(--space-12) 0}
+.l4-readings dt{color:var(--color-text-secondary);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.03em}
+.l4-readings dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.l4-subtle{color:var(--color-text-secondary);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+.l4-num{white-space:nowrap;color:var(--color-text-secondary)}
+.l4-dim{color:var(--color-text-secondary)}
+/* A side's served tone (`format.ts::sideTone`) is the element's colour. */
+.l4-eff.tone-success{color:var(--color-success)}
+.l4-eff.tone-danger{color:var(--color-danger)}
+.l4-eff.tone-quiet{color:var(--color-text-secondary)}
+.l4-factor-controls{display:flex;flex-wrap:wrap;gap:var(--space-12);margin-bottom:var(--space-12)}
+.l4-factor-pick{display:flex;align-items:center;gap:var(--space-6);color:var(--color-text-secondary);font-size:var(--text-sm)}
+.l4-factor-pick select{padding:var(--space-4) var(--space-8);font-family:var(--font-mono);font-size:var(--text-sm)}

@@ -40,7 +40,7 @@ describe("useTimeRay — what is shown never slides as the head moves", () => {
       return serve(url);
     });
     // The cycle the ray reads is the one the link pins.
-    window.history.replaceState(null, "", formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS }));
+    window.history.replaceState(null, "", formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }));
     vi.useFakeTimers();
     clearReadCache(true);
   });

@@ -46,7 +46,7 @@ describe("the files pane lists the viewed cycle", () => {
     window.history.replaceState(
       null,
       "",
-      formatAddress({ subject: { path: [{ campaignId: "demo__aaaaaa", cycleId: FORK }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+      formatAddress({ subject: { path: [{ campaignId: "demo__aaaaaa", cycleId: FORK }] }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }),
     );
     const first = view();
     expect(await screen.findByText(`cycle ${FORK}`)).toBeTruthy();
@@ -73,7 +73,7 @@ describe("the files pane lists the viewed cycle", () => {
     window.history.replaceState(
       null,
       "",
-      formatAddress({ subject: { path: [{ campaignId: "demo__aaaaaa", cycleId: FORK }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+      formatAddress({ subject: { path: [{ campaignId: "demo__aaaaaa", cycleId: FORK }] }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }),
     );
     view();
     expect(await screen.findByText("b.json")).toBeTruthy();

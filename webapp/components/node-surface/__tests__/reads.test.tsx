@@ -42,7 +42,7 @@ beforeEach(() => {
   window.history.replaceState(
     null,
     "",
-    formatAddress({ subject: { path: PATH }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+    formatAddress({ subject: { path: PATH }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }),
   );
   vi.stubGlobal("fetch", async (url: string) => {
     const path = new URL(url, "http://x").pathname;

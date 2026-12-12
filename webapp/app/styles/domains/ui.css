@@ -7,7 +7,6 @@ h1{font-size:var(--text-4xl);font-weight:600;line-height:1.2}
 .card{background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-lg);padding:var(--space-16);min-width:0}
 .card-title{font-size:var(--text-md);font-weight:500;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between}
 .card-title > h2{font:inherit}
-.chart-frame{position:relative;height:var(--chart-h);width:100%;min-width:0}
 
 table{width:100%;border-collapse:collapse;font-size:var(--text-base)}
 th{font-size:var(--text-sm);font-weight:500;color:var(--color-text-secondary);padding:var(--space-6) var(--space-10);text-align:left;border-bottom:0.5px solid var(--color-border);position:sticky;top:0;background:var(--color-background-primary)}

@@ -21,7 +21,7 @@ function serve(ran: ServedRound["rows_ran"][]): void {
     return path.endsWith("/dashboard") ? Response.json(dash) : new Response(null, { status: 404 });
   });
   clearReadCache(true);
-  window.history.replaceState(null, "", formatAddress({ subject: { path: [{ campaignId: "c", cycleId: "y" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }));
+  window.history.replaceState(null, "", formatAddress({ subject: { path: [{ campaignId: "c", cycleId: "y" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }));
 }
 
 const draw = () => render(<InWorkspace><SampleTrajectory /></InWorkspace>);

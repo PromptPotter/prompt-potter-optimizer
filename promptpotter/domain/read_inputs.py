@@ -83,6 +83,14 @@ class EvidenceInput(CliSpelled):
             "own fitness where a cell is a sample."
         ),
     )
+    graded_by: str = Field(
+        default="",
+        description=(
+            "The subject, in `subject`'s grammar, whose campaign's scorer grades the read; unset, the oldest "
+            "campaign's. A subject another scorer grades is not read: it is named in `unread_subjects` and said why, "
+            "never a refusal of the read."
+        ),
+    )
     grid: str = Field(
         default="",
         description=(

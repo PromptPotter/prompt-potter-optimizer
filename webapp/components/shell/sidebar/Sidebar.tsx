@@ -1,5 +1,5 @@
 // The disabled footer search icon is an INTENTIONAL placeholder: never sweep it as non-functional.
-import { navigate, openView, useViews } from "@/lib/state/workspace";
+import { navigate, openView } from "@/lib/state/workspace";
 import { useAuth } from "@/lib/state/auth";
 import { ACCOUNT, postLogout } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -12,14 +12,12 @@ import { applyTheme, readStoredTheme } from "@/lib/theme";
 import { Bulletins } from "@/components/shell/Bulletins";
 import { AccountSpend } from "./AccountSpend";
 import { SidebarContent } from "./SidebarContent";
-import { FAMILIES } from "@/components/shell/families";
 
 function flipTheme() {
   applyTheme(readStoredTheme() === "light" ? "dark" : "light");
 }
 
 export function Sidebar() {
-  const views = useViews();
   // `+ New campaign`: a fresh check-in's address.
   const onNewCycle = () => navigate({ draftId: null });
   const collapsed = useDevice("sidebarCollapsed");
@@ -64,19 +62,6 @@ export function Sidebar() {
         >
           + New campaign
         </button>
-        <div className="sidebar-views">
-          <button
-            type="button"
-            className="sidebar-view"
-            aria-current={views.some((v) => v.family === "compare") ? "page" : undefined}
-            onClick={() => openView("compare")}
-          >
-            <Icon size={16} viewBox="0 0 16 16" strokeWidth={1.3}>
-              <path d="M4 13V7M8 13V3M12 13V9M2 13h12" />
-            </Icon>
-            {FAMILIES.compare.label}
-          </button>
-        </div>
       </div>
       <SidebarContent />
       <AccountSpend />

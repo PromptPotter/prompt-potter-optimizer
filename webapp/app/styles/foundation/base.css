@@ -6,8 +6,6 @@
 *:focus-visible{outline:2px solid var(--color-accent) !important;outline-offset:2px;border-radius:2px}
 /* An SVG mark paints `outline` unreliably (iOS): its surface draws its focus on the mark instead. */
 svg :focus-visible{outline:none !important}
-/* A chart's canvas carries its last measured width inline until its resize lands a frame later; capped, a box that narrows never lays out wider for it. */
-canvas{max-width:100%}
 /* The ONE field look: a surface sizes a field, never re-skins it. */
 input:not([type=checkbox],[type=radio],[type=file],[type=range]),select,textarea{font:inherit;padding:1px var(--space-4);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:Field;color:FieldText}
 /* Its refused state, said by the field's own `aria-invalid`. */

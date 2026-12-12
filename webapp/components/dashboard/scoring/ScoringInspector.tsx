@@ -1,62 +1,18 @@
-import { useRound } from "@/lib/hooks/useRound";
-import type { CellsPreset } from "@/lib/hooks/useCells";
-import { failureOf } from "@/lib/hooks/useRead";
-import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
-import { useViewedDashboard } from "@/lib/state/poll";
-import { useViewed } from "@/lib/state/workspace";
+import { openView, useViewed } from "@/lib/state/workspace";
 import type { SelectedCandidate } from "@/lib/types";
-import { COPY_WITHOUT_CELLS } from "@/lib/derivations";
-import { CopyButton, FailureLine } from "@/components/ui";
-import { SearchpointDrillIn } from "@/components/searchpoint/SearchpointDrillIn";
-import { SteerForkAction } from "@/components/searchpoint/SteerForkAction";
-import { VerifyAction } from "@/components/searchpoint/VerifyAction";
-import { CompareOriginAction } from "@/components/searchpoint/CompareOriginAction";
-import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
+import { Button } from "@/components/ui";
+import { SearchpointDocument } from "@/components/searchpoint/SearchpointDocument";
 
-// The Candidates pane's detail: the picked candidate's scoring.
+// The Candidates pane's detail: the picked candidate's Document, and a door to Leader.
 export function ScoringInspector({ selected }: { selected: SelectedCandidate }) {
-  const { dash } = useViewedDashboard();
-  const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
-  const round = useRound(viewedPath, selected.round);
-  const reading = round.reading(selected.arm);
-  const cfg = round.cfg(selected.arm, selected.label);
-  const preset: CellsPreset = { candidateId: selected.arm, round: selected.round, scope: "cycle" };
-  const copy = useSearchpointCopy({
-    path: viewedPath,
-    round: selected.round,
-    arm: selected.arm,
-    label: selected.label,
-    datasetName: null,
-  });
-  const benchPass = dash?.line.find((a) => a.reading.arm.key === selected.arm)?.bench ?? null;
-
+  const path = useViewed()?.path ?? null;
   return (
     <>
-      <FailureLine failure={copy.cellsFailure} lead={COPY_WITHOUT_CELLS} className="detail-note" />
-      <SearchpointDrillIn
-        reading={reading}
-        cfg={cfg}
-        benchPass={benchPass?.state === "done" ? null : benchPass}
-        measurements={<MeasurementsPane preset={{ ...preset, groupBy: "none" }} />}
-        failure={failureOf(round.read)}
-        pending={
-          round.unfiled
-            ? `Scoring in progress for R${selected.round} — the spec and its numbers appear as this candidate's samples land.`
-            : `Round file not yet on disk for R${selected.round}.`
-        }
-        actions={
-          // The VIEWED address: an L4 inner searchpoint is refused, never forked at the outer cycle.
-          <>
-            <CopyButton choices={copy.choices} title={`Copy ${selected.label}`} />
-            <CompareOriginAction candidate={selected} path={viewedPath} />
-            <VerifyAction candidate={selected} path={viewedPath} />
-            <SteerForkAction
-              candidate={selected}
-              path={viewedPath}
-            />
-          </>
-        }
+      {/* A door with no write: Leader already reads the pick beside its origin and the pins. */}
+      <Button onClick={() => openView("leader")}>Read {selected.label} in Leader</Button>
+      <SearchpointDocument
+        at={path && { path, round: selected.round, arm: selected.arm, label: selected.label }}
+        beside={null}
       />
     </>
   );

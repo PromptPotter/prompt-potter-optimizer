@@ -920,7 +920,6 @@ export const SERVED: ServedValues = {
    "entry_kind": "campaign",
    "facts": {
     "label": "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic",
-    "short_label": "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic",
     "root": "justlogic.d234__000011::cycle_000000000012",
     "root_label": "justlogic/d234",
     "live_cycle": "justlogic.d234__000011::cycle_000000000012",
@@ -1545,7 +1544,6 @@ export const SERVED: ServedValues = {
     "selected": true,
     "crown": "uncontested",
     "stands": false,
-    "cycle_latest": false,
     "main_line": [
      {
       "round": 0,
@@ -2164,7 +2162,6 @@ export const SERVED: ServedValues = {
       "selected": true,
       "crown": "uncontested",
       "stands": false,
-      "cycle_latest": false,
       "main_line": [
        {
         "round": 0,
@@ -2506,7 +2503,6 @@ export const SERVED: ServedValues = {
           "selected": true,
           "crown": "uncontested",
           "stands": true,
-          "cycle_latest": false,
           "main_line": [
            {
             "round": 0,
@@ -2775,7 +2771,6 @@ export const SERVED: ServedValues = {
         "selected": true,
         "crown": "uncontested",
         "stands": true,
-        "cycle_latest": false,
         "main_line": [
          {
           "round": 0,

@@ -49,6 +49,18 @@ def test_a_wait_is_said_once_and_again_only_where_what_it_says_moves() -> None:
     assert sum(narration.read(n, beat, {}, 1, None) is not None for n, beat in enumerate(call)) == 1
 
 
+# A cell's wait is placed under its arm's bar: the step names the arm its words name, a call's none.
+def test_a_cell_beat_step_names_its_arm() -> None:
+    narration = Narration()
+    for beat, arm in (
+        (CellBeatRecord(round=1, arm=ArmKey("a1"), position=3, elapsed_s=5.0, detail=None), "a1"),
+        (CellBeatRecord(round=1, arm=None, position=4, elapsed_s=5.0, detail=None), None),
+        (LLMCallProgressRecord(call_id="c", node="l1", elapsed_s=5.0), None),
+    ):
+        said = narration.read(0, beat, {}, 1, None)
+        assert said is not None and said.arm == arm, f"{type(beat).__name__}: served {said and said.arm}, not {arm}"
+
+
 def test_a_rewind_fork_asked_to_rewind_its_parent_too_refuses() -> None:
     # `resume --rewind 2 --from 1`, as the terminal lays it: no run of its would rewind its parent.
     with pytest.raises(PayloadInvalidError):

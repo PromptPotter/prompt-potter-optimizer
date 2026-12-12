@@ -39,6 +39,11 @@ export function plotAxis(slots: readonly AxisSlot[]): PlotAxis {
   return { slots, centers: slots.map((_, i) => (i + 0.5) / n), step: n === 0 ? 0 : 1 / n, rounds };
 }
 
+// A round as every surface spells it: no round label is served, its number is.
+export function roundLabel(round: number): string {
+  return `R${round}`;
+}
+
 // The slot a fraction of the plot falls in: a column is the hit, never its drawn mark.
 export function slotAt(axis: PlotAxis, f: number): number {
   return Math.min(axis.slots.length - 1, Math.max(0, Math.floor(f * axis.slots.length)));

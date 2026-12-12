@@ -25,6 +25,7 @@ from promptpotter.domain.phases import (
     StopReason,
 )
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
@@ -184,6 +185,8 @@ class RefusedArm(FrozenModel):
     arm_key: str
     command_id: str
     refusal: Refusal
+    # Its head line; each surface words `refusal` beneath it with its own verbs.
+    said: Said
 
 
 def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[RefusedArm]:
@@ -200,7 +203,11 @@ def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[Refu
                 continue
             refusal = jobs.refusal(job.job_id) if job.hop is None else None
             asked[h2h_id, launch.arm] = refusal and RefusedArm(
-                head_to_head_id=h2h_id, arm_key=launch.arm, command_id=filed.command_id, refusal=refusal
+                head_to_head_id=h2h_id,
+                arm_key=launch.arm,
+                command_id=filed.command_id,
+                refusal=refusal,
+                said=Said(key="refused_arm", tone="warn", label=f"Arm {launch.arm} minted no campaign"),
             )
     minted = {(h2h_id, key) for h2h_id in head_to_head_ids for key in standing_arms(stores, h2h_id)}
     return [arm for seat, arm in asked.items() if isinstance(arm, RefusedArm) and seat not in minted]

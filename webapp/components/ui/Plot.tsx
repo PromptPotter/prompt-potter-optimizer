@@ -7,6 +7,7 @@ import {
   domainTicks,
   labelStep,
   roundBand,
+  roundLabel,
   slotAt,
   unclutteredLabels,
   unitDomain,
@@ -396,7 +397,7 @@ function Ticks({ lane, at }: { lane: PlotLane; at: number | null }) {
 function AxisLabels({ axis, widthPx }: { axis: PlotAxis; widthPx: number }) {
   // A round is labelled under its middle; a slot of no round under itself.
   const labels = [
-    ...axis.rounds.map((r) => ({ x: (roundBand(axis, r)[0] + roundBand(axis, r)[1]) / 2, text: `R${r.round}`, ordinal: r.round })),
+    ...axis.rounds.map((r) => ({ x: (roundBand(axis, r)[0] + roundBand(axis, r)[1]) / 2, text: roundLabel(r.round), ordinal: r.round })),
     // Slots of no round thin by their place: every k-th is labelled.
     ...axis.slots.flatMap((slot, i) => (slot.round === null ? [{ x: axis.centers[i]!, text: slot.label, ordinal: axis.rounds.length > 0 ? 0 : i }] : [])),
   ].sort((a, b) => a.x - b.x);

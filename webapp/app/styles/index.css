@@ -29,8 +29,6 @@
 @import "./domains/bulletins.css";
 @import "./domains/login-auth.css";
 @import "./domains/onboarding-consent.css";
-@import "./domains/compare-evidence.css";
-@import "./domains/compare.css";
 @import "./domains/scoring.css";
 
 @import "./foundation/reduced-motion.css";

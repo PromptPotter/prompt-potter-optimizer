@@ -5,7 +5,7 @@ export function getCss(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// A px token's number, for a canvas that cannot read `var()`.
+// A px token's number, for a text measure that cannot read `var()` (`PipelineFlow.tsx`'s label widths).
 export function cssPx(name: string): number {
   return parseFloat(getCss(name));
 }

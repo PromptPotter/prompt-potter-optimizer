@@ -52,11 +52,11 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01; decision: the served-unread fields |
-| D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a–c) | hand-read states → 0 · 3 rows | none | — |
 | D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 3 rows | `charges` (the claims fold) | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
-order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated.
+order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
+every pane through `Pane` and `ReadState` (Compare dissolved into Leader; one searchpoint Document).
 
 ## R04 · A launch is its job's lines: the mint runs in the job's process; no carrier
 
@@ -497,7 +497,7 @@ needs: the decision first, strata-seed ([`roadmap.md`](roadmap.md) § Forks left
 
 Lane C, after R19 · **PARTLY** (`25082f2ae`, `2c1eebe15`) · probe: none yet; 5 rows stand · keys: L (`bench_scored`);
 B unv. (the row: "may move a leg's decisions") · files: `domain/bench.py`, `bench/line.py`, `run_standing.py`;
-readers in `webapp/components/compare/` · needs: the crown / `pool_parent` / `stops_on` defaults
+readers in `webapp/components/searchpoint/` · needs: the crown / `pool_parent` / `stops_on` defaults
 ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
 - **A line bench is read under two resolutions** (bench-one-reading, 12-11): `bench/line.py::declare_line_bench`
@@ -650,7 +650,7 @@ The heading stands while R24 cites it.
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** · probe:
 `complexity_ledger.py`'s `p_served` 34 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 37 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
-needs: the decisions on the served-unread fields, a frame's `sequence` and `RankAgreement`'s two fields
+needs: the decisions on the served-unread fields and a frame's `sequence`
 ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at `a1329cc69`
@@ -670,11 +670,6 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-  - Riding (EP 08 and x13-doors, 12-02): `lib/hooks/useOriginEvidence.ts` and `useCompareWithOrigin.ts` pass the
-    viewed path to the cycle-scoped `lineage-candidates.ts::armAt`, so a candidate inherited from below a fork's
-    cut is looked up under the fork. On a fork's leader view "comparing to origin…" never resolves, the Signals
-    rows show the origin's numbers under the leader, and "Open in Compare" opens the origin alone.
-    `ArmReading.arm` already serves where an arm was walked.
 - **The tree's crown sentences are client-worded** (x15-candui, 12-03): `DendrogramStrip.tsx` and `Forest.tsx`
   hand-word a crown ("round winner…", "the round's only arm…", "selected — its round has not closed yet"). Root: a
   crown `Said` served on `CandidateFacts`. **Re-test:** `git grep -c "the round's only arm" -- webapp/components` is 0.
@@ -690,13 +685,6 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
   labels): `SnippetLibrary.tsx`'s `FACET_LABEL` Record and `lineage-tree.ts`'s hand-written link-note words. Action:
   the words are `Worded` rows. **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" --
   webapp/components` is 0 and `lineage-tree.ts` holds no link-note sentence.
-- **An arm's walking cycle is not served** (x15-pageui, 12-02): `paired_reading.py::ArmName` serves round, key
-  and label but not the cycle that walked the arm, so `lineage-candidates.ts::armAt` climbs `CycleSpawn.parent` to
-  find an inherited arm (and `useOriginEvidence.ts` calls it twice per pick). Root: `ArmName` serves its walking
-  cycle's address and `armAt` reads it; `domain/arms.py::arm_name` does not know its cycle yet. Same root, on
-  the steps read: a "Cx · row N waiting" step is served `arm: null` though its words name the arm, so
-  `time-ray.ts::placeSteps` files it on its round's band, not under its bar. **Re-test:**
-  `git grep -c "spawn.parent" -- webapp/lib/derivations` is 0.
 - **A dataset-cells read holds its own address** (x20-flagfield, 12-03, a symptom; x21-payloads closed the draft id
   half into `command_payloads.py::DraftAddressed.draft_id`): `read_params.py::DatasetCellsParams` holds its own
   optional `campaign_id`/`cycle_id`/`descend` beside `CycleAddressed`, where under `descend` the ids name the walk's
@@ -708,7 +696,7 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
   **Re-test:** no listing reader guards a null the listing never serves.
 - **A leaf's kind is declared but never served** (n100, 12-09): `domain/value_tree.py::ValueLeaf.kind` (`LeafKind`)
   reaches only `optimized.txt`, and `SubjectDiff.tsx` infers the keyspace from the key's spelling. Gym-general already:
-  `candidates/`, `compare/`, `dashboard/`, `criterion/`, most of `searchpoint/`. Prompt-bound: `node-surface/`,
+  `candidates/`, `dashboard/`, `criterion/`, most of `searchpoint/`. Prompt-bound: `node-surface/`,
   `pipeline/NodeKnobsPanel`, `SubjectDiff`, `SteerForkPanel`, `OpenedCell`'s body. Root: one served `kind` on
   `CampaignPipelineResponse` and one `kind → view` map, so a domain view is one `LeafKind` member and one row.
   **Re-test:** `git grep -c LeafKind -- webapp` > 0, and `SubjectDiff` reads the served kind.
@@ -719,9 +707,6 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
   `presentation/cli/commands/launch.py::_checkin` lost its progress lines with the stderr summary, so the
   resolver's turn is silent. Root: a check-in has no readout of its own, though its turn bills the draft's cycle
   ledger. **Re-test:** a launch's resolver turn leaves lines in the draft's readout.
-- **A subject copies its address** (x21-evidence, 12-03): `SubjectReading.{key,kind,inside,campaign_id,cycle_id}`
-  restate its `Subject`. Root: serve the address once and derive `readingPath` from it. **Re-test:**
-  `git grep -cE "^\s+(campaign_id|cycle_id|inside): " -- promptpotter/application/evidence/subjects.py` 3 → 0.
 - **The readout words a run's blocks beside the fold** (x20-onefold, 12-03; its formula, served rounds, `Said` line
   and look-ahead (x21-printer) closed): `readout.py` keeps the block tally (`_block_racing`, `_block_decided`,
   `_blocks_of`, `_block_size`, `_headed`), `_handle_race_standing`, `on_sample_order`, `_standing_printed_for` and
@@ -746,28 +731,12 @@ needs: the decisions on the served-unread fields, a frame's `sequence` and `Rank
   (`fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))`, at most `fitness`) cannot yield the 0.699 printed beside
   2/3 hits, so the composite folds more than it shows. Root: the readout prints the composite the gate read, term
   by term. **Re-test:** a GEPA round's printed terms recompute the composite its gate cut on.
-
-## R26 · webapp-v2 steps 2–5: every pane through `Pane` and `ReadState`
-
-**PARTLY** (r26a: read bodies in pipeline, node surface, ingest and the sidebar spend; the two greens · r26b: one
-`ui/Plot` for every mark on a shared axis, chart.js gone · r26c: every list of rows on `ui/Rows`, but Compare's
-tables) · probe:
-`git grep -cE 'readGap\(|\.status [!=]== "(idle|loading|ready|failed)"' -- webapp/components` less
-`ui/states.tsx`, `ui/Pane.tsx` and tests, to 0; 3 rows stand · keys: none.
-
-- **Compare's map falls back to the top campaign** (land/v2-a, 12-05): `compare/ChannelMap.tsx::ChannelMap` draws the
-  subject's whole top campaign under the "cut" caption while a channel has no reading. Root: no reading draws the
-  warming state (`LINEAGE_WARMING`), never a second source. **Re-test:** a channel whose reading has not landed draws
-  "warming", not a forest.
-- **A steer fork's second prompt edit reverts its first** (snipfork, 12-03): `SteerForkPanel.tsx`'s apply handler seeds
-  every node's editor from the static `startPrompts`, so committing a second node's prompt drops the first's edit,
-  and its snippet versions follow the last patch. Root: the fork host re-seeds `point` from its own edit.
-  **Re-test:** two nodes' edits committed in turn both reach `CycleStart.origin_prompts`.
-- **A lens equal to the viewed cycle's served criterion is still sent** (S1, 12-04, accepted then): a `;lens=`
-  surviving a move into a cycle whose criterion it equals re-scores the whole deep tree (4.28 s vs 3.51 s on :8001,
-  a `read_under` line on 9 cycles, `lens_value` on 22 candidates). Root: `lib/state/workspace.tsx::navigate` drops a
-  lens equal to the viewed cycle's served criterion at the move. **Re-test:** the next read after such a move carries
-  no `lens`.
+- **A pair's config diff rides only pairs whose members read under the metric** (r26d fold, 12-12):
+  `evidence/comparison.py::_pairwise` skips a subject with no values under the asked metric, so Leader's origin
+  diff reads "not read" under a metric that cannot score a side, though `config_keys` do not depend on the metric.
+  Root: a pair is built from every row and reports `member_unscoreable` itself (`paired.py`); the pair counts and
+  the `pairs` sentence follow. **Re-test:** under a metric one side cannot read, the origin comparison still serves
+  its `config_keys`.
 
 ## R31 · A read loads only what it shows; a code move is paid by a writer, never a read
 
@@ -797,6 +766,8 @@ subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its 
 
 `file` · grep or symbol, today's count → target. No prose; the chain that owns the file empties its lines.
 
+- `webapp/lib/hooks/useNestedPipelines.ts` · a throw inside `collect` leaves `reads.ts`'s placeholder layers
+  "loading" → the throw reads `failed`, as a per-level failure does
 - `promptpotter/infrastructure/store/campaign_store.py` · `git grep -n "int | None" --
   promptpotter/infrastructure/store/campaign_store.py` names `CampaignStore.append` → names no append;
   `promptpotter/infrastructure/llm/telemetry.py` · `git grep -c "def billing_ledger" -- promptpotter` 1 → 0, its

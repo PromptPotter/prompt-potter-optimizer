@@ -19,17 +19,19 @@ import {
   parseAddress,
   parsePick,
   pickedAddressOf,
+  samePin,
   withViews,
   type Address,
   type AddressRefusal,
   type CandidatePick,
   type FamilyId,
+  type Pin,
   type SelectedNode,
   type View,
   type ViewKeys,
   type ViewedSubject,
 } from "@/lib/address";
-import { activeRead, hierarchyRead, subtreeRead } from "@/lib/api/reads";
+import { activeRead, dashboardRead, hierarchyRead, subtreeRead } from "@/lib/api/reads";
 import { CYCLE_PATH_HOP_SEP, type CycleHop, type HierarchyCampaign, type ListedCampaign, type RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
 import { registryOf, useCampaign, useRegistry } from "@/lib/hooks/useRegistry";
@@ -38,6 +40,7 @@ import { readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/l
 import { useAuth } from "./auth";
 import { createModuleStore } from "./module-store";
 import { setViewState, viewStateOf } from "./view-state";
+import { servedMask, spellsServed } from "./scoring-mask";
 
 type Hop = CyclePath[number];
 
@@ -69,7 +72,7 @@ interface Workspace {
   viewed: ViewedCycle | null;
 }
 
-const FOLLOWING: Address = { subject: null, views: DEFAULT_VIEWS, keys: NO_KEYS };
+const FOLLOWING: Address = { subject: null, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] };
 const UNOPENED: Workspace = { screen: FOLLOWING, held: null, reveal: null, goneAddress: null, viewed: null };
 
 const store = createModuleStore<Workspace>(UNOPENED);
@@ -146,14 +149,14 @@ function sayGone(goneAddress: GoneAddress): void {
   goneTimer = window.setTimeout(() => store.set({ goneAddress: null }), GONE_NOTICE_MS);
 }
 
-// The cycle a pin's line runs on now, where the listing serves its root hop's row and a fork took
-// the line from it since; null where the pin still holds its line, or no row says.
-function lineMovedTo(pin: CyclePath): string | null {
-  const row = registryOf(shownData(peek(hierarchyRead()))).byAddress.get(encodeCyclePath([pathRoot(pin)]));
+// The cycle a chosen path's line runs on now, where the listing serves its root hop's row and a fork
+// took the line from it since; null where the path still holds its line, or no row says.
+function lineMovedTo(chosen: CyclePath): string | null {
+  const row = registryOf(shownData(peek(hierarchyRead()))).byAddress.get(encodeCyclePath([pathRoot(chosen)]));
   return row?.entry_kind === "cycle" && row.facts.line_live !== row.address ? row.facts.line_live : null;
 }
 
-// A pin moves only onto a fork of its OWN campaign, the cycle its served line runs on where a fork
+// A chosen path moves only onto a fork of its OWN campaign, the cycle its served line runs on where a fork
 // took it; a followed run that moves is a new leaf, its keys going with the old one but its campaign's staying.
 function followPointer(screen: Address, active: CycleHop | null): Address {
   const next = active ? `${active.campaign_id}::${active.cycle_id}` : null;
@@ -192,7 +195,7 @@ function writeHash(screen: Address): void {
   window.history.replaceState(null, "", bare ? window.location.pathname + window.location.search : want);
 }
 
-// Only a pin is remembered: a followed line re-reads its leaf, never the one it stood on.
+// Only a chosen path is remembered: a followed line re-reads its leaf, never the one it stood on.
 function remember(viewed: ViewedCycle | null, subject: ViewedSubject): void {
   if (viewed === null) return;
   const chosen = chosenOf(subject);
@@ -201,6 +204,20 @@ function remember(viewed: ViewedCycle | null, subject: ViewedSubject): void {
   if (said === remembered) return;
   remembered = said;
   setViewState(viewed.root.campaignId, patch);
+}
+
+// The viewed cycle's dashboard as the reconciler reads it: the descriptor its panes share.
+const viewedDashRead = (screen: Address, viewed: ViewedCycle | null) =>
+  viewed && dashboardRead(viewed.path, chosenOf(screen.subject)?.at ?? null, screen.keys.samples);
+
+// A lens the viewed cycle's served criterion already is asks nothing: sent, it re-scores the tree.
+// Judged in the commit that lands the cycle's dashboard, or the move's own where it is cached.
+function unservedLens(screen: Address, viewed: ViewedCycle | null): Address {
+  const { lens } = screen.keys;
+  const dash = lens === null ? null : shownData(peek(viewedDashRead(screen, viewed)));
+  if (!dash || lens === null) return screen;
+  const { composite_fitness_formula: formula, composite_fitness_weights: weights } = dash;
+  return spellsServed(lens, { formula, mask: servedMask(formula, weights) }) ? { ...screen, keys: { ...screen.keys, lens: null } } : screen;
 }
 
 // The one writer: every move is reconciled with the followed run and the reads of the screen it
@@ -214,6 +231,7 @@ function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): 
   if (gone !== null) screen = { ...screen, subject: null, keys: NO_KEYS };
   const held = patch.held === undefined ? was.held : patch.held;
   const viewed = viewedOf(held, screen.subject, join, was.viewed);
+  screen = unservedLens(screen, viewed);
   if (screen !== was.screen || viewed !== was.viewed || Object.keys(patch).length > 0) store.set({ ...patch, screen, viewed });
   if (gone !== null) sayGone({ address: gone, cause: "gone" });
   if (!opened) return;
@@ -248,8 +266,8 @@ function resumed(to: { path: CyclePath } | { campaign: string }, here: ViewedCyc
   const recalled = decodeCyclePath(mem.viewedPath ?? "");
   const root = recalled?.[0];
   if (!recalled || !root || root.campaignId !== hop.campaignId) return to;
-  // Inner hops never appear in `/hierarchy`, so the ROOT hop's existence is the check; a pin on a
-  // cycle its line left since lands on the cycle the line runs on.
+  // Inner hops never appear in `/hierarchy`, so the ROOT hop's existence is the check; a path chosen
+  // on a cycle its line left since lands on the cycle the line runs on.
   if (!byAddress.has(encodeCyclePath([root]))) return to;
   const line = lineMovedTo(recalled);
   return line !== null ? { path: pathOfAddress(line) } : { path: recalled, pick: parsePick(mem.viewedPick ?? "") };
@@ -264,6 +282,7 @@ export function navigate(to: ViewedSubject, opts: { resume?: boolean } = {}): vo
   commit({
     held: null,
     screen: {
+      ...screen,
       subject: target,
       views: target !== null && "draftId" in target ? DEFAULT_VIEWS : withViews(screen.views.filter((v) => v.family !== "campaigns")),
       keys: keysAfter(screen, here?.path ?? null, target),
@@ -316,6 +335,19 @@ export function pickCandidate(next: CandidatePick | null, path?: CyclePath): voi
   navigate({ path: to, pick: next, at: stays ? (chosenOf(store.get().screen.subject)?.at ?? null) : null });
 }
 
+// The roster's one writer: a pin held is let go, any other joins the end; `next` re-masking the
+// held `was` takes its place, so it keeps its ink.
+export function pin(next: Pin, was?: Pin): void {
+  const { screen } = store.get();
+  const pins =
+    was !== undefined
+      ? screen.pins.flatMap((p) => (samePin(p, was) ? [next] : samePin(p, next) ? [] : [p]))
+      : screen.pins.some((p) => samePin(p, next))
+        ? screen.pins.filter((p) => !samePin(p, next))
+        : [...screen.pins, next];
+  commit({ screen: { ...screen, pins } });
+}
+
 // The caller has already confirmed the verdict (`read-cache.ts::GONE_CONFIRM_LIMIT`).
 export function reportAddressGone(address: string): void {
   const { screen } = store.get();
@@ -340,6 +372,8 @@ function reportLineGone(line: string): void {
 export function WorkspaceListener(): null {
   const { status } = useAuth();
   const nested = store.useStore((s) => nestedLineOf(lineOf(s.screen.subject)));
+  // Keyed on the read's id, so the subscription moves only when the viewed dashboard does.
+  const dashId = store.useStore((s) => viewedDashRead(s.screen, s.viewed)?.id ?? null);
   useEffect(() => {
     store.set(UNOPENED);
     written = pointer = remembered = null;
@@ -355,11 +389,13 @@ export function WorkspaceListener(): null {
   }, []);
   useEffect(() => {
     signedIn = status === "authed";
-    const reads = signedIn ? [activeRead(), hierarchyRead(), lineTreeRead(nested)] : [];
+    const { screen, viewed } = store.get();
+    const dash = dashId === null ? null : viewedDashRead(screen, viewed);
+    const reads = signedIn ? [activeRead(), hierarchyRead(), lineTreeRead(nested), dash] : [];
     const offs = reads.flatMap((r) => (r ? [subscribe(() => r as ReadDescriptor<unknown>, () => commit({}))] : []));
     commit({});
     return () => offs.forEach((off) => off());
-  }, [status, nested]);
+  }, [status, nested, dashId]);
   return null;
 }
 
@@ -388,6 +424,7 @@ export const useChosen = (): boolean =>
 
 export const useViews = (): readonly View[] => store.useStore((s) => s.screen.views);
 export const useKeys = (): ViewKeys => store.useStore((s) => s.screen.keys);
+export const usePins = (): readonly Pin[] => store.useStore((s) => s.screen.pins);
 export const useReveal = (): { family: FamilyId } | null => store.useStore((s) => s.reveal);
 export const useGoneAddress = (): GoneAddress | null => store.useStore((s) => s.goneAddress);
 

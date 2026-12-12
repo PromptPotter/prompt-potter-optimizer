@@ -176,7 +176,6 @@ class HierarchyState(FrozenModel):
 
 class CampaignFacts(FrozenModel):
     label: str | None = Field(description="The operator's own name for it; null where none.")
-    short_label: str = Field(description="`label`, else its dataset and its id's suffix.")
     root: str = Field(description="The root cycle's address.")
     root_label: str = Field(description="The root cycle's served `label`.")
     live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
@@ -350,7 +349,6 @@ class CandidateFacts(FrozenModel):
     selected: bool = Field(description="Its round elected it and it still stands on its line.")
     crown: Crown | None = Field(description="`reading.election.crown`; null once retired.")
     stands: bool = Field(description="Its cycle's newest crowned live candidate: the next parent.")
-    cycle_latest: bool = Field(description="The newest candidate its cycle proposed.")
     main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
     donor: str | None = Field(description="Its crossover donor, last measured before it; null without one.")

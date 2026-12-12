@@ -600,8 +600,6 @@ export interface HierarchySpan {
 export interface CampaignFacts {
   /** The operator's own name for it; null where none. */
   label: string | null;
-  /** `label`, else its dataset and its id's suffix. */
-  short_label: string;
   /** The root cycle's address. */
   root: string;
   /** The root cycle's served `label`. */
@@ -1161,8 +1159,6 @@ export interface CandidateFacts {
   crown: 'elected' | 'uncontested' | null;
   /** Its cycle's newest crowned live candidate: the next parent. */
   stands: boolean;
-  /** The newest candidate its cycle proposed. */
-  cycle_latest: boolean;
   /** The line to it, origin first, read off crowns. */
   main_line: MainLineStep[];
   /** Its main parent, last measured before it; null at an origin. */
@@ -2355,8 +2351,9 @@ export interface Evidence {
   comparability: Comparability;
   head_to_head: HeadToHead | null;
   metric: MetricReading;
+  /** Asked and absent from every number under the metric: nothing scored, another
+   * scorer grades them, or no cell of theirs reads under it. */
   unread_subjects: string[];
-  config_keys: ConfigKeys | null;
   factors: FactorReading[];
   grid: FactorGridReading | null;
   replicates: ArmReplicate[];
@@ -2370,6 +2367,8 @@ export interface Evidence {
   ranking_computed: boolean;
   edits: RankedEdit[];
   spread: EditSpread;
+  /** What the readings above settle, in words, each keyed by its reading. */
+  said: Said[];
 }
 
 /** One subject: identity, per-cell values keyed by query (unreadable in
@@ -2377,9 +2376,8 @@ export interface Evidence {
 export interface SubjectReading {
   key: string;
   kind: 'campaign' | 'cycle' | 'candidate';
-  inside: CycleHop[];
-  campaign_id: string;
-  cycle_id: string;
+  /** The hierarchy address of the point it resolved to: its cycle, round and arm. */
+  address: string;
   candidate_id: string;
   label: string;
   cycle: SubjectCycle;
@@ -2509,7 +2507,7 @@ export interface HeadToHead {
   covers_selection: boolean;
   guard: PairGuard;
   headline: 'fitness' | 'composite';
-  /** Null where it gives none: `verdict_line` says why */
+  /** Null where it gives none: `verdict_line` says why. */
   verdict: boolean | null;
   /** Declared arms that minted no campaign, by key, each with the refusal its job
    * ended on. */
@@ -2517,7 +2515,7 @@ export interface HeadToHead {
   /** Every two bench-graded treatments, oldest arm as `a`. */
   contrasts: ArmContrast[];
   ratio_reference: string | null;
-  verdict_line: string;
+  verdict_line: Said;
   notes: string[];
 }
 
@@ -2692,6 +2690,7 @@ export interface RefusedArm {
   arm_key: string;
   command_id: string;
   refusal: Refusal;
+  said: Said;
 }
 
 /** Arm `b` over arm `a` per shared bench row (replicate means differenced), the
@@ -2766,16 +2765,18 @@ export interface PairwiseComparison {
   gained: string[];
   /** The cells `hit` counts as lost, as `Sample.key`s. */
   lost: string[];
+  /** What the pair's two configs set apart; null where config was not asked or
+   * either recorded none. */
+  config_keys: ConfigKeys | null;
 }
 
-/** Every configured key across the subjects that carry a config, in exactly one
- * band. */
+/** Every configured key across two configs, in exactly one band. */
 export interface ConfigKeys {
-  /** Every subject configures it, and not all alike */
+  /** Both configure it, and not alike */
   differs: string[];
-  /** Not every subject configures it: a different pipeline, not a disagreement */
+  /** One alone configures it: a different pipeline, not a disagreement */
   one_sided: string[];
-  /** Every subject configures it alike */
+  /** Both configure it alike */
   same: string[];
 }
 
@@ -2873,15 +2874,13 @@ export interface EnvironmentReading {
   best_subject: string | null;
 }
 
-/** Friedman over shared cells (ties at average rank) with Kendall's W; low W at
- * high p: no shared ordering. */
+/** Friedman over shared cells (ties at average rank); a high p: no shared
+ * ordering. */
 export interface RankAgreement {
   n_cells: number;
   n_subjects: number;
   statistic: number;
-  df: number;
   p_value: number;
-  kendall_w: number;
   /** Mean rank per subject; 1 is the favoured (else lowest) value. */
   mean_rank: Record<string, number>;
 }
@@ -2906,6 +2905,8 @@ export interface RankedEdit {
   /** Over its campaign's origin under the metric; `family` is Holm across edits;
    * unread ones last. */
   reading: ReadPair | UnreadPair;
+  /** Its place among the read edits, 1 first; null where its pair was not read. */
+  rank: number | null;
 }
 
 /** Where one occurrence of an edit was measured on disk. */
@@ -5439,7 +5440,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "055b6afa023350f3";
+export const SERVED_CONTRACT = "7e0c6e351985920b";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5569,6 +5570,11 @@ export interface ReadQueries {
      * offered, and `measurand` is the seed's own lift where the cells carry one
      * and the cell's own fitness where a cell is a sample. */
     metric?: string;
+    /** The subject, in `subject`'s grammar, whose campaign's scorer grades the read;
+     * unset, the oldest campaign's. A subject another scorer grades is not
+     * read: it is named in `unread_subjects` and said why, never a refusal of
+     * the read. */
+    graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where
      * the factor marginals answer 'which level on average'. Every other factor

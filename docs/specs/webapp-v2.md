@@ -140,21 +140,8 @@ A new field goes to one of these three, by that rule.
   - The Forest is laid out by `lineage-tree.ts::layout`, as the paired lane is. One tree is paired or freed by one
     button.
   - It shares the tree-link mark and the round ticks with the Plot.
-- **Document**: the chat thread, a node's config, a file, and one searchpoint document. That document replaces
-  today's three renderings of a searchpoint (SubjectBox, SearchpointDrillIn under ScoringInspector, ChannelDetail).
-
-### Compare dissolves into Leader
-
-- **One evidence read.** Leader reads evidence for [origin, pick, …pins], the call it already makes for two.
-- **Where its parts land:**
-  - The roster table sits under Leader.
-  - The Evidence card is Leader's detail: pairwise, intervals, power, factor grid, ranking, head-to-head.
-  - Pins are ink marks in the bars and the Forest.
-- **One writer.** The sidebar tick, the Candidates toggle and the map's add all become "pin".
-- **What goes:**
-  - the channel stack, with its second pick, second mask, second inspector and second Forest host;
-  - the config-edit overlay, which only turns numbers into `?`;
-  - the `compare` family.
+- **Document**: the chat thread, a node's config, a file, and one searchpoint document. It is
+  `searchpoint/SearchpointDocument.tsx`: Leader's body for the pick, a pin's detail, and the Candidates pick's detail.
 
 ### State: four mechanisms
 
@@ -164,7 +151,8 @@ A new field goes to one of these three, by that rule.
    - `viewed` stays a hook, because it joins the address with the listing and the line's reads.
 3. **One keyed view store**, `viewState(subjectAddress)`, persisted per field, with a device scope beside the
    per-subject one.
-   - Per subject, it absorbs view memory, every owner-tagged slot, paging and the cells view.
+   - Per subject, it absorbs view memory, every owner-tagged slot, paging, the cells view and the point an open
+     Steer & fork draft edited.
    - The prefs go in its device scope.
    - It never holds a measurement, a mask or a lens.
 4. **Local state**, for an uncommitted form draft only.
@@ -179,7 +167,7 @@ Around these four:
   - There is no edit store and no seeding, and nothing is written during render.
   - The criterion's edit is a local draft in `Criterion`, committed to the address after its debounce.
   - `lensOf` becomes the one minter of the lens key: the served mask goes through it, and `lens=` is spelled once.
-  - A pin's mask is its address's lens.
+  - A pin's mask is its own lens and samples.
 - **No model hooks.** Each region subscribes to its own slices, and a shared computation is a pure selector in
   `lib/derivations`.
 - **Ingest** becomes one phase union with a transition table.
@@ -195,17 +183,8 @@ Central pieces come first. Each served field lands in the step whose client-side
      - It is recorded and served ahead of this step, with the terminal door as its first reader.
      - The arm goes on each call's record, and the host arm on an L4 inner run's filing. That is a landing-key
        move with one migration step, in which an older row's arm reads unknown.
-3. **Rows**: the core with Table, Tree and Matrix. Heatmap becomes Matrix; the sidebar and Files become Tree.
-   - Served here: a rank on evidence rows (`lift-columns.tsx::withReadRank` mints one from the row's index today).
-     A rank is a score, and the column registry must not ship a minted one.
-4. **Compare into Leader**: the pins, the roster key, the roster table and the Evidence card, with the pins inked in
-   the bars. The channel stack and Compare's store go; Compare is the one family whose row still frames its pane.
-   - Served here: the resolved hierarchy address and the unmasked subject on the evidence subject reading, which
-     deletes three client-side key rebuilders.
-   - Served here: the evidence verdict prose as `Said` rows.
-5. **One searchpoint Document.**
 
-Plot and Rows touch disjoint files, so they run together. Compare waits on steps 1, 2 and 3.
+Rows, Compare into Leader and the one searchpoint Document have landed (§ Already standing).
 
 ## Must not regress
 
@@ -245,7 +224,7 @@ As of 2026-12-04:
 - a campaign's lineage holds only its own candidates, on the server and in the client. An inner run is its host
   candidate's child subject, read at its own address;
 - an outer's lineage read outlines each inner campaign (`domain/hierarchy.py::InnerCampaignOutline`, with its
-  status and cycles), and every reader of an inner run, compare's included, reads it at its own address;
+  status and cycles), and every reader of an inner run reads it at its own address;
 - a filed round's rank, served on each arm (`ServedArm.rank`). A place the re-read parent held is a gap;
 - `ui/Pane`, the one frame of every view: the column's title, one toolbar row, one close (an open detail's first),
   a read's state through `ReadState`, and one detail slot, beside the body or in its place under `--bp-md`;
@@ -253,8 +232,15 @@ As of 2026-12-04:
   family a column draws;
 - marks on a shared axis have one renderer, `ui/Plot` (SVG), on the axis `plot-axis.ts::plotAxis` derives from
   served rows; chart.js is gone;
-- every list of rows draws on `ui/Rows` through `ui/DataTable`, `ui/Matrix` or `ui/Tree`, but for Compare's tables.
+- every list of rows draws on `ui/Rows` through `ui/DataTable`, `ui/Matrix` or `ui/Tree`.
   The Heatmap is the matrix lens of Samples, and the Samples lens is kept in the view store.
+  - A rank on evidence rows is served (`read.py::RankedEdit.rank`). A rank is a score, and the column registry
+    must not ship a minted one.
+- Compare dissolved into Leader (below): the pins, the roster key, the roster table and the Evidence card, with the
+  pins inked in the bars. The channel stack and Compare's store are gone.
+  - Served with it: the resolved hierarchy address on the evidence subject reading.
+  - Served with it: the evidence verdict prose as `Said` rows.
+- one searchpoint Document (§ Graph and Document).
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
 
@@ -262,3 +248,16 @@ What changes from the working tree:
 - There, a step pick folds nothing, and "Rewind here" is a separate press that moves `at`. Under this spec, a pick
   moves `at`.
 - There, the steps after `at` are cut from the lane. Under this spec, they are drawn as ahead.
+
+### Compare dissolves into Leader
+
+- **One evidence read.** Leader reads evidence for [origin, pick, …pins], the call it already makes for two.
+- **Where its parts land:**
+  - The roster table sits under Leader.
+  - The Evidence card is Leader's detail: pairwise, intervals, power, factor grid, ranking, head-to-head.
+  - Pins are ink marks in the bars and the Forest.
+- **One writer.** The sidebar tick, the Candidates toggle and the map's add all become "pin".
+- **What goes:**
+  - the channel stack, with its second pick, second mask, second inspector and second Forest host;
+  - the config-edit overlay, which only turns numbers into `?`;
+  - the `compare` family.

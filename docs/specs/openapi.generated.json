@@ -2405,16 +2405,10 @@
               }
             ],
             "description": "What the root cycle runs with; null where unresolved."
-          },
-          "short_label": {
-            "description": "`label`, else its dataset and its id's suffix.",
-            "title": "Short Label",
-            "type": "string"
           }
         },
         "required": [
           "label",
-          "short_label",
           "root",
           "root_label",
           "live_cycle",
@@ -2966,11 +2960,6 @@
             "description": "`reading.election.crown`; null once retired.",
             "title": "Crown"
           },
-          "cycle_latest": {
-            "description": "The newest candidate its cycle proposed.",
-            "title": "Cycle Latest",
-            "type": "boolean"
-          },
           "descends_from": {
             "anyOf": [
               {
@@ -3104,7 +3093,6 @@
           "selected",
           "crown",
           "stands",
-          "cycle_latest",
           "main_line",
           "descends_from",
           "donor",
@@ -4674,10 +4662,10 @@
       },
       "ConfigKeys": {
         "additionalProperties": false,
-        "description": "Every configured key across the subjects that carry a config, in exactly one band.",
+        "description": "Every configured key across two configs, in exactly one band.",
         "properties": {
           "differs": {
-            "description": "Every subject configures it, and not all alike",
+            "description": "Both configure it, and not alike",
             "items": {
               "type": "string"
             },
@@ -4685,7 +4673,7 @@
             "type": "array"
           },
           "one_sided": {
-            "description": "Not every subject configures it: a different pipeline, not a disagreement",
+            "description": "One alone configures it: a different pipeline, not a disagreement",
             "items": {
               "type": "string"
             },
@@ -4693,7 +4681,7 @@
             "type": "array"
           },
           "same": {
-            "description": "Every subject configures it alike",
+            "description": "Both configure it alike",
             "items": {
               "type": "string"
             },
@@ -7062,16 +7050,6 @@
           "comparability": {
             "$ref": "#/components/schemas/Comparability"
           },
-          "config_keys": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConfigKeys"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "edits": {
             "items": {
               "$ref": "#/components/schemas/RankedEdit"
@@ -7166,6 +7144,14 @@
             "title": "Replicates",
             "type": "array"
           },
+          "said": {
+            "description": "What the readings above settle, in words, each keyed by its reading.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Said",
+            "type": "array"
+          },
           "scorer_id": {
             "title": "Scorer Id",
             "type": "string"
@@ -7186,6 +7172,7 @@
             "type": "integer"
           },
           "unread_subjects": {
+            "description": "Asked and absent from every number under the metric: nothing scored, another scorer grades them, or no cell of theirs reads under it.",
             "items": {
               "type": "string"
             },
@@ -7210,7 +7197,8 @@
           "branch_subjects",
           "chain_points",
           "comparability",
-          "metric"
+          "metric",
+          "unread_subjects"
         ],
         "title": "Evidence",
         "type": "object"
@@ -8288,12 +8276,11 @@
                 "type": "null"
               }
             ],
-            "description": "Null where it gives none: `verdict_line` says why",
+            "description": "Null where it gives none: `verdict_line` says why.",
             "title": "Verdict"
           },
           "verdict_line": {
-            "title": "Verdict Line",
-            "type": "string"
+            "$ref": "#/components/schemas/Said"
           }
         },
         "required": [
@@ -14132,6 +14119,17 @@
         "additionalProperties": false,
         "description": "One roster pair, ``a`` older than ``b`` so a lift reads parent-to-descendant; a thin one says so in `state`.",
         "properties": {
+          "config_keys": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfigKeys"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the pair's two configs set apart; null where config was not asked or either recorded none."
+          },
           "gained": {
             "description": "`Sample.key`s `subject_a` missed and `subject_b` hit.",
             "items": {
@@ -14171,7 +14169,8 @@
           "reading",
           "hit",
           "gained",
-          "lost"
+          "lost",
+          "config_keys"
         ],
         "title": "PairwiseComparison",
         "type": "object"
@@ -15143,16 +15142,8 @@
       },
       "RankAgreement": {
         "additionalProperties": false,
-        "description": "Friedman over shared cells (ties at average rank) with Kendall's W; low W at high p: no shared ordering.",
+        "description": "Friedman over shared cells (ties at average rank); a high p: no shared ordering.",
         "properties": {
-          "df": {
-            "title": "Df",
-            "type": "integer"
-          },
-          "kendall_w": {
-            "title": "Kendall W",
-            "type": "number"
-          },
           "mean_rank": {
             "additionalProperties": {
               "type": "number"
@@ -15182,9 +15173,7 @@
           "n_cells",
           "n_subjects",
           "statistic",
-          "df",
           "p_value",
-          "kendall_w",
           "mean_rank"
         ],
         "title": "RankAgreement",
@@ -15221,6 +15210,18 @@
             "title": "Provenance",
             "type": "array"
           },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its place among the read edits, 1 first; null where its pair was not read.",
+            "title": "Rank"
+          },
           "reading": {
             "$ref": "#/components/schemas/PairedReading",
             "description": "Over its campaign's origin under the metric; `family` is Holm across edits; unread ones last."
@@ -15236,7 +15237,8 @@
           "campaign_label",
           "label",
           "provenance",
-          "reading"
+          "reading",
+          "rank"
         ],
         "title": "RankedEdit",
         "type": "object"
@@ -15533,13 +15535,17 @@
           },
           "refusal": {
             "$ref": "#/components/schemas/Refusal"
+          },
+          "said": {
+            "$ref": "#/components/schemas/Said"
           }
         },
         "required": [
           "head_to_head_id",
           "arm_key",
           "command_id",
-          "refusal"
+          "refusal",
+          "said"
         ],
         "title": "RefusedArm",
         "type": "object"
@@ -18987,6 +18993,11 @@
               }
             ]
           },
+          "address": {
+            "description": "The hierarchy address of the point it resolved to: its cycle, round and arm.",
+            "title": "Address",
+            "type": "string"
+          },
           "authorship": {
             "title": "Authorship",
             "type": "string"
@@ -19009,10 +19020,6 @@
               }
             ],
             "title": "Cached Samples"
-          },
-          "campaign_id": {
-            "title": "Campaign Id",
-            "type": "string"
           },
           "candidate_id": {
             "title": "Candidate Id",
@@ -19062,10 +19069,6 @@
           "cycle": {
             "$ref": "#/components/schemas/SubjectCycle"
           },
-          "cycle_id": {
-            "title": "Cycle Id",
-            "type": "string"
-          },
           "estimate": {
             "anyOf": [
               {
@@ -19091,13 +19094,6 @@
           "human_intervened": {
             "title": "Human Intervened",
             "type": "boolean"
-          },
-          "inside": {
-            "items": {
-              "$ref": "#/components/schemas/CycleHop"
-            },
-            "title": "Inside",
-            "type": "array"
           },
           "key": {
             "title": "Key",
@@ -19208,9 +19204,7 @@
         "required": [
           "key",
           "kind",
-          "inside",
-          "campaign_id",
-          "cycle_id",
+          "address",
           "candidate_id",
           "label",
           "cycle",
@@ -25947,6 +25941,17 @@
               "default": "measurand",
               "description": "Which number to compare on: a key from the catalogue the response echoes back, or `expr:<formula>` composed over `metric.namespace`. Both are resolved against THIS selection: a metric no selected subject carries is not offered, and `measurand` is the seed's own lift where the cells carry one and the cell's own fitness where a cell is a sample.",
               "title": "Metric",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "graded_by",
+            "required": false,
+            "schema": {
+              "default": "",
+              "description": "The subject, in `subject`'s grammar, whose campaign's scorer grades the read; unset, the oldest campaign's. A subject another scorer grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read.",
+              "title": "Graded By",
               "type": "string"
             }
           },

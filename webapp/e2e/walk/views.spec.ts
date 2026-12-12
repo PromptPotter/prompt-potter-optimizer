@@ -30,8 +30,8 @@ test.describe("the view axis", () => {
   // A view no figure names has its masthead door before it is opened.
   test("a view beside a preset presses none of them", async ({ page, rich }) => {
     await open(page, rich.addr);
-    await page.getByRole("button", { name: "Open Compare", exact: true }).click();
-    await expect.poll(() => new URL(page.url()).hash).toContain("/compare");
+    await page.getByRole("button", { name: "Open Files", exact: true }).click();
+    await expect.poll(() => new URL(page.url()).hash).toContain("/files");
     const strip = page.getByRole("group", { name: "Campaign view" });
     await expect(strip).toBeVisible();
     await expect(strip.locator('[aria-pressed="true"]')).toHaveCount(0);
@@ -64,16 +64,12 @@ test.describe("the view axis", () => {
     await expect.poll(() => new URL(page.url()).hash).toContain("/spend/samples");
   });
 
-  // A phone shows one column: nothing stands beside the opened Compare.
-  test("Compare opens from the campaign list beside what is open", DESKTOP, async ({ page, rich }) => {
+  // A phone shows one column: the pin lands beside what is open, in Leader's roster.
+  test("a campaign pinned from the campaign list joins Leader's read", DESKTOP, async ({ page, rich }) => {
     await open(page, `${rich.addr}${DASHBOARD_VIEWS}`);
-    await page
-      .getByRole("navigation", { name: "Primary" })
-      .getByRole("button", { name: "Compare", exact: true })
-      .click();
-    await expect.poll(() => new URL(page.url()).hash).toContain("/compare");
-
-    await page.getByRole("button", { name: "Close Compare" }).click();
+    await page.getByRole("button", { name: "Pin beside the leader" }).first().click();
+    await expect.poll(() => new URL(page.url()).hash).toContain(";pin=");
+    await expect(page.getByRole("table", { name: "What Leader reads" }).getByRole("button", { name: "unpin" })).toHaveCount(1);
     await pressed(page, "Dashboard");
   });
 

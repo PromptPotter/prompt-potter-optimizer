@@ -49,7 +49,7 @@ describe("NodeKnobsPanel — the knobs a failed re-read keeps say they are its l
     window.history.replaceState(
       null,
       "",
-      formatAddress({ subject: { path: [{ campaignId: "c", cycleId: "y" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+      formatAddress({ subject: { path: [{ campaignId: "c", cycleId: "y" }] }, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] }),
     );
     vi.stubGlobal("fetch", async (url: string) => {
       const path = new URL(url, "http://x").pathname;

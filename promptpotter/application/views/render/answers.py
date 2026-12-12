@@ -300,7 +300,7 @@ def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Cal
             + (
                 ""
                 if (ended := arm.ended_refused) is None
-                else f"  ASKED BEFORE, MINTED NONE: {ended.refusal.code}: {ended.refusal.message}"
+                else f"  {ended.said.label}: {ended.refusal.code}: {ended.refusal.message}"
             ),
         )
         for arm in price.arms

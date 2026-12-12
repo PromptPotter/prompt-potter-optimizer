@@ -16,7 +16,6 @@ export const FAMILY_IDS = [
   "optimizer",
   "node",
   "files",
-  "compare",
   "account",
   "campaigns",
 ] as const;
@@ -143,12 +142,49 @@ export function keysAfter(from: Address, here: CyclePath | null, to: ViewedSubje
   return { ...from.keys, observe: null, round: pickOf(to) || pickOf(from.subject) ? null : from.keys.round };
 }
 
+// One subject read beside the viewed one: a hierarchy address under its own mask, never the viewed lens.
+export interface Pin {
+  address: string;
+  lens: string | null;
+  samples: number[] | null;
+}
+
 export interface Address {
   subject: ViewedSubject;
   // Never empty: the order is the order opened, the newest the ones a screen shows.
   views: readonly View[];
   keys: ViewKeys;
+  // In roster order; a move of the subject keeps them.
+  pins: readonly Pin[];
 }
+
+// A pin's text, `<address>[;lens=…][;samples=…]`, in the grammar the address's own mask keys are
+// written in; its samples ascending, as its evidence subject spells them, so one mask is one pin.
+export function pinText({ address, lens, samples }: Pin): string {
+  const segs = [address];
+  if (lens !== null) segs.push(`lens=${encodeURIComponent(lens)}`);
+  if (samples !== null) segs.push(`samples=${[...samples].sort((a, b) => a - b).join(",")}`);
+  return segs.join(";");
+}
+
+// A pin's text back to its pin; null where it is no hierarchy address under a mask.
+function parsePin(text: string): Pin | null {
+  const [address = "", ...named] = text.split(";");
+  const segs = address.split("/");
+  const subject = takeSubject(segs);
+  if (!subject || "draftId" in subject || segs.length > 0) return null;
+  const pin: Pin = { address, lens: null, samples: null };
+  for (const seg of named) {
+    const eq = seg.indexOf(KEY_SEP);
+    const [name, value] = [seg.slice(0, eq), seg.slice(eq + 1)];
+    if (name === "lens" && value) pin.lens = decoded(value);
+    else if (name === "samples" && SAMPLES_RE.test(value)) pin.samples = samplesOf(value);
+  }
+  // Only the canonical spelling reads: each key once, the lens first, nothing else.
+  return pinText(pin) === text ? pin : null;
+}
+
+export const samePin = (a: Pin, b: Pin): boolean => pinText(a) === pinText(b);
 
 // Why a hash opens nothing: a link in the grammar before this one (`#/c/{campaign}/{cycle}…`),
 // or one in no grammar this version reads.
@@ -161,6 +197,8 @@ export interface RefusedAddress {
 const MALFORMED: RefusedAddress = { refused: "malformed" };
 // The cycle segment of the grammar before the hierarchy's.
 const RETIRED_CYCLE_SEG = "c";
+// The view Leader absorbed: its old links refuse, never open Leader.
+const RETIRED_FAMILY = "compare";
 const DRAFT_SEG = "d";
 const NEW_SEG = "new";
 const KEY_SEP = "=";
@@ -174,7 +212,7 @@ export function withViews(views: readonly View[]): readonly View[] {
 // `workspace.tsx` writes this address as no hash at all.
 export const EMPTY_ADDRESS = "#/";
 
-export function formatAddress({ subject, views, keys }: Address): string {
+export function formatAddress({ subject, views, keys, pins }: Address): string {
   const segs: string[] = [];
   const named: string[] = [];
   if (subject !== null && "draftId" in subject) {
@@ -199,6 +237,7 @@ export function formatAddress({ subject, views, keys }: Address): string {
   if (keys.overlapHidden) named.push("overlap=off");
   if (keys.costPerCandidate) named.push("cost=candidate");
   if (keys.costDocked) named.push("spend=docked");
+  for (const pin of pins) named.push(`pin=${encodeURIComponent(pinText(pin))}`);
   return `#/${[segs.join("/"), ...named].join(";")}`;
 }
 
@@ -215,6 +254,8 @@ function parseView(seg: string): View | null {
 }
 
 const COUNT_RE = /^\d+$/;
+const SAMPLES_RE = /^(\d+(,\d+)*)?$/;
+const samplesOf = (value: string): number[] => (value ? value.split(",").map(Number) : []);
 
 // The served metrics named, in served order; null where one is no metric.
 function metricsOf(value: string): DisplayMetric[] | null {
@@ -245,7 +286,7 @@ function takeSubject(segs: string[]): ViewedSubject | undefined {
     segs.splice(0, 2);
     return draftId !== undefined && validIdComponent(draftId) ? { draftId } : undefined;
   }
-  if (head === undefined || isFamily(head.split(KEY_SEP)[0] ?? "")) return null;
+  if (head === undefined || head === RETIRED_FAMILY || isFamily(head.split(KEY_SEP)[0] ?? "")) return null;
   // A campaign's address ends on an id no unit separator follows: a nested one's chain of hops
   // leads it (`domain/cycle_paths.py::Subject.address`).
   const hops = head.split(CYCLE_PATH_HOP_SEP);
@@ -272,6 +313,7 @@ export function parseAddress(hash: string): Address | RefusedAddress {
   if (subject === undefined) return MALFORMED;
   const views: View[] = [];
   for (const seg of segs) {
+    if (seg === RETIRED_FAMILY) return { refused: "retired" };
     const view = parseView(seg);
     // Trailing junk is not ignorable, and one family never shows twice.
     if (!view || views.some((v) => v.family === view.family)) return MALFORMED;
@@ -279,18 +321,25 @@ export function parseAddress(hash: string): Address | RefusedAddress {
   }
 
   const keys: ViewKeys = { ...NO_KEYS };
+  const pins: Pin[] = [];
   let at: number | null = null;
   const seen = new Set<string>();
   for (const seg of named) {
     const eq = seg.indexOf(KEY_SEP);
     const name = seg.slice(0, eq);
     const value = seg.slice(eq + 1);
-    if (eq < 0 || seen.has(name)) return MALFORMED;
+    // `pin` alone repeats: one segment per pin, in roster order.
+    if (eq < 0 || (seen.has(name) && name !== "pin")) return MALFORMED;
     seen.add(name);
-    if (name === "at" && COUNT_RE.test(value) && subject !== null && "path" in subject) at = Number(value);
+    if (name === "pin") {
+      const text = decoded(value);
+      const pin = text === null ? null : parsePin(text);
+      if (pin === null) return MALFORMED;
+      if (!pins.some((p) => samePin(p, pin))) pins.push(pin);
+    } else if (name === "at" && COUNT_RE.test(value) && subject !== null && "path" in subject) at = Number(value);
     else if (name === "round" && COUNT_RE.test(value)) keys.round = Number(value);
     else if (name === "observe" && (OBSERVE_STATES as readonly string[]).includes(value)) keys.observe = value as ObserveState;
-    else if (name === "samples" && /^(\d+(,\d+)*)?$/.test(value)) keys.samples = value ? value.split(",").map(Number) : [];
+    else if (name === "samples" && SAMPLES_RE.test(value)) keys.samples = samplesOf(value);
     else if (name === "lens" && value) {
       const lens = decoded(value);
       if (lens === null) return MALFORMED;
@@ -309,5 +358,6 @@ export function parseAddress(hash: string): Address | RefusedAddress {
     subject: subject !== null && "path" in subject ? { ...subject, at } : subject,
     views: withViews(views),
     keys,
+    pins,
   };
 }

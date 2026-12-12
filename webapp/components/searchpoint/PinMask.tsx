@@ -1,41 +1,39 @@
 import { useState } from "react";
-import { maskedSubject } from "@/lib/api/reads";
-import type { SubjectReading } from "@/lib/api/types";
+import type { Pin } from "@/lib/address";
 import { Criterion } from "@/components/criterion/Criterion";
+import { Button } from "@/components/ui";
 import type { ReadFailure } from "@/lib/read-cache";
 import { useCellTerms } from "@/lib/hooks/useConnector";
-import { NO_DIALS, lensOf, type ScoringMask } from "@/lib/state/scoring-mask";
+import { NO_DIALS, lensOf, maskOf, type ScoringMask } from "@/lib/state/scoring-mask";
 
-export function ChannelMask({
-  subject,
+// Opens on the pin's own mask: its lens (a `dials:` one as its dials) and its samples.
+export function PinMask({
+  pin,
+  label,
   invalid,
   onApply,
   onClose,
 }: {
-  subject: SubjectReading;
+  pin: Pin;
+  label: string;
   invalid: ReadFailure | null;
-  onApply: (from: string, to: string) => void;
+  onApply: (mask: { lens: string | null; samples: number[] | null }) => void;
   onClose: () => void;
 }) {
-  const served = subject.mask?.lens ?? "";
-  const [mask, setMask] = useState<ScoringMask>(() =>
-    served ? { kind: "expression", lens: served } : NO_DIALS,
-  );
-  const [samples, setSamples] = useState((subject.mask?.samples ?? []).join(","));
+  const [mask, setMask] = useState<ScoringMask>(() => (pin.lens ? maskOf(pin.lens) : NO_DIALS));
+  const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
   const cellTerms = useCellTerms();
   const commit = (next: ScoringMask, nextSamples: string) => {
-    const address = maskedSubject(subject, {
-      lens: lensOf(next, cellTerms, null),
-      samples: nextSamples.trim(),
-    });
-    if (address !== subject.key) onApply(subject.key, address);
+    const listed = nextSamples.trim();
+    const samples = /^\d+(,\d+)*$/.test(listed) ? listed.split(",").map(Number) : null;
+    onApply({ lens: lensOf(next, cellTerms, null), samples });
   };
 
   return (
-    <div className="cmp-expr" role="group" aria-label={`Scoring mask for ${subject.label}`}>
-      <p className="cmp-expr-label">
-        What if <code>{subject.label}</code> had been scored differently?
+    <div className="ev-expr" role="group" aria-label={`Scoring mask for ${label}`}>
+      <p className="ev-expr-label">
+        What if <code>{label}</code> had been scored differently?
       </p>
       <Criterion
         startRung={1}
@@ -56,9 +54,9 @@ export function ChannelMask({
         have stood; a sample list drops rows, so every value left is one this branch actually
         recorded. Clear both to go back to the record.
       </p>
-      <button type="button" className="cmp-link" onClick={onClose}>
+      <Button variant="ghost" onClick={onClose}>
         Done
-      </button>
+      </Button>
     </div>
   );
 }

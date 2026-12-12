@@ -59,12 +59,23 @@ export interface ServedScoring {
   mask: ScoringMask;
 }
 
-// The one minter of a lens; null asks nothing. The *served* criterion, in either spelling, never
-// goes out as a lens: sent as one, it re-scores the whole tree.
+// Whether *lens* IS the served criterion, in either spelling: its formula, or its dials weight by
+// weight (an off dial is an absent one). Read off the lens's own text, so a connector's term is
+// compared, never dropped for being outside the vocabulary at hand.
+export function spellsServed(lens: string, served: ServedScoring): boolean {
+  if (served.formula !== null && lens === SCORE + served.formula) return true;
+  if (served.mask.kind === "expression") return lens === served.mask.lens;
+  if (!lens.startsWith(DIALS)) return false;
+  const [a, b] = [dialsOf(lens.slice(DIALS.length)), served.mask.weights];
+  const on = (w: number | undefined) => (w !== undefined && w > 0 ? w : 0);
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((name) => on(a[name]) === on(b[name]));
+}
+
+// The one minter of a lens; null asks nothing. The *served* criterion never goes out as a lens:
+// sent as one, it re-scores the whole tree.
 export function lensOf(mask: ScoringMask, own: readonly CellTerm[], served: ServedScoring | null): string | null {
   const lens = spelled(mask, own);
-  if (served === null || lens === null) return lens;
-  return lens === spelled(served.mask, own) || lens === SCORE + served.formula ? null : lens;
+  return lens === null || served === null || !spellsServed(lens, served) ? lens : null;
 }
 
 // A lens as its editor re-opens it: `dials:` as its dials, any other as an expression.

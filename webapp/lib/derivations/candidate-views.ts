@@ -5,7 +5,9 @@ import {
   type LineageNode,
   DISPLAY_METRIC_INFO,
   type DisplayMetric,
+  type OverlapReading,
 } from "@/lib/api/types";
+import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
 import { fmtUnit } from "@/lib/format";
 import { metricLevel } from "./headline-stats";
@@ -31,6 +33,16 @@ export function barValueLabel(metric: DisplayMetric, bar: CandidateBar): string 
 
 export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {
   return viewedNode?.entry_kind === "candidate" && childNodes(viewedNode).length > 0;
+}
+
+// The overlap reading's rung: 2 a picked set, 1 the served overlap shown, 0 neither.
+export function overlapRung(
+  keys: Pick<ViewKeys, "samples" | "overlapHidden">,
+  { overlap, areCycles }: { overlap: OverlapReading | null; areCycles: boolean },
+): 0 | 1 | 2 {
+  if (areCycles) return 0;
+  if (keys.samples != null) return 2;
+  return !keys.overlapHidden && overlap != null ? 1 : 0;
 }
 
 type Row = { node: InnerCycleOutline; arm: null } | { node: HierarchyCandidate; arm: LineArm };

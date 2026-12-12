@@ -324,9 +324,7 @@ def _gamma_q(a: float, x: float) -> float:
 
 class FriedmanReading(NamedTuple):
     statistic: float
-    df: int
     p_value: float
-    kendall_w: float
     mean_ranks: list[float]
 
 
@@ -349,9 +347,7 @@ def friedman(blocks: Sequence[Sequence[float]]) -> FriedmanReading | None:
     statistic = raw / correction
     return FriedmanReading(
         statistic=statistic,
-        df=k - 1,
         p_value=_gamma_q((k - 1) / 2.0, statistic / 2.0),  # the chi-square survival function
-        kendall_w=statistic / (n * (k - 1)),
         mean_ranks=[s / n for s in rank_sum],
     )
 

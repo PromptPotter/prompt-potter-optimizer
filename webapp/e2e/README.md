@@ -37,7 +37,7 @@ TermNorm at :8000 once turned a CI-red spec green at the push hook.
 
 | Project | Workspace | Covers |
 |---|---|---|
-| `touch` | a copy of `PP_E2E_WALK_WORLD`, **read-only** | every view against real campaigns and rounds — the only world where Dashboard, Compare, Verify and Files have anything to draw — at 390px with `hasTouch` + `isMobile`, so `(pointer:coarse)` matches: the phone is the operator's surface. Issues no write, so its tests run side by side (`fullyParallel`). |
+| `touch` | a copy of `PP_E2E_WALK_WORLD`, **read-only** | every view against real campaigns and rounds — the only world where Dashboard, Leader's pins, Verify and Files have anything to draw — at 390px with `hasTouch` + `isMobile`, so `(pointer:coarse)` matches: the phone is the operator's surface. Issues no write, so its tests run side by side (`fullyParallel`). |
 | `walk` | the touch's | only the walk's specs tagged `world.ts::DESKTOP`, whose layout exists at desktop width alone (a sidebar beside its view, two columns); the phone skips them. Side by side, as `touch`. |
 | `touch-writes` | the touch's | the one walk spec that writes, `walk/account.spec.ts`: its keys tab files `list-api-tokens`, a line in the workspace's `commands.jsonl` that moves the feed every open page re-reads. One test at a time, after `walk` and `touch` (its `dependencies`), so nothing reads the world while it writes. A new walk spec that POSTs goes here. |
 | `cold` | a throwaway `PROMPTPOTTER_HOME` | the zero-campaign path a new account meets: consent gate, empty reads, dataset picker. One test at a time: its server is stateful. |

@@ -24,6 +24,8 @@ span.criterion-pct{font-size:var(--text-sm)}
 .criterion-add-hint{display:block;font-size:var(--text-xs);color:var(--color-text-secondary);white-space:normal}
 .criterion-full,.criterion-field{display:flex;flex-direction:column;gap:var(--space-4);min-width:0;max-width:100%}
 .criterion-full{gap:var(--space-10)}
+.criterion-label{color:var(--color-text-secondary);font-size:var(--text-sm)}
+.criterion-input{width:min(28rem,100%);padding:var(--space-6) var(--space-8);font-family:var(--font-mono);font-size:var(--input-text-floor)}
 .criterion-formula{font-family:var(--font-mono);font-size:var(--text-sm);color:var(--color-text-secondary);overflow-wrap:anywhere}
 .criterion-summary{width:100%}
 .run-setup .criterion-line{display:inline;margin-inline-start:var(--space-8);font-size:inherit;color:inherit}

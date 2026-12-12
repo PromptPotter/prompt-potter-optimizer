@@ -483,7 +483,8 @@ class Narration:
         inner_at = None if inner is None else f"inner {inner.campaign_id}/{inner.cycle_id}"
         start = datetime.fromisoformat(record.timestamp) - timedelta(seconds=record.elapsed_s)
         since = f"since {start.astimezone(UTC):%H:%M:%S}Z"
-        return _Line("quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round)
+        arm = record.arm if isinstance(record, CellBeatRecord) else None
+        return _Line("quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round, arm=arm)
 
     def _hold(self, key: str, record: ProviderHoldRecord) -> _Line | None:
         sender, held = record.sender, record.reading

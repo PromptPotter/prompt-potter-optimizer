@@ -77,7 +77,7 @@ test.describe("cold start", () => {
   });
 
   test("every view renders against an empty read", async ({ page }) => {
-    for (const views of ["", `#${DASHBOARD_VIEWS}`, "#/compare", "#/samples/files"]) {
+    for (const views of ["", `#${DASHBOARD_VIEWS}`, "#/leader", "#/samples/files"]) {
       await open(page, views);
       await passConsent(page);
       await ready(page);

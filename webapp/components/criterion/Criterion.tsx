@@ -1,5 +1,6 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
+  Button,
   CommitInput,
   FailureLine,
   IconBolt,
@@ -190,9 +191,9 @@ export function Criterion({
               ))
             ) : onMask ? (
               <label className="criterion-field">
-                <span className="cmp-expr-label">Score it as…</span>
+                <span className="criterion-label">Score it as…</span>
                 <CommitInput
-                  className="cmp-expr-input"
+                  className="criterion-input"
                   value={mask.lens}
                   placeholder="score:fitness * (1 - 0.1 * degraded)"
                   aria-invalid={invalid ? true : undefined}
@@ -251,15 +252,15 @@ export function Criterion({
               )}
               {formula ? (
                 <div className="criterion-field">
-                  <span className="cmp-expr-label">Scored as</span>
+                  <span className="criterion-label">Scored as</span>
                   <code className="criterion-formula">{formula}</code>
                 </div>
               ) : null}
               {onSamples && (
                 <label className="criterion-field">
-                  <span className="cmp-expr-label">…over these samples only</span>
+                  <span className="criterion-label">…over these samples only</span>
                   <CommitInput
-                    className="cmp-expr-input"
+                    className="criterion-input"
                     value={samples ?? ""}
                     placeholder="3,7,11 — blank for every sample it measured"
                     onCommit={onSamples}
@@ -270,14 +271,9 @@ export function Criterion({
           )}
 
           {(!!formula || !!onSamples || (!!onMask && !dialsOnly)) && (
-            <button
-              type="button"
-              className="cmp-link"
-              aria-expanded={rung === 2}
-              onClick={() => setRung(rung === 2 ? 1 : 2)}
-            >
+            <Button variant="ghost" aria-expanded={rung === 2} onClick={() => setRung(rung === 2 ? 1 : 2)}>
               {rung === 2 ? "Less" : "Formula and more"}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -310,7 +306,7 @@ function DialRow({
       <Term className="criterion-name" content={term.description || term.name}>
         {term.name}
       </Term>
-      {/* Commits on release: on Compare the mask is in the fetch key, so a drag is one read. */}
+      {/* Commits on release: on a pin the mask is in the evidence read's key, so a drag is one read. */}
       <CommitInput
         type="range"
         className="criterion-range"
