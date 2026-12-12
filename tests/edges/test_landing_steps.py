@@ -291,6 +291,7 @@ _ASK: dict[str, object] = {"trigger": "operator_rewind", "reason": "r", "issued_
 def test_a_step_names_each_manifest_rows_member_on_lines_of_its_own_and_moves_no_other_byte(
     built_stores: Stores, tmp_path: Path
 ) -> None:
+    """~3.6 s: one `land` over seven manifests, each optimizer's import closure walked for its behaviour key."""
     root, shipped = built_stores.root, optimizers_root()
     capo = (shipped / "capo/pipeline.yaml").read_text(encoding="utf-8")
     # As the key the step leaves wrote it, comments and all: a row's name was its member. One shadow is CRLF.
