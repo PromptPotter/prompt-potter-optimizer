@@ -235,10 +235,15 @@ class ArmReading(FrozenModel):
     election: ArmElection
     bench: BenchReading | None = Field(description="On the held-out bench set; null unless a pass graded it.")
     verify: VerifyReading | None = Field(description="Its last `verify` pass, on search cells its rounds never bought.")
+    launches_unreplayed: int | None = Field(
+        description="Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its "
+        "verify and bench passes' in any. Null where unread (off the dashboard)."
+    )
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
-        "never split in. Null where none was filed, where its round's split is unknown (`RoundRemainder.unknown`), "
-        "and off the dashboard."
+        "never split in. Null where its round's split is unknown (`RoundRemainder.unknown`) and off the dashboard; "
+        "where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or "
+        "bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
     )
     # The one level two arms of different rounds may be differenced on; null off the best-so-far line and untriggered.
     on_origin_panel: LineRate | None = Field(
@@ -293,6 +298,7 @@ class ArmReading(FrozenModel):
             election=election,
             bench=None,
             verify=None,
+            launches_unreplayed=None,
             spend=None,
             on_origin_panel=None,
         )
@@ -300,9 +306,33 @@ class ArmReading(FrozenModel):
     def on_line(self, line: Mapping[str, LineRate]) -> ArmReading:
         return self.model_copy(update={"on_origin_panel": line.get(self.arm.key)})
 
+    def launches(self, unreplayed: int) -> ArmReading:
+        """With its launch lines not answered replayed, as the dashboard's fold reads them."""
+        return self.model_copy(update={"launches_unreplayed": unreplayed})
+
     def served(self, verify: VerifyReading | None, spent: SpendRollup | None) -> ArmReading:
         """With its verify reading and its own bill off its round's calls (*spent*, priced on the
         account's book; ``None`` where the round filed none): only the serving seam holds them."""
-        return self.model_copy(
-            update={"verify": verify, "spend": None if spent is None else spent.own_bill(self.arm.key)}
-        )
+        nothing = sent_nothing(self.samples, self.launches_unreplayed, verify=verify, bench=self.bench)
+        return self.model_copy(update={"verify": verify, "spend": arm_bill(self.arm.key, spent, sent_nothing=nothing)})
+
+
+def sent_nothing(
+    samples: ArmSamples, unreplayed: int | None, *, verify: VerifyReading | None, bench: BenchReading | None
+) -> bool:
+    """Whether an arm no call line names sent nothing: it took the whole walk its round asked (a known
+    length), held a cell, every one replayed, every launch line of it answered replayed (*unreplayed* 0;
+    null is unread, never 0), and no verify or bench pass graded it."""
+    own, expected, scored = samples.own, samples.expected, samples.scored
+    whole = own is not None and expected is not None and own >= expected
+    replayed = bool(scored) and samples.cached == scored and unreplayed == 0
+    return whole and replayed and verify is None and bench is None
+
+
+def arm_bill(arm: ArmKey, spent: SpendRollup | None, *, sent_nothing: bool) -> BilledSpend | None:
+    """What *arm* billed in its round, off its round's calls (*spent*, ``None`` where it filed none):
+    where none names it, the empty bill if it sent nothing (`sent_nothing`), else unknown."""
+    filed = None if spent is None else spent.own_bill(arm)  # null where which arm paid is unknown
+    if filed is not None or (spent is not None and spent.arm_unknown):
+        return filed
+    return BilledSpend.empty() if sent_nothing else None

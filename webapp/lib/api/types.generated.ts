@@ -1224,10 +1224,16 @@ export interface ArmReading {
   bench: BenchReading | null;
   /** Its last `verify` pass, on search cells its rounds never bought. */
   verify: VerifyReading | null;
+  /** Its launch lines no scored row answered replayed, in any launch: its walks' in
+   * its round, its verify and bench passes' in any. Null where unread (off
+   * the dashboard). */
+  launches_unreplayed: number | null;
   /** Its own calls' bill: every pass on it filed in its round, so far on the live
-   * round, a shared call never split in. Null where none was filed, where its
-   * round's split is unknown (`RoundRemainder.unknown`), and off the
-   * dashboard. */
+   * round, a shared call never split in. Null where its round's split is
+   * unknown (`RoundRemainder.unknown`) and off the dashboard; where no call
+   * names it, the empty bill if it took its whole walk, all of it replayed,
+   * with no verify or bench reading and every launch line answered replayed
+   * (`launches_unreplayed` 0), else null. */
   spend: BilledSpend | null;
   /** Its rate on the origin panel, per the newest overlap reading. */
   on_origin_panel: LineRate | null;
@@ -1651,7 +1657,8 @@ export interface RoundRemainder {
    * on no arm of it (a parent re-read, a displaced arm); null where `unknown`
    * says why. */
   spend: BilledSpend | null;
-  /** Why neither this nor any arm's own bill reads; null where they all do. */
+  /** Why neither this nor any arm's own bill reads: which arm paid a call is
+   * unknown. Null where the split is known. */
   unknown: string | null;
 }
 
@@ -5423,7 +5430,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4e16e878a6406c74";
+export const SERVED_CONTRACT = "09974a41fe38fb10";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6657,6 +6664,8 @@ export const SCHEMA_DESCRIPTION_PREFIX = "output_schema_descriptions.";
 export const RATE_PRICED_LABEL = "priced at our rate";
 // How wide a row's slot is printed (domain/bank.py::sample_tag).
 export const SAMPLE_TAG_DIGITS = 3;
+// An arm's bill no call names, where it may have paid (domain/dashboard_rows.py::ARM_BILL_UNKNOWN).
+export const ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid";
 
 // How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).
 export const HEARTBEAT_INTERVAL_S = 10;

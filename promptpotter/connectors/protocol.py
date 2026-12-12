@@ -234,7 +234,8 @@ class Connector:
     """Model strings are litellm's ``provider/model``, priced as ``pricing.py::priced_pair`` splits."""
 
     cancel_stops_billing: bool = False
-    """``False``: a sent cell is left to land, since the provider bills it whether or not anyone waits."""
+    """``False``: a sent cell is waited for until it lands, since the provider bills it whether or not anyone
+    waits; only a cancel of the phase itself, or a cut of `land` (`turns.py::_ScoringPhase.discard`), cancels it."""
 
     cell_hop: CellHop | None = None
     """Rides the cell's ONE heartbeat as an ADDRESS, so a cell that runs a whole campaign names it."""

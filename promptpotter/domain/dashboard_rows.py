@@ -14,6 +14,7 @@ from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, line_by_individual, newest_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
+from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.rounds import RoundClosedRecord
@@ -373,7 +374,25 @@ class RoundRemainder(FrozenModel):
         description="The calls its arms share (L1 generate, critique, L2, a panel's) and every pass on no arm of "
         "it (a parent re-read, a displaced arm); null where `unknown` says why."
     )
-    unknown: str | None = Field(description="Why neither this nor any arm's own bill reads; null where they all do.")
+    unknown: str | None = Field(
+        description="Why neither this nor any arm's own bill reads: which arm paid a call is unknown. Null where the "
+        "split is known."
+    )
+
+
+# A closed arm served no bill where the split is known: no call names it, and a line of it may have sent.
+ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid"
+
+
+def round_spend_lines(rnd: int, remainder: RoundRemainder | None, arms: Sequence[DashboardCandidate]) -> list[str]:
+    """A closed round's remainder, then each arm's own bill, a null one unknown: the terminal's rendering."""
+    if remainder is None:
+        head = "no call filed"
+    elif remainder.spend is None:
+        return [f"round {rnd} · {remainder.unknown}"]
+    else:
+        head = f"beyond its arms {remainder.spend.reading}"
+    return [f"round {rnd} · {head}", *(arm.spend_line(ARM_BILL_UNKNOWN) for arm in arms)]
 
 
 class ServedRound(FrozenModel):
@@ -431,14 +450,7 @@ class ServedRound(FrozenModel):
         return self.model_copy(update={"candidates": candidates, "remainder": remainder})
 
     def spend_lines(self) -> list[str]:
-        """The round's remainder, then each arm's own bill: the terminal's rendering."""
-        rest = self.remainder
-        if rest is None:
-            return [f"round {self.round} · no call filed"]
-        if rest.spend is None:
-            return [f"round {self.round} · {rest.unknown}"]
-        own = [row.spend_line("no call filed") for row in self.candidates]
-        return [f"round {self.round} · beyond its arms {rest.spend.reading}", *own]
+        return round_spend_lines(self.round, self.remainder, self.candidates)
 
 
 def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Collection[int]) -> list[SampleMovement]:
@@ -489,12 +501,55 @@ def _selection(close: RoundClosedRecord) -> list[int]:
     return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
 
 
+_PASS_SENDS = frozenset({MeasurementRole.VERIFY, MeasurementRole.BENCH})
+
+# A cell's launch line, as its `sample_started` and `sample_scored` both name it: round, individual, role, position.
+type LaunchedCell = tuple[int, str, MeasurementRole, int]
+
+
+class ArmSends:
+    """Each arm's launch lines not answered replayed, every launch's: a line is answered replayed by the next
+    scored row of its cell reading `cached`, before its cell launches again or the next launch wires. An arm's
+    own and catch-up lines count by (round, arm), a verify or bench pass's by its individual across rounds;
+    neither a launch nor an entry resets it, since a displaced walk paid."""
+
+    def __init__(self) -> None:
+        self._unreplayed: Counter[tuple[int | None, str]] = Counter()
+        self._open: dict[LaunchedCell, tuple[int | None, str]] = {}
+
+    def started(self, cell: LaunchedCell) -> bool:
+        """Whether *cell*'s launch line is one an arm counts."""
+        rnd, individual, role, _ = cell
+        if not PASSES[role].arm and role not in _PASS_SENDS:
+            return False
+        of = (rnd if PASSES[role].arm else None, individual)
+        self._unreplayed[of] += 1
+        self._open[cell] = of
+        return True
+
+    def scored(self, cell: LaunchedCell, *, cached: bool) -> bool:
+        """Whether *cell*'s scored row answered its open line replayed."""
+        of = self._open.pop(cell, None)
+        if of is None or not cached:
+            return False
+        self._unreplayed[of] -= 1
+        return True
+
+    def wired(self) -> None:
+        """A launch wired: a line still open is never answered."""
+        self._open.clear()
+
+    def unreplayed(self, rnd: int, arm: ArmKey) -> int:
+        return self._unreplayed[rnd, arm] + self._unreplayed[None, arm]
+
+
 def served_rounds(
     closes: Sequence[RoundClosedRecord],
     series: LevelSeries | None,
     bench: Mapping[int, BenchReading],
     outer: Mapping[tuple[int, ArmKey], Sequence[GradedCell]],
     rows_ran: Mapping[int, RowsRan],
+    sends: ArmSends,
 ) -> list[ServedRound]:
     """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
     *bench* reading of its round where its point is the one benched, its leader's precision
@@ -520,7 +575,11 @@ def served_rounds(
             if leading is None or ending is RoundEnding.ADOPTED
             else panel_precision(outer.get((close.round, leading), ()), origin)
         )
-        readings = [r.on_line(line) for r in close.arm_readings() if r.role.is_proposal]
+        readings = [
+            r.on_line(line).launches(sends.unreplayed(close.round, r.arm.key))
+            for r in close.arm_readings()
+            if r.role.is_proposal
+        ]
         served.append(
             ServedRound(
                 round=close.round,

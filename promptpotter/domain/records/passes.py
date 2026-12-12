@@ -129,7 +129,7 @@ class FoldBasisRecord(CycleRecord):
 
 class UntakenBoughtRecord(CycleRecord):
     """The answers a phase's walks BOUGHT and none took (a look-ahead cell its cut discarded,
-    arrived before the close or after it): filed, so another campaign remembers them, and kept
+    landed before the phase ended): filed, so another campaign remembers them, and kept
     out of this campaign's own memory until one of its walks takes them."""
 
     record_type: Literal["untaken_bought"] = "untaken_bought"

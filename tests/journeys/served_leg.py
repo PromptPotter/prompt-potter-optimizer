@@ -21,7 +21,7 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.read_params import HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import MEASUREMENTS_DIR
-from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
@@ -354,8 +354,9 @@ def sends_name_their_arm(leg: ServedLeg) -> Iterator[str]:
 
 def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
-    run's on its host), null where none was; the remainder every other send's, so with the arms it sums to
-    the round's bill; and where an arm's pass filed a send naming no arm, no arm's bill and no remainder."""
+    run's on its host), where none was the empty bill if it `sent_nothing`, else null; the remainder every
+    other send's, so with the arms it sums to the round's bill; and where an arm's pass filed a send naming
+    no arm, no arm's bill and no remainder."""
 
     def near(a: list[float], b: list[float]) -> bool:
         return all(isclose(x, y, abs_tol=1e-6) for x, y in zip(a, b, strict=True))
@@ -384,9 +385,19 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
         for r in cycle.dashboard.rounds:
             where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in r.candidates}
             served = [(c.reading.arm.key, c.reading.spend) for c in r.candidates]
+            empty = {
+                c.reading.arm.key
+                for c in r.candidates
+                if sent_nothing(
+                    c.reading.samples, c.reading.launches_unreplayed, verify=c.reading.verify, bench=c.reading.bench
+                )
+            }
             if r.remainder is None:
                 if any(n == r.round for n, _ in filed):
                     yield f"{where} filed sends, served no remainder"
+                for key, spend in served:
+                    if (spend is None) == (key in empty) or (spend is not None and any(spend.billed_usd)):
+                        yield f"{where}/{key} filed no send, {'replayed' if key in empty else 'not'}, served {spend}"
                 continue
             if r.round in unknown:
                 if r.remainder.unknown is None or any(spend is not None for _, spend in served):
@@ -401,8 +412,9 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
                 continue
             for key, spend in served:
                 own = [billed[r.round, key, kind] for kind in SPEND_KIND_LABELS]
-                if (spend is None) != ((r.round, key) not in filed):
-                    yield f"{where}/{key} filed {'no' if (r.round, key) not in filed else 'a'} send, served {spend}"
+                unsent = (r.round, key) not in filed
+                if (spend is None) != (unsent and key not in empty):
+                    yield f"{where}/{key} filed {'no' if unsent else 'a'} send, served {spend}"
                 elif spend is not None and not near(spend.billed_usd, own):
                     yield f"{where}/{key} filed {own}, served {spend.billed_usd}"
             parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]

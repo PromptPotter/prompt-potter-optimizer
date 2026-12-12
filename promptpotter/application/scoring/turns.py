@@ -5,7 +5,7 @@ import sys
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import partial
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Protocol
 
 from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
@@ -156,26 +156,53 @@ async def run_walks[K: Hashable](
     if phase.gauge is not None:
         phase.gauge.open(phase.reading)
     with session.backend_client.sending(phase):
+        stop: BaseException | None = None
         try:
             walking_on = phase.first_turn()
             while walking_on:
                 walking_on = await phase.step()
-            if not phase.cancels:
-                await phase.land()
+        except BaseException as raised:  # noqa: BLE001 -- held for the one exit below, which re-raises it
+            stop = raised
+        return await phase_exit(phase, stop, keep_cut=keep_cut)
+
+
+class Exiting(Protocol):
+    """What a phase's one exit reads of it: `_ScoringPhase` is the one that runs."""
+
+    cancels: bool
+    caught: dict[ArmKey, list[GradedCell]]
+
+    def cancel_out(self) -> None: ...
+    async def land(self) -> None: ...
+    def bank(self) -> None: ...
+    def keep_cut(self) -> None: ...
+    def discard(self) -> None: ...
+
+
+async def phase_exit(phase: Exiting, stop: BaseException | None, *, keep_cut: bool) -> PhaseEnd:
+    """Every exit of a phase, one way: no call outlives it, so each files before the round's close reads
+    it. A raise past *stop* (from `land` or `bank`, a second cancel among them) keeps *stop* as its
+    context; a closed coroutine (`GeneratorExit`) awaits nothing, so its calls are only cancelled."""
+    try:
+        if isinstance(stop, GeneratorExit):
+            raise stop
+        if phase.cancels or isinstance(stop, asyncio.CancelledError):
+            phase.cancel_out()
+        await phase.land()
+        if stop is None:
             return PhaseEnd(None, phase.caught)
-        except BaseException as stop:
-            budget = budget_cut(stop)
-            # A pause or a spent ceiling first waits out the calls already sent, which bill anyway.
-            if not phase.cancels and (isinstance(stop, KeyboardInterrupt) or budget is not None):
-                await phase.land()
-            phase.bank()
-            if budget is None or not keep_cut:
-                raise
-            phase.keep_cut()
-            return PhaseEnd(budget, phase.caught)
-        finally:
-            # Not awaited: an `await` here can swallow a CancelledError aimed at this coroutine.
-            phase.discard()
+        phase.bank()
+        if (budget := budget_cut(stop)) is None or not keep_cut:
+            raise stop
+        phase.keep_cut()
+        return PhaseEnd(budget, phase.caught)
+    except BaseException as fault:
+        if fault is not stop and fault.__context__ is None:
+            fault.__context__ = stop
+        raise
+    finally:
+        # Not awaited: an `await` here can swallow a CancelledError aimed at this coroutine.
+        phase.discard()
 
 
 @dataclass(frozen=True)
@@ -591,6 +618,11 @@ class _ScoringPhase[K: Hashable]:
         if self.out() < out:
             self.client.freed.ring()
 
+    def cancel_out(self) -> None:
+        """Every call out: racing walks' cells, those decided walks left draining, catch-ups."""
+        for call in self.outstanding():
+            call.cancel()
+
     async def land(self) -> None:
         for walking in self.racing().values():
             walking.drop_claim_waits()
@@ -672,6 +704,9 @@ class _ScoringPhase[K: Hashable]:
                 self.close_unread(i, WalkEnd.BUDGET, cancel=True)
 
     def discard(self) -> None:
+        # Out only where `land` never ran or did not finish (a closed coroutine, any raise from `land`, a second
+        # cancel among them) or `bank` raised: nothing is left running un-cancelled.
+        self.cancel_out()
         for walk in self.racing().values():
             walk.end(None, cancel=True)
         # Paid and never written: a serial round would never have made these.

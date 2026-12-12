@@ -368,6 +368,11 @@ class BilledSpend(FrozenModel):
         billed = [b.used_usd for b in kinds.values()]
         return cls(billed_usd=billed, rate_priced_usd=rate_priced, reading=" · ".join(said))
 
+    @classmethod
+    def empty(cls) -> BilledSpend:
+        """The bill of calls never sent."""
+        return cls.of(_bucket_per_kind())
+
 
 class StopSpend(FrozenModel):
     """A stop's spend: the caps bound the CAMPAIGN, so they pair with its count; the cycle's beside."""

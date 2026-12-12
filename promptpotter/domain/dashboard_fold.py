@@ -13,7 +13,9 @@ from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import (
+    ArmSends,
     DashboardSample,
+    LaunchedCell,
     LiveCandidate,
     ServedArm,
     ServedRound,
@@ -97,6 +99,7 @@ def build_candidate_rows(
     samples: dict[ArmKey, list[WalkedSample]],
     election: Election | None,
     open_cells: dict[ArmKey, list[int]],
+    sends: ArmSends,
 ) -> list[LiveCandidate]:
     """The narration's live round: each arm it announced at *round_num*, with the cells it walked."""
     rows: list[LiveCandidate] = []
@@ -110,7 +113,7 @@ def build_candidate_rows(
             fold=narration.fold(round_num, key),
             caught=len(narration.caught(round_num, key)),
             election=election,
-        )
+        ).launches(sends.unreplayed(round_num, key))
         rows.append(
             LiveCandidate(
                 **dict(ServedArm.of(reading, arm, None)),
@@ -223,7 +226,8 @@ class LiveDashboard(DashboardFacts):
     round_walk_cells_ceiling: int
     # Each arm's latest verify and bench pass, in flight or ended; served on its `LineArm`.
     verification: list[VerificationMark] = Field(default_factory=list)
-    # How many lines moved what `rounds` serves (a close, a graded pass): the closed series' stamp, in no checkout.
+    # How many lines moved what `rounds` serves (a close, a graded pass, a line moving a closed arm's sends): the
+    # closed series' stamp, in no checkout.
     series_moves: int = Field(default=0, exclude=True)
 
     def orphaned(self, spare: MeasurementRole | None = None) -> list[VerificationMark]:
@@ -277,6 +281,10 @@ _Dashboarded = (
 _DASHBOARDED = get_args(_Dashboarded)
 
 
+def _launched(record: SampleStartedRecord | SampleScoredRecord) -> LaunchedCell:
+    return record.round, record.individual_id, record.role, record.position
+
+
 def _opened(kind: MeasurementRole, arm: ArmName, rows: int) -> VerificationMark:
     return VerificationMark(kind=kind, arm=arm, state="running", rows=rows, scored=0, level=None, failed_as=None)
 
@@ -296,6 +304,8 @@ class DashboardFold:
         # How each round's rows ran, its last measure's: every launch keeps it, an entry (a rewind, a fork's
         # cut) displaces the round it enters and every later one (`enter`).
         self._rows_ran: dict[int, RowsRan] = {}
+        # Each arm's launch lines not answered replayed: no launch resets it, no entry displaces it.
+        self._sends = ArmSends()
         self.state: LiveDashboard
         self._launch()
 
@@ -354,6 +364,7 @@ class DashboardFold:
             case ArmRecord():
                 self._arm(record, live)
             case SampleStartedRecord():
+                self._sends_moved(self._sends.started(_launched(record)), record, live)
                 self._open_samples[record.individual_id, record.position] = (
                     record.query_preview,
                     record.arm,
@@ -384,6 +395,7 @@ class DashboardFold:
             setattr(self.state, name, getattr(declared, name))
         self.state.verification = self.state.orphaned()
         self._loop = (self.state.phase, self.state.optimizer_step)
+        self._sends.wired()
         self._launch()
 
     def _run_phase(self, record: RunPhaseRecord) -> None:
@@ -457,7 +469,13 @@ class DashboardFold:
         held = [m for m in self.state.verification if (m.kind, m.arm.key) != (mark.kind, mark.arm.key)]
         self.state.verification = [*held, mark]
 
+    def _sends_moved(self, moved: bool, record: SampleStartedRecord | SampleScoredRecord, live: int) -> None:
+        # A line moving a closed arm's sends (a pass's, or one off the live round) moves the closed series.
+        if moved and (record.arm is None or record.round != live):
+            self.state.series_moves += 1
+
     def _sample_scored(self, record: SampleScoredRecord, live: int, basis: FoldBasis | None) -> None:
+        self._sends_moved(self._sends.scored(_launched(record), cached=record.result.facts.cached), record, live)
         self._open_samples.pop((record.individual_id, record.position), None)
         # A beat names no cell: an inner run still open names itself again on its next beat.
         self._inner = None
@@ -539,6 +557,7 @@ class DashboardFold:
                 self._samples,
                 None if (close := rounds.get(live)) is None else close.election,
                 open_cells,
+                self._sends,
             ),
             nodes=nodes,
         )
@@ -547,7 +566,9 @@ class DashboardFold:
                 "round": live,
                 "composite_fitness_formula": formula,
                 "error": error,
-                "rounds": served_rounds(list(rounds.values()), series, bench, narration.outer, self._rows_ran),
+                "rounds": served_rounds(
+                    list(rounds.values()), series, bench, narration.outer, self._rows_ran, self._sends
+                ),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,

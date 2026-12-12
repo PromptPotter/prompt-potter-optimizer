@@ -37,6 +37,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The spend and head-to-head price API docs are one line per field**; no field moved.
 - **The rest of the served answers' API docs are one line per field** (dashboard, readings, the campaign tree); no field moved.
 - **A held-out bank is cut once anew** on its next use: the dataset loader's code changed, so a bank kept from before is re-cut under a new cut identity.
+- **A candidate answered wholly from the archive reads $0.00** where it read "no call filed", but only where this campaign sent nothing for it in any run; one it may have paid for (a stop and resume, a rewind, a verify or bench pass on it) reads unknown.
+- **A crash or refusal on a connector that cannot cancel waits for its open calls** before it surfaces.
 
 ### Fixed
 
