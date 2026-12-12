@@ -7,12 +7,12 @@ from processes import Outcome
 from gatehouse.engine_probes import Hosted
 
 # Read from each name's own tier, so no tier shadows another; the host's home is the gate's empty one.
-# The stop line is the first row read: no bank, no panel resolve (`dataset_experiment`), no backend.
+# The stop line is the first row read: no bank, no backend; an L4 panel resolves its cells, reading no row.
 _PROBE = """
 import asyncio, sys
 from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
 from promptpotter.application.maintenance.landing import entry_root
-from promptpotter.application.pipeline_resolve import merge_outside_run, served_pipeline
+from promptpotter.application.pipeline_resolve import experiment_outside_run, merge_outside_run, served_pipeline
 from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset, definition_names
 from promptpotter.infrastructure.store.stores import build_stores
@@ -23,9 +23,8 @@ def opened(name, definition):
     layers.config(stores.root)
     if connector.serves_pipeline:
         return f"short   {name}: config; its graph is its backend's, unknown offline"
-    if connector.owns_panel and connector.pipeline_declaration is not None:
-        return f"short   {name}: config; its graph derives from its panel, which no row read here holds"
-    served = asyncio.run(served_pipeline(stores, connector, endpoint=definition.endpoint, experiment=None))
+    experiment = experiment_outside_run(stores, definition)
+    served = asyncio.run(served_pipeline(stores, connector, endpoint=definition.endpoint, experiment=experiment))
     res = merge_outside_run(stores, definition.pipeline, layers, served, bank=None)
     res.refuse_unrunnable(dataset=name, ships_prompts=bool(definition.origin))
     return f"opened  {name}: whole, less its bank"

@@ -24,6 +24,7 @@ from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import CellGrade
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
@@ -85,23 +86,26 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
         return tuple(sorted(rows, key=lambda s: rank[s.key]))
 
     if repeats := sorted(s.id for s in bank if not s.held_out and s.key in declared):
-        raise ValueError(
+        raise OperatorInputError(
             f"rows {repeats} repeat the content of a bench-only row, so one sample would sit on "
-            "both sides of the split."
+            "both sides of the split.",
+            code="pipeline_config_invalid",
         )
     keys = sorted({s.key for s in bank} - declared, key=rank.__getitem__)
     held = split.bench + split.demo
     if held >= len(keys):
-        raise ValueError(
+        raise OperatorInputError(
             f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row bank "
-            f"(bench {split.bench}, demo {split.demo}), which leaves the search none to draw."
+            f"(bench {split.bench}, demo {split.demo}), which leaves the search none to draw.",
+            code="pipeline_config_invalid",
         )
     bench_keys = set(keys[: split.bench]) | declared
     demo_keys = set(keys[split.bench : held])
     if unlabelled := sorted(s.id for s in bank if s.key in demo_keys and s.ground_truth is None):
-        raise ValueError(
+        raise OperatorInputError(
             f"demo rows {unlabelled} carry no ground truth, so they cannot render as a shot: a "
-            "verifier-graded bank declares no demo pool."
+            "verifier-graded bank declares no demo pool.",
+            code="pipeline_config_invalid",
         )
     return BankPartition(
         split=split,

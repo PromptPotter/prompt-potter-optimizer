@@ -20,6 +20,7 @@ from promptpotter.application.initialization.wiring import init_services, laid_s
 from promptpotter.application.inner.tasks import (
     InnerTasks,
     ResolvedInnerPanel,
+    _overrun_split,
     enter_inner_cell,
     panel_cell,
     seat_layer,
@@ -219,11 +220,14 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
             rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
                 plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, {}), Optimize(), rows)
-                rounds = plan.cycle.config.optimization.budget.rounds
+                laid = plan.cycle.config
+                if (refused := _overrun_split(laid, plan.session.optimizer, len(plan.partition.search))) is not None:
+                    raise OperatorInputError(
+                        f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
+                    )
+                rounds = laid.optimization.budget.rounds
                 assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
-                keys[seat.id] = cell_key(
-                    plan.cycle_id, rounds, plan.treatment.digest, scoring_revisions(plan.cycle.config)
-                )
+                keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest, scoring_revisions(laid))
     return panel.samples(keys)
 
 

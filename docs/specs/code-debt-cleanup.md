@@ -40,7 +40,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row | L (moved once, r18c) | — |
-| C 1 | R23 | one `Resolution` reads a run | OPEN | none yet · 9 rows | B unv. | decision: a cycleless log's scorer |
+| C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decision: `answer_format` |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | OPEN | none yet · 6 rows | T | decided 12-11: each stratum seeded by its key |
@@ -369,14 +369,17 @@ framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row s
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
-Lane C, first · **OPEN** · probe: none yet; 1 row stands · keys: B unv. (`_select` picks the optimizer a leg runs) ·
-files: `pipeline_resolve.py`, `preflight.py`, `optimizer_manifest.py::_select`, `initialization/wiring.py`.
+Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empty home, prints 9 `short` lines (all
+`termnorm`); 1 row stands · keys: none (moved none) · files: `connectors/protocol.py::serves_pipeline`,
+`pipeline_resolve.py::served_pipeline`, `scripts/gatehouse/definitions_open.py`.
 
-- **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09): the
-  gate's `definitions-open` opens a definition to its first row read, whole only where its graph is its own (4);
-  a serving connector's graph is its backend's (9), and L4's derives from a panel whose resolve cuts each seat's
-  bank (12, `inner/tasks.py`). Root: a seat's geometry off its declared `dataset_split`; a serving connector
-  ships the schema it serves. **Re-test:** `gate.py --only definitions-open` prints no `short` line.
+- **A shipped definition whose graph is not its own opens only to its config** (#100 desk proof, 12-09; its L4 half
+  closed by r23e): the gate's `definitions-open` opens a `serves_pipeline` connector's definition to its config
+  alone (9, all `termnorm`): its graph is its backend's, read live from `GET /pipeline`, unknown offline, never a
+  stand-in or a recording kept here. Root: a serving connector ships the schema it serves; the schema lives in the
+  backend's repo, so this tree cannot close it alone. **Re-test:** the check's probe
+  (`definitions_open.py::_PROBE`, run directly in an empty home: `gate.py --only` answers from the leg store and
+  prints nothing) prints no `short` line.
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
