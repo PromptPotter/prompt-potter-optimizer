@@ -192,10 +192,19 @@ export const SERVED: ServedValues = {
       }
      },
      "fill": 2e-06,
-     "clamped_by": null
+     "lines": [
+      {
+       "key": "cap",
+       "tone": "quiet",
+       "label": "$1000.00",
+       "value": null,
+       "sub": null,
+       "detail": null
+      }
+     ]
     }
    ],
-   "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 367,534 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+   "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 367,534 tokens spent · campaign book · 367,534 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
   },
   CampaignDeep: {
    "deletable_stubs": 0,
@@ -230,7 +239,16 @@ export const SERVED: ServedValues = {
     }
    },
    "fill": 2e-06,
-   "clamped_by": null
+   "lines": [
+    {
+     "key": "cap",
+     "tone": "quiet",
+     "label": "$1000.00",
+     "value": null,
+     "sub": null,
+     "detail": null
+    }
+   ]
   },
   CouponStatus: {
    "headline": {
@@ -5030,14 +5048,24 @@ export const SERVED: ServedValues = {
        }
       },
       "fill": 2e-06,
-      "clamped_by": null
+      "lines": [
+       {
+        "key": "cap",
+        "tone": "quiet",
+        "label": "$1000.00",
+        "value": null,
+        "sub": null,
+        "detail": null
+       }
+      ]
      }
     ],
-    "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 367,534 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+    "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 367,534 tokens spent · campaign book · 367,534 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
    },
    "overshot": {
     "calls": 0,
-    "usd": 0.0
+    "usd": 0.0,
+    "said": null
    },
    "fork_remainder": {
     "rounds_closed": 4,

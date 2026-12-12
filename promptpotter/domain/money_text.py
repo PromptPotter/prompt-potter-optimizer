@@ -53,7 +53,11 @@ def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> s
     """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts:
     in dollars, or on each axis the face *on* bounds."""
     face = Budget(usd=0.0) if on is None else on
-    parts = ((count.billed, billed), (count.unreported, "unreported"), (count.set_aside, "set aside for the bench"))
+    parts = (
+        (count.billed, billed),
+        (count.unreported, "unreported — price unknown — counted at its hold"),
+        (count.set_aside, "set aside for the bench"),
+    )
     return ", ".join(
         f"{budget_text(part, on=face)} {name}"
         for part, name in parts
