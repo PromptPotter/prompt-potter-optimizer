@@ -101,6 +101,10 @@ BASELINE = {
     "p_reads": 271,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
     "test_files": 168,
+    # Every line of test code (the suite with its helpers, vitest, the browser walk) and every fact it states:
+    # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
+    "test_lines": 54264,
+    "test_facts": 1737,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -116,6 +120,10 @@ _ASSETS = f"{_PACKAGE}assets/"
 
 # The suite's shape (`tests/CLAUDE.md`): prose alone let four files land in one arc against it.
 _TESTS = "tests/"
+# The browser walk: test code, never the webapp's production source.
+_BROWSER_WALK = "webapp/e2e/"
+# A vitest or walk fact: `it(`, `test(`, or a table's `it.each`.
+_TS_FACT = re.compile(r"^\s*(?:it|test)(?:\.each)?[(`]", re.MULTILINE)
 
 # What the browser is OFFERED — every property of every schema in the generated contract, so the
 # roster is the app's own answer and not a hand-kept list.
@@ -151,13 +159,23 @@ def _listed(root: Path) -> dict[str, list[str]]:
         "browser": named(
             p
             for counted in SURFACE_LEDGER_READS
-            if counted.startswith("webapp/")
+            if counted.startswith("webapp/") and counted != _BROWSER_WALK
             for p in (root / counted).rglob("*")
             if p.suffix in (".ts", ".tsx")
             and ".generated." not in p.name
             and not any("test" in part for part in p.relative_to(webapp).parts)
         ),
         "tests": named(sorted((root / _TESTS).rglob("test_*.py"))),
+        # Every line a test costs, its helpers included: the suite's own files and the webapp's vitest and walk.
+        "test_code": named(
+            sorted(
+                [
+                    *(root / _TESTS).rglob("*.py"),
+                    *(p for counted in ("lib", "components", "app") for p in (webapp / counted).rglob("*.test.ts*")),
+                    *(root / _BROWSER_WALK).rglob("*.ts"),
+                ]
+            )
+        ),
         "contract": [CONTRACT],
     }
 
@@ -281,6 +299,16 @@ def _facts(rel: str, path: Path) -> dict[str, Any]:
     if rel.startswith(_PACKAGE):
         facts |= _source_facts(rel, text)
     return facts
+
+
+def _test_cost(path: Path) -> dict[str, int]:
+    """What one test file costs: its lines, and the facts it states (`tests/CLAUDE.md` § When a test exists)."""
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".py":
+        facts = sum(isinstance(node, _Function) and node.name.startswith("test_") for node in ast.walk(ast.parse(text)))
+    else:
+        facts = len(_TS_FACT.findall(text))
+    return {"lines": len(text.splitlines()), "facts": facts}
 
 
 def _tests_over_150(text: str) -> int:
@@ -969,6 +997,7 @@ def compute_ledger(files: Facts) -> dict[str, int]:
         priced.update(member.priced_surface)
     imports = _imports(files)
     walk = _walked(files, imports)
+    test_costs = [files.of("test_cost", rel, _test_cost) for rel in listed["test_code"]]
 
     return {
         "package_lines": source["package_lines"],
@@ -994,6 +1023,8 @@ def compute_ledger(files: Facts) -> dict[str, int]:
         "p_member": _count_handed(files, NodeContext),
         "p_reads": sum(_count_handed(files, kind) for kind in CycleRead.__subclasses__()),
         "test_files": len(listed["tests"]),
+        "test_lines": sum(cost["lines"] for cost in test_costs),
+        "test_facts": sum(cost["facts"] for cost in test_costs),
         "test_functions_over_150": sum(facts(rel)["over_150"] for rel in listed["tests"]),
         "class_names_twice": source["class_names_twice"],
     }

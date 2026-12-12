@@ -1,26 +1,76 @@
 # tests — Charter
 
-**A test is admitted only if ALL THREE hold:**
+**The default is no test.** The code runs without one; every test is lines and seconds each landing pays, so a
+test exists only where nothing cheaper holds a loss. This charter binds every test in the repo: pytest, vitest
+([`webapp/CLAUDE.md`](../webapp/CLAUDE.md) § Testing posture) and the browser walk.
 
-1. **BEHAVIOUR-COUPLED.** It breaks when a number or a decision changes, never because a name or a string moved.
-2. **SILENT.** No error and no visible symptom in normal use; a 500 or a dead button is found and fixed in use.
-3. **UNRECOVERABLE.** It loses paid measurement, leaks, misspends, or carries a wrong number into a decision; if a re-run fixes it, rejected.
+## When a test exists
+
+1. **Its failure would be SILENT and UNRECOVERABLE.** There is no error and no visible symptom in normal use.
+   - It loses paid measurement, leaks across a tenant or past auth, misspends or misreports money, carries a wrong
+     number into a decision, or drops or corrupts data at a landing step.
+   - A 500, a dead button, a wrong word or a moved shape is found in use and fixed there.
+   - So is anything a re-run fixes.
+2. **Nothing cheaper holds it.** Try each rung in order. The first that holds the loss is the guard, and no test is
+   written:
+   1. **The type refuses the wrong state:** a model, a `Literal`, a parse at the door, or `tsc` over the generated
+      served contract.
+   2. **The owning module checks itself** at import or at its one choke point
+      ([`application/CLAUDE.md`](../promptpotter/application/CLAUDE.md) § Registries complete at import).
+   3. **A gate check already reads it:** `doc-claims`, `layering`, `definitions-open`, `optimizer-plugin`,
+      `refusal-words`, `handler-tables`, `ts-types`, `served-values`, the behaviour keys and treatment digests, or
+      `equals-main` (`gate.py --against`), which names every decision and request that moved.
+   4. **A leg carries it.** `scripts/offline_run.py` runs every optimizer through its leg kinds, and the journeys
+      hold their invariants (`journeys/served_leg.py::INVARIANTS`: what is served equals what is filed). A missing
+      scenario becomes a leg knob, never a pytest walk.
+3. **Then it gets one fact, at the lowest tier that can state it:** a row in a table that already exists, or one
+   edge fact per door per loss. A rule is stated at one tier, never two. A case is a row, never a function.
+
+**Never a reason for a test:**
+- reverting the fix fails it;
+- it was red at base;
+- a review asked for it;
+- it covers a branch;
+- it pins a wording or a shape;
+- it is cheap.
+
+A fix holds its finding by the code's shape first: the wrong state made unrepresentable, the check at its choke
+point.
+
+**A change that replaces a mechanism deletes the facts that pinned it, in the same commit**, and a fact whose loss
+a rung above now holds goes when found. Test lines and facts are counted beside the package's
+(`scripts/complexity_ledger.py` rows `test_lines` and `test_facts`). A raise names its admitted loss in its commit
+body.
+
+## The holdout: the change's author never writes its judge
+
+The judge of every change is a holdout (operator, 2026-12-12: "we really want these things to be unbiased"). The
+journeys (`tests/journeys/`, `served_leg.py::INVARIANTS`), the scenarios `scripts/offline_run.py` runs (its `Leg`
+rows and their knobs) and `equals-main` make it up. A change to the code never edits what they assert or which
+scenario they run.
+
+- **A code change that breaks the judge stops and reports.** It never edits the judge to pass.
+- **Only how the judge reaches the code moves with it:** an import or a renamed call. The commit body names each
+  such hunk.
+- **A new or changed scenario or invariant is its own change**, briefed, written and reviewed apart from the code
+  it judges. It lands first, so the code meets a judge it did not write.
+- **A suite cut is a holdout change too**, run on its own and never inside a code chain.
+- **The lander checks it:** `git diff --stat <base> <arc> -- tests/journeys scripts/offline_run.py` shows only the
+  named hunks.
 
 - **Coupling in the assertion → delete; coupling in the setup → rewire** onto the tier below. A renamed or restructured contract gets a fresh test; never port assertions.
 - **"This change moves no decision" is not a test**: prove it with the offline run ([`offline-run.md`](../docs/developer/offline-run.md)).
 
-## Three tiers: each kind of fact lives in one
+## Three tiers: an admitted fact lives in one
 
 | tier | the fact | where | its shape |
 |---|---|---|---|
-| **Rules** | what a pure function returns | `tests/rules/test_<path>.py` | a table: rows of input → expected, one function per rule; no fixture at all: no home, no network, no event loop |
+| **Rules** | a decision whose wrong answer is silent and which no leg reaches | `tests/rules/test_<path>.py` | a table: rows of input → expected, one function per rule; no fixture at all: no home, no network, no event loop |
 | **Journeys** | the loop's invariants over the REAL optimizers | `tests/journeys/test_<subject>.py` over the legs `scripts/offline_run.py` builds (the gate's `offline-run`), run by its `journeys` | a fact per invariant over a stored leg's dir (`journeys/conftest.py::legs`): press 1 against `PRESS`, straight against paused-and-resumed, interrupted, unhealed, healed, served against filed; a fact reading a sibling names it |
-| **Edges** | store, archive, landing, reclaim, security, tenancy, the REST/CLI/MCP doors, served shapes | `tests/edges/test_<path>.py` on the `world` fixture | through the production door, on what the world ran |
+| **Edges** | a loss at a door or on disk: landing steps, the archive's writes, money at admission, auth and tenancy, OS locks across processes | `tests/edges/test_<path>.py` on the `world` fixture | through the production door, one fact per door per loss |
 
 - **A tier is selected by its directory**: `pytest tests/rules` runs every rule in about 3 s. An edge takes its network and its home from `edges/conftest.py::edge`; a rule asks for nothing, so one that needs a home or a send is an edge.
-- **A stop's wording is a rule over the stop record** (`rules/test_run_stop.py`, on `run_end` and `stop_said`); a world run proves only that a door serves the record's words, one run per stop kind (`edges/test_run_stop.py`).
-
-- **A rule a test reaches only through a walk is a rule left unexposed**: expose it in production as its own function, never a test seam. `optimizers/row_policy.py::send_rows` is the model: pure, so its facts are a table.
+- **An admitted fact whose rule is reachable only through a walk exposes that rule** in production as its own function, never a test seam. `optimizers/row_policy.py::send_rows` is the model: pure, so its facts are a table.
 - **A journey is never replayed by hand in pytest.** No fake race, no hand-driven `run_walks`, no hand-seated cycle: an invariant of the walk is a leg, every optimizer at once. A fact a leg cannot carry yet is a leg added (`run_one`'s knobs), never a pytest stand-in.
 - **An edge reads what the world ran.** A cycle a fact walks opens through run init's door, `edges/factories.py::opened_round`, the backend answering what the fact declares (`FakeBackend.answers`) on the graph it declares (`FakeBackend.nodes`), an L4 outer's on its inner campaigns (`edges/factories.py::l4_panel`); no fact seats a cycle by hand; `factories.py` keeps only builders of values no door produces.
 

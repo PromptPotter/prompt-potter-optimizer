@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 2 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate answers from what changed | DONE | none yet · 0 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 54,264 · `test_facts` 1,737 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01; decision: the served-unread fields |
@@ -589,11 +589,27 @@ r29, r29b) · probe: none yet; 2 rows stand · keys: B (`WORLD` bumps once per l
   the ledger and the dashboard are equal and at least 1, each cut cell has its launch line, the cut
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
 
-## R30 · The gate answers from what changed: a check keys on the blobs it reads, engine-free, and the engine's cold import is cheap
+## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
-Lane D, first, beside R29 · **DONE** · probe: none yet; 0 rows stand · keys: none · files: `scripts/gatehouse/`,
-`scripts/processes.py`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import, vitest's
-start): [`gate-readings.md`](../operations/gate-readings.md).
+Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c) · probe: `complexity_ledger.py` rows
+`test_lines` 54,264 and `test_facts` 1,737; 2 rows stand · keys: none · files: `tests/`, `webapp/**/__tests__/`,
+`webapp/e2e/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import,
+vitest's start): [`gate-readings.md`](../operations/gate-readings.md).
+
+- **The suite states facts its charter does not admit** (operator, 2026-12-12: "maybe we shouldn't have for every
+  rule a separate test … be very aggressive").
+  - Since 12-04 the package grew 6% and test lines 41%; facts went +299/−45 over 85 landings.
+  - The cause was the arc protocol: a link proved itself by a new fact red at base, a fix added a fact reverting it
+    would fail, and a unification kept its old facts.
+  - The protocol now follows [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists.
+  - Root: the default is no test. A fact stays only for a silent, unrecoverable loss that no type, module check,
+    gate check or leg holds.
+  - **Re-test:** every fact in `tests/` and the webapp's tests is judged against that rung by rung, each not
+    admitted is deleted, and `test_lines` and `test_facts` fall to the admitted set.
+- **The suite's wall is work, not waiting** (operator, 2026-12-12: R30 owns it). A fact over its budget (≤ 2 s,
+  [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § Budget per test) shares the run it reads or walks only to
+  where it reads. **Re-test:** `pytest --durations=0` over `tests/` names no admitted fact at 2 s or more outside
+  a shared run's first reader.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
