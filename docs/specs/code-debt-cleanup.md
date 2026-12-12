@@ -47,8 +47,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 2 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 54,264 · `test_facts` 1,737 · 2 rows | none | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,742 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01; decision: the served-unread fields |
@@ -409,7 +409,7 @@ whether the operator seat may write `answer_format` ([`roadmap.md`](roadmap.md) 
   `draft_edit.py::NodeOutputEdit` runs `NodeOutputSchema.authored` (every field said, each object closed), but an
   `output_schema` a dataset's `pipeline_overlay` lays reaches `NodeCall` as written, so one contract has two frozen
   shapes by its door. Root: the overlay's `output_schema` takes the same rule where `NodeCall` is validated.
-  **Re-test:** `tests/edges/test_checkin_draft.py::test_an_unnamed_answer_slot_is_the_last_field` with the overlay spelling the bare schema.
+  **Re-test:** a check-in draft whose overlay spells the bare schema reaches `NodeCall` with every field said.
 - **A skill's channel is read off the session, not the child** (x17-small, 12-03):
   `bench/node_context.py::BenchTarget.prompt_delivery` reads the session's params while harbor delivers per the
   child's, so `_r_skill_tiers` tells L1 one channel where a child steering `skill_delivery` ships another, and
@@ -486,12 +486,9 @@ needs: the decision first, strata-seed ([`roadmap.md`](roadmap.md) § Forks left
   `cycle_856697b458b4` against `cycle_389add…`, and round 0 re-measured the origin (≈ $0.36 on trec). Who proposes is
   a control, not measurement identity. Suspected root: the gate reaches the cycle key or the outer cells' archive key;
   only what is measured should. **Re-test:** an authored `new` on a campaign whose C0 is banked replays round 0 at $0.
-- **The gate's e2e home outlives the code that stamped it** (12-11): `%TEMP%/promptpotter-e2e-*` is reused across
-  gates, so a landing key rewritten on an unpushed tree leaves a home "which no step leaves" and `playwright` goes
-  red. Root: the home is keyed on what the landing key reads. **Re-test:** a gate after a key rewrite is green.
-- **A spec edit stales the build stamp** (x14-gate, 12-02): `webapp/vite.config.ts::webappTree` hashes all of
-  `webapp/`, `e2e/` included, so `npm run e2e:fast` refuses to serve after a spec edit. Root: the stamp covers the
-  bundle's inputs only. **Re-test:** a spec edit leaves the stamp unmoved.
+- **A test edit stales the build stamp** (x14-gate, 12-02): `webapp/vite.config.ts::webappTree` hashes all of
+  `webapp/`, `__tests__/` included. Root: the stamp covers the bundle's inputs only. **Re-test:** a test edit
+  leaves the stamp unmoved.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 
@@ -526,9 +523,8 @@ readers in `webapp/components/searchpoint/` · needs: the crown / `pool_parent` 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 
 Lane C, after R22 · **DONE** · probes: `tests/journeys/test_potter_wire.py::test_every_list_a_potter_reply_may_write_but_edits_is_bounded_on_the_schema_sent`
-(0 unbounded lists sent), `tests/journeys/test_potter_wire.py::test_what_the_dataset_or_a_solver_wrote_reaches_a_potter_node_only_inside_a_fence`
+(0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
 (0 bare), `tests/rules/test_potter_schemas.py::test_a_reply_whose_prose_holds_a_role_or_fence_tag_fails_its_parse_as_injected_markup`,
-`tests/journeys/test_measured_pool.py::test_an_arm_refused_before_a_cell_is_no_pool_entry_and_no_childs_parent` (0 offers),
 `git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 0 rows stand · keys: P, moved once per
 link 1 to 4, each paid proof the lander's (a bound ends a loop only where the host's decoder enforces the schema) ·
 files: `potter/dispatch/`, `potter/l1.py`, `potter/validators.py`, `assets/optimizers/potter/pipeline.yaml`,
@@ -544,31 +540,17 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 2 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
-  11-30; its closed half went at r29c). Root: the world cuts and commands at a named cell, parks an L4 outer, and
-  builds the legs nobody wrote. Each site by its file and fact, with the door it waits on:
-  - `tests/edges/test_command_log.py::test_an_inner_cycle_takes_its_own_pass_and_refuses_a_kind_never_addressing_it`:
-    an inner leaf's RUNNING by hand. Door: an L4 outer the world parks as an inner cell's first cell is asked.
-  - `tests/edges/test_ceiling_admission.py::test_a_fork_asked_between_its_siblings_declared_stop_and_that_siblings_end_is_admitted`:
-    a sibling's RUNNING between its declared stop and its job's end. Door: a run parked inside `run_job`'s exit
-    (`application/jobs/`, another root's chain).
+  11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
+  cuts and commands at a named cell, parks an L4 outer, and builds the legs an admitted fact needs. The site left,
+  with the door it waits on:
   - `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`: a
     `StandingBudgetRecord` by hand (set-limits clamps to the account allowance). Door: a limits command at a named
     cell (`domain/records/` and `application/commands/` are another root's chain).
-  - `tests/edges/test_rewind.py::test_a_forks_labels_count_on_past_its_cut_after_its_parent_is_relaunched`,
-    `tests/edges/test_served_reads.py::test_a_parent_resumed_past_its_supersede_reads_live_in_the_listing_and_the_tree`,
-    `tests/edges/test_supersede.py::test_the_line_ending_at_a_cycle_reads_each_superseded_cycle_once_and_stops_where_a_launch_took_it_back`:
-    a superseded parent's RUNNING by hand. Door: none through a start (`phases.py::RunState.start_refusal`
-    refuses it at the ask and the act; `test_ruler_cells.py`'s resume runs beside it). The fold's clear of a
-    supersede on a non-paused phase (`domain/cycle_state.py::_fact`) is kept or deleted by that file's owner, and
-    the three facts go or stay with it.
-  - `tests/edges/test_run_stop.py::test_a_refused_values_served_stop_is_its_raises_words` and its
-    `raised_in_round_two` fixture: `execute_round` replaced to raise. Door: a raise the world produces in round N
-    (an act at a named cell); a reply cannot (`bench/children.py::carried_writes`).
   - **A cut at one named cell:** `World.campaign(cell_usd=, budget=)` cuts somewhere in a round, never at its nth
     cell; the election is `panel_gate_on`'s table. Door: `FakeBackend.before_answer` run as `World.campaign`'s act.
   - **An L4 outer:** an inner run that rebases while its provider refuses credit; an L4 leg mixing potter and capo;
@@ -584,7 +566,7 @@ r29, r29b) · probe: none yet; 2 rows stand · keys: B (`WORLD` bumps once per l
   A pause during a scoring pass's bench pass and a refusal after it are legs already (`potter/bench-paused`,
   `potter/bench-refused`). **Re-test:**
   `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
-  is empty (8 lines in 7 files at r29c).
+  is empty (8 lines in 7 files at r29c; 1 in 1 after the suite cut).
 - **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
   7730e2dab; moved from R13 by r13c, the existing row at its root, not a new defect). A cut cell files no answer, so
   `UntakenBoughtRecord` has none to name; what stands of it is its launch line, a `sample_started` with no
@@ -597,28 +579,57 @@ r29, r29b) · probe: none yet; 2 rows stand · keys: B (`WORLD` bumps once per l
   whose race cuts. **Rides with:** wave 6 (L4). **Re-test:** on an L4 leg pressed past one outer cell, discards on
   the ledger and the dashboard are equal and at least 1, each cut cell has its launch line, the cut
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
+- **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
+  Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
+  - **A truncated or errored reply is re-asked, never repaired:** `offline_world.py` Heal kinds
+    `finish_reason: length` and `error` on `healed/`. Fact:
+    `tests/edges/test_call_cost.py::test_a_reply_cut_at_its_ceiling_is_reasked_though_its_repair_would_validate`.
+  - **A steer off an edited origin:** an `origin_forks`-shaped knob. Fact:
+    `tests/edges/test_fork.py::test_an_unmodified_fork_origin_inherits_the_branch_points_reading_and_an_edited_one_rescores`.
+  - **A resumed steered fork that drifted:** a knob judged by `resolve_resume`'s drift check. Fact:
+    `tests/edges/test_fork_steer.py::test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift`.
+  - **A band that read nothing:** a `replicated/` knob ("an unread band is filed unread, never 0"). Fact:
+    `tests/edges/test_held_out.py::test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unread`.
+  - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
+  - **A head-to-head arm refused at its mint:** a `controlled/` knob. Fact: `tests/edges/test_job_worker.py`'s arm
+    refused at its mint.
+  - **A definition edited between pause and resume:** a `resumed/` knob. Fact:
+    `tests/edges/test_mint.py::test_a_campaign_runs_the_config_it_froze_whatever_its_dataset_file_says_later`.
+  - **A negative or NaN cell cost:** a `capped/` knob. Fact: `tests/edges/test_send_bound.py`'s non-finite cost fact.
+  - **A two-part send billed:** a knob, or a named leg if one bills. Fact:
+    `tests/edges/test_spend_outlives.py::test_a_sends_parts_are_each_read_at_the_bill_its_ledger_line_names`.
+
+  **Re-test:** each knob landed and its fact deleted.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
-Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c) · probe: `complexity_ledger.py` rows
-`test_lines` 54,264 and `test_facts` 1,737; 2 rows stand · keys: none · files: `tests/`, `webapp/**/__tests__/`,
-`webapp/e2e/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import,
+Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the suite cut to its charter 12-12,
+`test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted) · probe: `complexity_ledger.py`
+rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`, `webapp/**/__tests__/`,
+`scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import,
 vitest's start): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **The suite states facts its charter does not admit** (operator, 2026-12-12: "maybe we shouldn't have for every
-  rule a separate test … be very aggressive").
-  - Since 12-04 the package grew 6% and test lines 41%; facts went +299/−45 over 85 landings.
-  - The cause was the arc protocol: a link proved itself by a new fact red at base, a fix added a fact reverting it
-    would fail, and a unification kept its old facts.
-  - The protocol now follows [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists.
-  - Root: the default is no test. A fact stays only for a silent, unrecoverable loss that no type, module check,
-    gate check or leg holds.
-  - **Re-test:** every fact in `tests/` and the webapp's tests is judged against that rung by rung, each not
-    admitted is deleted, and `test_lines` and `test_facts` fall to the admitted set.
 - **The suite's wall is work, not waiting** (operator, 2026-12-12: R30 owns it). A fact over its budget (≤ 2 s,
   [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § Budget per test) shares the run it reads or walks only to
   where it reads. **Re-test:** `pytest --durations=0` over `tests/` names no admitted fact at 2 s or more outside
   a shared run's first reader.
+- **The judge misses losses an edge fact holds today** (the suite cut, 12-12). Each fix is a holdout change, landed
+  before code, and it deletes the edge fact it names.
+  - `served_leg.py::INVARIANTS` lacks "a fork's partition is its parent's" over `diverged/` and `rebased/`. The new
+    invariant gives `diverged/` its own judge. Fact: `test_fork.py`'s applied-scenario fork.
+  - `INVARIANTS` lacks "a served spend count is its book's stop count" over `potter/capped/`. Fact:
+    `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads`.
+  - `INVARIANTS` lacks "a dataset scope's cells grade under their buying campaign's criterion". Fact:
+    `tests/edges/test_measurement_log.py`'s two-criteria refusal.
+  - `dispatch/schemas.py` sends an unbounded array unrefused. Fix: a module check at import, to which R27's probe
+    re-points. Fact: `tests/journeys/test_potter_wire.py`'s bounded-list fact.
+  - GEPA's per-arm gate bar is reachable only through a walk. Fix: expose it as a pure function and move its fact
+    to a rules row. Fact: `tests/edges/test_optimizer_members.py`'s GEPA gate fact.
+  - A lint refusing `?? 0` over `webapp/` retires the "unobserved never 0" rows and V1's series fact.
+  - `equals-main` leaves derived money out unless `--derived`. Fix: the landing proof always reads derived money.
+  - A hand-pinned verdict digest becomes a generated gate key.
+
+  **Re-test:** each fix landed and its fact deleted.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
@@ -639,9 +650,7 @@ pacing book), the worker's second `Root.from_env()` and § Nits' `cli/main.py` l
 Lane D · **DONE** · probe: `git grep -cE "self\._file\(\)|version = stable_hash\(|line_retired\(|iter_family_cycles\(|rmtree_robust\(kept\)"
 -- promptpotter/infrastructure/store/read_model.py promptpotter/application/served_dashboard.py
 promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 3 lines (`LedgerIndex.land`'s, an
-append; the one kept read of `line_retired`; a nested address's walk of its own family), and
-`tests/edges/test_family_ray_queries.py::test_every_page_of_a_long_ray_is_a_slice_that_folds_no_line_and_opens_no_file`;
-0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
+append; the one kept read of `line_retired`; a nested address's walk of its own family); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
 disagrees, a cold dashboard read's race, a cold read's unpickling): [`gate-readings.md`](../operations/gate-readings.md).
 The heading stands while R24 cites it.
 
@@ -653,6 +662,28 @@ keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp
 needs: the decisions on the served-unread fields and a frame's `sequence`
 ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
+- **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
+  - Root: the server serves the number, word or body, and the client reads it through the generated contract
+    ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
+    is served.
+  - Descendants come first: serving them unblocks r31's link 4.
+  - **Numbers and words:**
+    - `lib/format.ts::fmtMetric`, `fmtBand`, `fmtEstimate`: Python's `Estimate` words them.
+    - `shell/remote/RunLimitsControl.tsx::countText` and `capText`: a money line, served as a `Said` on the cap
+      reading.
+    - `derivations/lineage-candidates.ts::withdrawnUnder`: each candidate's descendants.
+    - `::armAt`: the resolved address.
+    - `candidates/series.ts::partialPanel`.
+    - `candidates/lineage-tree.ts::pairedRow`: the fate word.
+    - `derivations/candidate-views.ts::cycleLevel`.
+    - The `lib/ids.ts` parsers.
+    - `node-surface/L1Variants.tsx`'s quote join.
+  - **Command bodies (R01's served bodies):**
+    - `searchpoint/SteerForkPanel.tsx::editOf`, a second diff beside `overlayEdits`.
+    - `ingest/HeadToHeadArms.tsx::pricePlan` and `startOptions`: the Start body, whose look-ahead the form keeps
+      unsent and unsaid.
+    - `candidates/ApplyScenarioPanel.tsx`'s `fork-cycle` body, `scoring.per_cell` included.
+  - **Re-test:** each one served, and its webapp fact gone.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at `a1329cc69`
   (recon `.scratch/wave-10/recon-served.md`). `webapp/lib/derivations` has 37 files: 1,576 source lines and 2,111
   of tests. Its 23 sources already read served facts (`facts.stands`, `facts.standing`, `main_line`, `origin`,

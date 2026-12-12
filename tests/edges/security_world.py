@@ -29,9 +29,7 @@ from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import CommandPayload, ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job
-from promptpotter.domain.records.box import JobAdopted
 from promptpotter.domain.records.lineage import CutRead
-from promptpotter.infrastructure.holders import BoxLog
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, identity_of_session
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.oidc import SessionData
@@ -41,7 +39,6 @@ from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.main import app
 from promptpotter.shared.identity import (
-    CAMPAIGN_RUN_CAP,
     OWNER_COMMAND_CAPABILITIES,
     SYSTEM_PRINCIPAL,
     IdentityContext,
@@ -81,11 +78,6 @@ def _held_slot(tmp_path: Path) -> _HeldSlot:
         holder=CampaignLaunch("ds1", slot="machine"),
     )
     return _HeldSlot(registry, ada_hop, held)
-
-
-def _producer_died(registry: JobRegistry, job_id: str) -> None:
-    """*job_id*'s producer gone, unreleased: as a process that adopted it and was killed leaves it."""
-    BoxLog(registry.jobs_dir).append(JobAdopted(job_id=job_id, producer_id="1-dead"))
 
 
 def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -135,16 +127,6 @@ def _session_of(user_id: str) -> SessionData:
         provider="google",
         created_at=0,
         expires_at=9_999_999_999,
-    )
-
-
-def _delegate_of(owner: Stores) -> Stores:
-    """The owner's workspace as its delegate `sub-1`, granted campaign.run, acts in it."""
-    return dataclasses.replace(
-        owner,
-        identity=dataclasses.replace(
-            owner.identity, claims={"principal": "sub-1"}, capabilities=frozenset({CAMPAIGN_RUN_CAP})
-        ),
     )
 
 

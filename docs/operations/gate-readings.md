@@ -51,7 +51,7 @@ the old area sections and is superseded by the root it names, or by none.
 - **The suite is 6% slower on the desk and waits on its children's cold imports** (desk verdict and g4, 12-10; R30):
   `gate.py --only pytest`, cold · desk: 341 s at main, 361 s at release/next (3 runs each), 0.52 cpu/wall · Linux:
   the facts' own time equal (120 vs 119 s), 0.98 cpu/wall, 8 facts idle 14 s, each on a child paying ~1.2 s of
-  engine import (`world.py::World.vanished` ×5, `tests/conftest.py::stdio_host`, `edges/test_send_hold.py`) · half
+  engine import (`world.py::World.vanished` ×5, a stdio MCP host, `edges/test_send_hold.py`) · half
   the desk's wall is waiting; root unmeasured on Windows · owed, **Re-test:** per-fact wall − cpu on the desk, at
   both trees.
 - **Child-process facts idle the parent ~5 s** (tw-v, tw-v2; R30): `-X importtime` · the API-start child (2.7 s) and
@@ -87,10 +87,8 @@ the old area sections and is superseded by the root it names, or by none.
 - **Most caps are Windows commit charge, reserved on Linux as resident set** (g5, 12-10): 17 checks, and
   offline-run's line (`metering.py::_OFFLINE_RUN_CHILD_MB`), were read only on Windows; `journeys` and
   `served-values` only on Linux, so the desk reserves them and names the reading owed
-  (`scripts/gatehouse/graph.py::owed_readings`) · root: one measured line per platform where they differ, as
-  playwright's now is · owed, **Re-test:** each check's peak beside its cap on both platforms.
-- **Playwright's `slots` is a 4-core Linux reading used on every platform** (g5, 12-10): `graph.py`'s
-  `1.1 + 0.26 × (width − 1)` · owed, **Re-test:** the check's cpu/wall at its width, on the desk.
+  (`scripts/gatehouse/graph.py::owed_readings`) · root: one measured line per platform where they differ · owed,
+  **Re-test:** each check's peak beside its cap on both platforms.
 - **An ad-hoc `mypy` run poisoned the gate's `.mypy_cache`** (fx-night-d, 12-10): the gate's next mypy read
   `gatehouse has no attribute doors` until the cache was cleared; the gate's mypy now owns its cache
   (`scripts/gatehouse/python_tools.py::mypy`) · Linux (gate-probes, 12-10): never reproduced (bare `mypy scripts`,
@@ -142,18 +140,12 @@ the old area sections and is superseded by the root it names, or by none.
 
 ## Flakes and unreproduced sightings
 
-- **`launch.spec.ts` / `account.spec.ts` flake on the cloud box** (gate-reads, 12-11): `gate.py --only playwright`
-  · cloud box · on comment-only edits, red 3 times in 7 runs: `cold/launch.spec.ts:84` socket hang up, `:34`
-  `campaign_ceiling_held`, `walk/account.spec.ts:68` tap timeout. **Re-test:** 5 runs of `--only playwright` on a
-  green tree, all green.
-- **The cold e2e's first click lands on a backdrop** (launch-lines, 12-10): `cold/launch.spec.ts` · 2 of 12 runs at
-  its tip; not measured at base. **Re-test:** twelve runs running, with no click intercepted.
 - **Both SIGINT legs' `resume` once exited 1 with no output** (s0b-wake, 12-09, symptom): one `gate.py --changed`
   after a clean finish; three reruns did not reproduce it. **Re-test:** the legs' exits are logged with their
   stderr.
 - **A cold dashboard read races its facts' first write** (wr-scorer, 11-29; R25): `served_dashboard.py`'s
   `ServedDashboard(**banked | …)` raised 34 `extra_forbidden` errors for `DashboardFacts` on a launch's dashboard
-  read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both green on rerun.
+  read while starting up, and the browser walk (since deleted) saw a 500 on `/dashboard` once; both green on rerun.
   Suspected root: a read of a half-written banked file, or a model built before its class completes; wr2-fold: not
   reproduced offline, and the fold does not touch it; the half-written-file suspect is `served_dashboard.py`'s.
   r25 (12-11): not reproduced, a replay of every line of the offline straight and walk homes' 24 ledgers (7 651
@@ -181,10 +173,6 @@ the old area sections and is superseded by the root it names, or by none.
   from `BACKEND_REACHABILITY_INFO` and orders them by `TONES`; `cycle_files.list_cycle_files` walks all of
   `.runtime/` and filters after; a `/hierarchy` 200 replaces every entry object
   `lib/hooks/useRegistry.ts::useRegistry` indexes. The anti-rot pass re-finds them. **Rides with:** rel 3.
-- **No walk can prove a visibility rule** (s4-surface-loads, 12-10, a symptom): under Playwright no page ever reads
-  `document.hidden`, even headed, so `live-stream.ts`'s hidden-tab close is proven only by a vitest and a driver
-  that overrides `hidden`. Suspected root: Playwright's per-page focus emulation. **Re-test:** a walk that hides a
-  tab sees its streams close.
 - **An `l1_critique` spent its whole output budget before any content** (r27, 12-11, a reading, no root named): one
   inner call on `minimax/minimax-m3.1-flash` ended `finish=length` with 16,000 output tokens, 0 visible chars and
   `reasoning_chars` 63,020, then a full `clean_reask`; 1 of 466 critique calls on the desk home
@@ -234,11 +222,6 @@ the old area sections and is superseded by the root it names, or by none.
   interned values no longer shared across folds); a run's filing per round close is 4.7 → 12.4 ms (max 31.5 ms,
   flat along the ledger: 11.2 ms in a ledger's first half, 11.5 in its second), a replay of the home's 5,726 lines
   through `Log.append` · owed, **Re-test:** a profile of the first read on the desk-sized home, by fold.
-- **The paid L4 browser walk's stop was sized for one inner round** (reported):
-  `research/datasets/promptpotter-self/e2e/dataset.yaml:30`'s `usd: 0.05` predates the depth-2 floor, and the same
-  stop now pays the held-out seat's outer bench passes (the origin's, one per adoption), so
-  `webapp/e2e/spend/l4.spec.ts` may halt on its ceiling · owed: size it from one measured depth-2 run. **Rides
-  with:** the next paid walk.
 
 ## Trials and decided leads
 

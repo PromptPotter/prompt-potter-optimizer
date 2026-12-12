@@ -32,7 +32,7 @@ STORE_KEPT = 3
 KEPT = "kept.json"
 # The controlled comparison's two workspaces, each reading every optimizer's sources.
 CONTROLLED = ("controlled", "controlled-bare")
-# The `promptpotter-self` members an L4 leg runs on: the browser walk's world, and the pinned race.
+# The `promptpotter-self` members an L4 leg runs on: the served world's, and the pinned race.
 L4_E2E, L4_PIN = "e2e", "pin"
 # The run's own knobs, which key every entry it asks: `offline_run.py::parser`'s defaults.
 ROUNDS, ROWS, BENCH_TRIGGER = 4, 200, "at_end"

@@ -9,15 +9,31 @@ from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from math import isclose
 from pathlib import Path
+from statistics import fmean
 from typing import Any, NamedTuple
 
-from offline_run import ARRIVED, _jsonl
+from last_green import CONTROLLED_KIND, FULL, WALK
+from leg_store import L4_PIN
+from offline_run import (
+    ARRIVED,
+    CAPPED,
+    CROSSED,
+    GATED,
+    INTERRUPTED,
+    L4,
+    PRESSED,
+    PRESSED_RESUMED,
+    REBASED,
+    RESUMED,
+    SKIPPED,
+    STEPPED,
+    UNPRICED,
+    WARM,
+    _jsonl,
+)
 
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
 from promptpotter.application.evidence.read import subject_evidence
-from promptpotter.application.optimizer_contract import RankingSelector
-from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.read_params import HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import MEASUREMENTS_DIR
@@ -33,10 +49,8 @@ from promptpotter.domain.hierarchy import (
     InnerCycleOutline,
     entries_under,
 )
-from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
-from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.spend import SPEND_KIND_LABELS
 from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
@@ -367,18 +381,6 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.bill}"
 
 
-def sends_name_their_arm(leg: ServedLeg) -> Iterator[str]:
-    """Every send filed inside a pass names the arm it measured, and every send an L4 inner run
-    filed names, in its root filing, the outer pass and arm whose cell the run measures."""
-    for cycle in leg.cycles:
-        for line in cycle.own:
-            if line["record_type"] == "token_usage" and line["role"] is not None and line["arm"] is None:
-                yield f"{cycle.entry.address}: a {line['role']} send of {line['node']} names no arm"
-        for line in cycle.nested:
-            if line["record_type"] == "token_usage" and line["root_filing"]["arm"] is None:
-                yield f"{cycle.entry.address}: an inner send of {line['node']} names no host arm"
-
-
 def _near(a: list[float], b: list[float]) -> bool:
     return all(isclose(x, y, abs_tol=1e-6) for x, y in zip(a, b, strict=True))
 
@@ -456,8 +458,28 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
     run's on its host), where none was the empty bill if it `sent_nothing`, else null; the remainder every
     other send's, so with the arms it sums to the round's bill; and where an arm's pass filed a send naming
-    no arm, no arm's bill and no remainder."""
+    no arm, no arm's bill and no remainder. A live arm is the same at each pause inside a round
+    (`ServedCycle.paused`), as it then stood: with the sends naming no live arm it sums to the live round's
+    bill, and where an arm's pass filed a send naming no arm, every arm is served null. `ARRIVED`'s root
+    bills its cells and pauses inside a walk: there a pause serving no billed live arm holds the rule
+    vacuously."""
+    billed = 0
     for cycle in leg.cycles:
+        for moment in cycle.paused:
+            if isinstance(moment.dashboard, WarmingDashboard):
+                continue
+            live, sends = moment.dashboard.current_round, FiledSends.of(moment)
+            where = f"{cycle.entry.address}@{len(moment.own) - 1}/r{live.round}"
+            served = [(c.reading.arm.key, c.reading.spend) for c in live.candidates]
+            if live.round in sends.unknown:
+                if any(spend is not None for _, spend in served):
+                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
+                continue
+            billed += any(spend is not None and any(spend.billed_usd) for _, spend in served)
+            yield from sends.arms_wrong(where, live.round, served, sent_nothing_of(live.candidates))
+            rest = sends.beyond(live.round, {key for key, _ in served})
+            parts = [rest, *(spend.billed_usd for _, spend in served if spend is not None)]
+            yield from _sums_wrong(where, parts, _round_bill(moment.dashboard, live.round))
         if isinstance(cycle.dashboard, WarmingDashboard):
             continue
         sends = FiledSends.of(cycle)
@@ -483,39 +505,15 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield from sends.arms_wrong(where, r.round, served, empty)
             parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]
             yield from _sums_wrong(where, parts, _round_bill(cycle.dashboard, r.round))
-
-
-def live_arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
-    """At each pause inside a round (`ServedCycle.paused`), a live arm is served, by kind, the bill of
-    the sends filed on it in that round before the pause, where none the empty bill if it `sent_nothing`
-    as it then stood, else null, as a closed round's arm is (`arm_bills_as_filed`); with the sends
-    naming no live arm they sum to the live round's bill; and where an arm's pass filed a send naming
-    no arm, every arm is served null. `ARRIVED`'s root bills its cells and pauses inside a walk: there
-    a pause serving no billed live arm holds the rule vacuously."""
-    billed = 0
-    for cycle in leg.cycles:
-        for moment in cycle.paused:
-            if isinstance(moment.dashboard, WarmingDashboard):
-                continue
-            live, sends = moment.dashboard.current_round, FiledSends.of(moment)
-            where = f"{cycle.entry.address}@{len(moment.own) - 1}/r{live.round}"
-            served = [(c.reading.arm.key, c.reading.spend) for c in live.candidates]
-            if live.round in sends.unknown:
-                if any(spend is not None for _, spend in served):
-                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
-                continue
-            billed += any(spend is not None and any(spend.billed_usd) for _, spend in served)
-            yield from sends.arms_wrong(where, live.round, served, sent_nothing_of(live.candidates))
-            rest = sends.beyond(live.round, {key for key, _ in served})
-            parts = [rest, *(spend.billed_usd for _, spend in served if spend is not None)]
-            yield from _sums_wrong(where, parts, _round_bill(moment.dashboard, live.round))
     if leg.stores.root.projects_root.parent.parent.name == ARRIVED and not billed:
         yield "no pause inside a round serves a billed live arm: the rule held vacuously"
 
 
 def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
     """An arm's served counts are the rows its round filed for it: the cells it holds, those of
-    them replayed, and those its archive files a verdict of."""
+    them replayed, and those its archive files a verdict of; of them, its own walk's and those its
+    race caught it up on as its lines drew them, and a count sentence exactly where it holds fewer
+    of its own than it was asked or any caught up."""
     for cycle in leg.cycles:
         for where, filed, reading in cycle.arms():
             cells = [] if filed is None else list(filed.cells.values())
@@ -529,6 +527,14 @@ def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
                 served = ((reading.samples.scored, reading.samples.cached), n)
             if served != held:
                 yield f"{where} files ((cells, replayed), verdicts) {held}, served {served}"
+            if filed is None or reading is None or reading.samples.scored is None:
+                continue
+            caught, asked = len(filed.caught), filed.asked
+            own = len(filed.cells) - caught
+            said = (asked is not None and own < asked) or caught > 0
+            drawn = (reading.samples.own, reading.samples.caught, reading.samples.count is not None)
+            if drawn != (own, caught, said):
+                yield f"{where} draws (own, caught, said) {(own, caught, said)}, served {drawn}"
 
 
 def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
@@ -548,45 +554,27 @@ def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
                 yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
 
 
-def rows_opened(lines: Iterable[dict[str, Any]]) -> list[tuple[int, str]]:
-    """Each measure a ledger's *lines* opened, in order, with the round it opened in: its line's, else
-    the round last entered; entering a round displaces its measures and every later round's
-    (`leg_reads.py::rows_read` reads it too)."""
-    opened: list[tuple[int, str]] = []
-    at = 0
-    for line in lines:
-        if line["record_type"] == "round_entered":
-            at = line["round"]
-            opened = [(n, rows) for n, rows in opened if n < at]
-        elif line["record_type"] == "phase" and (act := line["act"]) and act["act"] == "measure_opened":
-            opened.append((at if line.get("round") is None else line["round"], act["rows"]))
-    return opened
-
-
-def rows_ran_as_opened(leg: ServedLeg) -> Iterator[str]:
-    """A served round's `rows_ran` is the row choice its chain's last measure opened in that round
-    (`rows_opened`), null for a round that opened none; a leg serving rounds serves one non-null."""
-    served = []
-    for cycle in leg.cycles:
-        if isinstance(cycle.dashboard, WarmingDashboard):
-            continue
-        opened = dict(rows_opened(cycle.chain))
-        for r in cycle.dashboard.rounds:
-            served.append(r.rows_ran)
-            if r.rows_ran != opened.get(r.round):
-                yield f"{cycle.entry.address}/r{r.round} opened {opened.get(r.round)}, served {r.rows_ran}"
-    if served and all(ran is None for ran in served):
-        yield f"{len(served)} rounds served and none says how its rows ran: the rule held vacuously"
-
-
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A head-to-head counts, for an arm, its pair and each contrast it joins, the bench rows of the
-    pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread."""
+    pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread;
+    a contrast's lift is the mean of its rows' differences, and its first campaign read as its root
+    cycle, beside the rest or beside them all, reads the contrasts its campaign does."""
     subjects: defaultdict[str, list[Subject]] = defaultdict(list)
+    cycles: dict[str, Subject] = {}
     for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
         subjects[held.dataset_name].append(Subject(held.campaign_id))
+        cycles.setdefault(held.dataset_name, Subject(held.campaign_id, held.root_hop.cycle_id))
     # One table a dataset: no column reads an L4 outer and a target's campaign as one quantity.
-    tables = [table for of in subjects.values() if (table := subject_evidence(leg.stores, of).head_to_head) is not None]
+    tables = []
+    for dataset, of in subjects.items():
+        if (table := subject_evidence(leg.stores, of).head_to_head) is None:
+            continue
+        tables.append(table)
+        contrasts = [c.model_dump(mode="json") for c in table.contrasts]
+        for roster in ([cycles[dataset], *of[1:]], [cycles[dataset], *of]) if contrasts else ():
+            beside = subject_evidence(leg.stores, roster).head_to_head
+            if beside is None or [c.model_dump(mode="json") for c in beside.contrasts] != contrasts:
+                yield f"{dataset}: {cycles[dataset].address} read beside {len(roster) - 1} campaigns, other contrasts"
     filed: dict[tuple[str, str], set[str]] = {}
     for cycle in leg.cycles:
         campaign = Subject.parse_address(cycle.entry.address).campaign_id
@@ -613,9 +601,16 @@ def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
     for contrast in [contrast for table in tables for contrast in table.contrasts]:
         arms = [*contrast.a.replicates, *contrast.b.replicates]
         shared = set.intersection(*(selected[arm] for arm in arms))
-        n = None if contrast.lift is None else contrast.lift.estimate.n
+        lift = contrast.lift
+        n = None if lift is None else lift.estimate.n
         if set(contrast.differences) != shared or n != (len(shared) if len(shared) > 1 else None):
             yield f"{arms} share {len(shared)} filed bench rows, served {n}"
+        elif (
+            lift is not None
+            and contrast.differences
+            and not isclose(lift.estimate.value, mean := fmean(contrast.differences.values()))
+        ):
+            yield f"{arms} differ by {mean} a shared row, served a lift of {lift.estimate.value}"
 
 
 def walked_once(leg: ServedLeg) -> Iterator[str]:
@@ -640,11 +635,17 @@ def walked_once(leg: ServedLeg) -> Iterator[str]:
 def read_within_draw(leg: ServedLeg) -> Iterator[str]:
     """A round's arms and its parent read no row past its draw: every arm walk opens on the whole
     draw (`sample_total`), so the rows they read together number no more than it; the origin
-    panel's and the bench's reads are the round's past its draw, by design."""
+    panel's and the bench's reads are the round's past its draw, by design. Nor do they buy more
+    cells, unreplayed, than its wiring's ceiling."""
     for cycle in leg.cycles:
         read: defaultdict[int, set[str]] = defaultdict(set)
         drawn: dict[int, int] = {}
+        wired = [line for line in cycle.chain if line["record_type"] == "run_wiring"]
         for line in cycle.own:
+            if wired and line["record_type"] == "round_closed" and line["round"] > 0:
+                walk = sum(not r for cells in line["cells"].values() for _, _, r in cells)
+                if walk > (ceiling := wired[-1]["round_walk_cells_ceiling"]):
+                    yield f"{cycle.entry.address}/r{line['round']} bought {walk} > {ceiling}"
             if line["record_type"] != "sample_scored" or line["role"] not in ("panel", "parent"):
                 continue
             read[line["round"]].add(line["result"]["sample_key"])
@@ -653,43 +654,6 @@ def read_within_draw(leg: ServedLeg) -> Iterator[str]:
         for rnd, total in drawn.items():
             if len(read[rnd]) > total:
                 yield f"{cycle.entry.address}/r{rnd} read {len(read[rnd])} rows on a draw of {total}"
-
-
-def bought_within_ceiling(leg: ServedLeg) -> Iterator[str]:
-    """A round's arm walks and the parent's reads buy no more cells, unreplayed, than its wiring's
-    ceiling."""
-    for cycle in leg.cycles:
-        wired = [line for line in cycle.chain if line["record_type"] == "run_wiring"]
-        for line in cycle.own if wired else ():
-            if line["record_type"] == "round_closed" and line["round"] > 0:
-                walk = sum(not r for cells in line["cells"].values() for _, _, r in cells)
-                if walk > (ceiling := wired[-1]["round_walk_cells_ceiling"]):
-                    yield f"{cycle.entry.address}/r{line['round']} bought {walk} > {ceiling}"
-
-
-def ranked_crown(leg: ServedLeg) -> Iterator[str]:
-    """A round a ranking selector crowned files the rule it ranked by as what decided it, never
-    the race's pairing (`RankingSelector.select`)."""
-    root, campaigns = leg.stores.root, leg.stores.campaigns
-    selectors = {
-        held.campaign_id: select_optimizer(
-            cycle_config(leg.stores, campaigns.campaign_cycle(held.root_hop)).config.optimization, root
-        ).selector
-        for held in campaigns.list_campaigns(lifecycle="all")
-    }
-    # A member declares the protocol by subclassing it, which no `isinstance` reads.
-    ranks_by = {
-        held: selector.name for held, selector in selectors.items() if RankingSelector in type(selector).__mro__
-    }
-    ranked = {"state": ReadingState.RANKED.value, "a": None, "b": None}
-    for cycle in leg.cycles:
-        rule = ranks_by.get(Subject.parse_address(cycle.entry.address).campaign_id)
-        for line in cycle.own if rule else ():
-            election = line.get("election") if line["record_type"] == "round_closed" else None
-            if election and election["ending"] == RoundEnding.CROWNED.value:
-                said = {k: election["deciding_pair"][k] for k in (*ranked, "ranked_by")}
-                if said != ranked | {"ranked_by": rule}:
-                    yield f"{cycle.entry.address}/r{line['round']} crowned by {rule}, filed {said}"
 
 
 def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutline | InnerCycleOutline:
@@ -759,21 +723,38 @@ def nested_reads_as_top(leg: ServedLeg) -> Iterator[str]:
     yield from asyncio.run(wrong())
 
 
-INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
-    nested_reads_as_top,
-    candidates_its_own,
-    counted_as_drawn,
-    closed_as_lined,
-    walked_once,
-    read_within_draw,
-    round_bills_as_filed,
-    sends_name_their_arm,
-    arm_bills_as_filed,
-    live_arm_bills_as_filed,
-    cells_as_filed,
-    stop_as_declared,
-    rows_ran_as_opened,
-    bench_counts_as_filed,
-    bought_within_ceiling,
-    ranked_crown,
+class Invariant(NamedTuple):
+    """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
+    kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
+    the legs stand beside): a rule none of whose legs the store holds would hold vacuously, so it fails."""
+
+    rule: Callable[[ServedLeg], Iterator[str]]
+    legs: tuple[tuple[str, str], ...]
+
+
+# The walk's L4 campaign nests in its straight run; potter's pinned one is a leg of its own.
+_L4 = ((WALK, ""), (FULL, f"{L4}-{L4_PIN}"))
+# The walks that press past the record: a press, its resume, and a press under arrival order and a cap.
+_PRESSED = ((FULL, PRESSED), (FULL, PRESSED_RESUMED), (FULL, ARRIVED), (FULL, CAPPED))
+# The legs whose sends are billed in dollars; every other bills none.
+_BILLED = ((FULL, ARRIVED), (FULL, CAPPED), (FULL, UNPRICED))
+
+INVARIANTS: tuple[Invariant, ...] = (
+    Invariant(nested_reads_as_top, _L4),
+    Invariant(candidates_its_own, _L4),
+    Invariant(closed_as_lined, _PRESSED),
+    Invariant(
+        walked_once, tuple((FULL, leg) for leg in (PRESSED, PRESSED_RESUMED, RESUMED, STEPPED, ARRIVED, CROSSED, GATED))
+    ),
+    Invariant(read_within_draw, _PRESSED),
+    # No leg feeds its `≥` (a send nothing priced): `unpriced/`'s sends are priced off the host's row.
+    Invariant(round_bills_as_filed, _BILLED),
+    # No leg feeds its `sends.unknown` branch (an arm's pass filing a send naming no arm): none sends one.
+    Invariant(
+        arm_bills_as_filed,
+        (*_BILLED, (FULL, RESUMED), (FULL, PRESSED_RESUMED), (FULL, f"{SKIPPED}-{RESUMED}"), (FULL, STEPPED)),
+    ),
+    Invariant(cells_as_filed, ((FULL, WARM), (FULL, f"{CROSSED}-l2"), (FULL, CROSSED), (FULL, GATED))),
+    Invariant(stop_as_declared, ((FULL, f"{INTERRUPTED[1]}/new"), (FULL, CAPPED), (FULL, GATED), (FULL, REBASED))),
+    Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
 )

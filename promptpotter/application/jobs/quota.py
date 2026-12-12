@@ -85,8 +85,7 @@ def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked:
 
 
 # A read is what a poll repeats, so it has the wider bucket: sized above a person opening every tab in
-# a row, each mount firing its reads at once (`e2e/cold/first-run.spec.ts`'s tab sweep is the probe),
-# then two tabs re-asking what the feed moved. A write is every other request, a free verb's included:
+# a row, each mount firing its reads at once, then two tabs re-asking what the feed moved. A write is every other request, a free verb's included:
 # sized above a person working a check-in by hand, each committed edit one write, none on a timer.
 _REQUEST_RATES = {  # by `read`: (bucket, burst, per second, refusal)
     True: ("read", 300.0, 20.0, "Too many reads, faster than the dashboard polls; slow down and retry shortly."),

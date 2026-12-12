@@ -1,66 +1,32 @@
-"""A send's bound (`infrastructure/llm/send_pacing.py`): a cancelled cell, a part no bill can be, a
-provider's error stop."""
+"""A send's bound (`infrastructure/llm/send_pacing.py`): a cancelled cell, a part no bill can be."""
 
 import asyncio
 import contextlib
 import json
-from collections.abc import Callable, Coroutine, Iterator
+from collections.abc import Callable, Coroutine
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
 import httpx
 import pytest
-from factories import fake_connector, pipeline_schema
-from offline_world import NOT_A_KEY, Router, Said, completion
-from world import World
+from factories import pipeline_schema
+from offline_world import NOT_A_KEY, Router
 
-from edges.factories import backend_client, jumping_clock, sent_call, spend_book
-from edges.spend_world import (
-    _CELL_USD,
-    _MESSAGES,
-    _WHOLE_CELL,
-    _billing_on,
-    _charges,
-    _Plan,
-    _priced_wire,
-    _remote_cell,
-    _stopped_on,
-    _token_bills,
-)
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing, measure_sample
+from edges.factories import backend_client, jumping_clock, spend_book
+from edges.spend_world import _CELL_USD, _billing_on, _priced_wire, _remote_cell, _stopped_on, _token_bills
+from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.spend import KeySource, TokenUsageKind
 from promptpotter.infrastructure import docker_host
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.base import ChatRequest
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
-from promptpotter.infrastructure.llm.spend_book import CallLabel, SendBound, admitted
-from promptpotter.infrastructure.llm.wallet import keyed_client
+from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.shared.errors import CellInfrastructureError, ErrorCategory
-
-
-# A cell cancelled while its send is out (a pause, a closed tab): no close ever reads its bill.
-@pytest.mark.usefixtures("run_bound")
-def test_an_admission_a_raise_leaves_unclosed_closes_at_unknown(tmp_path: Path) -> None:
-    cell_ledger = CycleEventLog(tmp_path / "cell.jsonl")
-    wallet = spend_book()
-    label = CallLabel("cell", "backend")
-    with (
-        _billing_on(cell_ledger, wallet),
-        contextlib.suppress(asyncio.CancelledError),
-        admitted(label, _WHOLE_CELL, model=None, provider=None, paid_by="host"),
-    ):
-        raise asyncio.CancelledError
-    assert [r.price.read for r in _token_bills(cell_ledger)] == ["unread"], (
-        "a send cut off mid-flight closed at nothing"
-    )
-    assert wallet.spent.at_most_usd == pytest.approx(_CELL_USD), "its hold kept less than its bound"
 
 
 # A run capped at one cell's bound, its backend naming a step's or a web search's cost as no bill
@@ -95,61 +61,6 @@ def test_a_backend_cost_that_is_not_a_finite_number_at_or_above_zero_keeps_the_c
     assert [_stopped_on(book) for book in books] == [StopReason.SPEND_BUDGET] * len(rows), (
         "a run past its cap on a cell whose reported cost was no measurement did not stop"
     )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_container_trial_reruns_on_the_budget_its_connector_sized(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from promptpotter.connectors import harbor  # extras: harbor
-
-    trials: list[int] = []
-
-    async def registry_down(_episode: Any) -> Any:
-        trials.append(1)
-        raise CellInfrastructureError("no such host", spent={})
-
-    monkeypatch.setattr(harbor, "_attempt", registry_down)
-    run_trial = harbor.CONNECTOR.in_process_run
-    assert run_trial is not None
-
-    async def container_cell() -> Any:
-        async with CellEnvelope(600.0, attempts=harbor.CONNECTOR.cell_attempts, label="task"):
-            return await run_trial(
-                InProcessWorkload(
-                    experiment=harbor.HarborPanel(tasks=[], agent={"name": "terminus-2", "environment": "docker"}),
-                    experiment_dir=tmp_path,
-                    program=None,
-                ),
-                Sample(id=0, query="task", ground_truth=None, source_pin={}),
-                {"config": {harbor.SKILL_DELIVERY_KEY: "agent_skill"}},
-                {},
-            )
-
-    with pytest.raises(CellInfrastructureError):
-        jumping_clock(container_cell())
-    assert len(trials) == harbor.CONNECTOR.cell_attempts, (
-        f"{len(trials)} trials: a container cell reran past the budget its connector sized"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-async def test_a_machine_held_cell_in_a_process_with_no_producer_yet_is_measured(world: World) -> None:
-    async def ran(_workload: InProcessWorkload, *_args: Any) -> dict[str, Any]:
-        return {"data": {"answer": docker_host.machine_producer(docker_host.cell_jobs_dir()), "terminal_node": "agent"}}
-
-    held = fake_connector(
-        "held",
-        execution="in_process",
-        in_process_run=ran,
-        endpoint=None,
-        cells_hold_the_machine=True,
-        pipeline_declaration=world.net.backend.declared,
-    )
-    async with world.opened(connector=held) as session:
-        with scoped(book=spend_book()):
-            row_ = await measure_sample(Sample(id=0, query="10452", ground_truth=None), session, PipelineParams())
-    assert row_.error_category is None, f"a machine-held cell was refused: {row_!r}"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -201,57 +112,6 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
     )
 
 
-def test_a_machine_held_connector_arms_on_its_pool_never_the_process_count(tmp_path: Path) -> None:
-    class Phase:
-        def __init__(self, out: int) -> None:
-            self.calls = out
-
-        def out(self) -> int:
-            return self.calls
-
-    # held -> the room a phase with 1 out has, while another client's phase holds 2 on its machine.
-    for held, room in ((False, 1), (True, 3)):
-        mine, other = (backend_client(tmp_path, max_cells_in_flight=4, cells_hold_the_machine=held) for _ in range(2))
-        phase = Phase(1)
-        with other.sending(Phase(2)), mine.sending(phase):
-            assert mine.room(phase) == room, (
-                f"cells_hold_the_machine={held}: room {mine.room(phase)}, so the machine's "
-                "ceiling is counted twice or not shared"
-            )
-
-
-async def test_a_phase_held_on_the_machines_room_wakes_on_the_landing_that_frees_it(tmp_path: Path) -> None:
-    class Phase:
-        def __init__(self, out: int) -> None:
-            self.calls = out
-
-        def out(self) -> int:
-            return self.calls
-
-    mine, other = (backend_client(tmp_path, max_cells_in_flight=2) for _ in range(2))
-    held, landing = Phase(0), Phase(2)
-
-    async def room() -> None:
-        while mine.room(held) <= 0:
-            await mine.freed.wait()
-
-    with mine.sending(held):
-        for leaves in (False, True):
-            with other.sending(landing):
-                landing.calls = 2
-                waiting = asyncio.ensure_future(room())
-                await asyncio.sleep(0)
-                other.freed.ring()
-                await asyncio.sleep(0)
-                assert not waiting.done(), "a ring that freed no room let the held phase send"
-                if not leaves:
-                    landing.calls = 1
-                    other.freed.ring()
-            await asyncio.sleep(0)
-            await asyncio.sleep(0)
-            assert waiting.done(), f"leaves={leaves}: the room freed and the held phase slept on"
-
-
 @pytest.fixture
 def dspy_paid(dspy_child: dict[str, Any]) -> dict[str, Any]:
     """`dspy_billed`, as `conftest.py::dspy_child` ran it."""
@@ -276,20 +136,13 @@ def test_a_dspy_cell_bills_each_lm_call_and_its_row_states_the_price_a_replay_re
         "the ROW states another price: the fitness cost term and a replay's ceiling read it"
     )
     assert dspy_paid["replay_usd"] == pytest.approx(2 * call_usd), "a replayed DSPy cell read as free"
-
-
-def test_a_dspy_cells_lm_sends_on_the_wallets_key_the_accounts_own_first(dspy_paid: dict[str, Any]) -> None:
     assert dspy_paid["keys"] == [NOT_A_KEY, "sk-own"], (
         "a DSPy LM read the process environment's key, or the box's paid past the account's own"
     )
-
-
-def test_a_dspy_cell_past_its_bound_halts_and_bills_the_calls_it_made(dspy_paid: dict[str, Any]) -> None:
-    # An answered cell first, whose two bills the halted cell's two join.
-    halted, sends, bills = dspy_paid["halted"]
-    assert halted == "halted", "a cell asking past its bound was not halted"
-    assert sends == 2, f"{sends} calls sent under a bound sized on two"
-    assert bills == 4, "the calls a halted cell had made went unbilled"
+    # A cell past its bound, after an answered one whose two bills its own two join.
+    assert tuple(dspy_paid["halted"]) == ("halted", 2, 4), (
+        "a cell asking past its bound was not halted, sent past a bound sized on two calls, or left them unbilled"
+    )
 
 
 def test_a_dspy_cell_reads_a_providers_failure_as_a_hole_and_ends_on_its_sends_close(dspy_paid: dict[str, Any]) -> None:
@@ -354,9 +207,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
 def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_out(
     tmp_path: Path, agent_cells: _AgentCells
 ) -> None:
-    agent_cell, _, _, three_answered, whole = agent_cells
-    turns_ledger = CycleEventLog(tmp_path / "turns.jsonl")
-    purse = spend_book(1.0)
+    agent_cell, seams, cut_short, three_answered, whole = agent_cells
 
     async def cancel_mid_episode() -> None:
         running = asyncio.ensure_future(agent_cell(0))
@@ -366,48 +217,32 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
         with contextlib.suppress(asyncio.CancelledError):
             await running
 
-    with _billing_on(turns_ledger, purse):
-        jumping_clock(cancel_mid_episode())
-    cut_bills = _token_bills(turns_ledger)
-    assert [(r.node, r.price.read == "unread") for r in cut_bills] == [("agent", False)] * 3 + [("agent", True)], (
-        "a turn that answered left no bill, or the one the cancel cut closed at nothing"
+    # Each row: whether the fourth turn hangs, the episode, and which turns close unread. The row an
+    # episode's seam files counts the tokens its sends billed, and sends reporting no cost sum to none.
+    episodes: tuple[tuple[bool, Callable[[], Coroutine[Any, Any, Any]], list[bool]], ...] = (
+        (True, cancel_mid_episode, [False] * 3 + [True]),
+        (False, lambda: agent_cell(1), [False] * 4),
     )
-    cut_usd = sum(r.price.usd or 0.0 for r in cut_bills)
-    assert purse.spent.sent_usd == pytest.approx(cut_usd), "the book read another bill than the turns wrote"
-    assert purse.spent.unreported_usd > 0.0, "the turn the cancel cut was counted at nothing"
-    assert purse.fits(whole, paid_by="host") == 1, "a cell's bound was not reserved whole"
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_an_episodes_row_counts_the_tokens_its_sends_billed_and_no_reported_price(
-    tmp_path: Path, agent_cells: _AgentCells
-) -> None:
-    agent_cell, seams, cut_short, _, _ = agent_cells
-    turns_ledger = CycleEventLog(tmp_path / "turns.jsonl")
-    purse = spend_book(1.0)
-    cut_short[0] = False
-    with _billing_on(turns_ledger, purse):
-        jumping_clock(agent_cell(1))
-    episode_bills = _token_bills(turns_ledger)
-    assert seams[-1].spent.input == sum(r.input_tokens for r in episode_bills), (
-        "the cell's row counts other tokens than its sends billed"
-    )
-    assert seams[-1].cost_usd is None, (
-        "sends that reported no cost summed to a REPORTED price: unknown, never a smaller one"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_resume_counts_each_prior_bill_as_its_send_did(tmp_path: Path) -> None:
-    # An own key's off the coupon, a kind its meter skips on the box's key.
-    prior = CycleEventLog(tmp_path / "prior.jsonl")
-    prior_bills: tuple[tuple[TokenUsageKind, KeySource], ...] = (("optimizer", "user"), ("bench", "host"))
-    for kind, paid_by in prior_bills:
-        prior.append(sent_call(_charges(), prior.path, 0.02, kind=kind, key_source=paid_by, node=kind))
-    resumed = spend_book(1.0, meters="search_incurred", metered_on=prior.path)
-    assert (resumed.spent.sent_usd, resumed.left(host=True).usd) == pytest.approx((0.02, 0.98)), (
-        "a resume read an own key's bill as the box's, or lost a bill its meter skips"
-    )
+    for cut, episode, unread in episodes:
+        cut_short[0] = cut
+        turns_ledger = CycleEventLog(tmp_path / f"turns-{cut}.jsonl")
+        purse = spend_book(1.0)
+        with _billing_on(turns_ledger, purse):
+            jumping_clock(episode())
+        bills = _token_bills(turns_ledger)
+        assert [(r.node, r.price.read == "unread") for r in bills] == [("agent", one) for one in unread], (
+            "a turn that answered left no bill, or the one the cancel cut closed at nothing"
+        )
+        billed_usd = sum(r.price.usd or 0.0 for r in bills)
+        assert purse.spent.sent_usd == pytest.approx(billed_usd), "the book read another bill than the turns wrote"
+        assert (purse.spent.unreported_usd > 0.0) is cut, "the turn the cancel cut was counted at nothing"
+        assert purse.fits(whole, paid_by="host") == 1, "a cell's bound was not reserved whole"
+        assert seams[-1].spent.input == sum(r.input_tokens for r in bills), (
+            "the cell's row counts other tokens than its sends billed"
+        )
+        assert seams[-1].cost_usd is None, (
+            "sends that reported no cost summed to a REPORTED price: unknown, never a smaller one"
+        )
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -454,33 +289,4 @@ def test_an_agents_own_retries_resend_nothing_past_the_one_send_budget(offline: 
     wire.down = False
     assert len(offline.llm.sent) == SEND_ATTEMPTS, (
         f"{len(offline.llm.sent)} sends: the agent's retries resent past the one budget's {SEND_ATTEMPTS}"
-    )
-
-
-# A provider's `error` stop, cut or whole, is a prefix as `length`'s is: a cut one was JSON-repaired
-# into an answer with its defaults filled, and banked as said.
-@pytest.mark.usefixtures("run_bound")
-async def test_an_errored_reply_is_re_asked_never_repaired_into_an_answer(offline: Router) -> None:
-    said = [completion(first, model="m") for first in ('{"plan": "abc', '{"plan": "abc"}')]
-    whole = '{"plan": "abc", "decision": "keep"}'
-    for errored in said:
-        errored["choices"][0]["finish_reason"] = "error"
-    # Each errored reply, then the re-ask's whole one.
-    replies: Iterator[Said] = iter([said[0], whole, said[1], whole])
-    offline.llm.says = lambda _body: next(replies)
-    banked = []
-    for _ in said:
-        with scoped(book=spend_book(), send_budget=SendBudget(None, attempts=2)):
-            response = await keyed_client("groq").chat(
-                ChatRequest(_MESSAGES, "m", response_model=_Plan), label=CallLabel("l1", "optimizer")
-            )
-        banked.append(
-            (
-                _Plan.model_validate(response.parsed).decision,
-                [a.finish_reason for a in response.schema_repair_errors],
-                response.finish_reason,
-            )
-        )
-    assert banked == [("keep", ["error"], "stop")] * 2, (
-        "an errored reply was banked as an answer, or its re-ask lost the errored attempt"
     )

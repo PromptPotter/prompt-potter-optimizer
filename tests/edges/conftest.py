@@ -1,19 +1,17 @@
 """The edge tier's fixtures: each edge's network and home, and the runs several of its files read."""
 
 import asyncio
-import contextvars
-import threading
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, override
 
 import pytest
-from factories import fact_root, samples, workspace
+from factories import fact_root, samples
 from fastapi import BackgroundTasks, Request
 from fastapi.testclient import TestClient
 from offline_run import DATASET
-from offline_world import NOT_A_KEY, PROVIDER_KEYS, Router
+from offline_world import Router
 from rules.spend_values import _CELLS
 from world import Shared, World, minted_now, shared_run
 
@@ -22,12 +20,10 @@ from edges.factories import declaration_of
 from edges.identity_world import _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from edges.security_world import _attached_alike, _HeldCycle, _host_tenant, _HostTenant, _SignUp, _TokenBox, _writer
 from edges.spend_world import (
-    _DUEL_CAMPAIGN,
     _WEB,
     _account_stores,
     _at,
     _budgeted,
-    _Duel,
     _FreeFence,
     _other,
     _sent_on,
@@ -36,8 +32,7 @@ from edges.spend_world import (
 )
 from promptpotter import connectors
 from promptpotter.application import free_tier
-from promptpotter.application.account import account_of, registered_or_default_identity
-from promptpotter.application.commands.launching import job_act
+from promptpotter.application.account import account_of
 from promptpotter.application.initialization.wiring import bind_resolution
 from promptpotter.application.jobs import quota
 from promptpotter.application.jobs.launcher import admission
@@ -46,16 +41,13 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.config import settings as settings_mod
-from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
@@ -71,8 +63,6 @@ from promptpotter.infrastructure.identity.oidc import (
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
-from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.main import app
@@ -134,7 +124,6 @@ def displaced(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
     async def act(world: World) -> _Displaced:
         parent, _ = line.made
         before = sorted(world.stores.campaigns.standing_rounds(parent, moment=None).arms)
-        # Two rounds past `line`'s, so a fork of the fork cut at 3 displaces one (`family_tree`).
         fork = (await world.fork(parent, 2, keep_rounds=True, budget=Budget(rounds=3))).hop
         return _Displaced(parent, fork, before)
 
@@ -220,40 +209,6 @@ def free_fence() -> _FreeFence:
     )
     layered = config.overlaid(*free_tier.free_tier_layers(schema, boxed))
     return _FreeFence(boxed, keyed, oss, config, schema, layered)
-
-
-@pytest.fixture
-def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
-    """The host's `duel` dataset on a 60-row bank with no bench split; each arm's process exits at once."""
-    monkeypatch.setenv(PROVIDER_KEYS[0], NOT_A_KEY)
-    stores = workspace(registered_or_default_identity(fact_root()))
-    definition = stores.tenant_datasets.dataset_dir("duel") / DEFINITION_FILE
-    pipeline = {
-        "connector": "termnorm",
-        "nodes": {"llm_only": {"config": {"provider": "groq", "model": "openai/gpt-oss-120b"}}},
-    }
-    write_yaml(definition, {"pipeline": pipeline, "campaign": _DUEL_CAMPAIGN})
-    bank = Bank.of(samples(60, "TRUE"))
-    stores.tenant_datasets.put_bank(bank)
-    stores.tenant_datasets.relabel("duel", bank.dataset_hash)
-    detached: list[CycleHop] = []
-    ends: list[StopReason] = []
-
-    async def arm(job_id: str) -> None:
-        async with Opening.of(stores, job_id) as opening, job_act()(opening) as session:
-            detached.append(session.hop)
-            stop = RunPhaseRecord.stop(ends.pop(0) if ends else StopReason.ROUNDS_BUDGET)
-            await asyncio.to_thread(stores.campaigns.declare_stop, session.hop, stop)
-
-    def ran_elsewhere(_registry: JobRegistry, job_id: str) -> bool:
-        """The arm's own process, acted and exited: its cycle minted, its stop filed, its slot handed back."""
-        process = threading.Thread(target=contextvars.copy_context().run, args=(asyncio.run, arm(job_id)))
-        process.start()
-        process.join()
-        return True
-
-    monkeypatch.setattr(JobRegistry, "start", ran_elsewhere)
-    return _Duel(stores, definition, pipeline, detached, ends)
 
 
 @pytest.fixture

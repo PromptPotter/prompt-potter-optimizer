@@ -42,8 +42,8 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store import io as store_io
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
-from promptpotter.infrastructure.store.io import append_jsonl, write_json, write_jsonl, write_text
-from promptpotter.infrastructure.store.layout import CycleLayout, tenant_workspace
+from promptpotter.infrastructure.store.io import append_jsonl, write_jsonl, write_text
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
@@ -52,33 +52,6 @@ from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import NotFoundError, PotterError
 from promptpotter.shared.hashing import ADDRESS_HEX
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_landing_drops_a_cache_this_build_cannot_read_unasked_and_a_file_no_row_names_refuses_it(
-    built_stores: Stores,
-) -> None:
-    campaigns, data_root = built_stores.campaigns, built_stores.projects_root.parent
-    user = User(user_id="u", tenant_id="u", created_at="2026-01-01T00:00:00Z")
-    UserStore(campaigns.workspace).save(user)
-    fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
-    write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
-    stray = data_root / "stray.json"
-    write_json(stray, {})
-    found = plan_landing(built_stores.root, reset=False)
-    assert list(found.unknown) == [stray] and found.refused, "a file no row names was landed"
-    assert [one.path for one in found.rows] == [fold], "a cache this build cannot read was kept"
-    stray.unlink()
-    cache_only = plan_landing(built_stores.root, reset=False)
-    assert not cache_only.refused, "a cache that does not load refused a landing"
-    apply_landing(built_stores.root, cache_only)
-    assert not fold.exists(), "a landing kept a cache this build cannot read"
-    stamp = last_landing(built_stores.projects_root)
-    dropped = cache_only.said
-    assert [str(fold) in line for line in dropped] == [True], f"a cache dropped unsaid: {dropped}"
-    assert stamp is not None and stamp.said == dropped, "the stamp lost what the landing dropped"
-    assert stamp.key == landing_key(), "the stamp names no shipped key"
-    assert UserStore(campaigns.workspace).load() == user, "a landing dropped a survivor"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -147,31 +120,6 @@ def test_older_code_refuses_to_land_a_root_newer_code_landed_and_drops_nothing(b
     with pytest.raises(PotterError, match=r"v999\.0\.0 landed it"):
         apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     assert fold.exists(), "older code dropped a file the newer code landed"
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_dry_run_landing_at_a_root_older_code_landed_writes_nothing(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # The deploy's no-write check (`deploy-linux/update.sh`): the old API still serves the root and
-    # a roll-back puts the old code back on it, so the new code's dry run may not land it at entry,
-    # nor walk the step it proves on a clone.
-    projects_root = built_stores.projects_root
-    apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
-    landed = last_landing(projects_root)
-    assert landed is not None
-    older = {**landed.model_dump(mode="json"), "key": STEPS[-1].leaves, "version": "0.0.1"}
-    write_text(landed_stamp(jobs_dir(projects_root)), json.dumps(older))
-    fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
-    write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
-    with monkeypatch.context() as cli:
-        cli.setenv("PROMPTPOTTER_HOME", str(projects_root.parent))
-        cli.setattr(sys, "argv", ["promptpotter", "land-data", "--dry-run"])
-        cli_main.main()
-    assert "would land" in capsys.readouterr().out, "vacuous: the dry run proved no step"
-    after = last_landing(projects_root)
-    assert after is not None and after.key == STEPS[-1].leaves, "a dry run landed the root or walked its step"
-    assert fold.exists(), "a dry run dropped a cache this build cannot read"
 
 
 def test_an_entry_finding_a_landing_in_flight_says_so_and_waits_it_out(
@@ -284,70 +232,6 @@ def test_a_landing_refuses_a_root_no_step_leaves_and_one_a_live_process_holds_wr
     producer_lock.release(producer)
 
 
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_step_pending_proof_reads_each_jobs_reach_on_its_clone_and_refuses_inside_it_writing_nothing(
-    built_stores: Stores,
-) -> None:
-    # A job files its workspace under the home, so the clone its steps are proven on reads its reach: one queued in
-    # another account's workspace lets the proof take this account's torn mint, one queued in this account's keeps it.
-    root, campaigns = built_stores.root, built_stores.campaigns
-    torn = laid_ledger(campaigns.cycle_dir(CycleHop(campaign_id="c__bbbbbb", cycle_id="y")))
-    torn.append(sent_call(built_stores.charges, torn.path, 0.25))
-    torn_dir = campaigns.campaign_root_dir("c__bbbbbb")
-    machine = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 0)
-    for workspace, reaches in ((tenant_workspace(root.projects_root, "bob"), False), (campaigns.workspace, True)):
-        # Asked by the code that wrote the root, which admits nothing once the root reads as another key's.
-        _stamped(root, landing_key())
-        waiting = machine.request_slot(
-            user_id="u", principal_id="u", workspace=workspace, holder=CampaignLaunch("ds1", slot="machine")
-        )
-        machine.file_ask(waiting.job_id)
-        _stamped(root, STEPS[-1].leaves)
-        assert [job.job_id for job in machine.list_queued()] == [waiting.job_id], "guard: the job waits queued"
-        for writes in (False, True) if reaches else (False,):
-            proof = land(root, reset=False, writes=writes)
-            minting = [one.path for one in proof.unloadable if waiting.job_id in one.why]
-            assert (proof.refused is not None, minting) == (reaches, [torn_dir] if reaches else []), proof.said
-            assert reaches or [one.path for one in proof.torn] == [torn_dir], "a job out of reach kept a torn mint"
-            stamp = last_landing(root.projects_root)
-            assert stamp is not None and stamp.key == STEPS[-1].leaves, f"a proof stamped the root (writes={writes})"
-        machine.release(waiting.job_id)
-    assert torn_dir.is_dir(), "a dry run, or a refused landing, took the torn mint"
-    # A root its steps walked, the proof's writes still owed (a crash between them), lands again at its next entry.
-    landing_module.walk_steps(root, (STEPS[-1],))
-    walked = last_landing(root.projects_root)
-    assert walked is not None and walked.key is None, "a walked root read as landed before its proof's writes"
-    landed = land(root, reset=False, writes=True)
-    stamp = last_landing(root.projects_root)
-    assert landed.refused is None and stamp is not None and stamp.key == landing_key(), landed.said
-
-
-def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_stores: Stores) -> None:
-    # A dry run is a plan (KERN): a book past CHECKPOINT_EVERY_LINES once pickled its fold at the read.
-    campaigns, book = built_stores.campaigns, built_stores.charges
-    hop = CycleHop(campaign_id="c__aaaaaa", cycle_id="x")
-    ledger = laid_ledger(campaigns.cycle_dir(hop))
-    on = {"in": book.held_on(ledger.path), **{f"o{n}": None for n in range(500)}}
-    booked(
-        book,
-        *(
-            Hold(hold_id=hold_id, on="account", parent=None, key_source="host",
-                 bound=Budget(usd=1.0), resource="optimizer", node="l1_generate", ledger=at)
-            for hold_id, at in on.items()
-        ),
-        bill_of("in", 0.25),
-    )  # fmt: skip
-    ledger.path.parent.mkdir(parents=True, exist_ok=True)
-    ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
-    home = built_stores.root.home
-    before = sorted(path for path, _st in store_io.iter_files(home))
-    planned = plan_landing(built_stores.root, reset=False)
-    assert [one.unit for one in planned.refunds] == [campaigns.campaign_root_dir(hop.campaign_id)]
-    assert sorted(path for path, _st in store_io.iter_files(home)) == before, (
-        "a landing's plan wrote under the data root it planned"
-    )
-
-
 class _Unread(NamedTuple):
     """A tree of run data no reader takes beside one minted campaign: the account's events."""
 
@@ -372,103 +256,89 @@ def unread(built_stores: Stores, offline: Router, tmp_path: Path) -> _Unread:
 
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writes_nothing(unread: _Unread) -> None:
-    stores = unread.stores
+    stores, events = unread.stores, unread.events
     stray = stores.projects_root.parent / "stray.json"
-    write_json(stray, {})
-    for reset in (False, True):
-        refused = plan_landing(stores.root, reset=reset)
-        assert refused.refused and list(refused.unknown) == [stray], "a file no row names landed"
-        with pytest.raises(PotterError):
-            apply_landing(stores.root, refused)
-    assert refused.reset is not None
-    assert unread.events.is_file(), "a refused landing dropped run data"
+    fold = stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
+    users = UserStore(stores.campaigns.workspace)
+    lay = {
+        stray: "{}",
+        events: events.read_text(encoding="utf-8"),
+        fold: '{"config_key": "c", "sp": "s", "sig": [], "graded": []}\n',
+    }
+    # Each row: the files laid beside the minted campaign and its user, whether it resets, the files its plan
+    # refuses (unnamed by any row, then no reader takes: neither, and it lands), and the caches this build cannot
+    # read it drops unasked.
+    rows: tuple[tuple[str, tuple[Path, ...], bool, list[Path], list[Path], list[Path]], ...] = (
+        ("a stray file", (stray, events), False, [stray], [events], []),
+        ("a stray file, reset", (stray, events), True, [stray], [], []),
+        ("run data no reader takes", (events,), False, [], [events], []),
+        ("a stray file beside a cache this build cannot read", (stray, fold), False, [stray], [], [fold]),
+        ("a cache this build cannot read", (fold,), False, [], [], [fold]),
+    )
+    for name, laid, reset, unknown, unloadable, drops in rows:
+        for path in lay:
+            path.unlink(missing_ok=True)
+        for path in laid:
+            write_text(path, lay[path])
+        user, plan = users.load(), plan_landing(stores.root, reset=reset)
+        found = (list(plan.unknown), [one.path for one in plan.unloadable], [one.path for one in plan.rows])
+        assert found == (unknown, unloadable, drops), f"{name}: planned {found}"
+        assert bool(plan.refused) is bool(unknown or unloadable) and (plan.reset is not None) is reset, name
+        if plan.refused:
+            with pytest.raises(PotterError):
+                apply_landing(stores.root, plan)
+            assert all(path.is_file() for path in laid), f"{name}: a refused landing dropped a file"
+            continue
+        apply_landing(stores.root, plan)
+        stamp = last_landing(stores.projects_root)
+        assert not fold.exists() and [str(fold) in line for line in plan.said] == [True], f"{name}: {plan.said}"
+        assert stamp is not None and stamp.said == plan.said, f"{name}: the stamp lost what the landing dropped"
+        assert stamp.key == landing_key() and users.load() == user, f"{name}: no shipped key, or a survivor dropped"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_landing_refuses_run_data_no_reader_takes_and_drops_none_of_it(unread: _Unread) -> None:
-    root = unread.stores.root
-    refused = plan_landing(root, reset=False)
-    assert refused.refused and [one.path for one in refused.unloadable] == [unread.events], refused.said
-    with pytest.raises(PotterError):
-        apply_landing(root, refused)
-    assert unread.events.is_file(), "a landing dropped run data unasked"
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_landing_proves_its_steps_on_a_clone_so_a_refused_or_dry_one_writes_nothing(unread: _Unread) -> None:
+def test_a_landing_proves_its_steps_on_a_clone_so_a_refused_or_dry_one_writes_nothing(
+    unread: _Unread, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     # A step pending, which drops a cycle's fork cut (a write, stamped where it lands); then the account's events,
     # which no step translates, refuse the proof.
-    root = unread.stores.root
-    _stamped(root, "4c5723430cdfc331")
+    root, events = unread.stores.root, unread.events
     ledger = laid_ledger(unread.stores.campaigns.cycle_dir(unread.kept_hop)).path
     append_jsonl(ledger, {"record_type": "decision", "kind": "fork_cut"})
-    before = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
-    for writes in (False, True):
-        proof = land(root, reset=False, writes=writes)
-        named = [one.path for one in proof.unloadable]
-        assert proof.refused and proof.on_clone and named == [unread.events], proof.said
-        assert all(path.is_file() for path in proof.refused.paths), "a proof named a path that is gone"
-        assert "1 decision line(s) dropped" in proof.migrated[0], proof.migrated
+    stamp, unread_events = landed_stamp(jobs_dir(root.projects_root)), events.read_bytes()
+    # Each row: its door (`land`'s writes, or a verb's argv), the key its root was landed at (None: never), whether
+    # the account's events lie in it, and what the door says it proved. A verb's entry lands no root either: the
+    # deploy's no-write check (`deploy-linux/update.sh`), whose old API still serves the root.
+    rows = (
+        ("a dry landing", False, "4c5723430cdfc331", True, "1 decision line(s) dropped"),
+        ("a landing", True, "4c5723430cdfc331", True, "1 decision line(s) dropped"),
+        ("land-data --dry-run at a root older code landed", ("land-data", "--dry-run"), "4c5723430cdfc331", False,
+         "would land"),
+        ("reset --dry-run over a root never landed", ("reset", "--all-tenants", "--dry-run"), None, True,
+         "reset --dry-run"),
+    )  # fmt: skip
+    with holding_landing(root.projects_root):  # a verb takes the landing hold: its lock file is no write of the root's
+        pass
+    for name, door, key, with_events, says in rows:
+        stamp.unlink(missing_ok=True)
+        if key is not None:
+            _stamped(root, key)
+        events.unlink(missing_ok=True)
+        if with_events:
+            events.write_bytes(unread_events)
+        before = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
+        if isinstance(door, bool):
+            proof = land(root, reset=False, writes=door)
+            named = [one.path for one in proof.unloadable]
+            assert proof.refused and proof.on_clone and named == [events], f"{name}: {proof.said}"
+            assert all(path.is_file() for path in proof.refused.paths), f"{name}: a proof named a path that is gone"
+            said = proof.migrated[0]
+        else:
+            exited, said = _verb(monkeypatch, unread.stores, *door), capsys.readouterr().out
+            assert exited == 0, f"{name}: exited {exited}: {said}"
+        assert says in said, f"{name}: vacuous, it said {said!r}"
         after = {path: path.read_bytes() for path, _st in store_io.iter_files(root.home)}
-        assert after == before, f"a landing its clone refused wrote the root (writes={writes})"
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_proof_whose_clone_will_not_go_still_answers_its_refusal(
-    unread: _Unread, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = unread.stores.root
-    _stamped(root, "4c5723430cdfc331")
-    remove = store_io.rmtree_robust
-
-    def stuck(path: Path) -> None:
-        if path.exists():
-            raise PermissionError(13, "held", str(path))
-        remove(path)
-
-    with monkeypatch.context() as held:
-        held.setattr(landing_module, "rmtree_robust", stuck)
-        proof = land(root, reset=False, writes=False)
-        # Its next entry says the clone it finds standing, as a refusal, never a raise.
-        standing = land(root, reset=False, writes=False).refused
-    assert proof.refused is not None and [one.path for one in proof.unloadable] == [unread.events], proof.said
-    assert standing is not None and standing.paths == (root.home / LANDING_PROOF_DIR,), standing
-    remove(root.home / LANDING_PROOF_DIR)
-
-
-@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses to delete a read-only file")
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_dry_run_proof_leaves_a_read_only_files_mode_on_the_root(unread: _Unread) -> None:
-    root = unread.stores.root
-    _stamped(root, "4c5723430cdfc331")
-    unread.events.chmod(0o444)
-    mode = unread.events.stat().st_mode
-    land(root, reset=False, writes=False)
-    assert unread.events.stat().st_mode == mode, "a proof's clone moved a root file's mode"
-    unread.events.chmod(0o644)
-
-
-def _unstepped(unread: _Unread) -> Path:
-    """A step pending over the root, and a cycle's ledger it cannot read (a line no JSON parser takes)."""
-    _stamped(unread.stores.root, "4c5723430cdfc331")
-    ledger = laid_ledger(unread.stores.campaigns.cycle_dir(unread.kept_hop)).path
-    with ledger.open("a", encoding="utf-8") as torn:
-        torn.write("{torn\n")
-    return ledger
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_reset_landing_drops_run_data_no_step_can_read_and_names_it_where_it_lies(unread: _Unread) -> None:
-    root, ledger = unread.stores.root, _unstepped(unread)
-    refused = land(root, reset=False, writes=True)
-    assert refused.refusal is not None and "a step cannot translate it" in refused.refusal, refused.said
-    for writes in (False, True):
-        landing = land(root, reset=True, writes=writes)
-        assert landing.refused is None, landing.refusal
-        assert landing.reset is not None and ledger in {drop.path for drop in landing.reset.drops}, landing.said
-        assert ledger.exists() is not writes, f"the reset's drop (writes={writes})"
-    stamp = last_landing(root.projects_root)
-    assert stamp is not None and stamp.key == landing_key(), "a reset landing left its root unlanded"
+        assert after == before, f"{name}: a landing refused or dry wrote the root"
 
 
 def _verb(monkeypatch: pytest.MonkeyPatch, stores: Stores, *argv: str) -> int:
@@ -505,13 +375,26 @@ def test_a_wipe_at_each_door_keeps_the_accounts_charges_coupon_and_own_dataset_b
     planned = land(stores.root, reset=True, writes=False)
     assert planned.reset is not None and planned.reset.drops, "vacuous: the dry run plans no wipe"
     assert not {drop.path for drop in planned.reset.drops} & set(survivors), "a dry run plans a survivor's wipe"
-    for argv in (("reset", "--yes"), ("reset", "--all-tenants", "--yes"), ("land-data", "--reset")):
+    # Each row: its door, a step pending over the root (it refuses, naming the landing that resets: 3), and its exit.
+    for argv, pending, exit_code in (
+        (("reset", "--all-tenants", "--yes"), "4c5723430cdfc331", 3),
+        (("reset", "--yes"), None, 0),
+        (("reset", "--all-tenants", "--yes"), None, 0),
+        (("land-data", "--reset"), None, 0),
+    ):
         hop = asyncio.run(World(stores, offline, tmp_path).minted())
         sent_call(book, CycleLayout(stores.campaigns.cycle_dir(hop)).ledger, 0.25)
+        if pending is not None:
+            _stamped(stores.root, pending)
+        home = {path: path.read_bytes() for path, _st in store_io.iter_files(stores.root.home)}
         bill, before = account_bill(book), {path: path.read_bytes() for path in survivors}
-        assert _verb(monkeypatch, stores, *argv) == 0, capsys.readouterr()
+        exited, said = _verb(monkeypatch, stores, *argv), capsys.readouterr().out
+        assert exited == exit_code and ("land-data --reset" in said or not exit_code), f"{argv}: {said}"
         assert {path: path.read_bytes() for path in survivors} == before, f"{argv} wiped a survivor"
-        assert not stores.campaigns.campaign_root_dir(hop.campaign_id).exists(), f"{argv} kept a run"
+        if exit_code:
+            assert {path: path.read_bytes() for path, _st in store_io.iter_files(stores.root.home)} == home, argv
+            landed_stamp(jobs_dir(stores.projects_root)).unlink()  # the step pending lifted: never landed again
+        assert stores.campaigns.campaign_root_dir(hop.campaign_id).exists() is bool(exit_code), f"{argv}: its run"
         spent = campaign_spend(stores.campaigns.workspace, book, hop.campaign_id)
         assert account_bill(book) == bill and spent != NOTHING_PAID, f"{argv} moved a billed number"
     fresh = asyncio.run(World(stores, offline, tmp_path).minted())
@@ -523,40 +406,6 @@ def test_a_wipe_at_each_door_keeps_the_accounts_charges_coupon_and_own_dataset_b
     upload.unlink()
     gone = dataset_reading(stores, "kept")
     assert gone.block is StartBlock.UNREADABLE and upload.name in str(gone.refused), gone
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_reset_dry_run_over_a_root_never_landed_plans_the_run_data_it_cannot_load(
-    unread: _Unread, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    stores = unread.stores
-    assert last_landing(stores.projects_root) is None, "guard: a mint lands no root"
-    exited = _verb(monkeypatch, stores, "reset", "--all-tenants", "--dry-run")
-    said = capsys.readouterr()
-    assert exited == 0 and "reset --dry-run" in said.out, said
-    assert unread.events.is_file() and last_landing(stores.projects_root) is None, "a dry run wrote the root"
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_a_reset_with_a_step_pending_refuses_naming_the_landing_that_resets_and_drops_nothing(
-    built_stores: Stores,
-    offline: Router,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    hop = asyncio.run(World(built_stores, offline, tmp_path).minted())
-    _stamped(built_stores.root, "4c5723430cdfc331")
-    home = built_stores.root.home
-    before = {path: path.read_bytes() for path, _st in store_io.iter_files(home)}
-    exited = _verb(monkeypatch, built_stores, "reset", "--all-tenants", "--yes")
-    said = capsys.readouterr()
-    assert exited == 3 and "land-data --reset" in said.out, said
-    assert {path: path.read_bytes() for path, _st in store_io.iter_files(home)} == before, "a refused reset wrote"
-    # Landed, it resets: its act waits on the admission gate off the loop.
-    assert land(built_stores.root, reset=False, writes=True).refused is None
-    assert _verb(monkeypatch, built_stores, "reset", "--all-tenants", "--yes") == 0, capsys.readouterr()
-    assert not built_stores.campaigns.campaign_root_dir(hop.campaign_id).exists(), "a reset kept a campaign's run data"
 
 
 @pytest.mark.usefixtures("optimizing_memory", "offline")

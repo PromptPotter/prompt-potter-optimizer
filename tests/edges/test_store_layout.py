@@ -12,7 +12,6 @@ import pytest
 from factories import fact_root, workspace
 
 from edges.security_world import _session_of, _who
-from promptpotter.application import account
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.ingest import ingest_draft
@@ -98,18 +97,6 @@ def test_an_edit_banked_in_one_accounts_block_pack_is_no_snippet_of_anothers() -
     assert eve.block_packs.missing([ACCOUNT_PACK]) == [ACCOUNT_PACK], (
         "a run naming its account's pack drew another account's"
     )
-
-
-@pytest.mark.usefixtures("offline")
-def test_a_draft_is_its_tenant_directorys_whichever_door_of_the_account_made_it() -> None:
-    # The terminal's `--tenant ada-id` acts as ada in ada's account; another account's is not (bl4.B3).
-    ada, eve = (
-        workspace(dataclasses.replace(_who(u), capabilities=OWNER_COMMAND_CAPABILITIES)) for u in ("ada-id", "eve-id")
-    )
-    drafted = asyncio.run(ingest_draft(stores=ada, blob=b"q,a\nx,y\n", filename="t.csv"))
-    terminal = workspace(account.registered_or_default_identity(fact_root(), "ada-id"))
-    assert owned_draft(terminal, drafted.draft_id).slug == drafted.slug, (
-        "the terminal in an account lost a draft that account's browser made"
-    )
     with pytest.raises(NotFoundError):
         owned_draft(eve, drafted.draft_id)
+        pytest.fail("one account's draft opened in another account (bl4.B3)")

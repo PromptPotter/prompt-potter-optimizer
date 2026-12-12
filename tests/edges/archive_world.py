@@ -3,10 +3,8 @@ line."""
 
 from typing import NamedTuple
 
-from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.hierarchy import HierarchyCampaign
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.scoring import Scorer
 from promptpotter.infrastructure.run_scope import scoped
@@ -37,11 +35,3 @@ class _Displaced(NamedTuple):
     parent: CycleHop
     fork: CycleHop
     before: list[tuple[int, ArmKey]]
-
-
-def _listed(stores: Stores, campaign_id: str) -> HierarchyCampaign:
-    [listed] = list_hierarchy(
-        stores, inside=(), dataset=None, lifecycle="all", campaign_id=campaign_id, attached_only=False, depth=1
-    ).entries
-    assert isinstance(listed, HierarchyCampaign), "guard"
-    return listed

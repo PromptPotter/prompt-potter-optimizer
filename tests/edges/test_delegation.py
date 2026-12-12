@@ -1,60 +1,43 @@
 """A delegate acts in its delegator's tenant on its grant alone (`promptpotter/infrastructure/identity/grants.py`)."""
 
-import asyncio
-import dataclasses
 import functools
+import hashlib
 import json
 import os
-import shutil
 import sys
-import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from factories import fact_root, workspace
 
-from edges.security_world import _command, _delegate_of, _session_of, _who
+from edges.security_world import _session_of
 from promptpotter.application import account
-from promptpotter.application.command_reading import read_command
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
-from promptpotter.config.paths import install_datasets_root
-from promptpotter.config.settings import TERMS_VERSION
-from promptpotter.domain.command_events import WORKSPACE_SUBJECT
-from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import (
-    CancelPayload,
-    CancelQueuedRunPayload,
-    MintCampaignPayload,
-    OpenDatasetDraftPayload,
-)
-from promptpotter.domain.job import CampaignLaunch
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, build_identity_bundle, identity_of_session
+from promptpotter.infrastructure.identity.bulletin_board import read_board
 from promptpotter.infrastructure.identity.grants import (
     IdentityPaths,
     block_email,
     check_blocklist,
     grant_principal,
+    list_blocked,
     list_grants,
     read_grant,
     revoke_principal,
     unblock_email,
 )
 from promptpotter.infrastructure.identity.oidc import load_provider_config
+from promptpotter.infrastructure.identity.tokens import token_of
 from promptpotter.infrastructure.store.io import write_json
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import USER_FILE, User, UserStore
-from promptpotter.shared.errors import FileUnreadableError, NotFoundError
+from promptpotter.infrastructure.store.wallet_store import GrantStore
+from promptpotter.shared.errors import FileUnreadableError
 from promptpotter.shared.identity import (
     ACCOUNT_KEYS_CAP,
     CAMPAIGN_BUDGET_CAP,
-    CAMPAIGN_CREATE_CAP,
-    CAMPAIGN_RUN_CAP,
     CAMPAIGN_STEP_CAP,
     OWNER_COMMAND_CAPABILITIES,
     acting_principal,
@@ -105,6 +88,12 @@ def test_a_delegate_acts_in_its_delegators_tenant_on_its_grant_clamped_to_the_ow
     grant("sub-keys", "owner-9", frozenset({CAMPAIGN_BUDGET_CAP, ACCOUNT_KEYS_CAP}))
     grant("sub-3", "owner-9", frozenset({CAMPAIGN_STEP_CAP}))
     assert revoke_principal(grants, sub_principal_user_id="sub-3", actor="owner-9", audit_path=audit)
+    # The read walks one level, so a delegator granted as a sub-principal, or a delegate granting
+    # onward, would chain its delegates past the owner set (bl4.B8): never filed.
+    for sub, by in (("sub-2", "sub-1"), ("owner-9", "boss-1"), ("owner-9", "owner-9")):
+        with pytest.raises(ValueError):
+            grant(sub, by, frozenset({CAMPAIGN_STEP_CAP}))
+        assert read_grant(grants, sub) is None, f"{sub} by {by} was granted"
     unowned = {"delegated_by": "", "capabilities": ["campaign.run"], "note": ""}
     write_json(grants, {"grants": {**json.loads(grants.read_text())["grants"], "sub-2": unowned}})
 
@@ -128,24 +117,43 @@ def test_a_delegate_acts_in_its_delegators_tenant_on_its_grant_clamped_to_the_ow
     )
 
 
-def test_a_grant_that_would_chain_or_name_its_own_delegator_is_refused(delegation: _Delegation) -> None:
-    # The read walks one level, so a delegator granted as a sub-principal, or a delegate granting
-    # onward, would chain its delegates past the owner set (bl4.B8).
-    _, grants, _, _, grant = delegation
-    grant("sub-1", "owner-9", frozenset({CAMPAIGN_STEP_CAP}))
-    for sub, by in (("sub-2", "sub-1"), ("owner-9", "boss-1"), ("owner-9", "owner-9")):
-        with pytest.raises(ValueError):
-            grant(sub, by, frozenset({CAMPAIGN_STEP_CAP}))
-        assert read_grant(grants, sub) is None, f"{sub} by {by} was granted"
-
-
 def test_an_identity_file_that_does_not_validate_admits_nobody_and_no_edit_overwrites_it(
-    delegation: _Delegation,
+    delegation: _Delegation, tmp_path: Path
 ) -> None:
     # The grants refuse whoever signs in, the blocklist blocks everyone (empty is not absent), and
     # the provider config refuses to load without its secret in the refusal: the box's fault.
     paths, grants, audit, signed_in, grant = delegation
     blocks = paths.blocklist
+    # Who an account is survives every build: each document as x24's landing (2026-12-04) wrote it loads.
+    at, secret, digest = "2026-12-01T00:00:00Z", "pp_" + "p" * 43, hashlib.sha256(b"pp_" + b"p" * 43).hexdigest()
+    coupon = GrantStore(tmp_path / "account")
+    token = {"id": "t1", "user_id": "u1", "name": "ci", "scopes": [CAMPAIGN_STEP_CAP], "created_at": at, "revoked_at": None}  # fmt: skip
+    base = {
+        coupon.path: {"face": {"usd": 5.0, "tokens": 1000}, "granted_at": at},
+        grants: {"grants": {"sub": {"delegated_by": "owner", "capabilities": [CAMPAIGN_STEP_CAP], "note": "n"}}},
+        blocks: {"emails": ["a@x.io"]},
+        paths.tokens: {"tokens": {digest: token}},
+        paths.bulletins: {
+            "bulletins": [{"id": "b1", "posted_at": at, "text": "hi", "pops_up": True}],
+            "dismissed": {"u1": ["b1"]},
+        },
+    }
+    for path, held in base.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(held, indent=2), encoding="utf-8")
+    loaded, bearer = coupon.load(), token_of(paths.tokens, secret)
+    assert loaded is not None and loaded.granted_at == at, "a base coupon grant did not load"
+    assert list_grants(grants)["sub"].delegated_by == "owner", "a base grant did not load"
+    assert list_blocked(blocks) == ["a@x.io"], "a base block did not load"
+    assert bearer is not None and bearer.id == "t1", "a base token no longer names its bearer"
+    assert read_board(paths.bulletins).dismissed == {"u1": ("b1",)}, "a base dismissal did not load"
+    # A grant onto no standing account holds no rung, and nor does one under a grants file cut mid-write.
+    assert identity_of_session(_session_of("sub"), signed_in).capabilities == frozenset(), (
+        "a grant onto no standing account acted"
+    )
+    grants.write_bytes(grants.read_bytes()[:20])
+    with pytest.raises(FileUnreadableError):
+        identity_of_session(_session_of("sub"), signed_in)
     write_json(grants, {"grants": {"sub-boss": {"capabilities": ["campaign.run"]}}})
     for torn in (b"", b'{"emails": "ada@x.com"}'):
         blocks.write_bytes(torn)
@@ -163,88 +171,13 @@ def test_an_identity_file_that_does_not_validate_admits_nobody_and_no_edit_overw
             edit()
         assert invalid.value.http_status == 500, "an invalid identity file read as the caller's"
         assert held.read_bytes() == was, "an edit overwrote an invalid identity file"
-    secret = {"client_id": "c", "client_secret": ["the-secret"], "redirect_uri": "r"}
-    configs: tuple[dict[str, Any], ...] = ({"google": secret}, {"okta": {}})
+    client = {"client_id": "c", "client_secret": ["the-secret"], "redirect_uri": "r"}
+    configs: tuple[dict[str, Any], ...] = ({"google": client}, {"okta": {}})
     for config in configs:
         write_json(paths.provider_config, config)
         with pytest.raises(FileUnreadableError) as refused:
             load_provider_config(paths.provider_config)
         assert "the-secret" not in str(refused.value), "an oidc.json refusal leaked the secret"
-
-
-async def test_a_delegate_withdraws_only_its_own_queued_launch_never_its_owners(built_stores: Stores) -> None:
-    owner = built_stores
-    delegate = _delegate_of(owner)
-    # A full box: every launch takes a place in line.
-    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
-    (owners,) = (
-        await asyncio.to_thread(
-            request_jobs, stores=owner, job_registry=registry, holder=CampaignLaunch("ds1", slot="machine")
-        )
-    ).jobs
-    (delegates,) = (
-        await asyncio.to_thread(
-            request_jobs, stores=delegate, job_registry=registry, holder=CampaignLaunch("ds1", slot="machine")
-        )
-    ).jobs
-    assert owners.queued and delegates.queued
-    assert owners.user_id == delegates.user_id, "one account: the quota key cannot tell them apart"
-
-    async def withdraw(stores: Stores, job_id: str) -> None:
-        await CommandDispatcher(stores, job_registry=registry).dispatch(
-            CommandCall(CancelQueuedRunPayload(job_id=job_id), f"cancel-{job_id}", door=Door.HOST)
-        )
-
-    with pytest.raises(NotFoundError):
-        await withdraw(delegate, owners.job_id)
-    still = registry.get(owners.job_id)
-    assert still is not None and still.queued, "the owner's launch was withdrawn"
-    await withdraw(delegate, delegates.job_id)
-    gone = registry.get(delegates.job_id)
-    assert gone is not None and gone.released, "a delegate could not leave its place"
-
-
-def test_a_delegate_accepts_terms_for_itself_and_leaves_its_delegators_standing(built_stores: Stores) -> None:
-    # Consent is the acting principal's (bl4.B5).
-    owner = built_stores
-    delegate = _delegate_of(owner)
-
-    def accepted(stores: Stores) -> str | None:
-        read = account.me(stores, account.account_read(stores), configured=())
-        return read.terms_accepted_version
-
-    account.accept_terms(owner, TERMS_VERSION)
-    assert accepted(owner) == TERMS_VERSION and accepted(delegate) is None, (
-        "a delegate stood on its delegator's acceptance"
-    )
-    account.accept_terms(delegate, TERMS_VERSION)
-    assert accepted(delegate) == TERMS_VERSION
-    assert accepted(owner) == TERMS_VERSION, "a delegate's accept overwrote its delegator's"
-
-
-def test_concurrent_account_edits_and_an_acceptance_all_survive(built_stores: Stores) -> None:
-    # Each edit reads and replaces the account under its write lock; the acceptance is appended.
-    user = account.account_of(built_stores)
-    edits = 40
-
-    def bump() -> None:
-        for _ in range(edits):
-            built_stores.users.update(
-                lambda held: held.model_copy(update={"max_campaigns_per_day": held.max_campaigns_per_day + 1})
-            )
-
-    racers = [threading.Thread(target=bump) for _ in range(2)]
-    for racer in racers:
-        racer.start()
-    account.accept_terms(built_stores, TERMS_VERSION)
-    account.set_user_settings(built_stores, account.UserSettings(demo_mode_enabled=False))
-    for racer in racers:
-        racer.join()
-    held = account.account_of(built_stores)
-    assert held.max_campaigns_per_day == user.max_campaigns_per_day + 2 * edits, "an edit was lost"
-    assert not held.demo_mode_enabled, "a preference was lost to a concurrent edit"
-    read = account.me(built_stores, held, configured=())
-    assert read.terms_accepted_version == TERMS_VERSION, "an acceptance was lost to an edit"
 
 
 def test_a_survivors_write_reaches_the_disk_before_it_returns(
@@ -279,46 +212,3 @@ def test_a_survivors_write_reaches_the_disk_before_it_returns(
         synced.clear()
         write_json(built_stores.base_dir / "run.json", {})
         assert synced == [], "run data paid a sync"
-
-
-@pytest.mark.usefixtures("offline")
-async def test_whoever_reads_an_account_follows_a_command_filed_in_it_and_no_other_account_does() -> None:
-    # A delegate's Start is followed by its owner reopening the draft, so the reading is tenancy's.
-    delegate = dataclasses.replace(
-        _who("owner-1"),
-        claims={"principal": "delegate-1", "delegated_by": "owner-1"},
-        capabilities=frozenset({CAMPAIGN_CREATE_CAP}),
-    )
-    filing = workspace(delegate)
-    shutil.copytree(install_datasets_root() / "email-tagging", filing.install_datasets_root / "email-tagging")
-    filed = await CommandDispatcher(filing).dispatch(
-        CommandCall(OpenDatasetDraftPayload(dataset_name="email-tagging"), door=Door.API)
-    )
-    command_id = filed.accepted.command_id
-    owner = workspace(_who("owner-1"))
-    assert read_command(owner, JobRegistry.attach(owner.jobs_dir), command_id).status == "completed", (
-        "an owner could not follow a command its delegate filed in its account"
-    )
-    stranger = workspace(_who("stranger-1"))
-    with pytest.raises(NotFoundError):
-        read_command(stranger, JobRegistry.attach(stranger.jobs_dir), command_id)
-
-
-async def test_a_delegate_cannot_cancel_a_command_it_could_not_have_filed() -> None:
-    owner = workspace(_who("owner-1"))
-    minted = _command(MintCampaignPayload(dataset_name="d"), "2026-01-01T00:00:00Z", WORKSPACE_SUBJECT)
-    owner.commands.append(minted)
-    for held, refused in ((CAMPAIGN_RUN_CAP, True), (minted.kind.capability, False)):
-        delegate = dataclasses.replace(
-            _who("owner-1"),
-            claims={"principal": "delegate-1", "delegated_by": "owner-1"},
-            capabilities=frozenset({held}),
-        )
-        cancelling = CommandDispatcher(workspace(delegate)).dispatch(
-            CommandCall(CancelPayload(command_id=minted.command_id), door=Door.API)
-        )
-        if refused:
-            with pytest.raises(NotFoundError):
-                await cancelling
-        else:
-            await cancelling

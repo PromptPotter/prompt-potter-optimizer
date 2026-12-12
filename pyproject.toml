@@ -268,8 +268,6 @@ module = [
     "promptpotter.application.bench.node_context",
     "example_optimizer.*",
     "edges.test_inner_tasks",
-    "edges.test_node_context",
-    "edges.test_escalation",
 ]
 disable_error_code = ["type-abstract"]
 
