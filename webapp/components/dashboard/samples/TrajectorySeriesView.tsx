@@ -35,7 +35,7 @@ export function SeriesView({
   maxHeight?: number;
 }) {
   const { columns } = sorted;
-  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid) }))), [columns]);
+  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid), ahead: false }))), [columns]);
   const ids: PlotLane = {
     key: "id",
     label: "id",

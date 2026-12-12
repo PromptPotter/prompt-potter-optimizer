@@ -474,6 +474,26 @@
         "title": "ActivityState",
         "type": "object"
       },
+      "AheadArm": {
+        "additionalProperties": false,
+        "description": "A candidate the head holds that a past moment does not: where it sits on the axis, and no value.",
+        "properties": {
+          "address": {
+            "description": "The candidate's address on the cycle that ran it, as its `LineArm`'s.",
+            "title": "Address",
+            "type": "string"
+          },
+          "arm": {
+            "$ref": "#/components/schemas/ArmName"
+          }
+        },
+        "required": [
+          "address",
+          "arm"
+        ],
+        "title": "AheadArm",
+        "type": "object"
+      },
       "AnswerTermsFile": {
         "additionalProperties": false,
         "description": "Uploaded answer terms, under every upload's one bound.",
@@ -7739,6 +7759,7 @@
             "type": "string"
           },
           "entries": {
+            "description": "The cycle's files, then the campaign's, each by path segment, case folded first: served in order.",
             "items": {
               "$ref": "#/components/schemas/FileEntry"
             },
@@ -16848,11 +16869,20 @@
             "description": "Changes when the walk does — a new arm is a new axis.",
             "title": "Key",
             "type": "string"
+          },
+          "places": {
+            "description": "Each `ids` row's place around `cursor`, as `ids`.",
+            "items": {
+              "$ref": "#/components/schemas/WalkPlace"
+            },
+            "title": "Places",
+            "type": "array"
           }
         },
         "required": [
           "ids",
           "cursor",
+          "places",
           "key"
         ],
         "title": "SampleWalk",
@@ -17323,6 +17353,14 @@
             "$ref": "#/components/schemas/RunAdmission",
             "description": "The verb the run control offers now, or why it offers none."
           },
+          "ahead": {
+            "description": "At a moment, the head's candidates it does not yet hold; empty at the head.",
+            "items": {
+              "$ref": "#/components/schemas/AheadArm"
+            },
+            "title": "Ahead",
+            "type": "array"
+          },
           "at_offset": {
             "default": -1,
             "title": "At Offset",
@@ -17686,6 +17724,7 @@
           "active",
           "successor",
           "line",
+          "ahead",
           "line_count",
           "line_replayed",
           "series_version",
@@ -17849,6 +17888,23 @@
             "title": "Round",
             "type": "integer"
           },
+          "rows_ran": {
+            "anyOf": [
+              {
+                "enum": [
+                  "random",
+                  "informative",
+                  "cold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How its last measure's rows ran; null where it recorded none.",
+            "title": "Rows Ran"
+          },
           "selection": {
             "items": {
               "type": "integer"
@@ -17885,7 +17941,8 @@
           "measured",
           "hold_up",
           "hold_withheld",
-          "remainder"
+          "remainder",
+          "rows_ran"
         ],
         "title": "ServedRound",
         "type": "object"
@@ -20442,6 +20499,16 @@
           "consecutive_errors"
         ],
         "title": "WalkEnd",
+        "type": "string"
+      },
+      "WalkPlace": {
+        "enum": [
+          "measured",
+          "just_measured",
+          "now",
+          "next",
+          "queued"
+        ],
         "type": "string"
       },
       "WarmingDashboard": {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { labelStep, unclutteredLabels, type LabelBox } from "../plot-axis";
+import { labelStep, plotAxis, unclutteredLabels, type LabelBox } from "../plot-axis";
 
 const box = (x: number, rank: number, y = 0): LabelBox => ({ x, y, w: 20, h: 10, rank });
 
@@ -15,6 +15,18 @@ describe("unclutteredLabels", () => {
 
 // Rounds 0..14, one label 8px wide centred every `pitch` px.
 const rounds = (pitch: number) => Array.from({ length: 15 }, (_, r) => ({ x: r * pitch, w: 8, ordinal: r }));
+
+describe("plotAxis", () => {
+  it("lays a slot ahead of the moment in its round's band, its flag kept on the slot", () => {
+    const axis = plotAxis([
+      { key: "a", round: 1, label: "C1.1", ahead: false },
+      { key: "b", round: 1, label: "C1.2", ahead: true },
+      { key: "c", round: 2, label: "C2.1", ahead: true },
+    ]);
+    expect(axis.rounds).toEqual([{ round: 1, from: 0, to: 1 }, { round: 2, from: 2, to: 2 }]);
+    expect(axis.slots.map((s) => s.ahead)).toEqual([false, true, true]);
+  });
+});
 
 describe("labelStep", () => {
   it("labels every ordinal where all fit", () => {

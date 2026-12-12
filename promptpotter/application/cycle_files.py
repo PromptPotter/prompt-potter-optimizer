@@ -32,7 +32,9 @@ class FileEntry(StrictModel):
 class FilesResponse(StrictModel):
     campaign_id: str
     cycle_id: str
-    entries: list[FileEntry]
+    entries: list[FileEntry] = Field(
+        description="The cycle's files, then the campaign's, each by path segment, case folded first: served in order."
+    )
 
 
 class FileContentResponse(StrictModel):
@@ -80,7 +82,9 @@ def list_cycle_files(stores: Stores, path: CyclePath) -> FilesResponse:
     for f in CampaignLayout(campaign_dir).files():
         if (artifact := stat_optional(f)) is not None:
             entries.append(_entry(f.name, "campaign", artifact))
-    return FilesResponse(campaign_id=path[0].campaign_id, cycle_id=path[0].cycle_id, entries=entries)
+    # By path segment, case folded first: a directory's entries stay together, and no name sorts by its case.
+    listed = sorted(entries, key=lambda e: (e.scope != "cycle", [(p.casefold(), p) for p in e.path.split("/")]))
+    return FilesResponse(campaign_id=path[0].campaign_id, cycle_id=path[0].cycle_id, entries=listed)
 
 
 def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: str) -> FileContentResponse:

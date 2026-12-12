@@ -64,18 +64,22 @@ export function costLane(
 }
 
 // The served rounds as the cost lane's own axis: each round's arms in served order, a round no arm
-// is served of one slot of its own, so a bill is never dropped for want of a bar.
+// is served of one slot of its own, so a bill is never dropped for want of a bar; then, at a past
+// moment, a slot per candidate ahead of it (`dash.ahead`), which holds no bill.
 function costAxis(dash: ServedDashboard): { axis: PlotAxis; slots: CostSlot[] } {
   const arms = new Map(dash.rounds.map((r) => [r.round, r.candidates.map((c) => c.reading.arm)]));
   const live = dash.current_round;
   if (!arms.has(live.round) && live.candidates.length > 0) arms.set(live.round, live.candidates.map((c) => c.reading.arm));
   const rounds = [...new Set([...dash.spend_by_round.rounds, ...arms.keys()])].sort((a, b) => a - b);
-  const laid = rounds.flatMap((round): (AxisSlot & CostSlot)[] => {
-    const own = arms.get(round) ?? [];
-    return own.length > 0
-      ? own.map((arm) => ({ key: `r${round}/${arm.key}`, round, label: arm.label, arm: arm.key }))
-      : [{ key: `r${round}`, round, label: `R${round}`, arm: null }];
-  });
+  const laid = [
+    ...rounds.flatMap((round): (AxisSlot & CostSlot)[] => {
+      const own = arms.get(round) ?? [];
+      return own.length > 0
+        ? own.map((arm) => ({ key: `r${round}/${arm.key}`, round, label: arm.label, arm: arm.key, ahead: false }))
+        : [{ key: `r${round}`, round, label: `R${round}`, arm: null, ahead: false }];
+    }),
+    ...dash.ahead.map(({ address, arm }): AxisSlot & CostSlot => ({ key: address, round: arm.round, label: arm.label, arm: null, ahead: true })),
+  ];
   return { axis: plotAxis(laid), slots: laid };
 }
 

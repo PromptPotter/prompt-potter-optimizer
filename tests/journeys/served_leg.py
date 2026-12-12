@@ -447,6 +447,37 @@ def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
                 yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
 
 
+def rows_opened(lines: Iterable[dict[str, Any]]) -> list[tuple[int, str]]:
+    """Each measure a ledger's *lines* opened, in order, with the round it opened in: its line's, else
+    the round last entered; entering a round displaces its measures and every later round's
+    (`leg_reads.py::rows_read` reads it too)."""
+    opened: list[tuple[int, str]] = []
+    at = 0
+    for line in lines:
+        if line["record_type"] == "round_entered":
+            at = line["round"]
+            opened = [(n, rows) for n, rows in opened if n < at]
+        elif line["record_type"] == "phase" and (act := line["act"]) and act["act"] == "measure_opened":
+            opened.append((at if line.get("round") is None else line["round"], act["rows"]))
+    return opened
+
+
+def rows_ran_as_opened(leg: ServedLeg) -> Iterator[str]:
+    """A served round's `rows_ran` is the row choice its chain's last measure opened in that round
+    (`rows_opened`), null for a round that opened none; a leg serving rounds serves one non-null."""
+    served = []
+    for cycle in leg.cycles:
+        if isinstance(cycle.dashboard, WarmingDashboard):
+            continue
+        opened = dict(rows_opened(cycle.chain))
+        for r in cycle.dashboard.rounds:
+            served.append(r.rows_ran)
+            if r.rows_ran != opened.get(r.round):
+                yield f"{cycle.entry.address}/r{r.round} opened {opened.get(r.round)}, served {r.rows_ran}"
+    if served and all(ran is None for ran in served):
+        yield f"{len(served)} rounds served and none says how its rows ran: the rule held vacuously"
+
+
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A head-to-head counts, for an arm, its pair and each contrast it joins, the bench rows of the
     pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread."""
@@ -639,6 +670,7 @@ INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
     arm_bills_as_filed,
     cells_as_filed,
     stop_as_declared,
+    rows_ran_as_opened,
     bench_counts_as_filed,
     bought_within_ceiling,
     ranked_crown,

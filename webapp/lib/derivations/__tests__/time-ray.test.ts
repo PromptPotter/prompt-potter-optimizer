@@ -155,6 +155,20 @@ describe("placeSteps — a step under the bar or the round it is served on", () 
       ["Round 3 holds", true],
     ]);
   });
+
+  it("places a step past the viewed moment on the bar ahead of it, never trimmed off the axis", () => {
+    // The moment holds rounds 0 and 1; the head's round 2 arm rides the axis as a bar ahead.
+    const bars = [...BARS, { key: `${ROOT}/r2/a3`, round: 2, arm: "a3" }];
+    const centers = [1 / 8, 3 / 8, 5 / 8, 7 / 8];
+    const placed = placeSteps(
+      raySteps([item({ ts: at(0), offset: 0, label: "C1.1", round: 1, arm: "a1" }), item({ ts: at(9), offset: 9, label: "C2.1", round: 2, arm: "a3" })], ROOT),
+      bars,
+      centers,
+      ROOT,
+      () => null,
+    );
+    expect(placed.map(({ step, x }) => [step.offset, x])).toEqual([[0, 3 / 8], [9, 7 / 8]]);
+  });
 });
 
 describe("fmtGap", () => {

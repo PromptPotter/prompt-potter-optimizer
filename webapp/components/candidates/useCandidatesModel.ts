@@ -145,6 +145,8 @@ export function useCandidatesModel(dash: ServedDashboard) {
     unit,
     viewedPath,
     drilled,
+    // A cycle alone is read at a moment behind its head: only its axis lays the head's later candidates.
+    viewsCycle: viewedNode?.entry_kind === "cycle",
     viewedLabel: viewedNode?.label ?? "runs",
     navigate,
     pickCandidate,

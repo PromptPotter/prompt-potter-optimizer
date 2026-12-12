@@ -20,7 +20,7 @@ from offline_run import (
     paused_after,
 )
 
-from journeys.served_leg import filed_arms
+from journeys.served_leg import filed_arms, rows_opened
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
@@ -246,11 +246,7 @@ def graded_line(workspace: Path) -> tuple[list[str], Counter[str]]:
 
 def rows_read(workspace: Path) -> list[str]:
     """The row choice each round's measure opened on, in ledger order (`MeasureOpened.rows`)."""
-    return [
-        act["rows"]
-        for record in leg_ledger(workspace)
-        if (act := record.get("act")) and act.get("act") == "measure_opened"
-    ]
+    return [rows for _, rows in rows_opened(leg_ledger(workspace))]
 
 
 @dataclass(frozen=True)

@@ -1523,6 +1523,8 @@ export interface ServedDashboard {
   successor: Said | null;
   /** The cycle's candidate line, read across its fork chain. */
   line: LineArm[];
+  /** At a moment, the head's candidates it does not yet hold; empty at the head. */
+  ahead: AheadArm[];
   /** The masthead's CANDIDATES figure over the whole line. */
   line_count: Figure;
   /** The arms of `line` carrying a replayed cell, as N of its M. */
@@ -1576,6 +1578,8 @@ export interface ServedRound {
   /** What it billed beyond its arms' own; null where its ledger filed no call in
    * it, and off the dashboard. */
   remainder: RoundRemainder | null;
+  /** How its last measure's rows ran; null where it recorded none. */
+  rows_ran: 'random' | 'informative' | 'cold' | null;
 }
 
 /** One candidate as `dashboard.json` serves it, the same shape live or closed. */
@@ -2112,6 +2116,14 @@ export interface VerificationMark {
   failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
+/** A candidate the head holds that a past moment does not: where it sits on the
+ * axis, and no value. */
+export interface AheadArm {
+  /** The candidate's address on the cycle that ran it, as its `LineArm`'s. */
+  address: string;
+  arm: ArmName;
+}
+
 /** The measured arm's walk: the cells it took, then those out; nothing past them
  * is promised. */
 export interface SampleWalk {
@@ -2119,6 +2131,8 @@ export interface SampleWalk {
   ids: number[];
   /** The cell in flight in `ids`, else the one after the last taken. */
   cursor: number;
+  /** Each `ids` row's place around `cursor`, as `ids`. */
+  places: ('measured' | 'just_measured' | 'now' | 'next' | 'queued')[];
   /** Changes when the walk does — a new arm is a new axis. */
   key: string;
 }
@@ -2285,6 +2299,8 @@ export interface KeepDraftsAction {
 export interface FilesResponse {
   campaign_id: string;
   cycle_id: string;
+  /** The cycle's files, then the campaign's, each by path segment, case folded
+   * first: served in order. */
   entries: FileEntry[];
 }
 
@@ -5407,7 +5423,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b55de59acb1883e4";
+export const SERVED_CONTRACT = "4e16e878a6406c74";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5649,6 +5665,9 @@ export type SlotBound = 'throttle' | 'machine';
 
 // promptpotter.shared.errors::LaunchRefusalReason
 export type LaunchRefusalReason = 'used_up' | 'held' | 'over_declared' | 'no_key' | 'unpriced';
+
+// promptpotter.application.served_dashboard::WalkPlace
+export type WalkPlace = 'measured' | 'just_measured' | 'now' | 'next' | 'queued';
 
 // promptpotter.shared.errors::AccountTab
 export type AccountTab = 'profile' | 'usage' | 'keys' | 'activity' | 'preferences' | 'storage' | 'about';
@@ -6034,6 +6053,15 @@ export const CELL_TERM_META: Record<string, CellTerm> = {
   "retrieval_shortfall": { name: "retrieval_shortfall", direction: "high", description: "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits on list-valued outputs. 1.0 = target met or exceeded.", dial: null, primary: false },
 };
 
+// Mirror of application/served_dashboard.py::WALK_PLACE_LABELS, in display order.
+export const WALK_PLACE_LABELS: Record<WalkPlace, string> = {
+  "measured": "measured",
+  "just_measured": "just measured",
+  "now": "scoring now",
+  "next": "next in line",
+  "queued": "queued",
+};
+
 // Mirror of domain/account_words.py::ACCOUNT_TAB_INFO, in display order.
 export const ACCOUNT_TAB_INFO: Record<AccountTab, AccountTabInfo> = {
   "profile": { label: "Profile", group: "Account", place: "Account → Profile" },
@@ -6144,6 +6172,11 @@ export const BACKEND_REACHABILITY_INFO: Record<'live' | 'unreachable' | 'missing
   "live": { label: "Backend reachable", tone: "success" },
   "unreachable": { label: "Backend unreachable", tone: "warn" },
   "missing_extra": { label: "Python extra not installed", tone: "warn" },
+};
+
+// Mirror of domain/dashboard_rows.py::AHEAD_LABELS, in display order.
+export const AHEAD_LABELS: Record<'ahead', string> = {
+  "ahead": "not yet measured at this moment",
 };
 
 // Mirror of domain/dashboard_rows.py::CANDIDATE_SERIES_WORDS, in display order.
@@ -6304,6 +6337,13 @@ export const UNIT_FORMATS: Record<MeasurandUnit, UnitFormat> = {
   "tokens": { scale: 1.0, digits: 0, prefix: "", suffix: " tok", lift_digits: 0, lift_word: "tok", lift_name: "token", compact: true },
   "rank": { scale: 1.0, digits: 2, prefix: "", suffix: "", lift_digits: 2, lift_word: "ranks", lift_name: "rank", compact: false },
   "rounds": { scale: 1.0, digits: 1, prefix: "", suffix: "", lift_digits: 1, lift_word: "rounds", lift_name: "round", compact: false },
+};
+
+// Mirror of domain/phase_acts.py::ROWS_RAN_LABELS, in display order.
+export const ROWS_RAN_LABELS: Record<'random' | 'informative' | 'cold', string> = {
+  "random": "in the sampler's order",
+  "informative": "by expected information",
+  "cold": "in the sampler's order (informative, on a cold ruler)",
 };
 
 // Mirror of domain/phases.py::PHASE_PAUSE_WORDS, in display order.
@@ -6555,6 +6595,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [LAYER_SET_BY, ["default", "dataset", "campaign", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
   [STEER_OUTSIDE_INFO, ["babysat", "refused"]],
   [CELL_TERM_META, ["fitness", "ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "retrieval_shortfall"]],
+  [WALK_PLACE_LABELS, ["measured", "just_measured", "now", "next", "queued"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
   [DISPLAY_METRIC_INFO, ["fitness", "composite"]],
@@ -6568,6 +6609,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [VERIFY_WORDS, ["saturated"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
+  [AHEAD_LABELS, ["ahead"]],
   [CANDIDATE_SERIES_WORDS, ["mask", "overlap", "verify", "bench", "cached"]],
   [PRECISION_VERDICT_ADVICE, ["noise", "spread"]],
   [SAMPLE_MOVEMENT_LABELS, ["new", "readded", "gained", "lost", "kept"]],
@@ -6583,6 +6625,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
+  [ROWS_RAN_LABELS, ["random", "informative", "cold"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
   [PRODUCER_STATE_INFO, ["live", "idle", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],

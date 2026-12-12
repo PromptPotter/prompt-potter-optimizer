@@ -37,7 +37,7 @@ const DASH: ServedDashboard = {
 };
 
 const SLOTS = DASH.rounds.flatMap((r) => r.candidates.map((c) => ({ round: r.round, arm: c.reading.arm.key, label: c.reading.arm.label })));
-const AXIS = plotAxis(SLOTS.map((s) => ({ key: `r${s.round}/${s.arm}`, round: s.round, label: s.label })));
+const AXIS = plotAxis(SLOTS.map((s) => ({ key: `r${s.round}/${s.arm}`, round: s.round, label: s.label, ahead: false })));
 
 const draw = (perCandidate: boolean) =>
   render(<Plot axis={AXIS} hint="" lanes={[costLane(DASH, AXIS, SLOTS, { ...NO_KEYS, costPerCandidate: perCandidate })]} />);

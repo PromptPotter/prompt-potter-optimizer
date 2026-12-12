@@ -1,4 +1,5 @@
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { AHEAD_LABELS } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { cssPct } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
@@ -104,6 +105,8 @@ const NOMINAL_H_PX = 180;
 const CH_PX = 6.6;
 const LABEL_GAP = 6;
 const CROWN = "♛";
+// A slot ahead of the viewed moment: its outline's dash, in the legend's key and on the axis alike.
+const AHEAD_DASH = "2 3";
 const KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
 
 const ink = (ref: string) => ({ "--ink": ref }) as CSSProperties;
@@ -455,11 +458,21 @@ export function Plot({
     if (!lane.stops) return slotAt(axis, f);
     return lane.stops.reduce((best, stop, i) => (Math.abs(stop.x - f) < Math.abs(lane.stops![best]!.x - f) ? i : best), 0);
   };
+  // A slot ahead of the moment holds no value in any lane: Plot says it, in the server's word, and no
+  // lane is asked. A press there picks nothing and moves the cursor, so a tap reads it as a hover does.
+  const aheadOf = (lane: PlotLane, i: number | null) => {
+    const slot = lane.stops || i === null ? undefined : axis.slots[i];
+    return slot?.ahead ? `${slot.label} · ${AHEAD_LABELS.ahead}` : null;
+  };
+  const press = (lane: PlotLane, i: number) => {
+    if (aheadOf(lane, i) === null) lane.onPick?.(i);
+    else setCursor({ lane: setOf(lane), i });
+  };
   const onKeyDown = (lane: PlotLane) => (e: KeyboardEvent) => {
     const at = atOf(lane);
     if (e.key === "Escape") setCursor(null);
     else if (e.key === "Enter" || e.key === " ") {
-      if (at !== null) lane.onPick?.(at);
+      if (at !== null) press(lane, at);
     } else {
       const by = KEYS[e.key];
       if (by === undefined) return;
@@ -469,15 +482,33 @@ export function Plot({
     e.preventDefault();
   };
 
-  const readings = lanes.flatMap((lane) => {
-    const at = atOf(lane);
-    const words = at === null ? null : lane.reading?.(at);
-    return words == null ? [] : [<span key={lane.key}>{words}</span>];
-  });
+  const aheadAt = lanes.map((lane) => aheadOf(lane, atOf(lane))).find((said) => said !== null);
+  const readings = aheadAt
+    ? [<span key="ahead">{aheadAt}</span>]
+    : lanes.flatMap((lane) => {
+        const at = atOf(lane);
+        const words = at === null ? null : lane.reading?.(at);
+        return words == null ? [] : [<span key={lane.key}>{words}</span>];
+      });
+  const ahead = axis.slots.flatMap((slot, i) => (slot.ahead ? [i] : []));
+  const keyed = ahead.length
+    ? [
+        ...keys,
+        {
+          key: "ahead",
+          mark: (
+            <svg className={s.aheadKey} aria-hidden="true">
+              <rect x={0.5} y={0.5} width={11} height={9} strokeDasharray={AHEAD_DASH} />
+            </svg>
+          ),
+          label: AHEAD_LABELS.ahead,
+        },
+      ]
+    : keys;
 
   return (
     <div ref={root} className={cx(s.plot, twoUnits && s.two, compact && s.compact)}>
-      {legend.length + keys.length > 0 && (
+      {legend.length + keyed.length > 0 && (
         <div className={s.legend}>
           {legend.map((sr) => {
             const item = (
@@ -494,7 +525,7 @@ export function Plot({
               <span key={sr.key}>{item}</span>
             );
           })}
-          {keys.map((k) => (
+          {keyed.map((k) => (
             <span key={k.key} className={s.keyed}>
               {k.mark}
               {k.label}
@@ -517,11 +548,11 @@ export function Plot({
                 "aria-valuemin": 0,
                 "aria-valuemax": count - 1,
                 "aria-valuenow": at ?? undefined,
-                "aria-valuetext": at === null ? undefined : lane.said(at),
+                "aria-valuetext": at === null ? undefined : (aheadOf(lane, at) ?? lane.said(at)),
                 "aria-keyshortcuts": "ArrowLeft ArrowRight Home End Enter Escape",
                 onKeyDown: onKeyDown(lane),
                 onClick: (e: MouseEvent<HTMLElement>) => {
-                  if (ownPress(e.currentTarget, e.target)) lane.onPick?.(nearest(lane, e));
+                  if (ownPress(e.currentTarget, e.target)) press(lane, nearest(lane, e));
                 },
                 onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
                   // A finger's drag scrolls the page: only a mouse hovers.
@@ -539,6 +570,13 @@ export function Plot({
             </div>
             {lane.instead ?? (
               <div className={s.track} {...control}>
+                {ahead.length > 0 && (
+                  <svg className={s.ahead} aria-hidden="true">
+                    {ahead.map((i) => (
+                      <rect key={i} data-ahead={i} x={cssPct(i * axis.step)} width={cssPct(axis.step)} y={0} height="100%" strokeDasharray={AHEAD_DASH} />
+                    ))}
+                  </svg>
+                )}
                 {units.map((unit, u) => {
                   const series = lane.series!.filter((sr) => sr.unit === unit);
                   const stackTops = new Map<string, number>();

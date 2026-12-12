@@ -1,12 +1,9 @@
 import { useMemo, useState } from "react";
-import { type ServedRound, SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
+import { type ServedRound, ROWS_RAN_LABELS, SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE } from "@/lib/api/types";
 import { Matrix, SegmentedControl, Toolbar, ToolbarSpacer } from "@/components/ui";
 import { type SelectMode, buildSorted } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { SeriesView } from "./TrajectorySeriesView";
-
-// `adaptive_queue_mechanism.py` has a single objective; a variant needs a ServedRound field.
-const OBJECTIVE_LABEL = "by decision_information_gain";
 
 const NO_ROUNDS: ServedRound[] = [];
 const NO_COLUMNS: readonly number[] = [];
@@ -27,10 +24,14 @@ export function SampleTrajectory() {
   const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
   if (sorted.rounds.length === 0) return null;
   const at = new Map(sorted.rounds.map((r, i) => [String(r.round), sorted.movements[i]!]));
+  // How the drawn rounds' rows ran, as served: said once where they share it, else on each row.
+  const ran = [...new Set(sorted.rounds.flatMap((r) => (r.rows_ran === null ? [] : [r.rows_ran])))];
+  const shared = ran.length === 1 ? ran[0]! : null;
   return (
     <section aria-label="Sample trajectory">
       <Toolbar>
-        <span className="ms-dim">Sample trajectory {OBJECTIVE_LABEL}</span>
+        <span className="ms-dim">Sample trajectory</span>
+        {shared && <small className="ms-dim">rows {ROWS_RAN_LABELS[shared]}</small>}
         <ToolbarSpacer />
         <SegmentedControl ariaLabel="Sample trajectory view" value={view} onChange={setView} options={VIEWS} />
       </Toolbar>
@@ -40,7 +41,11 @@ export function SampleTrajectory() {
         <Matrix
           ariaLabel="Sample trajectory, round by sample"
           corner="Round"
-          rows={sorted.rounds.map((r) => ({ key: String(r.round), label: `R${r.round}` }))}
+          rows={sorted.rounds.map((r) => ({
+            key: String(r.round),
+            label: `R${r.round}`,
+            title: shared === null && r.rows_ran !== null ? `rows ${ROWS_RAN_LABELS[r.rows_ran]}` : undefined,
+          }))}
           columns={columns.map((sid) => ({ key: String(sid), label: `s${sid}` }))}
           cell={(round, sid) => {
             const kind = at.get(round)?.get(Number(sid));

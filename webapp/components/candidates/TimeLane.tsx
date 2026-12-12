@@ -5,48 +5,34 @@ import { navigate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/wo
 import { useTimeRay } from "@/lib/state/poll";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { armAt, placeSteps, raySteps, type PlotAxis } from "@/lib/derivations";
+import { armAt, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
 import { encodeCyclePath } from "@/lib/ids";
-import type { CandidateBar } from "@/lib/types";
-import { barRound } from "./lineage-tree";
 
 export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 
-// The viewed cycle's steps up to the viewed moment, on the bars' axis, as every folded pane reads it.
-// The playhead is the address's `at`: it stands on the last own step at or before it, and picking a
-// step moves the viewed moment there. An inner run's step is no stop here: picking it opens that run.
-export function useTimeLane(views: readonly CandidateBar[], axis: PlotAxis) {
+// The viewed cycle's steps on the bars' axis, the whole run's: a step past the viewed moment falls on
+// a slot drawn ahead. The playhead is the address's `at`: it stands on the last own step at or before
+// it (-1: none loaded there), and picking a step moves the viewed moment there. An inner run's step is
+// no stop here: picking it opens that run.
+export function useTimeLane(bars: readonly LaneBar[], axis: PlotAxis) {
   const viewed = useViewed();
   const candidate = usePick();
   const at = useAt();
   const rootKey = viewed ? encodeCyclePath(viewed.path) : "";
   const { index } = useViewedLineage();
   const ray = useTimeRay();
-  const all = useMemo(() => raySteps(ray.steps, rootKey), [ray.steps, rootKey]);
-  const steps = useMemo(
-    // Up to the last own step at or before the viewed offset, which may fall between two steps.
-    () => (at === null ? all : all.slice(0, all.findLastIndex((s) => s.pathKey === rootKey && s.offset <= at) + 1)),
-    [all, rootKey, at],
-  );
+  const steps = useMemo(() => raySteps(ray.steps, rootKey), [ray.steps, rootKey]);
   const placed = useMemo(
-    () =>
-      placeSteps(
-        steps,
-        views.map((v) => ({ key: v.key, round: barRound(v), arm: v.reading?.arm.key ?? null })),
-        axis.centers,
-        rootKey,
-        (address) => index.byAddress.get(address)?.parent ?? null,
-      ),
-    [steps, views, axis, rootKey, index],
+    () => placeSteps(steps, bars, axis.centers, rootKey, (address) => index.byAddress.get(address)?.parent ?? null),
+    [steps, bars, axis, rootKey, index],
   );
-  const own = placed.findLastIndex((p) => p.step.pathKey === rootKey);
-  const k = own < 0 ? placed.length - 1 : own;
+  const k = placed.findLastIndex((p) => p.step.pathKey === rootKey && (at === null || p.step.offset <= at));
   const pick = (i: number) => {
     const step = placed[i]?.step;
     if (!step || !viewed) return;
     if (step.pathKey !== rootKey) return navigate({ path: step.path });
     // The latest step is now: the view follows the run again.
-    const now = step.key === all.findLast((s) => s.pathKey === rootKey)?.key;
+    const now = step.key === steps.findLast((s) => s.pathKey === rootKey)?.key;
     navigate({ path: viewed.path, pick: candidate, at: now ? null : step.offset });
     if (step.round !== null) setViewKeys({ round: step.round, observe: null });
   };
@@ -56,18 +42,11 @@ export function useTimeLane(views: readonly CandidateBar[], axis: PlotAxis) {
 // The steps as a lane of their own stops: a tick under the bar a step is served on, a dot across
 // its round's band; a press picks the nearest.
 export function stepsLane(lane: TimeLaneModel): PlotLane {
-  const { placed, k, pick, steps, head, earlier, hasMore, loadOlder, rootKey } = lane;
+  const { placed, k, pick, steps, head, earlier, hasMore, rootKey } = lane;
   const instead =
     steps.length > 0 ? undefined : (
       <ReadState read={head} subject="the steps" className="time-lane-empty" idle={<Loading className="time-lane-empty">Reading the steps…</Loading>}>
-        {() =>
-          hasMore ? (
-            // Served steps, none up to the viewed moment: it stands before the loaded window.
-            <Button variant="ghost" onClick={loadOlder}>‹ Earlier: the viewed moment is before these steps</Button>
-          ) : (
-            <span className="time-lane-empty">Nothing recorded yet</span>
-          )
-        }
+        {() => <span className="time-lane-empty">Nothing recorded yet</span>}
       </ReadState>
     );
   return {
@@ -84,7 +63,7 @@ export function stepsLane(lane: TimeLaneModel): PlotLane {
     })),
     // Steps before the loaded window are unread, never absent.
     unreadBefore: hasMore && placed.length > 0 ? Math.min(...placed.map((p) => p.x)) : null,
-    current: placed.length > 0 ? k : null,
+    current: k < 0 ? null : k,
     onPick: pick,
     said: (i) => placed[i]?.step.activity.label ?? "",
     reading: (i) => (

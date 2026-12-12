@@ -23,9 +23,20 @@ test.describe("dashboard", () => {
     // The steps wait on three reads, which lag well past 15s after the account spec.
     const steps = page.getByRole("region", { name: "Timeline" }).getByRole("slider");
     await expect(steps).toBeVisible({ timeout: 60_000 });
+    const card = page.locator("#view-candidates");
+    await card.screenshot({ path: test.info().outputPath("candidates-head-390.png") });
     await steps.focus();
     await page.keyboard.press("Home");
     await expect(steps).toHaveAttribute("aria-valuenow", "0");
+    await page.keyboard.press("Enter");
+    // The moment's read lands with the head's later candidates as ahead slots, unvalued.
+    await expect(card.locator("[data-ahead]").first()).toBeAttached();
+    await card.screenshot({ path: test.info().outputPath("candidates-moment-390.png") });
+    await page.locator("#view-spend").screenshot({ path: test.info().outputPath("spend-moment-390.png") });
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(card.locator("[data-ahead]").first()).toBeAttached();
+    await card.screenshot({ path: test.info().outputPath("candidates-moment-1280.png") });
+    await page.locator("#view-spend").screenshot({ path: test.info().outputPath("spend-moment-1280.png") });
   });
 
   test("a served object in scope can be copied", async ({ page }) => {

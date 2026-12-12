@@ -24,7 +24,7 @@ from promptpotter.domain.dashboard_rows import (
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
 from promptpotter.domain.narration import Narration, row_basis
 from promptpotter.domain.paired_reading import ArmKey, ArmName
-from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, StepOpened
+from promptpotter.domain.phase_acts import MeasureOpened, PassOpened, ProposeOpened, RowsRan, StepOpened
 from promptpotter.domain.phases import CampaignPhase, RunPhase
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
@@ -293,6 +293,9 @@ class DashboardFold:
         # the bracket's fold picks (`_show`), so a bracket's exit, or the wiring closing a dead one, restores nothing.
         self._loop: tuple[CampaignPhase, str | None]
         self._in_bench: tuple[CampaignPhase, str | None] = (CampaignPhase.BENCH, None)
+        # How each round's rows ran, its last measure's: every launch keeps it, an entry (a rewind, a fork's
+        # cut) displaces the round it enters and every later one (`enter`).
+        self._rows_ran: dict[int, RowsRan] = {}
         self.state: LiveDashboard
         self._launch()
 
@@ -343,7 +346,7 @@ class DashboardFold:
                 warned = [*self.state.recent_backend_warnings, record][-10:]
                 self.state.recent_backend_warnings = warned
             case PhaseRecord():
-                self._phase(record, was_open)
+                self._phase(record, was_open, live)
             case PassGradedRecord():
                 self._pass_graded(record)
             case RoundClosedRecord():
@@ -389,11 +392,13 @@ class DashboardFold:
         self.state.declared_phase = record.state.run_phase
         self._ended = isinstance(record.state, Ended) or self._ended
 
-    def enter(self) -> None:
-        """The fold entered a round (a fork's mint enters its cut): its cells walk anew."""
+    def enter(self, rnd: int) -> None:
+        """The fold entered *rnd* (a fork's mint enters its cut): its cells walk anew, and it and every
+        later round have run no rows until a measure opens in them again."""
         self._samples = {}
+        self._rows_ran = {n: rows for n, rows in self._rows_ran.items() if n < rnd}
 
-    def _phase(self, record: PhaseRecord, was_open: bool) -> None:
+    def _phase(self, record: PhaseRecord, was_open: bool, live: int) -> None:
         s = self.state
         act = record.act
         if self._bench.value() and not was_open:
@@ -411,6 +416,8 @@ class DashboardFold:
         if isinstance(act, PassOpened):
             self._pass_rows = []
             self._mark(_opened(act.verification, act.arm, act.rows))
+        if isinstance(act, MeasureOpened):
+            self._rows_ran[live] = act.rows
         self._open_phases.pop(record.phase, None)
         if record.step == "enter" and (node := self._phase_node(record)) is not None:
             self._open_phases[record.phase] = node
@@ -540,7 +547,7 @@ class DashboardFold:
                 "round": live,
                 "composite_fitness_formula": formula,
                 "error": error,
-                "rounds": served_rounds(list(rounds.values()), series, bench, narration.outer),
+                "rounds": served_rounds(list(rounds.values()), series, bench, narration.outer, self._rows_ran),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,

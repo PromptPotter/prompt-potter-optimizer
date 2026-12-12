@@ -9,8 +9,9 @@ import { setViewState, useViewState } from "@/lib/state/view-state";
 import { useViewed } from "@/lib/state/workspace";
 import { Empty, FailureLine, ReadState, Tree, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 
+// A Map, not a record: a record lists an integer-like name first, out of the served order.
 interface DirNode {
-  dirs: Record<string, DirNode>;
+  dirs: Map<string, DirNode>;
   files: FileLeaf[];
 }
 
@@ -28,7 +29,7 @@ interface ScopedTree {
 }
 
 function makeNode(): DirNode {
-  return { dirs: {}, files: [] };
+  return { dirs: new Map(), files: [] };
 }
 
 function buildTree(entries: FileEntry[]): ScopedTree {
@@ -40,8 +41,8 @@ function buildTree(entries: FileEntry[]): ScopedTree {
     if (!name) continue;
     let cur = tree[scope];
     for (const seg of parts) {
-      const child = cur.dirs[seg] ?? makeNode();
-      cur.dirs[seg] = child;
+      const child = cur.dirs.get(seg) ?? makeNode();
+      cur.dirs.set(seg, child);
       cur = child;
     }
     cur.files.push({ name, path: e.path, scope, size: e.size, mtime: e.mtime });
@@ -60,13 +61,11 @@ export function useFilePick(): [FilePick | null, (f: FilePick | null) => void] {
 // A folder starts open; its flip is kept under the viewed cycle, as the pick is.
 type FileNode = TreeNode<FileNode> & ({ kind: "dir"; label: string } | { kind: "file"; file: FileLeaf });
 
-// The listing is served in the order the disk was walked, so the names are ordered here: a served
-// order is the read's to give.
+// The served order, grouped: a folder's directories before its files is the tree's layout.
 function dirNodes(node: DirNode, scope: string, under: string, subject: string): FileNode[] {
-  const dirs = Object.entries(node.dirs).sort(([a], [b]) => a.localeCompare(b));
-  const files = node.files.slice().sort((a, b) => a.name.localeCompare(b.name));
+  const { files } = node;
   return [
-    ...dirs.map(([name, child]): FileNode => {
+    ...[...node.dirs].map(([name, child]): FileNode => {
       const path = `${under}${name}/`;
       return { kind: "dir", label: `${name}/`, key: `${scope}:${path}`, subject, starts: "open", branch: dirNodes(child, scope, path, subject) };
     }),

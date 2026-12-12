@@ -18,6 +18,7 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.composite import to_short_formula
 from promptpotter.shared.measurement_context import MeasurementRole
+from promptpotter.shared.worded import Worded
 
 
 class CellFormula(FrozenModel):
@@ -370,6 +371,14 @@ class ProposeClosed(FrozenModel):
 # The row choice a round's race ran: ``cold`` is ``informative`` on a ruler that tells every row
 # alike, so the sampler's order ran.
 RowsRan = Literal["random", "informative", "cold"]
+
+ROWS_RAN_LABELS: Worded[RowsRan, str] = Worded(
+    {
+        "random": "in the sampler's order",
+        "informative": "by expected information",
+        "cold": "in the sampler's order (informative, on a cold ruler)",
+    }
+)
 
 
 class MeasureOpened(FrozenModel):
