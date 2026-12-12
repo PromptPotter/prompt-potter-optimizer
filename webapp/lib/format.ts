@@ -155,29 +155,10 @@ export function fmtLift(unit: MeasurandUnit, v: number | null | undefined): stri
   return `${signedIn(unit, v)}${NBSP}${UNIT_FORMATS[unit].lift_word}`;
 }
 
-// An estimate is served as facts alone (`paired_reading.py::Estimate`); `fmtMetric`, `fmtBand`
-// and `fmtEstimate` word it as its `point`, `band` and `text` do (the fixture
-// `estimate-words.generated.json` holds them to Python's words).
-// The value of an estimate, or of a metric's cell, in its unit: only a lift earns a sign.
-export function fmtMetric(
-  e: (Pick<Estimate, "unit" | "form"> & { value: number | null | undefined }) | null | undefined,
-): string {
-  if (e == null) return PLACEHOLDER;
+// An estimate's words are served (`paired_reading.py::Estimate`'s `point`, `band` and `text`); `fmtMetric`
+// words a bare value, as `point` would, held to Python's by `estimate-words.generated.json`: only a lift earns a sign.
+export function fmtMetric(e: Pick<Estimate, "unit" | "form"> & { value: number | null | undefined }): string {
   return e.form === "lift" ? fmtLift(e.unit, e.value) : fmtUnit(e.unit, e.value);
-}
-
-export function fmtBand(e: Estimate | null | undefined): string | null {
-  if (e == null || e.ci_lo === null || e.ci_hi === null) return null;
-  if (e.form === "level") return `[${fmtUnit(e.unit, e.ci_lo)}, ${fmtUnit(e.unit, e.ci_hi)}]`;
-  return `[${signedIn(e.unit, e.ci_lo)},${NBSP}${signedIn(e.unit, e.ci_hi)}]`;
-}
-
-export function fmtEstimate(e: Estimate): string;
-export function fmtEstimate(e: Estimate | null | undefined): string | null;
-export function fmtEstimate(e: Estimate | null | undefined): string | null {
-  if (e == null) return null;
-  const band = fmtBand(e);
-  return band === null ? fmtMetric(e) : `${fmtMetric(e)} ${band}`;
 }
 
 // The cells a pool read; `null` is unknown, never 0.

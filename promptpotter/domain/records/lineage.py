@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import ConfigDict, Field, field_serializer, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arms import GeneMatch
 from promptpotter.domain.cycle_paths import sibling_cycle_id
@@ -77,14 +77,6 @@ class CutRead(FrozenModel):
         description="The rounds its parent's cap had left, which an offshoot's start is capped by; null where "
         "the cut lifts its parent's rounds or the parent has no cap."
     )
-
-    @field_serializer("rows")
-    def _rows_as_read(self, rows: dict[str, list[NodeConfigParam]]) -> dict[str, list[dict[str, object]]]:
-        """A row's fields alone: what it derives for a surface (`NodeConfigParam.lockable`) is no input of its own."""
-        return {
-            node: [row.model_dump(mode="json", exclude=set(NodeConfigParam.model_computed_fields)) for row in served]
-            for node, served in rows.items()
-        }
 
 
 class SpawnedBy(StrictModel):

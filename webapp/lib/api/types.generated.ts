@@ -890,8 +890,8 @@ export interface Measurand {
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
 }
 
-/** THE estimate off cells, a level or a lift in its unit with its 95% band: facts
- * alone, worded by `text`. */
+/** THE estimate off cells, a level or a lift in its unit with its 95% band:
+ * facts, served with its words `point`, `band` and `text`. */
 export interface Estimate {
   value: number;
   /** The 95% interval on `value`; both bounds null with no spread. */
@@ -903,6 +903,12 @@ export interface Estimate {
   se: number | null;
   unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
   form: 'level' | 'lift';
+  /** SERVED: the interval alone, null with no spread. */
+  band: string | null;
+  /** SERVED: the value alone, as a person reads it in its unit. */
+  point: string;
+  /** SERVED: `point`, then `band` where there is one. */
+  text: string;
 }
 
 /** What moving from member `a` to member `b` did cell by cell, by the sign of
@@ -5454,7 +5460,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "956c1f4d799a0855";
+export const SERVED_CONTRACT = "4fad99d486d36cbc";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

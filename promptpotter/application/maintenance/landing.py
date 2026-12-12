@@ -57,7 +57,7 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.spend import ZERO_SPEND
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.infrastructure import producer_lock, projections
 from promptpotter.infrastructure.data_root import (
     CHARGES,
@@ -559,7 +559,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
             refund.book.refund(refund.unit, refund.refunded)
     applied = landing._replace(rows=tuple(rows), torn=tuple(torn), kept=tuple(kept), refunds=refunds)
     stamp = LandedStamp(key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said)
-    write_text(landed_stamp(jobs_dir(projects_root)), stamp.model_dump_json())
+    write_text(landed_stamp(jobs_dir(projects_root)), filed_json(stamp))
     return applied
 
 
@@ -634,7 +634,7 @@ def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
             said.append(line)
             key = None if step is walk[-1] else step.enters
             stamp = LandedStamp(key=key, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
-            write_text(landed_stamp(jobs_dir(root.projects_root)), stamp.model_dump_json())
+            write_text(landed_stamp(jobs_dir(root.projects_root)), filed_json(stamp))
     except StepRefusedError as refused:
         return _steps_refused(said, refused)
     return _UNPLANNED._replace(migrated=tuple(said))

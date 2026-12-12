@@ -1,5 +1,6 @@
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.prompt_block import ACCOUNT_PACK, BlockPack, Snippet
+from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.store.io import write_lock, write_text
 
 
@@ -15,4 +16,4 @@ def bank_into_account_pack(shelf: PackShelf, snippet: Snippet) -> None:
             return
         held = locked.written(ACCOUNT_PACK)
         banked = BlockPack(works=held.works, snippets=(*held.snippets, snippet))
-        write_text(file, banked.model_dump_json(indent=2))
+        write_text(file, filed_json(banked, indent=2))

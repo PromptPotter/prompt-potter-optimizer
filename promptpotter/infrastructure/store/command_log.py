@@ -32,6 +32,7 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
+from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.holders import hold_released, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.read_model import Log, line_view
@@ -485,7 +486,7 @@ class CommandLog(Log[CommandLogRow]):
     the producers whose death ends a filing they never ended."""
 
     def __init__(self, account: WorkspaceDir, jobs_dir: Path) -> None:
-        super().__init__(command_log_path(account), COMMAND_LOG_ADAPTER.dump_json)
+        super().__init__(command_log_path(account), lambda row: filed_json(row).encode())
         self.jobs_dir = jobs_dir
 
     def book(self) -> CommandBook:

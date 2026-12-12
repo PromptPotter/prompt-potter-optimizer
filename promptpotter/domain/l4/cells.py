@@ -12,7 +12,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.proxies import INNER_RESULT_KEY
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, NodeKind, NodeRole, PipelineNode
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.shared.hashing import stable_hash
 
 
@@ -35,7 +35,7 @@ class Seat(FrozenModel):
     def pin(self) -> dict[str, JsonValue]:
         """What the cell IS, never its seat or its label; its depth is the instrument's
         (`l4/cells.py::cell_key`): a default is one key spelled or not."""
-        return self.model_dump(mode="json", exclude_defaults=True, exclude={"id", "held_out"})
+        return filed_dump(self, exclude_defaults=True, exclude={"id", "held_out"})
 
 
 _INSTRUMENT = "instrument"

@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import ConfigDict, JsonValue, PrivateAttr
 
 from promptpotter.domain.scoring import all_verifier_graded
-from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.shared.hashing import dataset_hash, stable_hash
 
 
@@ -43,7 +43,7 @@ class Sample(StrictModel):
         return self._key
 
     def banked(self) -> dict[str, JsonValue]:
-        return self.model_dump(mode="json", exclude={"id"}, exclude_defaults=True)
+        return filed_dump(self, exclude={"id"}, exclude_defaults=True)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], fallback_id: int | None = None) -> Sample:

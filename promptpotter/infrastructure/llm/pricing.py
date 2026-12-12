@@ -17,7 +17,7 @@ from typing import Any
 from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.config.paths import entered_home
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_json
 from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_sig
 from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_bytes, write_text
 from promptpotter.infrastructure.store.read_model import derived, file_sig
@@ -131,7 +131,7 @@ def refresh_rates(*, force: bool = False) -> RatesFile:
     else:
         logger.info("spend: refreshed %d model rates → %s", len(listed), path)
         held = RatesFile(models=listed, tried_at=now, fetched_at=now)
-    write_text(path, held.model_dump_json(exclude_none=True))
+    write_text(path, filed_json(held, exclude_none=True))
     return held
 
 
