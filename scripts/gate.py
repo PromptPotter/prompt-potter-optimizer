@@ -139,6 +139,13 @@ def main() -> int:
         reexec_pinned()
     if sel.note:
         print(sel.note)
+    if sel.changed is not None and not checks:
+        label = "staged" if args.staged else f"{'+'.join(sorted(asked_kinds(args)))}/changed"
+        print(
+            f"gate[{label}]: "
+            + (f"no check reads what changed ({len(sel.changed)} paths)" if sel.changed else "nothing changed")
+        )
+        return 1
     if args.staged and checks and not tree_is_index():
         return prove_index()
     kinds = "+".join(sorted(asked_kinds(args)))

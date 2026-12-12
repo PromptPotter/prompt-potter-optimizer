@@ -83,7 +83,7 @@ class LastGreen:
     """One store per clone: a key is content, so a green any worktree recorded holds in every other."""
 
     # What `npm ci` leaves naming the tree it installed: whether the install still matches the lock.
-    _INSTALLED = ("webapp/node_modules/.package-lock.json",)
+    INSTALLED = ("webapp/node_modules/.package-lock.json",)
     # Per check, the newest greens kept: enough for main, a few worktrees and a pushed tip to stop
     # evicting each other.
     _KEPT = 8
@@ -110,10 +110,9 @@ class LastGreen:
         return None if code else cls(listed, clone_cache() / GREENS)
 
     def key(self, prefixes: Sequence[str]) -> str:
-        sources = (rel for rel in self._files if reads(rel, prefixes))
-        return digest(
-            self._tools, *(rel.encode() + b"\0" + file_digest(REPO / rel) for rel in (*self._INSTALLED, *sources))
-        ).hex()
+        # The install is a source only of a check whose prefixes read it: no leg does, and a scratch worktree lacks it.
+        sources = (rel for rel in (*self.INSTALLED, *self._files) if reads(rel, prefixes))
+        return digest(self._tools, *(rel.encode() + b"\0" + file_digest(REPO / rel) for rel in sources)).hex()
 
     def _load(self) -> dict[str, list[str]]:
         try:
