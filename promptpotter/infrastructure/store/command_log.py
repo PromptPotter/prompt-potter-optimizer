@@ -52,6 +52,14 @@ class PauseAsk(NamedTuple):
     at: str
     # The hold a pause stands for (`StandingEffect`); ``None`` on a `cancel`, which stands on its command.
     hold: str | None
+    reason: str = ""  # a pause's filed reason; a cancel's is its target's, so it says none
+    cancels: bool = False
+
+    @property
+    def said(self) -> str:
+        """The stop it asks, in its command's words: its reason, and who asked."""
+        asker = f"{'cancel' if self.cancels else 'pause'} by {self.issued_by.display}"
+        return f"{self.reason} ({asker})" if self.reason else asker
 
 
 class LookaheadAsk(NamedTuple):
@@ -142,7 +150,7 @@ class _Inbox:
             case PauseCyclePayload():
                 if any(p.hold == hold for p in held.pauses):
                     return
-                ask = PauseAsk(command_id, asked.issued_by, asked.timestamp, hold)
+                ask = PauseAsk(command_id, asked.issued_by, asked.timestamp, hold, payload.reason)
                 held = held._replace(pauses=(*held.pauses, ask))
             case SkipSearchpointPayload():
                 held = held._replace(skips=(*held.skips, command_id))
@@ -248,7 +256,7 @@ class _State:
                 target = asked.payload.command_id
                 standing = self.moved.get(target)
                 if standing is not None and (now := standing.at(line)) and now.status == "filed":
-                    ask = PauseAsk(row.command_id, asked.issued_by, asked.timestamp, None)
+                    ask = PauseAsk(row.command_id, asked.issued_by, asked.timestamp, None, cancels=True)
                     self.stopping.setdefault(target, _Versions()).set(line, ask)
             self._add(line, asked.subject, row)
 

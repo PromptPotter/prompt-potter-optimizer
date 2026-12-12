@@ -19,7 +19,7 @@ from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.datasets import ingest, origin_resolve
 from promptpotter.application.datasets.authored import draft_definition, runnable_definition
-from promptpotter.application.datasets.draft_build import draft_wire
+from promptpotter.application.datasets.draft_build import draft_wire, reopen_draft
 from promptpotter.application.datasets.draft_campaign import DraftCriterion, draft_criterion, new_draft, owned_draft
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.origin_resolve import raised_commands
@@ -412,6 +412,21 @@ def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
         )
     )
     assert len(turns) == 1, "the operator's re-run bought no turn"
+
+
+def test_a_drafts_read_says_whether_a_turn_is_owed(built_stores: Stores, offline: Router) -> None:  # noqa: ARG001 -- its read reads the backend
+    # Every door reads this before sending a turn, so none files a `resolve-origin` to ask.
+    landed = asyncio.run(ingest.ingest_draft(stores=built_stores, blob=b"q,a\nx,1\ny,2\n", filename="up.csv"))
+    fresh = owned_draft(built_stores, landed.draft_id)
+    assert fresh.raw_task_description is None
+    cases = {
+        "no task, no turn": (fresh, True),
+        "a turn set it up": (fresh.patch(resolver_ran=True), False),
+        "its prompts authored": (fresh.patch(origin_prompts={"llm_only": {"persona": "Map."}}), False),
+    }
+    for case, (draft, owed) in cases.items():
+        built_stores.drafts.write_draft(draft)
+        assert asyncio.run(reopen_draft(built_stores, draft.draft_id)).turn_owed is owed, case
 
 
 def test_an_edit_lays_over_the_drafts_config_depth_first(built_stores: Stores, knobbed_upload: _KnobbedUpload) -> None:

@@ -69,11 +69,6 @@ Lane A, after R05 · **OPEN** · probe: `git grep -cE "Applier\(" -- promptpotte
 `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: R04; the decision whether a last claim's refusal
 withholds the offer ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
-- **A pause's reason is filed and never read** (EP 08, 12-02): `pause --reason "…"` files its reason on the
-  command, but `run_phase_control.py::RunControl.take_pause` words the stop `pause by {issued_by.display}`,
-  so the readout's stop and the dashboard print "Paused by command: pause by default". Root: a commanded
-  stop's detail is its command's reason and author. **Re-test:** a run paused with `--reason x` reads x in
-  its stop.
 - **Every launch's ending files on its box END line** (w10-jobs, r04): every launch, queued or not, is asked with
   its command id and ends on its box log ended line: the refusal no run of it declared (`JobEnded.refusal`) and what
   its exit could not do (`JobEnded.undone`). Both are served by command through `command_reading.py::_on_cycle`

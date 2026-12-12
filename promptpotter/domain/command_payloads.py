@@ -8,7 +8,16 @@ from collections import ChainMap
 from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, TypeVar, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PlainSerializer, SecretStr, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    PlainSerializer,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
 
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import ArmName, ArmSeat
@@ -137,6 +146,12 @@ class CommandPayload(CliSpelled, RequestBody):
 
 class ReasonedPayload(CommandPayload):
     reason: str = Field(default="", max_length=512, description="Recorded with the command.")
+
+    @field_validator("reason")
+    @classmethod
+    def _one_line(cls, reason: str) -> str:
+        """A stop's words carry it on one line (`PauseAsk.said`): runs of whitespace fold to a space."""
+        return " ".join(reason.split())
 
 
 class CampaignPayload(CampaignAddressed, CommandPayload):

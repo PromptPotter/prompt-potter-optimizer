@@ -3308,8 +3308,9 @@ export interface DraftReopenResponse {
   draft: DraftCampaignWire;
   /** What the last resolver turn left, as `resolve-origin` answered. */
   resolution: OriginResolution;
-  /** Task on file, never set up: the one case a surface resolves unasked. */
-  resolution_pending: boolean;
+  /** A check-in turn is owed: none set this draft up and no prompt is authored;
+   * false, only a re-run buys one. */
+  turn_owed: boolean;
   /** The Start holding it; set, a reopen offers no second Start. */
   start: HeldStart | null;
 }
@@ -5406,7 +5407,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d9fc74fb8cc4236a";
+export const SERVED_CONTRACT = "b55de59acb1883e4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

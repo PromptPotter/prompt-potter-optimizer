@@ -240,8 +240,16 @@ export function useIngestFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following, launch]);
 
-  // The server decides whether a turn is bought (`resolver_not_owed`): only a re-run forces one.
+  // The draft's read decides whether a turn is owed (`turn_owed`): only a re-run buys one it is not.
   const runCheckin = async (draft: DraftCampaignWire, rerun = false) => {
+    if (!rerun) {
+      const was = shownData(readResult(draftRead(draft.draft_id)));
+      if (!was) return setPhase({ stage: "reopening" });
+      if (!was.turn_owed) {
+        say(was.draft.recap);
+        return setPhase(review(was));
+      }
+    }
     const alive = begin();
     setPhase({ stage: "checkin", model: "the check-in model" });
     const r = await resolving.run("resolve", () =>
@@ -259,7 +267,7 @@ export function useIngestFlow({
     setPhase(review(now));
   };
 
-  // A fresh draft lands as a reopened one does: its read's `resolution_pending` decides a turn.
+  // A fresh draft lands as a reopened one does: its read's `turn_owed` decides a turn.
   const advance = (draft: DraftCampaignWire) => {
     hold(draft.draft_id);
     setInputText("");
@@ -367,15 +375,15 @@ export function useIngestFlow({
       starting.follow(res.start.command_id, draft.draft_id);
       return;
     }
-    // No task on file: asked for first, as `resolution_pending` serves; an empty Send is the ask.
+    // No task on file: asked for first; an empty Send is the ask.
     if (draft.raw_task_description === null) {
       if (told)
         say("Describe the task — what should the model do with each row? Send when ready.");
       setPhase({ stage: "awaiting-context", draft });
       return;
     }
-    // The one unasked turn: the served rule (`DraftFile.resolution_pending`), never re-bought.
-    if (res.resolution_pending) {
+    // The one unasked turn: the served rule (`DraftFile.resolver_owed`), never re-bought.
+    if (res.turn_owed) {
       if (told) say("Picking up where the setup left off.");
       void runCheckin(draft);
       return;

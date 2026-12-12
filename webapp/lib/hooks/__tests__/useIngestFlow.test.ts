@@ -28,13 +28,17 @@ describe("a check-in's draft writes build on the served draft, in the order they
   // A draft read the test holds in flight, released by hand.
   let hold: Promise<void> | null;
   let release: () => void;
+  // The task on file, and every command the flow sent, by kind.
+  let task: string | null;
+  let sent: string[];
 
   const draft = (): DraftCampaignWire =>
     ({
       draft_id: "d1",
       slug: "rows",
       n_samples: 3,
-      raw_task_description: "label each row",
+      raw_task_description: task,
+      recap: "",
       answer_terms_size: 0,
       readiness: { complete: true },
       pipeline: {
@@ -47,7 +51,7 @@ describe("a check-in's draft writes build on the served draft, in the order they
   let flows: IngestFlow[];
   const held = (d: DraftCampaignWire): string[] => [...(d.pipeline.optimizer_setup.pools[0]?.active ?? [])];
 
-  const reviewed = async () => {
+  const opened = async () => {
     const view = renderHook(
       () => {
         const flow = useIngestFlow({
@@ -63,6 +67,10 @@ describe("a check-in's draft writes build on the served draft, in the order they
       { wrapper },
     );
     await settle();
+    return view;
+  };
+  const reviewed = async () => {
+    const view = await opened();
     expect(view.result.current.phase.stage).toBe("ready");
     return view;
   };
@@ -82,6 +90,8 @@ describe("a check-in's draft writes build on the served draft, in the order they
     account = 1;
     hold = null;
     release = () => {};
+    task = "label each row";
+    sent = [];
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       const path = new URL(url, "http://x").pathname;
       if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
@@ -93,11 +103,12 @@ describe("a check-in's draft writes build on the served draft, in the order they
         const body: DraftReopenResponse = {
           draft: asked,
           resolution: { last_resolution: null, raised: [], degraded_cause: null },
-          resolution_pending: false,
+          turn_owed: false,
           start: null,
         };
         return Response.json(body, { headers: at });
       }
+      if (path.includes("/commands/")) sent.push(path.split("/").at(-1) ?? "");
       if (path.endsWith("/commands/edit-draft-campaign")) {
         const sent = JSON.parse(String(init?.body)) as {
           patch: { config?: { optimization?: { nodes?: Record<string, { config: { active: string[] } }> } } };
@@ -132,6 +143,16 @@ describe("a check-in's draft writes build on the served draft, in the order they
     await settle();
     expect(active).toEqual(["*", "a", "b"]);
     expect(shown(view)).toEqual(["*", "a", "b"]);
+  });
+
+  it("sends no resolve-origin on an empty Send where the draft's read owes no turn", async () => {
+    task = null;
+    const view = await opened();
+    expect(view.result.current.phase.stage).toBe("awaiting-context");
+    await act(() => view.result.current.submitContext());
+    await settle();
+    expect(sent).toEqual([]);
+    expect(view.result.current.phase.stage).toBe("ready");
   });
 
   it("never shows the draft as it stood before an edit once the edit has shown", async () => {
