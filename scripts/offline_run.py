@@ -56,12 +56,12 @@ os.environ["RELEASE_CHECK"] = "false"
 import httpx
 import yaml
 from gate_upkeep import Walls
-from last_green import CONTROLLED_KIND, DERIVED, FULL, OFFLINE_RUN, STRAIGHT, TRACE, WALK, WALLS, LastGreen
+from last_green import CONTROLLED_KIND, DERIVED, FULL, NESTED, OFFLINE_RUN, STRAIGHT, TRACE, WALLS, LastGreen
 from leg_store import (
     BENCH_TRIGGER,
     CONTROLLED,
-    L4_E2E,
     L4_PIN,
+    L4_SMOKE,
     ROUNDS,
     ROWS,
     EntriesAsked,
@@ -308,7 +308,7 @@ INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
 # a re-ask, a repair, a salvaged refusal, a repair salvaged, a repair failing into a re-ask.
 L4 = "l4"
 # The L4 fixtures by `--l4` member: an outer potter campaign whose every cell runs an inner potter
-# campaign on `DATASET`, in this world. `e2e` is the served world's (`served-values`); `pin` races its inner at the
+# campaign on `DATASET`, in this world. `smoke` is the served world's (`served-values`); `pin` races its inner at the
 # family's pin (`research/datasets/promptpotter-self/pin/`).
 L4_FAMILY = "promptpotter-self"
 # The inner benchmarks its search seats measure: two, so a round draws across them.
@@ -2106,10 +2106,10 @@ def draws_material(draws: Sequence[BehaviourTrace], unvouched: Mapping[str, list
     return [*(part for trace in draws for part in (trace.decisions, trace.requests)), unvouched]
 
 
-def behaviour_keys(homes: Mapping[str, Path], walk: Path) -> KeysVerdict:
+def behaviour_keys(homes: Mapping[str, Path], nested: Path) -> KeysVerdict:
     """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight draws
-    (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the L4 leg nested in the walk entry's
-    workspace (*walk*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
+    (`straight_draws`, `draws_material`), each one's trace in its full entry's home (*homes*), and the estimator from the nested entry's L4 leg, in its
+    workspace (*nested*), as the build's output, naming it on a `wrote` or `unchanged` line (`gatehouse/kit.py::rewrote`); `refused`
     where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what a run
     read off the file vouches for the run under the key it writes, so one run proves it."""
     root = Root.from_env()
@@ -2134,9 +2134,9 @@ def behaviour_keys(homes: Mapping[str, Path], walk: Path) -> KeysVerdict:
         fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()})
     fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     corpus = corpus_file.read_text(encoding="utf-8")
-    if (nested := walk / L4 / TRACE).is_file():
-        inner = BehaviourTrace.read(nested.parent)
-        fingerprint = keyed("estimator", inner.inner_half(), {nested.parent: inner.inner_requests})
+    if (l4_trace := nested / L4 / TRACE).is_file():
+        inner = BehaviourTrace.read(l4_trace.parent)
+        fingerprint = keyed("estimator", inner.inner_half(), {l4_trace.parent: inner.inner_requests})
         # `stable_hash`'s own canonical form, so the key is the hash of the file a reader opens.
         corpus = json.dumps(inner.inner_half(), sort_keys=True, separators=(",", ":"))
     if len(corpus.encode()) >= ESTIMATOR_CORPUS_MAX_BYTES:
@@ -2655,10 +2655,10 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--l4",
         nargs="?",
-        const=L4_E2E,
-        choices=(L4_E2E, L4_PIN),
-        help="under --straight: the walk entry, an L4 campaign over inner runs on this `promptpotter-self` "
-        f"member (bare: {L4_E2E}, the served world's), into potter's data root after its straight run",
+        const=L4_SMOKE,
+        choices=(L4_SMOKE, L4_PIN),
+        help="under --straight: the nested entry, an L4 campaign over inner runs on this `promptpotter-self` "
+        f"member (bare: {L4_SMOKE}, the served world's), into potter's data root after its straight run",
     )
     for flag, how in leg_flags():
         ap.add_argument(flag, **how, help=argparse.SUPPRESS)
@@ -2699,10 +2699,12 @@ def main() -> int:
         return 1
     # The keys are the build's output, written by the one door that builds every default entry (the
     # gate's `offline-run`, which every engine reader runs after): no other run writes them, a
-    # changed gate's walk-alone build among them.
-    if not asked_of(args).default or plan.walk is None:
+    # changed gate's nested-alone build among them.
+    if not asked_of(args).default or plan.nested is None:
         return 0
-    verdict = behaviour_keys({name: entry.home for name, entry in plan.asked.items()}, workspace_of(WALK, plan.walk))
+    verdict = behaviour_keys(
+        {name: entry.home for name, entry in plan.asked.items()}, workspace_of(NESTED, plan.nested)
+    )
     if verdict != "refused":
         # A fixpoint: a reader whose tracked keys equal these needs no run (`leg_store.py::stands`).
         file_keys(plan)
@@ -2769,13 +2771,13 @@ def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -
 def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed: dict[str, int]) -> Iterator[set[str]]:
     """The legs of the entries *due*, in one pool: each straight run into its straight entry, every
     other leg into its full or controlled entry; once a straight run exited 0, its workspace is
-    copied into each entry standing on it, and the walk's L4 leg nested into potter's copy. Counts
-    each process that failed in *failed*, the walk's L4 leg under `WALK`; yields, once the straight runs ended and were copied, the
+    copied into each entry standing on it, and the nested entry's L4 leg run into potter's copy. Counts
+    each process that failed in *failed*, the nested entry's L4 leg under `NESTED`; yields, once the straight runs ended and were copied, the
     workspaces whose straight run exited 0, then runs the rest of the pool out."""
     # One workspace each: a shared archive and δ ruler let one optimizer's run move another's.
     child_args = ["--rows", str(args.rows), "--bench-trigger", args.bench_trigger]
-    asked, stands, walk = plan.asked, plan.stands, plan.walk if plan.walk in due else None
-    # Each straight entry a run stands on: a full entry's, and potter's under the walk alone.
+    asked, stands, nested = plan.asked, plan.stands, plan.nested if plan.nested in due else None
+    # Each straight entry a run stands on: a full entry's, and potter's under the nested entry alone.
     bases = stands | {n: e for n, e in asked.items() if e.kind == STRAIGHT}
     pause_after = paused_after(args.rounds)
 
@@ -2867,16 +2869,16 @@ def run_legs(args: argparse.Namespace, due: Sequence[Stored], plan: Plan, failed
         if name in held and asked[name] in due:
             shutil.copytree(base.home / name, asked[name].home / name, dirs_exist_ok=True)
     # After the straight run, never beside it: two processes would land one root at entry.
-    walked: list[tuple[Leg, Path, Future[int]]] = []
-    if walk and "potter" in held:
-        shutil.copytree(bases["potter"].home / "potter", root := walk.home / "potter", dirs_exist_ok=True)
-        nested = Leg("potter", L4, (f"--l4={args.l4 or L4_E2E}",), "the walk's L4 campaign")
-        walked.append(spawn(nested, root / L4, into=root))
-    elif walk:
-        failed[WALK] += 1  # its straight run failed, so it has nothing to nest in
+    outers: list[tuple[Leg, Path, Future[int]]] = []
+    if nested and "potter" in held:
+        shutil.copytree(bases["potter"].home / "potter", root := nested.home / "potter", dirs_exist_ok=True)
+        outer = Leg("potter", L4, (f"--l4={args.l4 or L4_SMOKE}",), "the nested entry's L4 campaign")
+        outers.append(spawn(outer, root / L4, into=root))
+    elif nested:
+        failed[NESTED] += 1  # its straight run failed, so it has nothing to nest in
     yield held
     ran(second)
-    ran(walked, WALK)
+    ran(outers, NESTED)
     for pair in stopped:
         pair.result()
     # Each worker exits, retiring what its legs held, before the homes are landed.

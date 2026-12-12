@@ -1,5 +1,5 @@
 """The journey tier: each fact judges legs the leg store filed (`leg_store.py::Stored`), the
-entries the gate's `offline-run` builds (the full, controlled and walk ones) before this tier runs,
+entries the gate's `offline-run` builds (the full, controlled and nested ones) before this tier runs,
 or the straight entries a run hands it by path (`--entry NAME=HOME`).
 It builds none: an entry the store lacks fails the tier, naming it."""
 
@@ -39,7 +39,7 @@ class Legs:
 
     def roots(self) -> Iterator[Path]:
         """Every data root a leg's process ran in (`offline_run.py::data_root`), an interrupted
-        launch's as `new` left it included; an L4 leg nested in a walk runs in potter's."""
+        launch's as `new` left it included; the nested entry's L4 leg runs in potter's."""
         for entries in self.homes.values():
             for name, home in entries.items():
                 for depth in ("", "*/", "*/*/"):

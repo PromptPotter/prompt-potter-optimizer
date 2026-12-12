@@ -1,4 +1,4 @@
-# promptpotter-self/e2e — the L4 fixture
+# promptpotter-self/smoke — the L4 fixture
 
 **A test fixture, not an instrument. Read no result off it.**
 

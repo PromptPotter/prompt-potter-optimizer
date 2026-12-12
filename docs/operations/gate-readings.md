@@ -13,7 +13,7 @@ the old area sections and is superseded by the root it names, or by none.
   88–91% of the package's 439 modules, so no sound narrowing exists on a product edit · owed: what pytest contends
   on beside the other checks (CPU, disk or the memory budget's queue) · 4-core Linux (r30b, 12-11, cloud, medians):
   it does not double there, 169.2 s inside ÷ 173.9 s alone = 0.97 at `8b05fe366`, 173.9 ÷ 175.0 = 0.99 at r30b's
-  tip, where the changed gate builds the walk's two legs as at `8b05fe366`. **Re-test (the lander's, on the desk):**
+  tip, where the changed gate builds the nested entry's two legs as at `8b05fe366`. **Re-test (the lander's, on the desk):**
   pytest's wall inside a changed gate is within a quarter of its wall alone. Desk, 12-11 (i5-1340P: 4 fast cores
   and 8 slow, 28 W): 401, 419 and 473 s inside changed gates with a 78–99 s leg build beside; 1088 s once, beside a
   whole leg rebuild (539 s there, 281–369 s alone), then journeys and playwright. Six edge files alone, the same
@@ -77,9 +77,9 @@ the old area sections and is superseded by the root it names, or by none.
 - **The desk's pytest peak is unmeasured since the checkpoint's writer was bounded** (launch-lines landing, 12-10):
   the desk's full pytest peak rose 481 → 541 MB across s3c and the cap went 540 → 595 (`scripts/gatehouse/graph.py`);
   the writer now holds only what its head names (`read_model.py::_Frames._keep`), which took a cold read of the
-  offline walk home from 68.5 to 43.8 MB · owed, **Re-test:** the desk's pytest peak returns near 481 and the cap
+  offline nested home from 68.5 to 43.8 MB · owed, **Re-test:** the desk's pytest peak returns near 481 and the cap
   with it.
-- **`walk-world`'s peak rose ~60 MB unexplained** (s2a-arm-spend, 12-05): `offline_run.py --optimizer=potter
+- **The nested entry's build peak rose ~60 MB unexplained** (s2a-arm-spend, 12-05): `offline_run.py --optimizer=potter
   --straight --l4` · its cap's comment recorded 237 MB, but its runs at e20868a21 (off 4664e9b0b, before the arm
   fold) peaked at 298 and 299 MB against the 300 MB cap; the arm fold added ~3 MB (301–302), and the cap went to 375
   · root unmeasured: no commit between the 237 measure and 4664e9b0b is named · owed, **Re-test:** bisect the peak
@@ -148,7 +148,7 @@ the old area sections and is superseded by the root it names, or by none.
   read while starting up, and the browser walk (since deleted) saw a 500 on `/dashboard` once; both green on rerun.
   Suspected root: a read of a half-written banked file, or a model built before its class completes; wr2-fold: not
   reproduced offline, and the fold does not touch it; the half-written-file suspect is `served_dashboard.py`'s.
-  r25 (12-11): not reproduced, a replay of every line of the offline straight and walk homes' 24 ledgers (7 651
+  r25 (12-11): not reproduced, a replay of every line of the offline straight and nested homes' 24 ledgers (7 651
   dashboard reads) raised none, and a read files nothing now, so the half-written-file suspect is no read's.
   **Rides with:** area 11's chain. **Re-test:** a dashboard read during a launch's first write answers the starting
   state, never a 500.
@@ -216,7 +216,7 @@ the old area sections and is superseded by the root it names, or by none.
   time `command` → the `verify` phase's `enter` in the ledger.
 - **A cold read's wall is the folds it resumes, each from its own file** (s3c-store-rowsb, 12-10; R25; r31 link 1a,
   12-12): a fold's checkpoint is `<ledger>.<fold>.pickle` (`read_model.py::_CheckpointedTail`), unpickled only when
-  that fold joins · the offline walk's L4 home (23 ledgers and the account book), on checkpoints the sweep filed: the
+  that fold joins · the offline nested entry's L4 home (23 ledgers and the account book), on checkpoints the sweep filed: the
   book's `money_on` resumed its whole roster file in 0.118 s at `ddc587ae1`; per fold, `MoneyFold` is 0.097 s and
   the other 20 folds 0.035 s together; the home's files are 504 against 24, 2.63 MB against 2.05 MB (+28%, the
   interned values no longer shared across folds); a run's filing per round close is 4.7 → 12.4 ms (max 31.5 ms,
