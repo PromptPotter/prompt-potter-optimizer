@@ -2,7 +2,6 @@ r30c-gate-row
 r13c-facts-close
 r20-edge-reads-once
 r26e-axis-is-the-whole-run
-r01-command-decided-by-its-handler
 r26f-axis-review-fixes
 r13d-facts-review-fixes
 r20b-edge-review-fixes
