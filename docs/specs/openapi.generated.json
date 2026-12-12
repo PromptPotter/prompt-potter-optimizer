@@ -3063,6 +3063,21 @@
             "$ref": "#/components/schemas/ArmReading",
             "description": "Its reading; a retired one's election as recorded."
           },
+          "rests_on": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every candidate its numbers rest on, by address: itself, then its main parent's closure, its donor's and its cycle's. An edit to any of them leaves its numbers describing a setup nothing would run; null is unknown (a producer this read does not hold).",
+            "title": "Rests On"
+          },
           "selected": {
             "description": "Its round elected it and it still stands on its line.",
             "title": "Selected",
@@ -3096,6 +3111,7 @@
           "main_line",
           "descends_from",
           "donor",
+          "rests_on",
           "donated_loci",
           "gene_sources",
           "lens_value",
@@ -5142,6 +5158,21 @@
             "description": "The round-0 arm its standing pairs against; null on a branch cut before.",
             "title": "Origin"
           },
+          "rests_on": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The closure, by address, of the candidate the run hangs from (a fork's from-candidate, an inner run's host): an edit to any of them leaves its numbers describing a setup nothing would run. Empty on a root no candidate produced; null where its record names a producer this read does not hold: unknown.",
+            "title": "Rests On"
+          },
           "unreadable_inner": {
             "description": "Inner campaigns under it whose manifest is unreadable.",
             "items": {
@@ -5157,6 +5188,7 @@
           "lens_fork",
           "origin",
           "from_candidate",
+          "rests_on",
           "unreadable_inner"
         ],
         "title": "CycleDeep",

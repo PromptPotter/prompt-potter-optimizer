@@ -240,6 +240,11 @@ class CycleDeep(FrozenModel):
     )
     origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
     from_candidate: str | None = Field(description="The candidate a fork hangs from, if its line ran it, or null.")
+    rests_on: list[str] | None = Field(
+        description="The closure, by address, of the candidate the run hangs from (a fork's from-candidate, an inner "
+        "run's host): an edit to any of them leaves its numbers describing a setup nothing would run. Empty on a "
+        "root no candidate produced; null where its record names a producer this read does not hold: unknown."
+    )
     unreadable_inner: list[UnreadableEntry] = Field(
         description="Inner campaigns under it whose manifest is unreadable."
     )
@@ -372,6 +377,11 @@ class CandidateFacts(FrozenModel):
     main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
     donor: str | None = Field(description="Its crossover donor, last measured before it; null without one.")
+    rests_on: list[str] | None = Field(
+        description="Every candidate its numbers rest on, by address: itself, then its main parent's closure, its "
+        "donor's and its cycle's. An edit to any of them leaves its numbers describing a setup nothing would run; "
+        "null is unknown (a producer this read does not hold)."
+    )
     donated_loci: list[str] = Field(description="The loci the donor gave and none later rewrote.")
     gene_sources: list[GeneSource] | None = Field(
         description="Per other moved locus, the earlier candidate closest to it, as its proposal filed; null where it filed none."

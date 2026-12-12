@@ -724,6 +724,7 @@ export const SERVED: ServedValues = {
    "lens_fork": null,
    "origin": "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001",
    "from_candidate": null,
+   "rests_on": [],
    "unreadable_inner": []
   },
   DashboardCandidate: {
@@ -1554,6 +1555,9 @@ export const SERVED: ServedValues = {
     ],
     "descends_from": null,
     "donor": null,
+    "rests_on": [
+     "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001"
+    ],
     "donated_loci": [],
     "gene_sources": [],
     "lens_value": null,
@@ -2172,6 +2176,9 @@ export const SERVED: ServedValues = {
       ],
       "descends_from": null,
       "donor": null,
+      "rests_on": [
+       "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001"
+      ],
       "donated_loci": [],
       "gene_sources": [],
       "lens_value": null,
@@ -2344,6 +2351,9 @@ export const SERVED: ServedValues = {
        "lens_fork": null,
        "origin": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
        "from_candidate": null,
+       "rests_on": [
+        "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
+       ],
        "unreadable_inner": []
       }
      },
@@ -2513,6 +2523,9 @@ export const SERVED: ServedValues = {
           ],
           "descends_from": null,
           "donor": null,
+          "rests_on": [
+           "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a"
+          ],
           "donated_loci": [],
           "gene_sources": [],
           "lens_value": null,
@@ -2612,6 +2625,9 @@ export const SERVED: ServedValues = {
      "lens_fork": null,
      "origin": "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a",
      "from_candidate": null,
+     "rests_on": [
+      "promptpotter-self.smoke__000065::cycle_000000000066/r0/0000000000000068"
+     ],
      "unreadable_inner": []
     }
    },
@@ -2781,6 +2797,9 @@ export const SERVED: ServedValues = {
         ],
         "descends_from": null,
         "donor": null,
+        "rests_on": [
+         "promptpotter-self.smoke__000065::cycle_000000000066~justlogic.d234-held__000000000067::cycle_000000000069/r0/000000000000006a"
+        ],
         "donated_loci": [],
         "gene_sources": [],
         "lens_value": null,

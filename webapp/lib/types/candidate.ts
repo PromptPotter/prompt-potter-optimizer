@@ -11,6 +11,8 @@ interface BarBase {
   key: string;
   idx: number;
   label: string;
+  // An open Steer & fork draft withdrew it: the number rests on a setup nothing would run (`useWithdrawn`).
+  withdrawn: boolean;
 }
 
 // One bar of the candidates chart. `node` is the served tree row and the ONE reference to it;

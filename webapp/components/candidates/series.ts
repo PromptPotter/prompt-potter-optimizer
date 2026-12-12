@@ -156,9 +156,9 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
   return activeSeries(ctx).map((spec) => {
     const { check } = spec;
     const band = check
-      ? (v: CandidateBar) => check.of(v)?.level ?? null
+      ? (v: CandidateBar) => (v.withdrawn ? null : (check.of(v)?.level ?? null))
       : spec.key === "fitness"
-        ? (v: CandidateBar) => v.reading?.own?.fitness ?? null
+        ? (v: CandidateBar) => (v.withdrawn ? null : (v.reading?.own?.fitness ?? null))
         : null;
     const count = spec.count?.(ctx);
     return {
@@ -172,7 +172,7 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
       unit: spec.unit,
       mark: spec.mark,
       // A null level draws blank, never 0: no reading is not a reading of nothing.
-      values: views.map(spec.valueOf),
+      values: views.map((v) => (v.withdrawn ? null : spec.valueOf(v))),
       ...(band && { lo: views.map((v) => band(v)?.ci_lo ?? null), hi: views.map((v) => band(v)?.ci_hi ?? null) }),
       filled: check?.filled,
       dashed: spec.mark === "line",
