@@ -346,7 +346,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
           />
         )}
         {maskOpen && !drilled && (
-          <ApplyScenarioPanel path={viewedPath} isLive={isLive} criterion={lensed?.lens_criterion ?? null} fork={lensFork} />
+          <ApplyScenarioPanel path={viewedPath} isLive={isLive} fork={lensFork} />
         )}
       </div>
       </Health>

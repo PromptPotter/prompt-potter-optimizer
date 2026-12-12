@@ -450,16 +450,10 @@ class CommandKind(StrEnum):
         replay="account_acts:key_removed",
     )
     # Browser-only ON PURPOSE: the terminal is the host's own machine, and the host is refused on
-    # the bearer door; its capability is never a token's, so no bearer reaches these three.
+    # the bearer door; its capability is never a token's, so no bearer reaches these two; the
+    # listing is a read behind the same capability, and no host calls it (`read_params.py::ApiTokensParams`).
     MINT_API_TOKEN = Row(
         "mint-api-token", "account_acts:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER, retry_keyed=False
-    )
-    LIST_API_TOKENS = Row(
-        "list-api-tokens",
-        "account_acts:list_api_tokens",
-        ACCOUNT_TOKENS_CAP,
-        BROWSER,
-        replay="account_acts:tokens_listed",
     )
     REVOKE_API_TOKEN = Row("revoke-api-token", "account_acts:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True)
 
@@ -540,6 +534,7 @@ class ReadKind(StrEnum):
     ME = "me"
     BULLETINS = "bulletins"
     USER_SETTINGS = "user-settings"
+    API_TOKENS = "api-tokens"
     QUOTA_STATUS = "quota-status"
     COUPON = "coupon"
     ACTIVITY = "activity"

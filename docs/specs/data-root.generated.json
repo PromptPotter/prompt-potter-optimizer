@@ -1603,7 +1603,6 @@
               "set-api-key",
               "remove-api-key",
               "mint-api-token",
-              "list-api-tokens",
               "revoke-api-token"
             ],
             "title": "CommandKind",

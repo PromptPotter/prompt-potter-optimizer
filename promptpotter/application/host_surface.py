@@ -1,7 +1,7 @@
 """The surface a host assistant drives: tools, resources and prompts, one registry for every host.
 
 The tools ARE the catalogue — a `CommandKind` row a host may press (`Press.host`) and a `ReadKind`
-row that answers once — so no transport adds or drops one. A `HostSession` serves one caller: every
+row a host may call (`ReadParams.host`) that answers once — so no transport adds or drops one. A `HostSession` serves one caller: every
 `HostRequest` enters at `HostSession.answer`, admitted there once; a tool call validates its
 arguments as the row's own model off the event loop, and runs a command through the one dispatcher
 or a read through its `ReadParams.answer`. A kind its row answers as a task
@@ -186,7 +186,7 @@ def _answers_once(read: ReadKind) -> bool:
 # Each described by its model's own docstring, which the model refuses to be declared without.
 HOST_TOOLS: dict[str, HostTool] = {
     **{k.value: HostTool(k) for k in CommandKind if k.host},
-    **{r.value: HostTool(r) for r in PARAMS_FOR_READ if _answers_once(r)},
+    **{r.value: HostTool(r) for r in PARAMS_FOR_READ if PARAMS_FOR_READ[r].host and _answers_once(r)},
 }
 
 
@@ -379,8 +379,9 @@ class CancelTask(HostRequest[HostTask]):
 
 @dataclass(frozen=True, slots=True)
 class ListTools(HostRequest[list[HostTool]]):
-    """The tools its caller may call: every read, and each command its gate files
-    (`command_kinds.py::filable`), so a scoped bearer is listed no kind its scope refuses."""
+    """The tools its caller may call: every read its row lets a host call, and each command its gate
+    files (`command_kinds.py::filable`): a scoped bearer is listed no kind its scope refuses, and no
+    read a host may call refuses a reader of its account."""
 
     async def answered_by(self, session: HostSession) -> list[HostTool]:
         kinds = filable(session.caller.stores.identity)

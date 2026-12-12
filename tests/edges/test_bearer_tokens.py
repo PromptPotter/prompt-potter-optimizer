@@ -3,7 +3,6 @@
 
 import dataclasses
 import functools
-import uuid
 from typing import Any, cast
 
 import pytest
@@ -33,9 +32,7 @@ def test_a_token_is_kept_as_its_hash_and_served_once_and_never_outranks_its_acco
     minted = _minted(browser, "step", "run")
     secret = minted["secret"]
     assert secret.startswith("pp_") and secret not in paths.tokens.read_text(), "a token's text was kept at rest"
-    listed = browser.post(
-        f"/api/v1/commands/{CommandKind.LIST_API_TOKENS}", json={}, headers={"Idempotency-Key": uuid.uuid4().hex}
-    )
+    listed = browser.get("/api/v1/auth/api-tokens")
     assert secret not in listed.text, "a listing served a token's text again"
     assert [t["scopes"] for t in listed.json()["tokens"]] == [["run", "step"]]
     narrowed = dataclasses.replace(writer, capabilities=frozenset({CAMPAIGN_STEP_CAP}))
@@ -62,13 +59,13 @@ def test_a_bearer_reads_as_its_account_and_commands_only_within_its_scopes(token
     for bearer, kind, payload in (
         (stepping, CommandKind.OPEN_DATASET_DRAFT, draft),
         (every, CommandKind.MINT_API_TOKEN, {"name": "again", "scopes": ["step"]}),
-        (every, CommandKind.LIST_API_TOKENS, {}),
         (every, CommandKind.REVOKE_API_TOKEN, {"token_id": "x"}),
         (every, CommandKind.SET_API_KEY, {"provider": "openai", "secret": "sk-x"}),
         (every, CommandKind.ACCEPT_TERMS, {"version": TERMS_VERSION}),
         (every, CommandKind.SET_USER_SETTINGS, preferences),
     ):
         assert _sent(bearer, kind, payload).status_code == 404, f"a bearer pressed {kind}"
+    assert every.get("/api/v1/auth/api-tokens").status_code == 404, "a bearer read its account's tokens"
     owned = _sent(token_box.browser, CommandKind.SET_USER_SETTINGS, preferences)
     assert owned.status_code == 200, "the account's own session was refused its own act"
 

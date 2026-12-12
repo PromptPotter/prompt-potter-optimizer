@@ -1,9 +1,7 @@
 """The acts on an account: what it sets on itself, its keys and tokens, the host's acts on others, the bulletins."""
 
-import asyncio
-
 from promptpotter.application import account, bulletins
-from promptpotter.application.account import AccountKey, AccountTokens, MintedToken, RemovedKey
+from promptpotter.application.account import AccountKey, MintedToken, RemovedKey
 from promptpotter.application.commands.dispatcher import Dispatched, Handled, Replaying
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.command_kinds import Door
@@ -14,7 +12,6 @@ from promptpotter.domain.command_payloads import (
     DeleteAccountPayload,
     DismissBulletinPayload,
     GrantDelegationPayload,
-    ListApiTokensPayload,
     MintApiTokenPayload,
     PostBulletinPayload,
     RemoveApiKeyPayload,
@@ -70,15 +67,6 @@ def mint_api_token(dispatched: Dispatched[MintApiTokenPayload]) -> MintedToken:
     """Its row is not `retry_keyed`: its answer is the text's one copy, so it replays nothing."""
     payload = dispatched.payload
     return account.mint_token(dispatched.dispatcher.stores, payload.name, payload.scopes)
-
-
-def list_api_tokens(dispatched: Dispatched[ListApiTokensPayload]) -> AccountTokens:
-    return account.account_tokens(dispatched.dispatcher.stores)
-
-
-async def tokens_listed(replaying: Replaying[ListApiTokensPayload]) -> AccountTokens:
-    # A listing acts on nothing, so a retry lists again.
-    return await asyncio.to_thread(account.account_tokens, replaying.stores)
 
 
 def revoke_api_token(dispatched: Dispatched[RevokeApiTokenPayload]) -> None:
