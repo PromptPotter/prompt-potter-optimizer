@@ -299,8 +299,22 @@ The chain measures (b) on the `l4` leg's home, and the lander on the desk copy (
   file alone: one `_Frames.resumed` call, no other fold's frames read. Red at base: the index's construction resumes
   the whole roster file. Report the leg's resume seconds by fold, and rewrite gate-readings `:229–235` from them.
 - **Also report the run's filing wall per round close**, one file against up to 21. A close files every held fold,
-  and the run's appends are a paid run's hot path, which this link must not slow. If that wall rises past
-  base's, say so and stop.
+  and the run's appends are a paid run's hot path.
+- **The price is admitted (orchestrator, 12-12, after the first run stopped here at `e91a6207a`).** The measured price
+  on the `l4` leg:
+  - 73 → 823 writes;
+  - the filing wall per close goes from ≈5.3 ms to ≈9.6 ms;
+  - checkpoint bytes grow by 28%.
+
+  The rise is the cross-fold sharing of interned values that per-fold files give up (`_Frames._objects`), which is
+  this link's own decision. A round close follows minutes of paid calls, so +4 ms per close does not slow a run, and
+  a read resuming only its own folds is the root.
+  - **A successor** commits link 1a from `wip/r31-cold-reads` as it stands, reports both walls again, and goes on to
+    1b.
+  - **Stop only if** any leg's filing wall per close passes 50 ms, or it grows with the ledger's length rather than
+    with what the close moved.
+  - **The tried cut is not taken:** it files only folds a line moved and leaves unmoved folds' marks behind, which
+    breaks `test_a_restart_after_an_append_folds_only_its_tail…`.
 
 ## Link 1b [no key]. A reader joins the fold it asks; the roster opens at a ledger's first append
 
