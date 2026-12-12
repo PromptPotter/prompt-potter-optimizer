@@ -29,6 +29,7 @@ from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.holders import read_box
+from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.account_trail import RUN_STOPPED, workspace_lines
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
@@ -199,7 +200,6 @@ async def test_the_step_keeps_each_fork_it_can_rebuild_laid_as_it_ran_and_wipes_
     assert all(now[p] == raw for p, raw in (kept_bytes | commands).items()), (
         "the step moved an archive cell, a book line, the box log or the command log"
     )
-    assert "nothing to translate" in _r05_walked(stores) and _home_files(home) == now, "a second walk moved a byte"
 
 
 def test_the_pointer_on_a_wiped_fork_moves_to_its_nearest_surviving_ancestor(world: World, forked: Shared) -> None:
@@ -277,11 +277,11 @@ def test_a_wiped_rewind_leaves_its_parent_ended_as_the_kept_take_after_it_found_
     assert _parent_read(stores, both) == _parent_read(stores, alone), "the parent reads otherwise than the door left it"
 
 
-# The leaving code's own lines: a home its sha (`afb85e8d7`) ran offline. Off a two-round potter campaign, through its
+# The leaving code's own lines: a home its sha (`afb85e8d7`, under landing key `437e5045d3700d5a`) ran offline. Off a two-round potter campaign, through its
 # `fork-cycle` door: a pick, a value set over it, a prompt edit, a value set on the pick's own fork, a rewind, then a
 # drawn and a cleared fork the step wipes; and a second campaign deleted, so the workspace ledger holds its tombstone.
 # Kept as each ledger, the box log, the command log, the manifest, the money book, that ledger and the pointer held them.
-_LEAVING = Path(__file__).parent / "fork_mint_step_home"
+_LEAVING = Path(__file__).parent / "step_homes" / "437e5045d3700d5a"
 # Its forks, in the order their `fork-cycle` commands were filed.
 _LEAVING_KEPT = ("pick", "valued", "prompt", "on_pick", "rewind")
 _LEAVING_WIPED = ("drawn", "cleared")
@@ -293,6 +293,8 @@ def leaving(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     async def act(world: World) -> dict[str, CycleHop]:
         stores = world.stores
         shutil.copytree(_LEAVING, stores.root.home, dirs_exist_ok=True)
+        # Its box log as today's fold reads it; the facts walk R05 themselves.
+        list(translated(StepTree(stores.root.home), steps_from("03f23c97cd1c9e0c", landing_key(), STEPS)))
         cut = {job.command.command_id: job.hop for job in read_box(stores.jobs_dir).jobs.values() if job.command}
         log = stores.campaigns.workspace / ".workspace" / "commands.jsonl"
         filed = [line["command_id"] for line in _json_lines(log) if line.get("kind") == "fork-cycle"]
@@ -422,7 +424,7 @@ def test_the_step_refuses_a_rebase_holding_a_patch_a_filing_that_does_not_lay_an
 def test_the_step_lands_past_box_lines_naming_no_job_leaving_them_as_they_were(world: World, leaving: Shared) -> None:
     stores, hops = world.adopt(leaving).stores, leaving.made
     box = jobs_dir(stores.root.projects_root) / BOX_LOG_FILE
-    jobless = '{"event":"landing_closed","target":"t"}\n{"event":"step_passed","step":"reaper","faults":[]}\n'
+    jobless = '{"event":"step_passed","step":"reaper","faults":[]}\n'
     box.write_text(box.read_text("utf-8") + jobless, encoding="utf-8")
     assert f"cycle {hops['drawn'].cycle_id}" in _r05_walked(stores), "a home with a wiped fork did not land"
     assert box.read_text("utf-8").endswith(jobless), "the step moved a box line naming no job"

@@ -2,7 +2,13 @@
 (`promptpotter/application/jobs/registry.py`)."""
 
 import contextlib
+import io
 import json
+import math
+import os
+import shutil
+import signal
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -13,14 +19,17 @@ from factories import fact_root
 
 from edges.factories import box_workspace
 from edges.security_world import _held_slot, _producer_died, _promoted, _who
+from promptpotter.application.jobs.interlock import ADMISSION_CLOSED_WORDS, AdmissionClosed, deploy_lock
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
-from promptpotter.config.paths import BOX_LOG_FILE
-from promptpotter.config.settings import CODE_REVISION
-from promptpotter.domain.job import CampaignLaunch, LaunchMove
+from promptpotter.config.paths import BOX_LOG_FILE, PRODUCERS_DIR
+from promptpotter.config.settings import APP_VERSION
+from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, Slot
 from promptpotter.domain.records.box import JobAdopted
 from promptpotter.infrastructure.holders import BoxLog, read_box
+from promptpotter.infrastructure.landed import landed_stamp, landing_key
+from promptpotter.infrastructure.store.io import held_lock
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import FileUnreadableError, PotterError
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId, acting_principal, default_identity
@@ -64,44 +73,124 @@ def test_what_a_queued_launch_did_is_its_lines_in_the_box_log_in_order_and_no_fi
     assert not list(registry.jobs_dir.rglob("*.json")), "a job kept a file of its own beside the box log"
 
 
-def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_its_target(
+def _deploy_wait(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], key_file: dict[str, Any]) -> str:
+    """The verb `deploy-linux/update.sh` asks, the target's key file on its stdin, as the script reads it."""
+    monkeypatch.setattr(sys, "argv", ["promptpotter", "deploy-wait"])
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(key_file).encode())))
+    with contextlib.suppress(SystemExit):
+        cli_main.main()
+    return capsys.readouterr().out
+
+
+def _launch(registry: JobRegistry, tmp_path: Path, slot: Slot = "machine") -> Job:
+    return registry.create(
+        user_id="ada-id", principal_id="ada-id", workspace=box_workspace(tmp_path),
+        hop=None, holder=CampaignLaunch("ds1", slot=slot),
+    )  # fmt: skip
+
+
+def _refused(registry: JobRegistry, tmp_path: Path, closed: AdmissionClosed, slot: Slot = "machine") -> None:
+    with pytest.raises(PotterError, check=lambda e: e.code == "landing") as refused:
+        _launch(registry, tmp_path, slot)
+    assert ADMISSION_CLOSED_WORDS[closed][1].capitalize() in str(refused.value), str(refused.value)
+
+
+def test_a_deploy_waits_on_a_live_run_only_where_its_key_moves(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    registry, ada_hop, held = _held_slot(tmp_path)
-    waiting = registry.request_slot(
-        user_id="ada-id",
-        principal_id="ada-id",
-        workspace=box_workspace(tmp_path),
-        holder=CampaignLaunch("ds1", slot="machine"),
-    )
-    elsewhere = "f" * 40
-
-    def verdict() -> str:
-        """The verb `deploy-linux/update.sh` runs first, as it reads it: its first word."""
-        monkeypatch.setattr(sys, "argv", ["promptpotter", "close-admission", elsewhere])
-        with contextlib.suppress(SystemExit):
-            cli_main.main()
-        return capsys.readouterr().out.split()[0]
-
-    assert verdict() == "held", "a live run on other code did not hold the landing open"
-    assert registry.landing() is None, "a refused landing closed admission anyway"
+    registry, _hop, held = _held_slot(tmp_path)
+    # A later release's key file may hold more than its key: the running code reads the key alone.
+    said = _deploy_wait(monkeypatch, capsys, {"key": landing_key(), "kinds": {}, "a later field": 1})
+    assert said.split() == ["clear", str(deploy_lock(registry.jobs_dir))], said
     registry.release(held.job_id)
-    assert verdict() == "closed" and registry.landing() == elsewhere
-    asks = _promoted(monkeypatch)
+    assert _launch(registry, tmp_path).job_id, "a deploy moving no shape closed the launch door"
+    said = _deploy_wait(monkeypatch, capsys, {"key": "0" * 16})
+    assert said.startswith("held ") and "ds1" in said, f"a landing to another key did not wait on the run: {said}"
+
+
+def test_a_deploy_lock_closes_machine_launches_until_its_holder_dies_and_writes_no_line(tmp_path: Path) -> None:
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
+    lock, box = deploy_lock(registry.jobs_dir), registry.jobs_dir / BOX_LOG_FILE
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    # The script's primitive in a child of its own: `fcntl.flock` on POSIX (`take_lock`'s), `msvcrt` on Windows.
+    take = f"from promptpotter.infrastructure.store.io import take_lock; t = take_lock(__import__('pathlib').Path({str(lock)!r}), wait_s=0)"
+    child = subprocess.Popen([sys.executable, "-c", f"{take}; print(t is not None, flush=True); input()"],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)  # fmt: skip
+    assert child.stdout is not None and child.stdout.readline().strip() == "True", "the child took no lock"
+    before = box.read_bytes() if box.exists() else b""
+    _refused(registry, tmp_path, AdmissionClosed.DEPLOY)
+    child.kill()
+    child.wait()
+    if sys.platform == "win32":
+        # Windows releases a killed process's lock late (`tests/CLAUDE.md` § The world): wait on it.
+        held_lock(lock, wait_s=math.inf).release()
+    assert (box.read_bytes() if box.exists() else b"") == before, "a refused launch wrote a box line"
+    assert registry.admission_closed() is None and _launch(registry, tmp_path).job_id
+
+
+@pytest.mark.skipif(shutil.which("flock") is None, reason="`flock(1)`, the deploy script's own, is util-linux's")
+def test_a_deploy_lock_held_by_flock_1_holds_while_a_child_keeps_its_descriptor_and_a_second_taker_gives_up(
+    tmp_path: Path,
+) -> None:
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
+    lock = deploy_lock(registry.jobs_dir)
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    # As `update.sh` leaves a killed deploy: its `uv sync` child still holding the descriptor it inherited.
+    script = subprocess.Popen(["flock", str(lock), "sh", "-c", "echo $$; exec sleep 600"], stdout=subprocess.PIPE)
+    assert script.stdout is not None
+    child = int(script.stdout.readline())
+    script.kill()
+    script.wait()
+    _refused(registry, tmp_path, AdmissionClosed.DEPLOY)
+    taker = subprocess.run(["flock", "-w", "0.1", str(lock), "true"], check=False)
+    assert taker.returncode == 1 and registry.admission_closed() is AdmissionClosed.DEPLOY, "a second deploy took it"
+    os.kill(child, signal.SIGTERM)
+    # The child held the pipe's last write end: its end is the lock's.
+    assert script.stdout.read() == b""
+    assert registry.admission_closed() is None and _launch(registry, tmp_path).job_id
+
+
+def test_under_a_held_deploy_lock_a_runs_own_ask_is_admitted_and_the_queue_waits_for_the_sweep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry, _hop, held = _held_slot(tmp_path)
+    waiting = registry.request_slot(
+        user_id="ada-id", principal_id="ada-id", workspace=box_workspace(tmp_path),
+        holder=CampaignLaunch("ds1", slot="machine"),
+    )  # fmt: skip
     registry.file_ask(waiting.job_id)
-    registry.promote()
-    assert not asks, "a landing let old code start a queued launch"
-    with pytest.raises(PotterError, check=lambda e: e.code == "landing"):
-        registry.create(
-            user_id="ada-id",
-            principal_id="ada-id",
-            workspace=box_workspace(tmp_path),
-            hop=ada_hop,
-            holder=CampaignLaunch("ds1", slot="machine"),
-        )
-    registry.close_for_landing(CODE_REVISION)
-    registry.promote()
-    assert asks == [waiting.job_id], "the target refused its own launches"
+    asks = _promoted(monkeypatch)
+    deploy = held_lock(deploy_lock(registry.jobs_dir), wait_s=0)
+    assert _launch(registry, tmp_path, "spawner").job_id, "a live run's inner ask was refused under a deploy"
+    registry.release(held.job_id)
+    assert not asks, "the queue's head was claimed under a deploy"
+    # The deploy killed: no line reopens the queue, so its launch reads queued and the sweep starts it.
+    deploy.release()
+    seen = machine_status(registry, identity=_who("ada-id"))
+    assert [one.job_id for one in seen.queue] == [waiting.job_id] and not seen.refused, seen
+    registry.reap_orphans()
+    assert asks == [waiting.job_id], "the sweep did not start the launch a deploy held"
+
+
+def test_a_process_refuses_every_ask_once_the_root_lands_another_key_and_a_keyless_or_missing_stamp_admits(
+    tmp_path: Path,
+) -> None:
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 2)
+    stamp = landed_stamp(registry.jobs_dir)
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    for key in ("0" * 16, landing_key()[::-1]):
+        stamp.write_text(json.dumps({"key": key, "version": APP_VERSION, "at": "t", "said": []}), encoding="utf-8")
+        for slot in ("machine", "spawner", "host"):
+            _refused(registry, tmp_path, AdmissionClosed.OTHER_KEY, slot)
+    # A deploy in flight does not admit what the stamp refuses: a run's own ask included.
+    deploy = held_lock(deploy_lock(registry.jobs_dir), wait_s=0)
+    _refused(registry, tmp_path, AdmissionClosed.OTHER_KEY, "spawner")
+    deploy.release()
+    assert not (registry.jobs_dir / PRODUCERS_DIR).exists(), "a refused ask minted a producer token"
+    stamp.write_text(json.dumps({"key": None, "version": APP_VERSION, "at": "t", "said": []}), encoding="utf-8")
+    assert _launch(registry, tmp_path).job_id, "a stamp naming no key closed admission"
+    stamp.unlink()
+    assert _launch(registry, tmp_path).job_id, "a root never landed closed admission"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -180,11 +269,8 @@ def test_a_box_log_line_its_fold_cannot_take_is_refused_at_append_and_never_land
     log = BoxLog(registry.jobs_dir)
     before = log.path.read_bytes()
     # One its model refuses (built unvalidated, its producer missing), one naming no asked job.
-    unvalidated: dict[str, Any] = {"job_id": asked.job_id, "code_revision": CODE_REVISION}
-    for refused in (
-        JobAdopted.model_construct(**unvalidated),
-        JobAdopted(job_id="unasked", producer_id="1-dead", code_revision=CODE_REVISION),
-    ):
+    unvalidated: dict[str, Any] = {"job_id": asked.job_id}
+    for refused in (JobAdopted.model_construct(**unvalidated), JobAdopted(job_id="unasked", producer_id="1-dead")):
         with pytest.raises(ValueError):
             log.append(refused)
         assert log.path.read_bytes() == before, f"{refused!r} reached the box log, its job then read past it"

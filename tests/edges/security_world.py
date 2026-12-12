@@ -24,7 +24,6 @@ from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.launcher.opening import destroying, supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
-from promptpotter.config.settings import CODE_REVISION
 from promptpotter.domain.command_events import CommandRecord
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import CommandPayload, ForkCyclePayload
@@ -86,7 +85,7 @@ def _held_slot(tmp_path: Path) -> _HeldSlot:
 
 def _producer_died(registry: JobRegistry, job_id: str) -> None:
     """*job_id*'s producer gone, unreleased: as a process that adopted it and was killed leaves it."""
-    BoxLog(registry.jobs_dir).append(JobAdopted(job_id=job_id, producer_id="1-dead", code_revision=CODE_REVISION))
+    BoxLog(registry.jobs_dir).append(JobAdopted(job_id=job_id, producer_id="1-dead"))
 
 
 def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[str]:

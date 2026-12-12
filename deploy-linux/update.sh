@@ -64,8 +64,25 @@ has_bot() { systemctl cat "$BOT_SERVICE_NAME.service" >/dev/null 2>&1; }
 # it on the old one until something restarts it. Silent, because a bot still answering /blocked
 # looks healthy. Skipped where it was never installed.
 start_services() {
+  # The deploy lock drops first: the API it starts admits launches at once.
+  if [[ -n "${DEPLOY_LOCK_FD:-}" ]]; then exec {DEPLOY_LOCK_FD}>&-; unset DEPLOY_LOCK_FD; fi
   sudo systemctl restart "$SERVICE_NAME" || return 1
   if has_bot; then sudo systemctl restart "$BOT_SERVICE_NAME" || return 1; fi
+}
+# The running code's `deploy-wait` on the target key file $1: on `clear <lock>` sets deploy_lock, else not landed.
+deploy_wait() {
+  local out
+  if ! out="$(printf '%s' "$1" | as_unit deploy-wait)"; then
+    printf '%s\n' "$out"
+    bad "landing check crashed — nothing changed"
+    exit 1
+  fi
+  if [[ "$out" != "clear "* ]]; then
+    printf '%s\n' "$out"
+    bad "not landed: a live run holds spend and this landing moves the data's shapes — nothing changed; re-run once it pauses or ends"
+    exit 1
+  fi
+  deploy_lock="${out#clear }"
 }
 build_webapp() {
   if [[ -f "$ENV_FILE" ]]; then brand_write_env "$ENV_FILE" || return 1; fi
@@ -109,24 +126,26 @@ self_before="$(self_sha)"
 if [[ -z "${UPDATE_REEXECED:-}" ]]; then
   target="$(fetch_target "$INSTALL_DIR" "$REF")"
   # A run is its own process and outlives the restart (`KillMode=process`), so the landed code would
-  # read the ledger shapes an older producer still writes. The RUNNING code asks before anything
-  # moves, and on a yes closes admission to all but $target until an API on it starts.
-  if ! landing_out="$(as_unit close-admission "$target")"; then
-    printf '%s\n' "$landing_out"
-    bad "landing check crashed — nothing changed"
-    exit 1
-  fi
-  if [[ "$landing_out" != closed* ]]; then
-    printf '%s\n' "$landing_out"
-    bad "not landed: a live run is on other code — nothing changed; re-run once it pauses or ends"
-    exit 1
-  fi
+  # read the ledger shapes an older producer still writes: the RUNNING code says, off the target's key.
+  target_key="$(git -C "$INSTALL_DIR" show "$target:promptpotter/infrastructure/landing_key.json" 2>/dev/null)" \
+    || { bad "not landed: $target ships no promptpotter/infrastructure/landing_key.json — nothing changed"; exit 1; }
+  # 1. Whether a live run holds spend on another key; `clear` names the deploy lock.
+  deploy_wait "$target_key"
+  # 2. The deploy lock, held to the restart: the kernel drops it with its last holder.
+  exec 9>>"$deploy_lock"
+  command -v flock >/dev/null || { bad "not landed: no flock(1) on this box (util-linux) — nothing changed"; exit 1; }
+  flock -w 5 9 || { bad "not landed: another deploy holds $deploy_lock — nothing changed"; exit 1; }
+  DEPLOY_LOCK_FD=9
+  # 3. Asked again under the lock, the answer binds: no machine launch is admitted while it is held.
+  deploy_wait "$target_key"
+  # 4. Every child inherits the lock on purpose: a killed deploy is in flight until its last child ends.
   checkout "$INSTALL_DIR" "$target"
   # The checkout can replace THIS script, and bash keeps reading the descriptor it already opened —
   # so the rest of the run would be the old copy. Re-exec the new copy once, guarded against a loop.
   if [[ -n "$self_before" && "$(self_sha)" != "$self_before" ]]; then
     ok "the deploy scripts changed in this checkout — re-running the new copy"
-    export UPDATE_REEXECED=1
+    # The new copy inherits the lock and its descriptor's number.
+    export UPDATE_REEXECED=1 DEPLOY_LOCK_FD
     exec bash "$HERE/update.sh" "$@"
   fi
 fi
@@ -147,16 +166,11 @@ stuck() {
 roll_back() {
   [[ -z "${DATA_TOUCHED:-}" ]] || stuck "$1, after the data root was written"
   bad "not landed: $1"
-  local from verdict
+  local from
   from="$(git -C "$INSTALL_DIR" rev-parse --verify ORIG_HEAD)" || stuck "ORIG_HEAD names no commit"
   git -C "$INSTALL_DIR" reset --hard --quiet "$from" || stuck "the checkout of $from failed"
   ( cd "$INSTALL_DIR" && "$UV" sync --frozen --inexact --extra all ) || stuck "the sync of $from failed"
   if [[ -n "${WEBAPP_TOUCHED:-}" ]]; then build_webapp || stuck "the webapp build of $from failed"; fi
-  # The door of the code it puts back, which runs as ITS unit does: the landed one may hand a
-  # credential the old unit never held.
-  if [[ -f "$HERE/verb.sh" ]]; then source "$HERE/verb.sh"; fi
-  verdict="$(as_unit close-admission "$from")" || stuck "close-admission on $from crashed"
-  [[ "$verdict" == closed* ]] || { printf '%s\n' "$verdict"; stuck "admission stays closed to the landing"; }
   start_services || stuck "the services on $from did not start"
   ok "back on $(git -C "$INSTALL_DIR" describe --tags --always)"
   exit 1

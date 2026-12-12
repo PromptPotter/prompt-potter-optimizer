@@ -30,7 +30,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | OPEN | `Applier(` 18/5 · `inner_refusal` 21/4 | L | R04; decision: a last claim's refusal |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
-| A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the first link opening `interlock.py` |
+| A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
@@ -39,7 +39,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | R13; decision: a run's budget read live |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 4 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 3 rows | L (moved once, r18c) | — |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row | L (moved once, r18c) | — |
 | C 1 | R23 | one `Resolution` reads a run | OPEN | none yet · 9 rows | B unv. | decision: a cycleless log's scorer |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decision: `answer_format` |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
@@ -148,7 +148,7 @@ Lane A, after R01, alone and last · **OPEN** · probe: `git grep -cE "\bStores\
 
 ## R03 · Every holder is a job; one admission gate per jobs dir
 
-Lane A, its rest rides the first link that opens `interlock.py` · **PARTLY** (mostly done) · probe:
+Lane A, its rest rides the link that moves `ring`'s bells beside their subject · **PARTLY** (mostly done) · probe:
 `git grep -cE "hold_cycle|hold_pass" -- promptpotter` 0; 1 row stands · keys: none · files: `jobs/interlock.py`,
 `jobs/registry.py`, `store/io.py::ring`.
 
@@ -355,34 +355,17 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
 Lane B, last · **PARTLY** · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 3 rows stand · keys: L · files:
-`data_root.py`, `maintenance/`, `jobs/interlock.py` (the landing marker; `AdmissionGate` is R03's),
-`deploy-linux/update.sh` · needs: a design pass for the step proof and the wait (`r18b`).
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · keys: L · files:
+`data_root.py`, `maintenance/`, `deploy-linux/update.sh`.
 
-- **A landing waits on every live producer on another commit, whether or not the ledger shape moved**,
-  and on nothing else (`jobs/registry.py::JobRegistry.close_for_landing` reads the jobs holding spend):
-  a server or read verb on other code holds no job, so `jobs/interlock.py` guards nothing against it,
-  and a busy box may never land. Beside it (reported), a deploy dying mid-landing wedges every launch:
-  `update.sh` dying after close-admission leaves the landing marker (`interlock.py:36-47`), so the old
-  code refuses every launch with `landing`. Action: key the wait on a digest of the `CycleRecord`
-  schema the code writes, held by every live process, in place of `config/settings.py::CODE_REVISION`
-  through `jobs/interlock.py` and `deploy-linux/update.sh`, and back the marker by the deployer's OS
-  lock. **Rides with:** rel (the landing stamp now orders by version, `landing.py::LandedStamp`); its Owns gain
-  `jobs/interlock.py`, `jobs/registry.py::close_for_landing` and `deploy-linux/update.sh` (a box change:
-  that hunk asks). **Re-test:** a landing that moves no record shape refuses while a run is live; a
-  deploy killed after close-admission leaves no marker the next launch refuses on.
 - **A deploy moves the live tree under the running server** (deploy gap, 11-29): `deploy-linux/update.sh`
   resets the checkout, syncs and builds, and only then stops the server. For 10–47 s the old process reads
   the new tree's assets. On 11-26 an outside user's results view answered 500 for 45 s, because the old
   server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
   Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
-  the live one, and switches at the stop. **Re-test:** `deploy-linux/update.sh` runs no `git reset` on the live tree.
-- **A step has no generic proof** (r18c, 12-11): `migration.py::steps_from` and `landing.py::walk_steps` are walked by
-  no gate check, so each step is proven only by its author's hand-built facts in `tests/edges/test_landing_steps.py`
-  on shapes built from today's files; rule 7's "walked twice" is unmet for a `translate=None` step. r18 measured a
-  proof over the leg homes (`gate-readings.md`) and nothing in the store maps a revision to its entries. Root: the
-  gate walks every pending step over a home the leaving key's code wrote. **Re-test:** `git grep -cE
-  "steps_from|walk_steps" -- scripts` prints nothing.
+  the live one, and switches at the stop. The window `update.sh`'s deploy lock covers shrinks to stop→start when this lands. **Re-test:**
+  `deploy-linux/update.sh` runs no `git reset` on the live tree. Unrun until the first deploy carrying the lock:
+  `update.sh`'s `flock -w` riding out a probe's shared lock, and `land-data` under the held lock on Linux.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 

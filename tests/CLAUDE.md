@@ -66,7 +66,11 @@
 - **One helper per idea across files**: a helper several files of one area share lives in that tier's `<area>_world.py` (edges) or `<area>_values.py` (rules), a fixture several edge files read in `edges/conftest.py` (session-scoped where it runs a world); a builder several areas' edges share in `edges/factories.py`, one both tiers use in `factories.py`; a builder one test file calls lives in that file.
 - **One function per independent fact**, named as the fact; a table of values is a `for` inside it. <!-- probe: git grep -cE "parametrize" -- tests/*.py == 0 -->
 - **A journey stays one function only where each step's state is the next step's input**, and one line above it names that dependency.
-- **Setup two facts share is a fixture or a `_helper` in the module**, never a frozen file. A fact never leans on state another fact left: it builds that state itself.
+- **Setup two facts share is a fixture or a `_helper` in the module**, never a frozen file (a step home, below, is the one exception). A fact never leans on state another fact left: it builds that state itself.
+
+## Step homes
+
+**A landing step is proven on a home the code at the key it leaves wrote**: `edges/step_homes/<key>/`, filed by that landing key, walked by `edges/test_step_homes.py` through every step after it (it loads, and a second walk counts nothing and moves no byte). Every step with a translator from the oldest home's key on must count something over some home, so every later L-chain owes one where none bites: check out the commit at the key its step leaves, run the world there, and commit the smallest tree the step reads, bytes untouched after. A step's own facts keep only what it translates TO.
 
 ## Structural invariants live in production, not tests
 

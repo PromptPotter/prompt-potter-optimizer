@@ -18,9 +18,10 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.head_to_head_price import price_head_to_head
 from promptpotter.application.jobs import spawning
+from promptpotter.application.jobs.interlock import deploy_lock
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import BOX_LOG_FILE
-from promptpotter.config.settings import CODE_REVISION, settings
+from promptpotter.config.settings import settings
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
@@ -35,6 +36,7 @@ from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.refusal import Refusal
+from promptpotter.infrastructure.store.io import held_lock
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.shared.errors import PotterError
 
@@ -267,10 +269,10 @@ async def test_a_head_to_heads_arm_refused_at_its_mint_reads_by_its_key_at_every
     }, "the price read lost the arm that minted no campaign"
 
 
-async def test_a_launch_queued_before_a_landing_is_acted_by_the_landed_code_or_ends_on_a_typed_refusal(
+async def test_a_launch_queued_through_a_deploy_is_acted_by_the_landed_code_or_ends_on_a_typed_refusal(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # Its ask waits on disk across the landing: the code that landed promotes it and runs it through its command's
+    # Its ask waits on disk across the deploy: the code that landed promotes it and runs it through its command's
     # act (`launching.py::job_act`), and one its act refuses ends on its END line's refusal, never a crash or a wait.
     hop = (await world.campaign(rounds=0)).hop
     started, stores = _started(monkeypatch), world.stores
@@ -282,11 +284,11 @@ async def test_a_launch_queued_before_a_landing_is_acted_by_the_landed_code_or_e
         launch = await CommandDispatcher(stores, job_registry=machine).dispatch(CommandCall(step, door=Door.HOST))
         assert isinstance(launch.result, LaunchAnswer)
         (asked,) = launch.result.launches
-        await asyncio.to_thread(machine.close_for_landing, "f" * 40)
+        deploy = held_lock(deploy_lock(stores.jobs_dir), wait_s=0)
         room[0] = 1
         await asyncio.to_thread(machine.promote)
-        assert asked.job_id not in started, "the code a landing leaves started a queued launch"
-        await asyncio.to_thread(machine.close_for_landing, CODE_REVISION)
+        assert asked.job_id not in started, "a deploy in flight started a queued launch"
+        deploy.release()
         await asyncio.to_thread(machine.promote)
         assert started[-1] == asked.job_id, "the landed code never promoted the launch queued before it"
         if archived:

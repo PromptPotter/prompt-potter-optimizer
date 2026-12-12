@@ -12,7 +12,7 @@ from pydantic import TypeAdapter
 from world import Shared, World
 
 from edges.security_world import _V091_KEY, _stamped
-from promptpotter.application.maintenance.landing import land, landing_key, last_landing
+from promptpotter.application.maintenance.landing import land, last_landing
 from promptpotter.application.maintenance.migration import StepRefusedError, StepTree, steps_from, translated
 from promptpotter.application.maintenance.steps import STEPS
 from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
@@ -25,6 +25,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round_ending import RoundAdvance
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.holders import read_box
+from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.store import io as store_io
 from promptpotter.infrastructure.store.file_kinds import ledger_line
 from promptpotter.infrastructure.store.io import read_yaml, write_yaml
@@ -75,7 +76,7 @@ def _as_v091_wrote_it(stores: Stores, ledger: Path) -> Path:
             k: v for k, v in TypeAdapter(Job).dump_python(job, mode="json").items() if k not in ("command", "granted")
         }
         (jobs / "ended").mkdir(exist_ok=True)
-        old = {**doc, "stage": "running", "workspace": str(job.runs_under(root.home))}
+        old = {**doc, "stage": "running", "workspace": str(job.runs_under(root.home)), "code_revision": "v0.9.1"}
         (jobs / "ended" / f"{job.job_id}.json").write_text(json.dumps(old), encoding="utf-8")
     for path in (ledger, book.path, jobs / BOX_LOG_FILE):
         path.unlink()
@@ -612,7 +613,7 @@ def _asked(job_id: str, workspace: str) -> dict[str, object]:
         "kind": "campaign_launch",
     }
     who = {"job_id": job_id, "user_id": "u", "principal_id": "u", "workspace": workspace}
-    stamps = {"created_at": "2026-12-01T00:00:00Z", "producer_id": "1-dead", "code_revision": "rev"}
+    stamps = {"created_at": "2026-12-01T00:00:00Z", "producer_id": "1-dead"}
     return {"event": "asked", **who, "hop": None, "holder": holder, "command": None, "stage": "queued", **stamps}
 
 
@@ -653,6 +654,35 @@ def test_a_step_refuses_a_job_whose_workspace_lies_under_no_home_naming_the_box_
         with pytest.raises(StepRefusedError, match="line 2 asks a job in") as refused:
             list(translated(StepTree(tmp_path), _BOX_LINES))
         assert refused.value.path == box and box.read_bytes() == was, "a refused step wrote, or named another file"
+
+
+_NO_COMMIT = steps_from("03f23c97cd1c9e0c", "f07af957b0466967", STEPS)
+
+
+def test_a_step_drops_each_job_lines_commit_and_each_closure_line_and_no_other_byte(tmp_path: Path) -> None:
+    # A line it keeps stands raw: spaced, and holding a word outside ASCII a rewrite would re-escape.
+    kept = '{"event": "step_passed", "step": "reaper", "faults": ["café: ✓"]}'.encode()
+    commit = {"code_revision": "f" * 40}
+    named = (
+        {**_asked("j0", "projects/ada"), **commit},
+        {"event": "claimed", "job_id": "j0", "producer_id": "1-dead", **commit},
+        {"event": "adopted", "job_id": "j0", "producer_id": "1-dead", **commit},
+    )
+    closed = b'{"event":"landing_closed","target":"' + b"f" * 40 + b'"}'
+    (box := tmp_path / "jobs" / BOX_LOG_FILE).parent.mkdir()
+    box.write_bytes(
+        b"\n".join((json.dumps(named[0]).encode(), kept, closed, *(json.dumps(n).encode() for n in named[1:]), b""))
+    )
+    ((_step, said),) = translated(StepTree(tmp_path), _NO_COMMIT)
+    assert "3 job line(s) no longer naming a commit" in said and "1 closure line(s) dropped" in said, said
+    lines = box.read_bytes().split(b"\n")
+    assert len(lines) == 5 and lines[1] == kept, "the step moved a line it keeps, or kept a closure"
+    folded = read_box(box.parent)
+    assert not folded.faults and folded.jobs["j0"].producer_id == "1-dead", folded.faults
+    # A log holding neither is not rewritten: its bytes stand, whatever wrote them.
+    box.write_bytes(kept + b"\r\n")
+    ((_step, said),) = translated(StepTree(tmp_path), _NO_COMMIT)
+    assert "nothing to translate" in said and box.read_bytes() == kept + b"\r\n", said
 
 
 _FACTS_FILED_ONCE = steps_from("9ab505120376e654", "93d406c1512eecb4", STEPS)

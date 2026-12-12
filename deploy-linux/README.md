@@ -205,18 +205,26 @@ knowing:
 - **A restart signals the API alone** (`KillMode=process`): a run is its own process, so one in
   flight finishes and the returning API reads it off its lock. The app's unit is rewritten only by
   `./install-service.sh`.
-- **It refuses to land while a run on other code is live**: such a run writes ledger shapes the
-  landed code may refuse. Before anything moves, the running checkout's `close-admission <target>`
-  names every live job whose `code_revision` is not the target, and the script exits with nothing
-  changed. Re-run once that run pauses or ends. On a yes, every launch is refused until an API on the
-  target starts, so nothing starts on the old code mid-deploy; a deploy that fails before the restart
-  leaves launches refused until the next one lands.
+- **It refuses to land while a run on another landing key is live**: such a run writes ledger shapes
+  the landed code may refuse. Before anything moves, the running checkout's `deploy-wait` reads the
+  target's `promptpotter/infrastructure/landing_key.json` on stdin and, on another key, names every job
+  holding spend (`held …`); the script exits with nothing changed. Re-run once that run pauses or ends.
+  On `clear <path>` it takes the deploy lock at that path (`jobs/.deploy.lock`, `flock -w 5`; another
+  deploy holding it refuses with nothing changed), asks `deploy-wait` again under it, and holds it to
+  the restart: meanwhile every launch that starts its own process is refused (`landing`, "Deploying new
+  code") and the queue waits; a live run's own asks are admitted. `lslocks | grep deploy.lock` names
+  the holder.
+- **A killed deploy wedges nothing**: the kernel drops the lock with its last holder, which is the
+  script or a child still writing the tree (`uv sync`, the webapp build). From then the old API stands
+  on the target tree with admission open, and a queued launch starts at the next release, launch or
+  server tick. On a moved key that launch's worker lands the root at its entry and refuses while the old
+  API holds its producer lock (`land` writes no step under a live process): re-run `./update.sh`.
 - **It refuses to land code that cannot load the data root, and never rolls back once it wrote it.**
   Right after the checkout, the landed code's `land-data --dry-run` loads every file under the data
   root (a survivor is pinned in `docs/specs/data-root.generated.json`), its pending steps walked on a
   hard-link clone of the root, writing nothing to it; the API still serving is named, not refused, but a
   job still running or queued refuses (a step rewrites what it may write). On an `unloadable` line (a survivor's or a
-  run's), the script checks the previous commit back out, reopens admission to it, starts it again
+  run's), the script checks the previous commit back out, drops the deploy lock, starts it again
   and exits 1. A file no row names refuses the same way. Only a cache that will not load is dropped
   unasked. `--reset` (`./update.sh v0.8.19 --reset`) drops every account's run data besides,
   refused while a run is live. Last, with the API and the admin bot stopped, `land-data`

@@ -211,7 +211,7 @@ promptpotter = [
     "assets/model_catalogue.yaml",  # the shipped model rows the host's catalogue lies over
     "assets/behaviour_keys.json",   # each built-in optimizer's fingerprint (offline_run.py)
     "assets/estimator_corpus.json", # + the estimator's input its key names (optimizer_contract.py)
-    "application/maintenance/landing_key.json",  # the key a data root lands under (build_specs.py)
+    "infrastructure/landing_key.json",  # the key a data root lands under (build_specs.py)
     "assets/datasets/**/*.yaml",    # dataset definitions, family and install defaults
     "assets/datasets/**/*.md",      # + task framing and READMEs
     "assets/panels/**/*",           # Harbor task templates a panel recipe lays per row

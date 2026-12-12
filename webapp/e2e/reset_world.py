@@ -6,8 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from promptpotter.config.paths import JOBS_DIR, SHARED_CACHE_DIRS
-from promptpotter.infrastructure.data_root import LANDED_SCHEMA_FILE
+from promptpotter.config.paths import JOBS_DIR, LANDED_SCHEMA_FILE, SHARED_CACHE_DIRS
 from promptpotter.infrastructure.store.io import rmtree_robust, unlink_robust
 
 

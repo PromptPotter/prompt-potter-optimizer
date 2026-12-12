@@ -2126,6 +2126,35 @@ def _wipe_cycles(
                 root.parent.rmdir()
 
 
+# ---- r18b: a job line names no commit; no line closes admission -------------------------------------------------------
+
+_NAMED_A_COMMIT = frozenset({"asked", "claimed", "adopted"})
+
+
+def _no_line_names_a_commit(tree: StepTree) -> None:
+    """Each `asked`, `claimed` and `adopted` line of the box log loses its `code_revision`, and each `landing_closed`
+    line goes: a deploy's lock closes admission now (`jobs/interlock.py::admission_closed`). Every other line stands
+    byte for byte, and a log holding neither is not rewritten."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        kept: list[str] = []
+        lines = tree.read(box).decode("utf-8").split("\n")
+        for at, line in enumerate(lines):
+            try:
+                row = json.loads(line) if line.strip() else None
+            except ValueError as exc:
+                raise StepRefusedError(box, f"line {at + 1} is not JSON: {exc}") from exc
+            if isinstance(row, dict) and row.get("event") == "landing_closed":
+                tree.did["closure line(s) dropped"] += 1
+                continue
+            if isinstance(row, dict) and row.get("event") in _NAMED_A_COMMIT and "code_revision" in row:
+                del row["code_revision"]
+                line = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+                tree.did["job line(s) no longer naming a commit"] += 1
+            kept.append(line)
+        if kept != lines:
+            tree.write(box, "\n".join(kept).encode("utf-8"))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2255,5 +2284,11 @@ STEPS: tuple[Step, ...] = (
         "03f23c97cd1c9e0c",
         "r05: a fork's mint files its ask and what its cut read",
         _fork_asks_are_starts,
+    ),
+    Step(
+        "03f23c97cd1c9e0c",
+        "f07af957b0466967",
+        "landing: a job line names no commit; no line closes admission; the deploy lock is a row",
+        _no_line_names_a_commit,
     ),
 )

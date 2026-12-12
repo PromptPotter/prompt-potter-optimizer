@@ -1,24 +1,54 @@
-"""Who may admit: an OS file lock over the jobs dir."""
+"""Who may admit: an OS file lock over the jobs dir, closed while a deploy is in flight or the root has landed other
+code than this process's."""
 
 import contextlib
 import math
 import threading
 from collections.abc import Iterator
+from enum import StrEnum
 from pathlib import Path
 from typing import ClassVar
 
-from promptpotter.config.paths import ADMISSION_LOCK
-from promptpotter.config.settings import CODE_REVISION, LOCK_TIMEOUT
-from promptpotter.domain.records.box import Box
-from promptpotter.infrastructure.store.io import refuse_on_event_loop, take_lock
+from promptpotter.config.paths import ADMISSION_LOCK, DEPLOY_LOCK
+from promptpotter.config.settings import LOCK_TIMEOUT
+from promptpotter.infrastructure.landed import landed_as_stamped, landing_key
+from promptpotter.infrastructure.store.io import probe_lock, refuse_on_event_loop, take_lock
 from promptpotter.shared.errors import UnavailableError
 
 
-def landing_of(box: Box) -> str | None:
-    """The code a landing admits alone, while THIS process runs other code; ``None`` admits. Never reopened: the
-    restarted API runs that code."""
-    target = box.landing
-    return target if target and target != CODE_REVISION else None
+class AdmissionClosed(StrEnum):
+    """Why admission is closed. DEPLOY: `deploy-linux/update.sh` holds the deploy lock, so a job that starts its own
+    process from the tree (a `machine` slot's) waits; one a live run makes inside its own process is admitted.
+    OTHER_KEY: the root landed under another key than this code's, so this process admits nothing."""
+
+    DEPLOY = "deploy"
+    OTHER_KEY = "other_key"
+
+
+# Each answer's (title, words): a refused ask's and the machine's notice. Served to every account: no server path.
+ADMISSION_CLOSED_WORDS: dict[AdmissionClosed, tuple[str, str]] = {
+    AdmissionClosed.DEPLOY: ("Deploying new code", "a deploy is in flight; launches resume when it ends"),
+    AdmissionClosed.OTHER_KEY: (
+        "Landing new code",
+        "this server's code and the data root's landing differ; launches resume once it restarts on the landed code",
+    ),
+}
+assert ADMISSION_CLOSED_WORDS.keys() == set(AdmissionClosed)
+
+
+def deploy_lock(jobs_dir: Path) -> Path:
+    """The lock `deploy-linux/update.sh` holds by `flock(1)`, which `probe_lock`'s shared `flock` reads as held."""
+    return jobs_dir / DEPLOY_LOCK
+
+
+def admission_closed(jobs_dir: Path) -> AdmissionClosed | None:
+    """Why admission over *jobs_dir* is closed, or ``None``. A stamp naming no key, and no stamp, close nothing. The
+    stamp is read first: a process the root has moved past admits nothing, a deploy in flight or not."""
+    landed = landed_as_stamped(jobs_dir)
+    if landed is not None and landed.key not in (None, landing_key()):
+        return AdmissionClosed.OTHER_KEY
+    with probe_lock(deploy_lock(jobs_dir)) as held:
+        return AdmissionClosed.DEPLOY if held else None
 
 
 class AdmissionGate:

@@ -8,9 +8,6 @@ the old area sections and is superseded by the root it names, or by none.
 
 ## The gate and the suite
 
-- **A step proof over the leg homes costs ~300 times the facts it removes** (r18, 12-11; R18): a gate check walking
-  the pending steps over each base leg home · ≈ 24.8 s of gate against 0.08 s of facts it would remove; struck, its
-  design to `r18b` (`code-debt-cleanup.md` § R18, "A step has no generic proof").
 - **Pytest is the changed gate's wall, and doubles beside the stack** (gate-hubs draft, 12-11; R30): `gate.py --only
   pytest` · desk, 16 cores · 361 s alone, 753–1008 s inside a changed gate; each test file's import closure reaches
   88–91% of the package's 439 modules, so no sound narrowing exists on a product edit · owed: what pytest contends

@@ -10,8 +10,13 @@ from typing import IO
 
 from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.capacity import resolve_run_capacity
-from promptpotter.application.jobs.interlock import AdmissionGate, landing_of
-from promptpotter.config.settings import CODE_REVISION, settings
+from promptpotter.application.jobs.interlock import (
+    ADMISSION_CLOSED_WORDS,
+    AdmissionClosed,
+    AdmissionGate,
+    admission_closed,
+)
+from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import (
     LAUNCH_MOVES,
@@ -34,7 +39,6 @@ from promptpotter.domain.records.box import (
     JobLanded,
     JobQueued,
     JobStarted,
-    LandingClosed,
     LaunchLine,
     StepPassed,
     asked_job,
@@ -43,6 +47,7 @@ from promptpotter.domain.records.box import (
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, held_faults, in_flight
+from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.shared.clock import iso_z, utcnow_iso
@@ -114,9 +119,9 @@ class JobRegistry:
     def _box(self) -> Box:
         return self._log.box()
 
-    def _producer(self) -> tuple[str, str]:
+    def _producer(self) -> str:
         # Not at construction: the token takes a process-lifetime lock, and a reader is no producer.
-        return this_producer(self.jobs_dir), CODE_REVISION
+        return this_producer(self.jobs_dir)
 
     def create(
         self,
@@ -131,13 +136,11 @@ class JobRegistry:
     ) -> Job:
         """A launch ASKED: with a slot (``STARTING``) or a place in the queue."""
         with self.admission_gate():
-            if (landing := self.landing()) is not None:
-                raise UnavailableError(
-                    f"This box is landing code {landing[:12]} and admits nothing else until it "
-                    "restarts on it. Nothing was started; launch again shortly.",
-                    code="landing",
-                )
-            producer_id, code_revision = self._producer()
+            # A deploy holds only a job that starts its own process from the tree; a live run's own ask is admitted.
+            closed = self.admission_closed()
+            if closed is AdmissionClosed.OTHER_KEY or (closed is AdmissionClosed.DEPLOY and holder.slot == "machine"):
+                _title, words = ADMISSION_CLOSED_WORDS[closed]
+                raise UnavailableError(f"{words.capitalize()}. Nothing was started.", code="landing")
             asked = JobAsked(
                 job_id=secrets.token_urlsafe(12),
                 user_id=user_id,
@@ -148,8 +151,7 @@ class JobRegistry:
                 command=command,
                 stage=stage,
                 created_at=utcnow_iso(),
-                producer_id=producer_id,
-                code_revision=code_revision,
+                producer_id=self._producer(),
             )
             self._log.append(asked)
         return asked_job(asked)
@@ -249,9 +251,9 @@ class JobRegistry:
         return await rung_until(lambda: take(self._box()), self._log.path)
 
     def _claim_head(self) -> str | None:
-        # A landing holds the queue: what an older process promotes, it starts on older code.
+        # A deploy or a landing past this code holds the queue: what it promotes starts on the tree it reads.
         with self.admission_gate():
-            if not self.has_room(1) or self.landing() is not None:
+            if not self.has_room(1) or self.admission_closed() is not None:
                 return None
             asks = self._box().asks
             for job in self.queue_order():
@@ -280,8 +282,7 @@ class JobRegistry:
         match move:
             case LaunchMove.CLAIM:
                 # The claimer holds it until the process it starts adopts it.
-                producer_id, code_revision = self._producer()
-                line = JobClaimed(job_id=job_id, producer_id=producer_id, code_revision=code_revision)
+                line = JobClaimed(job_id=job_id, producer_id=self._producer())
             case LaunchMove.ADMIT:
                 line = JobAdmitted(job_id=job_id, at=utcnow_iso(), granted=granted)
             case LaunchMove.LAND:
@@ -313,21 +314,20 @@ class JobRegistry:
         with self.admission_gate():
             if (job := self.get(job_id)) is None or not self.in_flight(job):
                 return None
-            producer_id, code_revision = self._producer()
-            self._log.append(adopted := JobAdopted(job_id=job_id, producer_id=producer_id, code_revision=code_revision))
+            self._log.append(adopted := JobAdopted(job_id=job_id, producer_id=self._producer()))
             return moved(job, adopted)
 
-    def landing(self) -> str | None:
-        return landing_of(self._box())
+    def admission_closed(self) -> AdmissionClosed | None:
+        return admission_closed(self.jobs_dir)
 
-    def close_for_landing(self, target: str) -> list[Job]:
-        """Admission closes to every process not on *target*, unless a live job on other code holds it
-        open; those are returned, and nothing is closed."""
+    def holding_a_landing_to(self, key: str) -> list[Job]:
+        """The jobs a landing to *key* waits on: none where it moves no shape (*key* is this code's), else every job
+        holding spend, since a step rewrites what a live run writes. Read under the admission gate, so an ask that
+        read the deploy lock free has filed its line before this answers."""
+        if key == landing_key():
+            return []
         with self.admission_gate():
-            held = [job for job in self.list_holding_spend() if job.code_revision != target]
-            if not held:
-                self._log.append(LandingClosed(target=target))
-            return held
+            return self.list_holding_spend()
 
     def stops(self, job_id: str, ended: BaseException) -> CycleHop | None:
         """The cycle whose stop the raise *ended* declares, asked by the job's exit before its release
@@ -406,7 +406,7 @@ class JobRegistry:
         QUEUED line) nor claimed or adopted by another producer since."""
         box = self._box()
         job = box.jobs.get(job_id)
-        return job is not None and job_id not in box.asks and job.producer_id == self._producer()[0]
+        return job is not None and job_id not in box.asks and job.producer_id == self._producer()
 
     def list_all(self, *, user_id: str | None = None) -> list[Job]:
         """Every job the box log holds, released ones included, newest first."""
