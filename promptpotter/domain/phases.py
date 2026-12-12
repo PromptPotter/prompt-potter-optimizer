@@ -4,7 +4,15 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction
+from promptpotter.domain.command_kinds import (
+    INNER_ARMS_REFUSAL,
+    INNER_LAUNCH_REFUSAL,
+    INNER_PAUSE_REFUSAL,
+    INNER_SKIP_REFUSAL,
+    CommandKind,
+    NextAct,
+    RunAction,
+)
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import FrozenModel
@@ -249,13 +257,13 @@ class ProducerReading(FrozenModel):
         return self.open_for_s is not None and self.open_for_s >= CALL_HOLDS_AFTER_S
 
 
-# Read by the served admission and the refusing command alike (``CyclePayload.inner_refusal``).
-INNER_LAUNCH_REFUSAL = "An inner run is launched by the outer cell that measures it."
-INNER_PAUSE_REFUSAL = "An inner run stops with the outer run that spawned it. Pause the outer run instead."
-INNER_ARMS_REFUSAL = "An inner run never holds for an operator's arms."
-INNER_SKIP_REFUSAL = (
-    "An inner run is one cell of an outer measurement, and a cut searchpoint would change what that cell measured."
-)
+# `RunState`'s inner branches say each kind's row's sentence (`Row.on_inner`), as the refusing command and the served
+# offer do.
+# What a loop press says of a cycle no run holds: its run state's, and its handler's for an ask that found no job
+# holding the cycle (`cycle_acts.py::accepted_standing`).
+PAUSE_NO_RUN = "No run of this cycle is in flight to pause."
+SKIP_NO_WALK = "No searchpoint is being scored to skip."
+ARMS_NO_GATE = "This cycle is not holding for a round's arms."
 LOOKAHEAD_NO_RUN = "No run of this cycle is in flight to hold calls ahead for."
 
 
@@ -310,7 +318,7 @@ class RunState(NamedTuple):
         """Why `pause` is refused; empty where it is admitted."""
         if self.inner:
             return INNER_PAUSE_REFUSAL
-        return "" if self.producer.attached else "No run of this cycle is in flight to pause."
+        return "" if self.producer.attached else PAUSE_NO_RUN
 
     @property
     def _walking(self) -> bool:
@@ -322,7 +330,7 @@ class RunState(NamedTuple):
         """Why `skip-searchpoint` is refused; empty where it is admitted."""
         if self.inner:
             return INNER_SKIP_REFUSAL
-        return "" if self._walking else "No searchpoint is being scored to skip."
+        return "" if self._walking else SKIP_NO_WALK
 
     @property
     def lookahead_refusal(self) -> str:
@@ -338,7 +346,7 @@ class RunState(NamedTuple):
         if self.inner:
             return INNER_ARMS_REFUSAL
         if self.run_phase is not RunPhase.GATE:
-            return "This cycle is not holding for a round's arms."
+            return ARMS_NO_GATE
         if not keep:
             return ""
         if not self.drafts:

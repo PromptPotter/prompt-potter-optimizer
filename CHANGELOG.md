@@ -27,6 +27,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A head-to-head ends on its command's lines** (status and each arm's job), then its evidence line, and its price lists the arms as a table.
 - **A refused Ctrl+C stop prints like any refusal**, on stderr with its notes.
 - **`--step-rounds` on a fork or a check-in is refused up front.**
+- **A refused command stays on record as refused**: the command log keeps it, ended `rejected` with its reason, and the account trail reads `<kind> refused` (`<kind> failed` where it crashed, `voided` where no run took it, `cancelled` where it was stopped or its process died before it ended). Re-sending a corrected command under the same `Idempotency-Key` is now refused `idempotency_key_reused`: send it under a new key. A pause, skip, arms answer or one-round look-ahead whose run let go of the cycle before it acted ends `rejected` in that command's own words. On an inner run you drilled into, a control you may not use says why instead of "not yours to set". `--json` on `post-bulletin`, `set-coupon` and `delete-account` no longer prints `answer`.
 - **An incomplete origin's refusal names its kept check-in once.**
 - **Init's refusals are one short sentence naming what to do** (a drifted `resume`, a head-to-head arm, a panel's `axes:`/`tasks:`, a pipeline); the details carry the rest.
 - **The optimizer setup's model row is an ordinary model row**: listed in order, and shown movable by the optimizer where the optimizer steers the model.

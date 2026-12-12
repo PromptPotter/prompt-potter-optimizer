@@ -7,7 +7,6 @@ import functools
 import json
 import os
 from collections.abc import Callable
-from typing import Any
 
 import pytest
 from factories import cycle_result, fact_root, workspace
@@ -16,7 +15,7 @@ from world import World
 from edges.security_world import _attached_alike, _destroyed, _forked, _HeldCycle, _producer_died
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands import cycle_acts, measuring
-from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target, followed_cycle
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree
 from promptpotter.application.jobs.launcher.admission import Asked, paid_pass, request_jobs
@@ -26,7 +25,7 @@ from promptpotter.application.read_params import HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config import settings as settings_mod
-from promptpotter.domain.bench import PassRefusal
+from promptpotter.domain.bench import BenchScore, PassRefusal
 from promptpotter.domain.campaign import CampaignRefusedError
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import CleanupEmptyCyclesPayload, DeleteCyclePayload, PauseCyclePayload
@@ -273,11 +272,8 @@ async def test_a_terminals_act_by_an_id_prefix_reports_the_campaign_it_acted_on_
     )
     score = cycle_result([0.4], 0.3, []).bench
 
-    async def graded(_: object) -> Applier[Any]:
-        async def scored() -> object:
-            return score
-
-        return Applier(scored)
+    async def graded(_: object) -> BenchScore:
+        return score
 
     monkeypatch.setattr(measuring, "held_out", graded)
     benched = await cmd_held_out(argparse.Namespace(stores=workspace(), campaign=prefix))

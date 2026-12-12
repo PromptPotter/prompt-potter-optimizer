@@ -38,7 +38,7 @@ from promptpotter.application.scoring.formula.compiler import campaign_terms
 from promptpotter.connectors import upload_connector
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
-from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import ResolveOriginPayload
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.failures import OptimizerPromptParseError
@@ -427,6 +427,18 @@ def test_a_drafts_read_says_whether_a_turn_is_owed(built_stores: Stores, offline
     for case, (draft, owed) in cases.items():
         built_stores.drafts.write_draft(draft)
         assert asyncio.run(reopen_draft(built_stores, draft.draft_id)).turn_owed is owed, case
+
+
+def test_a_new_draft_a_turn_set_up_files_no_turn(
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores, knobbed_upload: _KnobbedUpload
+) -> None:
+    # The terminal reads the draft's read first, so it never files a `resolve-origin` to ask: its Start alone is filed.
+    built_stores.drafts.write_draft(owned_draft(built_stores, knobbed_upload.draft_id).patch(resolver_ran=True))
+    monkeypatch.setattr(sys, "argv", ["promptpotter", "--json", "new", "--draft", knobbed_upload.draft_id])
+    with contextlib.suppress(SystemExit):
+        cli_main.main()
+    kinds = [record.kind for _, record in built_stores.commands.book().lines()]
+    assert kinds == [CommandKind.START_CHECKIN], kinds
 
 
 def test_an_edit_lays_over_the_drafts_config_depth_first(built_stores: Stores, knobbed_upload: _KnobbedUpload) -> None:

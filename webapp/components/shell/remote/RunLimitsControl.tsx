@@ -205,7 +205,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
             checked={overshoot}
             label="Hold each call at its node's mean bill"
             locked={disabled || pending}
-            lockedNote={files ? "saving" : filer.refusal?.label}
+            lockedNote={files ? "saving" : filer.refusal("set-limits")?.label}
             onChange={() =>
               void send(
                 { overshoot: !overshoot },

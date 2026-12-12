@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | OPEN | `Applier(` 18/5 · `inner_refusal` 21/4 | L | R04; decision: a last claim's refusal |
+| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 | L (r01c) | r01b: offers, a draft's turn refusal, presses taken by their run; r01c: a per-read host column, the listing a read; r01e: a launch's ending on its box END line, waits on R18's box-line step |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
@@ -64,10 +64,10 @@ stands · keys: L moved once (an empty step).
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
-Lane A, after R05 · **OPEN** · probe: `git grep -cE "Applier\(" -- promptpotter` 18 / 5 files;
-`git grep -c "inner_refusal" -- promptpotter` 21 / 4 files · keys: L (the command log) · files: `commands/`,
-`command_kinds.py`, `command_payloads.py`, `phases.py` · needs: R04; the decision whether a last claim's refusal
-withholds the offer ([`roadmap.md`](roadmap.md) § Forks left to the operator).
+Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · keys: L (the command log) · files: `commands/`,
+`command_kinds.py`, `command_payloads.py`, `phases.py` · needs: `r01b` (offers, a draft's turn refusal, presses taken
+by their run), `r01c` (a per-read host column, the listing a read), `r01e` (a launch's ending on its box END line; waits
+on R18's box-line step).
 
 - **Every launch's ending files on its box END line** (w10-jobs, r04): every launch, queued or not, is asked with
   its command id and ends on its box log ended line: the refusal no run of it declared (`JobEnded.refusal`) and what
@@ -75,29 +75,16 @@ withholds the offer ([`roadmap.md`](roadmap.md) § Forks left to the operator).
   (`LaunchStanding`), which R01 re-sources; beside it `machine_status.py::machine_status` words them by job,
   `quota.py::campaigns_today` asks only whether one was filed, and `run_state.py::derive_run_state` serves a cycle's
   last claim's (`RunState.refused_with`). Root: a launch's ending is its command's, filed once by kind. **Rides
-  with:** area 06's chain. **Re-test:** a released launch's ending is read off its command.
+  with:** area 06's chain, `r01b` link 7; waits on R18's box-line step. **Re-test:** a released launch's ending is read off its command.
 - **Propose reads the launch refusal, not its turn's** (x14-refuse, 12-02): a check-in's Propose is disabled
   by the draft's served `launch_refusal`, which also holds refusals that bar a launch but not a check-in turn,
   so a draft a turn could serve can read refused. Root: the draft serves its turn's own refusal beside the
-  launch's. **Re-test:** a draft refused only for launch offers Propose.
-- **An inner run's refused act says "not yours to set"** (webapp-v2 landing fix pass, 12-05).
-  - `webapp/lib/hooks/useFiles.ts::useFiles` reads the path's own campaign (S1c), whose deep read serves `filable`
-    without the kinds whose payload declares an `inner_refusal` (`hierarchy_subtree.py`), so no such control is
-    offered. Its one `filable_refusal` still says "not yours to set" for those kinds, which is wrong for them.
-  - Root: the offer and its reason are one domain rule, read by the dispatcher (`dispatcher.py::_inner_refusal`) and
-    the served `filable` alike. The refusal is served per reason, as groups of kinds with their sentence, on the
-    account read and the deep read. It reaches `command_payloads.py` (each payload's `inner_refusal`, this root's row
-    "A command kind's inner refusal and retry match ride its payload") and `phases.py` (its `INNER_*_REFUSAL`).
-  - **Re-test:** on a drilled-in inner run, no control for an inner-refused kind looks operable, and each says its
-    kind's own refusal.
-- **A command kind's inner refusal and retry match ride its payload** (x21-payloads, 12-03):
-  `command_payloads.py::CyclePayload.inner_refusal` and `CommandPayload.unmatched` are per-kind facts beside
-  `command_kinds.py::Row`, read by `dispatcher.py::_inner_refusal`, the dispatcher's retry match and `command_log.py`.
-  Root: two `Row` fields, read by `kind`. **Re-test:**
-  `git grep -cE "inner_refusal: ClassVar|unmatched: ClassVar" -- promptpotter` 14 → 0.
+  launch's. **Rides with:** `r01b` links 5–6 (operator, 2026-12-12: a last launch refused keeps Start offered,
+  worded "last launch refused"). **Re-test:** a draft refused only for launch offers Propose.
 - **A read is filed as a command** (g3-schedule, 12-09): `list-api-tokens` appends `commands.jsonl` and moves the
   workspace feed, which is why the walk needs a writer project (`touch-writes`). Root: a read goes through a read
-  route. **Re-test:** after the walk, the walk home's `commands.jsonl` is unchanged.
+  route. **Rides with:** `r01c` (operator, 2026-12-12: no host tool; a per-read host column). **Re-test:** after the walk, the walk home's
+  `commands.jsonl` is unchanged.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
@@ -207,7 +194,7 @@ Lane A, after R06 · **PARTLY** (consent is on `Log`, `c36aa08f1`) · probe:
 - **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
   makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
   so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
-  steps around it (`dispatcher.py::Applier.erases_filing`). Root: the workspace is an anchor that only
+  steps around it (`dispatcher.py::Handled.erases_filing`). Root: the workspace is an anchor that only
   an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
   `NotFoundError` and leaves no directory.
 

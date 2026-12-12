@@ -8,8 +8,8 @@ import { useLineageTree } from "@/lib/state/lineage";
 // the exhibit's follower included) or the account itself (`/auth/me`).
 export type ActSubject = CyclePath | "account" | null;
 
-// Whether the reader files a kind, and what a control for one it does not says (served).
-export type Files = ((kind: Filable) => boolean) & { refusal: Said | null };
+// Whether the reader files a kind, and what a control for one it does not says (served, per kind).
+export type Files = ((kind: Filable) => boolean) & { refusal: (kind: Filable) => Said | null };
 
 // The one door to the reader's kinds (`command_kinds.py::filable`), for an act no read offers:
 // read off the read that answered the subject the act files on, never the viewed cycle's.
@@ -20,5 +20,6 @@ export function useFiles(on: ActSubject): Files {
   const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));
   const read = account ? me : tree?.facts.deep;
   const files = (kind: Filable) => read?.filable.includes(kind) ?? false;
-  return Object.assign(files, { refusal: read?.filable_refusal ?? null });
+  const refusal = (kind: Filable) => read?.filable_refusals.find((group) => group.kinds.includes(kind))?.said ?? null;
+  return Object.assign(files, { refusal });
 }

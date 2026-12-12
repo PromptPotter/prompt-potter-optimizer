@@ -281,15 +281,16 @@ async def test_an_accounts_trail_holds_its_sign_in_consent_and_commands_in_time_
     inner_subject = Subject.of((trail_hop, inner_hop)).key
     inner_run = StartRunPayload(campaign_id=inner_hop.campaign_id, cycle_id=inner_hop.cycle_id)
     stores.commands.append(_command(inner_run, "1999-01-01T00:00:00Z", inner_subject))
-    inner_line = ("start-run", f"{trail_hop.campaign_id}>{inner_hop.campaign_id}/{inner_hop.cycle_id}")
+    # Each filing's filer is gone and none ended, so each reads as the log folds it: cancelled.
+    inner_line = ("start-run cancelled", f"{trail_hop.campaign_id}>{inner_hop.campaign_id}/{inner_hop.cycle_id}")
     trail = account.tenant_trail(stores)
-    assert trail.lines[0][1:3] == inner_line, "what ran in a campaign's inner tree left no line"
+    assert trail.lines[0][1:3] == inner_line, "what was asked in a campaign's inner tree left no line"
     assert [(line.what, line.subject) for line in trail.lines[1:]] == [
-        ("start-run", f"{trail_hop.campaign_id}/{trail_hop.cycle_id}"),
+        ("start-run cancelled", f"{trail_hop.campaign_id}/{trail_hop.cycle_id}"),
         ("account_created", ""),
         ("signed_in", "google"),
         ("terms_accepted", TERMS_VERSION),
-        ("mint-campaign", ""),
+        ("mint-campaign cancelled", ""),
     ], "an account event left no line or left two, or the merge lost the order"
     ada = stores.users.load()
     assert ada is not None

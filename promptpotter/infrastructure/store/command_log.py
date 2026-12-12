@@ -449,7 +449,7 @@ class CommandLog(Log[CommandLogRow]):
                     f"command {record.command_id} is already filed; send a new call under an id of its own",
                     code="command_id_reused",
                 )
-            matched = not record.payload.unmatched
+            matched = record.kind.retry_keyed
             key = record.subject, record.kind, record.act_digest, record.idempotency_key
             if matched and book.keyed(*key) is not None:
                 raise ConflictError(

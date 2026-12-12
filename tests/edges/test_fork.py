@@ -22,7 +22,7 @@ from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.domain.arms import Measured
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig
-from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS, CycleState
@@ -360,6 +360,14 @@ def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(worl
     )
     assert stores.campaigns.holder(hop) is None, "a withdrawn launch still claims the parent"
     assert stores.campaigns.last(hop, CycleSupersededRecord) is not None, "the fork never took"
+
+
+def test_a_fork_off_a_parent_no_job_holds_files_no_pause_on_it(displaced: Shared) -> None:
+    # No run would take it, so a pause filed there reads `pause refused` on a trail whose asker never asked one.
+    with displaced.reading() as stores:
+        kinds = [record.kind for _, record in stores.commands.book().lines()]
+    assert CommandKind.FORK_CYCLE in kinds, kinds
+    assert CommandKind.PAUSE not in kinds, "a fork asked a pause of a parent no run held"
 
 
 def test_a_forks_lift_levels_stand_on_its_parents_ladder_as_it_stood_at_its_cut(

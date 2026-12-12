@@ -2,8 +2,10 @@
 (`promptpotter/infrastructure/store/command_log.py`)."""
 
 import asyncio
+import contextlib
 import functools
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -14,33 +16,44 @@ from pydantic import SecretStr
 from world import Shared, World, minted_plans
 
 from edges.factories import declaration_of, minted_inner_tree, run_holding
+from edges.identity_world import _DeclaredLaunch, _MintedRoot
 from edges.security_world import _GONE_FILER, _forked
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts, launching, measuring
-from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, replay_of
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Handled, replay_of
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.datasets.draft_campaign import new_draft
+from promptpotter.application.hierarchy_subtree import hierarchy_subtree
 from promptpotter.application.initialization.mint import fresh_campaign_id, resolve_cycle_plan
-from promptpotter.application.jobs.launcher.admission import PassStoppedError, admitted, paid_pass
+from promptpotter.application.initialization.open_cycle import enter_cycle
+from promptpotter.application.initialization.wiring import declare_run_wiring
+from promptpotter.application.jobs.launcher.admission import PassStoppedError, admitted, paid_pass, request_jobs
 from promptpotter.application.jobs.reaper import sweep_dead_cycles
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.run_phase_control import RunControl
+from promptpotter.application.run_phase_control import RunBoundary, RunControl
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob, StandingEffect
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord
-from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_kinds import INNER_PAUSE_REFUSAL, INNER_TREE_REFUSAL, CommandKind, Door, filable
 from promptpotter.domain.command_payloads import (
-    PAYLOAD_MODELS,
+    UNARMED,
     AcceptTermsPayload,
+    BlockEmailPayload,
     CancelPayload,
+    CommandPayload,
     DeleteCampaignPayload,
     DeleteCyclePayload,
     DiscardDraftPayload,
     EditDraftCampaignPayload,
+    ForkCyclePayload,
+    LookaheadPress,
+    MintCampaignPayload,
     PauseCyclePayload,
+    ResolveOriginPayload,
     SetApiKeyPayload,
+    SetSampleLookaheadPayload,
     SetUserSettingsPayload,
     SkipSearchpointPayload,
     StartCheckinPayload,
@@ -49,16 +62,25 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, Subject
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.hierarchy import RunAdmission
-from promptpotter.domain.phases import INNER_PAUSE_REFUSAL, RUN_PHASE_INFO, RunPhase, StopReason
+from promptpotter.domain.hierarchy import HierarchyCampaign, RunAdmission
+from promptpotter.domain.job import CampaignLaunch
+from promptpotter.domain.phases import LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, RUN_PHASE_INFO, RunPhase, StopReason
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.store.account_trail import workspace_lines
 from promptpotter.infrastructure.store.command_log import CommandLog
-from promptpotter.infrastructure.store.stores import inner_tree
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.infrastructure.store.user_store import UserStore
-from promptpotter.shared.errors import PayloadInvalidError, PotterError
-from promptpotter.shared.identity import acting_principal
+from promptpotter.shared.errors import ConflictError, NotFoundError, PayloadInvalidError, PotterError
+from promptpotter.shared.identity import (
+    CAMPAIGN_BABYSIT_CAP,
+    CAMPAIGN_LOOKAHEAD_CAP,
+    IdentityContext,
+    acting_principal,
+    default_identity,
+)
 from promptpotter.shared.measurement_context import MeasurementRole
 
 type _Reading = tuple[str, str, str, str, int]
@@ -86,8 +108,8 @@ class _Log:
         # What the walk a pass's act stands for reads of its run control, by its row.
         self.controls: dict[str, str] = {}
 
-        async def acting(dispatched: Any) -> Applier[None]:
-            return Applier(self.acts[getattr(dispatched.payload, "candidate_id", "settings")])
+        async def acting(dispatched: Any) -> None:
+            await self.acts[getattr(dispatched.payload, "candidate_id", "settings")]()
 
         monkeypatch.setattr(measuring, "verify_candidate", acting)
 
@@ -338,8 +360,8 @@ async def test_deleting_its_campaign_its_cycle_or_its_draft_moves_nothing_of_a_c
 async def _drafted(monkeypatch: pytest.MonkeyPatch, log: _Log, key: str) -> tuple[str, CommandCall[Any]]:
     """A draft written under *key* and its edit sent, the edit an act that returns."""
 
-    async def edited(_: object) -> Any:
-        return Applier(_returns)
+    async def edited(_: object) -> None:
+        await _returns()
 
     monkeypatch.setattr(campaign_acts, "edit_draft_campaign", edited)
     draft = new_draft(slug=key, basis=DatasetBasis(dataset=key), n_samples=1, sample_preview=[], headers=[])
@@ -362,13 +384,9 @@ async def test_a_starts_mint_lands_its_drafts_commands_on_the_cycle_and_its_retr
         plan = resolve_cycle_plan(starting, effective_config(declared.spec), declared.purpose, rows)
     moved, edit = await _drafted(monkeypatch, log, "moved")
 
-    async def started(_: object) -> Applier[LaunchAnswer]:
-        async def asked() -> LaunchAnswer:
-            return LaunchAnswer(
-                command_id="start", launches=[LaunchedJob(job_id="started", hop=None, what="the Start")]
-            )
-
-        return Applier(asked, ack="accepted")
+    async def started(_: object) -> Handled[LaunchAnswer]:
+        launches = [LaunchedJob(job_id="started", hop=None, what="the Start")]
+        return Handled(LaunchAnswer(command_id="start", launches=launches), ack="accepted")
 
     monkeypatch.setattr(launching, "start_checkin", started)
     start = CommandCall(StartCheckinPayload(draft_id=moved), "start", door=Door.HOST)
@@ -386,15 +404,37 @@ async def test_a_starts_mint_lands_its_drafts_commands_on_the_cycle_and_its_retr
     assert await log.reading("moved", edit) == ("applied", "completed", "completed", "NotFoundError", 1)
 
 
+async def _inner_leaf(log: _Log, world: World) -> tuple[Stores, CycleHop]:
+    """A campaign minted in the inner tree *log*'s cycle owns, as an outer run's cell mints one: that tree's stores."""
+    stores = log.stores
+    inner_dir = minted_inner_tree(stores, log.hop.campaign_id, log.hop.cycle_id).projects_root
+    (inner_dir / stores.tenant_id).mkdir(exist_ok=True)
+    inner = inner_tree(stores, (log.hop,))
+    return inner, await World(inner, world.net, world.scratch / "inner").minted()
+
+
+async def test_an_inner_trees_deep_read_says_a_kind_an_inner_run_refuses_in_its_own_words(
+    command_log: _Log, world: World
+) -> None:
+    # Never "not yours to set": its reader holds the kind, and the inner run is what refuses it.
+    log, stores = command_log, command_log.stores
+    _, leaf = await _inner_leaf(log, world)
+    address = Subject(leaf.campaign_id, inside=(log.hop,)).address
+    entry = hierarchy_subtree(stores, address, None, None, moment=None)
+    assert isinstance(entry, HierarchyCampaign) and entry.facts.deep is not None
+    deep = entry.facts.deep
+    assert CommandKind.DELETE_CYCLE in filable(stores.identity) and CommandKind.DELETE_CYCLE not in deep.filable
+    # A control reads the first group holding its kind (`useFiles.ts`): one group holds it, the inner run's.
+    said = [group.said.label for group in deep.filable_refusals if CommandKind.DELETE_CYCLE in group.kinds]
+    assert said == [INNER_TREE_REFUSAL], "an inner run's refusal read as its reader's rung"
+
+
 async def test_an_inner_cycle_takes_its_own_pass_and_refuses_a_kind_never_addressing_it(
     command_log: _Log, world: World
 ) -> None:
     # Its own loop's run refuses a pause sent into it.
-    log, stores = command_log, command_log.stores
-    inner_dir = minted_inner_tree(stores, log.hop.campaign_id, log.hop.cycle_id).projects_root
-    (inner_dir / stores.tenant_id).mkdir(exist_ok=True)
-    inner = inner_tree(stores, (log.hop,))
-    leaf = await World(inner, world.net, world.scratch / "inner").minted()
+    log = command_log
+    inner, leaf = await _inner_leaf(log, world)
     leaf_dir = inner.campaigns.cycle_dir(leaf)
     into_leaf = Subject.of((log.hop, leaf)).command_fields
     CycleEventLog.open(CycleDir(leaf_dir)).append(RunPhaseRecord(state=Running()))
@@ -424,20 +464,22 @@ async def test_an_inner_cycle_takes_its_own_pass_and_refuses_a_kind_never_addres
     assert await log.reading("inner-422", unaddressed) == unfiled
 
 
+@contextlib.asynccontextmanager
+async def _in_a_paid_pass(stores: Stores, net: Router, scratch: Path) -> AsyncIterator[CycleHop]:
+    """A campaign minted, inside a bench pass paid on its cycle: the pass a pause sent under it parks."""
+    held = await World(stores, net, scratch).minted()
+    at = stores.campaigns.campaign_cycle(held)
+    async with paid_pass(stores=stores, pass_kind=MeasurementRole.BENCH, at=at, declared=Budget(), sends=()):
+        yield held
+
+
 async def test_a_pause_sent_under_a_pass_parks_its_outer_cycle(
     command_log: _Log, offline: Router, tmp_path: Path
 ) -> None:
     stores = command_log.stores
-    held = await World(stores, offline, tmp_path).minted()
     said: list[str] = []
     with pytest.raises(PassStoppedError):
-        async with paid_pass(
-            stores=stores,
-            pass_kind=MeasurementRole.BENCH,
-            at=stores.campaigns.campaign_cycle(held),
-            declared=Budget(),
-            sends=(),
-        ):
+        async with _in_a_paid_pass(stores, offline, tmp_path) as held:
             pause = PauseCyclePayload(campaign_id=held.campaign_id, cycle_id=held.cycle_id, reason="stop")
             await command_log.sender.dispatch(CommandCall(pause, door=Door.HOST))
             seat = stores.campaigns.campaign_cycle(held)
@@ -445,6 +487,62 @@ async def test_a_pause_sent_under_a_pass_parks_its_outer_cycle(
             raise asyncio.CancelledError("aborted")
     parked = RUN_PHASE_INFO[RunPhase.PAUSED].refusal
     assert parked is not None and said == [parked.message], "a pause under a pass left it startable"
+
+
+async def test_a_reasoned_pause_reaches_its_run_stop_and_its_take_in_its_askers_words(
+    command_log: _Log, offline: Router, tmp_path: Path
+) -> None:
+    # Both readers of a filed pause read its reason and its author: the stop it parks and the take that acks it.
+    stores = command_log.stores
+    said = f"x (pause by {acting_principal(stores.identity).display})"
+    async with _in_a_paid_pass(stores, offline, tmp_path) as held:
+        pause = PauseCyclePayload(campaign_id=held.campaign_id, cycle_id=held.cycle_id, reason="x")
+        await command_log.sender.dispatch(CommandCall(pause, door=Door.HOST))
+        stop = stores.campaigns.run_state(held).stop
+        assert stop is not None and stop.detail == said, "a parked run's stop lost its pause's words"
+        # Last: the take acks the pause applied, which un-parks the cycle.
+        taken = RunBoundary(stores, held).control.take_pause()
+        assert taken is not None and taken[1] == said, "the run took its pause in other words"
+
+
+def test_a_loop_press_asked_of_no_run_is_refused_at_its_act_though_a_run_took_the_cycle(
+    built_stores: Stores, declared_launch: _DeclaredLaunch, minted_root: _MintedRoot
+) -> None:
+    # Asked while no job held the cycle, a press no run would take ends rejected in its words; a mode stands.
+    stores = built_stores
+    opened, held_campaign = minted_root
+    launched = effective_config(declared_launch.declared.spec)
+    CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
+    declare_run_wiring(opened, launched.optimization.budget)
+    queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
+    campaign_id, cycle_id = opened.hop.campaign_id, opened.hop.cycle_id
+    asked: list[tuple[CommandPayload, str | None]] = [
+        (PauseCyclePayload(campaign_id=campaign_id, cycle_id=cycle_id), PAUSE_NO_RUN),
+        (SetSampleLookaheadPayload(campaign_id=campaign_id, cycle_id=cycle_id, cells=2), LOOKAHEAD_NO_RUN),
+        (SetSampleLookaheadPayload(campaign_id=campaign_id, cycle_id=cycle_id, cells=2, auto=True), None),
+    ]
+    opens = [asyncio.run(CommandDispatcher(stores).open(CommandCall(p, door=Door.HOST))) for p, _ in asked]
+    request_jobs(stores=stores, job_registry=queue, holder=CampaignLaunch("ds1", slot="machine"), hop=opened.hop)
+    enter_cycle(opened)
+    run = RunBoundary(stores, opened.hop)
+    for (payload, refusal), pressed in zip(asked, opens, strict=True):
+        if refusal is not None:
+            with pytest.raises(ConflictError):
+                asyncio.run(pressed.act)
+        else:
+            assert run.control.sample_lookahead() == UNARMED, "a refused one-round press armed the run"
+            asyncio.run(pressed.act)
+        end = stores.commands.book().end(pressed.accepted.command_id)
+        assert end is not None, payload.kind
+        if refusal is not None:
+            assert end.status == "rejected" and end.refusal is not None and end.refusal.message == refusal, (
+                f"{payload.kind} asked of no run was taken by the run that came after"
+            )
+        else:
+            assert (end.status, end.effect) == ("accepted", StandingEffect(hold=None)), "a mode asked unheld fell"
+    assert not run.control.pause_requested(), "a run took a pause asked before it held the cycle"
+    assert run.control.sample_lookahead().auto, "an `auto` look-ahead asked of no run did not stand"
+    run.release()
 
 
 # Taken and voided are the next states of the one loop's two commands.
@@ -504,4 +602,72 @@ async def test_every_kind_replays_off_the_log_but_a_payload_holding_a_secret() -
         "a retried set-api-key under one key with another secret was answered as the first"
     )
     # A retry of any other kind answers by its row alone: one naming no replay it needs refuses.
-    assert all(replay_of(k) for k in CommandKind if not PAYLOAD_MODELS[k].unmatched)
+    assert all(replay_of(k) for k in CommandKind if k.retry_keyed)
+
+
+def _log_bytes(stores: Stores) -> bytes:
+    path = stores.commands.path
+    return path.read_bytes() if path.exists() else b""
+
+
+def _without(stores: Stores, capability: str) -> IdentityContext:
+    return replace(stores.identity, capabilities=stores.identity.capabilities - {capability})
+
+
+def _turned_draft(stores: Stores) -> str:
+    """A draft of *stores*' account a turn already set up, so it owes none."""
+    turned = new_draft(slug="turned", basis=DatasetBasis(dataset="turned"), n_samples=1, sample_preview=[], headers=[])
+    stores.drafts.write_draft(turned.patch(resolver_ran=True))
+    return turned.draft_id
+
+
+async def test_a_refusal_past_its_address_is_filed_rejected_its_refusal_kept_and_pays_nothing(
+    command_log: _Log, world: World
+) -> None:
+    # A handler's refusal ends its filing `rejected`, its refusal kept; a turn no draft owes is refused unpaid.
+    log, stores, hop = command_log, command_log.stores, command_log.hop
+    turned = _turned_draft(stores)
+    cycles = stores.campaigns.campaign_cycle_hops(hop.campaign_id)
+    unbabysat = CommandDispatcher(workspace(_without(stores, CAMPAIGN_BABYSIT_CAP)))
+    steered = CycleStart(pipeline_overlay={"llm_only": {"model": '"z"'}})
+    lay_refused = CycleStart(pipeline_overlay={"llm_only": {"temperature": '"warm"'}})
+    for sender, payload, door, code in (
+        (log.sender, ResolveOriginPayload(draft_id=turned), Door.HOST, campaign_acts.RESOLVER_NOT_OWED),
+        (log.sender, BlockEmailPayload(email="x@example.com"), Door.API, "administered_by_host"),
+        (unbabysat, ForkCyclePayload(**dict(hop), start=steered), Door.HOST, "not_found"),
+        (log.sender, ForkCyclePayload(**dict(hop), start=lay_refused), Door.HOST, "payload_invalid"),
+    ):
+        call: CommandCall[Any] = CommandCall(payload, door=door)
+        with pytest.raises(PotterError) as refused:
+            await sender.dispatch(call)
+        assert refused.value.code == code, payload.kind
+        end = stores.commands.book().end(call.command_id)
+        assert end is not None and end.status == "rejected", f"a refused {payload.kind} was not filed rejected"
+        assert end.refusal is not None and end.refusal.code == code, f"a refused {payload.kind} kept no refusal"
+    assert stores.campaigns.campaign_cycle_hops(hop.campaign_id) == cycles, "a refused fork cut a cycle"
+    assert world.net.llm.sent == [], "a refused act, the turn no draft owes among them, paid a call"
+
+
+async def test_the_trail_reads_a_refused_host_act_refused_beside_its_applied_one() -> None:
+    stores = workspace()
+    sender = CommandDispatcher(stores)
+    with pytest.raises(PotterError):
+        await sender.dispatch(CommandCall(BlockEmailPayload(email="x@example.com"), door=Door.API))
+    await sender.dispatch(CommandCall(BlockEmailPayload(email="y@example.com"), door=Door.TERMINAL))
+    said = {line.what for line in workspace_lines(stores)}
+    assert {"block-email", "block-email refused"} <= said, "the trail read a refused host act as applied, or none"
+
+
+async def test_a_refusal_at_its_address_leaves_the_log_unfiled() -> None:
+    # What the row and the address say stays unfiled: a launch past its asker's depth rung, another's draft.
+    stores = workspace()
+    turned = _turned_draft(stores)
+    deep = MintCampaignPayload(dataset_name="anything", lookahead=LookaheadPress(cells=2))
+    for sender, asked in (
+        (CommandDispatcher(workspace(_without(stores, CAMPAIGN_LOOKAHEAD_CAP))), deep),
+        (CommandDispatcher(workspace(default_identity("other"))), DiscardDraftPayload(draft_id=turned)),
+    ):
+        unfiled = _log_bytes(sender.stores)
+        with pytest.raises(NotFoundError):
+            await sender.dispatch(CommandCall(asked, door=Door.HOST))
+        assert _log_bytes(sender.stores) == unfiled, f"{asked.kind} refused at its address was filed"

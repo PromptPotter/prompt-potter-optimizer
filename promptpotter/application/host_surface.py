@@ -440,8 +440,9 @@ class HostSession:
 
     async def _open(self, sent: CommandCall[CommandPayload]) -> CommandReading:
         """Its act runs on past the answer; the task answered is the command it filed, or the
-        first act's where the call was a retry. A refusal before its filing is the call's answer,
-        and a launch's before its ask too: a launch's task opens on the jobs it asked."""
+        first act's where the call was a retry. A refusal before its filing (what the kind's row and
+        its address say) is the call's answer, and a launch's handler's too: a launch's task opens
+        on the jobs it asked. Any other handler's refusal is the task's, failed, its refusal kept."""
         opened = await self._dispatcher().open(sent)
         command_id = opened.accepted.command_id
         act: Coroutine[Any, Any, object] = opened.act

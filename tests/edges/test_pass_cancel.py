@@ -13,7 +13,7 @@ from world import World
 from edges.factories import minted_inner_tree
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands import measuring
-from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.host_surface import (
     IDEMPOTENCY_KEY,
     CallTool,
@@ -83,8 +83,8 @@ def _cancels(stores: Stores) -> list[object]:
 
 
 def _passing(filed: _Filed, stop: Callable[[], Awaitable[object]]) -> Callable[[Any], Awaitable[Any]]:
-    async def _verify(dispatched: Any) -> Applier[None]:
-        return Applier(lambda: _held_pass(filed, stop, dispatched.command_id))
+    async def _verify(dispatched: Any) -> None:
+        await _held_pass(filed, stop, dispatched.command_id)
 
     return _verify
 
@@ -261,11 +261,8 @@ def test_a_host_task_is_filed_at_the_address_its_dispatch_acted_on(
         assert opened.task is not None
         return opened.task
 
-    async def _verify_filed(_: Any) -> Applier[None]:
-        async def _reached() -> None:
-            raise ConflictError("reached")
-
-        return Applier(_reached)
+    async def _verify_filed(_: Any) -> None:
+        raise ConflictError("reached")
 
     with monkeypatch.context() as patched:
         patched.setattr(measuring, "verify_candidate", _verify_filed)

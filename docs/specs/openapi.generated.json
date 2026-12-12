@@ -2333,15 +2333,19 @@
             "title": "Filable",
             "type": "array"
           },
-          "filable_refusal": {
-            "$ref": "#/components/schemas/Said",
-            "description": "What a control for a kind outside `filable` says."
+          "filable_refusals": {
+            "description": "The kinds outside `filable`, grouped by what a control for one says.",
+            "items": {
+              "$ref": "#/components/schemas/RefusedKinds"
+            },
+            "title": "Filable Refusals",
+            "type": "array"
           }
         },
         "required": [
           "deletable_stubs",
           "filable",
-          "filable_refusal",
+          "filable_refusals",
           "candidates"
         ],
         "title": "CampaignDeep",
@@ -7817,7 +7821,7 @@
       },
       "ForkCyclePayload": {
         "additionalProperties": false,
-        "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the applier once the fork's run is admitted.",
+        "description": "The cut, and the shape of the fork's first run (``mode``) — one act, so one command.\nA parent a producer still holds is paused by the fork's act once the fork's run is admitted.",
         "properties": {
           "budget": {
             "$ref": "#/components/schemas/Budget",
@@ -11092,9 +11096,13 @@
             "title": "Filable",
             "type": "array"
           },
-          "filable_refusal": {
-            "$ref": "#/components/schemas/Said",
-            "description": "What a control for a kind outside `filable` says."
+          "filable_refusals": {
+            "description": "The kinds outside `filable`, grouped by what a control for one says.",
+            "items": {
+              "$ref": "#/components/schemas/RefusedKinds"
+            },
+            "title": "Filable Refusals",
+            "type": "array"
           },
           "name": {
             "anyOf": [
@@ -11163,7 +11171,7 @@
           "available_providers",
           "capabilities",
           "filable",
-          "filable_refusal",
+          "filable_refusals",
           "access_state",
           "terms_version",
           "terms_accepted_version",
@@ -15522,6 +15530,28 @@
           "refusal"
         ],
         "title": "RefusedArm",
+        "type": "object"
+      },
+      "RefusedKinds": {
+        "additionalProperties": false,
+        "description": "Kinds outside `filable`, grouped by what a control for one says.",
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/CommandKind"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "said": {
+            "$ref": "#/components/schemas/Said"
+          }
+        },
+        "required": [
+          "kinds",
+          "said"
+        ],
+        "title": "RefusedKinds",
         "type": "object"
       },
       "ReleaseNotice": {

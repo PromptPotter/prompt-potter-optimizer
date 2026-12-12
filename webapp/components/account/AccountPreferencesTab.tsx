@@ -32,7 +32,7 @@ export function AccountPreferencesTab() {
                 label="Follow the host's exhibit"
                 checked={settings.demo_mode_enabled}
                 locked={busy || !sets}
-                lockedNote={sets ? "saving" : files.refusal?.label}
+                lockedNote={sets ? "saving" : files.refusal("set-user-settings")?.label}
                 onChange={() => toggle(!settings.demo_mode_enabled)}
               />
             )}
