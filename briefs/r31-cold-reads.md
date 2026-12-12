@@ -6,7 +6,7 @@
 
 **It differs:**
 1. Base is `origin/release/next` once every WAITS-ON check holds, never a sha.
-2. No wipe, no step, **no landing-key move** (KEYS).
+2. No wipe. The one landing-key move is link 2's, with its one empty step (KEYS).
 3. **Link 0 is your FIRST commit, docs-only:** the one commit no code link holds (`common.md` bans a standalone
    commit; this brief admits this one). It files R31 in `docs/specs/code-debt-cleanup.md` in the ledger's form,
    its section and its table row, with the six rows under ROWS. It also files the four-line table (§ WHAT STAYS
@@ -70,7 +70,19 @@ whichever lands second). r01d (`ddc587ae1`) and r20b (`df6541a16`) are in your b
   `--rebaseline`; the second lander re-runs it.
 - **A file under Owns that a running chain holds and this list does not name: stop.**
 
-**KEYS. THIS CHAIN MOVES NO LANDING KEY.**
+**KEYS. THIS CHAIN MOVES THE LANDING KEY ONCE, AT LINK 2, WITH ONE EMPTY STEP (orchestrator, 12-12, after the
+second run stopped before link 2 at `3158ad7`).** The `charges` row's shape is `Money` (`data_root.py:207`,
+`FoldedLines(charge_book_fold, Money)`), so `Money.claimers` leaving moves it: `charges` `c8d2d3595bed27d9` →
+`4e340e7e217e52e0` as measured.
+- Nothing on disk is translated. `Money` is the output of a fold over the book's lines, and no line's shape moves.
+- So link 2 appends ONE `Step(<old key>, <new key>, "charges: a claim is its own fold")` with no function to
+  `application/maintenance/steps.py::STEPS`. That is the empty form, beside `"errors: a refused input's author
+  typed; no file's shape"`. Name the step's old → new in link 2's commit body and in the report.
+- If a later link of yours moves the key again, the same step's `new` follows. The chain lands one step, never two.
+- A chain landing first with its own step makes the lander rebase yours onto its `new`.
+- Every rule below that says "no key" binds every link except link 2's one move.
+
+What follows stood before that decision. The "no key" reading holds for every link but link 2.
 - A checkpoint is a cache. Every checkpoint file you write falls under the existing `fold checkpoint` row
   (`infrastructure/data_root.py:185`, `.cache/fold-checkpoints/**/*.pickle`, fate CACHE, shape `_PICKLED`, an
   `Opaque` whose words are not hashed).
@@ -78,7 +90,7 @@ whichever lands second). r01d (`ddc587ae1`) and r20b (`df6541a16`) are in your b
   patterns, fate and shape. So add no row.
 - `landing_key.json` (`f07af957b0466967` at `ddc587ae1`, `fold checkpoint` row `12218fad66670662`) and `docs/specs/data-root.generated.json` stay byte-equal
   under `PYTHONPATH=. python scripts/build_specs.py` at every link.
-- No record shape moves, so `maintenance/steps.py::STEPS` is not yours.
+- No record shape moves. `maintenance/steps.py::STEPS` is yours for link 2's one empty step alone.
 - Unmoved: every behaviour key, `WORLD`, every treatment digest, cell address, decision and request (reads and
   caches only).
 - One filed VALUE may move, with no shape moving: `declare_line_bench` (`line.py:858–863`) files
