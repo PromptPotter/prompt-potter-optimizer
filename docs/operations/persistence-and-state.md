@@ -93,7 +93,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
 
 ### Phase and liveness
 
-`run_phase` is derived from the ledger and the cycle's holder, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` cycle no job holds, asked under the admission gate.
+`run_phase` is derived from the ledger and the cycle's holder, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` or gate-holding cycle no job holds, asked under the admission gate.
 
 ### No control file; the budget rides the ledger
 

@@ -18,6 +18,7 @@ from offline_run import (
     ARRIVED,
     CAPPED,
     CROSSED,
+    GATE_LOST,
     GATED,
     INTERRUPTED,
     L4,
@@ -554,6 +555,24 @@ def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
                 yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
 
 
+def no_closed_round_reentered(leg: ServedLeg) -> Iterator[str]:
+    """A round a cycle's ledger closed is entered, or closed, again only once a rewind reopened it: a cut or a rewind
+    enters a closed round by design (`round_entered` with `rewound`, which reopens that round and every one above),
+    and a resume that reads the wrong round to start from enters one it already closed."""
+    for cycle in leg.cycles:
+        closed: dict[int, int] = {}
+        for at, line in enumerate(cycle.own):
+            match line["record_type"]:
+                case "round_entered" if line.get("rewound"):
+                    closed = {c: closed_at for c, closed_at in closed.items() if c < line["round"]}
+                case "round_entered" if (n := line["round"]) in closed:
+                    yield f"{cycle.entry.address} line {at} enters r{n}, which line {closed[n]} closed"
+                case "round_closed":
+                    if (n := line["round"]) in closed:
+                        yield f"{cycle.entry.address} line {at} closes r{n} again, which line {closed[n]} closed"
+                    closed[line["round"]] = at
+
+
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A head-to-head counts, for an arm, its pair and each contrast it joins, the bench rows of the
     pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread;
@@ -756,5 +775,6 @@ INVARIANTS: tuple[Invariant, ...] = (
     ),
     Invariant(cells_as_filed, ((FULL, WARM), (FULL, f"{CROSSED}-l2"), (FULL, CROSSED), (FULL, GATED))),
     Invariant(stop_as_declared, ((FULL, f"{INTERRUPTED[1]}/new"), (FULL, CAPPED), (FULL, GATED), (FULL, REBASED))),
+    Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
 )

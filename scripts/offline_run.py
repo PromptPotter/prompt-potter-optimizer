@@ -25,6 +25,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import types
@@ -97,6 +98,7 @@ from offline_world import (
     rendered,
     throttled_once,
 )
+from offline_world import child as child_line
 from processes import (
     LEG_STORE,
     REPO,
@@ -173,6 +175,7 @@ from promptpotter.domain.command_payloads import (
     PauseCyclePayload,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
+    SubmitArmsPayload,
 )
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
@@ -213,7 +216,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     install_dataset,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import read_yaml, rmtree_robust, rung_until, write_yaml
+from promptpotter.infrastructure.store.io import await_lock, read_yaml, rmtree_robust, rung_until, write_yaml
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, round_number
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
@@ -249,6 +252,9 @@ RESUMED = "resumed"
 DIVERGED = "diverged"
 REBASED = "rebased"
 GATED = "gated"
+# Potter's first launch, one round past its origin under `arm_gate: review`, lost at round 1's arms gate before any press
+# answers it; its cycle resumed in-process, the gate answered when it opens again.
+GATE_LOST = "gate-lost"
 # Potter with its crossover on: offspring added beside L1's by a draw and by an LLM host.
 CROSSED = "crossed"
 CROSSED_HOSTS = ("l1_generate", "l2_context")
@@ -1202,6 +1208,140 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
             }
         )
     file_read(workspace, still_refused=read[0], answering=read[1])
+
+
+def reviewed_world(workspace: Path, rows: int) -> tuple[CampaignConfig, Harness, Stores]:
+    """A potter campaign under `arm_gate: review` and its world, laid alike in a lost launch's process and in the leg's."""
+    config = campaign_config("potter", 1, bench_trigger="at_end")
+    reviewed = config.optimization.model_copy(update={"arm_gate": "review"})
+    config = config.model_copy(update={"optimization": reviewed})
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    return config, harness, stores
+
+
+def at_gate(last: dict[str, Any]) -> bool:
+    """Whether a ledger line *last* opens the arms gate: the run's phase it declares is `gate`."""
+    return bool(last["record_type"] == "run_phase" and last["state"]["run_phase"] == "gate")
+
+
+def world_half(harness: Harness) -> bytes:
+    """What `banked` reads off a harness, as one process's world counted it: its sends' bills, its calls, its cells
+    and its unrouted sends, as one line of JSON."""
+    billed = [[None if payer is None else str(payer), usd] for payer, usd in harness.router.llm.billed]
+    cells, unrouted = harness.backend.cells, sorted(harness.router.unrouted)
+    return json.dumps({"billed": billed, "calls": harness.llm.calls, "cells": cells, "unrouted": unrouted}).encode()
+
+
+def counted_in(harness: Harness, half: dict[str, Any]) -> None:
+    """Another process's half of the world (`world_half`) counted into *harness*, as if one world answered both."""
+    harness.router.llm.billed += [(None if payer is None else Path(payer), usd) for payer, usd in half["billed"]]
+    for node, calls in half["calls"].items():
+        harness.llm.calls[node] = harness.llm.calls.get(node, 0) + calls
+    harness.backend.cells += half["cells"]
+    harness.router.unrouted |= set(half["unrouted"])
+
+
+# What a lost launch's process runs, inside the world its parent's `offline_world.py::child` holds.
+_LOST_LAUNCH = """
+import asyncio, sys
+import offline_run
+asyncio.run(offline_run.lost_launch(*sys.argv[1:]))
+"""
+
+
+async def lost_launch(workspace: str, rows: str, parks: str) -> NoReturn:
+    """`GATE_LOST`'s first launch, in a process of its own: parked for good, its world's half said on stdout, once
+    the ledger line it just appended satisfies *parks*, a function of this module. A readout sink is called inside
+    the append that fed it (`read_model.py::LedgerIndex.land`), before the append returns to the run."""
+    out, parks_when = Path(workspace), globals()[parks]
+    config, harness, stores = reviewed_world(out, int(rows))
+
+    def parking(_line: str) -> None:
+        if parks_when(json.loads(leg_ledger_path(out).read_bytes().splitlines()[-1])):
+            sys.stdout.buffer.write(b"parked " + world_half(harness) + b"\n")
+            sys.stdout.buffer.flush()
+            threading.Event().wait()
+
+    await run_campaign(DATASET, stated(config), stores=stores, readout_sink=parking, budget=Budget(), mode=RunMode())
+    raise SystemExit("offline run: the launch ran past the line that parks it")
+
+
+async def lost_child(
+    workspace: Path, parks_when: Callable[[dict[str, Any]], bool], *, rows: int, harness: Harness, stores: Stores
+) -> CycleHop:
+    """A first launch of `GATE_LOST`'s campaign run in a process of its own (`lost_launch`) and lost: parked as its
+    ledger's last line satisfies *parks_when* (a function of this module, named across the process line), killed, its
+    token handed on by the kernel, and its sends counted into *harness*, as if one world answered both. Returns its
+    cycle's hop. Each wait reads the launch's stdout, so a launch that dies ends it."""
+    with (workspace / "launch.log").open("w", encoding="utf-8") as log:
+        launch = await asyncio.create_subprocess_exec(
+            *child_line(_LOST_LAUNCH, str(workspace), str(rows), parks_when.__name__),
+            cwd=workspace,
+            env=child_env() | leg_env(data_root(workspace)),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=log,
+        )
+        assert launch.stdout is not None
+        try:
+            said, _, half = (await launch.stdout.readline()).partition(b" ")
+            if said != b"parked":
+                raise SystemExit(f"offline run: the launch ended before it parked: {log.name}")
+            hop = _run_hop(stores)
+            held = stores.campaigns.holder(hop)
+            assert held is not None, "the parked launch holds its cycle"
+        finally:
+            if launch.returncode is None:
+                launch.kill()
+            await launch.wait()
+    # The kernel hands a killed process's token on as it gets to it: at its exit, or later on Windows.
+    (await await_lock(producer_lock.producer_path(stores.jobs_dir, held.job.producer_id))).release()
+    if stores.campaigns.holder(hop) is not None:
+        raise SystemExit("offline run: the killed launch's hold outlived its token")
+    counted_in(harness, json.loads(half))
+    return hop
+
+
+async def run_gate_lost(workspace: Path, *, rows: int) -> None:
+    """`GATE_LOST`: potter's first launch, one round past its origin under `arm_gate: review`, killed in a process of
+    its own as its ledger opens round 1's arms gate, which no press answered; the cycle resumed here, and the operator
+    keeps the first draft as the resume's gate opens, which it does once."""
+    _, harness, stores = reviewed_world(workspace, rows)
+    hop = await lost_child(workspace, at_gate, rows=rows, harness=harness, stores=stores)
+    opened = asyncio.Event()
+    gates: set[int] = set()
+    lost_lines = len(leg_ledger(workspace))
+
+    def gate_seen(line: str) -> None:
+        # A readout line outside an append finds the last ledger line as it was: a gate counts by its line.
+        print(line)
+        ledger = leg_ledger_path(workspace).read_bytes().splitlines()
+        if len(ledger) > lost_lines and at_gate(json.loads(ledger[-1])):
+            gates.add(len(ledger))
+            opened.set()
+
+    resume = asyncio.ensure_future(
+        run_campaign(hop, stores=stores, readout_sink=gate_seen, budget=Budget(), mode=RunMode())
+    )
+    await asyncio.wait({resume, asyncio.ensure_future(opened.wait())}, return_when=asyncio.FIRST_COMPLETED)
+    if not opened.is_set():
+        await resume
+        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+    await _pressed(stores, SubmitArmsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, keep=[0]))
+    session, result = await resume
+    if len(gates) != 1:
+        raise SystemExit(f"offline run: the resume opened the arms gate {len(gates)} times")
+    ledger = leg_ledger(workspace)
+    gate_round = next(line["round"] for line in reversed(ledger[:lost_lines]) if line["record_type"] == "round_entered")
+    if below := [
+        line["round"]
+        for line in ledger[lost_lines:]
+        if line["record_type"] == "round_entered" and line["round"] < gate_round
+    ]:
+        raise SystemExit(f"offline run: the resume entered round {below[0]}, below the gate's round {gate_round}")
+    await banked(stores, session, result, harness, workspace, name=GATE_LOST, bench_trigger="at_end")
 
 
 def mixed_panel(stores: Stores, dataset: str) -> None:
@@ -2441,6 +2581,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     table = [
         Leg("potter", BENCHED, benched, "a pause inside a bench pass"),
         Leg("potter", BENCH_REFUSED, (*benched, "--refuse-in-bench"), "a refusal inside a bench pass"),
+        # One round past its origin whatever the run's rounds, as `GATED`'s.
+        Leg("potter", GATE_LOST, ("--gate-lost",), "a first launch lost at its arms gate"),
     ]
     if not potter:
         return table
@@ -2584,6 +2726,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--child", {}),
         ("--rebase", {"action": "store_true"}),
         ("--gated", {"action": "store_true"}),
+        ("--gate-lost", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
@@ -2610,6 +2753,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_rebasing(workspace, rounds=args.rounds, rows=args.rows))
         elif args.gated:
             asyncio.run(run_gated(args.child, workspace, rows=args.rows))
+        elif args.gate_lost:
+            asyncio.run(run_gate_lost(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(run_l4(workspace, args.l4, rows=args.rows))
         else:
