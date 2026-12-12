@@ -1,6 +1,6 @@
 {
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "3a8fc9644951b8a3",
+  "key": "03f23c97cd1c9e0c",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -31,7 +31,7 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "2b37603603d09c57",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "81e98b68e32cbeb5",
+    "cycle ledger": "2d4447ee23410901",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -46,7 +46,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "0a9af62ea321beba",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "bce1d73d8b17bdf0",
+    "draft ledger": "58cd88554213551b",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -83,7 +83,7 @@
     "task context": "64f76cc48047cc1a",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
-    "workspace ledger": "9665070f92835d82"
+    "workspace ledger": "444e08a2b289b2db"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",

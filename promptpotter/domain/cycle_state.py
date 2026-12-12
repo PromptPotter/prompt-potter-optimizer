@@ -489,6 +489,9 @@ class CycleState:
         self.live: int | None = None
         # Each closed round's arms as its close left them, built once: a later record of one thaws it.
         self._frozen: dict[tuple[int, ArmKey], StandingArm] = {}
+        # Each round's labels the chain's rewound entries displaced (a fork's cut, a `--from` re-entry): a round run
+        # again labels its arms on past them, whatever its line's head says since.
+        self.labels_displaced: dict[int, int] = {}
         # How far the live leg has re-read its round's read order.
         self._reread = 0
         # The round of the line's first human act: a fork keeps its parent's below its cut.
@@ -684,6 +687,11 @@ class CycleState:
         """The one entry (a fork's mint enters its cut): every part reopens *rnd* and those past it."""
         self._answer(self.live or 0)
         if rewound:
+            for walked, key in self.narration:
+                state = self.narration.state(walked, key)
+                spot = state.position
+                if walked >= rnd and state.role.is_proposal and spot is not None and spot.round == walked:
+                    self.labels_displaced[walked] = max(self.labels_displaced.get(walked, 0), spot.idx + 1)
             # A displaced round's audit is no round the cycle ran.
             for audited in (self._calls, self._warned, self._opened, self._closed):
                 for n in [n for n in audited if n >= rnd]:
@@ -1078,6 +1086,9 @@ RUN_LIMITS: Line[RunLimits | None, RunLimits | None] = Line(
     CycleState, lambda: None, _own, CYCLE, read=attrgetter("limits")
 )
 RESUMED_FROM_ROUND: Line[int, int] = Line(CycleState, int, _own, CYCLE, read=attrgetter("resumed_from_round"))
+LABELS_DISPLACED: Line[dict[int, int], dict[int, int]] = Line(
+    CycleState, dict, _own, CYCLE, read=lambda state: dict(state.labels_displaced)
+)
 
 
 def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> CycleIndex | None:
@@ -1099,6 +1110,7 @@ def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> Cyc
         scorer_cell_formula=None if formula is None else formula.formula,
         intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
+        taken_forks=sorted(facts.taken_forks),
         rounds=[
             IndexRound(
                 round=n, fitness=None if (fold := close.fold) is None else fold.fitness, health=RoundHealth.of(close)

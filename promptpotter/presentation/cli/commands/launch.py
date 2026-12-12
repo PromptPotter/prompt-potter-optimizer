@@ -40,7 +40,6 @@ from promptpotter.domain.command_payloads import (
     CommandPayload,
     EditDraftCampaignPayload,
     ForkCyclePayload,
-    ForkStart,
     MintCampaignPayload,
     MintHeadToHeadPayload,
     PauseCyclePayload,
@@ -53,6 +52,7 @@ from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.job import Job
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_exit
 from promptpotter.domain.records.box import Box
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
@@ -377,13 +377,13 @@ def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkC
         "round": args.rewind_to_round or 0,
         "keep_rounds": args.rewind_to_round is not None,
         "reason": args.rewind_reason.strip(),
-        "start": ForkStart(pipeline_overlay=_steer_overlay(args.steer or [])),
+        "start": CycleStart(pipeline_overlay=_steer_overlay(args.steer or [])),
     }
     return OperatorInputError.validating(ForkCyclePayload, {**shared, **fork})
 
 
 def _steer_overlay(specs: list[str]) -> dict[str, dict[str, str]]:
-    """Split only: the server reads each value in its param's declared type (`launching.py::_typed_steer`)."""
+    """Split only: the server reads each value in its param's declared type (`campaign_config.py::LaidSpan.typed`)."""
     overlay: dict[str, dict[str, str]] = {}
     for spec in specs:
         key, sep, raw = spec.partition("=")

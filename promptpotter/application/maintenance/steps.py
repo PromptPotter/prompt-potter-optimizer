@@ -3,11 +3,12 @@ files of the shapes it leaves and writes the shapes it enters; what it cannot tr
 
 import copy
 import functools
+import itertools
 import json
 import os
 import re
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Protocol
 
@@ -15,15 +16,21 @@ from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.datasets.prompts import held_form
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
 from promptpotter.config.paths import MEASUREMENTS_DIR
-from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.pipeline_params import NodeCall, lay_nodes
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, reply_slot
+from promptpotter.domain.record_kinds import RECORDS
+from promptpotter.domain.records.run_wiring import ResolvedRunRecord
+from promptpotter.domain.records.workspace import BankedStop, TombstoneRecord
 from promptpotter.infrastructure.data_root import archive_glob
 from promptpotter.infrastructure.holders import producer_alive
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin_layer, tenant_dataset
 from promptpotter.infrastructure.store.file_kinds import Scope
 from promptpotter.infrastructure.store.io import parse_yaml, probe_lock, rmtree_robust, yaml_text
+from promptpotter.infrastructure.store.layout import inner_tree_owner
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-from promptpotter.shared.errors import FILED_STATUS, PotterError, is_error_result
+from promptpotter.shared.errors import FILED_STATUS, OperatorInputError, PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
 
 # Where a campaign's or a draft's ledger lies: an account's workspace, or an L4 inner tree's.
@@ -1747,6 +1754,378 @@ def _drift_names_laid_leaves(tree: StepTree) -> None:
     _mend_lines(tree, "cycle_events.jsonl", leaves_named)
 
 
+# ---- r05: a fork's mint files its ask and what its cut read -----------------------------------------------------------
+
+_LEDGER = "cycle_events.jsonl"
+_OPERATOR_FORKS = frozenset({"operator_steered", "operator_rewind"})
+# What a start of the shape it leaves holds that no ask can be read back out of.
+_RESOLVED_START = ("origin_params", "pipeline_overlay", "optimizer_narrowing")
+
+
+class _MintedCycle:
+    """One campaign cycle as the step reads it: its ledger, its lines as they stood, and its address."""
+
+    def __init__(self, tree: StepTree, ledger: Path) -> None:
+        self.ledger = ledger
+        self.lines = tree.lines(ledger)
+        self.dir = ledger.parent.parent
+        self.cycle_id = self.dir.name
+        self.campaign_id = self.dir.parent.parent.name
+        self.hop = CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
+        self.workspace = self.dir.parents[3]
+        self.minted = next((line for line in self.lines if line["record_type"] == "cycle_minted"), None)
+        self.parent = None if self.minted is None else _parent_ledger(ledger, self.minted)
+        fork = None if self.minted is None else self.minted.get("fork")
+        self.operator = fork is not None and fork["trigger"] in _OPERATOR_FORKS
+
+    @property
+    def named(self) -> str:
+        return f"campaign {self.campaign_id}, cycle {self.cycle_id}"
+
+    def refused(self, why: str) -> StepRefusedError:
+        """Every refusal names the act that clears it: no product act removes one cycle that ran, so it is the campaign's
+        delete, a command no terminal verb spells."""
+        act = (
+            f"the `delete-campaign` command on campaign {self.campaign_id} (REST `/commands/delete-campaign`, or Delete "
+            "on its menu in the webapp) removes it; then land"
+        )
+        return StepRefusedError(self.ledger, f"{self.named}: {why}; {act}")
+
+    def spent(self) -> str:
+        """Its closed rounds and what its last stop reported spent, in the columns its rollup holds: a token no rate
+        priced is counted, never read as $0."""
+        rounds = len({line["round"] for line in self.lines if line["record_type"] == "round_closed"})
+        spends = [s for line in self.lines if line["record_type"] == "run_phase" and (s := line.get("spend"))]
+        if not spends:
+            return f"{rounds} round(s) closed, its spend unknown (no stop reported one)"
+        spent = spends[-1]["spent"]
+        return (
+            f"{rounds} round(s) closed; at its last stop ${spent['total_used_usd']:.5f} billed, "
+            f"${spent['total_rate_priced_usd']:.5f} rate-priced, {spent['unpriced_tokens']:,} token(s) unpriced"
+        )
+
+
+def _filed_fork_asks(tree: StepTree, boxes: dict[Path, list[dict[str, Any]]]) -> dict[Path, dict[str, Any]]:
+    """Each fork's `fork-cycle` payload as its account's command log filed it, by the fork's ledger: a job's LAND names
+    the fork it cut, its ASK the command."""
+    found: dict[Path, dict[str, Any]] = {}
+    logs: dict[Path, dict[str, dict[str, Any]]] = {}
+    for lines in boxes.values():
+        asked = {
+            line["job_id"]: (line["workspace"], line["command"]["command_id"])
+            for line in lines
+            if line.get("event") == "asked" and line.get("command")
+        }
+        for line in lines:
+            if line.get("event") != "landed" or line["job_id"] not in asked or not (hop := line.get("hop")):
+                continue
+            workspace, command_id = asked[line["job_id"]]
+            log = tree.home / workspace / ".workspace" / "commands.jsonl"
+            if log not in logs:
+                filed = tree.lines(log) if log.is_file() else []
+                logs[log] = {
+                    c["command_id"]: c["payload"]
+                    for c in filed
+                    if c.get("record_type") == "command" and c.get("kind") == "fork-cycle"
+                }
+            if (payload := logs[log].get(command_id)) is not None:
+                cycle_dir = tree.home / workspace / "campaigns" / hop["campaign_id"] / "cycles" / hop["cycle_id"]
+                found[cycle_dir / _RUNTIME / _LEDGER] = payload
+    return found
+
+
+def _stood_at_cut(cycles: dict[Path, _MintedCycle], fork: _MintedCycle) -> Iterator[dict[str, Any]]:
+    """The lines of *fork*'s parent's chain as they stood at its cut: each ancestor's under its child's cut."""
+
+    def under(ledger: Path | None, cut: int) -> Iterator[dict[str, Any]]:
+        if ledger is None or (cycle := cycles.get(ledger)) is None:
+            return
+        if cycle.minted is not None and cycle.parent is not None:
+            yield from under(cycle.parent, int(cycle.minted["forked_at_offset"]))
+        yield from cycle.lines[:cut]
+
+    assert fork.minted is not None
+    return under(fork.parent, int(fork.minted["forked_at_offset"]))
+
+
+def _start_as_asked(fork: _MintedCycle, payload: dict[str, Any], stood: list[dict[str, Any]]) -> dict[str, Any]:
+    """The mint's new parts (`start`, `cut`) from the fork's filed ask, laid as every read lays them (`LaidSpan`, on
+    the arm it names and the pipeline its chain declared, as they stood at its cut) and proven to rebuild the start its
+    line filed, field for field. A mismatch refuses: the line is what the fork ran."""
+    assert fork.minted is not None
+    old, named = fork.minted["start"], None
+    if payload.get("candidate_id"):
+        named = {"round": payload["round"], "arm": payload["candidate_id"]}
+    candidate, resolved = None, None
+    for line in stood:
+        kind = line["record_type"]
+        if named and kind == "arm" and (line["round"], line["arm"]) == (named["round"], named["arm"]):
+            candidate = line["state"]
+        elif kind == "resolved_run":
+            resolved = line
+    overrides = copy.deepcopy(old["config_overrides"])
+    rounds = overrides["budget"].pop("rounds", None)
+    cut = {"candidate": named, "rows": {}, "rounds": rounds}
+    # A step reads its tree alone: the chain's lines stand in for `cut_span`'s folds, typed by a span on no pipeline.
+    held = LaidSpan.model_validate(
+        {"start": payload["start"], "scoring_lock": None, "cut": cut, "candidate": candidate}
+    )
+    assert held.start is not None and held.cut is not None
+    ran_on = None if resolved is None else ResolvedRunRecord.model_validate(resolved)
+    span = LaidSpan.at_cut(held.start, held.cut, held.candidate, ran_on)
+    try:
+        typed = {n: call.model_dump(mode="json", exclude_unset=True) for n, call in span.typed.items()}
+        ran = {
+            "origin_prompts": (
+                old["origin_prompts"],
+                {n: p.model_dump(mode="json") for n, p in span.origin_prompts.items()},
+            ),
+            # The leaving code filed the candidate's documents under the clears, its typed values apart.
+            "origin_params": (
+                old["origin_params"] and json.loads(json.dumps(lay_nodes(old["origin_params"], typed))),
+                json.loads(json.dumps(span.runs)) if span.walked else None,
+            ),
+            "pipeline_overlay": (old["pipeline_overlay"], typed),
+            "config_overrides": (overrides, payload["start"]["config_overrides"]),
+            "budget.rounds": (None if payload.get("keep_rounds") else rounds, rounds),
+        }
+    except OperatorInputError as exc:
+        raise fork.refused(f"its filed ask does not lay on its chain as it stood at its cut ({exc})") from exc
+    for field, (filed, rebuilt) in ran.items():
+        if filed != rebuilt:
+            raise fork.refused(f"its filed ask does not lay to the `{field}` its mint filed, so it is no translation")
+    return {"start": payload["start"], "cut": cut}
+
+
+def _start_off_its_line(cycle: _MintedCycle) -> dict[str, Any]:
+    """The new parts of a mint whose start IS its ask: a root's origin, a rebase's or a divergence's overrides, a rewind
+    cut beside a door. One holding what only a resolved ask leaves refuses: no ask can be read back out of it."""
+    assert cycle.minted is not None
+    old, operator = cycle.minted["start"], cycle.operator
+    if old is None:
+        return {"start": None, "cut": None}
+    held = [name for name in _RESOLVED_START if old.get(name)]
+    if operator and old.get("origin_prompts"):
+        held.append("origin_prompts")
+    if held:
+        what = (
+            "an operator fork whose `fork-cycle` command no file holds" if operator else "a root's or a rebase's mint"
+        )
+        raise cycle.refused(f"{what}, yet its start holds {', '.join(held)}: no ask is invented for it")
+    overrides = copy.deepcopy(old["config_overrides"])
+    start = {
+        "snippet_versions": None,
+        "origin_prompts": old["origin_prompts"],
+        "pipeline_overlay": {},
+        "config_overrides": overrides,
+        "node_narrowing": {},
+    }
+    if not operator:
+        return {"start": start, "cut": None}
+    return {"start": start, "cut": {"candidate": None, "rows": {}, "rounds": overrides["budget"].pop("rounds", None)}}
+
+
+class _ForkMend:
+    """One ledger's mend: its mint in the new shape, and a wiped superseding fork's take off its parent: its
+    `cycle_superseded` line, and the `REBASED` ending declared with it unless a kept take follows with no `run_phase`
+    line between (that take found the parent ended, so it declared none, and the parent stays ended as it found it)."""
+
+    def __init__(
+        self, cycles: dict[Path, _MintedCycle], minted: dict[Path, dict[str, Any]], wiped: set[Path], ledger: Path
+    ) -> None:
+        self._cycles, self._minted, self._wiped, self._ledger = cycles, minted, wiped, ledger
+        self._at, self._took = 0, False
+
+    def forked(self, ledger: Path, /) -> _ForkMend:
+        return _ForkMend(self._cycles, self._minted, self._wiped, ledger)
+
+    def _wiped_take(self, line: dict[str, Any]) -> bool:
+        fork = self._ledger.parents[2] / line["successor_cycle_id"] / _RUNTIME / _LEDGER
+        return fork in self._wiped
+
+    def _kept_take_follows(self, at: int) -> bool:
+        for line in self._cycles[self._ledger].lines[at + 1 :]:
+            if line["record_type"] == "run_phase":
+                return False
+            if line["record_type"] == "cycle_superseded" and not self._wiped_take(line):
+                return True
+        return False
+
+    def mended(self, line: dict[str, Any]) -> bool | None:
+        (at, self._at), (took, self._took) = (self._at, self._at + 1), (self._took, False)
+        kind = line["record_type"]
+        if kind == "cycle_minted" and "cut" not in line:
+            line |= self._minted[self._ledger]
+            return True
+        if kind == "cycle_superseded" and self._wiped_take(line):
+            self._took = True
+            return None
+        rebased = kind == "run_phase" and line["state"].get("stop_reason") == "rebased_to_fork"
+        return None if took and rebased and not self._kept_take_follows(at) else False
+
+
+def _fork_asks_are_starts(tree: StepTree) -> None:
+    """A mint's start becomes the ask as sent, beside what its cut read (`CycleMintedRecord.cut`); `origin_source`,
+    `origin_params` and `optimizer_narrowing` leave the line. A mint whose `cut` key stands is translated already.
+
+    An operator fork's ask is its `fork-cycle` filing. Wiped, with every cycle on top of one and each L4 inner tree it
+    owns: (a) one whose ask drew `node_narrowing` (the rows it was served are in no file); (c) one whose ask cleared a
+    key and named no walked candidate (it ran without the clear, which the lay now applies). (b), an ask setting a
+    value, translates: the lay types it by the pipeline its chain's ledgers declare. A fork with no filing that holds
+    `config_overrides` alone is translated, never refused: it cannot be told from a fork whose cleared key the leaving
+    code dropped. A wiped cycle leaves a tombstone, its take mended off its parent (`_ForkMend`) and the pointer on
+    its nearest surviving ancestor. A producer that held the parent at the take filed its own stop: that stop stays."""
+    cycles = {
+        ledger: _MintedCycle(tree, ledger)
+        for ledger in tree.files(*(f"{ws}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}" for ws in _WORKSPACES))
+    }
+    old = {ledger: c for ledger, c in cycles.items() if c.minted is not None and "cut" not in c.minted}
+    if not old:
+        return
+    boxes = {box: tree.lines(box) for box in tree.files(f"{_JOBS}/box.jsonl")}
+    asks = _filed_fork_asks(tree, boxes)
+
+    def clears(payload: dict[str, Any], *, to: bool) -> bool:
+        """Whether the ask's patch holds a null clear (*to* true) or a set value."""
+        return any((v is None) is to for keys in payload["start"]["pipeline_overlay"].values() for v in keys.values())
+
+    wiped: dict[Path, str] = {}
+
+    def read(ledger: Path) -> _MintedCycle:
+        """*ledger*'s cycle read again as it is translated, so a stray error in its lines names its own file."""
+        cycles[ledger] = cycle = _MintedCycle(tree, ledger)
+        return cycle
+
+    for ledger in old:
+        if not (cycle := read(ledger)).operator or (payload := asks.get(ledger)) is None:
+            continue
+        assert cycle.minted is not None
+        if payload["start"]["node_narrowing"]:
+            wiped[ledger] = "class (a): its ask drew node_narrowing, and the rows it was served are in no file"
+        elif clears(payload, to=True) and cycle.minted["start"]["origin_params"] is None:
+            wiped[ledger] = (
+                "class (c): its ask cleared a key and named no walked candidate, so it ran without the clear"
+            )
+
+    def on_top(ledger: Path) -> str | None:
+        """The wiped cycle *ledger*'s mint chain passes through. A chain that leaves its campaign refuses: no door
+        cuts a campaign's root from a fork (`cut_fork` mints a sibling), and wiping it would strand its campaign."""
+        parent = cycles[ledger].parent
+        while parent is not None and parent in cycles:
+            if parent in wiped:
+                if (below := cycles[parent]).campaign_id != cycles[ledger].campaign_id:
+                    raise cycles[ledger].refused(f"its campaign stands on {below.named}, which this landing wipes")
+                return below.cycle_id
+            parent = cycles[parent].parent
+        return None
+
+    wiped |= {ledger: f"on top of {below}" for ledger in cycles if ledger not in wiped and (below := on_top(ledger))}
+    minted: dict[Path, dict[str, Any]] = {}
+    for ledger in old:
+        if ledger in wiped:
+            continue
+        if not (cycle := read(ledger)).operator:
+            minted[ledger] = _start_off_its_line(cycle)
+            tree.did["root, rebase or divergence mint(s) translated"] += 1
+        elif ".inner" in cycle.workspace.relative_to(tree.home).parts:
+            raise cycle.refused("an operator fork inside an inner tree, which no door cuts")
+        elif (payload := asks.get(ledger)) is None:
+            minted[ledger] = _start_off_its_line(cycle)
+            tree.did["operator fork mint(s) translated, ask read from its line"] += 1
+        else:
+            minted[ledger] = _start_as_asked(cycle, payload, list(_stood_at_cut(cycles, cycle)))
+            tree.did["operator fork mint(s) translated, ask read from its filed command"] += 1
+            if clears(payload, to=False):
+                tree.did["of them class (b), an ask setting a value: typed by its chain's filed pipeline"] += 1
+    if wiped:
+        _wipe_cycles(tree, cycles, wiped, boxes)
+    _mend_ledgers(tree, _LEDGER, functools.partial(_ForkMend, cycles, minted, set(wiped)))
+
+
+def _wipe_cycles(
+    tree: StepTree, cycles: dict[Path, _MintedCycle], wiped: dict[Path, str], boxes: dict[Path, list[dict[str, Any]]]
+) -> None:
+    """Each wiped cycle's tombstone and one per inner campaign of each inner tree it owns (banked as
+    `campaign_store.py::delete_inner_tree` banks them), then those trees; the pointer that named one moves to its
+    nearest surviving ancestor. Each tombstone is stamped at its wiped cycle's last ledger line: a step has no clock,
+    and nothing under that cycle ran past it. Every line is read and every tombstone built before the first write, so
+    a refusal removes nothing. A job in flight on one, or on a parent its take is mended off, refuses first: a box
+    line naming no job (a landing's close, a periodic step's pass) is no job's."""
+    held = set(wiped) | {
+        parent for ledger in wiped if (parent := cycles[ledger].parent) is not None and parent in cycles
+    }
+    for box, lines in boxes.items():
+        ended = {line["job_id"] for line in lines if line.get("event") == "ended"}
+        asked = {line["job_id"]: line["workspace"] for line in lines if line.get("event") == "asked"}
+        for line in lines:
+            if not (hop := line.get("hop")) or line["job_id"] in ended or line["job_id"] not in asked:
+                continue
+            cycle_dir = (
+                tree.home / asked[line["job_id"]] / "campaigns" / hop["campaign_id"] / "cycles" / hop["cycle_id"]
+            )
+            if (ledger := cycle_dir / _RUNTIME / _LEDGER) in held:
+                raise StepRefusedError(
+                    box,
+                    f"job {line['job_id']} is in flight on {cycles[ledger].named}, which this landing wipes or "
+                    "mends: pause or stop it, then land",
+                )
+
+    def stops(ledgers: Iterable[Path]) -> Iterator[BankedStop]:
+        for cycle in (_MintedCycle(tree, ledger) for ledger in ledgers):
+            phases = (RECORDS.parse(kind, line) for line in cycle.lines if (kind := line["record_type"]) == "run_phase")
+            yield from (stop for record in phases if (stop := BankedStop.of(cycle.hop, record)))
+
+    banks: dict[Path, list[dict[str, Any]]] = {}
+    pointers: dict[Path, CycleHop | None] = {}
+    roots: list[Path] = []
+    for ledger, why in wiped.items():
+        cycle, stamp = cycles[ledger], cycles[ledger].lines[-1]["timestamp"]
+        tombstones = [TombstoneRecord.banking(Subject(cycle.campaign_id, cycle.cycle_id), stops([ledger]), stamp)]
+        tree.did[f"cycle(s) wiped: {cycle.named}: {why}; {cycle.spent()}"] += 1
+        roots.append(cycle.dir)
+        for inner in sorted((tree.home / ".inner").glob("*")):
+            owner, root = inner_tree_owner(inner), inner / cycle.workspace.name
+            if not owner or cycle.hop not in owner or root in roots or not root.is_dir():
+                continue
+            roots.append(root)
+            ledgers = tree.files(f"{root.relative_to(tree.home).as_posix()}/campaigns/*/cycles/*/{_RUNTIME}/{_LEDGER}")
+            for campaign_id, held_by in itertools.groupby(ledgers, key=lambda held: held.parents[3].name):
+                tombstones.append(TombstoneRecord.banking(Subject(campaign_id, inside=owner), stops(held_by), stamp))
+                tree.did["inner campaign(s) of a wiped cycle banked"] += 1
+        events = cycle.workspace / ".workspace" / "events.jsonl"
+        if events not in banks:
+            listed = tree.files("*/*/.workspace/events.jsonl", ".inner/*/*/.workspace/events.jsonl")
+            banks[events] = tree.lines(events) if events in listed else []
+        standing = {
+            TombstoneRecord.model_validate(line).subject for line in banks[events] if line["record_type"] == "tombstone"
+        }
+        filed = [t.model_dump(mode="json") for t in tombstones if t.subject not in standing]
+        banks[events] += filed
+        tree.did["tombstone(s) filed for a wiped cycle and its inner campaigns"] += len(filed)
+        pointer = cycle.workspace / ".workspace" / "active_session.json"
+        if pointer.is_file() and tree.json(pointer) == cycle.hop.model_dump(mode="json"):
+            up = cycle.parent
+            while up is not None and up in wiped:
+                up = cycles[up].parent
+            pointers[pointer] = None if up is None or up not in cycles else cycles[up].hop
+            tree.did["active pointer(s) moved to the nearest surviving ancestor"] += 1
+    for events, lines in banks.items():
+        tree.write_lines(events, lines)
+    for pointer, survivor in pointers.items():
+        if survivor is None:
+            tree.remove(pointer)
+        else:
+            tree.write(pointer, survivor.model_dump_json().encode("utf-8"))
+    for root in roots:
+        for path in tree.files(f"{root.relative_to(tree.home).as_posix()}/**"):
+            tree.remove(path)
+        rmtree_robust(root)
+        if root.parent.parent.name == ".inner":
+            tree.did["inner tree(s) of a wiped cycle wiped"] += 1
+            if not any(root.parent.iterdir()):
+                root.parent.rmdir()
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -1871,4 +2250,10 @@ STEPS: tuple[Step, ...] = (
     Step("55b5506b7a494050", "ef3160c3827c2b4d", "r17: a kept refusal is its refusal alone", _filed_codes),
     Step("ef3160c3827c2b4d", "437e5045d3700d5a", "r23: a drift names its laid leaves", _drift_names_laid_leaves),
     Step("437e5045d3700d5a", "3a8fc9644951b8a3", "fates: a wipe keeps an account's charges, coupon and datasets"),
+    Step(
+        "3a8fc9644951b8a3",
+        "03f23c97cd1c9e0c",
+        "r05: a fork's mint files its ask and what its cut read",
+        _fork_asks_are_starts,
+    ),
 )

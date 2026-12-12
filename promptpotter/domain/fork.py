@@ -13,7 +13,7 @@ from promptpotter.shared.identity import Principal
 
 
 class ForkTrigger(enum.StrEnum):
-    """One value per caller of :func:`cut_fork`."""
+    """The act that cut a fork: an operator's rewind or steer, a layer's rebase, a resume's divergence."""
 
     OPERATOR_REWIND = "operator_rewind"
     OPERATOR_STEERED = "operator_steered"

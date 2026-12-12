@@ -76,7 +76,7 @@ from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import PipelineParams, moved_leaves
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart, OriginSource
+from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
 from promptpotter.domain.search_point import TaskDecomposition
@@ -199,8 +199,7 @@ def resolve_cycle_plan(
 ) -> CyclePlan:
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
-    source = OriginSource.CAMPAIGN_ORIGIN
-    start = CycleStart(origin_prompts=origin_override, origin_source=source) if origin_override else None
+    start = CycleStart(origin_prompts=origin_override) if origin_override else None
     cycle = CycleConfig.laid(effective_config(spec), [LaidSpan(start=start, scoring_lock=None)])
     return _planned(session, spec, purpose, dataset, cycle)
 

@@ -160,9 +160,6 @@ the old area sections and is superseded by the root it names, or by none.
   R25): `lens=score:fitness`, the served formula, flipped one candidate's divergent mark in the same measurement.
   Owner: `mask/tree_lens.py::lensed`. **Re-test:** under `lens=score:<served formula>`, every candidate's value and
   divergent mark equal the unlensed read's.
-- **A fork naming no walked candidate drops its null clear** (fork-ask, 12-11, PLAUSIBLE, unverified; R05):
-  `bench/fork.py::operator_start` lays `payload.start.cleared` only inside the walked-candidate branch. **Re-test:**
-  a fork with `cleared` set and no `candidate_id` mints a start holding the clear.
 - **A wiped campaign answers two failure kinds**: after the landing, a still-open tab asked
   `/campaigns/<wiped>/pipeline` (400) beside its `/hierarchy` and `/dashboard` (404). I7's GONE stops on a 404
   alone, so that read keeps asking. Door: an absent campaign is a 404 at every read. **Held:** unreproduced at

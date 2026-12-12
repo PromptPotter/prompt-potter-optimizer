@@ -33,16 +33,16 @@ from promptpotter.domain.money_fold import NO_MONEY, MoneyFold
 from promptpotter.domain.narration import Narration
 from promptpotter.domain.phase_acts import InitClosed
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
+from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord, stale_file_warning
-from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
+from promptpotter.domain.records.run_phase import Ended, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.io import rewrite_lines
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-from promptpotter.infrastructure.store.read_model import folded
+from promptpotter.infrastructure.store.read_model import folded, round_audits
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import BadRequestError, FileKind, FileUnreadableError, NotFoundError
@@ -234,7 +234,7 @@ def test_a_ledger_reminted_onto_its_freed_inode_grown_past_the_old_one_is_read_a
 ) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=1)
-    cut = cut_operator_fork(stores, asked, CycleStart())
+    cut = cut_operator_fork(stores, asked, CutRead(candidate=None, rows={}, rounds=None))
     supersede_parent(stores, cut)
     # A reader indexed the cut's ledger before it was replaced.
     stores.campaigns.standing_rounds(cut, moment=None)
@@ -325,3 +325,58 @@ def test_an_unreadable_close_refuses_its_cycle_to_every_reader_and_the_remedy_ke
     assert paid and [entry.config_key for entry in stores.archive.list_all()] == paid, (
         "the remedy took a paid measurement with the campaign"
     )
+
+
+def test_a_forks_audit_of_a_round_below_its_cut_is_unmoved_by_its_parent_reentering_it(
+    world: World, displaced: Shared
+) -> None:
+    # `read_model.py::round_audits`: the fork reads its parent as of its cut, so what the parent's ledger took since
+    # (here a rewind re-entering round 1) reaches no audit of the fork's line.
+    stores, made = world.adopt(displaced).stores, displaced.made
+    fork_dir = stores.campaigns.cycle_dir(made.fork)
+    [below] = round_audits(fork_dir, [1])
+    assert below is not None and below.nodes, "guard: the parent's round 1 made calls"
+    stores.campaigns.rewind_to_round(made.parent, 0)
+    assert round_audits(stores.campaigns.cycle_dir(made.parent), [1]) != [below], "guard: the parent's own audit moved"
+    assert round_audits(fork_dir, [1]) == [below], "a fork audited what its parent ran after its cut"
+
+
+def test_a_round_a_rewind_fork_reruns_labels_its_arms_on_from_the_ones_its_line_held(displaced: Shared) -> None:
+    # `campaign_store.py::CampaignStore.labels_held`: one supersede line never holds two arms under one label.
+    made = displaced.made
+    with displaced.reading() as stores:
+        index = stores.campaigns.load(made.fork, moment=None)
+        assert index is not None and index.cut_round == 2, "guard: the fork re-runs the round 2 its parent walked"
+        labels = {
+            hop: sorted(
+                arm.state.label
+                for (walked, _), arm in stores.campaigns.standing_rounds(hop, moment=None).arms.items()
+                if walked == 2 and arm.state.role.is_proposal
+            )
+            for hop in (made.parent, made.fork)
+        }
+    assert labels == {made.parent: ["C2.1", "C2.2", "C2.3"], made.fork: ["C2.4", "C2.5", "C2.6"]}, labels
+
+
+def _proposed_labels(stores: Stores, hop: CycleHop, rnd: int) -> list[str]:
+    arms = stores.campaigns.standing_rounds(hop, moment=None).arms.items()
+    return sorted(arm.state.label for (walked, _), arm in arms if walked == rnd and arm.state.role.is_proposal)
+
+
+def test_a_round_a_resume_reruns_in_place_labels_its_arms_on_from_its_own_earlier_walk(
+    world: World, line: Shared
+) -> None:
+    adopted, (hop, _) = world.adopt(line), line.made
+    closed = adopted.stores.campaigns.standing_rounds(hop, moment=None).last_closed
+    assert closed is not None
+    before = _proposed_labels(adopted.stores, hop, closed)
+    asyncio.run(adopted.resume(hop, from_round=closed - 1))
+    after = _proposed_labels(adopted.stores, hop, closed)
+    assert before and after and not set(before) & set(after), f"a re-run reused its own labels: {before} {after}"
+
+
+def test_a_forks_labels_count_on_past_its_cut_after_its_parent_is_relaunched(world: World, displaced: Shared) -> None:
+    # A relaunch clears the parent's supersede; the fork's count is its own fold's, read at its cut.
+    stores, made = world.adopt(displaced).stores, displaced.made
+    stores.campaigns.append(made.parent, RunPhaseRecord(state=Running()))
+    assert stores.campaigns.labels_held(made.fork, 2) == 3, "the fork's round 2 would relabel its parent's C2.1-3"

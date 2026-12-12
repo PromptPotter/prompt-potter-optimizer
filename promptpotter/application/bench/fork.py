@@ -1,6 +1,5 @@
 """A fork is a new CYCLE in the SAME campaign, flat under ``cycles/``, never nested under its parent."""
 
-from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -14,7 +13,7 @@ from promptpotter.application.pipeline_resolve import (
     permitted_narrowing,
 )
 from promptpotter.application.session import run_stop_record
-from promptpotter.domain.arms import ArmState, Proposed, arm_name
+from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.command_kinds import MINT_FRESH
@@ -26,9 +25,8 @@ from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, For
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
-from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, lay_nodes
-from promptpotter.domain.pipeline_schema import NodeSearchNarrowing
-from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
+from promptpotter.domain.pipeline_params import laid_calls
+from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
 from promptpotter.domain.spend import CYCLE_AXES, Budget, HeldBudget
@@ -44,13 +42,14 @@ if TYPE_CHECKING:
     from promptpotter.application.session import Session
 
 
-def fork_config(stores: Stores, parent: CampaignCycle, start: CycleStart | None) -> CycleConfig:
-    """What a fork of *parent* under *start* runs, read before its cut: the declaration under its
-    parent's line and its own start."""
-    return CycleConfig.laid(
-        declared_config(stores, parent.campaign).config,
-        [*cycle_config(stores, parent).spans, LaidSpan(start=start, scoring_lock=None)],
-    )
+def fork_config(stores: Stores, parent: CampaignCycle, start: CycleStart | None, cut: CutRead | None) -> CycleConfig:
+    """What a fork of *parent* under *start* runs, laid before its cut as its mint will read back: the declaration
+    under its parent's line and its own start, an operator's over what its *cut* read."""
+    if start is None or cut is None:
+        own = LaidSpan(start=start, scoring_lock=None)
+    else:
+        own = stores.campaigns.cut_span(parent.hop, start, cut, moment=None)
+    return CycleConfig.laid(declared_config(stores, parent.campaign).config, [*cycle_config(stores, parent).spans, own])
 
 
 def _sibling_id(root_cycle_id: str, parent: CycleHop, ask: ForkSpec) -> str:
@@ -110,6 +109,7 @@ def cut_fork(
     *,
     named: RoundArm | None = None,
     start: CycleStart | None = None,
+    cut: CutRead | None = None,
 ) -> CycleHop:
     """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``; *ask* is filed as
     given. Answers the fork minted and untaken: `opening.py::supersede_parent` takes it."""
@@ -139,10 +139,9 @@ def cut_fork(
     # The babysit act its launch's verdict judged (outside what *parent*'s line permits), or a line
     # steered outside what its campaign's root permits, which every fork of it carries.
     at = CampaignCycle(campaign, parent.cycle_id)
-    steered = start is not None and steers_disallowed_model(
-        permitted_narrowing(stores, at), laid_calls(start.pipeline_overlay)
-    )
-    babysat = steered or fork_config(stores, at, start).steers_outside(permitted_narrowing(stores, campaign.root_cycle))
+    laid = fork_config(stores, at, start, cut)
+    steered = steers_disallowed_model(permitted_narrowing(stores, at), laid_calls(laid.spans[-1].typed))
+    babysat = steered or laid.steers_outside(permitted_narrowing(stores, campaign.root_cycle))
     parent_dir = campaign_store.cycle_dir(parent)
     new_dir = campaign_store.cycle_dir(child)
     if new_dir.exists():
@@ -158,6 +157,7 @@ def cut_fork(
             from_candidate=edge,
             fork=ask,
             start=start,
+            cut=cut,
             babysat=babysat,
         ),
     )
@@ -201,47 +201,9 @@ def cut_run_fork(
     return fork
 
 
-def declare_steered_values(start: CycleStart, narrowing: Mapping[str, NodeSearchNarrowing]) -> CycleStart:
-    """Without it the fork runs ``model=X`` beside a permitted set that excludes X; X is what the
-    fork runs, its candidate's own under the operator's edit."""
-    declared = dict(start.optimizer_narrowing)
-    for node, cfg in start.runs().items():
-        origin = narrowing.get(node)
-        listed = origin.param_allowed_values if origin else {}
-        own = declared.get(node)
-        values = dict(own.param_allowed_values) if own else {}
-        for param, value in cfg.items():
-            if param in values or (param != "model" and param not in listed):
-                continue
-            steered = str(value)
-            values[param] = [steered, *(v for v in listed.get(param) or () if v != steered)]
-        if values:
-            declared[node] = (own or NodeSearchNarrowing()).model_copy(update={"param_allowed_values": values})
-    return start.model_copy(update={"optimizer_narrowing": declared})
-
-
-def operator_start(stores: Stores, payload: ForkCyclePayload, start: CycleStart) -> CycleStart:
-    """The operator's typed *start* laid for its parent (`launching.py::fork_start`): a named
-    candidate's fork runs its prompts and its params, the operator's edit over both."""
-    hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
-    if (named := _named(payload)) is not None and (arm := _candidate(stores, hop, named)):
-        start = start.model_copy(update={"origin_prompts": {**arm.individual.prompts, **start.origin_prompts}})
-        # A proposal never walked resolved no params.
-        if not isinstance(arm, Proposed):
-            params = PipelineParams.model_validate(arm.resolved_params).laid_nodes
-            start = start.model_copy(update={"origin_params": lay_nodes(params, payload.start.cleared)})
-    # Against what the parent's nodes permit, so the child lays over what its parent ran.
-    parent = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
-    start = declare_steered_values(start, permitted_narrowing(stores, parent))
-    if payload.keep_rounds:
-        return start
-    # The remainder the parent's dashboard serves, so the fork's caps are the ones on screen.
-    caps = fork_remainder(stores, hop).under(start.config_overrides)
-    return start.model_copy(update={"config_overrides": caps})
-
-
-def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, start: CycleStart) -> CycleHop:
-    """*start* is the one its mint holds (`launching.py::fork_start`)."""
+def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, cut: CutRead) -> CycleHop:
+    """The operator's cut: its mint files the start as *payload* sent it, beside what its cut read (*cut*,
+    `launching.py::cut_read`)."""
     hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
     keep, at = payload.keep_rounds, payload.round
     ask = ForkSpec(
@@ -254,18 +216,13 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, start: CycleSta
         ),
         issued_by=acting_principal(stores.identity),
     )
-    return cut_fork(stores, hop, at if keep else 0, ask, named=_named(payload), start=start)
+    return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), start=payload.start, cut=cut)
 
 
-def _named(payload: ForkCyclePayload) -> RoundArm | None:
+def named_candidate(payload: ForkCyclePayload) -> RoundArm | None:
     if not payload.candidate_id:
         return None
     return RoundArm(round=payload.round, arm=ArmKey(payload.candidate_id))
-
-
-def _candidate(stores: Stores, hop: CycleHop, named: RoundArm) -> ArmState | None:
-    arm = stores.campaigns.standing_rounds(hop, moment=None).arms.get((named.round, named.arm))
-    return None if arm is None else arm.state
 
 
 def stand_held_budget(stores: Stores, hop: CycleHop, held: HeldBudget) -> None:

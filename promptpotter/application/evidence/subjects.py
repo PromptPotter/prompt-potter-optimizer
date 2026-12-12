@@ -3,24 +3,15 @@ from pydantic import Field
 from promptpotter.domain.arms import ArmStateKind
 from promptpotter.domain.cycle_paths import SUBJECT_ARITY, CycleHop, SubjectKind
 from promptpotter.domain.paired_reading import Estimate
-from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.shared.identity import Principal
 from promptpotter.shared.worded import Worded
 
 SUBJECT_KIND_LABELS: Worded[SubjectKind, str] = Worded(
     {"campaign": "origin", "cycle": "branch head", "candidate": "searchpoint"}
 )
 assert SUBJECT_KIND_LABELS.keys() == SUBJECT_ARITY.keys()
-
-
-def authorship_of(source: str, issued_by: Principal | None) -> str:
-    """An operator-authored origin under the principal whose fork seeded it; a root names its source."""
-    if source not in OPERATOR_ORIGIN_SOURCES or issued_by is None:
-        return source
-    return f"operator:{issued_by.id}"
 
 
 class CellMean(StrictModel):

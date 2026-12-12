@@ -155,7 +155,7 @@ def _walk(
             divergent.append((cycle.cycle_id, rnd.round))
 
     for child in sorted(children.get(cycle.cycle_id, []), key=lambda c: c.cycle_id):
-        rooted_after = div_round is not None and child.stood_below is not None and child.stood_below > div_round
+        rooted_after = div_round is not None and child.cut_round is not None and child.cut_round > div_round
         if rooted_after:
             _mark_subtree_divergent(child, children, divergent)
         else:

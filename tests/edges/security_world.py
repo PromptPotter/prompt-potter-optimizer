@@ -31,7 +31,7 @@ from promptpotter.domain.command_payloads import CommandPayload, ForkCyclePayloa
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.records.box import JobAdopted
-from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.domain.records.lineage import CutRead
 from promptpotter.infrastructure.holders import BoxLog
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, identity_of_session
 from promptpotter.infrastructure.identity.grants import IdentityPaths
@@ -205,7 +205,7 @@ def _stamped(root: Root, key: str) -> None:
 def _forked(stores: Stores, parent: CycleHop) -> CycleHop:
     """A fork stub of *parent* at its round 1, cut by the operator's fork door and not yet run."""
     asked = ForkCyclePayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, round=1, keep_rounds=True)
-    fork = cut_operator_fork(stores, asked, CycleStart())
+    fork = cut_operator_fork(stores, asked, CutRead(candidate=None, rows={}, rounds=None))
     supersede_parent(stores, fork)
     return fork
 

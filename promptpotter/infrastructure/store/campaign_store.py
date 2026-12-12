@@ -13,10 +13,11 @@ from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
     CYCLE_INDEX,
+    LABELS_DISPLACED,
     OWN_ROUNDS,
     RESOLVED_RUN,
     RUN_LIMITS,
@@ -35,7 +36,7 @@ from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
@@ -450,12 +451,12 @@ class CampaignStore:
 
     def lift_levels(self, hop: CycleHop, *, below: int | None = None) -> LiftLevels:
         """The line's paired-lift ladder, its one reader: its closes before round *below* (`run_standing.py::lift_levels`),
-        a fork's on its parent's as it stood at its cut (`CycleIndex.stood_below`): no later parent round moves a level."""
+        a fork's on its parent's as it stood at its cut (`CycleIndex.cut_round`): no later parent round moves a level."""
         index = self.load(hop, moment=None)
         on = None
         if index is not None and (up := index.parent_cycle_id) is not None:
             on = self.lift_levels(
-                CycleHop(campaign_id=hop.campaign_id, cycle_id=up), below=index.stood_below
+                CycleHop(campaign_id=hop.campaign_id, cycle_id=up), below=index.cut_round
             ).fitness_lift
         closes = self.standing_rounds(hop, moment=None).rounds
         return lift_levels((closes[n] for n in sorted(closes) if below is None or n < below), on=on)
@@ -509,6 +510,11 @@ class CampaignStore:
         """The supersede chain from *hop*; *moment* walks it as it stood then."""
         line = supersede_line(self.cycle_dir(hop), moment)
         return [CycleHop(campaign_id=hop.campaign_id, cycle_id=d.name) for d in line]
+
+    def labels_held(self, hop: CycleHop, round_num: int) -> int:
+        """How many of *round_num*'s labels *hop*'s chain displaced at its rewound entries (`CycleState`'s), so a
+        round run again labels its arms on from them."""
+        return self.read(hop, LABELS_DISPLACED).get(round_num, 0)
 
     def live_cycle(self, hop: CycleHop, *, moment: Moment | None = None) -> CycleHop:
         return self.line(hop, moment=moment)[-1]
@@ -588,13 +594,33 @@ class CampaignStore:
         return self.read(hop, last(record, CHAIN if record.forks_inherit else CYCLE))
 
     def read_laid_spans(self, hop: CycleHop) -> list[LaidSpan]:
-        """One per ledger of *hop*'s chain, its root's first: a child's lays over its parent's."""
+        """One per ledger of *hop*'s chain, its root's first: a child's lays over its parent's, a fork's over what
+        its cut read of its parent's span (`cut_span`)."""
         minted = self.read(hop, each_last(CycleMintedRecord, CHAIN))
         locks = self.read(hop, each_last(ScoringLockedRecord, CHAIN))
-        return [
-            LaidSpan(start=None if record is None else record.start, scoring_lock=lock)
-            for record, lock in zip(minted, locks, strict=True)
-        ]
+        spans: list[LaidSpan] = []
+        for record, lock in zip(minted, locks, strict=True):
+            if record is None or record.start is None or record.cut is None:
+                spans.append(LaidSpan(start=None if record is None else record.start, scoring_lock=lock))
+                continue
+            parent_id = sibling_cycle_id(record.parent)
+            assert record.forked_at_offset is not None and parent_id is not None, "a fork's mint names its sibling cut"
+            parent = hop.model_copy(update={"cycle_id": parent_id})
+            cut = Moment(self.ledger(parent), record.forked_at_offset - 1)
+            span = self.cut_span(parent, record.start, record.cut, moment=cut)
+            spans.append(span.model_copy(update={"scoring_lock": lock}))
+        return spans
+
+    def cut_span(self, parent: CycleHop, start: CycleStart, cut: CutRead, *, moment: Moment | None) -> LaidSpan:
+        """A fork's *start* over what its *cut* read: the mint's own, and *parent*'s line as of *moment* (``None``:
+        as it stands, before the cut). Every read of a fork's parent is as of its cut."""
+        named, candidate = cut.candidate, None
+        if (
+            named is not None
+            and (arm := self.standing_rounds(parent, moment=moment).arms.get((named.round, named.arm))) is not None
+        ):
+            candidate = arm.state
+        return LaidSpan.at_cut(start, cut, candidate, self.read(parent, RESOLVED_RUN, moment=moment))
 
     def read_standing_budget(self, hop: CycleHop) -> StandingBudgetRecord:
         """Read live by the book at each send, so a running change binds its next one."""

@@ -52,7 +52,6 @@ from promptpotter.application.evidence.subjects import (
     SubjectMask,
     SubjectReading,
     WinnerChainPoint,
-    authorship_of,
     scenario_said,
 )
 from promptpotter.application.hierarchy_listing import campaign_short_label
@@ -65,7 +64,6 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_f
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.candidate_diff import loci_text
-from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
 from promptpotter.domain.cycle_state import LEDGER_SPEND, STANDING_ROUNDS, StandingArm, StandingRounds
 from promptpotter.domain.paired_reading import (
@@ -544,16 +542,11 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
         label=campaign_short_label(at.campaign) if origin else spec.cycle_id if spec.kind == "cycle" else point.label,
         created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
-        authorship=_authorship(masked, index),
+        authorship=masked.arm.state.individual.lineage.source,
         human_intervened=index is not None and index.human_intervened,
         scenario=scenario,
         chain=chain,
     )
-
-
-def _authorship(point: _ChainPoint, index: CycleIndex | None) -> str:
-    fork = None if index is None else index.fork
-    return authorship_of(point.arm.state.individual.lineage.source, None if fork is None else fork.issued_by)
 
 
 def _masked(point: _ChainPoint, keys: frozenset[str] | None) -> _ChainPoint:

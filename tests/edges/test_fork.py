@@ -12,7 +12,7 @@ from edges.factories import run_here
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands import launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import fork_cycle, fork_start, job_act
+from promptpotter.application.commands.launching import fork_cycle, fork_laid, job_act
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.launcher.opening import Opening, deletable_stubs, supersede_parent, untaken_fork
 from promptpotter.application.jobs.machine_status import machine_status
@@ -23,18 +23,19 @@ from promptpotter.domain.arms import Measured
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import ForkCyclePayload, ForkStart
+from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS, CycleState
 from promptpotter.domain.fork import ConfigOverrides, ForkTrigger
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleStart, CycleSupersededRecord
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleStart, CycleSupersededRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_standing import lift_levels
 from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
@@ -61,12 +62,12 @@ def test_an_unmodified_fork_origin_inherits_the_branch_points_reading_and_an_edi
     )
 
 
-def _operator_fork(stores: Stores, hop: CycleHop, steer: ForkStart, **asked: Any) -> CycleHop:
+def _operator_fork(stores: Stores, hop: CycleHop, steer: CycleStart, **asked: Any) -> CycleHop:
     """An operator's fork of *hop* at round 2 cut and taken, its *steer* parsed as the fork door
     parses it."""
     campaign = stores.campaigns.campaign(hop.campaign_id)
     payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, start=steer, **asked)
-    fork = cut_operator_fork(stores, payload, fork_start(stores, CampaignCycle(campaign, hop.cycle_id), payload))
+    fork = cut_operator_fork(stores, payload, fork_laid(stores, CampaignCycle(campaign, hop.cycle_id), payload)[0])
     supersede_parent(stores, fork)
     return fork
 
@@ -204,7 +205,7 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     stores, (hop, _) = world.adopt(line).stores, line.made
     store = stores.campaigns
     criterion = "0.9 * accuracy + 0.1 * (1 - mean_latency_s)"
-    scenario = ForkStart(config_overrides=ConfigOverrides(scoring=criterion))
+    scenario = CycleStart(config_overrides=ConfigOverrides(scoring=criterion))
     applied = _operator_fork(stores, hop, scenario, keep_rounds=True)
     index = store.load(applied, moment=None)
     assert index is not None and index.fork is not None
@@ -232,10 +233,10 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     # its start over its parent's: steering nothing more, it still runs babysat, and its mint
     # stamps the intervention every answer it files is graded by.
     permitted = permitted_narrowing(stores, store.campaign(hop.campaign_id).root_cycle)
-    steer = ForkStart(pipeline_overlay={"llm_only": {"model": "x"}})
+    steer = CycleStart(pipeline_overlay={"llm_only": {"model": "x"}})
     babysat = _operator_fork(stores, applied, steer, keep_rounds=True)
     assert _laid(stores, babysat).steers_outside(permitted), "an unpermitted steer forked clean"
-    back = _operator_fork(stores, babysat, ForkStart(), keep_rounds=True)
+    back = _operator_fork(stores, babysat, CycleStart(), keep_rounds=True)
     onward = _laid(stores, back)
     assert (onward.start_overlay, onward.steers_outside(permitted), onward.config.scoring) == (
         {"llm_only": {"model": "x"}},
@@ -260,9 +261,9 @@ def test_a_panel_fork_off_a_candidate_runs_its_record_and_sends_only_the_operato
     permitted = permitted_narrowing(stores, stores.campaigns.campaign(hop.campaign_id).root_cycle)
     candidate, measured = _measured_in(ran, hop, 2)
     ran_on = {n: c for n, c in measured.resolved_params.items() if n != "steps"}
-    cleared = ForkStart(pipeline_overlay={"llm_only": {"route_order": None}})
+    cleared = CycleStart(pipeline_overlay={"llm_only": {"route_order": None}})
     for start, laid in (
-        (ForkStart(), ran_on),
+        (CycleStart(), ran_on),
         (cleared, {"llm_only": {k: v for k, v in ran_on["llm_only"].items() if k != "route_order"}}),
     ):
         fork = _operator_fork(stores, hop, start, candidate_id=str(candidate))
@@ -294,7 +295,7 @@ def test_a_fork_inherits_the_lines_human_act_it_lifts_and_starts_clean_where_it_
     held = {}
     for cut in (1, 2, 3):
         asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=cut, keep_rounds=True)
-        index = store.load(cut_operator_fork(stores, asked, CycleStart()), moment=None)
+        index = store.load(cut_operator_fork(stores, asked, CutRead(candidate=None, rows={}, rounds=None)), moment=None)
         assert index is not None
         held[cut] = (index.intervened_at, index.human_intervened)
     assert held == {1: (None, False), 2: (None, False), 3: (2, True)}, (
@@ -373,8 +374,47 @@ def test_a_forks_lift_levels_stand_on_its_parents_ladder_as_it_stood_at_its_cut(
             for fork in forks:
                 index = stores.campaigns.load(fork, moment=None)
                 assert index is not None
-                cut = index.stood_below
+                cut = index.cut_round
                 assert cut is not None
                 below = lift_levels(closes[n] for n in sorted(closes) if n < cut).fitness_lift
                 own = stores.campaigns.standing_rounds(fork, moment=None).rounds
                 assert stores.campaigns.lift_levels(fork) == lift_levels((own[n] for n in sorted(own)), on=below), fork
+
+
+def test_a_forks_mint_files_the_start_its_command_filed_field_for_field(
+    displaced: Shared, origin_forks: Shared
+) -> None:
+    # The root's invariant (`records/lineage.py::CycleStart`): nothing converts an ask before its filing, so a
+    # steer's and a rewind's mint hold what their command's payload held.
+    rewind, steers = displaced.made, origin_forks.made
+    for shared, forks in ((displaced, [rewind.fork]), (origin_forks, [steers.unmodified, steers.edited])):
+        with shared.reading() as stores:
+            asked = {job.hop: job.command for job in read_box(stores.jobs_dir).jobs.values()}
+            for fork in forks:
+                command, minted = asked[fork], stores.campaigns.read(fork, CYCLE_FACTS, moment=None).minted
+                assert command is not None and minted is not None
+                filed = stores.commands.book().filing(command.command_id)
+                payload = filed.payload if filed is not None else None
+                assert isinstance(payload, ForkCyclePayload)
+                assert minted.start == payload.start, f"{fork}: a mint filed a start its ask never sent"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+async def test_every_door_that_cuts_a_fork_mints_the_start_and_cut_its_command_filed(
+    world: World, line: Shared
+) -> None:
+    # A steer off round 1's crown setting one value, asked the same at each door the command log files (`Door`): its
+    # mint is its ask, its cut the crown and rounds it read, and the lay types the value alike at every door.
+    adopted, (hop, scorer) = world.adopt(line), line.made
+    branch = closed_round(adopted.stores, hop, 1, scorer, moment=None)
+    assert branch is not None and branch.election.ended_on is not None, "vacuous: round 1 crowned nothing"
+    crown, steer = str(branch.election.ended_on), CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}})
+    read = {}
+    for door in Door:
+        fork = (await adopted.fork(hop, 1, door=door, candidate_id=crown, start=steer, budget=Budget(rounds=0))).hop
+        minted = adopted.stores.campaigns.read(fork, CYCLE_FACTS, moment=None).minted
+        assert minted is not None and minted.start == steer, f"{door}: a start its ask never sent"
+        assert minted.cut is not None and minted.cut.candidate is not None, f"{door}: its cut read no candidate"
+        read[door] = (minted.cut, _laid(adopted.stores, fork).start_overlay)
+    assert read[Door.TERMINAL][1]["llm_only"]["temperature"] == 0.3, "the set value never reached the lay"
+    assert all(cut == read[Door.TERMINAL] for cut in read.values()), f"the doors' mints read their cuts apart: {read}"

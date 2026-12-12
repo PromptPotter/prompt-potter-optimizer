@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never
 from promptpotter.domain.command_events import draft_of, subject_of
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir
-from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord, declared_stop
 from promptpotter.domain.records.workspace import AccountEventRecord, BankedStop, TombstoneRecord
 from promptpotter.domain.visit_device import Device
@@ -17,7 +16,7 @@ from promptpotter.infrastructure.store.io import DRAFTS_DIR
 from promptpotter.infrastructure.store.layout import inner_trees
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.user_store import UserStore
-from promptpotter.shared.clock import epoch_seconds
+from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 
 if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
@@ -42,8 +41,8 @@ class TrailLine(NamedTuple):
 
 class _TrailView(NamedTuple):
     lines: tuple[TrailLine, ...]
-    # The ledger's own abnormal stops, each declared state at its stamp: its cycle's to address.
-    stops: tuple[tuple[Paused | Ended, str], ...]
+    # The ledger's own pauses and ends, of which `BankedStop.of` keeps the abnormal: its cycle's to address.
+    stops: tuple[RunPhaseRecord, ...]
 
 
 class _Trail:
@@ -51,14 +50,12 @@ class _Trail:
 
     def __init__(self) -> None:
         self._found: list[TrailLine] = []
-        self._stops: list[tuple[Paused | Ended, str]] = []
+        self._stops: list[RunPhaseRecord] = []
 
     def feed(self, record: AccountEventRecord | RunPhaseRecord | TombstoneRecord) -> None:
         match record:
-            case RunPhaseRecord(state=Paused() | Ended() as stop) if (
-                stop_reason_outcome(stop.stop_reason) is not StopOutcome.SUCCESS
-            ):
-                self._stops.append((stop, record.timestamp))
+            case RunPhaseRecord(state=Paused() | Ended()):
+                self._stops.append(record)
             case AccountEventRecord():
                 self._found.append(TrailLine(record.timestamp, record.event, record.subject, record.user_id, ""))
             case TombstoneRecord():
@@ -91,7 +88,7 @@ def _stop_line(inside: CyclePath, stop: BankedStop) -> TrailLine:
 
 def _cycle_stops(hop: CycleHop, ledger: Path) -> list[BankedStop]:
     stops = LedgerIndex.of(ledger).view(_Trail).stops
-    return [BankedStop(hop=hop, state=state, at=at) for state, at in stops]
+    return [stop for record in stops if (stop := BankedStop.of(hop, record))]
 
 
 def _command_line(spelled: str, at: str, kind: str, actor: str) -> TrailLine:
@@ -133,14 +130,8 @@ def bank_before_removal(*, workspace: WorkspaceDir, ledgers: dict[CycleHop, Path
     (`WorkspaceBank.deleted`). What its sends and replays metered is the account's book's, which no delete reaches."""
     if subject in workspace_bank(workspace).subjects:
         return
-    CycleEventLog.open_workspace(workspace).append(
-        TombstoneRecord(
-            campaign_id=subject.campaign_id,
-            cycle_id=subject.cycle_id,
-            inside=subject.inside,
-            stops=tuple(stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger)),
-        )
-    )
+    stops = (stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger))
+    CycleEventLog.open_workspace(workspace).append(TombstoneRecord.banking(subject, stops, utcnow_iso()))
 
 
 def in_time_order(lines: Iterable[TrailLine]) -> list[TrailLine]:

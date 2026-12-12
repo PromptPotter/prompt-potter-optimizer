@@ -213,6 +213,6 @@ def load_mask_record(
             if won:
                 carried = won
         cycles.append(
-            MaskCycle(cycle_id=cid, parent_cycle_id=index.parent_cycle_id, stood_below=index.stood_below, rounds=rounds)
+            MaskCycle(cycle_id=cid, parent_cycle_id=index.parent_cycle_id, cut_round=index.cut_round, rounds=rounds)
         )
     return MaskRecord(cycles=cycles, criterion=formula)

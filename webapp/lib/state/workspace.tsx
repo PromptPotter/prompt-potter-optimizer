@@ -146,8 +146,15 @@ function sayGone(goneAddress: GoneAddress): void {
   goneTimer = window.setTimeout(() => store.set({ goneAddress: null }), GONE_NOTICE_MS);
 }
 
-// A pin moves only onto a fork of its OWN campaign; a followed run that moves is a new leaf, its
-// keys going with the old one but its campaign's staying.
+// The cycle a pin's line runs on now, where the listing serves its root hop's row and a fork took
+// the line from it since; null where the pin still holds its line, or no row says.
+function lineMovedTo(pin: CyclePath): string | null {
+  const row = registryOf(shownData(peek(hierarchyRead()))).byAddress.get(encodeCyclePath([pathRoot(pin)]));
+  return row?.entry_kind === "cycle" && row.facts.line_live !== row.address ? row.facts.line_live : null;
+}
+
+// A pin moves only onto a fork of its OWN campaign, the cycle its served line runs on where a fork
+// took it; a followed run that moves is a new leaf, its keys going with the old one but its campaign's staying.
 function followPointer(screen: Address, active: CycleHop | null): Address {
   const next = active ? `${active.campaign_id}::${active.cycle_id}` : null;
   if (active === null || next === pointer) return screen;
@@ -158,9 +165,10 @@ function followPointer(screen: Address, active: CycleHop | null): Address {
   const forkOfChosen = root !== null && root.campaignId === active.campaign_id && root.cycleId !== active.cycle_id;
   if (prev === null || (!forkOfChosen && screen.subject !== null)) return screen;
   const sameCampaign = forkOfChosen || prev.startsWith(`${active.campaign_id}::`);
+  const line = forkOfChosen && chosen ? lineMovedTo(chosen.path) : null;
   return {
     ...screen,
-    subject: forkOfChosen ? null : screen.subject,
+    subject: line !== null ? { path: pathOfAddress(line) } : forkOfChosen ? null : screen.subject,
     keys: sameCampaign ? campaignKeys(screen.keys) : NO_KEYS,
   };
 }
@@ -240,9 +248,11 @@ function resumed(to: { path: CyclePath } | { campaign: string }, here: ViewedCyc
   const recalled = decodeCyclePath(mem.viewedPath ?? "");
   const root = recalled?.[0];
   if (!recalled || !root || root.campaignId !== hop.campaignId) return to;
-  // Inner hops never appear in `/hierarchy`, so the ROOT hop's existence is the check.
-  const known = byAddress.has(encodeCyclePath([root]));
-  return known ? { path: recalled, pick: parsePick(mem.viewedPick ?? "") } : to;
+  // Inner hops never appear in `/hierarchy`, so the ROOT hop's existence is the check; a pin on a
+  // cycle its line left since lands on the cycle the line runs on.
+  if (!byAddress.has(encodeCyclePath([root]))) return to;
+  const line = lineMovedTo(recalled);
+  return line !== null ? { path: pathOfAddress(line) } : { path: recalled, pick: parsePick(mem.viewedPick ?? "") };
 }
 
 // The list screen closes on a subject switch; a check-in opens on its chat. `resume` is a campaign

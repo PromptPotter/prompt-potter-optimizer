@@ -5,7 +5,7 @@ from pydantic import Field
 
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.domain.draft_edit import CarriesSnippetVersions
+from promptpotter.domain.opt_search_point import CarriesSnippetVersions
 from promptpotter.domain.prompt_block import Authored, BlockPack, Cited, Presumption, PromptPart, Snippet, snippet_id
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel

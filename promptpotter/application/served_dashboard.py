@@ -280,7 +280,9 @@ def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
     """A round's arm by its address on the cycle of *hop*'s fork chain that ran it."""
     ran = fork_line_owners(stores.campaigns.cycle_dir(hop)).candidates
     return lambda r, arm: (
-        stores.campaigns.subject(hop if r not in ran else CycleHop(campaign_id=hop.campaign_id, cycle_id=ran[r].name))
+        stores.campaigns.subject(
+            hop if r not in ran else CycleHop(campaign_id=hop.campaign_id, cycle_id=ran[r].named.cycle_id)
+        )
         ._replace(round=r, candidate_id=arm)
         .address
     )

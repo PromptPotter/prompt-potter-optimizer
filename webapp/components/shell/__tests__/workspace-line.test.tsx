@@ -1,7 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RECONNECT_POLL_MS } from "@/lib/cadence";
-import { clearReadCache, GONE_CONFIRM_LIMIT } from "@/lib/read-cache";
+import { hierarchyRead } from "@/lib/api/reads";
+import { clearReadCache, GONE_CONFIRM_LIMIT, reaskRead } from "@/lib/read-cache";
+import { useCampaign } from "@/lib/hooks/useRegistry";
 import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { navigate, useGoneAddress, useViewed } from "@/lib/state/workspace";
@@ -41,6 +43,43 @@ describe("a campaign's address views its line, never the cycle it stood on when 
     expect(await screen.findByText(LEAF)).toBeTruthy();
     // Pinned to that cycle, the next fork would strand the page on it.
     expect(window.location.hash).toBe(`#/${CAMPAIGN}`);
+  });
+
+  it("restores a remembered pin on the cycle its line runs on, once a fork took the line from the pinned cycle", async () => {
+    const other = "camp__zzzzzz";
+    const pinned = `${CAMPAIGN}::cycle_a`;
+    const row = fixture("HierarchyCycle");
+    const cycle = (address: string, lineLive: string) => ({ ...row, address, parent: CAMPAIGN, facts: { ...row.facts, line_live: lineLive } });
+    const campaign = fixture("HierarchyCampaign");
+    const serve = (lineLive: string) => {
+      const forked = lineLive === pinned ? [] : [cycle(lineLive, lineLive)];
+      const held = { ...campaign, address: CAMPAIGN, facts: { ...campaign.facts, live_cycle: lineLive }, children: [cycle(pinned, lineLive), ...forked] };
+      const away = { ...campaign, address: other, facts: { ...campaign.facts, live_cycle: `${other}::cycle_z` }, children: [] };
+      vi.stubGlobal("fetch", async (url: string) => {
+        const path = new URL(url, "http://x").pathname;
+        if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
+        if (path.endsWith("/hierarchy")) return Response.json({ entries: [held, away], docked: [] });
+        return new Response(null, { status: 404 });
+      });
+    };
+    serve(pinned);
+    window.history.replaceState(null, "", `#/${pinned}`);
+    render(
+      <InWorkspace>
+        <Viewed />
+        <Line />
+      </InWorkspace>,
+    );
+    expect(await screen.findByText(pinned)).toBeTruthy();
+    act(() => navigate({ campaign: other }, { resume: true }));
+    expect(await screen.findByText(`${other}::cycle_z`)).toBeTruthy();
+    // Forked offline while the page stood elsewhere: the listing's next answer names the line's cycle.
+    serve(LEAF);
+    reaskRead(hierarchyRead().id);
+    expect(await screen.findByText(`line ${LEAF}`)).toBeTruthy();
+    act(() => navigate({ campaign: CAMPAIGN }, { resume: true }));
+    expect(await screen.findByText(LEAF)).toBeTruthy();
+    expect(window.location.hash).toBe(`#/${LEAF}`);
   });
 
   it("views a nested campaign's line off its own address's deep read, never its outer's, and the bar names no cycle", async () => {
@@ -101,6 +140,10 @@ describe("a campaign's address views its line, never the cycle it stood on when 
     }
   });
 });
+
+function Line() {
+  return <p>line {useCampaign(CAMPAIGN)?.facts.live_cycle}</p>;
+}
 
 function Gone() {
   return <p>{useGoneAddress()?.address ?? "nothing gone"}</p>;

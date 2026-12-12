@@ -22,9 +22,10 @@ from world import Shared, World, mint_now
 from edges import identity_world
 from edges.factories import backend_client, booked, claimed, launched_bank, seat_definitions, sent_call, spend_book
 from promptpotter.application import free_tier
-from promptpotter.application.bench.fork import cut_operator_fork, operator_start
+from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands.cycle_acts import change_run_limits
 from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, DispatchedToCycle
+from promptpotter.application.commands.launching import cut_read
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.initialization import mint
 from promptpotter.application.jobs.launcher.opening import open_spend_book
@@ -55,7 +56,6 @@ from promptpotter.domain.money_admit import BackendCells, ProviderSend, Send, jo
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, RootFiling, TokenUsageRecord
 from promptpotter.domain.spend import MONEY_AXES, Amount, Budget, HeldBudget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -189,9 +189,9 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
     else:
         root, world = ran.made, world.adopt(ran)
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
-    start = operator_start(world.stores, asked, CycleStart())
+    read = cut_read(world.stores, world.stores.campaigns.campaign_cycle(root), asked)
     # Offshoots: each mint is its whole fork.
-    return [root, *(cut_operator_fork(world.stores, asked, start) for _ in range(forks))]
+    return [root, *(cut_operator_fork(world.stores, asked, read) for _ in range(forks))]
 
 
 _MESSAGES: list[ChatMessage] = [{"role": "user", "content": "q"}]

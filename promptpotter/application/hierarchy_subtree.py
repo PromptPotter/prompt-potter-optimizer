@@ -31,10 +31,9 @@ from promptpotter.domain.arms import donated_loci
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
-from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners
+from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.hierarchy import (
     CampaignDeep,
     CandidateFacts,
@@ -76,17 +75,6 @@ class _Retired:
 
 # What a candidate IS, derived once every line is resolved: no fork writes it.
 type _Status = Literal["live", "rewound"] | _Retired
-
-
-def superseded_through[T](cycle: T, supersedes: Sequence[tuple[T, T]]) -> list[T]:
-    """Every fork the line of *cycle* was superseded through, nearest link first, then newest:
-    *supersedes* is each supersede fork as (its parent, itself), in listing order. Every one of a
-    parent's supersede forks, where the store's `supersede_line` walks its latest alone."""
-    line: list[T] = []
-    level = [cycle]
-    while level := [child for parent, child in supersedes if any(parent is c for c in level)]:
-        line += reversed(level)
-    return line
 
 
 class Reach[T](NamedTuple):
@@ -299,19 +287,6 @@ class _ListedCycle:
         return max((r for r, _ in self.head.arms), default=-1)
 
 
-def _superseding(cycle: _ListedCycle, cycles: list[_ListedCycle]) -> list[_ListedCycle]:
-    """Every fork the line still runs through below *cycle* (a launch clears `superseded_by`)."""
-    supersedes = [
-        (child.parent, child)
-        for child in cycles
-        if child.parent is not None
-        and child.parent.index.superseded_by is not None
-        and (spec := child.index.fork)
-        and spec.direction is ForkDirection.SUPERSEDE
-    ]
-    return superseded_through(cycle, supersedes)
-
-
 def _status(c: _Candidate, superseding: list[_ListedCycle]) -> _Status:
     """Retired iff it is off the line of a supersede fork that reached its round, else rewound."""
     reaches = [Reach(f, f.index.cut_round or 0, f.reach, f.head.holds(c)) for f in superseding]
@@ -368,6 +343,8 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
     """Every line first, then every candidate's status as a function of those lines: the one
     verdict on what a supersede retired or a rewind re-ran. Every cycle is read once per offset."""
     by_address = {c.address: c for c in cycles}
+    by_id = {c.hop.cycle_id: c for c in cycles}
+    indexes = {cycle_id: c.index for cycle_id, c in by_id.items()}
     for cycle in cycles:
         up = cycle.index.parent_cycle_id
         if cycle.index.fork is not None and up is not None:
@@ -398,7 +375,7 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
             for key, ref in line.rereads.items():
                 if (held := found.get(line.address(ref) or "")) is not None:
                     cycle.ran.setdefault(key, held)
-        superseding = _superseding(cycle, cycles)
+        superseding = [by_id[fork] for fork in supersede_walk(cycle.hop.cycle_id, indexes.get).through]
         for c in cycle.candidates:
             c.status = _status(c, superseding)
     return found

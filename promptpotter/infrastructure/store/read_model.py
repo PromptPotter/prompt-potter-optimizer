@@ -21,7 +21,7 @@ from typing import IO, Any, ClassVar, NamedTuple, Protocol, cast, overload, runt
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter.config.paths import short_form
-from promptpotter.domain.cycle_index import LineOwners, line_owners
+from promptpotter.domain.cycle_index import LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
     CAMPAIGN_WALKS,
@@ -39,6 +39,7 @@ from promptpotter.domain.cycle_line import (
 )
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
+    CYCLE_INDEX,
     GRADED_PASSES,
     OWN_ROUNDS,
     SCREENED,
@@ -1317,14 +1318,9 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
 
 
 def supersede_line(cycle_dir: Path, moment: Moment | None = None) -> list[Path]:
-    """THE supersede walk: *cycle_dir*, then each fork its line moved to, as of *moment*."""
-    line = [cycle_dir]
-    while True:
-        ledger = CycleLayout(line[-1]).ledger
-        until = None if moment is None else moment.span(ledger).until
-        if not (successor := LedgerIndex.of(ledger).live(CycleState, until).facts.superseded_by):
-            return line
-        line.append(cycle_dir.parent / successor)
+    """*cycle_dir*, then each fork its line moved to (`cycle_index.py::supersede_walk`), as of *moment*."""
+    walk = supersede_walk(cycle_dir.name, lambda at: read_line(cycle_dir.parent / at, CYCLE_INDEX, moment=moment))
+    return [cycle_dir.parent / cycle_id for cycle_id in (cycle_dir.name, *walk.ahead)]
 
 
 def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
@@ -1491,9 +1487,10 @@ def derived[T](key: Hashable, *, sig: Hashable, compute: Callable[[], T]) -> T:
 LedgerIndex.readers(*SCREENED, MoneyFold)
 
 
-def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwners[Path]:
+def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwners[LedgerSpan]:
     """`line_owners` over *cycle_dir*'s fork chain as its ledgers stand at *moment*: each parent
-    as of its child's cut."""
+    as of its child's cut, so an owner is its ledger under that bound."""
+    ledger = CycleLayout(cycle_dir).ledger
     own = read_line(cycle_dir, OWN_ROUNDS, moment=moment)
     minted = read_line(cycle_dir, CYCLE_FACTS, moment=moment).minted
     parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
@@ -1503,7 +1500,8 @@ def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwner
         cut = Moment(CycleLayout(parent).ledger, minted.forked_at_offset - 1)
         below = fork_line_owners(parent, cut)
     cut_round = 0 if minted is None else minted.cut_round or 0
-    return line_owners(own.rounds, own.entered, cut_round, below, cycle_dir)
+    me = LedgerSpan(ledger) if moment is None else moment.span(ledger)
+    return line_owners(own.rounds, own.entered, cut_round, below, me)
 
 
 def closing_audit(cycle_dir: Path, round_num: int) -> RoundAudit | None:
@@ -1514,8 +1512,10 @@ def closing_audit(cycle_dir: Path, round_num: int) -> RoundAudit | None:
 
 
 def round_audits(cycle_dir: Path, round_nums: list[int]) -> list[RoundAudit | None]:
+    """Each round's audit off the cycle of *cycle_dir*'s fork chain that ran it, a parent's as of its child's cut."""
     ran = fork_line_owners(cycle_dir).candidates
+    owners = [ran.get(n, LedgerSpan(CycleLayout(cycle_dir).ledger)) for n in round_nums]
     return [
-        LedgerIndex.of(CycleLayout(ran.get(n, cycle_dir)).ledger).view(CycleState, read=methodcaller("audit", n))
-        for n in round_nums
+        LedgerIndex.of(owner.path).view(CycleState, owner.until, read=methodcaller("audit", n))
+        for n, owner in zip(round_nums, owners, strict=True)
     ]

@@ -4,7 +4,7 @@ import {
   cycleAddress,
   forkPreviewRead,
   type RunLimitOverrides,
-  type ForkStart,
+  type CycleStart,
 } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
@@ -88,7 +88,7 @@ export function SteerForkPanel({
   const confirm = () => {
     const { budget, nodes } = limits.current;
     // The server starts from the candidate's own prompts; only an edit rides the start.
-    const forkStart: ForkStart = {
+    const cycleStart: CycleStart = {
       ...(editedPrompts.current ? { origin_prompts: editedPrompts.current } : {}),
       ...(editedVersions.current.length > 0 ? { snippet_versions: editedVersions.current } : {}),
       pipeline_overlay: editedOverlay.current ?? {},
@@ -102,7 +102,7 @@ export function SteerForkPanel({
         ...cycleAddress(path),
         round: candidate.round,
         candidate_id: candidate.arm,
-        start: forkStart,
+        start: cycleStart,
         ...(budget ? { budget } : {}),
       }),
     );

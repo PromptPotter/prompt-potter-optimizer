@@ -42,7 +42,7 @@ from promptpotter.domain.bench import (
 from promptpotter.domain.campaign import Campaign, CampaignCycle, worked_seconds
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
-from promptpotter.domain.cycle_index import line_ending_at
+from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
     BENCH_PASSES,
@@ -252,13 +252,13 @@ class LineSpan(NamedTuple):
 
 def line_spans(stores: Stores, scorer: Scorer, hop: CycleHop) -> list[LineSpan]:
     """The supersede line ending at *hop*, oldest first: a round a rebase discarded was still spent."""
-    listed = (index for _, index in stores.campaigns.campaign_cycles(hop.campaign_id))
+    listed = {index.cycle_id: index for _, index in stores.campaigns.campaign_cycles(hop.campaign_id)}
     return [
         LineSpan(
-            closed_rounds(stores, CycleHop(campaign_id=hop.campaign_id, cycle_id=index.cycle_id), scorer, moment=None),
-            index.cut_round,
+            closed_rounds(stores, CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), scorer, moment=None),
+            listed[cycle_id].cut_round,
         )
-        for index in line_ending_at(listed, hop.cycle_id)
+        for cycle_id in (*supersede_walk(hop.cycle_id, listed.get).behind, hop.cycle_id)
     ]
 
 

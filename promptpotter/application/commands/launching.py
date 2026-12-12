@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from promptpotter.application import library
-from promptpotter.application.bench.fork import cut_operator_fork, fork_config, operator_start
+from promptpotter.application.bench.fork import cut_operator_fork, fork_config, fork_remainder, named_candidate
 from promptpotter.application.bench.task_context import checkin_output, run_checkin
 from promptpotter.application.commands.dispatcher import (
     Applier,
@@ -63,7 +63,6 @@ from promptpotter.application.pipeline_resolve import (
     draft_source,
     laid_config,
     permitted_narrowing,
-    resolved,
     source_config,
     source_served,
     steer_verdict,
@@ -75,7 +74,7 @@ from promptpotter.application.session import Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
-from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
+from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
@@ -83,7 +82,6 @@ from promptpotter.domain.command_payloads import (
     CancelQueuedRunPayload,
     CommandPayload,
     ForkCyclePayload,
-    ForkStart,
     HeadToHeadRequest,
     LaunchPayload,
     MintCampaignPayload,
@@ -96,92 +94,50 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand
-from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.money_admit import LaunchAsk, declare_run_budget, launch_refusal
 from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
 from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing
-from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema, narrowing_of
+from promptpotter.domain.pipeline_schema import NodeConfigParam
 from promptpotter.domain.records.box import Box
-from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
+from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
+from promptpotter.shared.errors import ConflictError, NotFoundError
 from promptpotter.shared.identity import Asker, acting_principal, require_capability
 
 
-def _typed_steer(overlay: dict[str, Any], schema: PipelineSchema) -> dict[str, NodeCall]:
-    """Each steered value in its param's declared type at *schema*, as every door sends it
-    (`layer_fold.py::wire_value`)."""
-    typed: dict[str, NodeCall] = {}
-    for node, cfg in overlay.items():
-        declared = schema.get_node(node)
-        if declared is None:
-            names = ", ".join(n.name for n in schema.declared_nodes) or "(none)"
-            raise OperatorInputError(f"payload.start steers no node called {node!r}; nodes: {names}")
-        params: dict[str, Any] = {}
-        for param, value in cfg.items():
-            kind = declared.param_types.get(param)
-            if kind is None:
-                known = ", ".join(sorted(declared.param_types)) or "(none)"
-                raise OperatorInputError(f"payload.start: {node!r} carries no {param!r}; params: {known}")
-            if isinstance(value, str):
-                try:
-                    value = wire_value(value, text=kind == "string")
-                except ValueError as exc:
-                    raise OperatorInputError(f"payload.start steers {node}.{param}, declared {kind}: {exc}") from None
-            params[param] = value
-        typed[node] = OperatorInputError.validating(NodeCall, params, under=("start", "pipeline_overlay", node))
-    return typed
+def cut_read(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CutRead:
+    """What a fork of *at* reads at its cut that no ledger of its line holds, filed on its mint beside the ask: the
+    candidate it names, the rows *at* serves its asker for each node it narrows (a row's menu is its cycle's own
+    declaration, never the root's), and the rounds *at*'s cap has left, the ones on screen, which an offshoot takes."""
+    rows: dict[str, list[NodeConfigParam]] = {}
+    if narrowed := payload.start.node_narrowing:
+        served = resolve_pipeline_for_campaign(stores, at.campaign, at=Subject.of((at.hop,))).node_config_schema
+        rows = {node: served.get(node, []) for node in narrowed}
+    rounds = None if payload.keep_rounds else fork_remainder(stores, at.hop).rounds
+    return CutRead(candidate=named_candidate(payload), rows=rows, rounds=rounds)
 
 
-def fork_start(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CycleStart:
-    """The start a fork of *at* mints with, asked once: the operator's ask typed against what *at*
-    serves and permits, laid for its parent (`bench/fork.py::operator_start`)."""
-    sent, of, hop = payload.start, at.campaign, at.hop
-    narrowing: dict[str, NodeSearchNarrowing] = {}
-    if sent.node_narrowing:
-        # The rows served at *hop*, not the root's: a row's menu is its cycle's own declaration.
-        rows = resolve_pipeline_for_campaign(stores, of, at=Subject.of((hop,))).node_config_schema
-        try:
-            narrowing = {node: narrowing_of(rows.get(node, []), asked) for node, asked in sent.node_narrowing.items()}
-        except ValueError as exc:
-            raise OperatorInputError(f"payload.start.node_narrowing invalid: {exc}") from exc
-    verdict = steer_verdict(stores, permitted_narrowing(stores, at), sent.laid)
-    if verdict == "refused":
+def fork_laid(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> tuple[CutRead, CycleConfig]:
+    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`): its cut's reads
+    and what it runs. Every refusal its start owes is raised here, by the lay itself and what only the door reads:
+    a steer its asker may not babysit, a knob its optimizer does not take."""
+    if steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid) == "refused":
         raise NotFoundError("Not found", code="not_found")
-    overlay = _typed_steer(sent.laid, resolved(stores, at).declared) if sent.laid else {}
-    for node, call in overlay.items():
-        allowed = narrowing[node].param_allowed_values if node in narrowing else {}
-        for param, value in call.laid_keys().items():
-            if param in allowed and str(value) not in allowed[param]:
-                raise OperatorInputError(
-                    f"payload.start steers {node}.{param}={value!r} outside its own node_narrowing {allowed[param]}"
-                )
-    start = CycleStart(
-        origin_prompts=sent.origin_prompts,
-        pipeline_overlay=overlay,
-        optimizer_narrowing=narrowing,
-        config_overrides=sent.config_overrides,
-        origin_source=OriginSource.FORK_START,
-    )
-    # Over what *hop* runs, so a knob its parent's start set refuses before a fork is minted.
-    parent = cycle_config(stores, at).config
-    select_optimizer(
-        CycleConfig.laid(parent, [LaidSpan(start=start, scoring_lock=None)]).config.optimization, stores.root
-    )
-    return operator_start(stores, payload, start)
+    cut = cut_read(stores, at, payload)
+    laid = fork_config(stores, at, payload.start, cut)
+    select_optimizer(laid.config.optimization, stores.root)
+    return cut, laid
 
 
-def _fork_ask(stores: Stores, parent: CampaignCycle, payload: ForkCyclePayload, start: CycleStart) -> LaunchAsk:
+def _fork_ask(stores: Stores, parent: CampaignCycle, payload: ForkCyclePayload, config: CampaignConfig) -> LaunchAsk:
     """What a fork's money admission asks, on its parent's campaign before any cut, so a refused fork writes nothing:
     bounded as a start-run is, the payload's own budget, admitted from what the parent leaves. It inherits no standing
     budget of its parent's cycle."""
-    config = fork_config(stores, parent, start).config
     sends = sends_on(stores, config, CONNECTORS.get(parent.campaign.connector))
     armed = stores.campaigns.read_campaign_ceiling(parent.campaign)
     return LaunchAsk(None, parent.campaign, config.optimization.budget, sends, armed, payload.budget)
@@ -195,8 +151,8 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
     steer = steer_verdict(stores, narrowing, overlay)
     refused = None
     if steer != "refused":
-        payload = ForkCyclePayload(**dict(hop), start=ForkStart(pipeline_overlay=overlay))
-        ask = _fork_ask(stores, at, payload, fork_start(stores, at, payload))
+        payload = ForkCyclePayload(**dict(hop), start=CycleStart(pipeline_overlay=overlay))
+        ask = _fork_ask(stores, at, payload, fork_laid(stores, at, payload)[1].config)
         asked, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
         refused = launch_refusal(account_wallet(stores), asked, ask.sends, tier=tier_ceiling(stores), refusing=None)
     return ForkPreviewResponse(
@@ -450,7 +406,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
     stores = dispatcher.stores
     _press_admitted(dispatcher, payload)
     # Every refusal its start owes, before it is filed: its job's act lays the start again.
-    fork_start(stores, at, payload)
+    fork_laid(stores, at, payload)
     name, on = campaign_dataset(stores, at.campaign).name, at.campaign.campaign_id
 
     async def _apply_fork() -> LaunchAnswer:
@@ -471,16 +427,16 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
     before its parent is touched: one its run could not open refuses the fork."""
     stores, payload, opening = acting.stores, acting.payload, acting.opening
     parent = stores.campaigns.campaign_cycle(CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id))
-    start = fork_start(stores, parent, payload)
+    read, laid = fork_laid(stores, parent, payload)
     await _reachable(stores, parent.campaign)
-    ask = _fork_ask(stores, parent, payload, start)
+    ask = _fork_ask(stores, parent, payload, laid.config)
 
     def stood() -> CycleHop:
         cut: CycleHop | None = None
         try:
             with opening.job_registry.admission_gate():
                 admit_job(ask, opening)
-                cut = cut_operator_fork(stores, payload, start)
+                cut = cut_operator_fork(stores, payload, read)
                 land_admitted(opening, parent._replace(cycle_id=cut.cycle_id))
                 return cut
         except BaseException as exc:

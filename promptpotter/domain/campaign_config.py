@@ -1,12 +1,13 @@
 import functools
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, get_args
+from typing import Annotated, Any, ClassVar, Literal, cast, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
 from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed
 from promptpotter.domain.bench import BenchTrigger, DatasetSplit
 from promptpotter.domain.campaign import DeterminismClamp, StoppingRule
 from promptpotter.domain.cell_rows import HardSampleOrder
@@ -22,17 +23,27 @@ from promptpotter.domain.layer_fold import (
     fold_layers,
     laid_by,
     rules_of,
+    wire_value,
 )
+from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
-from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, laid_calls, lay_nodes
-from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeSearchNarrowing, ParamLayer
-from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.records.run_wiring import ScoringLockedRecord
+from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams, laid_calls, lay_nodes
+from promptpotter.domain.pipeline_schema import (
+    ManifestNodeOverlay,
+    NodeSearchNarrowing,
+    ParamLayer,
+    PipelineSchema,
+    narrowing_of,
+    running_only,
+)
+from promptpotter.domain.records.lineage import CutRead, CycleStart
+from promptpotter.domain.records.run_wiring import ResolvedRunRecord, ScoringLockedRecord
 from promptpotter.domain.round_ending import NotSeparatedStall
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.shared.errors import OperatorInputError
 
 GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
@@ -452,17 +463,140 @@ def _locked(lock: ScoringLockedRecord, held: Mapping[str, object]) -> dict[str, 
 
 
 class LaidSpan(FrozenModel):
-    """One ledger of a cycle's chain: its own last start, then the criterion its origin locked."""
+    """One ledger of a cycle's chain: its own start as asked, then the criterion its origin locked. A fork's start is
+    laid over what its cut read: the mint's own (*cut*) and its parent's span as it stood then (*candidate*, the
+    arm the ask named; *declared*, the pipeline its chain recorded)."""
 
     start: CycleStart | None
     scoring_lock: ScoringLockedRecord | None
+    cut: CutRead | None = None
+    candidate: ArmState | None = None
+    declared: PipelineSchema | None = None
+
+    @classmethod
+    def at_cut(
+        cls, start: CycleStart, cut: CutRead, candidate: ArmState | None, resolved: ResolvedRunRecord | None
+    ) -> LaidSpan:
+        """A fork's *start* over what its *cut* read, *candidate* and its chain's *resolved* run as they stood then:
+        the pipeline that run declared is read only where the start lays a value or the candidate walked."""
+        declared = None
+        if resolved is not None and (start.laid or not isinstance(candidate, Proposed | None)):
+            declared = resolved.read.declared_schema()
+        return cls(start=start, scoring_lock=None, cut=cut, candidate=candidate, declared=declared)
+
+    @property
+    def walked(self) -> Measuring | Cut | Measured | None:
+        """Its named candidate, where it ran a config of its own: a proposal never did."""
+        return None if isinstance(self.candidate, Proposed) else self.candidate
+
+    @property
+    def origin_prompts(self) -> dict[str, NodePrompt]:
+        """C0's prompts as the start states them, over its named candidate's."""
+        if self.start is None:
+            return {}
+        return {**(self.candidate.individual.prompts if self.candidate else {}), **self.start.origin_prompts}
+
+    @functools.cached_property
+    def typed(self) -> dict[str, NodeCall]:
+        """Each value the start sets, in its param's declared type, as every door sends it
+        (`layer_fold.py::wire_value`)."""
+        typed: dict[str, NodeCall] = {}
+        for node, cfg in (self.start.laid if self.start is not None else {}).items():
+            assert self.declared is not None, "a start that steers is laid on the pipeline its chain declared"
+            declared = self.declared.get_node(node)
+            if declared is None:
+                names = ", ".join(n.name for n in self.declared.declared_nodes) or "(none)"
+                raise OperatorInputError(f"payload.start steers no node called {node!r}; nodes: {names}")
+            params: dict[str, object] = {}
+            for param, value in cfg.items():
+                kind = declared.param_types.get(param)
+                if kind is None:
+                    known = ", ".join(sorted(declared.param_types)) or "(none)"
+                    raise OperatorInputError(f"payload.start: {node!r} carries no {param!r}; params: {known}")
+                if isinstance(value, str):
+                    try:
+                        value = wire_value(value, text=kind == "string")
+                    except ValueError as exc:
+                        raise OperatorInputError(
+                            f"payload.start steers {node}.{param}, declared {kind}: {exc}"
+                        ) from None
+                params[param] = value
+            typed[node] = OperatorInputError.validating(NodeCall, params, under=("start", "pipeline_overlay", node))
+        return typed
+
+    @functools.cached_property
+    def narrowing(self) -> dict[str, NodeSearchNarrowing]:
+        """The rows the ask drew, frozen on the rows its cut was served; a value it sets outside them refuses."""
+        if self.start is None or not self.start.node_narrowing:
+            return {}
+        rows = self.cut.rows if self.cut is not None else {}
+        try:
+            narrowing = {n: narrowing_of(rows.get(n, []), asked) for n, asked in self.start.node_narrowing.items()}
+        except ValueError as exc:
+            raise OperatorInputError(f"payload.start.node_narrowing invalid: {exc}") from exc
+        for node, call in self.typed.items():
+            allowed = narrowing[node].param_allowed_values if node in narrowing else {}
+            for param, value in call.laid_keys().items():
+                if param in allowed and str(value) not in allowed[param]:
+                    raise OperatorInputError(
+                        f"payload.start steers {node}.{param}={value!r} outside its own node_narrowing {allowed[param]}"
+                    )
+        return narrowing
+
+    @functools.cached_property
+    def runs(self) -> dict[str, dict[str, Any]]:
+        """Each node's config the start itself lays: its named candidate's documents, where it walked, under the edit."""
+        if self.start is None:
+            return {}
+        documents = PipelineParams.model_validate(walked.resolved_params).laid_nodes if (walked := self.walked) else {}
+        return lay_nodes(documents, self.start.cleared, laid_calls(self.typed))
+
+    def over(self, held: Mapping[str, Mapping[str, object]]) -> dict[str, dict[str, object]]:
+        """*held*, the node documents its line's starts laid, under this start: a named candidate's documents stand
+        whole over them, their cleared keys showing the layer below; an edit naming none patches *held* itself."""
+        if self.start is None:
+            return {node: dict(cfg) for node, cfg in held.items()}
+        if self.walked is not None:
+            return lay_nodes(held, self.runs)
+        return lay_nodes(held, self.start.cleared, laid_calls(self.typed))
+
+    def _narrowed(self, held: Mapping[str, object]) -> dict[str, object]:
+        """Its narrowing with each value it runs declared at the head of what *held*'s nodes permit: without it the
+        fork runs ``model=X`` beside a permitted set that excludes X."""
+        declared = dict(self.narrowing)
+        permitted = self._permitted(held) if self.runs else {}
+        for node, cfg in self.runs.items():
+            listed = permitted.get(node, {})
+            own = declared.get(node)
+            values = dict(own.param_allowed_values) if own else {}
+            for param, value in cfg.items():
+                if param in values or (param != "model" and param not in listed):
+                    continue
+                steered = str(value)
+                values[param] = [steered, *(v for v in listed.get(param) or () if v != steered)]
+            if values:
+                declared[node] = (own or NodeSearchNarrowing()).model_copy(update={"param_allowed_values": values})
+        # A typed narrowing's unset part narrows nothing here: laid null, it would clear the fold's.
+        return {"optimizer_narrowing": {n: v.model_dump(mode="json", exclude_none=True) for n, v in declared.items()}}
+
+    def _permitted(self, held: Mapping[str, object]) -> dict[str, dict[str, list[str]]]:
+        """What each node permits under *held*, the config its parent's line laid."""
+        assert self.declared is not None, "a start that runs a node's config is laid on the pipeline its chain declared"
+        narrowed = cast("Mapping[str, object]", held.get("optimizer_narrowing") or {})
+        below = {n: NodeSearchNarrowing.model_validate(v) for n, v in narrowed.items()}
+        excluded = cast("Iterable[str]", held.get("exclude_nodes") or ())
+        schema = running_only(self.declared, exclude=excluded).narrow(below)
+        return {n.name: dict(n.param_allowed_values) for n in schema.declared_nodes if n.param_allowed_values}
 
     def layers(self) -> list[Layer[str]]:
         layers: list[Layer[str]] = []
         if (start := self.start) is not None:
-            # A typed narrowing's unset part narrows nothing here: laid null, it would clear the fold's.
-            narrowing = {n: v.model_dump(mode="json", exclude_none=True) for n, v in start.optimizer_narrowing.items()}
-            layers += [start_layer(start.config_overrides), Layer("start", {"optimizer_narrowing": narrowing})]
+            overrides = start.config_overrides
+            if self.cut is not None and self.cut.rounds is not None:
+                # A rounds axis the ask names wins, ``0`` and a lift included.
+                capped = Budget(rounds=self.cut.rounds).over(overrides.budget)
+                overrides = overrides.model_copy(update={"budget": capped})
+            layers += [start_layer(overrides), Layer("start", self._narrowed)]
         if (lock := self.scoring_lock) is not None:
             layers.append(Layer("scoring_lock", functools.partial(_locked, lock)))
         return layers
@@ -491,16 +625,13 @@ class CycleConfig(FrozenModel):
         return cls(
             config=CampaignConfig.model_validate(folded.document),
             spans=tuple(spans),
-            start_overlay=lay_nodes(*(s.start.runs() for s in spans if s.start is not None)),
+            start_overlay=functools.reduce(lambda held, span: span.over(held), spans, {}),
             start_laid=frozenset(p for p, layer in folded.stamps.items() if layer == "start"),
         )
 
     def steers_outside(self, permitted: Mapping[str, NodeSearchNarrowing]) -> bool:
         """The babysit act (decisions.md § 0005): a start of the line steers outside what the nodes *permitted*."""
-        return any(
-            span.start is not None and steers_disallowed_model(permitted, laid_calls(span.start.pipeline_overlay))
-            for span in self.spans
-        )
+        return any(steers_disallowed_model(permitted, laid_calls(span.typed)) for span in self.spans)
 
     def stamps(self, recorded: Mapping[str, ParamLayer]) -> dict[tuple[str, ...], ParamLayer]:
         """The layer that last set each knob, by its config path: a start of the line, else the
@@ -518,8 +649,6 @@ class CycleConfig(FrozenModel):
         return self.spans[-1].start if self.spans else None
 
     @property
-    def origin(self) -> CycleStart | None:
-        """The last start that stated C0's prompts: a child that states none runs its parent's."""
-        return next(
-            (span.start for span in reversed(self.spans) if span.start is not None and span.start.origin_prompts), None
-        )
+    def origin(self) -> LaidSpan | None:
+        """The last span whose start stated C0's prompts: a child that states none runs its parent's."""
+        return next((span for span in reversed(self.spans) if span.origin_prompts), None)

@@ -27,7 +27,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | Lane | Root | Invariant | Status | Probe today | Keys | Needs / operator decision |
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
-| A 2 | R05 | a fork's ask is its start | PARTLY | `class ForkStart` 1 | L | decided 12-11: the `cycle_minted` lines are wiped |
+| A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
 | A 3 | R01 | a command is decided by its handler | OPEN | `Applier(` 18/5 · `inner_refusal` 21/4 | L | R04; decision: a last claim's refusal |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the first link opening `interlock.py` |
@@ -61,42 +61,6 @@ order (`piece_edges` 402, a count that only falls) · R12 the browser's command 
 
 Lane A, first · **DONE** (r04) · probe: `git grep -cE "\b(LaunchRequest|Launched)\b" -- promptpotter` 0; no row
 stands · keys: L moved once (an empty step).
-
-## R05 · A fork is its mint and its supersede; its ask is its start
-
-Lane A, after R04 · **PARTLY** (`2dc5b6916`) · probe: `git grep -c "class ForkStart" -- promptpotter` 1 · keys: L;
-arm labels unv. (P if a label reaches a request) · files: `command_payloads.py`, `commands/launching.py`,
-`records/lineage.py`, `cycle_index.py`, `cycle_state.py::_index_of` · needs: the decision first, the wipe of
-`cycle_minted` lines ([`roadmap.md`](roadmap.md) § Forks left to the operator).
-
-- **A fork's ask and its start are two kinds, its start spelled twice** (wr2-twins, 11-29; x21-payloads, 12-03; one
-  fact, filed twice until the reshape): `domain/command_payloads.py::ForkStart` is the operator's ask: null clears,
-  untyped wire strings and drawn `ParamIntent` rows. It mirrors `records/lineage.py::CycleStart`, and
-  `commands/launching.py::fork_start` freezes it against the served pipeline into
-  `domain/records/lineage.py::CycleStart`, converting one into the other. One kind needs a pure "as asked" layer
-  that `CycleConfig.laid` resolves without I/O, which means the served row menu is frozen on the mint. Root: one
-  wire model validated into the record. Data: a wipe of `cycle_minted`. **Re-test:**
-  `git grep -n "def fork_start" -- promptpotter` is 0; `git grep -c "class ForkStart" -- promptpotter` 1 → 0.
-- **A fork's audit of a parent round reads the parent at its head** (x20-linewalk, 12-03, a symptom):
-  `read_model.py::round_audits` reads the parent's audit as it stands now, not as of the fork's cut, so a parent that
-  re-ran a round after the cut audits its re-run. **Re-test:** a fork's audit of a round below its cut is unchanged
-  by the parent re-running that round.
-- **An arm's label is reused across a fork's branches** (EP 08, 12-02): `domain/arms.py::arm_name` labels
-  `C{round}.{index}` by position in the cycle, so two branches of one line both hold a "C11.3". Root: a label is
-  unique per line, not per cycle. **Re-test:** no two arms of one line share a label.
-- **The tree re-derives a parent's supersede forks from its children** (x14-reads, 12-02; its line half closed
-  by store-callers): `hierarchy_subtree.py::_superseding` collects EVERY supersede-direction fork of a superseded
-  parent off the child indexes, a relation `cycle_index.py::line_ending_at` (the latest successor alone) does not
-  carry, while `CycleFacts.taken_forks` holds it and `CycleIndex` does not. Root: `CycleIndex` carries
-  `taken_forks` (check `data_root.py::KINDS` for a landing-key move first). **Re-test:**
-  `git grep -c "ForkDirection.SUPERSEDE" -- promptpotter/application/hierarchy_subtree.py` is 0.
-- **A remembered pin is restored on its root hop alone, so a fork strands it** (operator, EP 08 live, 12-02; the
-  viewed campaign is its line now, the leaf its served `live_cycle`): a cycle row a person clicked is
-  remembered, and a campaign switch restores it where its root hop is listed (`workspace.tsx::resumed`), so a cycle
-  a fork retired since passes; a pin moves onto a fork only with the latest-launch pointer (`followPointer`). Same
-  fact in the store: `read_model.py::supersede_line` walks a line forward and `CampaignStore.line_to` walks it back
-  on a loop of its own. **Rides with:** area 12's chain. **Re-test:** pin a live cycle, fork it (an offline run),
-  switch away and back: the page reads the live cycle; one supersede walk serves both directions.
 
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
@@ -442,7 +406,7 @@ whether the operator seat may write `answer_format` ([`roadmap.md`](roadmap.md) 
 - **The node document is typed two ways**: every door now parses a
   patch through `layer_fold.py::fold_layers` (a null clears), and about 58 of
   the engine's `dict[str, Any]` sites are node-config bags (`dict[str, NodeCall]` on `CycleStart`,
-  `dict[str, dict[str, Any]]` on `ForkStart`, which carries a null clear and text a `NodeCall` refuses
+  `dict[str, dict[str, Any]]` on `CycleStart`, which carries a null clear and text a `NodeCall` refuses
   before the schema types it), and schema, parsing, overlay and knobs each hold a view of the document
   (6 modules define one: `potter/records.py`, `pipeline_overlay`, `pipeline_params`, `pipeline_parsing`,
   `pipeline_schema`, `search_point`; 22 name `NodeCall`, 31 carry the bag). The untyped edges show it:
@@ -839,7 +803,7 @@ tables) · probe:
 - **A steer fork's second prompt edit reverts its first** (snipfork, 12-03): `SteerForkPanel.tsx`'s apply handler seeds
   every node's editor from the static `startPrompts`, so committing a second node's prompt drops the first's edit,
   and its snippet versions follow the last patch. Root: the fork host re-seeds `point` from its own edit.
-  **Re-test:** two nodes' edits committed in turn both reach `ForkStart.origin_prompts`.
+  **Re-test:** two nodes' edits committed in turn both reach `CycleStart.origin_prompts`.
 - **A lens equal to the viewed cycle's served criterion is still sent** (S1, 12-04, accepted then): a `;lens=`
   surviving a move into a cycle whose criterion it equals re-scores the whole deep tree (4.28 s vs 3.51 s on :8001,
   a `read_under` line on 9 cycles, `lens_value` on 22 candidates). Root: `lib/state/workspace.tsx::navigate` drops a
@@ -869,11 +833,6 @@ tables) · probe:
   cause; an origin whose every reply falls back says the form
 - `promptpotter/connectors/dbllmbench.py` · `git grep -c "spent=" -- promptpotter/connectors/dbllmbench.py` 8 → 0:
   `CellUnscoreableError.spent` belongs to connectors whose cell is one send (R16)
-- `promptpotter/domain/cycle_index.py` · `git grep -c stood_below -- promptpotter` 8 → 0: `cut_round` is the one
-  name; holders `mask/divergence.py`, `mask/load.py`, `mask/record.py`, `campaign_store.py`,
-  `tests/edges/test_fork.py`, `test_fork_steer.py` (R05)
-- `promptpotter/domain/fork.py` · `git grep -c "per caller" -- promptpotter/domain/fork.py` 1 → 0: `ForkTrigger`'s
-  docstring names the act, never the caller (R05)
 - `promptpotter/application/commands/cycle_acts.py` · `git grep -c read_payload_file --
   promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
 - `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 5 → 1: `PipelineSchema`

@@ -36,8 +36,12 @@ blocked root is asked before any free chain is picked):
 
 - **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
   REST mint's refusal to the job's ended line (no ledger row of its own; R04's first row states it).
-- **R05 — the wipe of `cycle_minted` lines (DECIDED 2026-12-11: yes):** one kind for a fork's ask and its start freezes the served row menu on
-  the mint; its data is a wipe (no row of its own; R05's first row states it).
+- **The fork-mint landing's wipe (DECIDED 2026-12-11: "Wipe scope yes"):** lost: forks that redrew a node's search
+  rows or cleared a key with no walked candidate named, and every run on top of one (a fork that set a value
+  translates, typed by its chain's filed pipeline); kept: every campaign, its origin run, plain rewinds, forks that
+  only picked a candidate or edited prompts, rebases, the archive, money book, job log and command log; money:
+  nothing refunded, a lost run's bills still count against its campaign's ceiling, and the dry run lists each lost
+  run before landing.
 - **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
 - **R22 and R27 — the crown / `pool_parent` / `stops_on` defaults (DECIDED 2026-12-11: they stand)** (no ledger row of its own).
 - **R01 — the CLI prints a last claim's `refused:` beside `next: start`** (EP 08, 12-02): `views/render/answers.py`'s
@@ -613,7 +617,7 @@ swaps. batch/22 deleted the mirror with `infrastructure/tracing/`: the ledger is
 sink's return as a ledger projection. Verify against a real `mlflow server`, never the offline run. In order:
 (1) a campaign opts in, one config field off by default at all five entry points; (2) the winning model
 in `register_prompt`'s `model_config`; (3) a campaign that starts from a registry prompt, fetched once at
-mint and pinned in the start (`CycleStart.origin_prompts`, a new `OriginSource` member), whose winner
+mint and pinned in the start (`CycleStart.origin_prompts`, the registry version read at its cut), whose winner
 registers as version N+1 of that prompt, `origin_override` one typed field on `MintCampaignPayload` and
 `EditDraftPatch` (open: whether a restored origin carries its node's `shots`); (4) a `promptpotter.delivery` tag saying how the connector delivers the text; (5)
 cells as traces and grades as feedback, folded off the records the bench writes; (6) PromptPotter as an

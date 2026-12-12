@@ -305,7 +305,7 @@ def _standing_candidates(ctx: RoundContext) -> dict[str, tuple[RoundArm, OptSear
 
 
 def announce_population(ctx: RoundContext, opening: RoundOpening, population: Proposals) -> None:
-    arms = population.arms(ctx.round_num)
+    arms = population.arms(ctx.round_num, ctx.labels_held)
     earlier = _standing_candidates(ctx)
     append_record(
         *(ArmRecord(round=ctx.round_num, arm=key, state=arm) for key, arm in arms.items()),

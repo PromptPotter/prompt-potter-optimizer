@@ -25,6 +25,7 @@ from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
@@ -33,7 +34,6 @@ from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.records.decision import OriginGatePass, decision
-from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES, CycleStart, OriginSource
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
@@ -183,8 +183,8 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
     """The cells a fork's edge arm measured, where *origin* measures what it did: its round 0
     re-walks them, so C0 stands on the cells the operator forked. ``None`` re-draws the prefix."""
     # A non-locked param edit changes what the origin measures → re-draw.
-    start = session.bound_resolution.cycle.own_start
-    if start and start.pipeline_overlay and not overlay_is_locked_axis_only(start.pipeline_overlay):
+    cycle = session.bound_resolution.cycle
+    if cycle.spans and (steered := cycle.spans[-1].typed) and not overlay_is_locked_axis_only(steered):
         return None
     store = session.store.campaigns
     index = store.load(session.hop, moment=None)
@@ -218,12 +218,6 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
     return frozenset(cell.key for cell in rows)
 
 
-_START_ORIGIN_LINEAGE = {
-    OriginSource.FORK_START: "Operator-steered fork — edited searchpoint as origin",
-    OriginSource.CAMPAIGN_ORIGIN: "Fresh campaign minted from a chosen prior origin",
-}
-assert set(_START_ORIGIN_LINEAGE) == OPERATOR_ORIGIN_SOURCES
-
 _START_LAYER_LINEAGE: dict[StartLayer, str] = {
     "served": "the backend's served start",
     "dataset": f"the dataset's {ORIGIN_FILE}",
@@ -233,18 +227,22 @@ _START_LAYER_LINEAGE: dict[StartLayer, str] = {
 def resolve_origin_opt_search_point(
     dataset: DatasetDefinition | None = None,
     *,
-    start: CycleStart | None = None,
+    start: LaidSpan | None = None,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
 ) -> OptSearchPoint:
-    """Start → each prompt node's served start under its ``origin.yaml`` → empty."""
+    """*start*, the span of the line that last stated C0's prompts (`CycleConfig.origin`), named by its mint's kind:
+    a fork's, which holds what its cut read, else its campaign's → each prompt node's served start under its
+    ``origin.yaml`` → empty."""
     origin: OptSearchPoint | None = None
-    if start is not None and start.origin_prompts:
+    if start is not None:
         # A step bearing no prompt reads none: a check-in seeds every active step alike.
         borne = {node.name for node in schema.prompt_nodes()}
         prompts = {n: p for n, p in start.origin_prompts.items() if n in borne}
         origin = OptSearchPoint(prompts=prompts).as_origin(
-            changes_description=_START_ORIGIN_LINEAGE[start.origin_source]
+            changes_description="Operator-steered fork — edited searchpoint as origin"
+            if start.cut is not None
+            else "Fresh campaign minted from a chosen prior origin"
         )
     elif (starting := starting_prompts(dataset, schema.prompt_nodes())).prompts:
         laid = " over ".join(_START_LAYER_LINEAGE[layer] for layer in reversed(starting.laid_by))

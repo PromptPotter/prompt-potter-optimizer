@@ -66,6 +66,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, ORIGIN_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import read_yaml, rung_until, write_yaml
+from promptpotter.infrastructure.store.stores import inner_tree
 from promptpotter.shared.plugin_registry import Registry
 
 if TYPE_CHECKING:
@@ -242,8 +243,10 @@ class World:
         formless: bool = False,
         budget: Budget | None = None,
         cell_usd: float = 0.0,
+        inside: CycleHop | None = None,
     ) -> Ran:
-        """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry;
+        """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry (in the inner tree
+        *inside* owns, if named, as an L4 cell's inner campaign is filed);
         *step_rounds* pauses it at that round's boundary, as `--step` does; *origin_gate* gates
         its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches; *formless* asks each cell in text and has half of them bury their answer out of the reply form. *cell_usd* is the cost each cell reports, which *budget*
         cuts a round by."""
@@ -263,7 +266,7 @@ class World:
         session, result = await run_campaign(
             DATASET,
             stated(config),
-            stores=self.stores,
+            stores=self.stores if inside is None else inner_tree(self.stores, (inside,)),
             readout_sink=lambda _line: None,
             budget=budget or Budget(),
             step_rounds=step_rounds,
@@ -416,12 +419,10 @@ class World:
         )
         return self._ran(session, result)
 
-    async def fork(self, hop: CycleHop, round_num: int, **asked: Any) -> Ran:
-        """A fork of *hop* at *round_num* through the `fork_cycle` command door, run inline."""
+    async def fork(self, hop: CycleHop, round_num: int, *, door: Door = Door.TERMINAL, **asked: Any) -> Ran:
+        """A fork of *hop* at *round_num* through the `fork_cycle` command door, filed at *door*, run inline."""
         payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, **asked)
-        dispatched = await CommandDispatcher(self.stores).answer(
-            fork_cycle, CommandCall(payload, door=Door.TERMINAL, here=True)
-        )
+        dispatched = await CommandDispatcher(self.stores).answer(fork_cycle, CommandCall(payload, door=door, here=True))
         (launch,) = dispatched.result.launches
         session, result = await run_job(launch.job_id, self.stores, job_act())
         return self._ran(session, result)

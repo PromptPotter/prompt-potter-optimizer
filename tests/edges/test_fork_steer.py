@@ -13,8 +13,8 @@ from pydantic import SecretStr
 from world import Shared, World, shared_run
 
 from edges.identity_world import _MODELS, _opened
-from promptpotter.application.bench.fork import cut_operator_fork, operator_start
-from promptpotter.application.commands.launching import fork_preview, fork_start
+from promptpotter.application.bench.fork import cut_operator_fork
+from promptpotter.application.commands.launching import cut_read, fork_laid, fork_preview
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.initialization.mint import ConfigDriftError, resolve_resume
 from promptpotter.application.initialization.wiring import bind_resolution
@@ -26,10 +26,10 @@ from promptpotter.application.pipeline_responses import ForkPreviewResponse, cam
 from promptpotter.config.settings import settings
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.command_payloads import ForkCyclePayload, ForkStart
+from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleStart
@@ -77,17 +77,17 @@ def _narrowed(rungs: list[str]) -> dict[str, list[dict[str, Any]]]:
     return {"llm_only": [{"key": "reasoning_effort", "open": True, "allowed": rungs}, *closed]}
 
 
-def _fork_start(steered: _Steered, asked: dict[str, Any]) -> CycleStart:
-    payload = ForkCyclePayload(**dict(steered.fork.hop), start=ForkStart.model_validate(asked))
-    return fork_start(steered.stores, steered.fork, payload)
+def _laid(steered: _Steered, asked: dict[str, Any]) -> LaidSpan:
+    payload = ForkCyclePayload(**dict(steered.fork.hop), start=CycleStart.model_validate(asked))
+    return fork_laid(steered.stores, steered.fork, payload)[1].spans[-1]
 
 
 def test_a_cut_at_round_0_forks_at_0_and_a_parting_there_dims_none_of_it(steered: _Steered) -> None:
     # A cut at 0 lifts no round, so no election of its parent's stands under the fork.
     index = steered.stores.campaigns.load(steered.fork.hop, moment=None)
-    assert index is not None and index.stood_below == 0, "a cut at round 0 read as no cut"
+    assert index is not None and index.cut_round == 0, "a cut at round 0 read as no cut"
     mask = load_mask_record(steered.stores, steered.root.hop.campaign_id, lens=None)
-    assert {c.cycle_id: c.stood_below for c in mask.cycles} == {
+    assert {c.cycle_id: c.cut_round for c in mask.cycles} == {
         steered.root.hop.cycle_id: None,
         steered.fork.hop.cycle_id: 0,
     }, "the mask forks a cut at round 0 somewhere other than 0"
@@ -99,8 +99,7 @@ def test_a_cut_at_round_0_forks_at_0_and_a_parting_there_dims_none_of_it(steered
 def test_a_fork_closes_the_axis_its_operator_closed_on_its_own_menu(steered: _Steered) -> None:
     # Ticks equal to the ROOT's whole menu still close the rung only the fork's menu carries.
     rungs = _SERVED["reasoning_effort"]
-    started = _fork_start(steered, {"node_narrowing": _narrowed(rungs)})
-    assert started.optimizer_narrowing == {
+    assert _laid(steered, {"node_narrowing": _narrowed(rungs)}).narrowing == {
         "llm_only": NodeSearchNarrowing(
             param_keys=["reasoning_effort"], param_allowed_values={"reasoning_effort": rungs}
         )
@@ -117,7 +116,7 @@ def test_a_seed_never_steers_outside_its_own_menu_or_off_its_keys_type(steered: 
         {"pipeline_overlay": {"llm_only": {"temperature": '"warm"'}}},
     ):
         with pytest.raises(PayloadInvalidError):
-            _fork_start(steered, asked)
+            _laid(steered, asked)
 
 
 def test_a_node_permits_what_its_recorded_schema_serves_under_the_line(steered: _Steered) -> None:
@@ -233,9 +232,9 @@ def test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift(ste
     # Never a waiver of the root's own drift: a fork the operator's door cut off a measured origin.
     stores, campaign = steered.stores, steered.root.campaign
     root = campaign.root_hop
-    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
-    steering = CycleStart(pipeline_overlay={"llm_only": NodeCall(temperature=0.3)})
-    fork = cut_operator_fork(stores, asked, operator_start(stores, asked, steering))
+    steering = CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}})
+    asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id, start=steering)
+    fork = cut_operator_fork(stores, asked, cut_read(stores, steered.root, asked))
     supersede_parent(stores, fork)
     opened, _ = _opened(stores, campaign.dataset_name)
     at = CampaignCycle(campaign, fork.cycle_id)

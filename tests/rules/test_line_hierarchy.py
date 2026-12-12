@@ -15,12 +15,12 @@ from promptpotter.application.hierarchy_subtree import (
     main_line,
     measured_before,
     retired_by,
-    superseded_through,
     unplaced_reason,
 )
 from promptpotter.domain.arms import ARM_END_INFO, ArmPosition
 from promptpotter.domain.command_payloads import ForkCyclePayload
-from promptpotter.domain.cycle_index import LineOwners, line_owners
+from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
+from promptpotter.domain.fork import ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import CandidateStanding, MainLineStep
 from promptpotter.domain.narration import Narration
 from promptpotter.domain.paired_reading import ArmKey
@@ -31,6 +31,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
+from promptpotter.shared.identity import SYSTEM_PRINCIPAL
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -151,17 +152,44 @@ def test_a_candidates_line_runs_its_hang_then_each_crown_up_to_the_first_after_i
 
 
 def test_a_supersede_retires_exactly_what_is_off_its_line_within_its_reach() -> None:
-    trunk, kid, kid2, grand = object(), object(), object(), object()
-    # Each supersede fork as (its parent, itself), in listing order; a steer is none of them.
-    lines = [
-        ([(trunk, kid), (kid, grand)], trunk, [kid, grand]),
-        ([(trunk, kid), (trunk, kid2)], trunk, [kid2, kid]),
-        ([(trunk, kid), (trunk, kid2), (kid, grand)], trunk, [kid2, kid, grand]),
-        ([(trunk, kid), (kid, grand)], kid, [grand]),
-        ([], trunk, []),
+    def cycle(cycle_id: str, parent: str | None = None, by: str | None = None, taken: str = "") -> CycleIndex:
+        trigger = ForkTrigger.OPERATOR_STEERED if cycle_id == "steer" else ForkTrigger.OPTIMIZER_REBASE
+        return CycleIndex(
+            cycle_id=cycle_id,
+            created_at=cycle_id,
+            updated_at="",
+            superseded_by=by,
+            taken_forks=taken.split(),
+            parent=parent and f"../{parent}",
+            fork=ForkSpec(trigger=trigger, reason="", issued_by=SYSTEM_PRINCIPAL) if parent else None,
+        )
+
+    # Each cycle as its index reads: its parent, the fork holding its line, every fork that took it.
+    kids, steer = cycle("kid1", "a"), cycle("steer", "a")
+    lines: list[tuple[list[CycleIndex], str, tuple[list[str], list[str], list[str]]]] = [
+        (
+            [cycle("a", by="kid1", taken="kid1"), cycle("kid1", "a", "z", "z"), cycle("z", "kid1")],
+            "a",
+            ([], ["kid1", "z"], ["kid1", "z"]),
+        ),
+        ([cycle("a", by="kid2", taken="kid1 kid2"), kids, cycle("kid2", "a")], "a", ([], ["kid2"], ["kid2", "kid1"])),
+        (
+            [cycle("a", by="kid1", taken="kid1"), cycle("kid1", "a", "z", "z"), cycle("z", "kid1")],
+            "z",
+            (["a", "kid1"], [], []),
+        ),
+        # A launch took the line back: the fork that took it stands named, and the line runs through none.
+        ([cycle("a", taken="kid1"), kids], "kid1", ([], [], [])),
+        ([cycle("a", taken="kid1"), kids], "a", ([], [], [])),
+        # A steer is an offshoot: it leaves no parent behind.
+        ([cycle("a", by="steer"), steer], "steer", ([], [], [])),
     ]
-    for supersedes, of, line in lines:
-        assert superseded_through(of, supersedes) == line, "a supersede line misses or misorders a link"
+    for cycles, of, (behind, ahead, through) in lines:
+        walk = supersede_walk(of, {c.cycle_id: c for c in cycles}.get)
+        assert (walk.behind, walk.ahead, walk.through) == (behind, ahead, through), (
+            f"the supersede line of {of} misses or misorders a link"
+        )
+        assert walk.live == ([of, *ahead])[-1], "the line is held by another cycle than its last link"
     rows: list[tuple[int, list[Reach[str]], str | None]] = [
         (2, [], None),
         (2, [Reach("k", 2, 3, False)], "k"),

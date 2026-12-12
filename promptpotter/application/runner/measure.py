@@ -261,7 +261,7 @@ async def _walk_population(
     cycle = ctx.cycle
     round_num = ctx.round_num
     panel = ctx.panel
-    proposed = population.arms(round_num)
+    proposed = population.arms(round_num, ctx.labels_held)
     concluded: dict[ArmKey, Concluded] = {}
 
     labels = {key: arm.label for key, arm in proposed.items()}

@@ -12,7 +12,6 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
-from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.job import LaunchMove
 from promptpotter.domain.phases import RunPhase, StopReason
 from promptpotter.domain.records.lineage import CycleSupersededRecord
@@ -197,12 +196,9 @@ def untaken_fork(stores: Stores, hop: CycleHop) -> bool:
 
 
 def _left_behind(stores: Stores, hop: CycleHop) -> CycleHop | None:
-    """The parent *hop*'s take supersedes, as its mint names it; none for an offshoot, a root, or a
-    cut from another tree."""
+    """The parent *hop*'s take supersedes (`CycleIndex.supersedes`, the walk's own step back)."""
     index = stores.campaigns.load(hop, moment=None)
-    if index is None or index.fork is None or index.fork.direction is not ForkDirection.SUPERSEDE:
-        return None
-    parent_id = index.parent_cycle_id
+    parent_id = None if index is None else index.supersedes
     return None if parent_id is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_id)
 
 

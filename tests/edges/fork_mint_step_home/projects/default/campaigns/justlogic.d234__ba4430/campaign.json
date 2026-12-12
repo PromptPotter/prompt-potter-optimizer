@@ -1,0 +1,77 @@
+{
+  "campaign_id": "justlogic.d234__ba4430",
+  "dataset_name": "justlogic/d234",
+  "label": "",
+  "created_at": "2026-12-11T23:54:35.058392Z",
+  "root_cycle_id": "cycle_c9e360bb9c49",
+  "root_content_hash": "423f0fdcf916",
+  "treatment": {
+    "optimizer": "potter",
+    "version": "v1.0",
+    "prompt_hashes": {
+      "l1_generate": "1e1eb90cdf51bc62",
+      "l1_critique": "b7194ff4e899bbd5",
+      "l2_context": "36820ad95bbfaf4a",
+      "l3_plan": "2a722ef54d176b42"
+    },
+    "manifest": "73b101b22c6e3e87",
+    "behaviour": "308f26e3f4f48356"
+  },
+  "declaration": {
+    "spec": {
+      "dataset_hash": "503c4b0ad07f14dd01f758f3217e4a13",
+      "run_seed": null,
+      "loop": {
+        "sp_budget_origin": 14,
+        "dataset_split": {
+          "bench": 10,
+          "demo": 10
+        },
+        "bench_trigger": "at_end",
+        "optimization": {
+          "nodes": {
+            "adaptive_queue": {
+              "config": {
+                "sp_budget_round": 20
+              }
+            },
+            "l1_generate": {
+              "config": {
+                "n_variants": 3,
+                "k_max": 5
+              }
+            },
+            "escalation": {
+              "config": {
+                "l1_patience": 2
+              }
+            }
+          },
+          "origin_gate": "off",
+          "determinism": {
+            "temperature": null,
+            "seed": 0,
+            "route_order": null
+          }
+        }
+      },
+      "budget": {
+        "usd": 1000.0,
+        "rounds": 2
+      },
+      "environment": {
+        "connector": "termnorm",
+        "target": {
+          "scoring": {
+            "per_cell": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"
+          }
+        }
+      },
+      "bench_defaults_pin": "4659cca3dbe434a5"
+    },
+    "purpose": {
+      "kind": "optimize"
+    }
+  },
+  "lifecycle_status": "active"
+}

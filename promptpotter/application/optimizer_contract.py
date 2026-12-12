@@ -724,15 +724,16 @@ class Proposals:
     def individuals(self) -> list[OptSearchPoint]:
         return [p.individual for p in self.proposals]
 
-    def arms(self, round_num: int) -> dict[ArmKey, Proposed]:
-        """An individual proposed twice is one arm, at its first slot."""
+    def arms(self, round_num: int, held: int) -> dict[ArmKey, Proposed]:
+        """An individual proposed twice is one arm, at its first slot; its position counts on from the *held* labels
+        of the round its chain displaced (`campaign_store.py::CampaignStore.labels_held`), its total their far end."""
         arms: dict[ArmKey, Proposed] = {}
         for idx, p in enumerate(self.proposals):
             arms.setdefault(
                 p.key(round_num, idx),
                 Proposed(
                     role=MeasurementRole.PANEL,
-                    position=ArmPosition(round=round_num, idx=idx, total=len(self.proposals)),
+                    position=ArmPosition(round=round_num, idx=held + idx, total=held + len(self.proposals)),
                     individual=p.individual,
                     overlay=p.overlay,
                     validation_failures=p.validation_failures,

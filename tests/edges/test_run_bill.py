@@ -318,7 +318,7 @@ def _bill_calls(log: CycleEventLog, n: int, round: int | None = None, *, stores:
 
 
 def _seed(log: CycleEventLog, model: str) -> None:
-    overlay = {"llm_only": NodeCall(model=model)}
+    overlay = {"llm_only": {"model": model}}
     log.append(CycleMintedRecord(start=CycleStart(pipeline_overlay=overlay)))
 
 

@@ -44,12 +44,14 @@ from promptpotter.application.read_params import (
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.domain import arms as arms_module
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import EditDraftCampaignPayload, ForkStart
+from promptpotter.domain.command_payloads import EditDraftCampaignPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import RECORD_ROUNDS
-from promptpotter.domain.draft_edit import EditDraftPatch, SnippetVersion
+from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, entries_under
+from promptpotter.domain.opt_search_point import SnippetVersion
 from promptpotter.domain.prompt_block import Authored, PromptPart, Snippet
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.domain.spend import Budget
@@ -206,12 +208,12 @@ async def test_a_steer_forks_prompt_edit_banks_the_version_it_supersedes(world: 
     field, was = next(iter(prompt.fields.items()))
     edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{was} {text}"}})}
     versions = [SnippetVersion(supersedes=parent.id, text=text)]
-    start = ForkStart(origin_prompts=edited, snippet_versions=versions)
+    start = CycleStart(origin_prompts=edited, snippet_versions=versions)
     await adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0))
     banked = _versions_of(adopted.stores, parent)
     assert banked == [text], "the fork banked no version of its snippet"
     with pytest.raises(ValidationError):
-        ForkStart(snippet_versions=versions)
+        CycleStart(snippet_versions=versions)
 
 
 # 4. A cycle stream's snapshot carries the served dashboard, and a record frame no body

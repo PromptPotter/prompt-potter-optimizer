@@ -5174,6 +5174,11 @@
             ],
             "description": "The column its newest election elected on; null before one."
           },
+          "line_live": {
+            "description": "The cycle holding its supersede line now: itself until a fork takes its line.",
+            "title": "Line Live",
+            "type": "string"
+          },
           "mint": {
             "$ref": "#/components/schemas/CycleMint",
             "description": "How the cycle was minted; the `mint` tag renders it."
@@ -5237,6 +5242,7 @@
           "mint",
           "spawn",
           "task",
+          "line_live",
           "standing",
           "rounds_closed",
           "elects_on",
@@ -5301,6 +5307,60 @@
           "said"
         ],
         "title": "CycleSpawn",
+        "type": "object"
+      },
+      "CycleStart": {
+        "additionalProperties": false,
+        "description": "One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's edit. Laid over its parent's\nlaid starts and what its cut read (`CycleConfig.laid`).",
+        "properties": {
+          "config_overrides": {
+            "$ref": "#/components/schemas/ConfigOverrides"
+          },
+          "node_narrowing": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/ParamIntent"
+              },
+              "type": "array"
+            },
+            "description": "Per node, the rows as drawn; overrides the campaign's narrowing for this cycle only, and a node it does not name inherits.",
+            "title": "Node Narrowing",
+            "type": "object"
+          },
+          "origin_prompts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/NodePrompt"
+            },
+            "description": "C0's prompt loci, per prompt node; empty when the start carries no origin.",
+            "title": "Origin Prompts",
+            "type": "object"
+          },
+          "pipeline_overlay": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "description": "Per node, its keys laid over the forked candidate's: `null` drops the candidate's own value, so the layer below shows through.",
+            "title": "Pipeline Overlay",
+            "type": "object"
+          },
+          "snippet_versions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SnippetVersion"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Library snippets this prompt text edits, each banked into the account's pack as its next version; a text the prompts sent beside it do not carry is refused.",
+            "title": "Snippet Versions"
+          }
+        },
+        "title": "CycleStart",
         "type": "object"
       },
       "DashboardCandidate": {
@@ -7798,7 +7858,7 @@
             "type": "integer"
           },
           "start": {
-            "$ref": "#/components/schemas/ForkStart",
+            "$ref": "#/components/schemas/CycleStart",
             "default": {
               "config_overrides": {
                 "budget": {},
@@ -7934,59 +7994,6 @@
           "rounds"
         ],
         "title": "ForkRemainder",
-        "type": "object"
-      },
-      "ForkStart": {
-        "additionalProperties": false,
-        "description": "A fork's `CycleStart` as sent: the applier freezes `node_narrowing` on the forked cycle's\nown rows and stamps the `origin_source` the wire omits.",
-        "properties": {
-          "config_overrides": {
-            "$ref": "#/components/schemas/ConfigOverrides"
-          },
-          "node_narrowing": {
-            "additionalProperties": {
-              "items": {
-                "$ref": "#/components/schemas/ParamIntent"
-              },
-              "type": "array"
-            },
-            "description": "Per node, the rows as drawn; overrides the campaign's narrowing for this cycle only, and a node it does not name inherits.",
-            "title": "Node Narrowing",
-            "type": "object"
-          },
-          "origin_prompts": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/NodePrompt"
-            },
-            "title": "Origin Prompts",
-            "type": "object"
-          },
-          "pipeline_overlay": {
-            "additionalProperties": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "description": "Per node, its keys laid over the forked candidate's: `null` drops the candidate's own value, so the layer below shows through.",
-            "title": "Pipeline Overlay",
-            "type": "object"
-          },
-          "snippet_versions": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/SnippetVersion"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Library snippets this prompt text edits, each banked into the account's pack as its next version; a text the prompts sent beside it do not carry is refused.",
-            "title": "Snippet Versions"
-          }
-        },
-        "title": "ForkStart",
         "type": "object"
       },
       "GeneSource": {

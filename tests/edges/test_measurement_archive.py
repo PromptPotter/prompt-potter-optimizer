@@ -36,12 +36,13 @@ from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import DeleteCampaignPayload, ForkStart
+from promptpotter.domain.command_payloads import DeleteCampaignPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
 from promptpotter.domain.pipeline_schema import config_key
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.scoring import MeasuredCell
 from promptpotter.domain.spend import Budget
@@ -286,7 +287,7 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     key = branch.election.ended_on
     paid = {cell.facts.answer for cell in branch.rows(key)}
     lens = ConfigOverrides(scoring={"per_cell": "0.5 * fitness + 0.25"})
-    start = ForkStart(config_overrides=lens)
+    start = CycleStart(config_overrides=lens)
     # Round 0 is what the facts read: the fork walks no further.
     fork = asyncio.run(adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0)))
     read_by = fork.session.scoring.scorer

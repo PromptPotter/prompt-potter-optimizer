@@ -21,7 +21,8 @@ from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import EditDraftCampaignPayload, IngestUploadPayload
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.dataset_name import validate_dataset_name
-from promptpotter.domain.draft_edit import EditDraftPatch, SnippetVersion
+from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.opt_search_point import SnippetVersion
 from promptpotter.domain.prompt_block import ACCOUNT_PACK, Authored, BlockPack, PromptPart, Snippet, snippet_id
 from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
 from promptpotter.infrastructure.store.io import write_json

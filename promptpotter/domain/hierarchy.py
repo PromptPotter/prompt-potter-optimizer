@@ -208,6 +208,7 @@ class CycleEntryFacts(FrozenModel):
     mint: CycleMint = Field(description="How the cycle was minted; the `mint` tag renders it.")
     spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
     task: str | None = Field(description="The outer panel cell an L4 inner cycle measures.")
+    line_live: str = Field(description="The cycle holding its supersede line now: itself until a fork takes its line.")
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     elects_on: DisplayMetric | None = Field(description="The column its newest election elected on; null before one.")

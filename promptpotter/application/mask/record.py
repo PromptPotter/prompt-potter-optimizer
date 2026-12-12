@@ -42,12 +42,12 @@ class MaskRound(FrozenModel):
 
 
 class MaskCycle(FrozenModel):
-    """``rounds`` is the cycle's whole line; a fork's parent stood below ``stood_below`` at its start
-    (`CycleIndex.stood_below`)."""
+    """``rounds`` is the cycle's whole line; a fork's parent stood below ``cut_round`` at its start
+    (`CycleIndex.cut_round`)."""
 
     cycle_id: str
     parent_cycle_id: str | None = None
-    stood_below: int | None = None
+    cut_round: int | None = None
     rounds: list[MaskRound] = Field(default_factory=list)
 
 

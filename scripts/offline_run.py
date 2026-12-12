@@ -109,7 +109,6 @@ from processes import (
 from pydantic import BaseModel
 
 from promptpotter.application import optimizers
-from promptpotter.application.bench.fork import cut_operator_fork, operator_start
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act
@@ -130,7 +129,6 @@ from promptpotter.application.embedded_run import (
 from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
-from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.optimizer_contract import (
@@ -196,7 +194,7 @@ from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
-from promptpotter.domain.records.lineage import ArmAct, CycleStart
+from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import RulerOwn
@@ -554,10 +552,14 @@ async def forked_twice(stores: Stores, fork: CycleHop, rounds: int) -> None:
         asked = ForkCyclePayload(
             campaign_id=fork.campaign_id, cycle_id=fork.cycle_id, round=from_round, keep_rounds=True
         )
-        fork = cut_operator_fork(stores, asked, operator_start(stores, asked, CycleStart()))
-        supersede_parent(stores, fork)
-        session, result = await run_campaign(fork, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
-        ended = stop_reason_outcome(result.end.reason).exit_code or session.hop != fork
+        cut = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
+        (launch,) = cut.result.launches
+        session, result = await run_job(launch.job_id, stores, job_act(), readout_sink=print)
+        index = stores.campaigns.load(session.hop, moment=None)
+        ended = (
+            stop_reason_outcome(result.end.reason).exit_code or index is None or index.parent_cycle_id != fork.cycle_id
+        )
+        fork = session.hop
         if ended or not closed_a_round(stores, fork):
             raise SystemExit(f"offline run: the fork from round {from_round} ended {result.end.reason}")
     print(f"forked twice: {fork.cycle_id} is a fork of a fork")

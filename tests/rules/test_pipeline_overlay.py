@@ -1,23 +1,26 @@
 """Rules of a campaign's overlay (`domain/pipeline_overlay.py`, `application/pipeline_resolve.py`): what a row
 reads as, what a steer lays over, and what a node off every walk runs."""
 
-import pytest
+import functools
 
-from promptpotter.application.bench.fork import declare_steered_values
+import pytest
+from factories import pipeline_schema
+
 from promptpotter.application.pipeline_resolve import pipeline_read
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing, steers_disallowed_model
-from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import (
     NodeConfigParam,
+    NodeKind,
     NodeSearchNarrowing,
     ParamIntent,
+    PipelineNode,
     narrowing_of,
     pickable,
     running_only,
 )
-from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.domain.records.lineage import CutRead, CycleStart
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.shared.errors import PayloadInvalidError
@@ -95,15 +98,18 @@ def test_a_cycle_runs_its_origins_locked_criterion_and_each_start_over_its_paren
     locked = {"per_sample": "exact", "per_cell": "correct - 0.1 * cost"}
     other = ScoringLockedRecord(declared={"dials": "other"}, locked={"per_cell": "0"})
     start = CycleStart(
-        optimizer_narrowing={"a": NodeSearchNarrowing(param_keys=[])},
+        node_narrowing={"a": [ParamIntent(key="temperature", open=False, allowed=[])]},
         config_overrides=ConfigOverrides(budget=Budget(rounds=4)),
+    )
+    drawn_on = CutRead(
+        candidate=None, rows={"a": [NodeConfigParam(key="temperature", kind="number", pickable="any")]}, rounds=9
     )
     for spans, scoring, rounds, keys in (
         ([LaidSpan(start=None, scoring_lock=other)], dials, None, [["temperature"], ["k"]]),
         (
             [
                 LaidSpan(start=None, scoring_lock=ScoringLockedRecord(declared=dials, locked=locked)),
-                LaidSpan(start=start, scoring_lock=None),
+                LaidSpan(start=start, scoring_lock=None, cut=drawn_on),
             ],
             locked,
             4,
@@ -130,10 +136,14 @@ def test_a_steer_lays_over_the_campaigns_narrowing_by_part() -> None:
             }
         }
     )
-    steering = declare_steered_values(
-        CycleStart(pipeline_overlay={"solve": NodeCall(model="x")}), probe.optimizer_narrowing
+    solve = PipelineNode(name="solve", kind=NodeKind.LLM, tunes_llm=False, param_types={"model": "string"})
+    steering = LaidSpan(
+        start=CycleStart(pipeline_overlay={"solve": {"model": "x"}}),
+        scoring_lock=None,
+        cut=CutRead(candidate=None, rows={}, rounds=None),
+        declared=pipeline_schema([solve]),
     )
-    laid = CycleConfig.laid(probe, [LaidSpan(start=steering, scoring_lock=None)])
+    laid = CycleConfig.laid(probe, [steering])
     assert laid.config.optimizer_narrowing["solve"] == NodeSearchNarrowing(
         param_keys=[], prompt_fields_held=["instruction"], param_allowed_values={"model": ["x", "a", "b"]}
     ), "a steer reopened an axis, released a held field or dropped a permitted model"
@@ -142,11 +152,20 @@ def test_a_steer_lays_over_the_campaigns_narrowing_by_part() -> None:
     )
     # An onward start lays by part over its parent's laid narrowing: a subset of a closed axis
     # stays closed, and a held field joins the ones its line held.
-    onward = CycleStart(
-        config_overrides=ConfigOverrides(budget=Budget(rounds=2)),
-        optimizer_narrowing={"solve": NodeSearchNarrowing(param_keys=["model"], prompt_fields_held=["persona"])},
+    rows = [
+        NodeConfigParam(key="model", kind="model", options=["a", "b"], pickable="any"),
+        NodeConfigParam(key="persona", kind="prompt", pickable="any"),
+    ]
+    drawn = [
+        ParamIntent(key="model", open=True, allowed=["a", "b"]),
+        ParamIntent(key="persona", open=False, allowed=[]),
+    ]
+    onward = LaidSpan(
+        start=CycleStart(node_narrowing={"solve": drawn}),
+        scoring_lock=None,
+        cut=CutRead(candidate=None, rows={"solve": rows}, rounds=2),
     )
-    grand = CycleConfig.laid(probe, [LaidSpan(start=s, scoring_lock=None) for s in (steering, onward)])
+    grand = CycleConfig.laid(probe, [steering, onward])
     assert (grand.start_overlay, grand.steers_outside(probe.optimizer_narrowing)) == (laid.start_overlay, True), (
         "a fork of a steered fork ran without its parent's steer"
     )
@@ -154,6 +173,25 @@ def test_a_steer_lays_over_the_campaigns_narrowing_by_part() -> None:
     assert (onward_laid.param_keys, onward_laid.prompt_fields_held) == ([], ["instruction", "persona"]), (
         "an onward seed reopened its parent's closed axis or released a field its line held"
     )
+    assert grand.config.optimization.budget.rounds == 2, "an offshoot ran past the rounds its parent's cap had left"
+
+
+def test_a_clear_naming_no_candidate_drops_the_key_its_line_laid() -> None:
+    # A named candidate's documents stand whole, their cleared key showing the start below; an edit naming none
+    # patches the line's own documents, so its clear lands.
+    solve = PipelineNode(
+        name="solve", kind=NodeKind.LLM, tunes_llm=False, param_types={"model": "string", "k": "integer"}
+    )
+    read = functools.partial(
+        LaidSpan,
+        scoring_lock=None,
+        cut=CutRead(candidate=None, rows={}, rounds=None),
+        declared=pipeline_schema([solve]),
+    )
+    steered = read(start=CycleStart(pipeline_overlay={"solve": {"model": "x", "k": "3"}}))
+    cleared = read(start=CycleStart(pipeline_overlay={"solve": {"model": None}}))
+    laid = CycleConfig.laid(_connector_config(), [steered, cleared])
+    assert laid.start_overlay == {"solve": {"k": 3}}, "a clear naming no walked candidate was dropped, or typed nothing"
 
 
 def test_a_steer_the_campaign_never_sanctioned_cannot_pass_as_a_clean_fork() -> None:

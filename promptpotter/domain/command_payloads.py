@@ -14,11 +14,9 @@ from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import ArmName, ArmSeat
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.dataset_name import DatasetName
-from promptpotter.domain.draft_edit import CampaignLayer, CarriesSnippetVersions, EditDraftPatch, OptimizationOverrides
-from promptpotter.domain.fork import ConfigOverrides
-from promptpotter.domain.opt_search_point import NodePrompt
+from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.phases import INNER_ARMS_REFUSAL, INNER_LAUNCH_REFUSAL, INNER_PAUSE_REFUSAL, INNER_SKIP_REFUSAL
-from promptpotter.domain.pipeline_schema import ParamIntent
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.spend import Budget
@@ -339,51 +337,6 @@ class StartRunPayload(LaunchPayload, CyclePayload, kind=CommandKind.START_RUN):
     mode: RunMode = RunMode()
 
 
-class ForkStart(CarriesSnippetVersions):
-    """A fork's `CycleStart` as sent: the applier freezes `node_narrowing` on the forked cycle's
-    own rows and stamps the `origin_source` the wire omits."""
-
-    origin_prompts: dict[str, NodePrompt] = Field(default_factory=dict)
-    pipeline_overlay: dict[str, dict[str, Any]] = Field(
-        default_factory=dict,
-        description="Per node, its keys laid over the forked candidate's: `null` drops the "
-        "candidate's own value, so the layer below shows through.",
-    )
-    config_overrides: ConfigOverrides = Field(default_factory=ConfigOverrides)
-    node_narrowing: dict[str, list[ParamIntent]] = Field(
-        default_factory=dict,
-        description="Per node, the rows as drawn; overrides the campaign's narrowing for this "
-        "cycle only, and a node it does not name inherits.",
-    )
-
-    @model_validator(mode="after")
-    def _budget_rides_the_payload(self) -> ForkStart:
-        if self.config_overrides.budget.named:
-            raise ValueError("a fork's budget is the payload's own `budget`, not the seed's")
-        return self
-
-    def prompt_texts(self) -> list[str]:
-        return [text for prompt in self.origin_prompts.values() for text in prompt.fields.values()]
-
-    @property
-    def cleared(self) -> dict[str, dict[str, None]]:
-        """The keys the seed clears, as a patch of the forked candidate's node document."""
-        return {
-            node: kept
-            for node, keys in self.pipeline_overlay.items()
-            if (kept := {k: v for k, v in keys.items() if v is None})
-        }
-
-    @property
-    def laid(self) -> dict[str, dict[str, object]]:
-        """The values the seed sets, its clears apart."""
-        return {
-            node: kept
-            for node, keys in self.pipeline_overlay.items()
-            if (kept := {k: v for k, v in keys.items() if v is not None})
-        }
-
-
 class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=CommandKind.FORK_CYCLE):
     """The cut, and the shape of the fork's first run (``mode``) — one act, so one command.
     A parent a producer still holds is paused by the applier once the fork's run is admitted."""
@@ -399,7 +352,7 @@ class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Comman
     mode: RunMode = RunMode()
     round: int = Field(default=0, ge=0)
     candidate_id: str = Field(default="", max_length=128)
-    start: ForkStart = ForkStart()
+    start: CycleStart = CycleStart()
     keep_rounds: bool = Field(
         default=False,
         description=(
@@ -428,6 +381,8 @@ class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Comman
                 "keep_rounds re-runs round `round` from where its line stood going into it, so it "
                 "names no candidate; fork without keep_rounds to start from one"
             )
+        if self.start.config_overrides.budget.named:
+            raise ValueError("a fork's budget is the payload's own `budget`, not the seed's")
         if self.keep_rounds and self.start.origin_prompts:
             raise ValueError(
                 "keep_rounds lifts the parent's round 0 as its origin, so the start must not "

@@ -48,13 +48,13 @@ from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Optimize
-from promptpotter.domain.command_payloads import ForkStart
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget, HeldBudget
@@ -101,12 +101,12 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
         before = _remembered_at(stores, ArmOf(CampaignWalks(stores.campaigns, hop.campaign_id), ruler_version=0), bank)
         # Round 0 each: the facts read the origin's walk off round 1's crown, never a later round's.
         one = Budget(rounds=0)
-        unmodified = await world.fork(hop, 1, candidate_id=str(key), start=ForkStart(), budget=one)
+        unmodified = await world.fork(hop, 1, candidate_id=str(key), start=CycleStart(), budget=one)
         # An edited origin re-measures, so the fork walks answers no cycle before it walked.
         [(node, prompt)] = list(branch.arms[key].individual.prompts.items())[:1]
         field, text = next(iter(prompt.fields.items()))
         edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})}
-        start = ForkStart(origin_prompts=edited)
+        start = CycleStart(origin_prompts=edited)
         steered = await world.fork(hop, 1, candidate_id=str(key), start=start, budget=one)
         paid = {cell.facts.answer for cell in branch.rows(key)}
         return _OriginForks(hop, scorer, key, paid, before, unmodified.hop, steered.hop)

@@ -688,6 +688,8 @@ export interface CycleEntryFacts {
   spawn: CycleSpawn | null;
   /** The outer panel cell an L4 inner cycle measures. */
   task: string | null;
+  /** The cycle holding its supersede line now: itself until a fork takes its line. */
+  line_live: string;
   /** Null before round 0 closes. */
   standing: RunStanding | null;
   /** Rounds closed AFTER the origin. */
@@ -4848,7 +4850,7 @@ export interface ForkCyclePayload {
   mode: RunMode;
   round: number;
   candidate_id: string;
-  start: ForkStart;
+  start: CycleStart;
   /** False (the default) is `operator_steered`: a clean offshoot from the origin,
    * re-scoring the edited searchpoint. True is `operator_rewind` — rounds
    * 0..round-1 are lifted and the fork continues at `round` under the start's
@@ -4880,13 +4882,15 @@ export interface RunMode {
   on_divergence: 'halt' | 'accept' | 'fork';
 }
 
-/** A fork's `CycleStart` as sent: the applier freezes `node_narrowing` on the
- * forked cycle's own rows and stamps the `origin_source` the wire omits. */
-export interface ForkStart {
+/** One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's
+ * edit. Laid over its parent's laid starts and what its cut read
+ * (`CycleConfig.laid`). */
+export interface CycleStart {
   /** Library snippets this prompt text edits, each banked into the account's pack
    * as its next version; a text the prompts sent beside it do not carry is
    * refused. */
   snippet_versions: SnippetVersion[] | null;
+  /** C0's prompt loci, per prompt node; empty when the start carries no origin. */
   origin_prompts: Record<string, NodePrompt>;
   /** Per node, its keys laid over the forked candidate's: `null` drops the
    * candidate's own value, so the layer below shows through. */
@@ -5402,7 +5406,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0a2183513936c57a";
+export const SERVED_CONTRACT = "d9fc74fb8cc4236a";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

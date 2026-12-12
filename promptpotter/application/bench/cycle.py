@@ -1,5 +1,6 @@
 """State an optimizer carries ACROSS rounds rides ``slices``, what one round produced ``outputs`` by round: a bare field does not survive a resume."""
 
+import functools
 import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -416,6 +417,11 @@ class RoundContext:
     # The round's one context holds its draw, set where its sampler drew; none before it or off a round.
     drew: RoundSamples | None = None
     _steered: tuple[Steer, ManifestSelection] | None = field(default=None, init=False)
+
+    @functools.cached_property
+    def labels_held(self) -> int:
+        session = self.cycle.session
+        return session.store.campaigns.labels_held(session.hop, self.round_num)
 
     @property
     def optimizer(self) -> ManifestSelection:

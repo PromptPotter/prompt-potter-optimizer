@@ -27,7 +27,7 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
-from promptpotter.domain.cycle_index import CycleIndex, RunStatus
+from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
 from promptpotter.domain.dashboard_rows import run_said
@@ -262,6 +262,7 @@ def cycle_entry(
     index: CycleIndex,
     *,
     head: CycleIndex,
+    supersede: SupersedeLine,
     holder: CycleHop,
     moment: Moment | None,
     root: Unread[CampaignRunsWith],
@@ -282,9 +283,9 @@ def cycle_entry(
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
         HierarchyTag(kind="mint", value=mint, label=_MINT_WORDS[mint]),
     ]
-    if (successor := index.superseded_by) is not None:
+    if supersede.ahead:
         # Only a fork's take files a supersede: its successor is a fork.
-        by = Subject(hop.campaign_id, successor, inside=inside).address
+        by = Subject(hop.campaign_id, supersede.ahead[0], inside=inside).address
         tags.append(superseded_tag(by, "fork"))
     if (parent_id := index.parent_cycle_id) is not None and untaken_fork(stores, hop):
         parent = Subject(hop.campaign_id, parent_id, inside=inside).address
@@ -293,6 +294,7 @@ def cycle_entry(
         mint=mint,
         spawn=spawn,
         task=task,
+        line_live=Subject(hop.campaign_id, supersede.live, inside=inside).address,
         standing=index.standing,
         rounds_closed=index.rounds_closed,
         elects_on=index.elects_on,
@@ -404,8 +406,9 @@ def campaign_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int
 ) -> HierarchyCampaign:
     moment = held.moment
-    holder = stores.campaigns.live_cycle(campaign.root_hop, moment=moment)
-    live_at = CampaignCycle(campaign, holder.cycle_id)
+    indexes = {hop.cycle_id: index for hop, index, _ in held.cycles}
+    live_at = CampaignCycle(campaign, supersede_walk(campaign.root_cycle_id, indexes.get).live)
+    holder = live_at.hop
     root = campaign_runs_with(stores, campaign)
     runs_with = root.value
     held_line = line_config(stores, live_at)
@@ -428,6 +431,7 @@ def campaign_entry(
             hop,
             index,
             head=now,
+            supersede=supersede_walk(hop.cycle_id, indexes.get),
             holder=holder,
             moment=moment,
             root=root,

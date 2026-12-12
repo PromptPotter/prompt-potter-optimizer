@@ -1,12 +1,14 @@
 """Records on the WORKSPACE ledger: a deleted cycle's tombstone, a probe's health, an account's events."""
 
-from typing import Annotated, Literal, NamedTuple
+from collections.abc import Iterable
+from typing import Annotated, Literal, NamedTuple, Self
 
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
+from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.run_phase import Ended, Paused
+from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord
 from promptpotter.domain.strict_model import FrozenModel
 
 
@@ -18,6 +20,16 @@ class BankedStop(FrozenModel):
     hop: CycleHop
     state: Annotated[Paused | Ended, Field(discriminator="run_phase")]
     at: str
+
+    @classmethod
+    def of(cls, hop: CycleHop, record: CycleRecord) -> Self | None:
+        """*record*'s stop as banked, and as the trail reads a standing cycle's: a pause or an end no success ended."""
+        match record:
+            case RunPhaseRecord(state=Paused() | Ended() as stop) if (
+                stop_reason_outcome(stop.stop_reason) is not StopOutcome.SUCCESS
+            ):
+                return cls(hop=hop, state=stop, at=record.timestamp)
+        return None
 
 
 class TombstoneRecord(CycleRecord):
@@ -35,6 +47,17 @@ class TombstoneRecord(CycleRecord):
     @property
     def subject(self) -> Subject:
         return Subject(self.campaign_id, self.cycle_id, inside=self.inside)
+
+    @classmethod
+    def banking(cls, subject: Subject, stops: Iterable[BankedStop], at: str) -> Self:
+        """*subject*'s tombstone over its cycles' *stops* (`BankedStop.of`), filed *at*."""
+        return cls(
+            campaign_id=subject.campaign_id,
+            cycle_id=subject.cycle_id,
+            inside=subject.inside,
+            stops=tuple(stops),
+            timestamp=at,
+        )
 
 
 AccountEvent = Literal["uploaded", "request_refused"]

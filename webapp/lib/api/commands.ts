@@ -83,8 +83,8 @@ export function cycleAddress(path: CyclePath): {
   };
 }
 // The fork's start as sent (`CommandSent`): absent inherits the parent, a present value is ABSOLUTE.
-export type ForkStart = NonNullable<CommandPayloads["fork-cycle"]["start"]>;
+export type CycleStart = NonNullable<CommandPayloads["fork-cycle"]["start"]>;
 // The reconcile dialog's subset: the policy knobs break search comparability, so it sets none.
-export type RunLimitOverrides = Pick<NonNullable<ForkStart["config_overrides"]>, "budget" | "nodes">;
+export type RunLimitOverrides = Pick<NonNullable<CycleStart["config_overrides"]>, "budget" | "nodes">;
 // Per press, never draft state: a reopened check-in must not show a budget nobody re-entered.
 export type StartCheckinOptions = Omit<CommandPayloads["start-checkin"], "draft_id">;

@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Literal, NamedTuple
 
 from pydantic import Field
@@ -7,7 +7,7 @@ from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.campaign import LIFECYCLE_STATUS_LABELS, LifecycleStatus
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.dashboard_rows import RoundHealth
-from promptpotter.domain.fork import ForkSpec
+from promptpotter.domain.fork import ForkDirection, ForkSpec
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunPhase, RunState, StopReason, run_phase_label, stop_mark
 from promptpotter.domain.records.lineage import SpawnedBy
@@ -67,6 +67,7 @@ class CycleIndex(FrozenModel):
     # line measures at or past it grades B at most (`measurement_provenance.py::grade_answer`).
     intervened_at: int | None = None
     superseded_by: str | None = None
+    taken_forks: list[str] = Field(default_factory=list)
     rounds: list[IndexRound] = Field(default_factory=list)
     # Rounds an arm walked in that no close stands for yet. How the newest election elected; ``None`` before the first.
     elects_on: DisplayMetric | None = None
@@ -78,9 +79,9 @@ class CycleIndex(FrozenModel):
         return sibling_cycle_id(self.parent)
 
     @property
-    def stood_below(self) -> int | None:
-        """A fork's parent as it stood before this round: its cut."""
-        return self.cut_round
+    def supersedes(self) -> str | None:
+        """The parent its take supersedes, as its mint names it: none for an offshoot, a root, a cut from another tree."""
+        return self.parent_cycle_id if self.fork and self.fork.direction is ForkDirection.SUPERSEDE else None
 
     @property
     def minted_as(self) -> Literal["root", "fork"]:
@@ -97,14 +98,36 @@ class CycleIndex(FrozenModel):
         return closed_after_origin([r.round for r in self.rounds])
 
 
-def line_ending_at(indexes: Iterable[CycleIndex], cycle_id: str) -> list[CycleIndex]:
-    """The supersede line ending at *cycle_id*, oldest first, off its campaign's *indexes*: each parent
-    still superseded by the cycle below it (a launch takes its line back)."""
-    by_id: dict[str | None, CycleIndex] = {index.cycle_id: index for index in indexes}
-    line = [by_id[cycle_id]]
-    while (up := by_id.get(line[0].parent_cycle_id)) is not None and up.superseded_by == line[0].cycle_id:
-        line.insert(0, up)
-    return line
+class SupersedeLine(NamedTuple):
+    """*behind*: each parent still superseded by the cycle below it (a launch takes its line back), oldest first; *ahead*:
+    each fork the line moved to since; *through*: every fork that took a cycle standing superseded from it on, nearest first."""
+
+    behind: list[str]
+    cycle_id: str
+    ahead: list[str]
+    through: list[str]
+
+    @property
+    def live(self) -> str:
+        return self.ahead[-1] if self.ahead else self.cycle_id
+
+
+def supersede_walk(cycle_id: str, index_of: Callable[[str], CycleIndex | None]) -> SupersedeLine:
+    """THE supersede walk, both directions, over each cycle's index as *index_of* reads it (at its caller's moment)."""
+    own = index_of(cycle_id)
+    behind, ahead, through, at, to = list[str](), list[str](), list[str](), own, own
+    while at and (up_id := at.supersedes) and (up := index_of(up_id)) and up.superseded_by == at.cycle_id:
+        behind.insert(0, up_id)
+        at = up
+    while to and to.superseded_by:
+        ahead.append(to.superseded_by)
+        to = index_of(to.superseded_by)
+    level = [own] if own else []
+    while level:
+        taken = [index_of(fork) for parent in level if parent.superseded_by for fork in parent.taken_forks]
+        level = sorted((fork for fork in taken if fork), key=lambda fork: fork.created_at, reverse=True)
+        through += [fork.cycle_id for fork in level]
+    return SupersedeLine(behind, cycle_id, ahead, through)
 
 
 class RunStatus(FrozenModel):

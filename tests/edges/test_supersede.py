@@ -10,6 +10,8 @@ from world import Shared, World, shared_run
 
 from edges.archive_world import _listed
 from edges.factories import archive_row, run_holding
+from promptpotter.application import hierarchy_listing
+from promptpotter.application import hierarchy_subtree as tree_reads
 from promptpotter.application.bench.fork import cut_operator_fork, fork_edge
 from promptpotter.application.bench.line import line_spans
 from promptpotter.application.caller import Caller
@@ -23,6 +25,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.domain.command_kinds import MINT_FRESH, Door
 from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPayload
+from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.hierarchy import (
@@ -34,10 +37,11 @@ from promptpotter.domain.hierarchy import (
 )
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import PauseCause, StopReason
-from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.domain.records.lineage import CutRead
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
+from promptpotter.infrastructure.store import read_model
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.shared.errors import ConflictError
 
@@ -51,7 +55,7 @@ def paused_cut(tmp_path_factory: pytest.TempPathFactory) -> Shared:
         # Paused before its first round, so the fewest rows its cut needs.
         paused = (await world.campaign(rounds=2, rows=24, step_rounds=0)).hop
         asked = ForkCyclePayload(campaign_id=paused.campaign_id, cycle_id=paused.cycle_id, round=1, keep_rounds=True)
-        return paused, cut_operator_fork(world.stores, asked, CycleStart())
+        return paused, cut_operator_fork(world.stores, asked, CutRead(candidate=None, rows={}, rounds=None))
 
     return shared_run(tmp_path_factory, act)
 
@@ -377,6 +381,35 @@ def test_a_superseded_cycle_offers_no_start_and_its_launch_door_refuses_one(worl
         asyncio.run(launch())
 
 
+# A pin on a cycle a fork retired is restored through the line its row serves: one walk reads the
+# relation for the store, the listing and the tree, so no two of them name a different live cycle.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_one_walk_reads_a_supersede_line_for_the_store_the_listing_and_the_tree(
+    world: World, displaced: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stores, parent, fork = world.adopt(displaced).stores, displaced.made.parent, displaced.made.fork
+    walked: list[str] = []
+
+    def spy(cycle_id: str, index_of: Any) -> Any:
+        walked.append(cycle_id)
+        return supersede_walk(cycle_id, index_of)
+
+    for reader in (read_model, hierarchy_listing, tree_reads):
+        monkeypatch.setattr(reader, "supersede_walk", spy)
+    live = Subject.of((fork,)).address
+    assert stores.campaigns.live_cycle(parent) == fork and walked, "the store walked the line beside the one def"
+    del walked[:]
+    listed = _listed(stores, fork.campaign_id)
+    assert walked, "the listing walked the line beside the one def"
+    assert {c.address: c.facts.line_live for c in listed.children} == {
+        Subject.of((parent,)).address: live,
+        live: live,
+    }, "a retired cycle's row does not name the cycle its line runs on"
+    del walked[:]
+    hierarchy_subtree(stores, listed.address, None, None, moment=None)
+    assert parent.cycle_id in walked, "the tree read a cycle's supersede forks beside the one def"
+
+
 # The held-out area's width is the line's spend: each cycle the line ran through is read once,
 # oldest first, cut where its fork cut; a parent whose line a launch took back is no part of it.
 @pytest.mark.usefixtures("optimizing_memory")
@@ -388,7 +421,7 @@ def test_the_line_ending_at_a_cycle_reads_each_superseded_cycle_once_and_stops_w
 
     def superseding(parent: CycleHop) -> CycleHop:
         asked = ForkCyclePayload(campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, round=1, keep_rounds=True)
-        fork = cut_operator_fork(stores, asked, CycleStart())
+        fork = cut_operator_fork(stores, asked, CutRead(candidate=None, rows={}, rounds=None))
         supersede_parent(stores, fork)
         return fork
 
