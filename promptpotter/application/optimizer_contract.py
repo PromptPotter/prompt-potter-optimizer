@@ -804,7 +804,7 @@ class Sampler(NodeMember, Protocol):
     @property
     def reads_unseen(self) -> bool:
         """Whether its draw reads rows the line never read first (`potter/members.py::unseen_prefix`), a promise a
-        line keeps only while its origin and every round's draw fit the search split (`inner/tasks.py::_overrun_split`)."""
+        line keeps only while its origin and every round's draw fit the search split (`inner/tasks.py::overrun_split`)."""
         return False
 
     @property

@@ -20,8 +20,8 @@ from promptpotter.application.initialization.wiring import init_services, laid_s
 from promptpotter.application.inner.tasks import (
     InnerTasks,
     ResolvedInnerPanel,
-    _overrun_split,
     enter_inner_cell,
+    overrun_split,
     panel_cell,
     seat_layer,
 )
@@ -96,6 +96,21 @@ from promptpotter.shared.hashing import stable_hash
 _REFUSALS: dict[StopReason | None, ErrorCategory] = {
     info.refuses: category for category, info in ERROR_CATEGORY_INFO.items() if info.refuses
 }
+
+
+class Again:
+    """The cell asks its inner campaign once more (`inner_end`)."""
+
+
+def inner_end(reason: StopReason | None, asks: int) -> Again | ErrorCategory | None:
+    """What an inner campaign's end on *reason*, after the cell asked it *asks* times, makes of the cell.
+    The backend's hole is not the optimizer prompt's: asked once more, the cell resumes and re-measures
+    it, and only a second hole grades it. A refusing end refuses the cell in its category; any other
+    end, `None`, is the cell's to score."""
+    if reason in HEALED_HOLES and asks < 2:
+        return Again()
+    return _REFUSALS.get(reason)
+
 
 Overrides = dict[str, dict[str, Any]]
 
@@ -221,7 +236,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
                 plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, {}), Optimize(), rows)
                 laid = plan.cycle.config
-                if (refused := _overrun_split(laid, plan.session.optimizer, len(plan.partition.search))) is not None:
+                if (refused := overrun_split(laid, plan.session.optimizer, len(plan.partition.search))) is not None:
                     raise OperatorInputError(
                         f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                     )
@@ -326,9 +341,9 @@ async def run_inner_cycle(
     # Captured in the OUTER task: the inner task's context copy rebinds the round.
     spawned_by = _spawn_provenance(cell, bound_round(), query)
 
-    # The backend's hole is not the optimizer prompt's: asked once more, the cell resumes and
-    # re-measures it, and only a second hole grades it.
-    for _ in range(2):
+    asks = 0
+    while True:
+        asks += 1
         # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
         # The context binds no OUTER candidate, or inner optimizer calls bill under the outer cell's role.
         inner_task = asyncio.create_task(
@@ -344,11 +359,11 @@ async def run_inner_cycle(
             if fresh and minted:
                 _reclaim_forks_partial(cell, minted[0])
             raise
-        if result.end.reason not in HEALED_HOLES:
+        if not isinstance(refused := inner_end(result.end.reason, asks), Again):
             break
     # Its reason alone: the words its stop filed are its own run state's to serve.
     said = cell_fault_said("inner_stopped", {"campaign": cell.campaign_id, "reason": result.end.reason})
-    if (refused := _REFUSALS.get(result.end.reason)) is not None:
+    if refused is not None:
         # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
         raise CellSendRefusedError(said, category=refused, spent={})
     try:

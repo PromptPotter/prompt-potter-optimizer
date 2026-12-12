@@ -231,7 +231,7 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     return None
 
 
-def _overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int) -> str | None:
+def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int) -> str | None:
     """A seat whose origin and rounds draw past its *search*-row split re-reads rows its line was selected
     on, which a draw reading unseen rows first promises it never does. Asked of the seat's plan, off the
     cut it made (`spawn.py::panel_rows`): what the cells are reads no row."""

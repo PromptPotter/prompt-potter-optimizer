@@ -23,7 +23,7 @@ from factories import (
 
 from promptpotter.application.bench.node_context import own_rows
 from promptpotter.application.config_map import check_couplings
-from promptpotter.application.inner.tasks import _overrun_split
+from promptpotter.application.inner.tasks import overrun_split
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.optimizers.potter.dispatch.facade import line_reads
 from promptpotter.application.optimizers.potter.members import seen_rows, unseen_prefix
@@ -66,7 +66,7 @@ def test_an_l4_seat_whose_draws_overrun_its_search_split_is_refused() -> None:
         optimization = {"optimizer": optimizer, "nodes": nodes, "budget": {"rounds": rounds}}
         config = defaulted_config({"sp_budget_origin": 30, "dataset_split": split, "optimization": optimization})
         selected = select_optimizer(config.optimization, fact_root())
-        assert (_overrun_split(config, selected, 150) is not None) is refused, f"{optimizer} over {rounds} rounds"
+        assert (overrun_split(config, selected, 150) is not None) is refused, f"{optimizer} over {rounds} rounds"
 
 
 def test_an_epsilon_a_tied_field_reaches_is_named_before_it_cuts_the_leader() -> None:

@@ -8,6 +8,7 @@ from typing import Any, NamedTuple
 import pytest
 from factories import arm_key, arm_state, cycle_result, election, measurement, round_result, samples, sheet, workspace
 from offline_world import Router
+from world import Shared, World
 
 from edges.factories import jumping_clock, opened_round
 from promptpotter.application.bench.cycle import RoundContext
@@ -20,6 +21,7 @@ from promptpotter.application.bench.difficulty import (
 )
 from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.intelligence.rasch import Observation
+from promptpotter.application.scoring.formula.compiler import auto_scorer_id
 from promptpotter.domain.l4.proxies import inner_cell_facts
 from promptpotter.domain.ruler import RulerOwn, RulerReach, RulerScope, ThetaCaveat
 from promptpotter.infrastructure.store.ruler_store import RulerStore
@@ -226,3 +228,21 @@ def test_a_series_on_no_delta_scale_withholds_its_theta_lift_with_its_caveat(tra
         "a reader asked the stamp, not the series' caveat, and differenced a cold series"
     )
     assert withheld.series_reason is ThetaCaveat.COLD_RULER, "the withheld θ lift lost the caveat its series carries"
+
+
+async def test_a_resume_after_its_familys_scorer_moved_runs_and_rules_on_the_scorer_its_mint_declared(
+    world: World, line: Shared
+) -> None:
+    # The mint's `scoring` rides its declared patch; the family file is not read for it again.
+    hop, scorer = line.made
+    minted, adopted = scorer.id, world.adopt(line)
+    with adopted.family() as held:
+        scoring = held["campaign"]["scoring"]
+        scoring["per_sample"] = "em_match(predicted, ground_truth)"
+    edited = auto_scorer_id(scoring["per_sample"], scoring.get("per_cell"), judge_instrument=None)
+    assert edited != minted, "guard: the family's edit names the scorer the mint declared"
+    resumed = await adopted.resume(hop)
+    assert resumed.session.scoring.scorer.id == minted, "a resume scored on the family's edited scorer"
+    assert session_ruler_scope(resumed.session).scorer == minted, (
+        "the resumed round's ruler was read under another scorer than the one its cells were graded by"
+    )

@@ -5,13 +5,13 @@ wrong. An invariant never compares two folds, since a fold's own fault reads ali
 import asyncio
 import os
 from collections import Counter, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from math import isclose
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from offline_run import _jsonl
+from offline_run import ARRIVED, _jsonl
 
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
 from promptpotter.application.evidence.read import subject_evidence
@@ -23,6 +23,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.dashboard_rows import DashboardCandidate
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
     HierarchyCycle,
@@ -34,9 +35,10 @@ from promptpotter.domain.hierarchy import (
 )
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pass_kinds import PASSES
-from promptpotter.domain.phases import ERROR_CATEGORY_INFO
+from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.spend import SPEND_KIND_LABELS
+from promptpotter.domain.spend_rollup import BilledSpend
 from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -124,10 +126,26 @@ class WrittenBook(NamedTuple):
         return str(hold["resource"])
 
 
+def stops(lines: Iterable[dict[str, Any]]) -> Iterator[tuple[int, StopReason, int, bool]]:
+    """Each stop a ledger's *lines* declare, in order: its line, its reason, the round the campaign
+    stood in, and whether the stop lay inside it: entered and not yet closed as it was declared."""
+    entered = closed = 0
+    for at, line in enumerate(lines):
+        match line.get("record_type"):
+            case "round_entered":
+                entered = line["round"]
+            case "round_closed":
+                closed = line["round"]
+            case "run_phase" if (reason := line["state"].get("stop_reason")) is not None:
+                yield at, StopReason(reason), entered, closed != entered
+
+
 class ServedCycle(NamedTuple):
     """A cycle as its two doors serve it, its tree entry and its dashboard, beside the ledger lines
     they are folded from as written: its own, its chain's (its parents' up to each fork's cut, then
-    its own) and those each L4 inner cycle of that chain filed; and the account's book."""
+    its own) and those each L4 inner cycle of that chain filed; and the account's book. *paused* is
+    the cycle as its dashboard stood at each pause its own ledger declares inside a round, beside its
+    lines up to that pause (an L4 outer's none: an inner send has no place in its line order)."""
 
     entry: HierarchyCycle
     dashboard: ServedDashboard | WarmingDashboard
@@ -135,6 +153,7 @@ class ServedCycle(NamedTuple):
     chain: list[dict[str, Any]]
     nested: list[dict[str, Any]]
     book: WrittenBook
+    paused: list[ServedCycle]
 
     def arms(self) -> Iterator[tuple[str, FiledArm | None, ArmReading | None]]:
         """Each arm of it a door serves or its lines file, at each door: where, filed, served."""
@@ -223,16 +242,24 @@ class ServedLeg:
                 assert isinstance(dashboard, ServedDashboard | WarmingDashboard)
                 at = inner_tree(stores, subject.inside).campaigns.layout(subject.path[-1])
                 spans = _chain(at.ledger, lines)
-                cycles.append(
-                    ServedCycle(
-                        entry,
-                        dashboard,
-                        lines(at.ledger),
-                        [line for ledger, cut in spans for line in lines(ledger)[:cut]],
-                        [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in lines(inner)],
-                        book,
+                own = lines(at.ledger)
+                chain = [line for ledger, cut in spans for line in lines(ledger)[:cut]]
+                nested = [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in lines(inner)]
+                paused: list[ServedCycle] = []
+                pauses = [line for line, reason, _, inside in stops(own) if reason == StopReason.PAUSED and inside]
+                for line in [] if nested else pauses:
+                    moment = await answer_read(
+                        CycleDashboardParams(
+                            campaign_id=root.campaign_id, cycle_id=root.cycle_id, descend=subject.descend, at=line
+                        ),
+                        stores,
                     )
-                )
+                    assert isinstance(moment, ServedDashboard | WarmingDashboard)
+                    upto = own[: line + 1]
+                    # Its own ledger is the chain's last span, read whole.
+                    before = chain[: len(chain) - len(own) + line + 1]
+                    paused.append(ServedCycle(entry, moment, upto, before, [], book, []))
+                cycles.append(ServedCycle(entry, dashboard, own, chain, nested, book, paused))
         home = stores.root.projects_root.parent
         on_disk = list(home.glob("**/cycles/*/.runtime/cycle_events.jsonl"))
         assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
@@ -352,76 +379,138 @@ def sends_name_their_arm(leg: ServedLeg) -> Iterator[str]:
                 yield f"{cycle.entry.address}: an inner send of {line['node']} names no host arm"
 
 
+def _near(a: list[float], b: list[float]) -> bool:
+    return all(isclose(x, y, abs_tol=1e-6) for x, y in zip(a, b, strict=True))
+
+
+class FiledSends(NamedTuple):
+    """A cycle's sends as its spend reads them (`ServedCycle.sends`): each reported bill by round,
+    arm (an inner run's its host's) and kind; each (round, arm) that filed a send; and each round
+    where an arm's pass filed a send naming no arm, so no arm's bill can be read."""
+
+    billed: defaultdict[tuple[int, str | None, str], float]
+    filed: set[tuple[int, str | None]]
+    unknown: set[int]
+
+    @classmethod
+    def of(cls, cycle: ServedCycle) -> FiledSends:
+        nested = {id(line) for line in cycle.nested}
+        read = cls(defaultdict(float), set(), set())
+        for n, kind, send, bill in cycle.sends():
+            arm = send["root_filing"]["arm"] if id(send) in nested else send["arm"]
+            read.filed.add((n, arm))
+            role = send["role"]
+            if arm is None and (id(send) in nested or (role is not None and MeasurementRole(role).is_proposal)):
+                read.unknown.add(n)
+            if bill is not None and bill["price"]["read"] == "reported":
+                read.billed[n, arm, kind] += bill["price"]["usd"]
+        return read
+
+    def beyond(self, n: int, keys: Container[str]) -> list[float]:
+        """Round *n*'s reported bill, by kind, of the sends naming none of *keys*."""
+        return [
+            sum(usd for (at, arm, k), usd in self.billed.items() if at == n and arm not in keys and k == kind)
+            for kind in SPEND_KIND_LABELS
+        ]
+
+    def arms_wrong(
+        self, where: str, n: int, served: Sequence[tuple[str, BilledSpend | None]], empty: set[str]
+    ) -> Iterator[str]:
+        """Each arm of round *n* served otherwise than its own sends' bill, by kind: one that filed none
+        is served the empty bill where it is *empty* (`sent_nothing`), else null."""
+        for key, spend in served:
+            own = [self.billed[n, key, kind] for kind in SPEND_KIND_LABELS]
+            unsent = (n, key) not in self.filed
+            if (spend is None) != (unsent and key not in empty):
+                yield f"{where}/{key} filed {'no' if unsent else 'a'} send, served {spend}"
+            elif spend is not None and not _near(spend.billed_usd, own):
+                yield f"{where}/{key} filed {own}, served {spend.billed_usd}"
+
+
+def sent_nothing_of(candidates: Iterable[DashboardCandidate]) -> set[str]:
+    """The arms served as having filed no send and owing none (`arm_reading.py::sent_nothing`), off
+    the reading each is served: the empty bill is theirs, null every other unsent arm's."""
+    return {
+        c.reading.arm.key
+        for c in candidates
+        if sent_nothing(
+            c.reading.samples, c.reading.launches_unreplayed, verify=c.reading.verify, bench=c.reading.bench
+        )
+    }
+
+
+def _round_bill(dashboard: ServedDashboard, n: int) -> list[float]:
+    """Round *n*'s served bill, by kind (`spend_by_round`)."""
+    by_round = dashboard.spend_by_round
+    at = by_round.rounds.index(n) if n in by_round.rounds else None
+    return [0.0 if at is None else series.billed_usd[at] for series in by_round.series]
+
+
+def _sums_wrong(where: str, parts: list[list[float]], whole: list[float]) -> Iterator[str]:
+    summed = [sum(column) for column in zip(*parts, strict=True)]
+    if not _near(summed, whole):
+        yield f"{where} serves its arms and remainder at {summed}, its round's bill at {whole}"
+
+
 def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
     run's on its host), where none was the empty bill if it `sent_nothing`, else null; the remainder every
     other send's, so with the arms it sums to the round's bill; and where an arm's pass filed a send naming
     no arm, no arm's bill and no remainder."""
-
-    def near(a: list[float], b: list[float]) -> bool:
-        return all(isclose(x, y, abs_tol=1e-6) for x, y in zip(a, b, strict=True))
-
     for cycle in leg.cycles:
         if isinstance(cycle.dashboard, WarmingDashboard):
             continue
-        nested = {id(line) for line in cycle.nested}
-        billed: defaultdict[tuple[int, str | None, str], float] = defaultdict(float)
-        filed: set[tuple[int, str | None]] = set()
-        unknown: set[int] = set()
-        for n, kind, send, bill in cycle.sends():
-            arm = send["root_filing"]["arm"] if id(send) in nested else send["arm"]
-            filed.add((n, arm))
-            role = send["role"]
-            if arm is None and (id(send) in nested or (role is not None and MeasurementRole(role).is_proposal)):
-                unknown.add(n)
-            if bill is not None and bill["price"]["read"] == "reported":
-                billed[n, arm, kind] += bill["price"]["usd"]
-        by_round = cycle.dashboard.spend_by_round
-        round_bill = {
-            (n, kind): usd
-            for kind, series in zip(SPEND_KIND_LABELS, by_round.series, strict=True)
-            for n, usd in zip(by_round.rounds, series.billed_usd, strict=True)
-        }
+        sends = FiledSends.of(cycle)
         for r in cycle.dashboard.rounds:
             where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in r.candidates}
             served = [(c.reading.arm.key, c.reading.spend) for c in r.candidates]
-            empty = {
-                c.reading.arm.key
-                for c in r.candidates
-                if sent_nothing(
-                    c.reading.samples, c.reading.launches_unreplayed, verify=c.reading.verify, bench=c.reading.bench
-                )
-            }
+            empty = sent_nothing_of(r.candidates)
             if r.remainder is None:
-                if any(n == r.round for n, _ in filed):
+                if any(n == r.round for n, _ in sends.filed):
                     yield f"{where} filed sends, served no remainder"
                 for key, spend in served:
                     if (spend is None) == (key in empty) or (spend is not None and any(spend.billed_usd)):
                         yield f"{where}/{key} filed no send, {'replayed' if key in empty else 'not'}, served {spend}"
                 continue
-            if r.round in unknown:
+            if r.round in sends.unknown:
                 if r.remainder.unknown is None or any(spend is not None for _, spend in served):
                     yield f"{where} filed a send of an arm's pass naming no arm, served a split"
                 continue
-            rest = [
-                sum(usd for (n, arm, k), usd in billed.items() if n == r.round and arm not in keys and k == kind)
-                for kind in SPEND_KIND_LABELS
-            ]
-            if (spent := r.remainder.spend) is None or not near(spent.billed_usd, rest):
+            rest = sends.beyond(r.round, keys)
+            if (spent := r.remainder.spend) is None or not _near(spent.billed_usd, rest):
                 yield f"{where} filed {rest} beyond its arms, served {spent}"
                 continue
-            for key, spend in served:
-                own = [billed[r.round, key, kind] for kind in SPEND_KIND_LABELS]
-                unsent = (r.round, key) not in filed
-                if (spend is None) != (unsent and key not in empty):
-                    yield f"{where}/{key} filed {'no' if unsent else 'a'} send, served {spend}"
-                elif spend is not None and not near(spend.billed_usd, own):
-                    yield f"{where}/{key} filed {own}, served {spend.billed_usd}"
+            yield from sends.arms_wrong(where, r.round, served, empty)
             parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]
-            summed = [sum(column) for column in zip(*parts, strict=True)]
-            whole = [round_bill.get((r.round, kind), 0.0) for kind in SPEND_KIND_LABELS]
-            if not near(summed, whole):
-                yield f"{where} serves its arms and remainder at {summed}, its round's bill at {whole}"
+            yield from _sums_wrong(where, parts, _round_bill(cycle.dashboard, r.round))
+
+
+def live_arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
+    """At each pause inside a round (`ServedCycle.paused`), a live arm is served, by kind, the bill of
+    the sends filed on it in that round before the pause, where none the empty bill if it `sent_nothing`
+    as it then stood, else null, as a closed round's arm is (`arm_bills_as_filed`); with the sends
+    naming no live arm they sum to the live round's bill; and where an arm's pass filed a send naming
+    no arm, every arm is served null. `ARRIVED`'s root bills its cells and pauses inside a walk: there
+    a pause serving no billed live arm holds the rule vacuously."""
+    billed = 0
+    for cycle in leg.cycles:
+        for moment in cycle.paused:
+            if isinstance(moment.dashboard, WarmingDashboard):
+                continue
+            live, sends = moment.dashboard.current_round, FiledSends.of(moment)
+            where = f"{cycle.entry.address}@{len(moment.own) - 1}/r{live.round}"
+            served = [(c.reading.arm.key, c.reading.spend) for c in live.candidates]
+            if live.round in sends.unknown:
+                if any(spend is not None for _, spend in served):
+                    yield f"{where} filed a send of an arm's pass naming no arm, served a split"
+                continue
+            billed += any(spend is not None and any(spend.billed_usd) for _, spend in served)
+            yield from sends.arms_wrong(where, live.round, served, sent_nothing_of(live.candidates))
+            rest = sends.beyond(live.round, {key for key, _ in served})
+            parts = [rest, *(spend.billed_usd for _, spend in served if spend is not None)]
+            yield from _sums_wrong(where, parts, _round_bill(moment.dashboard, live.round))
+    if leg.stores.root.projects_root.parent.parent.name == ARRIVED and not billed:
+        yield "no pause inside a round serves a billed live arm: the rule held vacuously"
 
 
 def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
@@ -680,6 +769,7 @@ INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
     round_bills_as_filed,
     sends_name_their_arm,
     arm_bills_as_filed,
+    live_arm_bills_as_filed,
     cells_as_filed,
     stop_as_declared,
     rows_ran_as_opened,

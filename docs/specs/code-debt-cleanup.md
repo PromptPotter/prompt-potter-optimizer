@@ -47,7 +47,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 8 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 2 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate answers from what changed | DONE | none yet · 0 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -535,67 +535,47 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 8 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 2 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
-  11-30). Root: the world holds a cycle mid-walk, cuts a budget at a cell, and walks an L4
-  outer. The doors still missing, each with what it waits on:
-  - **A cell's budget:** `World.campaign(cell_usd=, budget=)` cuts a round (the cut lands somewhere in it, never at
-    its nth cell), so the stop and the rounds that stood are world facts; the election is `panel_gate_on`'s table.
-    Still hand-seated: the parked S3, S6, S13, which need the cut at one named cell. The door does not serve them.
-  - **A door per tier:** a dataset whose
-    panel moves without its rows (`tests/edges/test_wiring.py`'s moved-panel fact sets the workload, since no world connector
-    owns an unpinned panel: the door is a `connector=` on `World.campaign`); a `campaign(knobs=)` layer per tier, so
-    a knob fact names dataset and free_tier layers.
-  - **A cycle mid-walk:** the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
-    `L3Memory`); test_spend's mid-run ceiling through `StandingBudgetRecord` and a claim filed by hand (set-limits clamps to the
-    account allowance); a pause during a scoring pass's bench pass, and a refusal after it (S8, S14); a Compare leg
+  11-30; its closed half went at r29c). Root: the world cuts and commands at a named cell, parks an L4 outer, and
+  builds the legs nobody wrote. Each site by its file and fact, with the door it waits on:
+  - `tests/edges/test_command_log.py::test_an_inner_cycle_takes_its_own_pass_and_refuses_a_kind_never_addressing_it`:
+    an inner leaf's RUNNING by hand. Door: an L4 outer the world parks as an inner cell's first cell is asked.
+  - `tests/edges/test_ceiling_admission.py::test_a_fork_asked_between_its_siblings_declared_stop_and_that_siblings_end_is_admitted`:
+    a sibling's RUNNING between its declared stop and its job's end. Door: a run parked inside `run_job`'s exit
+    (`application/jobs/`, another root's chain).
+  - `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`: a
+    `StandingBudgetRecord` by hand (set-limits clamps to the account allowance). Door: a limits command at a named
+    cell (`domain/records/` and `application/commands/` are another root's chain).
+  - `tests/edges/test_rewind.py::test_a_forks_labels_count_on_past_its_cut_after_its_parent_is_relaunched`,
+    `tests/edges/test_served_reads.py::test_a_parent_resumed_past_its_supersede_reads_live_in_the_listing_and_the_tree`,
+    `tests/edges/test_supersede.py::test_the_line_ending_at_a_cycle_reads_each_superseded_cycle_once_and_stops_where_a_launch_took_it_back`:
+    a superseded parent's RUNNING by hand. Door: none through a start (`phases.py::RunState.start_refusal`
+    refuses it at the ask and the act; `test_ruler_cells.py`'s resume runs beside it). The fold's clear of a
+    supersede on a non-paused phase (`domain/cycle_state.py::_fact`) is kept or deleted by that file's owner, and
+    the three facts go or stay with it.
+  - `tests/edges/test_run_stop.py::test_a_refused_values_served_stop_is_its_raises_words` and its
+    `raised_in_round_two` fixture: `execute_round` replaced to raise. Door: a raise the world produces in round N
+    (an act at a named cell); a reply cannot (`bench/children.py::carried_writes`).
+  - **A cut at one named cell:** `World.campaign(cell_usd=, budget=)` cuts somewhere in a round, never at its nth
+    cell; the election is `panel_gate_on`'s table. Door: `FakeBackend.before_answer` run as `World.campaign`'s act.
+  - **An L4 outer:** an inner run that rebases while its provider refuses credit; an L4 leg mixing potter and capo;
+    an L4 origin past 16k chars. Door: the parked outer above.
+  - **The legs nobody wrote**, each a `run_one` knob on a standing leg first: a dataset with two prompt nodes; a
+    parent on fewer rows than its frontier; the `replicated` leg with a row gone and a replicate that stops or
+    raises; the `every-adoption` leg with a moved member and its set-aside; an `arm_gate=author` leg; a GEPA
+    round proposing two arms; a world LLM naming `stand_on`. And, verbatim: the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
+    `L3Memory`); a Compare leg
     paused mid-walk and resumed (`search_incurred`; mutating `claim_price` leaves every leg green); a pause while a
     prior's catch-up is out past the sure rows (deleted at `af224d3bd`).
-  - **An L4 outer:** `tests/edges/test_command_log.py`'s inner leaf; test_spend's `execute_round` patch (potter declines inner
-    forks with no θ, so no leg reaches a refused rebase; the inner stop rule becomes a pure function in
-    `inner/spawn.py`); an inner run that rebases while its provider refuses credit; an L4 leg mixing potter and
-    capo (2); an L4 origin past 16k chars (I6).
-  - **The rest of the parked facts:** a dataset with two prompt nodes (I2); a parent on fewer rows than its
-    frontier (I3, I4); the `replicated` leg with a row gone and a replicate that stops or raises (S9, S10, S12);
-    the `every-adoption` leg with a moved member and its set-aside (S17, S18); an `arm_gate=author` leg (S19); a
-    GEPA round proposing two arms (S20); a world LLM naming `stand_on` (S25).
 
-  Each parked fact stays a test until its door exists, then moves to a leg or is deleted by a named mutation.
-  x14-world (12-02) built none of these doors: `world.walking()` cannot host an inner leaf (production refuses "An
-  inner run is launched by the outer cell that measures it"), so the L4 door is an outer parked inside run init.
-  The grep below read 3 before and after it. **Re-test:** `git grep -cE "state=Running\(\)|execute_round\(" --
-  tests` is empty.
-- **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28; r29's census, 12-11):
-  two default runs of one tree on 4-core Linux differ in 29 of 72 workspaces, and no differing line is in
-  `turns.py`, `walk.py` or `run_phase_control.py`: they are memos a pooled worker ran for an earlier leg
-  (`layer_fold.py::rules_of`, `optimizer_manifest.py::_read_manifest`, `command_events.py::_recorded_shape`,
-  `read_model.py::_interned`'s `_FROZEN_KIND`, `shared/statistics.py`), lines swapped between two legs of one
-  worker (`levi/resumed` ↔ `levi/warm`), plus `read_model.py::Log.append`'s dead fed tail and
-  `io.py::ring`'s dead bell. `traced` files a line once per PROCESS, so a leg's lines are its worker's history;
-  `unrun` reads a straight run's, so a straight run served warm re-keys its optimizer on the pool's order. Root:
-  a leg whose lines key a behaviour runs in a process no other leg ran in (`offline_run.py::Workers`).
-  **Re-test:** two offline runs of one tree trace identical ran-lines per child.
-- **`tests/edges/test_run_bill.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs
-  (w8-tests3); the inner stop still patches `execute_round`. Root: it becomes an offline leg
-  (`run_one`'s knobs) or a rule exposed as a pure function (`tests/CLAUDE.md` § Three tiers).
-  **Re-test:** no test in `tests/edges/test_run_bill.py` patches `execute_round`.
-- **Held re-tests need world legs** (w11-scoring2, 11-28):
-  - The origin panel under `vote: overlap` needs a leg asserting training rows ∩ measured rows = ∅.
-  - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
-
-  **Rides with:** area 14's chain. **Re-test:** each leg exists and reads its claim.
-- **The live round's per-arm spend is proven by no leg** (S2a fix pass, 12-05): `CurrentRound.served` fills the live
-  round's arms, but every offline leg ends with no live round. Root: a paused leg reads its dashboard mid-round.
-  **Re-test:** the paused leg's served live arms sum, with the remainder, to the live round's bill.
-- **The L4 leg's 429 hold is counted, never placed** (wr4-money, 11-29; 2f8af2a40): `scripts/offline_run.py::run_l4`
-  counts one `provider_hold` over every ledger, so the rule filing it on its sender's ledger is proven only by
-  pytest. **Re-test:** the L4 leg asserts each `ProviderHoldRecord` on its sender's ledger.
-- **A host's resumed run has no fact for its program** (carriers-go, 12-10): `embedded_run.py::run_campaign` passes
-  `program` to `launching.py::job_act` at mint and resume; nothing in the suite reads it on a resume. Root: the hosted
-  world (`tests/world.py`) has no program knob. **Re-test:** one `dspy_child` fact reads the program on a resume.
+  A pause during a scoring pass's bench pass and a refusal after it are legs already (`potter/bench-paused`,
+  `potter/bench-refused`). **Re-test:**
+  `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
+  is empty (8 lines in 7 files at r29c).
 - **An L4 outer cell cut in flight names nothing it bought, and no L4 leg presses past one** (tw-j link 1;
   7730e2dab; moved from R13 by r13c, the existing row at its root, not a new defect). A cut cell files no answer, so
   `UntakenBoughtRecord` has none to name; what stands of it is its launch line, a `sample_started` with no

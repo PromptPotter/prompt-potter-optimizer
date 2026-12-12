@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from factories import fact_root, inner_cells
+from factories import fact_root, fake_connector, inner_cells
 from offline_world import Router
 from world import World, mint_now
 
@@ -172,23 +172,38 @@ async def test_a_resume_past_a_moved_card_refuses_only_where_it_moved_the_laid_f
         ), f"{card}: the refusal named another leaf than the floor, or an unmoved origin as moved"
 
 
-def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(minted_root: _MintedRoot) -> None:
-    # Each launch restates what it resolved through run init's own door; the panel is the
-    # workload's, as an owning connector reads it (no world connector owns an unpinned one).
-    opened, campaign = minted_root
-    hop, client = campaign.root_hop, opened.backend_client
+async def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(world: World) -> None:
+    # Each launch restates what it resolved through run init's own door, off the panel its
+    # family declares as the launch reads it.
     measured, moved = (DbllmbenchPanel(questions=[{"id": q}]) for q in ("q1", "q2"))
-    for panel in (measured, moved, measured):
-        client.workload = replace(client.workload, experiment=panel)
-        opened.record_resolved_run()
-        resolved = opened.store.campaigns.read(hop, RESOLVED_RUN)
-        assert resolved is not None
-        assert resolved.experiment == measured.model_dump(mode="json"), (
-            "a later launch's roster displaced the one every round measured"
-        )
-        assert resolved.moved_panel == (None if panel is measured else moved.model_dump(mode="json")), (
-            "a launch on another panel than the measured one stood unreported, or never cleared"
-        )
+
+    async def world_rows(_stores: Any, _panel: Any) -> list[dict[str, Any]]:
+        # The world's own rows, whatever the panel lists: only the panel moves.
+        assert world.script is not None
+        return [sample.model_dump(mode="json") for sample in world.script.samples]
+
+    owning = fake_connector("panelled", experiment_model=DbllmbenchPanel, extract_experiment=world_rows)
+    # Its cells are priced by no rate: a token ceiling bounds them.
+    tokens = Budget.model_validate({"usd": "unbounded", "tokens": 10**7})
+    hop = None
+    with world.served_by(owning):
+        for panel in (measured, moved, measured):
+            with world.family() as held:
+                held["panel"] = panel.model_dump(mode="json")
+            launched = (
+                world.campaign(rows=24, step_rounds=0, budget=tokens)
+                if hop is None
+                else world.resume(hop, step_rounds=0)
+            )
+            hop = (await launched).hop
+            resolved = world.stores.campaigns.read(hop, RESOLVED_RUN)
+            assert resolved is not None
+            assert resolved.experiment == measured.model_dump(mode="json"), (
+                "a later launch's roster displaced the one every round measured"
+            )
+            assert resolved.moved_panel == (None if panel is measured else moved.model_dump(mode="json")), (
+                "a launch on another panel than the measured one stood unreported, or never cleared"
+            )
 
 
 class _Moved(NamedTuple):

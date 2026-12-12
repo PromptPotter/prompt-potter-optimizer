@@ -13,6 +13,7 @@ from journeys.served_leg import (
     cells_as_filed,
     closed_as_lined,
     counted_as_drawn,
+    live_arm_bills_as_filed,
     nested_reads_as_top,
     ranked_crown,
     read_within_draw,
@@ -73,6 +74,12 @@ def test_an_arms_bill_is_its_own_sends_and_with_the_remainder_sums_to_its_rounds
     otherwise_than_filed: dict[str, list[str]],
 ) -> None:
     _held(otherwise_than_filed, arm_bills_as_filed)
+
+
+def test_a_live_arms_bill_at_a_pause_is_its_own_sends_so_far_and_sums_to_its_rounds(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, live_arm_bills_as_filed)
 
 
 def test_an_arms_served_counts_are_the_rows_its_round_filed(otherwise_than_filed: dict[str, list[str]]) -> None:
