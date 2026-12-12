@@ -226,13 +226,14 @@ the old area sections and is superseded by the root it names, or by none.
   (`measurements_for_config`) and fits the ruler (`judging_ruler`); a warm verify entered in 1 s · owed: time those
   three on a cold verify, then cut the one that holds it. **Held:** a live verify on a paused cycle. **Re-test:**
   time `command` → the `verify` phase's `enter` in the ledger.
-- **A cold read's wall is its objects frames' unpickling** (s3c-store-rowsb, 12-10; restated by
-  checkpoint-frames-bounded; R25): a cold process's first read · the offline walk home (24 ledgers) · 1.4 s, 0.88 s
-  of 0.95 in `_Frames._read_past` and 0.34 of that in `find_class`, mostly `model_rebuild` of deferred models ·
-  r25 (12-11), every cycle's dashboard · the same home (23 cycles), past its imports: 0.60 s and 119 lines fed on
-  checkpoints the sweep filed, 1.05 s and 13 695 lines where they are another code's (a read files none:
-  `read_model.py::file_checkpoints`), 0.79 s and 358 lines at `d1526bc71` · owed, **Re-test:** a profile of the first
-  read on the desk-sized home, by function.
+- **A cold read's wall is the folds it resumes, each from its own file** (s3c-store-rowsb, 12-10; R25; r31 link 1a,
+  12-12): a fold's checkpoint is `<ledger>.<fold>.pickle` (`read_model.py::_CheckpointedTail`), unpickled only when
+  that fold joins · the offline walk's L4 home (23 ledgers and the account book), on checkpoints the sweep filed: the
+  book's `money_on` resumed its whole roster file in 0.118 s at `ddc587ae1`; per fold, `MoneyFold` is 0.097 s and
+  the other 20 folds 0.035 s together; the home's files are 504 against 24, 2.63 MB against 2.05 MB (+28%, the
+  interned values no longer shared across folds); a run's filing per round close is 4.7 → 12.4 ms (max 31.5 ms,
+  flat along the ledger: 11.2 ms in a ledger's first half, 11.5 in its second), a replay of the home's 5,726 lines
+  through `Log.append` · owed, **Re-test:** a profile of the first read on the desk-sized home, by fold.
 - **The paid L4 browser walk's stop was sized for one inner round** (reported):
   `research/datasets/promptpotter-self/e2e/dataset.yaml:30`'s `usd: 0.05` predates the depth-2 floor, and the same
   stop now pays the held-out seat's outer bench passes (the origin's, one per adoption), so

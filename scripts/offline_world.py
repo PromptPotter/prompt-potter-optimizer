@@ -1336,6 +1336,7 @@ def served_reads(root: Path) -> dict[str, list[Any]]:
     from fastapi.testclient import TestClient
 
     from promptpotter.application.read_params import PARAMS_FOR_READ
+    from promptpotter.config.paths import long_form
     from promptpotter.main import app
 
     routes = {kind.value: model.route for kind, model in PARAMS_FOR_READ.items()}
@@ -1343,7 +1344,8 @@ def served_reads(root: Path) -> dict[str, list[Any]]:
     served()
     settings.PROMPTPOTTER_AUTH = "off"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-        os.environ["PROMPTPOTTER_HOME"] = str(shutil.copytree(root, Path(scratch) / "data"))
+        # The copy is a syscall on run data: long-path, as the store's own (a fold's checkpoint nests past MAX_PATH).
+        os.environ["PROMPTPOTTER_HOME"] = str(shutil.copytree(root, long_form(Path(scratch) / "data")))
         with TestClient(app) as client:
 
             def read(kind: str, **query: Any) -> Any:

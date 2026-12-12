@@ -53,6 +53,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 37 files | none | R01; decision: the served-unread fields |
 | D 3 | R26 | every pane through `Pane` and `ReadState` | PARTLY (r26a–c) | hand-read states → 0 · 3 rows | none | — |
+| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 3 rows | `charges` (the claims fold) | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated.
@@ -321,6 +322,14 @@ none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a cappe
   `connectors/harbor.py`, `dspy_module.py` and `dbllmbench.py` rows return it), so its replay files no part
   (`scoring/walk.py` ~:405–408). Root: the outer row records what its inner run billed. **Re-test:** a campaign's
   first read of a banked L4 outer cell files a replay part and its incurred meter counts it.
+- **Two derivations of a line's search spend differ in USD on equal tokens** (r31-cold-reads, 12-12): `bench/line.py::line_outlay`
+  files the ledger-descended `spend(root_hop, LINE_SPEND)` at each round close (`RoundClosedRecord.outlay`), and the
+  book's roll-up (`Money.filings_under(...).metered["search_incurred"]`, which `campaign_store.py::CampaignStore._metered`
+  reads for ceilings) is below it on all four desk lines, by +0.000003 to +0.000475 USD. The tokens are equal (6,045,651
+  / 26,131,477 / 5,401,762 / 4,804,818), so the gap is pricing or rounding, not a missing send; its cause is unknown.
+  Root: one book prices a line's search. **Re-test:** on a home where an L4 line ran,
+  `spend(root_hop, LINE_SPEND).spend.search_incurred_usd` equals the book's
+  `filings_under(<the line's ledger>).metered["search_incurred"]`.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -759,6 +768,30 @@ tables) · probe:
   a `read_under` line on 9 cycles, `lens_value` on 22 candidates). Root: `lib/state/workspace.tsx::navigate` drops a
   lens equal to the viewed cycle's served criterion at the move. **Re-test:** the next read after such a move carries
   no `lens`.
+
+## R31 · A read loads only what it shows; a code move is paid by a writer, never a read
+
+Lane D · **PARTLY** · probe:
+`git grep -cE "self\._screened else|money_on\(self\.path\)\.claimers|LINE_SPEND\)\.spend,$" -- promptpotter` 1
+(`bench/line.py`); 3 rows stand · keys: `charges` moved once (the claims fold, one empty step) · files:
+`store/read_model.py`, `domain/money_fold.py`, `jobs/reaper.py`, `bench/line.py`. The operator: "we only wanna have
+data loaded thats actually shown or in vicinity of the user action space". Desk measures (12-12, `38aee02b9`): a cold
+`list_hierarchy(depth=1)` 130.7 s, a fresh process on valid checkpoints 34.9 s (32.0 s of 136 whole-roster resumes).
+r31-cold-reads closed the first three rows (a fold's checkpoint is its own file; a read joins the fold it asks; a
+subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its ledger's lock,
+`read_model.py::LedgerIndex._catch_up`).
+
+- **An outline serves every inner round's candidates**: `hierarchy_subtree.py::_outline_cycle` hangs each inner
+  cycle's rounds (985,807 bytes on the desk). Root: an outline hangs an inner tree as one row; its rounds come on
+  expand. **Re-test:** on the `l4_outer` world, the outer outline holds no node below an inner cycle row but an
+  unplaced inner campaign.
+- **The first read after a code move or a restart refolds or resumes what it shows**: `reaper.py::periodic_sweep`
+  files checkpoints first 900 s after boot, so the first read pays the warm. Root: the server's boot pass files what
+  a code move voided and resumes what the listing reads, and `/health` reports it. **Re-test:** on the `l4` leg's
+  home with `_CODE` moved, after the first tick the first `list_hierarchy(depth=1)` folds 0 lines.
+- **A line's bench descends into every inner ledger for one filed float**: `bench/line.py::bench_line` reads
+  `spend(root_hop, LINE_SPEND)` though `RunStanding.search_usd` holds the search the last close filed. Root: the
+  bench reads the filed standing. **Re-test:** a cold `list_hierarchy(depth=1)` opens no inner ledger's index.
 
 ## Nits
 

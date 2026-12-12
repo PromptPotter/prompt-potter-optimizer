@@ -2677,8 +2677,8 @@
             "type": "string"
           },
           "Money": {
-            "maxItems": 22,
-            "minItems": 22,
+            "maxItems": 21,
+            "minItems": 21,
             "prefixItems": [
               {
                 "$ref": "#/$defs/PaidSpend"
@@ -2718,13 +2718,6 @@
                 "title": "Ledgers",
                 "type": "array",
                 "uniqueItems": true
-              },
-              {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "title": "Claimers",
-                "type": "object"
               },
               {
                 "additionalProperties": {

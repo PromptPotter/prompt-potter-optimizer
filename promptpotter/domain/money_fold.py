@@ -130,9 +130,6 @@ class Money(NamedTuple):
     unpriced: tuple[Hold, ...]
     # Every ledger a hold's sends landed on (`Hold.ledger`).
     ledgers: frozenset[str]
-    # By a cycle's ledger, the job whose claim of it was filed last: its holder while in flight
-    # (`holders.py::holder_of`), held or not.
-    claimers: dict[str, str]
     # On the book, by `Hold.ledger`: each bill on its call's own, and on each spawned job's
     # spawner's above it at that job's kind (`Hold.spawned`). No delete reaches it.
     filed: dict[str, Filed]
@@ -259,6 +256,24 @@ class Money(NamedTuple):
         return Budget.amount(*reduce(Amount.plus, roots, NOTHING))
 
 
+class Claimants:
+    """By a claim's subject (`Hold.ledger`: a cycle's ledger or a group's file), the job whose claim of it the book
+    filed last: its holder while in flight (`holders.py::holder_of`), held or not. Its own fold, off the book's holds
+    alone, so a run state's one claim resumes kilobytes, never the book's money."""
+
+    records: ClassVar[RecordClasses] = (Hold,)
+
+    def __init__(self) -> None:
+        self._by: dict[str, str] = {}
+
+    def feed(self, hold: Hold) -> None:
+        if hold.job is not None and hold.ledger is not None:
+            self._by[hold.ledger] = hold.job
+
+    def value(self) -> dict[str, str]:
+        return dict(self._by)
+
+
 class MoneyFold:
     """THE fold of money: a hold opens under its parent, each bill closes a call's and draws on every hold above it, a
     release closes one and draws nothing, a replay is priced and charges nothing. It keeps aggregates and the holds
@@ -285,7 +300,6 @@ class MoneyFold:
         # Replaced, never mutated, so a view shares them: they grow past what one send changes.
         self._unpriced: tuple[Hold, ...] = ()
         self._ledgers: frozenset[str] = frozenset()
-        self._claimers: dict[str, str] = {}
         self._filed: dict[str, Filed] = {}
         self._parts: dict[tuple[str, int], BookedPrice] = {}
         self._replays: dict[str, BookedPrice] = {}
@@ -340,7 +354,6 @@ class MoneyFold:
         self._open[hold.hold_id] = hold
         if hold.job is not None and hold.ledger is not None:
             self._claims.setdefault(hold.job, set()).add(hold.hold_id)
-            self._claimers[hold.ledger] = hold.job
         if hold.ledger is not None and hold.ledger not in self._ledgers:
             self._ledgers = self._ledgers | {hold.ledger}
 
@@ -501,7 +514,6 @@ class MoneyFold:
                 dict(self._drawn),
                 self._unpriced,
                 self._ledgers,
-                dict(self._claimers),
                 dict(self._filed),
                 self._parts,
                 self._replays,

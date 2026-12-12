@@ -12,7 +12,7 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 
 from promptpotter.config.paths import jobs_dir, short_form
-from promptpotter.domain.money_fold import Money
+from promptpotter.domain.money_fold import Claimants, Money
 from promptpotter.domain.records.money import (
     BankedSpend,
     Bill,
@@ -30,7 +30,7 @@ from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.infrastructure.store.io import unlink_robust, write_json, write_lock
-from promptpotter.infrastructure.store.read_model import Log, money_on, read_file
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Log, money_on, read_file
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
@@ -232,14 +232,14 @@ class ChargeBook:
         self._log.append(Refund(unit=self.held_on(unit), refunded=refunded))
 
     def claimer(self, ledger: Path) -> str | None:
-        """The job whose claim of the cycle *ledger* is this book filed last (`Money.claimers`): the
+        """The job whose claim of the cycle *ledger* is this book filed last (`money_fold.py::Claimants`): the
         cycle's holder while that job is in flight (`holders.py::holder_of`)."""
         return self.claimer_of(self.held_on(ledger))
 
     def claimer_of(self, held_on: str) -> str | None:
         """The job whose claim of *held_on* (a cycle's ledger, a group's file, relative to the account) this book filed
         last."""
-        return money_on(self.path).claimers.get(held_on)
+        return LedgerIndex.of(self.path).view(Claimants).get(held_on)
 
     def held_on(self, ledger: Path) -> str:
         return Path(os.path.relpath(short_form(ledger), short_form(self.account_dir))).as_posix()
