@@ -680,7 +680,6 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     is served.
   - **Numbers and words:**
     - `candidates/series.ts::partialPanel`.
-    - `candidates/lineage-tree.ts::pairedRow`: the fate word.
     - The `lib/ids.ts` parsers.
     - `node-surface/L1Variants.tsx`'s quote join.
   - **Command bodies (R01's served bodies):**
@@ -689,7 +688,7 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
       unsent and unsaid.
   - **Re-test:** each one served, and its webapp fact gone.
 - **The served contract is generated and the browser derives nothing (root E)**: re-measured at r24's
-  first landing (`rests_on`). `webapp/lib/derivations` has 25 files: 23 sources, 1,794 lines, and 2 test files, 136
+  last landing (`fate`). `webapp/lib/derivations` has 25 files: 23 sources, 1,734 lines, and 2 test files, 136
   lines (the suite cut took the rest). Its sources read served facts (`facts.stands`, `facts.standing`, `main_line`,
   `origin`, `rests_on`, `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (`compare-items.ts` went,
   `plot-axis.ts` came) and 4 are mixed, and the mixed share is a surface's own:

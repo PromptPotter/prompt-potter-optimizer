@@ -3008,6 +3008,11 @@
             "description": "Its crossover donor, last measured before it; null without one.",
             "title": "Donor"
           },
+          "fate": {
+            "description": "How it ended: its walk's short `end` label where one stands, else its verdict's.",
+            "title": "Fate",
+            "type": "string"
+          },
           "gene_sources": {
             "anyOf": [
               {
@@ -3107,6 +3112,7 @@
           "reading",
           "selected",
           "crown",
+          "fate",
           "stands",
           "main_line",
           "descends_from",

@@ -1646,6 +1646,7 @@ export const SERVED: ServedValues = {
     },
     "selected": true,
     "crown": "uncontested",
+    "fate": "origin",
     "stands": false,
     "main_line": [
      {
@@ -2306,6 +2307,7 @@ export const SERVED: ServedValues = {
       },
       "selected": true,
       "crown": "uncontested",
+      "fate": "origin",
       "stands": false,
       "main_line": [
        {
@@ -2670,6 +2672,7 @@ export const SERVED: ServedValues = {
           },
           "selected": true,
           "crown": "uncontested",
+          "fate": "origin",
           "stands": true,
           "main_line": [
            {
@@ -2960,6 +2963,7 @@ export const SERVED: ServedValues = {
         },
         "selected": true,
         "crown": "uncontested",
+        "fate": "origin",
         "stands": true,
         "main_line": [
          {

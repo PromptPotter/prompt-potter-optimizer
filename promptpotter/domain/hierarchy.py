@@ -373,6 +373,7 @@ class CandidateFacts(FrozenModel):
     reading: ArmReading = Field(description="Its reading; a retired one's election as recorded.")
     selected: bool = Field(description="Its round elected it and it still stands on its line.")
     crown: Crown | None = Field(description="`reading.election.crown`; null once retired.")
+    fate: str = Field(description="How it ended: its walk's short `end` label where one stands, else its verdict's.")
     stands: bool = Field(description="Its cycle's newest crowned live candidate: the next parent.")
     main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
