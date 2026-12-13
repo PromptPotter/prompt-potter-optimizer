@@ -56,14 +56,13 @@ async def drive_pass[K: Hashable](
     session: Session,
     *,
     kind: MeasurementRole,
-    keep_cut: bool = False,
     race: Decider[K] | None = None,
     catch_ups: CatchUps | None = None,
     on_turn: Callable[[K, Turn], None] | None = None,
     on_decided: Callable[[K, Walk | None], None] | None = None,
 ) -> DrivenPass[K]:
     """Walks opened inside the kind's filing (`Pass.spend`), so each cell's context copy carries it.
-    A keeping pass keeps its cut; *keep_cut* keeps one its kind would not (a partial election)."""
+    A keeping pass keeps its cut."""
     row = PASSES[kind]
     with scoped(filed_as=row.spend or run_scope().filed_as):
         walks = {
@@ -74,7 +73,7 @@ async def drive_pass[K: Hashable](
             end = await run_walks(
                 walks,
                 session,
-                keep_cut=keep_cut or row.keeps,
+                keep_cut=row.keeps,
                 catch_ups=catch_ups,
                 race=race,
                 on_turn=on_turn,

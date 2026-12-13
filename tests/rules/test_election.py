@@ -150,7 +150,6 @@ class _Ranked(RankingSelector):
 
     name: ClassVar[str] = "ranked"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
-    elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
     def __init__(self, ranking: Ranking) -> None:

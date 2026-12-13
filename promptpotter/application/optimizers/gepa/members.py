@@ -213,7 +213,6 @@ class Pareto(optimizer_contract.RankingSelector):
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoSet, ParetoScores})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
-    elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:

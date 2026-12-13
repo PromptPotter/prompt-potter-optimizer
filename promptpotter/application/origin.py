@@ -62,7 +62,6 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
     proposes: ClassVar[contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "operator"
     elects_on: ClassVar[DisplayMetric] = "fitness"
-    elects_partial: ClassVar[bool] = False
 
     def drawn(self, _knobs: object, search: int, _pipeline: str) -> contract.DrawSize:
         return contract.DrawSize(cells=min(len(self.cells), search), block_size=1)

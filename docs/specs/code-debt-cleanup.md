@@ -36,7 +36,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
-| B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 4 rows | L, B unv. | decided 12-11: a budget raise binds at once; next r15b on h15b's legs |
+| B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
@@ -229,21 +229,18 @@ probe: none yet; no row stands · keys: L unv. · files: `campaign_store.py`,
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **PARTLY** (r15a) · probe: none yet; 4 rows stand · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **PARTLY** (r15a) · probe: none yet; 3 rows stand · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
-- **A pass's kept cut has two keep inputs** (x19-endings, 12-03; its dropped-stop half went at r15a, 12-13:
-  `DrivenPass` hands back one `stop`): `turns.py::run_walks`' keep reads `keep_cut` OR'd with the pass kind's `keeps`
-  in `drive_pass`. Root: the pass kind owns "keeps a cut" whole (`Selector.elects_partial` goes). Its judge landed at
-  h15b (12-13): `levi/capped` and `gepa/capped`, each ending `spend_budget` inside round 2's walk with no
-  `round_closed` for it. **Next:** the code chain r15b on those legs. **Re-test:** one keep input.
 - **A spend halt after a round's arms are measured closes no election** (EP 08, 12-02): a levi run halted on its
   cap after all of round 2's arms were measured; no SELECTED or HELD line was filed, and the stop's hard samples
   named only round 1's cells, so round 2's spend appears nowhere in the stop. x19-endings swept levi over 17 caps
   and gepa over 14 on the offline world: every cut inside a pass left a walk short, and a cut just past the last
   arm's last cell already closes the round at base (`loop.py`'s boundary reads `budget_stop`). So its fix
-  (`turns.py::run_walks` keeping a cut once every walk is decided) is held, unproven. Owner [U]. h15b (12-13) tried a
+  (`turns.py::run_walks` keeping a cut once every walk is decided) is held, unproven; since r15b a PANEL pass keeps
+  its cut, so a cut with every walk decided closes its round for a strict elector too (the held fix's effect, by the
+  pass kind). Owner [U]. h15b (12-13) tried a
   leg landing the cap there and found no moment for it offline: a round's last panel arm files `measured` after its
   final answer, and the next answer is round 3's, so the world's `before_answer` never sees round 2's arms all
   decided before its election. **Re-test:** a real capped levi or gepa run's `rounds/round_NNNN.json` against its
@@ -491,13 +488,14 @@ r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per l
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
-- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an L4 outer cell's `latency` channel is its inner
-  run's step seconds (`fitness_fold.py:53`, `facts.cost_s`), and in the offline world that inner run is in-process,
-  timed by the wall clock. So `potter/l4-pin`'s and `nested/potter/l4`'s `readout.log` read `lat=9.496` on one build
-  and `lat=9.737` on the next of the same tree, and a fitness that weights latency could move a decision with the
-  machine's load. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks
-  the beat, so a world cell's seconds are the world's. **Re-test:** two builds of `potter/l4-pin` on one tree, one
-  beside load, file equal `derived.json`.
+- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an in-process cell (an L4 outer's inner run) is
+  stamped by `time.monotonic()` (`backend.py`), and its `latency` channel is that stamp (`fitness_fold.py:53`,
+  `facts.cost_s`). `potter/l4-pin`'s readout read `lat=9.496` on one build and `lat=9.737` on the next of the same
+  tree. The comparator hides it: `offline_run.py::_UNSHARED_KEYS` drops `cost_s` and `latency`, and `_PROSE_CLOCK`
+  masks `lat=`, so a fitness weighting latency could move a decision with the machine's load while every derived file
+  reads equal. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks the
+  beat; then those three maskings go (the judge's edit, after). **Re-test:** two builds of `potter/l4-pin` on one
+  tree, one beside load, read equal raw `lat=` values.
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
@@ -575,8 +573,13 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   and requests and reads its derived files only on request. Root: the landing proof always reads them, `--derived`
   and `Selection.derived` deleted (`gate.py`, `gatehouse/selection.py`, `gatehouse/offline_legs.py::equals_main`,
   `offline-run.md` § Proving parity). Applied and backed out at r30f's landing (12-13): against `ffcb2e14a` the two
-  L4 legs' `readout.log` moved by their inner cells' wall-clock latency alone. **Waits on:** R29's "An L4 cell's
-  latency is the wall's". **Re-test:** `git grep -n "\-\-derived" -- scripts docs` prints nothing, and a landing's
+  L4 legs' `readout.log` moved. Not by latency (`lat=` is masked). It moved again at r15b's landing (12-13) and not
+  at the two between, so it is intermittent. That time both homes were copied out: their raw readouts match line for
+  line apart from ids and clocks (no `📖`), and `_inner_ids` walks a sorted, equal set of inner campaigns. So the
+  move is in the labels `Canon` gives (`_inner_ids`, `_id_map`), and `derived.json` keeps only each file's digest
+  while the kept home drops the inner `.runtime` it was built from. A derived move cannot be named. **Root:** the leg
+  keeps each derived file's canonical lines beside its digest, and `equals-main` prints the first moved line; then
+  this bullet's edit lands. **Re-test:** `git grep -n "\-\-derived" -- scripts docs` prints nothing, and a landing's
   `--against` reads every leg's derived files `UNMOVED` twice running on one tree.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge

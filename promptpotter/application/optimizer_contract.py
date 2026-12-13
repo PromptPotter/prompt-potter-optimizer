@@ -879,10 +879,6 @@ class Selector(NodeMember, Protocol):
     def elects_on(self) -> DisplayMetric:
         """The scoreboard column ``select`` elects on — the nearest the bench serves where its objective is its own."""
 
-    @property
-    def elects_partial(self) -> bool:
-        """Whether ``select`` CAN elect on panels a budget stop cut short; whether the round MAY is ``panel_gate``'s. Neither, and the cut round is unwound."""
-
     def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         """The cells the bench re-scores the adopted on: all an arm's lift against it can pair on."""
         return panel.cells

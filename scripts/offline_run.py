@@ -283,7 +283,7 @@ CELL_USD = 0.002
 # the cells out bill and this many cells more, under what they hold: a stop on what a call out may
 # cost lands that many bills short.
 CAPPED = "capped"
-# The optimizers whose election reads no partial round (`Selector.elects_partial` is False): each gets
+# The optimizers whose election read no partial round before the pass kind's `keeps` (PANEL now keeps): each gets
 # `CAPPED`'s leg too, to prove what a strict elector does with a cut.
 STRICT_ELECTORS = ("levi", "gepa")
 # A strict elector's run pressed and billed as `CAPPED`'s, its cap lowered once a round's last arm is decided.
