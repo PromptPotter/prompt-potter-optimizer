@@ -11,9 +11,12 @@ from pydantic import TypeAdapter
 _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
+from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.cycle_reads import StampedEnvelope
 from promptpotter.application.maintenance.landing import shipped_members
 from promptpotter.application.optimizer_contract import NodeMember, RowBuilt
+from promptpotter.domain.command_events import recorded_shape
+from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.kinds import KindTable
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.landed import SHIPPED_KEY
@@ -88,6 +91,18 @@ def member_models(registered: Iterable[tuple[str, object]]) -> dict[str, Any]:
     }
 
 
+def command_models() -> dict[str, Any]:
+    """Each command kind's payload as its record keeps it and its answer as its end keeps it (`null`
+    where it keeps none): a row of the command log loads in these shapes, whichever kind it is."""
+    return {
+        kind.value: {
+            "payload": recorded_shape(kind).model_json_schema(),
+            "answer": shape.json_schema() if (shape := kept_answer_shape(kind)) else None,
+        }
+        for kind in CommandKind
+    }
+
+
 def _wordless(node: object) -> object:
     """A schema less its descriptions: no stored byte reads differently for a reworded field."""
     if isinstance(node, dict):
@@ -100,11 +115,15 @@ def _wordless(node: object) -> object:
 
 def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
     """The landing key beside a digest of each part it hashes: every row's patterns, fate and shape, a
-    ledger's every record kind's, and each shipped member's models. A move in any is what a landing has
+    ledger's every record kind's, each shipped member's models and each command kind's recorded payload and
+    kept answer. A move in any is what a landing has
     to land, an added knob with a default as much as a required one, and two revisions' tables name the
     rows that moved between their keys. Words are not shape, so a reworded description moves neither."""
     rows = {kind.name: row_schema(kind) for kind in KINDS}
-    hashed = cast(dict[str, dict[str, object]], _wordless({"kinds": rows, "members": member_models(members)}))
+    hashed = cast(
+        dict[str, dict[str, object]],
+        _wordless({"kinds": rows, "members": member_models(members), "commands": command_models()}),
+    )
     digests = {part: {name: stable_hash(one, length=16) for name, one in of.items()} for part, of in hashed.items()}
     return {"key": stable_hash(hashed, length=16), **digests}
 

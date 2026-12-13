@@ -65,9 +65,8 @@ SpelledSubject = Annotated[str, AfterValidator(_reads_back)]
 
 
 @cache
-def _recorded_shape(kind: CommandKind) -> type[CommandPayload]:
-    """*kind*'s payload as its record keeps it: a field the dump excludes is held elsewhere (an
-    upload's bytes in the upload store), so the record holds none of it."""
+def recorded_shape(kind: CommandKind) -> type[CommandPayload]:
+    """*kind*'s payload as its record keeps it: a field the dump excludes (an upload's bytes) is held elsewhere."""
     model = PAYLOAD_MODELS[kind]
     held_elsewhere: dict[str, Any] = {
         name: (None, Field(default=None, exclude=True))
@@ -103,7 +102,7 @@ class CommandRecord(FrozenModel):
     def _typed_by_kind(cls, raw: object, info: ValidationInfo) -> object:
         kind = info.data.get("kind")
         if isinstance(raw, dict) and isinstance(kind, CommandKind):
-            return _recorded_shape(kind).model_validate(raw)
+            return recorded_shape(kind).model_validate(raw)
         return raw
 
 

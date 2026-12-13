@@ -14,18 +14,11 @@ BOT_SERVICE_NAME="${BOT_SERVICE_NAME:-$SERVICE_NAME-admin-bot}"
 ADMIN_BOT_MODULE="${ADMIN_BOT_MODULE:-myapp.presentation.admin_bot}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/$APP_NAME/your-repo}"
 RUN_USER="${RUN_USER:-$USER}"
-# The data root, which the app's unit already carries (install-service.sh). The bot reads AND writes
-# the same identity tree, and `config/paths.py::user_data_root` falls back to the CHECKOUT's
-# `.promptpotter/` when this is unset — so a bot without it answers `/spend` with "No accounts on
-# this install" over a populated box, and lands a `/block-email` in a tree the app never reads, replying
-# success. Unset = the tree still lives under $INSTALL_DIR, which is where it began.
+# The data root, which the app's unit already carries (install-service.sh), REQUIRED. The bot reads AND
+# writes the same identity tree, so its cwd, its write surface and `PROMPTPOTTER_HOME` are it: a bot on
+# another root answers `/spend` with "No accounts on this install" over a populated box, and lands a
+# `/block-email` in a tree the app never reads, replying success.
 DATA_DIR="${DATA_DIR:-}"
-# Both follow the root: the cwd because it is what the fallback above resolves from, and the write
-# surface because the identity dir the bot edits moves with the root. Keeping ReadWritePaths on the
-# checkout would grant write to the CODE and withhold it from the one directory the bot exists to
-# edit — wrong in both directions at once.
-WORK_DIR="${DATA_DIR:-$INSTALL_DIR}"
-WRITE_PATH="${DATA_DIR:-$INSTALL_DIR}"
 # The app's ONE env file, which the bot reads itself as the app does (install-service.sh).
 ENV_FILE="$INSTALL_DIR/.env"
 # THE BOT'S OWN env file, for what only the bot reads: the passphrase that authorizes inbound
@@ -40,7 +33,9 @@ say()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!! \033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31mxx \033[0m %s\n' "$*" >&2; exit 1; }
 
-[[ -d "$INSTALL_DIR/.venv" ]] || die "no .venv at $INSTALL_DIR — run bootstrap.sh first"
+CURRENT="$INSTALL_DIR/current"
+[[ -x "$CURRENT/venv/bin/python" ]] || die "no release at $CURRENT — run install-service.sh first"
+[[ -n "$DATA_DIR" ]] || die "DATA_DIR unset — the release layout needs a data root outside $INSTALL_DIR: set DATA_DIR in deploy.config"
 [[ -f "$ENV_FILE" ]] || die "no env file at $ENV_FILE — run bootstrap.sh first"
 [[ -z "$BOT_ENV_FILE" || -f "$BOT_ENV_FILE" ]] || die "no env file at $BOT_ENV_FILE — set BOT_ENV_FILE in deploy.config, or unset it"
 
@@ -68,12 +63,13 @@ fi
 # never set it installs a unit whose ExecStart cannot resolve. systemd reports that as
 # "unavailable resources" and auto-restarts forever, naming neither the module nor the file to
 # fix. Resolve it here, where the answer is one line in deploy.config.
-"$INSTALL_DIR/.venv/bin/python" -c "import $ADMIN_BOT_MODULE" \
+"$CURRENT/venv/bin/python" -c "import $ADMIN_BOT_MODULE" \
     || die "ADMIN_BOT_MODULE=$ADMIN_BOT_MODULE does not import — set it in deploy-linux/deploy.config"
 
 UNIT_FILE=/etc/systemd/system/$BOT_SERVICE_NAME.service
 say "writing $UNIT_FILE (user=$RUN_USER)"
 
+[[ ! -f "$UNIT_FILE" ]] || sudo cp -p "$UNIT_FILE" "$UNIT_FILE.prev"
 sudo tee "$UNIT_FILE" >/dev/null <<EOF
 [Unit]
 Description=$APP_NAME admin bot (outbound-only operator-admin channel)
@@ -83,13 +79,14 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=$RUN_USER
-WorkingDirectory=$WORK_DIR
+WorkingDirectory=$DATA_DIR
 ${BOT_ENV_FILE:+EnvironmentFile=$BOT_ENV_FILE}
-${DATA_DIR:+Environment=PROMPTPOTTER_HOME=$DATA_DIR}
-ExecStart=$INSTALL_DIR/.venv/bin/python -m $ADMIN_BOT_MODULE
+Environment=PROMPTPOTTER_HOME=$DATA_DIR
+Environment=PROMPTPOTTER_ENV_FILE=$ENV_FILE
+ExecStart=$CURRENT/venv/bin/python -m $ADMIN_BOT_MODULE
 Restart=on-failure
 RestartSec=5s
-$(unit_hardening "$WRITE_PATH")
+$(unit_hardening "$DATA_DIR")
 
 [Install]
 WantedBy=multi-user.target

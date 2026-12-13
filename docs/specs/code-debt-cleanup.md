@@ -39,7 +39,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | OPEN | none yet · 6 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 2 rows | L (moved once, r18c) | — |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decided 12-11: the author may edit `answer_format` |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
@@ -334,23 +334,11 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
-Lane B, last · **PARTLY** · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 2 rows stand · keys: L · files:
-`data_root.py`, `maintenance/`, `deploy-linux/update.sh`.
-
-- **A deploy moves the live tree under the running server** (deploy gap, 11-29): `deploy-linux/update.sh`
-  resets the checkout, syncs and builds, and only then stops the server. For 10–47 s the old process reads
-  the new tree's assets. On 11-26 an outside user's results view answered 500 for 45 s, because the old
-  server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
-  Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
-  the live one, and switches at the stop. The window `update.sh`'s deploy lock covers shrinks to stop→start when this lands. **Re-test:**
-  `deploy-linux/update.sh` runs no `git reset` on the live tree. Unrun until the first deploy carrying the lock:
-  `update.sh`'s `flock -w` riding out a probe's shared lock, and `land-data` under the held lock on Linux.
-- **A command's kept answer is outside the landing key** (r01b, 12-12): a replayed ask answers from its kept
-  `CommandAckRecord.answer: dict[str, Any] | None` (`domain/command_events.py:124`), e.g. `resolve-origin`'s
-  `DraftCampaignWire`. `scripts/build_specs.py::landing_key_table` hashes no answer's shape, so a wire field added or
-  renamed breaks an old kept answer on replay, with no step. Root: a kept answer is a typed row whose shape the key
-  hashes, so its move is one step. **Re-test:** a field added to `DraftCampaignWire` moves `landing_key.json`.
+Lane B, last · **DONE** (r18d) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; no row stands · keys: L moved once (r18d's
+empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Unrun until the operator's first deploy of the
+release layout: `update.sh`'s `flock -w` riding out a probe's shared lock, `land-data` under the held lock on Linux,
+and the release's SELinux `bin_t` label under `Enforcing`.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 

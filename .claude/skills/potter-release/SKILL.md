@@ -109,7 +109,7 @@ history stays rewritable until the box has passed.
       the warning outlives the wipe. Send `/post-bulletin --pops-up "<text>"` to the admin bot, or on the box
       `deploy-linux/verb.sh post-bulletin "The next deploy, at <HH:MM> UTC, wipes run data: export what
       you keep." --pops-up`. Either way, `deploy-linux/verb.sh bulletins` there reads it back. Give the accounts the time the text names.
-- [ ] Deploy the branch as `/potter-box` says (`./update.sh release/vX.Y.Z`). Verify: health on 127.0.0.1
+- [ ] Deploy the branch as `/potter-box` says (`$INSTALL_DIR/current/deploy-linux/update.sh release/vX.Y.Z`). Verify: health on 127.0.0.1
       and on the public host, both units active, `offer_faults()` empty for the unit's `DATASET_OFFER`,
       `update.sh`'s `landed: proven N file(s)` line. The operator tests the UI there.
 - [ ] Once the box verifies, post the release note the same way, without `--pops-up`, so it
