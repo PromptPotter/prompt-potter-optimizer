@@ -796,7 +796,9 @@ def read_within_draw(leg: ServedLeg) -> Iterator[str]:
 
 
 def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutline | InnerCycleOutline:
-    """*entry* as an outer's read outlines it: its outline kind's fields of it, its cycles outlined, the rest whole."""
+    """*entry* as an outer's read outlines it: an inner tree hangs as ONE row (its label, spawn, standing and deep facts,
+    and any unplaced inner campaign); its rounds and candidates come only on expand, at the inner campaign's own
+    address, and an outline is stamped by no lens."""
     kind = InnerCampaignOutline if isinstance(entry, HierarchyCampaign) else InnerCycleOutline
     fields = {
         name: getattr(entry, name) for name in kind.model_fields if name not in ("entry_kind", "status", "caveat")
@@ -805,8 +807,14 @@ def outline_of(entry: HierarchyCampaign | HierarchyCycle) -> InnerCampaignOutlin
         fields["status"] = entry.state.status
         fields["caveat"] = next((line for line in entry.lines if line.key == "unplaced"), None)
     else:
-        fields["facts"] = InnerCycleFacts(**{name: getattr(entry.facts, name) for name in InnerCycleFacts.model_fields})
-    fields["children"] = [outline_of(c) if isinstance(c, HierarchyCycle) else c for c in entry.children]
+        facts = {name: getattr(entry.facts, name) for name in InnerCycleFacts.model_fields}
+        facts["deep"] = facts["deep"].model_copy(update={"lens_criterion": None, "lens_shift": None, "lens_fork": None})
+        fields["facts"] = InnerCycleFacts(**facts)
+    fields["children"] = [
+        outline_of(c) if isinstance(c, HierarchyCycle) else c
+        for c in entry.children
+        if not isinstance(c, HierarchyRound)
+    ]
     return kind.model_validate(fields)
 
 

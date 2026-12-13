@@ -65,6 +65,8 @@ projects/{tenant_id}/
 
 **A reshape of run data's on-disk form migrates it at the landing**: one step per landing-key move (`application/maintenance/steps.py::STEPS`), walked and proven on a hard-link clone of the root before the root is written (`application/maintenance/landing.py::_proven_on_clone`), so `land-data --dry-run` lists each step with what it would translate and every file the proof would refuse. A run's file that still does not load refuses the landing, named, never dropped; an account dataset's origin is read beside its definition and its scorer's reply form as Start reads them, and one whose scored node only its backend's graph names is listed `unproven`, neither refused nor proven. A wipe (`land-data --reset`) runs only on the operator's word, and drops the run data before any pending step walks, so no step reads what it drops; `reset` lands nothing first and refuses while a step is pending, naming `land-data --reset`. The archive and every survivor row stay untouched, an account's charges book, coupon and own datasets (each definition with its data files and its upload) and the host's bulletins among them, so a wipe's warning posted before the landing is still read after it. An archived campaign stays in `campaigns/`, hidden by `lifecycle_status`.
 
+A CLI read verb, or an embedded host's read, on a root another code landed refuses `data_root_unlanded` and names `promptpotter land-data`; the server's start lands it, and a writer lands it at its own entry. The server's boot also warms the listing the webapp opens on (`maintenance/periodic.py::warm`), and `/health` says when (`home:warm`).
+
 ## File reference
 
 Each file's contract is its model; this says only what the type cannot.

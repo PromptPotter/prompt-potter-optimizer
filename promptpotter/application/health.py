@@ -14,6 +14,7 @@ import httpx
 from promptpotter import connectors
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.datasets.startability import offer_connectors
+from promptpotter.application.maintenance.periodic import WARMING
 from promptpotter.application.preflight import probe_backend
 from promptpotter.application.webapp_bundle import REBUILD, WEBAPP_BUNDLE, webapp_bundle
 from promptpotter.config.paths import FOLD_CHECKPOINTS_DIR, source_checkout_root
@@ -183,10 +184,26 @@ def _fold_checkpoints(home: Path) -> Probe:
     return Probe(FOLD_CHECKPOINTS, partial(asyncio.to_thread, written), fix)
 
 
+WARM = "home:warm"
+
+
+def _warm() -> Probe:
+    """The boot warm (`periodic.py::warm`), read off its progress: never `unverified`, which would print a fix at the boot banner."""
+
+    def read() -> ProbeReading:
+        if WARMING.faults:
+            return ProbeReading("broken", f"the warm pass faulted: {'; '.join(WARMING.faults)}")
+        if WARMING.seconds is not None:
+            return ProbeReading("held", f"{WARMING.done} accounts warm in {WARMING.seconds:.0f} s")
+        return ProbeReading("held", f"warming: {WARMING.done} of {'?' if WARMING.of is None else WARMING.of} accounts")
+
+    return Probe(WARM, partial(asyncio.to_thread, read), "see `promptpotter machine-status`", configured=read)
+
+
 def probes(root: Root) -> list[Probe]:
     """The roster: every remote backend endpoint the offer reaches, an unaddressed backend included, every configured
     sign-in provider, every LLM key, the operator's channel where one is configured, a checkout's built page, the MCP
-    door's admitted host (`door:mcp`), and the home's fold checkpoints."""
+    door's admitted host (`door:mcp`), the home's fold checkpoints, and the boot warm (`home:warm`)."""
     paths = IdentityPaths(root.projects_root)
     bundle = build_identity_bundle(paths)
     redeem = {
@@ -211,6 +228,7 @@ def probes(root: Root) -> list[Probe]:
         *([_webapp_probe()] if source_checkout_root() is not None else []),
         _mcp_door(),
         _fold_checkpoints(root.home),
+        _warm(),
     ]
 
 

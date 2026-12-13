@@ -1585,8 +1585,8 @@ export interface InnerCycleOutline {
   /** The display name. */
   label: string;
   facts: InnerCycleFacts;
-  /** Its rounds, then any unplaced inner campaign. */
-  children: (HierarchyRound | InnerCampaignOutline)[];
+  /** Any inner campaign it holds unplaced; its rounds come at its own address. */
+  children: InnerCampaignOutline[];
 }
 
 export interface InnerCycleFacts {
@@ -5491,7 +5491,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4ee2748c1a8b1294";
+export const SERVED_CONTRACT = "4999225c89184143";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

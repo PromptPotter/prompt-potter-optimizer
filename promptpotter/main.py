@@ -27,9 +27,9 @@ from promptpotter.application.account import record_refusal
 from promptpotter.application.commands.dispatcher import command_answer
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER
 from promptpotter.application.datasets.startability import offer_faults
-from promptpotter.application.jobs.reaper import periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
+from promptpotter.application.maintenance.periodic import periodic_sweep
 from promptpotter.config.logging import setup_logging, silence_proactor_disconnect_noise
 from promptpotter.config.paths import webapp_static_root
 from promptpotter.config.settings import APP_VERSION, auth_is_open, non_utf8_encoding, settings

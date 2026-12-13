@@ -52,7 +52,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
-| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 4 rows | `charges` (the claims fold) | — |
+| D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3, r31d) | `LEDGER_SPEND, moment=moment` in `hierarchy_listing.py` 1 · 1 row | `charges` (the claims fold), `SERVED_CONTRACT` | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -206,7 +206,7 @@ two rows.
   `load_campaign` for the mint's date beside the box log's fold. Root: the box log's LAND line says whether it minted
   (`records/box.py`). **Re-test:** `git grep -c "load_campaign" -- promptpotter/application/jobs/quota.py` == 0.
 - **The stdio MCP door's `me` never learns its release** (x27-notice, 12-04): `application/account.py::me` serves
-  `release_notice.py::held_release`, which only the server's periodic step fills (`jobs/reaper.py::periodic_sweep`);
+  `release_notice.py::held_release`, which only the server's periodic step fills (`maintenance/periodic.py::periodic_sweep`);
   `python -m promptpotter mcp` offers the `me` tool and runs no sweep, so its host reads unknown for the process's
   life. Root: the read owns its check where no periodic step runs, never a per-door call. **Re-test:** the stdio
   door's `me`, asked twice, reads PyPI's answer on the second.
@@ -698,33 +698,22 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
 
 ## R31 · A read loads only what it shows; a code move is paid by a writer, never a read
 
-Lane D · **PARTLY** · probe:
-`git grep -cE "self\._screened else|money_on\(self\.path\)\.claimers|LINE_SPEND\)\.spend,$" -- promptpotter` 1
-(`bench/line.py`); 4 rows stand · keys: `charges` moved once (the claims fold, one empty step) · files:
-`store/read_model.py`, `domain/money_fold.py`, `jobs/reaper.py`, `bench/line.py`. The operator: "we only wanna have
+Lane D · **PARTLY** (r31-cold-reads, r31d) · probe: `git grep -c "LEDGER_SPEND, moment=moment" --
+promptpotter/application/hierarchy_listing.py` 1 → 0; 1 row stands · keys: `charges` moved once (the claims fold, one
+empty step), `SERVED_CONTRACT` once (r31d's outline) · files: `hierarchy_listing.py`. The operator: "we only wanna have
 data loaded thats actually shown or in vicinity of the user action space". Desk measures (12-12, `38aee02b9`): a cold
 `list_hierarchy(depth=1)` 130.7 s, a fresh process on valid checkpoints 34.9 s (32.0 s of 136 whole-roster resumes).
 r31-cold-reads closed the first three rows (a fold's checkpoint is its own file; a read joins the fold it asks; a
 subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its ledger's lock,
-`read_model.py::LedgerIndex._catch_up`).
+`read_model.py::LedgerIndex._catch_up`). r31d closed three more: a line's bench reads the filed standing's
+`search_usd`; an outline hangs an inner tree as one row (an outer's read 397,040 → 81,933 bytes); a read refuses an
+unlanded root (`landing.read_entry`), and the boot warms the listing (the `l4` home's folds 24,385 → 0).
 
-- **An outline serves every inner round's candidates**: `hierarchy_subtree.py::_outline_cycle` hangs each inner
-  cycle's rounds (985,807 bytes on the desk). Root: an outline hangs an inner tree as one row; its rounds come on
-  expand. **Re-test:** on the `l4_outer` world, the outer outline holds no node below an inner cycle row but an
-  unplaced inner campaign.
-- **The first read after a code move or a restart refolds or resumes what it shows**: `reaper.py::periodic_sweep`
-  files checkpoints first 900 s after boot, so the first read pays the warm. Root: the server's boot pass files what
-  a code move voided and resumes what the listing reads, and `/health` reports it. **Re-test:** on the `l4` leg's
-  home with `_CODE` moved, after the first tick the first `list_hierarchy(depth=1)` folds 0 lines.
-- **A line's bench descends into every inner ledger for one filed float**: `bench/line.py::bench_line` reads
-  `spend(root_hop, LINE_SPEND)` though `RunStanding.search_usd` holds the search the last close filed. Root: the
-  bench reads the filed standing. **Re-test:** a cold `list_hierarchy(depth=1)` opens no inner ledger's index.
-- **A read door lands and sweeps** (r30d critique, 12-12): `embedded_run.py::answer_read` enters through `enter`
-  (`landing.land_at_entry` + `sweep`), so a journeys read of a stored home (`served_leg.py:240,252,265,686`) written
-  at another landing key lands it in place, and an older rev's code then refuses it.
-  `tests/journeys/conftest.py::otherwise_than_filed` asserts after the write and hides `.cache`. Root: a code move is paid by a
-  writer, never a read. **Re-test:** `answer_read` over a home stamped at another landing key leaves its
-  `_tree_digest` equal.
+- **A listing opens every inner cycle's own ledger for its row's spend**: `bench/line.py` no longer does (it reads
+  `RunStanding.search_usd`), but `hierarchy_listing.py::cycle_entry` reads `spend(hop, LEDGER_SPEND)` per cycle row, so
+  a cold `list_hierarchy(depth=1)` still opens 22 inner indexes of the `l4` leg's home. Root: a cycle row's spend is
+  filed on its standing, not folded from its ledger. **Re-test:** a cold `list_hierarchy(depth=1)` opens no inner
+  ledger's index.
 
 ## Nits
 
