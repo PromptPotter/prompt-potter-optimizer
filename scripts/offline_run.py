@@ -2166,8 +2166,8 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
 
 # What two runs of one tree never share in a derived file (two runs diffed raw, offline-run.md
 # § Proving parity): by its key a clock or a duration, a filed answer's address, and in the readout's prose a
-# duration, a date, a latency term, a path, a rule's width (it pads a duration) and which calls a
-# phase bracket missed (their clock spans decide it).
+# duration, a date, a path, a rule's width (it pads a duration) and which calls a phase bracket missed (their clock
+# spans decide it). A cell's seconds are the world's (`offline_world.py::CELL_SECONDS`), so they are compared.
 _UNSHARED_KEYS = frozenset(
     {
         "at",
@@ -2180,17 +2180,15 @@ _UNSHARED_KEYS = frozenset(
         "wall_clock",
         "worked_s",
         "duration_s",
-        "cost_s",
         "total_time",
         "step_timings",
-        "latency",
         "heard",
     }
 )
 _SAID_AT = re.compile(r"(.+)-(\d+)")
 _ANSWER = re.compile(r"\b[0-9a-f]{32}\.[0-9a-f]{12}\b")
 _PROSE_CLOCK = re.compile(
-    r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|min|m|s|h)\b(?: \d+s\b)?|\blat=[\d.]+|(?<!\S)/[^\s'\"<>|]+"
+    r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|min|m|s|h)\b(?: \d+s\b)?|(?<!\S)/[^\s'\"<>|]+"
 )
 _RULE = re.compile("─{2,}")
 

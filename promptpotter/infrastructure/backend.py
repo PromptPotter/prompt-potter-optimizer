@@ -88,6 +88,12 @@ def _reply_data(resp: httpx.Response, read: ReplyReader) -> dict[str, Any] | Non
     return read(body)
 
 
+def stopwatch() -> Callable[[], float]:
+    """A cell's seconds so far: the one read of the wall a cell's `step_timings` and `total_time` come from."""
+    started = time.monotonic()
+    return lambda: time.monotonic() - started
+
+
 def _clock(data: dict[str, Any], spent_s: float) -> None:
     data["total_time"] = spent_s
     data["step_timings"] = {data["terminal_node"]: spent_s}
@@ -380,7 +386,7 @@ class BackendClient[C: CellConnector]:
         client = self.http
         async with self.backpressure.send() as ticket:
             with admitted(CELL, bound, model=None, provider=None, paid_by=paid_by) as admission:
-                started = time.monotonic()
+                lap = stopwatch()
                 try:
                     # The cell's envelope and the run's wall clock end the wait, as a HALTED cut.
                     resp = await client.post(f"{self.base_url}{self._connector.cell_path}", json=payload, timeout=None)
@@ -407,7 +413,7 @@ class BackendClient[C: CellConnector]:
                 )
                 data = _reply_data(resp, self._connector.read_reply)
                 if self._connector.round_trip_is_latency and data and resp.is_success:
-                    _clock(data, time.monotonic() - started)
+                    _clock(data, lap())
                 reported, spent = billed(data or {})
                 outcome = outcome._replace(reported=reported)
                 admission.close(outcome)
@@ -462,7 +468,7 @@ class BackendClient[C: CellConnector]:
                 hold.enter_context(reserved(CELL, bound, paid_by=paid_by))
             elif bound is not None:
                 admission = hold.enter_context(admitted(CELL, bound, model=None, provider=None, paid_by=paid_by))
-            started = time.monotonic()
+            lap = stopwatch()
             try:
                 result = await run(self.workload, sample, payload, pairs)
             except CellUnscoreableError as exc:
@@ -470,7 +476,7 @@ class BackendClient[C: CellConnector]:
                 if admission is not None:
                     reported = UNREAD_SEND.reported
                     if exc.spent is not None:
-                        timings = dict.fromkeys(exc.spent, time.monotonic() - started)
+                        timings = dict.fromkeys(exc.spent, lap())
                         paid = {"step_tokens": dict(exc.spent), "step_timings": timings}
                         reported, _ = billed(paid)
                     admission.close(
@@ -478,7 +484,7 @@ class BackendClient[C: CellConnector]:
                     )
                 raise
             data: dict[str, Any] = result["data"]
-            _clock(data, time.monotonic() - started)
+            _clock(data, lap())
             reported, spent = billed(data)
             if admission is not None:
                 admission.close(SendOutcome(sent=True, may_have_billed=True, reported=reported))

@@ -47,7 +47,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -484,18 +484,9 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
-
-- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an in-process cell (an L4 outer's inner run) is
-  stamped by `time.monotonic()` (`backend.py`), and its `latency` channel is that stamp (`fitness_fold.py:53`,
-  `facts.cost_s`). `potter/l4-pin`'s readout read `lat=9.496` on one build and `lat=9.737` on the next of the same
-  tree. The comparator hides it: `offline_run.py::_UNSHARED_KEYS` drops `cost_s` and `latency`, and `_PROSE_CLOCK`
-  masks `lat=`, so a fitness weighting latency could move a decision with the machine's load while every derived file
-  reads equal. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks the
-  beat; then those three maskings go (the judge's edit, after). **Re-test:** two builds of `potter/l4-pin` on one
-  tree, one beside load, read equal raw `lat=` values.
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
@@ -573,7 +564,8 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   and requests and reads its derived files only on request. Root: the landing proof always reads them, `--derived`
   and `Selection.derived` deleted (`gate.py`, `gatehouse/selection.py`, `gatehouse/offline_legs.py::equals_main`,
   `offline-run.md` § Proving parity). Applied and backed out at r30f's landing (12-13): against `ffcb2e14a` the two
-  L4 legs' `readout.log` moved. Not by latency (`lat=` is masked). It moved again at r15b's landing (12-13) and not
+  L4 legs' `readout.log` moved. Not by latency (`lat=` was masked then, and since r29e a cell's seconds are the
+  world's and compared). It moved again at r15b's landing (12-13) and not
   at the two between, so it is intermittent. That time both homes were copied out: their raw readouts match line for
   line apart from ids and clocks (no `📖`), and `_inner_ids` walks a sorted, equal set of inner campaigns. So the
   move is in the labels `Canon` gives (`_inner_ids`, `_id_map`), and `derived.json` keeps only each file's digest

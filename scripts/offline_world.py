@@ -46,6 +46,7 @@ from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, reply_slot
+from promptpotter.infrastructure import backend as engine_backend
 from promptpotter.infrastructure import heartbeat
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
@@ -753,6 +754,9 @@ class Hang:
 type Fault = httpx.Response | httpx.RequestError | Hang
 
 
+CELL_SECONDS = 1.0
+
+
 class FakeBackend:
     """The backend edge: TermNorm's wire at `AT`, the node graph `nodes` walked in order (`llm_only`
     unless a test declares one, `prompt_node`), every path asked kept in `asked`. *faults* answer
@@ -932,7 +936,7 @@ class FakeBackend:
                 ],
                 "reasoning_trace": f"offline trace for k={k}",
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
-                "step_timings": {terminal: 1.0},
+                "step_timings": {terminal: CELL_SECONDS},
                 "step_tokens": {
                     terminal: {
                         "input": 400 + len(prompt) // 4,
@@ -1278,7 +1282,8 @@ def install_network(router: Router) -> Callable[[], None]:
     # `send_pacing.py::held_wait`, the one binding every sender reads, the backend's and an LLM's.
     wire = vars(send_pacing)
     beats = vars(heartbeat)
-    real = (wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"])
+    cells = vars(engine_backend)
+    real = (wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"], cells["stopwatch"])
     # The operator's TermNorm is this world's backend, its one endpoint.
     termnorm.env_block.ENDPOINTS = {"offline": FakeBackend.URL}
     # Every client above is answered before it resolves a name; one that is not fails there.
@@ -1287,10 +1292,12 @@ def install_network(router: Router) -> Callable[[], None]:
     wire["held_wait"] = unslept
     # A world cell has no wall duration: a beat would file how long this machine took.
     beats["sleep_measuring_suspend"] = parked
+    # A world cell's seconds are what the world serves, read off no clock: no load, no interleaving moves one.
+    cells["stopwatch"] = lambda: lambda: CELL_SECONDS
 
     def restore() -> None:
         doors()
-        wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"] = real
+        wire["held_wait"], termnorm.env_block.ENDPOINTS, beats["sleep_measuring_suspend"], cells["stopwatch"] = real
 
     return restore
 
