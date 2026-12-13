@@ -72,7 +72,7 @@ export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const { bench } = row;
   const s = bench.selected;
-  if (s === null) return <span title={READING_STATE_INFO[bench.status.state].sentence}>{PLACEHOLDER}</span>;
+  if (s === null) return <span title={READING_STATE_INFO[bench.state].sentence}>{PLACEHOLDER}</span>;
   const level = s[s.headline];
   return (
     <span>

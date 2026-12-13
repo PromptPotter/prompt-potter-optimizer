@@ -932,7 +932,7 @@ async def banked(
         sent = spend.by_kind["bench"]
         if sent.incurred_usd or sent.input_tokens or sent.output_tokens:
             raise SystemExit(f"offline run: a manual launch of {name} sent bench cells")
-        if bench.status.state != "not_asked" or not bench.status.can_run:
+        if bench.state != "not_asked" or not bench.can_run:
             raise SystemExit(f"offline run: a manual launch of {name} serves {bench}")
         call = CommandCall(HeldOutPayload(campaign_id=session.hop.campaign_id), door=Door.TERMINAL)
         bench = (await (await host_dispatcher(stores)).answer(held_out, call)).result
@@ -1940,8 +1940,8 @@ LEVEL: Pick = {
     "fitness": One("fitness", ESTIMATE), "composite": One("composite", ESTIMATE),
 }  # fmt: skip
 HELD_OUT: Pick = {
-    "state": "status.state", "stop": "status.stop", "scored": "status.scored",
-    "expected": "status.expected", "origin": One("origin", LEVEL),
+    "state": "state", "stop": "stop", "scored": "scored",
+    "expected": "expected", "origin": One("origin", LEVEL),
     "selected": One("selected", LEVEL), "vs_origin": One("vs_origin", PAIR),
 }  # fmt: skip
 LEDGER: dict[str, tuple[str, Pick]] = {

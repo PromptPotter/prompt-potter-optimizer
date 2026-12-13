@@ -12,6 +12,7 @@ from promptpotter.domain.paired_reading import (
     UNIT_FORMATS,
     ArmKey,
     ArmName,
+    Measurand,
     PairedReading,
     ReadingState,
     RoundArm,
@@ -221,16 +222,21 @@ class Climb(NamedTuple):
         )
 
 
+class StandingLift(FrozenModel):
+    level: float = Field(description="The declared pick's level on the paired-lift ladder, origin 0.")
+    measurand: Measurand = Field(description="The measurand the rung it sits on read.")
+
+
 def _climb(standing: RunStanding) -> Climb | None:
-    pair, tested = standing.vs_origin, standing.candidates_tested
-    if pair.state is not ReadingState.READ:
+    tested = standing.candidates_tested
+    if standing.lift is None:
         return None
-    headline = pair.headline
-    lift, unit = headline.estimate.value, headline.measurand.unit
+    lift, measurand = standing.lift.level, standing.lift.measurand
+    unit = measurand.unit
     fmt = UNIT_FORMATS[unit]
     gained = fmt.scale * lift
     usd, worked = standing.search_usd, standing.worked_s
-    cost = LiftCost.of(pair, usd)
+    cost = LiftCost.of(lift, usd)
     if cost.absent is not None:
         searched = COST_ABSENCE_WORDS[cost.absent]
     else:
@@ -239,8 +245,8 @@ def _climb(standing: RunStanding) -> Climb | None:
     return Climb(
         candidate=standing.selection_name,
         lift=lift_text(lift, unit),
-        over_origin=lift_versus("origin", pair.cell_set),
-        measurand=headline.measurand.key,
+        over_origin=lift_versus("origin", None),
+        measurand=measurand.key,
         rates=[
             ClimbRate(
                 "lift_per_usd",
@@ -281,6 +287,10 @@ class RunStanding(FrozenModel):
     )
     changes: str = Field(description="What `selection` changed, in its proposer's words; empty on the origin.")
     vs_origin: PairedReading = Field(description="`selection` (`b`) over C0 (`a`): the newest origin-panel reading.")
+    lift: StandingLift | None = Field(
+        description="`selection`'s level on the line's paired-lift ladder, in the measurand its rung read; null where "
+        "no rung of these closes read it (the origin, or a fork's pick whose rung sits in its parent's cut)."
+    )
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
     advanced: int = Field(description="Of those, how many crowns cleared the adopted on their draw; never summed.")
@@ -333,6 +343,8 @@ class RunStanding(FrozenModel):
             ),
             declared.origin_panel.lead,
         )
+        rung = next((pair for rr in reversed(rounds) if (pair := rr.election.rungs.get(chosen)) is not None), None)
+        level = lift_levels(rounds).fitness_lift.get(chosen)
         after_origin = [rr for rr in rounds if rr.round > 0]
         return cls(
             rounds_without_advance=rounds_without_advance(rounds),
@@ -342,6 +354,9 @@ class RunStanding(FrozenModel):
             if vs_origin.state is ReadingState.SAME_INDIVIDUAL
             else declared.arms[chosen].changes_description,
             vs_origin=vs_origin,
+            lift=None
+            if rung is None or level is None
+            else StandingLift(level=level, measurand=rung.headline.measurand),
             rounds_closed=closed_after_origin([rr.round for rr in rounds]),
             improved=sum(1 for rr in after_origin if rr.improved),
             advanced=sum(1 for rr in after_origin if rr.election.advance is RoundAdvance.ADVANCED),

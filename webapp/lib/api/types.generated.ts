@@ -722,7 +722,7 @@ export interface CycleEntryFacts {
   /** Its line's bill at the moment: fork prefix, then own. */
   spend: MeteredSpend;
   /** The bench, on the cycle holding the line; null elsewhere. */
-  bench: BenchScore | null;
+  bench: ReadBench | UnreadBench | null;
   /** Whether `verify-candidate` is admitted now; null under a moment. */
   verify: PassAdmission | null;
   /** The subtree read's facts; null in the listing. */
@@ -751,6 +751,10 @@ export interface RunStanding {
   changes: string;
   /** `selection` (`b`) over C0 (`a`): the newest origin-panel reading. */
   vs_origin: ReadPair | UnreadPair;
+  /** `selection`'s level on the line's paired-lift ladder, in the measurand its
+   * rung read; null where no rung of these closes read it (the origin, or a
+   * fork's pick whose rung sits in its parent's cut). */
+  lift: StandingLift | null;
   /** Rounds closed AFTER the origin — the unit a rounds cap counts. */
   rounds_closed: number;
   /** Of those, how many PROMOTED an arm: a bare point estimate, never a result. */
@@ -943,6 +947,13 @@ export interface UnreadPair {
   ranked_by: string | null;
 }
 
+export interface StandingLift {
+  /** The declared pick's level on the paired-lift ladder, origin 0. */
+  level: number;
+  /** The measurand the rung it sits on read. */
+  measurand: Measurand;
+}
+
 /** What a run's spend caps have counted, in the units they meter, by kind, and
  * its words. */
 export interface MeteredSpend {
@@ -986,29 +997,16 @@ export interface PrefixReading {
   badge: string;
 }
 
-/** The headline: the selection and the origin, scored on a bench set no optimizer
- * node read. */
-export interface BenchScore {
-  bench_size: number;
-  /** The grader every number here was read under; another grader re-reads. */
-  scorer_id: string;
-  /** Which column the headline reads; `vs_origin.headline` is its lift. */
-  headline: 'fitness' | 'composite';
-  status: ReadBench | UnreadBench;
-  /** The origin's own level; `None` where its pass read nothing. */
-  origin: BenchReading | null;
-  /** The selection's level, the headline; `None` if it read nothing. */
-  selected: BenchReading | null;
-  /** `selected` over `origin`, paired on the bench rows both scored. */
-  vs_origin: ReadPair | UnreadPair;
-  cost: LiftCost;
-}
-
 export interface ReadBench {
   /** Whether the pass is admitted now. Every entry point reads this one answer. */
   can_run: boolean;
   /** Why not, exactly where `can_run` is false. */
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
+  bench_size: number;
+  /** The grader every number here was read under; another grader re-reads. */
+  scorer_id: string;
+  /** Which column the headline reads; `vs_origin.headline` is its lift. */
+  headline: 'fitness' | 'composite';
   /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
   offered: boolean;
   /** Whose pass `state` names, where one pass decides it. */
@@ -1020,7 +1018,14 @@ export interface ReadBench {
   expected: number | null;
   /** Individuals graded on these rows before the selection's pass. */
   reads_before: number | null;
+  /** `selected` over `origin`, paired on the bench rows both scored. */
+  vs_origin: ReadPair | UnreadPair;
+  cost: LiftCost;
   state: 'read';
+  /** The origin's own level. */
+  origin: BenchReading;
+  /** The selection's level, the headline. */
+  selected: BenchReading;
 }
 
 /** Why a bench pass holds fewer rows than it was sent on. */
@@ -1031,23 +1036,11 @@ export interface PassStop {
   warning: string | null;
 }
 
-export interface UnreadBench {
-  /** Whether the pass is admitted now. Every entry point reads this one answer. */
-  can_run: boolean;
-  /** Why not, exactly where `can_run` is false. */
-  refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
-  /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
-  offered: boolean;
-  /** Whose pass `state` names, where one pass decides it. */
-  subject: 'origin' | 'selected' | null;
-  /** The cycle holding the campaign's line, where that is another one. */
-  held_by: string | null;
-  stop: PassStop | null;
-  scored: number | null;
-  expected: number | null;
-  /** Individuals graded on these rows before the selection's pass. */
-  reads_before: number | null;
-  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+/** The headline lift per USD its SEARCH incurred, or why there is none. */
+export interface LiftCost {
+  /** Priced on INCURRED search spend, never the bill nor the bench's. */
+  lift_per_usd: number | null;
+  absent: 'no_lift' | 'unpriced_tokens' | 'zero_spend' | null;
 }
 
 /** One individual's bench pass, read under a named scorer. */
@@ -1071,11 +1064,35 @@ export interface BenchReading {
   level: Estimate | null;
 }
 
-/** The headline lift per USD its SEARCH incurred, or why there is none. */
-export interface LiftCost {
-  /** Priced on INCURRED search spend, never the bill nor the bench's. */
-  lift_per_usd: number | null;
-  absent: 'no_lift' | 'unpriced_tokens' | 'zero_spend' | null;
+export interface UnreadBench {
+  /** Whether the pass is admitted now. Every entry point reads this one answer. */
+  can_run: boolean;
+  /** Why not, exactly where `can_run` is false. */
+  refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
+  bench_size: number;
+  /** The grader every number here was read under; another grader re-reads. */
+  scorer_id: string;
+  /** Which column the headline reads; `vs_origin.headline` is its lift. */
+  headline: 'fitness' | 'composite';
+  /** Whether the grade control shows: admitted, or a pass waited on; never inner. */
+  offered: boolean;
+  /** Whose pass `state` names, where one pass decides it. */
+  subject: 'origin' | 'selected' | null;
+  /** The cycle holding the campaign's line, where that is another one. */
+  held_by: string | null;
+  stop: PassStop | null;
+  scored: number | null;
+  expected: number | null;
+  /** Individuals graded on these rows before the selection's pass. */
+  reads_before: number | null;
+  /** `selected` over `origin`, paired on the bench rows both scored. */
+  vs_origin: ReadPair | UnreadPair;
+  cost: LiftCost;
+  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  /** The origin's own level; `None` where its pass read nothing. */
+  origin: BenchReading | null;
+  /** The selection's level; `None` where its pass read nothing. */
+  selected: BenchReading | null;
 }
 
 /** Whether asking for a pass on the cycle would be admitted now: a verify's
@@ -2688,7 +2705,7 @@ export interface HeadToHeadRow {
   status: RunStatus;
   /** The column its electing round chose on; null before one. */
   elects_on: 'fitness' | 'composite' | null;
-  bench: BenchScore;
+  bench: ReadBench | UnreadBench;
   spend: SpendRollup | null;
   calls: number | null;
   worked_s: number | null;
@@ -5396,7 +5413,7 @@ export interface CommandResponses {
   "fork-cycle": LaunchAnswer;
   "grant-delegation": CommandAcceptedBody;
   "head-to-head": LaunchAnswer;
-  "held-out": BenchScore;
+  "held-out": ReadBench | UnreadBench;
   "ingest-upload": DraftCampaignWire;
   "mint-api-token": MintedToken;
   "mint-campaign": LaunchAnswer;
@@ -5474,7 +5491,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "057c4566ae69920a";
+export const SERVED_CONTRACT = "c2cefd7159798280";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

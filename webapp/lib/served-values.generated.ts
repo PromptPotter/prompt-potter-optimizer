@@ -910,16 +910,16 @@ export const SERVED: ServedValues = {
    "keep_results": "Keep its manifest, reports and summary trace; delete only what resuming, auditing and mirroring it needs."
   },
   Estimate: {
-   "value": 0.4,
-   "ci_lo": 0.121552,
-   "ci_hi": 0.737622,
+   "value": 0.6,
+   "ci_lo": 0.230591,
+   "ci_hi": 0.969409,
    "n": 10,
-   "se": null,
+   "se": 0.163299,
    "unit": "rate",
-   "form": "level",
-   "band": "[12%, 74%]",
-   "point": "40%",
-   "text": "40% [12%, 74%]"
+   "form": "lift",
+   "band": "[+23.1, +96.9]",
+   "point": "+60.0 pts",
+   "text": "+60.0 pts [+23.1, +96.9]"
   },
   HierarchyCampaign: {
    "address": "justlogic.d234__000011",
@@ -1138,12 +1138,22 @@ export const SERVED: ServedValues = {
         "cell_set": {
          "name": "origin_panel",
          "basis": "declared",
-         "id": "0000000000000053",
+         "id": "0000000000000056",
          "dataset_hash": "00000000000000000000000000000015",
          "size": 14
         },
         "instrument_id": "00000000000000000000000000000015",
         "ranked_by": null
+       },
+       "lift": {
+        "level": 0.65,
+        "measurand": {
+         "kind": "grade",
+         "key": "fitness",
+         "scorer_id": "auto_cfba5044",
+         "binary": true,
+         "unit": "rate"
+        }
        },
        "rounds_closed": 4,
        "improved": 1,
@@ -1240,115 +1250,18 @@ export const SERVED: ServedValues = {
        "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00"
       },
       "bench": {
+       "can_run": false,
+       "refusal": "graded",
        "bench_size": 10,
        "scorer_id": "auto_cfba5044",
        "headline": "fitness",
-       "status": {
-        "can_run": false,
-        "refusal": "graded",
-        "offered": false,
-        "subject": null,
-        "held_by": null,
-        "stop": null,
-        "scored": 10,
-        "expected": 10,
-        "reads_before": 1,
-        "state": "read"
-       },
-       "origin": {
-        "fitness": {
-         "value": 0.4,
-         "ci_lo": 0.121552,
-         "ci_hi": 0.737622,
-         "n": 10,
-         "se": null,
-         "unit": "rate",
-         "form": "level",
-         "band": "[12%, 74%]",
-         "point": "40%",
-         "text": "40% [12%, 74%]"
-        },
-        "composite": {
-         "value": 0.508863,
-         "ci_lo": 0.214985,
-         "ci_hi": 0.79674,
-         "n": 10,
-         "se": null,
-         "unit": "score",
-         "form": "level",
-         "band": "[0.21, 0.80]",
-         "point": "0.51",
-         "text": "0.51 [0.21, 0.80]"
-        },
-        "n": 10,
-        "arm": {
-         "key": "0000000000000001",
-         "round": 0,
-         "label": "C0"
-        },
-        "reelection": null,
-        "sp_hash": "0000000000000002",
-        "headline": "fitness",
-        "level": {
-         "value": 0.4,
-         "ci_lo": 0.121552,
-         "ci_hi": 0.737622,
-         "n": 10,
-         "se": null,
-         "unit": "rate",
-         "form": "level",
-         "band": "[12%, 74%]",
-         "point": "40%",
-         "text": "40% [12%, 74%]"
-        }
-       },
-       "selected": {
-        "fitness": {
-         "value": 1.0,
-         "ci_lo": 0.691503,
-         "ci_hi": 1.0,
-         "n": 10,
-         "se": null,
-         "unit": "rate",
-         "form": "level",
-         "band": "[69%, 100%]",
-         "point": "100%",
-         "text": "100% [69%, 100%]"
-        },
-        "composite": {
-         "value": 0.964041,
-         "ci_lo": 0.616147,
-         "ci_hi": 0.997772,
-         "n": 10,
-         "se": null,
-         "unit": "score",
-         "form": "level",
-         "band": "[0.62, 1.00]",
-         "point": "0.96",
-         "text": "0.96 [0.62, 1.00]"
-        },
-        "n": 10,
-        "arm": {
-         "key": "0000000000000013",
-         "round": 1,
-         "label": "C1.1"
-        },
-        "reelection": null,
-        "sp_hash": "0000000000000058",
-        "headline": "fitness",
-        "level": {
-         "value": 1.0,
-         "ci_lo": 0.691503,
-         "ci_hi": 1.0,
-         "n": 10,
-         "se": null,
-         "unit": "rate",
-         "form": "level",
-         "band": "[69%, 100%]",
-         "point": "100%",
-         "text": "100% [69%, 100%]"
-        }
-       },
+       "offered": false,
+       "subject": null,
+       "held_by": null,
+       "stop": null,
+       "scored": 10,
+       "expected": 10,
+       "reads_before": 1,
        "vs_origin": {
         "scope": "bench",
         "spec": {
@@ -1388,7 +1301,7 @@ export const SERVED: ServedValues = {
         "cell_set": {
          "name": "bench_split",
          "basis": "declared",
-         "id": "0000000000000059",
+         "id": "0000000000000058",
          "dataset_hash": "00000000000000000000000000000015",
          "size": 10
         },
@@ -1470,6 +1383,101 @@ export const SERVED: ServedValues = {
        "cost": {
         "lift_per_usd": 370.37037,
         "absent": null
+       },
+       "state": "read",
+       "origin": {
+        "fitness": {
+         "value": 0.4,
+         "ci_lo": 0.121552,
+         "ci_hi": 0.737622,
+         "n": 10,
+         "se": null,
+         "unit": "rate",
+         "form": "level",
+         "band": "[12%, 74%]",
+         "point": "40%",
+         "text": "40% [12%, 74%]"
+        },
+        "composite": {
+         "value": 0.508863,
+         "ci_lo": 0.214985,
+         "ci_hi": 0.79674,
+         "n": 10,
+         "se": null,
+         "unit": "score",
+         "form": "level",
+         "band": "[0.21, 0.80]",
+         "point": "0.51",
+         "text": "0.51 [0.21, 0.80]"
+        },
+        "n": 10,
+        "arm": {
+         "key": "0000000000000001",
+         "round": 0,
+         "label": "C0"
+        },
+        "reelection": null,
+        "sp_hash": "0000000000000002",
+        "headline": "fitness",
+        "level": {
+         "value": 0.4,
+         "ci_lo": 0.121552,
+         "ci_hi": 0.737622,
+         "n": 10,
+         "se": null,
+         "unit": "rate",
+         "form": "level",
+         "band": "[12%, 74%]",
+         "point": "40%",
+         "text": "40% [12%, 74%]"
+        }
+       },
+       "selected": {
+        "fitness": {
+         "value": 1.0,
+         "ci_lo": 0.691503,
+         "ci_hi": 1.0,
+         "n": 10,
+         "se": null,
+         "unit": "rate",
+         "form": "level",
+         "band": "[69%, 100%]",
+         "point": "100%",
+         "text": "100% [69%, 100%]"
+        },
+        "composite": {
+         "value": 0.964041,
+         "ci_lo": 0.616147,
+         "ci_hi": 0.997772,
+         "n": 10,
+         "se": null,
+         "unit": "score",
+         "form": "level",
+         "band": "[0.62, 1.00]",
+         "point": "0.96",
+         "text": "0.96 [0.62, 1.00]"
+        },
+        "n": 10,
+        "arm": {
+         "key": "0000000000000013",
+         "round": 1,
+         "label": "C1.1"
+        },
+        "reelection": null,
+        "sp_hash": "0000000000000063",
+        "headline": "fitness",
+        "level": {
+         "value": 1.0,
+         "ci_lo": 0.691503,
+         "ci_hi": 1.0,
+         "n": 10,
+         "se": null,
+         "unit": "rate",
+         "form": "level",
+         "band": "[69%, 100%]",
+         "point": "100%",
+         "text": "100% [69%, 100%]"
+        }
        }
       },
       "verify": {
@@ -1478,7 +1486,14 @@ export const SERVED: ServedValues = {
       },
       "deep": null
      },
-     "climb": null,
+     "climb": {
+      "key": "climb",
+      "tone": "quiet",
+      "label": "C1.1 (round 1): +65.0 pts vs origin · +40123.5 pts per $ · +5.9 pts per candidate · 0s per point",
+      "value": null,
+      "sub": null,
+      "detail": "lift in fitness"
+     },
      "said": null,
      "children": []
     }
@@ -1792,12 +1807,22 @@ export const SERVED: ServedValues = {
       "cell_set": {
        "name": "origin_panel",
        "basis": "declared",
-       "id": "0000000000000053",
+       "id": "0000000000000056",
        "dataset_hash": "00000000000000000000000000000015",
        "size": 14
       },
       "instrument_id": "00000000000000000000000000000015",
       "ranked_by": null
+     },
+     "lift": {
+      "level": 0.65,
+      "measurand": {
+       "kind": "grade",
+       "key": "fitness",
+       "scorer_id": "auto_cfba5044",
+       "binary": true,
+       "unit": "rate"
+      }
      },
      "rounds_closed": 4,
      "improved": 1,
@@ -1894,115 +1919,18 @@ export const SERVED: ServedValues = {
      "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00"
     },
     "bench": {
+     "can_run": false,
+     "refusal": "graded",
      "bench_size": 10,
      "scorer_id": "auto_cfba5044",
      "headline": "fitness",
-     "status": {
-      "can_run": false,
-      "refusal": "graded",
-      "offered": false,
-      "subject": null,
-      "held_by": null,
-      "stop": null,
-      "scored": 10,
-      "expected": 10,
-      "reads_before": 1,
-      "state": "read"
-     },
-     "origin": {
-      "fitness": {
-       "value": 0.4,
-       "ci_lo": 0.121552,
-       "ci_hi": 0.737622,
-       "n": 10,
-       "se": null,
-       "unit": "rate",
-       "form": "level",
-       "band": "[12%, 74%]",
-       "point": "40%",
-       "text": "40% [12%, 74%]"
-      },
-      "composite": {
-       "value": 0.508863,
-       "ci_lo": 0.214985,
-       "ci_hi": 0.79674,
-       "n": 10,
-       "se": null,
-       "unit": "score",
-       "form": "level",
-       "band": "[0.21, 0.80]",
-       "point": "0.51",
-       "text": "0.51 [0.21, 0.80]"
-      },
-      "n": 10,
-      "arm": {
-       "key": "0000000000000001",
-       "round": 0,
-       "label": "C0"
-      },
-      "reelection": null,
-      "sp_hash": "0000000000000002",
-      "headline": "fitness",
-      "level": {
-       "value": 0.4,
-       "ci_lo": 0.121552,
-       "ci_hi": 0.737622,
-       "n": 10,
-       "se": null,
-       "unit": "rate",
-       "form": "level",
-       "band": "[12%, 74%]",
-       "point": "40%",
-       "text": "40% [12%, 74%]"
-      }
-     },
-     "selected": {
-      "fitness": {
-       "value": 1.0,
-       "ci_lo": 0.691503,
-       "ci_hi": 1.0,
-       "n": 10,
-       "se": null,
-       "unit": "rate",
-       "form": "level",
-       "band": "[69%, 100%]",
-       "point": "100%",
-       "text": "100% [69%, 100%]"
-      },
-      "composite": {
-       "value": 0.964041,
-       "ci_lo": 0.616147,
-       "ci_hi": 0.997772,
-       "n": 10,
-       "se": null,
-       "unit": "score",
-       "form": "level",
-       "band": "[0.62, 1.00]",
-       "point": "0.96",
-       "text": "0.96 [0.62, 1.00]"
-      },
-      "n": 10,
-      "arm": {
-       "key": "0000000000000013",
-       "round": 1,
-       "label": "C1.1"
-      },
-      "reelection": null,
-      "sp_hash": "0000000000000058",
-      "headline": "fitness",
-      "level": {
-       "value": 1.0,
-       "ci_lo": 0.691503,
-       "ci_hi": 1.0,
-       "n": 10,
-       "se": null,
-       "unit": "rate",
-       "form": "level",
-       "band": "[69%, 100%]",
-       "point": "100%",
-       "text": "100% [69%, 100%]"
-      }
-     },
+     "offered": false,
+     "subject": null,
+     "held_by": null,
+     "stop": null,
+     "scored": 10,
+     "expected": 10,
+     "reads_before": 1,
      "vs_origin": {
       "scope": "bench",
       "spec": {
@@ -2042,7 +1970,7 @@ export const SERVED: ServedValues = {
       "cell_set": {
        "name": "bench_split",
        "basis": "declared",
-       "id": "0000000000000059",
+       "id": "0000000000000058",
        "dataset_hash": "00000000000000000000000000000015",
        "size": 10
       },
@@ -2124,6 +2052,101 @@ export const SERVED: ServedValues = {
      "cost": {
       "lift_per_usd": 370.37037,
       "absent": null
+     },
+     "state": "read",
+     "origin": {
+      "fitness": {
+       "value": 0.4,
+       "ci_lo": 0.121552,
+       "ci_hi": 0.737622,
+       "n": 10,
+       "se": null,
+       "unit": "rate",
+       "form": "level",
+       "band": "[12%, 74%]",
+       "point": "40%",
+       "text": "40% [12%, 74%]"
+      },
+      "composite": {
+       "value": 0.508863,
+       "ci_lo": 0.214985,
+       "ci_hi": 0.79674,
+       "n": 10,
+       "se": null,
+       "unit": "score",
+       "form": "level",
+       "band": "[0.21, 0.80]",
+       "point": "0.51",
+       "text": "0.51 [0.21, 0.80]"
+      },
+      "n": 10,
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "reelection": null,
+      "sp_hash": "0000000000000002",
+      "headline": "fitness",
+      "level": {
+       "value": 0.4,
+       "ci_lo": 0.121552,
+       "ci_hi": 0.737622,
+       "n": 10,
+       "se": null,
+       "unit": "rate",
+       "form": "level",
+       "band": "[12%, 74%]",
+       "point": "40%",
+       "text": "40% [12%, 74%]"
+      }
+     },
+     "selected": {
+      "fitness": {
+       "value": 1.0,
+       "ci_lo": 0.691503,
+       "ci_hi": 1.0,
+       "n": 10,
+       "se": null,
+       "unit": "rate",
+       "form": "level",
+       "band": "[69%, 100%]",
+       "point": "100%",
+       "text": "100% [69%, 100%]"
+      },
+      "composite": {
+       "value": 0.964041,
+       "ci_lo": 0.616147,
+       "ci_hi": 0.997772,
+       "n": 10,
+       "se": null,
+       "unit": "score",
+       "form": "level",
+       "band": "[0.62, 1.00]",
+       "point": "0.96",
+       "text": "0.96 [0.62, 1.00]"
+      },
+      "n": 10,
+      "arm": {
+       "key": "0000000000000013",
+       "round": 1,
+       "label": "C1.1"
+      },
+      "reelection": null,
+      "sp_hash": "0000000000000063",
+      "headline": "fitness",
+      "level": {
+       "value": 1.0,
+       "ci_lo": 0.691503,
+       "ci_hi": 1.0,
+       "n": 10,
+       "se": null,
+       "unit": "rate",
+       "form": "level",
+       "band": "[69%, 100%]",
+       "point": "100%",
+       "text": "100% [69%, 100%]"
+      }
      }
     },
     "verify": {
@@ -2132,7 +2155,14 @@ export const SERVED: ServedValues = {
     },
     "deep": null
    },
-   "climb": null,
+   "climb": {
+    "key": "climb",
+    "tone": "quiet",
+    "label": "C1.1 (round 1): +65.0 pts vs origin · +40123.5 pts per $ · +5.9 pts per candidate · 0s per point",
+    "value": null,
+    "sub": null,
+    "detail": "lift in fitness"
+   },
    "said": null,
    "children": []
   },
@@ -2480,6 +2510,7 @@ export const SERVED: ServedValues = {
         "instrument_id": "00000000000000000000000000000015",
         "ranked_by": null
        },
+       "lift": null,
        "rounds_closed": 2,
        "improved": 0,
        "advanced": 0,
@@ -2771,6 +2802,7 @@ export const SERVED: ServedValues = {
       "instrument_id": "00000000000000000000000000000015",
       "ranked_by": null
      },
+     "lift": null,
      "rounds_closed": 2,
      "improved": 0,
      "advanced": 0,
@@ -3445,7 +3477,7 @@ export const SERVED: ServedValues = {
     "cell_set": {
      "name": "origin_panel",
      "basis": "declared",
-     "id": "0000000000000053",
+     "id": "0000000000000056",
      "dataset_hash": "00000000000000000000000000000015",
      "size": 14
     },
@@ -3532,7 +3564,7 @@ export const SERVED: ServedValues = {
    "cell_set": {
     "name": "bench_split",
     "basis": "declared",
-    "id": "0000000000000059",
+    "id": "0000000000000058",
     "dataset_hash": "00000000000000000000000000000015",
     "size": 10
    },
@@ -3909,12 +3941,22 @@ export const SERVED: ServedValues = {
     "cell_set": {
      "name": "origin_panel",
      "basis": "declared",
-     "id": "0000000000000053",
+     "id": "0000000000000056",
      "dataset_hash": "00000000000000000000000000000015",
      "size": 14
     },
     "instrument_id": "00000000000000000000000000000015",
     "ranked_by": null
+   },
+   "lift": {
+    "level": 0.65,
+    "measurand": {
+     "kind": "grade",
+     "key": "fitness",
+     "scorer_id": "auto_cfba5044",
+     "binary": true,
+     "unit": "rate"
+    }
    },
    "rounds_closed": 4,
    "improved": 1,
@@ -4281,7 +4323,7 @@ export const SERVED: ServedValues = {
        "cell_set": {
         "name": "origin_panel",
         "basis": "declared",
-        "id": "0000000000000053",
+        "id": "0000000000000056",
         "dataset_hash": "00000000000000000000000000000015",
         "size": 14
        },
@@ -5501,7 +5543,7 @@ export const SERVED: ServedValues = {
      "cell_set": {
       "name": "origin_panel",
       "basis": "declared",
-      "id": "0000000000000053",
+      "id": "0000000000000056",
       "dataset_hash": "00000000000000000000000000000015",
       "size": 14
      },

@@ -2214,6 +2214,31 @@ def _rounds_name_their_press(tree: StepTree) -> None:
     _mend_lines(tree, _LEDGER, named)
 
 
+def _bench_read_is_one_sum(tree: StepTree) -> None:
+    """A bench read is one sum of two variants: the keys of its `status` sit beside its own, and `status` goes, on
+    each `bench_scored` line and each cycle's and draft's export. A bench with no `status` stands, so a second walk
+    counts nothing. A bench that reads and names no origin or selection refuses: the old type forbade it."""
+
+    def flat(path: Path, bench: dict[str, Any]) -> bool:
+        if "status" not in bench:
+            return False
+        status = bench.pop("status")
+        if status["state"] == "read" and (bench["origin"] is None or bench["selected"] is None):
+            raise StepRefusedError(path, "a bench that reads names no origin or no selection")
+        kept = dict(bench)
+        bench.clear()
+        bench.update({k: kept[k] for k in ("bench_size", "scorer_id", "headline")})
+        bench.update(status)
+        bench.update({k: kept[k] for k in ("origin", "selected", "vs_origin", "cost")})
+        tree.did["bench read(s) filed with a status beside their levels"] += 1
+        return True
+
+    _mend_lines(
+        tree, _LEDGER, lambda ledger, line: line["record_type"] == "bench_scored" and flat(ledger, line["bench"])
+    )
+    _mend_export_benches(tree, flat)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2356,4 +2381,5 @@ STEPS: tuple[Step, ...] = (
     ),
     Step("094c51294fe855fd", "145770652fd15082", "r01f: a banked round names its press", _rounds_name_their_press),
     Step("145770652fd15082", "fa075e04952748be", "r18d: the key hashes each command's payload and answer; no shape"),
+    Step("fa075e04952748be", "2fe054c24283340f", "r22: a bench read is one sum", _bench_read_is_one_sum),
 )
