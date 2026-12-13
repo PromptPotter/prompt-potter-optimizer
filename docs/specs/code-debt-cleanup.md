@@ -47,7 +47,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,579 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -536,7 +536,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -575,12 +575,6 @@ r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per l
   whose race cuts. **Rides with:** wave 6 (L4). **Re-test:** on an L4 leg pressed past one outer cell, discards on
   the ledger and the dashboard are equal and at least 1, each cut cell has its launch line, the cut
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
-- **`potter/l4-pin`'s derived digest moves with load** (r30d planner, 12-12): the outer ledger files a `cell_beat`
-  per wall-clock interval and the readout prints `row N waiting — since HH:MM:SSZ` (`domain/narration.py:484–485`),
-  so three stored homes read 14, 21 and 21 waiting lines and ledgers of 232, 239 and 239 lines. Root: the offline
-  world's clock drives the beat. **Re-test:** two `l4-pin` builds of one tree, one beside a loaded pool, file equal
-  derived digests. Until it lands, `equals-main --derived` cannot read `l4-pin`, and R30's second row's `--derived`
-  item waits on it.
 - **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
   Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
   - **A truncated or errored reply is re-asked, never repaired:** `offline_world.py` Heal kinds
