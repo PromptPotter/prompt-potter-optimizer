@@ -100,10 +100,10 @@ BASELINE = {
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 271,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 92,
+    "test_files": 91,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 17585,
+    "test_lines": 17466,
     "test_facts": 227,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,

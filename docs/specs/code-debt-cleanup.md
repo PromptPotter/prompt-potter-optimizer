@@ -317,9 +317,13 @@ none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a cappe
   book's roll-up (`Money.filings_under(...).metered["search_incurred"]`, which `campaign_store.py::CampaignStore._metered`
   reads for ceilings) is below it on all four desk lines, by +0.000003 to +0.000475 USD. The tokens are equal (6,045,651
   / 26,131,477 / 5,401,762 / 4,804,818), so the gap is pricing or rounding, not a missing send; its cause is unknown.
-  Root: one book prices a line's search. **Re-test:** on a home where an L4 line ran,
+  A leg reaches it (h29 link 4, 12-13): a capped potter leg whose provider states a cost no bill can be (37 parts
+  rate-priced) serves its usd cap's `billed` 0.102816 against its sends' filed 0.1028117. That is 4.3e-6 apart,
+  past `served_leg.py::served_cap_is_its_books_count`'s 1e-6, and within 37 per-part roundings at 6 places. Root: one
+  book prices a line's search, once per part. **Re-test:** on a home where an L4 line ran,
   `spend(root_hop, LINE_SPEND).spend.search_incurred_usd` equals the book's
-  `filings_under(<the line's ledger>).metered["search_incurred"]`.
+  `filings_under(<the line's ledger>).metered["search_incurred"]`; and the `capped-unmeasured` leg (h29b, frozen on
+  `scn/r16` while red at base) reads that rule green.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -525,15 +529,10 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
 - **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
   Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
-  - **A truncated or errored reply is re-asked, never repaired:** `offline_world.py` Heal kinds
-    `finish_reason: length` and `error` on `healed/`. Fact:
-    `tests/edges/test_call_cost.py::test_a_reply_cut_at_its_ceiling_is_reasked_though_its_repair_would_validate`.
   - **A steer off an edited origin:** an `origin_forks`-shaped knob. Fact:
     `tests/edges/test_fork.py::test_an_unmodified_fork_origin_inherits_the_branch_points_reading_and_an_edited_one_rescores`.
   - **A resumed steered fork that drifted:** a knob judged by `resolve_resume`'s drift check. Fact:
     `tests/edges/test_fork_steer.py::test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift`.
-  - **A band that read nothing:** a `replicated/` knob ("an unread band is filed unread, never 0"). Fact:
-    `tests/edges/test_held_out.py::test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unread`.
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
   - **A head-to-head arm refused at its mint:** a `controlled/` knob. Fact: `tests/edges/test_job_worker.py`'s arm
     refused at its mint.

@@ -334,11 +334,22 @@ HEALS: dict[str, tuple[Heal, ...]] = {
     "L1CritiqueOutput_1": (Heal.NONCOMPLIANT, Heal.REFUSED),
     "L2ContextOutput_0": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
 }
+# Potter's straight campaign with replies cut at their ceiling or stopped on a provider error: the client
+# asks again and never repairs the prefix (`CUT_STOPS`); the third is a whole answer on an `error` stop.
+CUT_HEALS: dict[str, tuple[Heal, ...]] = {
+    "L1CritiqueOutput_0": (Heal.LENGTH,),
+    "L1GenerateOutput_0": (Heal.ERROR_CUT,),
+    "L1GenerateOutput_1": (Heal.ERROR,),
+}
 UNHEALED_LEG = "unhealed"
 # Potter's one-round campaign under `arm_gate: review`, paused after its origin: its resume, a process of its own,
 # banks the draft the operator keeps at round 1's gate and is killed before it acks the press; the next resume's
 # round takes the banked arms (`runner/round.py::operator_arms`).
 BANKED_ARMS = "banked-arms"
+# Potter's straight campaign with a reply cut at its ceiling or stopped on a provider error (`CUT_HEALS`).
+HEALED_CUT = "healed-cut"
+# `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
+REPLICATED_UNREAD = "replicated-unread"
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
 # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
 # so each buys its own.
@@ -631,6 +642,8 @@ async def run_one(
     diverge: bool = False,
     crossover: str | None = None,
     heal: bool = False,
+    heal_cut: bool = False,
+    unread_band: bool = False,
     unhealed: bool = False,
     hardness: int = 0,
     press: bool = False,
@@ -657,7 +670,9 @@ async def run_one(
     times into its noise band; *pause_in_bench* pauses inside the bench pass (`pausing_in_bench`)
     and resumes; *cell_usd* is what each cell the backend answers is billed; *cap_in_walk* lowers
     the cap inside a walk of that round on, its cells landing `CAPPED_LAG` apart (`capping`);
-    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *step* steps every act pressed in
+    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *heal_cut* scripts `CUT_HEALS`;
+    *unread_band* refuses each cell asked past the first replicate's (`REPLICATED_UNREAD`);
+    *step* steps every act pressed in
     the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`)."""
     out = workspace if out is None else out
     config = campaign_config(
@@ -674,10 +689,15 @@ async def run_one(
         out, text_templates(config), samples, crossing=crossover is not None, hardness=hardness, cell_usd=cell_usd
     )
     harness.router.llm.openrouter_reports = not unpriced
+    if heal and heal_cut:
+        raise SystemExit("offline run: --heal and --heal-cut script the same calls")
     if heal:
         harness.llm.heals = HEALS
+    if heal_cut:
+        harness.llm.heals = CUT_HEALS
     harness.backend.origin_errors = CHARGED if charged else 0
     harness.backend.even = even
+    harness.backend.refuse_from_ask = REPLICATES if unread_band else None
     if cap_in_walk is not None:
         harness.backend.lag = CAPPED_LAG
     if unhealed:
@@ -2687,6 +2707,8 @@ def leg_table(
         table.append(Leg(first, GATED, ("--gated",), "the origin gate"))
         replicas = ("--rounds=1", f"--origin-replicates={REPLICATES}")
         table.append(Leg(first, REPLICATED, replicas, "a replicated origin"))
+        unread = (*replicas, "--unread-band")
+        table.append(Leg(first, REPLICATED_UNREAD, unread, "a replicated origin whose second replicate stops"))
     if "potter" in due:
         table += potter_legs(potter=potter, warmly=warmly, pause_after=pause_after)
     return table
@@ -2738,6 +2760,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", STEPPED, (*warmly, walked, "--step"), "a cell landed inside a pause"),
         Leg("potter", CAPPED, capped, "a cap lowered under calls out"),
         Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account"),
+        Leg("potter", HEALED_CUT, ("--heal-cut",), "a cut or errored reply re-asked"),
     ]
 
 

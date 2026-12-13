@@ -112,10 +112,17 @@ OPENROUTER_RATE = (1e-7, 4e-7)
 
 
 def completion(
-    content: str, *, model: str, id: str = "offline", usage: dict[str, Any] | None = USAGE, usd: float | None = None
+    content: str,
+    *,
+    model: str,
+    id: str = "offline",
+    usage: dict[str, Any] | None = USAGE,
+    usd: float | None = None,
+    finish_reason: str = "stop",
 ) -> dict[str, Any]:
     """A `chat.completion` as an OpenAI-compatible provider sends it; *usage* None reports none,
-    *usd* is the cost the gateway bills it, the world's door for a price a fact states."""
+    *usd* is the cost the gateway bills it, the world's door for a price a fact states,
+    *finish_reason* the stop the provider names."""
     if usd is not None:
         usage = (usage or USAGE) | {"cost": usd}
     return {
@@ -124,7 +131,7 @@ def completion(
         "created": 0,
         "model": model,
         "provider": "OfflineHost",
-        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": finish_reason}],
         **({"usage": usage} if usage is not None else {}),
     }
 
@@ -132,6 +139,11 @@ def completion(
 type Said = str | dict[str, Any] | httpx.Response
 # The one provider wire the world answers: a text is sent back as a completion.
 LLM_WIRE = "/chat/completions"
+
+
+# A cut reply's usage: a part of a call that differs in tokens and dollars from the re-ask that heals it.
+CUT_USAGE: dict[str, Any] = USAGE | {"prompt_tokens": 500, "completion_tokens": 100, "total_tokens": 600}
+CUT_USD = 0.0001
 
 
 class Heal(enum.StrEnum):
@@ -142,10 +154,14 @@ class Heal(enum.StrEnum):
     NONCOMPLIANT = "noncompliant"
     EMPTY = "empty"
     REFUSED = "refused"
+    # A reply stopped at its ceiling (`length`) or on a provider `error`: a prefix, or the whole answer.
+    LENGTH = "length"
+    ERROR_CUT = "error_cut"
+    ERROR = "error"
 
 
 def invalid(heal: Heal, valid: str, *, model: str) -> dict[str, Any] | httpx.Response:
-    """*valid* is the answer the call heals to; only a refusal carries it."""
+    """*valid* is the answer the call heals to; a refusal carries it, a cut reply its prefix."""
     match heal:
         case Heal.NONCOMPLIANT:
             return completion(json.dumps({"offline": "an answer its schema rejects"}), model=model)
@@ -158,6 +174,12 @@ def invalid(heal: Heal, valid: str, *, model: str) -> dict[str, Any] | httpx.Res
                 "failed_generation": valid,
             }
             return httpx.Response(400, json={"error": error})
+        case Heal.LENGTH:
+            return completion(valid[:-1], model=model, usage=CUT_USAGE, usd=CUT_USD, finish_reason="length")
+        case Heal.ERROR_CUT:
+            return completion(valid[:-1], model=model, usage=CUT_USAGE, usd=CUT_USD, finish_reason="error")
+        case Heal.ERROR:
+            return completion(valid, model=model, usage=CUT_USAGE, usd=CUT_USD, finish_reason="error")
 
 
 class FakeLLM:
@@ -202,15 +224,18 @@ class FakeLLM:
             return said
         if isinstance(said, str):
             said = completion(said, model=body["model"])
-        if (
-            said.get("usage") is USAGE
-            and (usd := _priced(request, said["model"], body, hosts, reports=self.openrouter_reports)) is not None
-        ):
+        usage = said.get("usage")
+        if usage is USAGE:
+            usd = _priced(request, said["model"], body, hosts, reports=self.openrouter_reports)
+        else:
+            # A cost the reply states (`completion(usd=)`) is billed as it says.
+            usd = (usage or {}).get("cost")
+        if usd is not None:
             book = run_scope().book
             # The ledger the bill lands on: its book's root's, which a nested run spends under.
             payer = book.root().metered_on if isinstance(book, SpendBook) else None
             self.billed.append((payer, usd))
-            said = said | {"usage": USAGE | {"cost": usd}}
+            said = said | {"usage": (usage or {}) | {"cost": usd}}
         return _json(200, said, request)
 
 
@@ -810,6 +835,9 @@ class FakeBackend:
         self.out: list[object] = []
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
         self.lag = 1
+        # A cell asked this many times already is refused as a client error (None: none is).
+        self.refuse_from_ask: int | None = None
+        self.asks: Counter[tuple[str, str]] = Counter()
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
         # Whether every arm answers at the origin's skill, each cell its own draw: an A/A world,
@@ -864,6 +892,10 @@ class FakeBackend:
                 self.sent.append((prompt, payload["query"], current_round()))
                 if self.down:
                     return _json(500, {"detail": "offline: the backend is down"}, request)
+                if self.refuse_from_ask is not None:
+                    self.asks[key := (prompt, payload["query"])] += 1
+                    if self.asks[key] > self.refuse_from_ask:
+                        return _json(400, {"detail": "offline: the backend refused this cell"}, request)
                 answer = self.matches(payload)
                 hook = self.before_answer
                 # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
