@@ -5,7 +5,7 @@ import { navigate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/wo
 import { useTimeRay } from "@/lib/state/poll";
 import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { armAt, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
+import { candidateAt, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
 import { encodeCyclePath } from "@/lib/ids";
 
 export type TimeLaneModel = ReturnType<typeof useTimeLane>;
@@ -85,7 +85,7 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   const { step } = placed;
   const { tone, label, value, sub, detail } = step.activity;
   const own = step.pathKey === lane.rootKey;
-  const node = step.arm !== null && step.round !== null ? armAt(index, step.path, { round: step.round, arm: step.arm }) : null;
+  const node = candidateAt(index, step.candidate);
   const gap = fmtGap(step.gapBeforeS);
   const acts: [string, () => void, unknown][] = [
     [`Pick ${node?.label}`, () => node && pickNode(node), node],

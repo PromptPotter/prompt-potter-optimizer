@@ -679,10 +679,8 @@ needs: the decisions on the served-unread fields and a frame's `sequence`
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - `::armAt`: the resolved address.
     - `candidates/series.ts::partialPanel`.
     - `candidates/lineage-tree.ts::pairedRow`: the fate word.
-    - `derivations/candidate-views.ts::cycleLevel`.
     - The `lib/ids.ts` parsers.
     - `node-surface/L1Variants.tsx`'s quote join.
   - **Command bodies (R01's served bodies):**

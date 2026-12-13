@@ -9636,13 +9636,27 @@
               }
             ],
             "description": "Null before round 0 closes."
+          },
+          "standing_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: the run's standing rate on its origin panel, `standing.vs_origin`'s headline `rate_b`; null before round 0 or with no read pair. A bar draws null blank, never 0.",
+            "readOnly": true,
+            "title": "Standing Rate"
           }
         },
         "required": [
           "standing",
           "spawn",
           "rounds_closed",
-          "deep"
+          "deep",
+          "standing_rate"
         ],
         "title": "InnerCycleFacts",
         "type": "object"
@@ -18876,6 +18890,18 @@
             "description": "The arm the record is about, by its key.",
             "title": "Arm"
           },
+          "candidate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The candidate its round and arm name on its own cycle, by address; null where either is.",
+            "title": "Candidate"
+          },
           "gap_before_s": {
             "description": "Seconds since the family's last step or beat.",
             "minimum": 0.0,
@@ -18912,7 +18938,8 @@
           "gap_before_s",
           "activity",
           "round",
-          "arm"
+          "arm",
+          "candidate"
         ],
         "title": "StepFacts",
         "type": "object"

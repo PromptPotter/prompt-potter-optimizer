@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.arm_reading import ArmReading, Crown, DisplayMetric
 from promptpotter.domain.bench import BenchScore, PassAdmission
@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger, lens_overrides
 from promptpotter.domain.opt_search_point import Variation
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, ReadPair
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
@@ -486,6 +486,15 @@ class InnerCycleFacts(FrozenModel):
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     deep: CycleDeep = Field(description="The subtree read's facts, the lens's among them.")
 
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: the run's standing rate on its origin panel, `standing.vs_origin`'s headline `rate_b`; "
+        "null before round 0 or with no read pair. A bar draws null blank, never 0."
+    )
+    @property
+    def standing_rate(self) -> float | None:
+        pair = self.standing.vs_origin if self.standing else None
+        return pair.headline.rate_b if isinstance(pair, ReadPair) else None
+
 
 class InnerCycleOutline(_HierarchyNode):
     """An inner cycle as its outer's read hangs it: what the outer view draws; its own address serves it whole."""
@@ -522,6 +531,9 @@ class StepFacts(FrozenModel):
     activity: Said = Field(description="The record's line, as the readout log writes it.")
     round: int | None = Field(description="The round the record names.")
     arm: ArmKey | None = Field(description="The arm the record is about, by its key.")
+    candidate: str | None = Field(
+        description="The candidate its round and arm name on its own cycle, by address; null where either is."
+    )
 
 
 class HierarchyStep(_HierarchyNode):

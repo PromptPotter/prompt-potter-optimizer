@@ -30,7 +30,7 @@ export interface ArmBar extends BarBase {
   bench: VerificationMark | null;
 }
 
-// An inner run drawn as a bar: no arm, so no reading — its level is its outline's served `facts.standing`.
+// An inner run drawn as a bar: no arm, so no reading — its level is its outline's served `facts.standing_rate`.
 interface CycleBar extends BarBase {
   node: InnerCycleOutline;
   reading: null;

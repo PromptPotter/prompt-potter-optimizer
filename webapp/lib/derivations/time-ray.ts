@@ -1,5 +1,4 @@
 import type { HierarchyStep, Said } from "@/lib/api/types";
-import { pickedAddressOf } from "@/lib/address";
 import { pathOfAddress, type CyclePath } from "@/lib/ids";
 
 export interface RayStep {
@@ -16,6 +15,8 @@ export interface RayStep {
   activity: Said;
   round: number | null;
   arm: string | null;
+  // served: `StepFacts.candidate`, the bar its round and arm name
+  candidate: string | null;
 }
 
 // Only steps BELOW `rootPathKey` cluster: the root's own events are the story being told.
@@ -23,10 +24,10 @@ export function raySteps(served: readonly HierarchyStep[], rootPathKey: string):
   const steps: RayStep[] = [];
 
   for (const step of served) {
-    const { activity, offset, ts, gap_before_s, round, arm } = step.facts;
+    const { activity, offset, ts, gap_before_s, round, arm, candidate } = step.facts;
     const pathKey = step.parent;
     const prev = steps[steps.length - 1];
-    const address = { activity, round, arm };
+    const address = { activity, round, arm, candidate };
 
     if (prev && prev.pathKey === pathKey && pathKey !== rootPathKey) {
       steps[steps.length - 1] = {
@@ -91,8 +92,7 @@ export function placeSteps(
   const column = new Map(bars.map((b, i) => [b.key, i]));
   const half = Math.min(0.5, ...centers.slice(1).map((c, i) => (c - centers[i]!) / 2));
   const barOf = (s: RayStep): number | undefined => {
-    const own = s.arm !== null && s.round !== null && pickedAddressOf(s.pathKey, { round: s.round, arm: s.arm });
-    if (own && column.has(own)) return column.get(own);
+    if (s.candidate !== null && column.has(s.candidate)) return column.get(s.candidate);
     for (let a: string | null = s.pathKey; a !== null; a = parentOf(a)) if (column.has(a)) return column.get(a);
     const named = s.round === null ? bars.findIndex((b) => b.arm !== null && b.arm === s.arm) : -1;
     return named < 0 ? undefined : named;
