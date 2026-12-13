@@ -36,7 +36,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
-| B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 4 rows | L, B unv. | decided 12-11: a budget raise binds at once; next the holdout `scn/r15b` |
+| B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 4 rows | L, B unv. | decided 12-11: a budget raise binds at once; next r15b on h15b's legs |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
@@ -235,16 +235,19 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
 
 - **A pass's kept cut has two keep inputs** (x19-endings, 12-03; its dropped-stop half went at r15a, 12-13:
   `DrivenPass` hands back one `stop`): `turns.py::run_walks`' keep reads `keep_cut` OR'd with the pass kind's `keeps`
-  in `drive_pass`. Root: the pass kind owns "keeps a cut" whole (`Selector.elects_partial` goes). **Next:** the
-  holdout `scn/r15b` writes capped levi and gepa legs, with a knob cutting just past a round's arms, then the
-  code chain r15b on it; this row and the next close together. **Re-test:** one keep input.
+  in `drive_pass`. Root: the pass kind owns "keeps a cut" whole (`Selector.elects_partial` goes). Its judge landed at
+  h15b (12-13): `levi/capped` and `gepa/capped`, each ending `spend_budget` inside round 2's walk with no
+  `round_closed` for it. **Next:** the code chain r15b on those legs. **Re-test:** one keep input.
 - **A spend halt after a round's arms are measured closes no election** (EP 08, 12-02): a levi run halted on its
   cap after all of round 2's arms were measured; no SELECTED or HELD line was filed, and the stop's hard samples
   named only round 1's cells, so round 2's spend appears nowhere in the stop. x19-endings swept levi over 17 caps
   and gepa over 14 on the offline world: every cut inside a pass left a walk short, and a cut just past the last
   arm's last cell already closes the round at base (`loop.py`'s boundary reads `budget_stop`). So its fix
-  (`turns.py::run_walks` keeping a cut once every walk is decided) is held, unproven. Owner [U]. **Re-test:** a
-  real capped levi or gepa run's `rounds/round_NNNN.json` against its `round_entered` records.
+  (`turns.py::run_walks` keeping a cut once every walk is decided) is held, unproven. Owner [U]. h15b (12-13) tried a
+  leg landing the cap there and found no moment for it offline: a round's last panel arm files `measured` after its
+  final answer, and the next answer is round 3's, so the world's `before_answer` never sees round 2's arms all
+  decided before its election. **Re-test:** a real capped levi or gepa run's `rounds/round_NNNN.json` against its
+  `round_entered` records.
 - **`StopOutcome.SUCCESS` names two facts** (x19-endings, 12-03): "concluded on its own terms", which seven
   readers read (`l4/proxies.py`, `bench/cycle.py`, `command_reading.py`, the teleprompter, `domain/bench.py`,
   `account_trail.py`, `views/readout.py`), and "found something". `NOTHING_KEPT` is the first and not the second,

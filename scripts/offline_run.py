@@ -283,6 +283,11 @@ CELL_USD = 0.002
 # the cells out bill and this many cells more, under what they hold: a stop on what a call out may
 # cost lands that many bills short.
 CAPPED = "capped"
+# The optimizers whose election reads no partial round (`Selector.elects_partial` is False): each gets
+# `CAPPED`'s leg too, to prove what a strict elector does with a cut.
+STRICT_ELECTORS = ("levi", "gepa")
+# A strict elector's run pressed and billed as `CAPPED`'s, its cap lowered once a round's last arm is decided.
+CAPPED_AFTER_ARMS = "capped-after-arms"
 # Potter's campaign on a metered account: its OpenRouter sends report tokens and no cost, as a key
 # no rate prices does, beside cells billed at `CELL_USD`, so its bill is a floor.
 UNPRICED = "unpriced"
@@ -2666,6 +2671,11 @@ def leg_table(
             Leg(name, f"{SKIPPED}-{RESUMED}", (*skip, "--skip-resumed"), "a skip's resumed twin"),
             Leg(name, EVERY, (*warmly, "--bench-trigger=every_adoption"), "every adoption graded"),
         ]
+        if potter and name in STRICT_ELECTORS:
+            capped = (*warmly, "--press", f"--cell-usd={CELL_USD}")
+            table.append(
+                Leg(name, CAPPED, (*capped, f"--cap-in-walk={pause_after + 1}"), "a cap lowered under calls out")
+            )
         if name in LOCKS_IN:
             table.append(Leg(name, SEEDED, ("--run-seed=1",), SEEDED))
         if name in POBB_RACES:
