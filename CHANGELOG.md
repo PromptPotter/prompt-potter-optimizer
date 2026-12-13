@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A run that stops on its rounds cap says which cap it hit**: the stop now reads "1 of 1 rounds, its admitted cap", and the run-limits card's rounds cap is the one the next launch binds at.
 - **Arms you submit just before a run's process dies read as applied**: if the run saved your arms answer and then died, the answer now reads applied once the run is resumed or found lost, instead of voided. Until then it reads voided.
 - **A run whose process died while it waited on your arms answer resumes at that round**: it now ends as a lost run, and starting it again resumes at the round it was holding instead of re-running rounds it had finished.
 - PromptPotter now needs Python 3.14.

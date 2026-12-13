@@ -36,7 +36,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
-| B 2 | R15 | a stop is declared at one door | OPEN | none yet · 6 rows | L, B unv. | decided 12-11: a budget raise binds at once |
+| B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 4 rows | L, B unv. | decided 12-11: a budget raise binds at once; next the holdout `scn/r15b` |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
@@ -77,7 +77,9 @@ files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · ne
   typed by `domain/refusal.py`, a Control module that imports Accounts' `account_words` and Control's
   `command_kinds`, so Host imports against the piece order (3 of `piece_edges`). Moving `refusal.py` into Host drags
   those two in. Root: the box line files the refusal's code (`shared/errors.py::FiledCode`, Host), and its words and
-  next act are read from the catalogue where it is served. **Rides with:** R01's next chain. **Re-test:**
+  next act are read from the catalogue where it is served. The stop keeps the words that serve the cycle's readers;
+  the refusal's code is the END line's alone (no stop line carries a job or command id, so the stop cannot own the
+  code without a time join); this root removes the doubled words. **Rides with:** R01's next chain. **Re-test:**
   `git grep -l "promptpotter.domain.refusal" -- promptpotter/domain/job.py promptpotter/domain/records/box.py
   promptpotter/infrastructure/holders.py` prints nothing.
 
@@ -227,15 +229,15 @@ probe: none yet; no row stands · keys: L unv. · files: `campaign_store.py`,
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **OPEN** · probe: none yet; 6 rows stand · keys: L; B unv. (a stop is a traced decision) ·
+Lane B, after R13 · **PARTLY** (r15a) · probe: none yet; 4 rows stand · keys: L; B unv. (a stop is a traced decision) ·
 files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
 mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
-- **A pass's kept cut is said in two places and can be dropped** (x19-endings, 12-03, a symptom):
-  `turns.py::run_walks`' keep reads `keep_cut` OR'd with the pass kind's `keeps` in `drive_pass`, and
-  `bench/node_context.py` and `bench/held_out.py` drop `DrivenPass.end`, leaning on the boundary's `budget_stop` or
-  the next send's refusal. Root: the pass kind owns "keeps a cut" whole, and `DrivenPass` makes a dropped stop
-  unrepresentable. **Re-test:** one keep input; no caller discards `.end`.
+- **A pass's kept cut has two keep inputs** (x19-endings, 12-03; its dropped-stop half went at r15a, 12-13:
+  `DrivenPass` hands back one `stop`): `turns.py::run_walks`' keep reads `keep_cut` OR'd with the pass kind's `keeps`
+  in `drive_pass`. Root: the pass kind owns "keeps a cut" whole (`Selector.elects_partial` goes). **Next:** the
+  holdout `scn/r15b` writes capped levi and gepa legs, with a knob cutting just past a round's arms, then the
+  code chain r15b on it; this row and the next close together. **Re-test:** one keep input.
 - **A spend halt after a round's arms are measured closes no election** (EP 08, 12-02): a levi run halted on its
   cap after all of round 2's arms were measured; no SELECTED or HELD line was filed, and the stop's hard samples
   named only round 1's cells, so round 2's spend appears nowhere in the stop. x19-endings swept levi over 17 caps
@@ -255,14 +257,6 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
   its first cell is bounded by no one hold, and the filed `StopSpend` carries no set-aside (the bench released
   it). Root: the stop files what a resumed round's sends hold before a cell. **Re-test:** a resume raised by the
   amount a stop names runs another cell, on either axis.
-- **"Rounds budget reached" beside "2 of 8"** (EP 08): the stop's words and the served round count disagree on one
-  card. **Rides with:** K1, the fork's round cap. **Re-test:** the card's count and its stop reason read one cap.
-- **A declared stop's refusal is filed twice** (r01e critique, 12-13): a run that declared its stop on a refusal
-  files its words on the cycle's stop and its code and details again on the job's END line
-  (`jobs/registry.py::JobRegistry._end`'s `elif isinstance(ended, PotterError)` branch), and `command_reading.py`
-  reads the END line's copy. Root: the stop owns its refusal whole, and the END line names only what no stop
-  declared (moves the cycle ledger's key and the hashed `JobEnded.refusal`: one step). **Re-test:** `_end` has no
-  branch filing a refusal for a job whose cycle declared its stop.
 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 

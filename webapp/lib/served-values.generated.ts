@@ -955,10 +955,10 @@ export const SERVED: ServedValues = {
     "stop": {
      "stop_reason": "rounds_budget",
      "cause": null,
-     "detail": "",
+     "detail": "4 of 4 rounds, its admitted cap",
      "site": null,
      "at": "2026-01-01T00:00:06Z",
-     "said": "Rounds budget reached"
+     "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
     },
     "admission": {
      "offers": "start",
@@ -1050,10 +1050,10 @@ export const SERVED: ServedValues = {
       "stop": {
        "stop_reason": "rounds_budget",
        "cause": null,
-       "detail": "",
+       "detail": "4 of 4 rounds, its admitted cap",
        "site": null,
        "at": "2026-01-01T00:00:06Z",
-       "said": "Rounds budget reached"
+       "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
       },
       "admission": {
        "offers": "start",
@@ -1719,10 +1719,10 @@ export const SERVED: ServedValues = {
     "stop": {
      "stop_reason": "rounds_budget",
      "cause": null,
-     "detail": "",
+     "detail": "4 of 4 rounds, its admitted cap",
      "site": null,
      "at": "2026-01-01T00:00:06Z",
-     "said": "Rounds budget reached"
+     "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
     },
     "admission": {
      "offers": "start",
@@ -2375,10 +2375,10 @@ export const SERVED: ServedValues = {
    "stop": {
     "stop_reason": "rounds_budget",
     "cause": null,
-    "detail": "",
+    "detail": "4 of 4 rounds, its admitted cap",
     "site": null,
     "at": "2026-01-01T00:00:06Z",
-    "said": "Rounds budget reached"
+    "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
    },
    "admission": {
     "offers": "start",
@@ -4916,10 +4916,10 @@ export const SERVED: ServedValues = {
    "stop": {
     "stop_reason": "rounds_budget",
     "cause": null,
-    "detail": "",
+    "detail": "4 of 4 rounds, its admitted cap",
     "site": null,
     "at": "2026-01-01T00:00:06Z",
-    "said": "Rounds budget reached"
+    "said": "Rounds budget reached: 4 of 4 rounds, its admitted cap"
    },
    "overlap_line": null,
    "bench_line_n": 10,

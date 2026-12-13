@@ -50,8 +50,8 @@ blocked root is asked before any free chain is picked):
 - **R15 — a run's budget is read live, where it was laid per round boundary (DECIDED 2026-12-11: a raise binds at
   once)** (launch-lines, 12-10): `Session.run_budget` reads the job's standing budget each time it is asked. Before,
   the runner laid it once at each round boundary, so a budget raised mid-round now binds inside that round. No leg
-  moved. **Re-test:** a fact that raises the budget mid-round and states which round reads
-  the new value.
+  moved. **Re-test:** `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`:
+  the next round's entry reads the round cap, the next send the money caps.
 - **R21 — an authored arm cannot reach `l1_generate.answer_format`** (authored trec round 1, 12-10, a symptom): the
   inner schema omits the held field entirely (`dispatch/layout.py:29`, `bundle.py::L1_HELD_PROMPT_FIELDS`). So
   `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and

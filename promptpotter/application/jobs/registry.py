@@ -336,10 +336,10 @@ class JobRegistry:
         return job.started_at is None or not self.in_flight(job)
 
     def release(self, job_id: str, ended: BaseException | None = None, *, undone: str | None = None) -> None:
-        """Ends the job. A raise no cycle's stop declares (`stops`: before its START, an interrupt there a launch
-        stopped on request, `_withdrawn`; past its producer) is filed on its ended line, so no reader finds it released
-        unsaid (`run_state.py::derive_run_state`), beside what its exit could not do (*undone*). Its slot promotes the
-        queue's head."""
+        """Ends the job. A raise past its START while it holds (an interrupt a launch stopped on request,
+        `_withdrawn`, is none) is a refusal filed whole on its ended line beside its cycle's stop (`stops`); one before
+        its START or past its producer is that line's alone, so no reader finds it released unsaid
+        (`run_state.py::derive_run_state`), beside what its exit could not do (*undone*). Its slot promotes."""
         with self.admission_gate():
             self._end(job_id, ended, undone)
         self.promote()

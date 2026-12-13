@@ -320,18 +320,18 @@ async def _walk_population(
         concluded[key] = arm = _conclude_arm(ctx, states[key], walk, key, race, labels)
         append_record(ArmRecord(round=round_num, arm=key, state=arm))
 
-    cut, caught = (
-        await drive_pass(
-            openings,
-            session,
-            kind=MeasurementRole.PANEL,
-            keep_cut=keep_cut,
-            catch_ups=catch_ups,
-            race=race,
-            on_turn=on_turn,
-            on_decided=on_decided,
-        )
-    ).end
+    driven = await drive_pass(
+        openings,
+        session,
+        kind=MeasurementRole.PANEL,
+        keep_cut=keep_cut,
+        catch_ups=catch_ups,
+        race=race,
+        on_turn=on_turn,
+        on_decided=on_decided,
+    )
+    cut, caught = driven.stop, driven.caught
+    assert cut is None or isinstance(cut, StopLoop)
     # An arm's round reading is what its lines file, the cells its race caught it up on included,
     # so the race and the election read one sheet.
     walked = _walked_arms(ctx)

@@ -233,7 +233,7 @@ async def verify_candidate(
         ):
             driven = await diagnostic_pass(one.drive())
             cells = driven.only.sheet.addresses()
-            if driven.halt is not None:
+            if driven.stop is not None:
                 # A pause stops on no outcome, so the rows it took are a fresh pick of their own.
                 picked = [s for s in picked if s.key in {key for key, _, _ in cells}]
                 if not picked:

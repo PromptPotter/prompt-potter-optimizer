@@ -82,8 +82,8 @@ class JobStarted(FrozenModel):
 
 
 class JobEnded(FrozenModel):
-    """Its release; *refusal* is the ending no run of it declared, *undone* what its exit could not do (a stop it
-    failed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`)."""
+    """Its release; *refusal* is its job's raise, whole (a declared stop keeps its words), *undone* what its exit could
+    not do (a stop it failed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`)."""
 
     event: Literal["ended"] = "ended"
     job_id: str

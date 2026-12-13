@@ -3094,7 +3094,7 @@
                 "type": "null"
               }
             ],
-            "description": "The cap that binds; null is no cap.",
+            "description": "The cap the next launch binds at; null is no cap.",
             "title": "Armed"
           },
           "asked": {
@@ -9885,7 +9885,7 @@
       },
       "LaunchStanding": {
         "additionalProperties": false,
-        "description": "One launched job as its lines stand: whether its run STARTed, and where it ended on no stop of its cycle, the\nrefusal its END line filed, whole (`JobEnded.refusal`).",
+        "description": "One launched job as its lines stand: whether its run STARTed, and the refusal its END line filed, whole\n(`JobEnded.refusal`), where it was one: a stop of its cycle files its words only.",
         "properties": {
           "job_id": {
             "title": "Job Id",

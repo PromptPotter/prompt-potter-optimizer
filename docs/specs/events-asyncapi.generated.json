@@ -927,7 +927,7 @@
                 "type": "null"
               }
             ],
-            "description": "The cap that binds; null is no cap.",
+            "description": "The cap the next launch binds at; null is no cap.",
             "title": "Armed"
           },
           "asked": {

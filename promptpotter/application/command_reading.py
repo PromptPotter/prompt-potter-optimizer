@@ -71,8 +71,8 @@ class ArmsHold(FrozenModel):
 
 
 class LaunchStanding(FrozenModel):
-    """One launched job as its lines stand: whether its run STARTed, and where it ended on no stop of its cycle, the
-    refusal its END line filed, whole (`JobEnded.refusal`)."""
+    """One launched job as its lines stand: whether its run STARTed, and the refusal its END line filed, whole
+    (`JobEnded.refusal`), where it was one: a stop of its cycle files its words only."""
 
     job_id: str
     started: bool
@@ -97,8 +97,8 @@ class _JobRead(NamedTuple):
 
 def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
     """One job's task status, its words and the acts past them, with its cycle's hold while its run waits on an answer.
-    No longer in flight, its end filed or not, it reads as its cycle's stop since its launch, else as the ending its
-    release filed (`Job.refusal`, what ended it unsaid by its run, its producer's death included), else as
+    No longer in flight, it reads as its cycle's stop since its launch, the refusal its END line filed, else as the
+    ending its release filed (`Job.refusal`, what ended it unsaid by its run, its producer's death included), else as
     returned; what its exit could not do (`Job.undone`) is said beside each, and alone fails it."""
     state = None if (hop := job.hop) is None else stores.campaigns.run_state(hop)
     if jobs.in_flight(job):

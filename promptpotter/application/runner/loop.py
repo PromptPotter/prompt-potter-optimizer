@@ -60,7 +60,7 @@ async def _rounds(cycle: Cycle) -> RunEnd:
             pause_at = pause_round(cycle.session)
             cap = cycle.session.run_budget().rounds
             if cap is not None and clean_rounds >= cap:
-                return RunEnd(StopReason.ROUNDS_BUDGET)
+                return RunEnd(StopReason.ROUNDS_BUDGET, detail=f"{clean_rounds} of {cap} rounds, its admitted cap")
             # Off the rounds on record, so a resume counts the arms its priors raced.
             if sum(len(rr.proposed) for rr in cycle.rounds) >= HARD_CAP_ARMS:
                 return RunEnd(StopReason.HARD_CAP)
