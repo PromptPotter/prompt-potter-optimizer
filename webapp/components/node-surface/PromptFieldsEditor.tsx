@@ -164,7 +164,7 @@ export function PromptFieldsEditor({
     endSnippetDrag();
   };
 
-  const fewShot = own?.shots.length ?? 0;
+  const fewShot = own ? own.shots.length : null;
   const rows = keys.map((key) => ({ key, ...promptField(key) }));
   const shown = compact && readOnly ? rows.filter((f) => (draft[f.key] ?? "").trim()) : rows;
 
@@ -259,7 +259,7 @@ export function PromptFieldsEditor({
           );
         })}
       </div>
-      {fewShot > 0 ? (
+      {fewShot !== null && fewShot > 0 ? (
         <p className="prompt-editor-fewshot">
           + {fewShot} shot{fewShot === 1 ? "" : "s"} (kept as-is)
         </p>

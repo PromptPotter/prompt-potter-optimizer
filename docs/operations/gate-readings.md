@@ -222,6 +222,21 @@ the old area sections and is superseded by the root it names, or by none.
   interned values no longer shared across folds); a run's filing per round close is 4.7 → 12.4 ms (max 31.5 ms,
   flat along the ledger: 11.2 ms in a ledger's first half, 11.5 in its second), a replay of the home's 5,726 lines
   through `Log.append` · owed, **Re-test:** a profile of the first read on the desk-sized home, by fold.
+- **R30's readings on the cloud's 4-core Linux** (r30f, 2026-12-13, tip `4573b82c6`, one after another, nothing else
+  running): `python -X utf8 -m pytest tests/rules tests/edges --durations=0 --durations-min=0 -p no:cacheprovider`
+  191 passed in 39.45 s, 573 phases summing 38.71 s (1.88 % apart); the phases at 2 s or more are
+  `test_landing_steps.py`'s `~3.6 s` fact at 3.68 s (1.02×) and `test_fork.py`'s first fact's setup, `line` ~1.7 s +
+  `origin_forks` ~1.0 s, at 2.95 s (1.09×). `gate.py --only offline-run` then `python -X utf8 -m pytest tests/journeys
+  …` 27 passed in 56.89 s, 81 phases summing 56.85 s (0.07 %); `otherwise_than_filed`'s setup 44.80 s against its stated
+  ~53 s, `test_landing.py`'s fact 9.89 s against ~12 s. `rm -rf .gate_cache/legs` then `CI=1 python scripts/gate.py
+  --only offline-run` three times: 139.8, 135.8, 137.9 s (median 137.9, spread 4.0). `CI=1 python scripts/gate.py
+  --only pytest` 48.4 s at 1.03 cpu/wall (the predecessors' 43.2 s: +5.2 s); `--only journeys` 74.7 s at 0.99 (59.1 s:
+  +15.6 s; the `criteria` leg and five invariants are in it). `gate.py --py --against 7f99a0a37~1` could not be taken:
+  that revision's own `potter/gate-lost` leg refuses its landing ("written under landing key 145770652fd15082, which
+  no step leaves"), twice; `--against 7f99a0a37` ran instead (`equals-main` 4.4 s, 175 MB cap not exceeded by its
+  reading `- of 175 MB`; every decision and request `UNMOVED`, `potter/criteria` `no base`; derived `MOVED` on
+  `potter/banked-arms`, `potter/gate-lost`, `potter/l4-pin` and `nested/potter/l4`, left as read). **Re-test:** the
+  same commands on the lander's box.
 
 ## Trials and decided leads
 

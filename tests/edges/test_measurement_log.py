@@ -4,8 +4,7 @@ its own, so each measurement reads under the campaign that bought it, and one no
 
 import asyncio
 
-import pytest
-from offline_run import DATASET, campaign_config, stated
+from offline_run import CRITERION_DIALS, CRITERION_HALVED, DATASET, campaign_config, stated
 from world import Ran, Script, World
 
 from promptpotter.application.caller import Caller
@@ -15,12 +14,9 @@ from promptpotter.domain.cell_rows import CellsResponse
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
-from promptpotter.shared.errors import ConflictError
 
 # The fewest rows a split leaves a search to draw from.
 _ROWS = 24
-_MATCH = "label_match(predicted, ground_truth)"
-_HALVED = {"per_sample": _MATCH, "per_cell": "fitness / 2"}
 
 
 def _origin(world: World, scoring: dict[str, str], temperature: float) -> Ran:
@@ -50,15 +46,8 @@ def _log(world: World, campaign_id: str | None = None) -> CellsResponse:
     return asked.answer(Caller(world.stores))
 
 
-def test_a_dataset_log_refuses_campaigns_locked_on_two_criteria_and_each_campaign_scope_reads(world: World) -> None:
-    # Graded under one of them, the other campaign's cells would read a fitness no run of theirs decided on.
-    dials = {"per_sample": f"1 - {_MATCH}", "dials": "tokens=0.5"}
-    ours, theirs = (_origin(world, scoring, t).hop.campaign_id for scoring, t in ((dials, 0.1), (_HALVED, 0.2)))
-    with pytest.raises(ConflictError) as refused:
-        _log(world)
-    assert refused.value.code == "log_criteria_differ"
-    named = refused.value.details["campaigns_by_scorer"]
-    assert sorted(named.values()) == sorted([[ours], [theirs]]), named
+def test_each_campaign_scope_reads_and_a_deleted_campaigns_cells_are_served_ungraded(world: World) -> None:
+    ours, theirs = (_origin(world, *criterion).hop.campaign_id for criterion in (CRITERION_DIALS, CRITERION_HALVED))
     whole, halved = _log(world, ours), _log(world, theirs)
     assert whole.total_measurements == halved.total_measurements > 0
     # A deleted campaign's cells outlive it in the archive, and no record says what graded them: each is served

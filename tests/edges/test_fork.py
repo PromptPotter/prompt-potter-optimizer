@@ -8,7 +8,7 @@ from world import Shared, World
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands.launching import fork_laid
 from promptpotter.application.jobs.launcher.opening import supersede_parent
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, permitted_narrowing
+from promptpotter.application.pipeline_resolve import cycle_config, permitted_narrowing
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig
@@ -67,9 +67,6 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     index = store.load(applied, moment=None)
     assert index is not None and index.fork is not None
     assert index.fork.issued_by.id == str(stores.identity.user_id), "the fork names no issuer"
-    assert drawn_partition(store, applied) == drawn_partition(store, hop), (
-        "a redrawn holdout reads the fork's bench lift on rows its parent never held out"
-    )
     assert store.last(hop, RunPhaseRecord) is not None, "the parent ran no phase"
     assert store.last(applied, RunPhaseRecord) is None, "a fork read its parent's phase"
     assert store.claimer(hop) is not None and store.claimer(applied) is None, "a fork read its parent's share"

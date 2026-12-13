@@ -45,10 +45,10 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE | shuffle, mtime, module digest 0 · 0 rows | T (moved once, r19) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
-| C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
+| C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,579 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
@@ -473,8 +473,7 @@ and serves the origin panel's pair as a monitor that prices nothing.
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 
-Lane C, after R22 · **DONE** · probes: `tests/journeys/test_potter_wire.py::test_every_list_a_potter_reply_may_write_but_edits_is_bounded_on_the_schema_sent`
-(0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
+Lane C, after R22 · **DONE** · probes: the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`gate.py --only schema-builds`; 0 unbounded lists sent), `tests/rules/test_fence.py::test_a_row_holding_the_fence_tags_stays_inside_its_one_fence`
 (0 bare), `tests/rules/test_potter_schemas.py::test_a_reply_whose_prose_holds_a_role_or_fence_tag_fails_its_parse_as_injected_markup`,
 `git grep -c "slot" -- promptpotter/assets/optimizers/potter/pipeline.yaml` is 0 (capo's two `member_data.slots` are R10's); 0 rows stand · keys: P, moved once per
 link 1 to 4, each paid proof the lander's (a bound ends a loop only where the host's decoder enforces the schema) ·
@@ -491,9 +490,17 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
+
+- **An L4 cell's latency is the wall's** (r30f lander, 12-13): an L4 outer cell's `latency` channel is its inner
+  run's step seconds (`fitness_fold.py:53`, `facts.cost_s`), and in the offline world that inner run is in-process,
+  timed by the wall clock. So `potter/l4-pin`'s and `nested/potter/l4`'s `readout.log` read `lat=9.496` on one build
+  and `lat=9.737` on the next of the same tree, and a fitness that weights latency could move a decision with the
+  machine's load. r29d parked the beat; this is the clock's other reader. Root: the world times a cell, as it parks
+  the beat, so a world cell's seconds are the world's. **Re-test:** two builds of `potter/l4-pin` on one tree, one
+  beside load, file equal `derived.json`.
 
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30; its closed half went at r29c; six sites went with their facts in the suite cut, 12-12). Root: the world
@@ -555,41 +562,25 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
 Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the suite cut to its charter 12-12,
-`test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted) · probe: `complexity_ledger.py`
-rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`, `webapp/**/__tests__/`,
-`scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's cold import,
-vitest's start): [`gate-readings.md`](../operations/gate-readings.md).
+`test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted; the suite's wall read as work
+and the judge given seven edge facts' losses by r30f, 12-13) · probe:
+`complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
+`webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
+cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **The suite's wall is work, not waiting** (operator, 2026-12-12: R30 owns it). Each tier's wall is its facts' work:
-  a fact stays within its budget ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § Budget per test), a phase past
-  it is a shared read whose own line states its cost, and the gate builds nothing twice and keeps no store entry
-  nothing names. **Re-test (the lander's; read on the cloud's 4-core Linux, the desk's reading beside it with its
-  `% Processor Performance`; never a rail in the gate or CI):** (1) `python -X utf8 -m pytest --durations=0 -p
-  no:cacheprovider` over the two tiers, then over `tests/journeys` on legs read once before: pytest's `passed in`
-  seconds are its phases' sum within 5 %, and every phase at 2 s or more is one whose own line states its cost (a
-  shared run's fixture, `tests/CLAUDE.md` § The world, `tests/journeys/conftest.py::otherwise_than_filed`,
-  `journeys/test_landing.py`'s fact), within 1.25× of it; (2) `CI=1 python scripts/gate.py --only pytest` and
-  `--only journeys` each read at least 0.9 cpu/wall; (3) `python scripts/gate.py --py --against <a revision whose
-  entries the store lacks>`: `equals-main`'s line stays within its MB cap; (4) `.gate_cache/legs` holds only
-  the homes the leg store names, and each owner directory only its `kept.json` homes, `kept.json`, its lock and the
-  build lock.
-- **The judge misses losses an edge fact holds today** (the suite cut, 12-12). Each fix is a holdout change, landed
-  before code, and it deletes the edge fact it names.
-  - `served_leg.py::INVARIANTS` lacks "a fork's partition is its parent's" over `diverged/` and `rebased/`. The new
-    invariant gives `diverged/` its own judge. Fact: `test_fork.py`'s applied-scenario fork.
-  - `INVARIANTS` lacks "a served spend count is its book's stop count" over `potter/capped/`. Fact:
-    `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads`.
-  - `INVARIANTS` lacks "a dataset scope's cells grade under their buying campaign's criterion". Fact:
-    `tests/edges/test_measurement_log.py`'s two-criteria refusal.
-  - `dispatch/schemas.py` sends an unbounded array unrefused. Fix: a module check at import, to which R27's probe
-    re-points. Fact: `tests/journeys/test_potter_wire.py`'s bounded-list fact.
-  - GEPA's per-arm gate bar is reachable only through a walk. Fix: expose it as a pure function and move its fact
-    to a rules row. Fact: `tests/edges/test_optimizer_members.py`'s GEPA gate fact.
-  - A lint refusing `?? 0` over `webapp/` retires the "unobserved never 0" rows and V1's series fact.
-  - `equals-main` leaves derived money out unless `--derived`. Fix: the landing proof always reads derived money.
-  - A hand-pinned verdict digest becomes a generated gate key.
-
-  **Re-test:** each fix landed and its fact deleted.
+- **The judge holds no served cap's unreported or set-aside part** (r30f, 12-13): `served_cap_is_its_books_count`
+  holds a served cap's `billed` and `used` over `potter/capped/` and `unpriced/`, but no leg serves an `unreported`
+  or `set_aside` part (printed 0), so the edge fact
+  `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads` stands.
+  Root: a leg whose world reports no usage for a call, so the judge reads that part. **Rides with:** R29's next chain
+  (the world's doors). **Re-test:** the fact deleted, the invariant red on a falsifying edit of the unreported part.
+- **`equals-main` leaves derived files out unless `--derived`** (the suite cut, 12-12): a landing proves decisions
+  and requests and reads its derived files only on request. Root: the landing proof always reads them, `--derived`
+  and `Selection.derived` deleted (`gate.py`, `gatehouse/selection.py`, `gatehouse/offline_legs.py::equals_main`,
+  `offline-run.md` § Proving parity). Applied and backed out at r30f's landing (12-13): against `ffcb2e14a` the two
+  L4 legs' `readout.log` moved by their inner cells' wall-clock latency alone. **Waits on:** R29's "An L4 cell's
+  latency is the wall's". **Re-test:** `git grep -n "\-\-derived" -- scripts docs` prints nothing, and a landing's
+  `--against` reads every leg's derived files `UNMOVED` twice running on one tree.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 

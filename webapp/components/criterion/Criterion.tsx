@@ -123,7 +123,8 @@ export function Criterion({
   const terms = dialTerms(useCellTerms());
   const weights = mask.kind === "dials" ? mask.weights : NO_WEIGHTS;
   const shown = terms.filter((m) => {
-    const on = (weights[m.name] ?? 0) > 0;
+    const w = weights[m.name];
+    const on = w !== undefined && w > 0;
     return onMask ? m.primary || on || added.includes(m.name) : on;
   });
   const addable = terms.filter((m) => !shown.includes(m));
@@ -176,7 +177,7 @@ export function Criterion({
                 <DialRow
                   key={term.name}
                   term={term}
-                  weight={weights[term.name] ?? 0}
+                  weight={weights[term.name]}
                   anchor={anchors?.[term.name]}
                   onWeight={onMask ? (w) => setWeight(term.name, w) : undefined}
                   onRemove={
@@ -291,7 +292,8 @@ function DialRow({
   onRemove,
 }: {
   term: CellTerm;
-  weight: number;
+  // `undefined`: the mask holds no weight for this dial, which reads blank, never 0.
+  weight: number | undefined;
   anchor: number | undefined;
   onWeight: ((weight: number) => void) | undefined;
   onRemove: (() => void) | undefined;
@@ -299,7 +301,7 @@ function DialRow({
   const Glyph = TERM_GLYPHS[term.name];
 
   return (
-    <div className={cx("criterion-row", weight === 0 && "off")}>
+    <div className={cx("criterion-row", !weight && "off")}>
       <span className="criterion-glyph" aria-hidden="true">
         {Glyph ? <Glyph /> : null}
       </span>
@@ -313,7 +315,7 @@ function DialRow({
         min={0}
         max={1}
         step={0.01}
-        value={String(weight)}
+        value={weight === undefined ? "" : String(weight)}
         disabled={!onWeight}
         aria-label={`${term.name} importance`}
         onCommit={(raw) => onWeight?.(Number(raw))}
@@ -322,13 +324,13 @@ function DialRow({
         <CommitInput
           className="criterion-pct"
           inputMode="decimal"
-          value={pct(weight)}
+          value={weight === undefined ? "" : pct(weight)}
           aria-label={`${term.name} importance, percent`}
           validate={(raw) => raw.trim() !== "" && Number(raw) >= 0 && Number(raw) <= 100}
           onCommit={(raw) => onWeight(Number(raw) / 100)}
         />
       ) : (
-        <span className="criterion-pct">{pct(weight)}</span>
+        <span className="criterion-pct">{weight === undefined ? "" : pct(weight)}</span>
       )}
       <span className="criterion-unit">%</span>
       <span className="criterion-anchor">

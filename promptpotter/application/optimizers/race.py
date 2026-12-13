@@ -479,6 +479,17 @@ def bar_test(
     return tested, accepted
 
 
+def gate_tests(
+    knobs: BeatsBarKnobs,
+    bars: Mapping[str, MinibatchBar],
+    walks: Mapping[ArmKey, Sequence[GradedCell]],
+    block_size: int,
+) -> dict[ArmKey, tuple[MinibatchTested | ThresholdTested, bool]]:
+    """`bar_test` of every arm of *walks* against its own bar, an arm a walk past its last stage passed left out."""
+    tests = ((arm, bar_test(knobs, bars, arm, taken, block_size)) for arm, taken in walks.items())
+    return {arm: test for arm, test in tests if test is not None}
+
+
 class BeatsBarTest(Test):
     knobs: ClassVar[type[StrictModel]] = BeatsBarKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({MinibatchBars})
@@ -496,10 +507,8 @@ class BeatsBarTest(Test):
 
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         stops: dict[ArmKey, StopSignal] = {}
-        for cid, walk in view.walks.items():
-            if (test := bar_test(self._knobs, self._bars, cid, walk.taken, self.block_size)) is None:
-                continue
-            tested, accepted = test
+        walks = {cid: walk.taken for cid, walk in view.walks.items()}
+        for cid, (tested, accepted) in gate_tests(self._knobs, self._bars, walks, self.block_size).items():
             self._replay.decide(tested, accepted)
             if accepted:
                 continue
@@ -507,7 +516,7 @@ class BeatsBarTest(Test):
                 gate, read = "below_threshold", tested.model_dump(include={"stage", "threshold", "mean"})
             else:
                 gate, read = "not_improved", tested.model_dump(include={"parent_id", "sigma", "sigma_prime"})
-            stops[cid] = self.stop("eliminated", gate, len(walk.taken), **read)
+            stops[cid] = self.stop("eliminated", gate, len(walks[cid]), **read)
         return stops
 
     def judge(self, signal: StopSignal | None, _key: ArmKey, _labels: Mapping[ArmKey, str]) -> Elimination | None:

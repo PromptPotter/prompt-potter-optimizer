@@ -193,6 +193,7 @@ from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
@@ -332,6 +333,12 @@ UNHEALED_LEG = "unhealed"
 # banks the draft the operator keeps at round 1's gate and is killed before it acks the press; the next resume's
 # round takes the banked arms (`runner/round.py::operator_arms`).
 BANKED_ARMS = "banked-arms"
+# Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
+# a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
+# so each buys its own.
+CRITERIA = "criteria"
+CRITERION_DIALS = ({"per_sample": "1 - label_match(predicted, ground_truth)", "dials": "tokens=0.5"}, 0.1)
+CRITERION_HALVED = ({"per_sample": "label_match(predicted, ground_truth)", "per_cell": "fitness / 2"}, 0.2)
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
@@ -1420,6 +1427,32 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
 
     session, result = await run_campaign(hop, stores=stores, readout_sink=gate_shut, budget=Budget(), mode=RunMode())
     await banked(stores, session, result, harness, workspace, name=BANKED_ARMS, bench_trigger="at_end")
+
+
+async def run_criteria(workspace: Path, *, rows: int) -> None:
+    """`CRITERIA`: `CRITERION_DIALS`' campaign and `CRITERION_HALVED`'s, each its origin only, on one dataset;
+    the second files its trace in `halved/` beside the leg's."""
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    for out, (scoring, temperature) in ((workspace, CRITERION_DIALS), (workspace / "halved", CRITERION_HALVED)):
+        locked = config.model_copy(
+            update={"scoring": scoring, "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)}}
+        )
+        session, result = await run_campaign(
+            DATASET,
+            stated(locked),
+            stores=stores,
+            readout_sink=print,
+            budget=Budget(),
+            step_rounds=None,
+            mode=RunMode(),
+        )
+        await banked(stores, session, result, harness, out, name=CRITERIA, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
 
 
 def mixed_panel(stores: Stores, dataset: str) -> None:
@@ -2662,6 +2695,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         # One round past its origin whatever the run's rounds, as `GATED`'s.
         Leg("potter", GATE_LOST, ("--gate-lost",), "a first launch lost at its arms gate"),
         Leg("potter", BANKED_ARMS, ("--banked-arms",), "a producer lost between an answer's bank and its ack"),
+        Leg("potter", CRITERIA, ("--criteria",), "one dataset, two criteria"),
     ]
     if not potter:
         return table
@@ -2807,6 +2841,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--gated", {"action": "store_true"}),
         ("--gate-lost", {"action": "store_true"}),
         ("--banked-arms", {"action": "store_true"}),
+        ("--criteria", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
@@ -2837,6 +2872,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_gate_lost(workspace, rows=args.rows))
         elif args.banked_arms:
             asyncio.run(run_banked_arms(workspace, rows=args.rows))
+        elif args.criteria:
+            asyncio.run(run_criteria(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(run_l4(workspace, args.l4, rows=args.rows))
         else:

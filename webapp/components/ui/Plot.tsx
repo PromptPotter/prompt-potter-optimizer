@@ -582,7 +582,12 @@ export function Plot({
                   const series = lane.series!.filter((sr) => sr.unit === unit);
                   const stackTops = new Map<string, number>();
                   for (const sr of series) {
-                    if (sr.mark === "stack") sr.values.forEach((v, i) => stackTops.set(`${sr.grain}${i}`, (stackTops.get(`${sr.grain}${i}`) ?? 0) + (v ?? 0)));
+                    if (sr.mark === "stack") {
+                      // A null value adds no height: the stack's top stays as the values before it left it.
+                      sr.values.forEach((v, i) => {
+                        if (v !== null) stackTops.set(`${sr.grain}${i}`, (stackTops.get(`${sr.grain}${i}`) ?? 0) + v);
+                      });
+                    }
                   }
                   const domain =
                     lane.domains?.[unit] ??
