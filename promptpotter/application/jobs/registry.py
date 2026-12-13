@@ -46,7 +46,7 @@ from promptpotter.domain.records.box import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
-from promptpotter.infrastructure.holders import BoxLog, held_faults, in_flight
+from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.io import rung_until
@@ -67,14 +67,6 @@ _LAST_WORDS_BYTES = 2000
 def _counted_on(job: Job, day: str) -> bool:
     """What the daily quota counts: a campaign launch of *day*; a scoring pass is load, never one."""
     return job.launched_on(day) and job.person_launch
-
-
-def _died(job: Job) -> ConflictError:
-    if not job.admitted:
-        # Its money may have been filed before its admit line: that hold ended with its producer (`hold_released`).
-        return ConflictError("its producer died before its admission was stamped, any hold it filed ending with it")
-    ran = "ended" if job.started_at else "held the cycle"
-    return ConflictError(f"its producer died before its run {ran}")
 
 
 def _last_words(said: IO[bytes]) -> str:
@@ -367,18 +359,9 @@ class JobRegistry:
             said = Refusal.of(ended)
         self._log.append(JobEnded(job_id=job_id, at=utcnow_iso(), refusal=said, undone=undone))
 
-    def undone(self, job_id: str) -> str | None:
-        """What *job_id*'s exit could not do, as its ended line filed it."""
-        return self._box().undone.get(job_id)
-
-    def refusal(self, job_id: str) -> Refusal | None:
-        """What *job_id* ended on unsaid by its run, as filed; one unswept, as the sweep files it."""
-        box = self._box()
-        if (filed := box.refusals.get(job_id)) is not None:
-            return filed
-        if (job := box.jobs.get(job_id)) is None or job.released or in_flight(self.jobs_dir, job, box):
-            return None
-        return Refusal.of(_died(job))
+    def refusal(self, job: Job) -> Refusal | None:
+        """`holders.py::unsaid_ending` over this box."""
+        return unsaid_ending(self.jobs_dir, job, self._box())
 
     def launched_by(self, job_ids: Sequence[str], *, principal_id: str) -> list[Job] | None:
         """Each of *job_ids* as *principal_id* launched it; ``None`` where any is unknown or another's launch. Read
@@ -492,6 +475,6 @@ class JobRegistry:
             with self.admission_gate():
                 # JobAsked again: an adoption since the scan moved it to a live producer.
                 if not self._holds((now := self._box()).jobs.get(job.job_id) or job, now):
-                    self._end(job.job_id, _died(job))
+                    self._end(job.job_id, died(job))
         # A slot a dead producer held, or a landing reopened, is the queue's head's.
         self.promote()

@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | r01e: R18's box-line step; a skip's searchpoint, held on S3 |
+| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
@@ -36,12 +36,12 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
-| B 2 | R15 | a stop is declared at one door | OPEN | none yet · 5 rows | L, B unv. | decision: a run's budget read live |
+| B 2 | R15 | a stop is declared at one door | OPEN | none yet · 6 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 2 rows | L (moved once, r18c) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
-| C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decision: `answer_format` |
+| C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decided 12-11: the author may edit `answer_format` |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | OPEN | none yet · 6 rows | T | decided 12-11: each stratum seeded by its key |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY | none yet · 5 rows | L, B unv. | decided 12-11: the defaults stand |
@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,579 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decision: the served-unread fields |
+| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 | D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 4 rows | `charges` (the claims fold) | — |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
@@ -66,20 +66,20 @@ stands · keys: L moved once (an empty step).
 ## R01 · A command is decided by its handler; an offer is the same function run dry
 
 Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
-files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: `r01e` (a launch's ending on its
-box END line; waits on R18's box-line step), a skip's searchpoint (waits on S3).
+files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: a skip's searchpoint (waits on S3); a job's ending files its refusal's code.
 
-- **Every launch's ending files on its box END line** (w10-jobs, r04): every launch, queued or not, is asked with
-  its command id and ends on its box log ended line: the refusal no run of it declared (`JobEnded.refusal`) and what
-  its exit could not do (`JobEnded.undone`). Both are served by command through `command_reading.py::_on_cycle`
-  (`LaunchStanding`), which R01 re-sources; beside it `machine_status.py::machine_status` words them by job,
-  `quota.py::campaigns_today` asks only whether one was filed, and `run_state.py::derive_run_state` serves a cycle's
-  last claim's (`RunState.refused_with`). Root: a launch's ending is its command's, filed once by kind. **Rides
-  with:** area 06's chain, `r01e` (designed after R18's box-line step). **Re-test:** a released launch's ending is read off its command.
 - **A skip names no searchpoint** (r01b, 12-12): a `skip-searchpoint` asked for candidate A and taken after A's walk
   ended cuts the next candidate's walk. `SkipSearchpointPayload` names no candidate. Root: a skip names what it skips,
   and only that walk takes it (key L, one step). **Rides with:** held on S3. **Re-test:** a skip taken after its
   candidate's walk ended reads `voided`, and the next walk runs whole.
+- **A job's ending holds Control's refusal** (r01e lander, 12-13; `box.py` held it before r01e): `JobEnded.refusal`
+  and `Job.refusal` (Host: `domain/records/box.py`, `domain/job.py`, `infrastructure/holders.py::unsaid_ending`) are
+  typed by `domain/refusal.py`, a Control module that imports Accounts' `account_words` and Control's
+  `command_kinds`, so Host imports against the piece order (3 of `piece_edges`). Moving `refusal.py` into Host drags
+  those two in. Root: the box line files the refusal's code (`shared/errors.py::FiledCode`, Host), and its words and
+  next act are read from the catalogue where it is served. **Rides with:** R01's next chain. **Re-test:**
+  `git grep -l "promptpotter.domain.refusal" -- promptpotter/domain/job.py promptpotter/domain/records/box.py
+  promptpotter/infrastructure/holders.py` prints nothing.
 
 ## R06 · `Stores` is the opened account; each part is handed the part it reads
 
@@ -227,9 +227,9 @@ probe: none yet; no row stands · keys: L unv. · files: `campaign_store.py`,
 
 ## R15 · A stop is declared at one door and owns its cut
 
-Lane B, after R13 · **OPEN** · probe: none yet; 5 rows stand · keys: L; B unv. (a stop is a traced decision) ·
-files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · needs: the decision whether a
-round reads one budget ([`roadmap.md`](roadmap.md) § Forks left to the operator).
+Lane B, after R13 · **OPEN** · probe: none yet; 6 rows stand · keys: L; B unv. (a stop is a traced decision) ·
+files: `scoring/turns.py`, `run_stop.py`, `bench/held_out.py`, `phases.py` · decided 12-11: a budget raised
+mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
 - **A pass's kept cut is said in two places and can be dropped** (x19-endings, 12-03, a symptom):
   `turns.py::run_walks`' keep reads `keep_cut` OR'd with the pass kind's `keeps` in `drive_pass`, and
@@ -257,6 +257,12 @@ round reads one budget ([`roadmap.md`](roadmap.md) § Forks left to the operator
   amount a stop names runs another cell, on either axis.
 - **"Rounds budget reached" beside "2 of 8"** (EP 08): the stop's words and the served round count disagree on one
   card. **Rides with:** K1, the fork's round cap. **Re-test:** the card's count and its stop reason read one cap.
+- **A declared stop's refusal is filed twice** (r01e critique, 12-13): a run that declared its stop on a refusal
+  files its words on the cycle's stop and its code and details again on the job's END line
+  (`jobs/registry.py::JobRegistry._end`'s `elif isinstance(ended, PotterError)` branch), and `command_reading.py`
+  reads the END line's copy. Root: the stop owns its refusal whole, and the END line names only what no stop
+  declared (moves the cycle ledger's key and the hashed `JobEnded.refusal`: one step). **Re-test:** `_end` has no
+  branch filing a refusal for a job whose cycle declared its stop.
 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 

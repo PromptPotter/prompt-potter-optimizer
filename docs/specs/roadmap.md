@@ -48,12 +48,13 @@ blocked root is asked before any free chain is picked):
   history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
   `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: start`, and where the offer's own
   `refusal` says the same, the admission serves it as that alone (`RunAdmission.of`).
-- **R15 — a run's budget is read live, where it was laid per round boundary** (launch-lines, 12-10):
-  `Session.run_budget` reads the job's standing budget each time it is asked. Before, the runner laid it once at each
-  round boundary, so a budget raised mid-round now binds inside that round. No leg moved. Decide whether a round
-  reads one budget, and name it. **Re-test:** a fact that raises the budget mid-round and states which round reads
+- **R15 — a run's budget is read live, where it was laid per round boundary (DECIDED 2026-12-11: a raise binds at
+  once)** (launch-lines, 12-10): `Session.run_budget` reads the job's standing budget each time it is asked. Before,
+  the runner laid it once at each round boundary, so a budget raised mid-round now binds inside that round. No leg
+  moved. **Re-test:** a fact that raises the budget mid-round and states which round reads
   the new value.
-- **R19 — equal-size strata draw one permutation** (l4 seat wiring, 12-09): `dataset_source.py::stratified` shuffles
+- **R19 — equal-size strata draw one permutation (DECIDED 2026-12-11: each stratum seeded by its key)** (l4 seat
+  wiring, 12-09): `dataset_source.py::stratified` shuffles
   each stratum with a fresh `random.Random(seed)`, so strata of one size take the same indices. Where rows align
   across strata (GSM-Plus's perturbation types of one seed problem), a bank of N strata is N views of the same
   problems and the bench shares them with the search pool. Root: each stratum's draw is seeded by the seed and its
@@ -61,9 +62,10 @@ blocked root is asked before any free chain is picked):
 - **R21 — an authored arm cannot reach `l1_generate.answer_format`** (authored trec round 1, 12-10, a symptom): the
   inner schema omits the held field entirely (`dispatch/layout.py:29`, `bundle.py::L1_HELD_PROMPT_FIELDS`). So
   `bench/children.py::carried_writes`, which admits an operator's write to a held field, reads it as `config` and
-  refuses it as `unknown_param`, not as a held field. **Held:** whether the operator seat may write the output
-  contract's prose. **Re-test:** an arm editing it either measures or is refused naming the held field.
-- **R24 — served fields the browser never reads** (narrowed by x18-unread, 12-03): `p_served` counts only the schemas
+  refuses it as `unknown_param`, not as a held field. **DECIDED 2026-12-11: the operator seat may write the output
+  contract's prose.** **Re-test:** an arm editing it measures.
+- **R24 — served fields the browser never reads (DECIDED 2026-12-11: show the acted-on ones, drop the rest)**
+  (narrowed by x18-unread, 12-03): `p_served` counts only the schemas
   a client is served (`complexity_ledger.py::_served`, never a request body), less what the config map reads by
   path. Of the 33 fields a person acts on, 13 are shown: the readings that say unknown or refused (the spend count's
   unreported part, the unpriced-token buckets, a model's efforts, the provider cache, the coverage exclusions). 20

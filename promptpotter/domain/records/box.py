@@ -138,8 +138,8 @@ def moved(job: Job, line: LaunchLine | JobAdopted) -> Job:
             return replace(job, hop=hop, granted=granted or job.granted)
         case JobStarted(at=at):
             return replace(job, stage=RunPhase.RUNNING, started_at=at)
-        case JobEnded(at=at):
-            return replace(job, released_at=at)
+        case JobEnded(at=at, refusal=refusal, undone=undone):
+            return replace(job, released_at=at, refusal=refusal, undone=undone)
         case _:
             assert_never(line)
 
@@ -168,9 +168,6 @@ class Box:
     jobs: Mapping[str, Job]
     # Each queued job whose ask is filed, while it waits.
     asks: frozenset[str]
-    refusals: Mapping[str, Refusal]
-    # What each ended job's exit could not do (`JobEnded.undone`).
-    undone: Mapping[str, str]
     faults: tuple[BoxFault, ...]
     unswept: Mapping[str, tuple[str, ...]]
 
@@ -197,8 +194,6 @@ class BoxFold:
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
         self._asks: set[str] = set()
-        self._refusals: dict[str, Refusal] = {}
-        self._undone: dict[str, str] = {}
         self._faults: list[BoxFault] = []
         self._unswept: dict[str, tuple[str, ...]] = {}
 
@@ -213,7 +208,7 @@ class BoxFold:
         elif isinstance(told, JobQueued):
             self._asks.add(told.job_id)
         else:
-            self._take(moved(self._jobs[told.job_id], told), told)
+            self._take(moved(self._jobs[told.job_id], told))
 
     def _fault(self, line: dict[str, object], why: str) -> BoxFault:
         named, producer = line.get("job_id"), line.get("producer_id")
@@ -222,21 +217,15 @@ class BoxFold:
             producer = "" if job_id is None or (job := self._jobs.get(job_id)) is None else job.producer_id
         return BoxFault(self.at_offset, job_id, producer, why)
 
-    def _take(self, job: Job, line: LaunchLine | JobAdopted) -> None:
+    def _take(self, job: Job) -> None:
         self._jobs[job.job_id] = job
         if not job.queued:
             self._asks.discard(job.job_id)
-        if isinstance(line, JobEnded) and line.refusal is not None:
-            self._refusals[job.job_id] = line.refusal
-        if isinstance(line, JobEnded) and line.undone is not None:
-            self._undone[job.job_id] = line.undone
 
     def value(self) -> Box:
         return Box(
             jobs=dict(self._jobs),
             asks=frozenset(self._asks),
-            refusals=dict(self._refusals),
-            undone=dict(self._undone),
             faults=tuple(self._faults),
             unswept={step: faults for step, faults in self._unswept.items() if faults},
         )

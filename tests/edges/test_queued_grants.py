@@ -104,7 +104,7 @@ class _FullBox(NamedTuple):
         await asyncio.to_thread(machine.release, held.job_id)
         assert self.asks.pop() == queued.job_id, "guard: the freed slot promoted another launch"
         outcome = await worker.work(queued.job_id)
-        filed = machine.refusal(queued.job_id)
+        filed = machine.refusal(machine.known(queued.job_id))
         return outcome, None if filed is None else filed.code, moved() != before
 
 

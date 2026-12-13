@@ -98,8 +98,8 @@ class _JobRead(NamedTuple):
 def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
     """One job's task status, its words and the acts past them, with its cycle's hold while its run waits on an answer.
     No longer in flight, its end filed or not, it reads as its cycle's stop since its launch, else as the ending its
-    release filed (`JobRegistry.refusal`, what ended it unsaid by its run, its producer's death included), else as
-    returned; what its exit could not do (`JobRegistry.undone`) is said beside each, and alone fails it."""
+    release filed (`Job.refusal`, what ended it unsaid by its run, its producer's death included), else as
+    returned; what its exit could not do (`Job.undone`) is said beside each, and alone fails it."""
     state = None if (hop := job.hop) is None else stores.campaigns.run_state(hop)
     if jobs.in_flight(job):
         if hop is None or state is None or state.run_phase is not RunPhase.GATE:
@@ -109,13 +109,13 @@ def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
             "input_required", held, _HOLDING_ACTS, ArmsHold(hop=hop, held_at=state.held_at, drafts=state.drafts)
         )
     stop = None if state is None else state.stop
-    undone = jobs.undone(job.job_id)
+    undone = job.undone
     left = "" if undone is None else f" ({undone})"
     if stop is not None and stop.stop_reason is not None and stop.at >= job.created_at:
         status, said, acts = _ended(job.what, stop.stop_reason, stop)
         # The refusal its run closed its cycle on, as its END line filed it: the stop's words keep no code.
-        return _JobRead(status, said + left, acts, refusal=jobs.refusal(job.job_id))
-    if (refusal := jobs.refusal(job.job_id)) is not None:
+        return _JobRead(status, said + left, acts, refusal=jobs.refusal(job))
+    if (refusal := jobs.refusal(job)) is not None:
         # Never STARTed and stopped on request (withdrawn from the queue, interrupted in its opening): a cancel.
         stopped = job.started_at is None and refusal.code == "command_cancelled"
         return _JobRead(*_refused(job.what, refusal, stopped=stopped, left=left), refusal.next_acts, refusal=refusal)
@@ -204,7 +204,7 @@ def refused_arms(stores: Stores, head_to_head_ids: Collection[str]) -> list[Refu
         for launch in end.effect.launches if end is not None and isinstance(end.effect, LaunchedEffect) else ():
             if launch.arm is None or (job := jobs.get(launch.job_id)) is None:
                 continue
-            refusal = jobs.refusal(job.job_id) if job.hop is None else None
+            refusal = jobs.refusal(job) if job.hop is None else None
             asked[h2h_id, launch.arm] = refusal and RefusedArm(
                 head_to_head_id=h2h_id,
                 arm_key=launch.arm,
