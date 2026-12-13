@@ -2862,6 +2862,18 @@ def asked_of(args: argparse.Namespace) -> EntriesAsked:
     return EntriesAsked(optimizers, args.straight, args.l4, args.rounds, args.rows, args.bench_trigger)
 
 
+def evict(old: Path) -> None:
+    """A name its owner's order does not keep, removed under the owner's build lock; one the platform
+    refuses (Windows, while another handle holds it) is named and left."""
+    try:
+        if old.is_dir():
+            rmtree_robust(old)
+        else:
+            old.unlink()
+    except OSError as exc:
+        print(f"offline run: left {old}, which its owner keeps no more: {exc}", flush=True)
+
+
 def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -> dict[str, int]:
     """Every entry of *plan* the store lacks, and each straight entry one of them stands on, built in
     one pool under their locks; per name `Plan.entries` gives, how many of its legs' processes
@@ -2877,11 +2889,12 @@ def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -
     entries = sorted({every[n] for n in unbuilt(every)}, key=lambda e: e.home)
     failed = dict.fromkeys(asked, 0)
     with contextlib.ExitStack() as held:
-        locks = {entry: held.enter_context(contextlib.ExitStack()) for entry in entries}
-        for entry, lock in locks.items():
-            entry.home.parent.mkdir(parents=True, exist_ok=True)
-            lock.enter_context(exclusive(entry.lock))
+        locks = {entry.lock: held.enter_context(contextlib.ExitStack()) for entry in entries}
+        for path, lock in locks.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            lock.enter_context(exclusive(path))
         due = [entry for entry in entries if not entry.built()]
+        filed: set[Stored] = set()
         if not due:
             return failed
         for entry in due:
@@ -2898,9 +2911,11 @@ def build(tree: LastGreen, args: argparse.Namespace, reach: Reach, plan: Plan) -
             for entry in due:
                 owned = [n for n, e in among.items() if e == entry]
                 if owned and ran(owned):
-                    for old in entry.file(owned, LABEL):
-                        rmtree_robust(old)
-                    locks[entry].close()
+                    for old in entry.file(owned, LABEL, due):
+                        evict(old)
+                    filed.add(entry)
+                    if all(e in filed for e in due if e.lock == entry.lock):
+                        locks[entry.lock].close()
             return True
 
         legs = run_legs(args, due, plan, failed)

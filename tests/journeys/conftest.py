@@ -97,7 +97,7 @@ def legs(request: pytest.FixtureRequest) -> Legs:
 def otherwise_than_filed(legs: Legs) -> dict[str, list[str]]:
     """Per invariant (`served_leg.py::INVARIANTS`), what each leg's stores serve at the tree, the
     dashboard and the head-to-head that its ledger lines and archive rows do not say: every data
-    root read once, in place, as its process's stores read it (~60 s once, none a fact). Under the
+    root read once, in place, as its process's stores read it (~53 s once, none a fact). Under the
     plan, an invariant none of whose legs the store holds is found too, named: it held vacuously."""
     found: dict[str, list[str]] = {rule.__name__: [] for rule, _ in INVARIANTS}
     held: set[tuple[str, str]] = set()

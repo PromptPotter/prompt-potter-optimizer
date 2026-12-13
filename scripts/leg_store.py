@@ -19,10 +19,11 @@ from last_green import (
     OFFLINE_RUN,
     OFFLINE_RUN_READS,
     STRAIGHT,
+    WALLS,
     LastGreen,
     digest,
 )
-from processes import LEG_STORE, REPO, clone_cache, exclusive, long_path, replace_changed
+from processes import LEG_STORE, REPO, clone_cache, exclusive, lock_name, long_path, replace_changed
 
 # A leg store entry's last write, naming what it holds: an entry without it is a build cut short.
 BUILT = "built.json"
@@ -36,10 +37,15 @@ CONTROLLED = ("controlled", "controlled-bare")
 L4_SMOKE, L4_PIN = "smoke", "pin"
 # The run's own knobs, which key every entry it asks: `offline_run.py::parser`'s defaults.
 ROUNDS, ROWS, BENCH_TRIGGER = 4, 200, "at_end"
+# Per kind and owner, the one lock a build of any of its entries holds.
+BUILD_LOCK = "build.lock"
 # In the leg store: each filed reach fact, by the key of what decides it.
 _REACH = "reach"
 # In the leg store: the behaviour keys each build derived, by the entries it derived them from.
 _KEYS = "keys"
+# Every name the store's top level holds: each kind's directory and the facts filed beside them. The gate
+# prunes the rest (`gate_upkeep.py::prune_caches`).
+STORE_HOMES = (STRAIGHT, FULL, NESTED, CONTROLLED_KIND, _REACH, _KEYS, WALLS, lock_name(WALLS))
 
 
 @dataclass(frozen=True)
@@ -133,31 +139,39 @@ class Stored:
 
     @property
     def lock(self) -> Path:
-        return self.home.with_name(f"{self.home.name}.lock")
+        return self.home.parent / BUILD_LOCK
 
     def built(self) -> bool:
         return (self.home / BUILT).is_file()
 
-    def file(self, workspaces: Sequence[str], note: str) -> list[Path]:
-        """Filed as built, *note* naming what it holds; the built entries its owner no longer keeps,
-        which the builder removes."""
+    def file(self, workspaces: Sequence[str], note: str, building: Collection[Stored] = ()) -> list[Path]:
+        """Filed as built, *note* naming what it holds; every name its owner's directory holds besides the
+        entries it keeps, which the builder removes: a built entry past the keep, an entry cut short (the
+        builder holds the owner's lock, so none is building but *building*, this build's own), and a lock
+        the per-key layout left."""
         stamp = {"offline": True, "note": note, "kind": self.kind, "key": self.key, "workspaces": list(workspaces)}
         (self.home / BUILT).write_text(json.dumps(stamp, indent=1) + "\n", encoding="utf-8")
-        return self.used()
-
-    def used(self) -> list[Path]:
-        """Filed as its kind and owner's newest, as a build or a hit on it: the `STORE_KEPT` newest in
-        that order (`KEPT`) stand, and every other built entry beside them is the builder's to evict
-        (returned), so a filing another tree or a copy left evicts no entry a run of this tree just read."""
         owner = self.home.parent
-        with exclusive(owner / f"{KEPT}.lock"):
-            try:
-                order = list(json.loads((owner / KEPT).read_text(encoding="utf-8")))
-            except OSError, ValueError, TypeError:
-                order = []
-            kept = [*(name for name in order if name != self.home.name), self.home.name][-STORE_KEPT:]
-            replace_changed(owner / KEPT, json.dumps(kept) + "\n")
-        return [d for d in owner.iterdir() if (d / BUILT).is_file() and d.name not in kept]
+        with exclusive(owner / lock_name(KEPT)):
+            named = {*self._kept(owner), *(e.home.name for e in building), KEPT, lock_name(KEPT), BUILD_LOCK}
+            return [p for p in owner.iterdir() if p.name not in named]
+
+    def used(self) -> None:
+        """Filed as its kind and owner's newest, as a build or a hit on it: the `STORE_KEPT` newest in
+        that order (`KEPT`) stand, so a filing another tree or a copy left evicts no entry a run of this
+        tree just read."""
+        owner = self.home.parent
+        with exclusive(owner / lock_name(KEPT)):
+            self._kept(owner)
+
+    def _kept(self, owner: Path) -> list[str]:
+        try:
+            order = list(json.loads((owner / KEPT).read_text(encoding="utf-8")))
+        except OSError, ValueError, TypeError:
+            order = []
+        kept = [*(name for name in order if name != self.home.name), self.home.name][-STORE_KEPT:]
+        replace_changed(owner / KEPT, json.dumps(kept) + "\n")
+        return kept
 
 
 @dataclass(frozen=True)
