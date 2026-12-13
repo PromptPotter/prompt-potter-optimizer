@@ -16,7 +16,7 @@ _INNER = "justlogic/d234"
 
 def test_the_inner_campaign_id_separates_candidates_and_cells() -> None:
     root = fact_root()
-    potter, capo = (select_optimizer(bench_choice(name), root) for name in ("potter", "capo"))
+    potter, capo = (select_optimizer(bench_choice(root, name), root) for name in ("potter", "capo"))
     c1 = {"l1_generate": {"instruction": "widen the axes"}}
     c2 = {"l1_generate": {"instruction": "narrow the axes"}}
     mutated = {"capo_mutate": {"instruction": "Rephrase [{{instruction}}] to {{task_description}}."}}

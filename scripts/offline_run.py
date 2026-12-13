@@ -31,7 +31,7 @@ import traceback
 import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isclose
 from pathlib import Path
 from typing import (
@@ -212,6 +212,7 @@ from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import (
+    DEFAULTS_FILE,
     FAMILY_FILE,
     MATERIALIZED_PANEL_FILE,
     install_dataset,
@@ -475,7 +476,8 @@ def campaign_config(
         budget={"usd": 1000.0, "rounds": rounds}, origin_gate="off", optimizer=optimizer, determinism={"seed": 0}
     )
     if optimizer != templated:
-        roster = select_optimizer(bench_choice(optimizer), Root.from_env()).manifest.nodes
+        root = Root.from_env()
+        roster = select_optimizer(bench_choice(root, optimizer), root).manifest.nodes
         opt["nodes"] = {node: block for node, block in SCALED.items() if node in roster}
     knobs = ({"escalation": SCRIPTED_L2} if optimizer == "potter" else {}) | (knobs or {})
     # The draw's host and the LLM host *crossover* names at once, drawing on one measured pool; an
@@ -1042,7 +1044,8 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         "param_types": lever["param_types"],
     }
     write_yaml(tier / FAMILY_FILE, held)
-    stores = build_stores(default_identity(), root=Root.from_env(), install_datasets_root=tier.parent)
+    shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, tier.parent / DEFAULTS_FILE)
+    stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier.parent))
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
     banked: list[str] = []
@@ -2116,7 +2119,9 @@ def _inner_ids(cycle: Path) -> dict[str, str]:
     """Each inner run beside *cycle* by its cell (`_inner_runs`, the asker its calls name), and each
     id it minted by that cell and its own label: an outer's files quote its inner runs' transcripts."""
     ids: dict[str, str] = {}
-    for cell, inner in _inner_runs(build_stores(default_identity(), root=Root(cycle.parents[5]))):
+    for cell, inner in _inner_runs(
+        build_stores(default_identity(), root=replace(Root.from_env(), home=cycle.parents[5]))
+    ):
         ids[cell] = cell
         for arm, label in _id_map(_jsonl(inner / ".runtime" / "cycle_events.jsonl")).items():
             ids[arm] = f"{cell} {label}"
@@ -2324,7 +2329,7 @@ def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
     out = {"estimator": BehaviourKeys.held().cell_estimator}
     for name in optimizer_names(root):
-        selected = select_optimizer(bench_choice(name), root)
+        selected = select_optimizer(bench_choice(root, name), root)
         out[f"treatment:{name}"] = selected.treatment(
             frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
         ).digest
@@ -2426,7 +2431,8 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
     by its behaviour, the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
     which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
-    roster = select_optimizer(bench_choice(name), Root.from_env()).members
+    root = Root.from_env()
+    roster = select_optimizer(bench_choice(root, name), root).members
     files = {path.relative_to(PACKAGE_ROOT).as_posix(): path for member in roster for path in member_files(member)}
     todo = list(files.values())
     while todo:
@@ -2598,7 +2604,7 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     shared = imports(Path(optimizers.__file__).parent.glob("*.py"))
     out = {}
     for name in names:
-        selected = select_optimizer(bench_choice(name), root)
+        selected = select_optimizer(bench_choice(root, name), root)
         named = [packages.get(n) for n in selected.member_nodes] + [owned(d) for d in selected.directories]
         reached = shared | {d for d in named if d}
         todo = list(reached)

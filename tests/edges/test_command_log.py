@@ -134,7 +134,9 @@ async def test_a_command_whose_act_still_runs_reads_filed_and_a_retry_answers_th
     async with world.opened(30) as starting:
         rows = list(starting.bank.samples)
         declared = declaration_of(starting, starting.bound_resolution.cycle.config, Optimize())
-        plan = resolve_cycle_plan(starting, effective_config(declared.spec), declared.purpose, rows)
+        plan = resolve_cycle_plan(
+            starting, effective_config(declared.spec, starting.store.root), declared.purpose, rows
+        )
     draft = new_draft(slug="moved", basis=DatasetBasis(dataset="moved"), n_samples=1, sample_preview=[], headers=[])
     log.stores.drafts.write_draft(draft)
 

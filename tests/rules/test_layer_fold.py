@@ -19,16 +19,19 @@ def test_a_declaration_files_as_default_laid_only_the_leaves_it_names_none_of() 
     ]
     whole = default_laid(
         declare_run(
-            ConfigLayers.over_defaults({}).config(fact_root()),
+            ConfigLayers.over_defaults(fact_root(), {}).config(fact_root()),
+            root=fact_root(),
             dataset_hash="d",
             connector="llm_only",
             bench_defaults_pin="p",
-        )
+        ),
+        fact_root(),
     )
     assert whole["optimization.elimination_n_min"] == 6 and whole["optimization.budget.rounds"] == 5, whole
     for edit, named in stated:
-        config = ConfigLayers.over_defaults(edit).config(fact_root())
-        laid = default_laid(declare_run(config, dataset_hash="d", connector="llm_only", bench_defaults_pin="p"))
+        config = ConfigLayers.over_defaults(fact_root(), edit).config(fact_root())
+        declared = declare_run(config, root=fact_root(), dataset_hash="d", connector="llm_only", bench_defaults_pin="p")
+        laid = default_laid(declared, fact_root())
         assert whole.keys() - laid.keys() == named, f"{edit} filed its own leaf as default-laid, or dropped another"
         assert all(whole[path] == value for path, value in laid.items()), (
             f"{edit} filed another value than the defaults'"

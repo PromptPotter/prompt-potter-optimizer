@@ -1,7 +1,6 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from promptpotter.config import paths
 from promptpotter.config.prompt_blocks import PackShelf
@@ -39,9 +38,6 @@ class Stores:
     # The home this store was built at; ``projects_root`` is its own, or an inner tree's under it.
     root: Root
     projects_root: Path
-    install_datasets_root: Path
-    # Resolved after the install, never listed; ``None`` where this deployment holds none.
-    research_datasets_root: Path | None
     identity: IdentityContext
     archive_home: ArchiveHome
     tenant_datasets: TenantDatasetStore
@@ -118,14 +114,11 @@ def build_stores(
     *,
     root: Root,
     projects_root: Path | None = None,
-    install_datasets_root: Path | None = None,
-    research_datasets_root: Path | None | Literal["checkout"] = "checkout",
     inside: CyclePath = (),
     reaches: str | None = None,
 ) -> Stores:
     """At *root*'s projects, or an inner tree's *projects_root* under it; a workspace io places no
-    write in is refused (`io.py::refuse_off_workspace`). A fresh build asks the checkout's research
-    root (``checkout``); a carried one, ``None`` too, is kept."""
+    write in is refused (`io.py::refuse_off_workspace`)."""
     projects_root = root.projects_root if projects_root is None else projects_root
     refuse_off_workspace(tenant_dir := tenant_workspace(projects_root, identity.tenant_id))
     shared = root.projects_root
@@ -139,10 +132,6 @@ def build_stores(
         account=open_account(identity, root, inside, reaches),
         root=root,
         projects_root=projects_root,
-        install_datasets_root=install_datasets_root or paths.install_datasets_root(),
-        research_datasets_root=(
-            paths.research_datasets_root() if research_datasets_root == "checkout" else research_datasets_root
-        ),
         identity=identity,
         archive_home=home,
         # Rooted at the account beside the caches: an inner tree isolates campaign STATE, and a
@@ -185,8 +174,6 @@ def inner_tree(stores: Stores, hops: CyclePath) -> Stores:
             stores.identity,
             root=stores.root,
             projects_root=inner_tree_dir(stores.shared_root, (*stores.campaigns.inside, hop)),
-            install_datasets_root=stores.install_datasets_root,
-            research_datasets_root=stores.research_datasets_root,
             inside=(*stores.campaigns.inside, hop),
             reaches=stores.account.reaches,
         )

@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
-| D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
+| D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 | D 4 | R31 | a read loads only what it shows | PARTLY (r31 1a–3) | `self._screened else`, `.claimers`, `LINE_SPEND).spend,` 1 · 4 rows | `charges` (the claims fold) | — |
@@ -578,17 +578,11 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
-Lane D · **PARTLY** (`e8feb5f63`) · probe: `git grep -cE 'install_datasets_root\(\)|research_datasets_root\(\)|[^.A-Za-z_]Root\([a-z]|Root\.from_env\(\)|os\.environ\.get\(|allowed_hosts=\[urlsplit|landing\.entry_root\(\)' -- promptpotter ':!promptpotter/config' ':!promptpotter/infrastructure/store/root.py' ':!promptpotter/application/maintenance/landing.py'`
-11 lines / 6 files; 1 row stands · keys: none · files: `datasets/authored.py`, `datasets/startability.py`,
-`store/dataset_access.py`, `store/stores.py`, `application/worker.py`, `cli/main.py`. Counted by the probe with
-no row of their own, and closed with the row once R18 lands: a `Root` built past its door (`Root.at`, the default
-pacing book), the worker's second `Root.from_env()` and § Nits' `cli/main.py` line.
-
-- **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
-  is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
-  `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
-  read off the tier the `Stores` names. **Re-test:** `git grep -n "install_datasets_root()" --
-  promptpotter/application/datasets/authored.py promptpotter/infrastructure/store/dataset_access.py` reads 0.
+Lane D · **DONE** · probe: `git grep -cE 'install_datasets_root\(\)|research_datasets_root\(\)|[^.A-Za-z_]Root\([a-z]|Root\.from_env\(\)|os\.environ\.get\(|allowed_hosts=\[urlsplit' -- promptpotter ':!promptpotter/config' ':!promptpotter/infrastructure/store/root.py' ':!promptpotter/application/maintenance/landing.py'`
+0 lines; 0 rows stand · keys: none · files: `store/root.py`, `store/stores.py`, `store/dataset_access.py`,
+`datasets/authored.py`, `application/worker.py`, `cli/main.py`. Each process door opens its `Root` once
+(`landing.py::entry_root`), which carries the install's tiers. The heading stands while
+[`gate-readings.md`](../operations/gate-readings.md) cites it.
 
 ## R25 · A served value is its aggregate plus the live round; a checkpoint is written by a writer
 
@@ -780,8 +774,6 @@ subject's claimant is `money_fold.py::Claimants`; a fold catches up outside its 
   grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
   `evidence.py` → 1, in `views/render/primitives.py`, one printer over any served model (R24)
-- `promptpotter/presentation/cli/main.py` · `git grep -c "entry_root()" -- promptpotter/presentation/cli/main.py`
-  2 → 1: `land_at_entry` takes the `Root` its caller entered (R20)
 - `tests/edges/test_reset.py` · `git grep -c "def _pass_started" -- tests` 1 → 0: named for the asked pass it builds
 - `tests/edges/test_read_model.py` · `git grep -c 'usefixtures("offline", "optimizing_memory")' -- tests` 1 → 0:
   each fact asks for what it needs (R29)

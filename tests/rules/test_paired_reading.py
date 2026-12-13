@@ -8,7 +8,7 @@ from statistics import fmean, stdev
 from typing import Any, cast
 
 import pytest
-from factories import arm_state, measurement, measurements, prompted, round_result, samples, scorer_of, sheet
+from factories import arm_state, fact_root, measurement, measurements, prompted, round_result, samples, scorer_of, sheet
 
 from promptpotter.application.bench.held_out import verify_reading
 from promptpotter.application.bench.node_context import own_rows
@@ -384,7 +384,7 @@ def _guarded(**moved: Any) -> GuardMember:
     member = GuardMember(
         purpose=Optimize(),
         bench_set=bench,
-        budget=defaults_config().optimization.budget,
+        budget=defaults_config(fact_root()).optimization.budget,
         stopping=StoppingRule(lives=None),
         determinism=None,
         bench_defaults_pin="pin",
@@ -415,7 +415,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         ({"human_intervened": True}, alike, [GuardDifference.HUMAN_INTERVENED]),
         ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING]),
     ):
-        guard = pair_guard([base, _guarded(**moved)], None, origins=origins)
+        guard = pair_guard([base, _guarded(**moved)], None, origins=origins, root=fact_root())
         assert (guard.differs_on, guard.origins) == (differs_on, origins), f"{moved}, origins read {origins}"
         assert guard.state is (GuardState.DIFFERS if differs_on else GuardState.UNCONTROLLED)
 

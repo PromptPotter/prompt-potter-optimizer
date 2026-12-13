@@ -54,8 +54,12 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
     world: World, l4_outer: Shared
 ) -> None:
     # Each step reads the proposals the step before parsed: the edit, then what the inner cell sent.
-    base_text = base_optimizer_template(select_optimizer(bench_choice("capo"), fact_root()), "capo_mutate").instruction
-    potter_base = base_optimizer_template(select_optimizer(bench_choice("potter"), fact_root()), "l1_generate")
+    base_text = base_optimizer_template(
+        select_optimizer(bench_choice(fact_root(), "capo"), fact_root()), "capo_mutate"
+    ).instruction
+    potter_base = base_optimizer_template(
+        select_optimizer(bench_choice(fact_root(), "potter"), fact_root()), "l1_generate"
+    )
     edit = {Locus("capo_mutate", "instruction"): base_text + " Keep the rewrite under 80 words."}
     severed = {Locus("capo_mutate", "instruction"): "Rewrite the prompt."}
     severed_potter = {

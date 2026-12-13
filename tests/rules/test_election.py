@@ -27,7 +27,9 @@ from rules.scoring_values import _PAIRS
 
 
 def election_knobs() -> ElectionKnobs:
-    return cast("ElectionKnobs", select_optimizer(bench_choice("potter"), fact_root()).knobs("paired_election"))
+    return cast(
+        "ElectionKnobs", select_optimizer(bench_choice(fact_root(), "potter"), fact_root()).knobs("paired_election")
+    )
 
 
 def _winner(

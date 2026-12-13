@@ -74,12 +74,12 @@ async def test_a_head_to_heads_arm_refused_at_its_mint_reads_by_its_key_at_every
     # Retried under its key before any arm minted, it answers the jobs it asked.
     again = (await dispatcher.dispatch(CommandCall(mint, "trio-key", door=Door.HOST))).result
     assert isinstance(again, LaunchAnswer) and again.launches == answer.launches, f"its retry answered {again}"
-    assert await worker.work(started[0]) is not StopOutcome.FAILED, "arm a never ran"
+    assert await worker.work(started[0], stores.root) is not StopOutcome.FAILED, "arm a never ran"
     backend.faults["/pipeline"] = [httpx.ConnectError("offline: the backend is dead")] * 8
-    assert await worker.work(started[1]) is StopOutcome.FAILED, "arm b ran on a dead backend"
+    assert await worker.work(started[1], stores.root) is StopOutcome.FAILED, "arm b ran on a dead backend"
     backend.faults.clear()
     await dispatcher.dispatch(CommandCall(joining, door=Door.HOST))
-    assert await worker.work(started[2]) is not StopOutcome.FAILED, "arm c never joined past a refused arm"
+    assert await worker.work(started[2], stores.root) is not StopOutcome.FAILED, "arm c never joined past a refused arm"
 
     minted = [job.hop for job in map(machine.known, started) if job.hop is not None]
     (refused,) = await asyncio.to_thread(refused_arms, stores, [h2h_id])

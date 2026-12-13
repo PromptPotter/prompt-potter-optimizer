@@ -185,8 +185,8 @@ async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
     return CommandResult(data={**counts, "applied": apply}, human=human)
 
 
-async def cmd_offer_extras(_args: argparse.Namespace) -> CommandResult:
-    extras = sorted(offer_extras())
+async def cmd_offer_extras(args: argparse.Namespace) -> CommandResult:
+    extras = sorted(offer_extras(args.stores.root))
     return CommandResult(data={"extras": extras}, human="\n".join(extras))
 
 

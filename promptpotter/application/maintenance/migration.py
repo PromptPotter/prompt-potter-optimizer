@@ -31,8 +31,10 @@ class StepTree:
     """A data root as one walk of steps reads and writes it, a dry run's on a clone (`landing.py::_proven_on_clone`).
     Counts what each step did, by what."""
 
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, install_datasets_root: Path) -> None:
         self.home = home
+        # The install's tier a step reads a definition's defaults from (`dataset_access.py::tenant_dataset`).
+        self.install_datasets_root = install_datasets_root
         # Listed once, then kept by the steps' own writes and removes: a root's archive is large.
         self._present: set[Path] | None = None
         self.did: Counter[str] = Counter()

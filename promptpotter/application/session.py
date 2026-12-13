@@ -173,7 +173,7 @@ class Session(Launch):
             self.pipeline_read,
             experiment=self.backend_client.workload.experiment,
             model_floors=self.bound_resolution.model_floors,
-            default_laid=default_laid(self.campaign.declaration.spec),
+            default_laid=default_laid(self.campaign.declaration.spec, self.store.root),
         )
 
     def act(self, act: ArmAct) -> None:

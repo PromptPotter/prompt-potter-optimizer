@@ -88,7 +88,7 @@ def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, decla
     # An inner run reads the account's datasets and names none of its banks: the outer's mint does.
     stores = built_stores
     opened, rows_30, _, door, declared = declared_launch
-    mint_now([resolve_cycle_plan(opened, effective_config(declared.spec), declared.purpose, rows_30)])
+    mint_now([resolve_cycle_plan(opened, effective_config(declared.spec, stores.root), declared.purpose, rows_30)])
     labelled = stores.tenant_datasets.labels()
     assert "decl" in labelled, "a campaign's mint named no bank"
     stores.campaigns.mint_cycle(owner := CycleHop(campaign_id="outer__000000", cycle_id="cycle_outer"))
@@ -96,7 +96,9 @@ def test_an_inner_treeed_mint_moves_no_account_label(built_stores: Stores, decla
     inner_rows = rows_30[:-1]
     inner, _ = _opened(in_tree, "decl", inner_rows)
     inner_declared = declaration_of(inner, door, Optimize())
-    inner_plan = resolve_cycle_plan(inner, effective_config(inner_declared.spec), inner_declared.purpose, inner_rows)
+    inner_plan = resolve_cycle_plan(
+        inner, effective_config(inner_declared.spec, stores.root), inner_declared.purpose, inner_rows
+    )
     assert inner_plan.declaration.spec.dataset_hash != labelled["decl"], "the inner cut the same bank"
     mint_now([inner_plan])
     assert stores.tenant_datasets.labels() == labelled, (

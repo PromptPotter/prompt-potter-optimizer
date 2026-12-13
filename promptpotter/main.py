@@ -29,7 +29,7 @@ from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER
 from promptpotter.application.datasets.startability import offer_faults
 from promptpotter.application.jobs.reaper import periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.landing import land_at_entry
+from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.config.logging import setup_logging, silence_proactor_disconnect_noise
 from promptpotter.config.paths import webapp_static_root
 from promptpotter.config.settings import APP_VERSION, auth_is_open, non_utf8_encoding, settings
@@ -70,7 +70,8 @@ logger = logging.getLogger(__name__)
 
 def _open_server(version: str) -> tuple[Root, IdentityBundle, JobRegistry]:
     """The server's sync preamble, run off the loop once: every step here may wait on a lock."""
-    root = land_at_entry(every_treatment=True)
+    root = entry_root()
+    land_at_entry(root, every_treatment=True)
     bundle = build_identity_bundle(IdentityPaths(root.projects_root))
     # Before any user can find out: what needs its fix (`health.needs_fix`) is told now, not at its first use.
     checked = notices.check_and_tell(root)
@@ -84,7 +85,7 @@ def _open_server(version: str) -> tuple[Root, IdentityBundle, JobRegistry]:
             needs_fix=[health.row(c) for c in checked if health.needs_fix(c)],
             non_utf8=non_utf8_encoding(),
             offer=settings.dataset_offer,
-            offer_faults=offer_faults(),
+            offer_faults=offer_faults(root),
         ),
         flush=True,
     )

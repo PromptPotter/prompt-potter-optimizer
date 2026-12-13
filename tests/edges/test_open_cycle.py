@@ -27,7 +27,7 @@ def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside
     # the stopping cycle's own line reads its book alone.
     stores = built_stores
     opened, held_campaign = minted_root
-    launched = effective_config(declared_launch.declared.spec)
+    launched = effective_config(declared_launch.declared.spec, stores.root)
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
     sibling = CycleHop(campaign_id=held_campaign.campaign_id, cycle_id="cycle_sibling")
     stores.campaigns.mint_cycle(sibling)

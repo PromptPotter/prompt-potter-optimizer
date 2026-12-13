@@ -119,7 +119,7 @@ def complete_registries() -> None:
     """Every registry whose members import back up the stack, completed as this module imports:
     every entry imports it to land, so no process reads a ledger or a member before. The recursion's
     connector and the library's `rewrite` are the application's own built-ins, registered here; the roster gains the readers no
-    run imports, every projection and the health probes' standing; each shipped framing is in budget."""
+    run imports, every projection and the health probes' standing."""
     connectors.CONNECTORS.complete((spawn.__name__, spawn.CONNECTOR))
     for name, connector in connectors.CONNECTORS.table.items():
         if shadowed := connector_name_refusals(connector.cell_terms, connector.reported_keys):
@@ -143,13 +143,12 @@ def complete_registries() -> None:
     for connector in connectors.CONNECTORS.table.values():
         if connector.completion_check is not None:
             connector.completion_check()
-    check_shipped_framings()
 
 
 def check_treatment(name: str, root: Root) -> None:
     """An optimizer as every launch reads it, an install shadow included; its source digest raises
     on a prompt-shaping helper nothing hashes."""
-    select_optimizer(bench_choice(name), root).treatment(
+    select_optimizer(bench_choice(root, name), root).treatment(
         frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
     )
 
@@ -475,7 +474,7 @@ def _start_why(root: Root, path: Path) -> tuple[str | None, bool]:
     workspace, name = root.home.joinpath(*parts[:depth]), "/".join(parts[depth + 1 : -1])
     stores = build_stores(default_identity(tenant_id=workspace.name), root=root, projects_root=workspace.parent)
     try:
-        resolved = tenant_dataset(path.parent.name, path.parent)
+        resolved = tenant_dataset(path.parent.name, path.parent, root.install_datasets_root)
         if (definition := read_dataset_definition(resolved)) is None:
             return None, True
         return None, refuse_origin_as_resolved(stores, runnable_definition(resolved), name) or proven_origin(definition)
@@ -630,7 +629,7 @@ def walk_steps(root: Root, walk: Sequence[Step]) -> Landing:
     Refused, having written nothing more, where a step cannot translate a file: a step rewrites a file whole."""
     said: list[str] = []
     try:
-        for step, line in translated(StepTree(root.home), walk):
+        for step, line in translated(StepTree(root.home, root.install_datasets_root), walk):
             said.append(line)
             key = None if step is walk[-1] else step.enters
             stamp = LandedStamp(key=key, version=APP_VERSION, at=utcnow_iso(), said=tuple(said))
@@ -708,15 +707,15 @@ def _proven_on_clone(root: Root, walk: Sequence[Step], *, reset: bool) -> Landin
     path, where the proof did not."""
     clone = root.home / LANDING_PROOF_DIR
     try:
-        proof = _on_root(_proof(root.home, clone, walk, reset=reset), root.home, clone)
+        proof = _on_root(_proof(root, clone, walk, reset=reset), root.home, clone)
     finally:
         standing = _standing(clone)
     return proof if standing is None or proof.refused is not None else proof._replace(steps_refused=standing)
 
 
-def _proof(home: Path, clone: Path, walk: Sequence[Step], *, reset: bool) -> Landing:
+def _proof(root: Root, clone: Path, walk: Sequence[Step], *, reset: bool) -> Landing:
     try:
-        link_tree(home, clone)
+        link_tree(root.home, clone)
     except OSError as failed:
         # Another mount under the root, a filesystem without hard links, a file this user may not link.
         refusal = LandingRefusal(
@@ -725,7 +724,7 @@ def _proof(home: Path, clone: Path, walk: Sequence[Step], *, reset: bool) -> Lan
             "keep the root on one filesystem its user may hard-link in, then land again",
         )
         return _UNPLANNED._replace(steps_refused=refusal, on_clone=True)
-    cloned = Root.at(clone)
+    cloned = dataclasses.replace(root, home=clone)
     # A reset's refusal is its plan's, asked again over what the steps leave.
     dropped = _run_data(cloned) if reset else None
     for drop in () if dropped is None else dropped.drops:
@@ -792,30 +791,29 @@ def _landed(root: Root) -> bool:
 def entry_root() -> Root:
     """A process door's home, read off its environment once and handed down from here: held private
     before anything reads it, and entered (`paths.py::enter_home`) for the install-level files. A
-    verb that never lands (`land-data` among them) enters here."""
+    verb that never lands (`land-data` among them) enters here. Each shipped framing is in budget."""
     hold_private((root := Root.from_env()).home)
     enter_home(root.home)
+    check_shipped_framings(root)
     return root
 
 
-def land_at_entry(*, every_treatment: bool) -> Root:
+def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
     said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses raises, having written nothing."""
-    root = entry_root()
     if every_treatment:
         check_every_treatment(root)
     if _landed(root):
-        return root
+        return
     with holding_landing(root.projects_root):
         if _landed(root):
-            return root
+            return
         landing = land(root, reset=False, writes=True)
         if (refused := landing.refused) is not None:
             raise _refusal(root.home, refused)
     tell_landed(root, landing.tally)
-    return root
 
 
 complete_registries()

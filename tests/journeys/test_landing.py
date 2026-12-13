@@ -13,11 +13,12 @@ from journeys.conftest import Legs
 _PLANNED = """
 import json, sys
 sys.path.insert(0, sys.argv[1])
+from dataclasses import replace
 from pathlib import Path
 from promptpotter.application.maintenance.landing import plan_landing
 from promptpotter.infrastructure.store.root import Root
 for root in sys.argv[2:]:
-    landing = plan_landing(Root.at(Path(root)), reset=False)
+    landing = plan_landing(replace(Root.from_env(), home=Path(root)), reset=False)
     refused = [f"{u.path}: {u.why}" for u in (*landing.unloadable, *landing.caches, *landing.torn)]
     refused += [one.said for one in landing.rows]
     if landing.unknown or refused:

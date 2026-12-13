@@ -277,7 +277,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
     """`L4_PANEL` installed in *stores*: `promptpotter-self/smoke`'s outer over one potter and one
     CAPO seat, each on a copy of `LAUNCHED_DATASET`'s family selecting its optimizer, the offline
     *world* answering both optimizers' calls (`offline_world.py::ByCallIdentity`)."""
-    root = stores.install_datasets_root
+    root = stores.root.install_datasets_root
     family, leaf = LAUNCHED_DATASET.split("/")
     seats = {name: f"{family}-{name}/{leaf}" for name in _SEAT_NODES}
     templates: dict[str, Asked] = {}
