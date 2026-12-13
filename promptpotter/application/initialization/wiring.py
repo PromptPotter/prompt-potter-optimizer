@@ -141,9 +141,9 @@ async def _session(
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
     await ensure_model_capabilities()
     dataset_name = dataset.name
+    if connector.owns_panel:
+        build_panel(stores, dataset)
     panel = dataset_experiment(stores, dataset, connector)
-    if panel is None and connector.owns_panel and build_panel(stores, dataset):
-        panel = dataset_experiment(stores, dataset, connector)
     experiment = None if panel is None else panel.experiment
     _verify_package_cache_scope(connector, experiment, dataset_name)
     if connector.cells_hold_the_machine:

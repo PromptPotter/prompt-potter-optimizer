@@ -1,13 +1,13 @@
-import functools
+import annotationlib
 import json
-import os
 import random
 import sys
+import typing
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
-from types import CodeType, FunctionType, ModuleType
+from types import CodeType, FunctionType
 from typing import Any
 
 from promptpotter.application.datasets.authored import DatasetDefinition, dataset_experiment
@@ -20,14 +20,12 @@ from promptpotter.domain.dataset_start import StartBlock, unstartable
 from promptpotter.domain.pipeline_schema import PipelineSchema, config_key
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import source_file, source_rows
-from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
-from promptpotter.infrastructure.store.io import write_bytes
+from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE, PANEL_STAMP_FILE
+from promptpotter.infrastructure.store.io import unlink_robust, write_bytes
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.extras import Extra
-from promptpotter.shared.hashing import ADDRESS_HEX, module_source_digest, stable_hash
-
-_PACKAGE = __name__.rpartition(".")[0]
+from promptpotter.shared.hashing import ADDRESS_HEX, normalized_defs, stable_hash
 
 Row = dict[str, Any]
 Drawn = tuple[str, str]
@@ -154,76 +152,91 @@ def _table(src: Source) -> BankLoader:
     return BankLoader(src.kind, rows, False)
 
 
-BANK_RECIPES: dict[str, Callable[[Source], BankLoader]] = {
-    "columns": _columns,
+def _rows(src: Source) -> BankLoader:
     # The rows themselves, inline: a hand-authored bank small enough to ship as its definition.
-    "rows": lambda src: _bank(src, lambda: [dict(row) for row in src["items"]]),
-    "table": _table,
-}
-"""A recipe is the code half of a cut; the ``source:`` section beside the definition is the data half
-— repo, commit and every cut parameter. ``cut_identity`` keys a held cut on both halves."""
+    return _bank(src, lambda: [dict(row) for row in src["items"]])
 
 
-def cut_identity(src: Source) -> str:
-    """A new ``rev``, cut parameter or edit to its recipe's code cuts a bank of its own."""
+BANK_RECIPES: dict[str, Callable[[Source], BankLoader]] = {"columns": _columns, "rows": _rows, "table": _table}
+
+
+def _source_identity(recipe: Callable[..., object], src: Source) -> str:
+    """What *recipe* run on *src* measures: the `source:` section as data, the seed, and the code the
+    recipe calls, prose stripped (`hashing.py::normalized_defs`), digested def by def."""
+    code = []
+    for module, name in sorted(_reached(recipe, set())):
+        defs = normalized_defs(Path(str(sys.modules[module].__file__)).read_text("utf-8"))
+        if name in defs:
+            code.append((module, name, defs[name]))
+        elif not name.startswith("__"):
+            raise ValueError(f"`{module}.{name}` is code a recipe runs and holds no top-level def to digest")
     return stable_hash(
-        [recipe_code(src.recipe), src.recipe, src.kind.value, src.repo, src.rev, dict(src.params)], length=ADDRESS_HEX
+        [stable_hash(code), BANK_SEED, src.recipe, src.kind.value, src.repo, src.rev, dict(src.params)],
+        length=ADDRESS_HEX,
     )
 
 
-def _repo_file(src: Source, out_dir: Path) -> int:
+def cut_identity(src: Source) -> str:
+    """A new ``rev``, a cut parameter, the seed or an edit to a def the recipe calls cuts a bank of its own."""
+    return _source_identity(BANK_RECIPES[src.recipe], src)
+
+
+def _repo_file(src: Source, out_dir: Path) -> None:
     """One file of a GitHub repo, verbatim, as the panel: JSON is YAML, and a byte-for-byte copy is
-    what "their panel" means. `tasks` names the key listing its tasks."""
-    text = source_file(src, src["path"])
-    write_bytes(out_dir / MATERIALIZED_PANEL_FILE, text.encode("utf-8"))
-    return len(json.loads(text)[src["tasks"]])
+    what "their panel" means."""
+    write_bytes(out_dir / MATERIALIZED_PANEL_FILE, source_file(src, src["path"]).encode("utf-8"))
 
 
-PANEL_RECIPES: dict[str, PanelRecipe] = {"repo_file": _repo_file}
+PANEL_RECIPES: dict[str, PanelRecipe] = {"repo_file": PanelRecipe(_repo_file, lambda _src: None)}
 """A recipe that BUILDS a connector-owned panel and the task directories it names, into the tenant
 tier; a connector declares its own beside these (`Connector.panel_recipes`)."""
 
 
-def _reached(value: object, seen: set[object]) -> set[ModuleType]:
-    """The modules beside this one whose code *value* runs: through every function, lambda, closure
-    and class of this module it names, a class of this package or a function of promptpotter's (the
-    row reader and the cut a recipe calls are its code, wherever they live)."""
+def _annotated(annotation: object) -> list[type]:
+    """The classes an annotation names, through `X | None` and `list[X]`."""
+    args = typing.get_args(annotation)
+    return (
+        [cls for arg in args for cls in _annotated(arg)]
+        if args
+        else [annotation]
+        if isinstance(annotation, type)
+        else []
+    )
+
+
+def _reached(value: object, seen: set[object], package: str = "") -> set[tuple[str, str]]:
+    """The `(module, top-level name)` of every def whose code *value* runs, through the globals it
+    names, its nested code, closures, the members and annotated classes of a class, within the
+    top-level package of the first value (a dependency's version is the install's, not the recipe's)."""
     if not isinstance(value, FunctionType | type) or value in seen:
         return set()
+    package = package or value.__module__.partition(".")[0]
+    if value.__module__.partition(".")[0] != package:
+        return set()
     seen.add(value)
-    if value.__module__ != __name__:
-        scope = _PACKAGE if isinstance(value, type) else _PACKAGE.partition(".")[0]
-        named = value.__module__.startswith(f"{scope}.")
-        return {sys.modules[value.__module__]} if named else set()
+    module = value.__module__
+    reached = {(module, value.__qualname__.partition(".")[0])}
     if isinstance(value, type):
-        return set().union(*(_reached(v, seen) for v in vars(value).values()))
-    cells = [cell.cell_contents for cell in value.__closure__ or ()]
-    codes = [value.__code__]
-    names: set[object] = set()
-    while codes:
-        code = codes.pop()
-        names.update(value.__globals__[n] for n in code.co_names if n in value.__globals__)
-        codes.extend(c for c in code.co_consts if isinstance(c, CodeType))
-    return set().union(*(_reached(v, seen) for v in (*names, *cells)))
-
-
-@functools.cache
-def recipe_modules(recipe: str) -> tuple[ModuleType, ...]:
-    """What a bank recipe's code IS: this module and every module of this package it runs."""
-    imported = sorted(_reached(BANK_RECIPES[recipe], set()), key=lambda m: m.__name__)
-    return (sys.modules[__name__], *imported)
-
-
-def recipe_code(recipe: str) -> str:
-    """Kept by its modules' mtimes: a served read re-digests only a recipe whose code moved on disk."""
-    modules = recipe_modules(recipe)
-    return _recipe_digest(modules, tuple(os.stat(str(m.__file__)).st_mtime_ns for m in modules))
-
-
-@functools.lru_cache(maxsize=64)
-def _recipe_digest(modules: tuple[ModuleType, ...], mtimes: tuple[int, ...]) -> str:
-    del mtimes
-    return module_source_digest(*modules)
+        parts = [getattr(m, "fget", None) or getattr(m, "__func__", m) for m in list(vars(value).values())]
+    else:
+        defs = normalized_defs(Path(str(sys.modules[module].__file__)).read_text("utf-8"))
+        parts = [cell.cell_contents for cell in value.__closure__ or ()]
+        parts += [
+            cls
+            for ann in annotationlib.get_annotations(value, format=annotationlib.Format.FORWARDREF).values()
+            for cls in _annotated(ann)
+        ]
+        codes = [value.__code__]
+        while codes:
+            code = codes.pop()
+            for name in code.co_names:
+                if name in value.__globals__:
+                    named = value.__globals__[name]
+                    parts.append(named)
+                    if name in defs and not isinstance(named, FunctionType | type):
+                        reached.add((module, name))
+            codes.extend(c for c in code.co_consts if isinstance(c, CodeType))
+    return reached.union(*(_reached(part, seen, package) for part in parts))
 
 
 def _loader(stores: Stores, src: Source) -> BankLoader:
@@ -254,15 +267,31 @@ def builds_bank(dataset: DatasetDefinition) -> bool:
     return src is not None and (src.recipe in BANK_RECIPES or src.recipe in PANEL_RECIPES)
 
 
-def build_panel(stores: Stores, dataset: DatasetDefinition) -> bool:
+def build_panel(stores: Stores, dataset: DatasetDefinition) -> None:
     """A panel recipe materializes into the tenant tier, never beside the definition — on demand,
-    per account, so no account depends on another having built it."""
+    per account, so no account depends on another having built it. A panel is laid again unless its
+    stamp (the code the recipe calls, its `source:`, what it reads beside it) is the one beside it."""
     src, connector = dataset.source, dataset.owner
     recipes = {**PANEL_RECIPES, **(connector.panel_recipes if connector else {})}
     if src is None or (recipe := recipes.get(src.recipe)) is None:
-        return False
-    recipe(src, stores.tenant_datasets.materialized_panel_dir(dataset.name))
-    return True
+        return
+    panel_dir = stores.tenant_datasets.materialized_panel_dir(dataset.name)
+    stamp = stable_hash([_source_identity(recipe.lay, src), recipe.reads(src)]).encode()
+    stamp_file = panel_dir / PANEL_STAMP_FILE
+    if stamp_file.is_file() and stamp_file.read_bytes() == stamp:
+        return
+    unlink_robust(stamp_file)
+    try:
+        recipe.lay(src, panel_dir)
+    except OSError as fault:
+        raise _source_unreachable(dataset, src, fault) from fault
+    write_bytes(stamp_file, stamp)
+
+
+def _source_unreachable(dataset: DatasetDefinition, src: Source, fault: OSError) -> Exception:
+    """The source's door: a hub or a repo this box cannot reach refuses by where it asked."""
+    asked = f"{src.kind.value} {src.repo}@{src.rev} ({type(fault).__name__})"
+    return unstartable(dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked)
 
 
 def _cut(loader: BankLoader) -> Bank:
@@ -278,9 +307,7 @@ def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     try:
         bank = _cut(_loader(stores, src))
     except OSError as fault:
-        # The source's door: a hub or a repo this box cannot reach refuses by where it asked.
-        asked = f"{src.kind.value} {src.repo}@{src.rev} ({type(fault).__name__})"
-        raise unstartable(dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked) from fault
+        raise _source_unreachable(dataset, src, fault) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
     return bank
 
