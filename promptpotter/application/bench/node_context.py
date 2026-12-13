@@ -111,8 +111,9 @@ def line_series(closing: Round, prior: Sequence[Round], difficulty: DifficultyVi
     return LevelSeriesRecord(round=closing.round, series=series)
 
 
-def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submitted: bool) -> None:
-    """Banked beside what they were composed from, so a resume asks whether that round still says the same."""
+def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, command_id: str | None) -> None:
+    """Banked beside what they were composed from, so a resume asks whether that round still says the same;
+    *command_id* is the press whose answer they are, none on a proposer's."""
     cycle, rnd, session = round_.cycle, round_.round_num, round_.cycle.session
     key_of = {int(s.id): s.key for s in session.drawn.search}
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
@@ -130,7 +131,8 @@ def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submi
                 if at == rnd
             ],
             opened_on=cycle.difficulty.stamp.reach,
-            submitted=submitted,
+            submitted=command_id is not None,
+            command_id=command_id,
         )
     )
 

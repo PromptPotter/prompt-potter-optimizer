@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Arms you submit just before a run's process dies read as applied**: if the run saved your arms answer and then died, the answer now reads applied once the run is resumed or found lost, instead of voided. Until then it reads voided.
 - **A run whose process died while it waited on your arms answer resumes at that round**: it now ends as a lost run, and starting it again resumes at the round it was holding instead of re-running rounds it had finished.
 - PromptPotter now needs Python 3.14.
 - **Run limits read the same in the webapp and the terminal**: the run-limits panel words each cap as the terminal does, the dashboard and the terminal say how many calls went past their hold and by how much, and spend no provider reported reads "unreported — price unknown — counted at its hold".

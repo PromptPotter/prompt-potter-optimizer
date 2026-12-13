@@ -2199,6 +2199,21 @@ def _listings_are_reads(tree: StepTree) -> None:
                 raise StepRefusedError(box, f"line {at} names {_LISTING}, a kind no longer filed")
 
 
+def _rounds_name_their_press(tree: StepTree) -> None:
+    """A round banked on the operator's answer names the press it answers (`RoundProposedRecord.command_id`): an
+    answer banked before that is its press unknown, null, never recovered by pairing the log and the ledger by time;
+    `submitted` keeps what was known. A line already naming it stands, so a second walk counts nothing."""
+
+    def named(_ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "round_proposed" or "command_id" in line:
+            return False
+        line["command_id"] = None
+        tree.did["round(s) filed before a round named its press"] += 1
+        return True
+
+    _mend_lines(tree, _LEDGER, named)
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2339,4 +2354,5 @@ STEPS: tuple[Step, ...] = (
     Step(
         "a0c717d2e13faede", "094c51294fe855fd", "r01c: a listing is a read; no command files one", _listings_are_reads
     ),
+    Step("094c51294fe855fd", "145770652fd15082", "r01f: a banked round names its press", _rounds_name_their_press),
 )

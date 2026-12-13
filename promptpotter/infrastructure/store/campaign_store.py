@@ -179,18 +179,25 @@ class CampaignStore:
         state = derive_run_state(cycle_dir, hop, inbox, self._jobs_dir, self.claimer(hop), own_job=own_job)
         return state._replace(inner=self.inner, runs_on=self.read(hop, CYCLE_FACTS).superseded_by)
 
-    def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
-        """A run boundary: what the cycle's loop was asked and never took stands no more, less
-        what stands for the hold *sparing* names (a launch's own)."""
+    def settle_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
+        """A run boundary: what the cycle's loop was asked and never took is settled, less what stands for the hold
+        *sparing* names (a launch's own). An answer the run banked is applied (the bank names its press, and the run
+        took the arms before it could ack), the rest voided."""
         detail = "run boundary" if sparing is None else "the launch"
         untaken = self._commands.book().untaken(self.subject(hop), sparing=sparing)
-        self._commands.void(untaken, f"{detail} of {hop.cycle_id}")
+        if not untaken:
+            return
+        answered = {r.command_id for r in self.standing_rounds(hop, moment=None).submitted.values()}
+        banked = set(untaken) & {c for c in answered if c is not None}
+        for command_id in banked:
+            self._commands.ack(command_id, "applied", "its arms were banked before its run ended")
+        self._commands.void([c for c in untaken if c not in banked], f"{detail} of {hop.cycle_id}")
 
     def declare_stop(self, hop: CycleHop, stop: RunPhaseRecord, *, error: ErrorRecord | None = None) -> None:
         """THE stop of a cycle, its run's own included: its ending, then its run boundary."""
         # Error first, so no reader finds the ending without it.
         self.append(hop, *([] if error is None else [error]), stop)
-        self.void_inbox(hop)
+        self.settle_inbox(hop)
 
     def declare_ended(self, hop: CycleHop, reason: StopReason) -> bool:
         """Ends a minted cycle on *reason*, where it has not ended; a vanished producer's only where its run is still

@@ -28,7 +28,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 |---|---|---|---|---|---|---|
 | A 1 | R04 | a launch is its job's lines | DONE | `LaunchRequest`, `Launched` 0 · 0 rows | L (moved once) | — |
 | A 2 | R05 | a fork's ask is its start | DONE | `class ForkStart` 0 · 0 rows | L (moved once), P (labels) | — |
-| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved once) | r01e: R18's box-line step; r01f: a banked answer's command, after S2; a skip's searchpoint, held on S3 |
+| A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | r01e: R18's box-line step; a skip's searchpoint, held on S3 |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
 | A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | `test_potter_wire.py` 0 unbounded lists, 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,541 · `test_facts` 223 · 2 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,579 · `test_facts` 224 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | PARTLY | edge reads 11/6 · 1 row | none | — |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decision: the served-unread fields |
@@ -67,8 +67,7 @@ stands · keys: L moved once (an empty step).
 
 Lane A, after R05 · **PARTLY** · probe: `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 · keys: L (the command log) ·
 files: `commands/`, `command_kinds.py`, `command_payloads.py`, `phases.py` · needs: `r01e` (a launch's ending on its
-box END line; waits on R18's box-line step), `r01f` (a banked answer's command, after S2), a skip's searchpoint (waits
-on S3).
+box END line; waits on R18's box-line step), a skip's searchpoint (waits on S3).
 
 - **Every launch's ending files on its box END line** (w10-jobs, r04): every launch, queued or not, is asked with
   its command id and ends on its box log ended line: the refusal no run of it declared (`JobEnded.refusal`) and what
@@ -77,12 +76,6 @@ on S3).
   `quota.py::campaigns_today` asks only whether one was filed, and `run_state.py::derive_run_state` serves a cycle's
   last claim's (`RunState.refused_with`). Root: a launch's ending is its command's, filed once by kind. **Rides
   with:** area 06's chain, `r01e` (designed after R18's box-line step). **Re-test:** a released launch's ending is read off its command.
-- **A banked answer reads `voided`** (r01b, 12-12): an arms answer is banked before its ack
-  (`runner/round.py::operator_arms`, `_take`). A producer lost between the two leaves a resume that uses the banked
-  answer (`standing.submitted`), while the command reads `voided`, because its hold was released. The banked
-  `RoundProposedRecord` names no command. Root: a banked round names the command it answers, so the press reads what
-  took it (key L, one step). **Rides with:** `r01f`, after S2. **Re-test:** a producer killed between bank and ack, then
-  resumed, leaves the press `applied`.
 - **A skip names no searchpoint** (r01b, 12-12): a `skip-searchpoint` asked for candidate A and taken after A's walk
   ended cuts the next candidate's walk. `SkipSearchpointPayload` names no candidate. Root: a skip names what it skips,
   and only that walk takes it (key L, one step). **Rides with:** held on S3. **Re-test:** a skip taken after its

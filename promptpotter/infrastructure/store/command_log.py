@@ -405,7 +405,7 @@ class CommandBook:
 
     def untaken(self, subject: Subject, *, sparing: str | None = None) -> list[str]:
         """The loop commands on *subject* accepted and never taken, less an ``auto`` look-ahead, which is a mode, and
-        less those standing for the hold *sparing* names: what a run boundary voids. One whose hold released reads
+        less those standing for the hold *sparing* names: what a run boundary settles. One whose hold released reads
         ``voided`` already, and the boundary's ack ends it on the log too."""
         kept = self.controls(subject).lookahead
         keep = kept.command_id if kept is not None and kept.press.auto else None
@@ -518,7 +518,8 @@ class CommandLog(Log[CommandLogRow]):
         self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail))
 
     def void(self, command_ids: Sequence[str], detail: str) -> None:
-        """Ends each of *command_ids* ``voided``: a run boundary's untaken presses (`CommandBook.untaken`), the
+        """Ends each of *command_ids* ``voided``: a run boundary's untaken presses (`CommandBook.untaken`) no bank
+        names (`CampaignStore.settle_inbox`), the
         answers a gate closed on another (`RunControl.void_submissions`), or one asked before its gate opened
         (`RunControl.standing_submission`)."""
         if command_ids:

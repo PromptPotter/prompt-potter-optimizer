@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from typing import Any, Literal, Self
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arms import ArmRole, ArmState, Proposal
 from promptpotter.domain.optimizer_state import OptimizerState
@@ -114,6 +114,16 @@ class RoundProposedRecord(CycleRecord):
     # The ruler lines the round opened on: a re-entry draws on them, never on a fold since.
     opened_on: RulerReach
     submitted: bool = False
+    command_id: str | None = Field(
+        description="The `submit-arms` press these arms answer; null on a proposer's round, and on an answer banked"
+        " before a round named its press (unknown)."
+    )
+
+    @model_validator(mode="after")
+    def _a_press_is_an_answer(self) -> Self:
+        if self.command_id is not None and not self.submitted:
+            raise ValueError("a round names a press only where the operator's answer is what it banked")
+        return self
 
 
 class ArmRecord(CycleRecord):

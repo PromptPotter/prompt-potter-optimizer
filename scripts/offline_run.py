@@ -328,6 +328,10 @@ HEALS: dict[str, tuple[Heal, ...]] = {
     "L2ContextOutput_0": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
 }
 UNHEALED_LEG = "unhealed"
+# Potter's one-round campaign under `arm_gate: review`, paused after its origin: its resume, a process of its own,
+# banks the draft the operator keeps at round 1's gate and is killed before it acks the press; the next resume's
+# round takes the banked arms (`runner/round.py::operator_arms`).
+BANKED_ARMS = "banked-arms"
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # one of its two straight draws must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
@@ -1227,6 +1231,11 @@ def at_gate(last: dict[str, Any]) -> bool:
     return bool(last["record_type"] == "run_phase" and last["state"]["run_phase"] == "gate")
 
 
+def banked_answer(last: dict[str, Any]) -> bool:
+    """Whether a ledger line *last* banks the operator's answer: a round proposed on arms a press submitted."""
+    return bool(last["record_type"] == "round_proposed" and last["submitted"])
+
+
 def world_half(harness: Harness) -> bytes:
     """What `banked` reads off a harness, as one process's world counted it: its sends' bills, its calls, its cells
     and its unrouted sends, as one line of JSON."""
@@ -1252,33 +1261,68 @@ asyncio.run(offline_run.lost_launch(*sys.argv[1:]))
 """
 
 
-async def lost_launch(workspace: str, rows: str, parks: str) -> NoReturn:
-    """`GATE_LOST`'s first launch, in a process of its own: parked for good, its world's half said on stdout, once
-    the ledger line it just appended satisfies *parks*, a function of this module. A readout sink is called inside
-    the append that fed it (`read_model.py::LedgerIndex.land`), before the append returns to the run."""
+async def lost_launch(workspace: str, rows: str, parks: str, resumes: str, tells: str) -> NoReturn:
+    """A lost launch, in a process of its own: parked for good, its world's half said on stdout, once the ledger line
+    it just appended satisfies *parks*, a function of this module; where *tells* names one, `told` is said once at the
+    first line satisfying it, and the run goes on. It resumes the campaign's paused cycle where *resumes* is set, else
+    launches it first. A readout sink is called inside the append that fed it
+    (`read_model.py::LedgerIndex.land`), before the append returns to the run."""
     out, parks_when = Path(workspace), globals()[parks]
+    tells_when = globals()[tells] if tells else None
     config, harness, stores = reviewed_world(out, int(rows))
+    told = False
 
     def parking(_line: str) -> None:
-        if parks_when(json.loads(leg_ledger_path(out).read_bytes().splitlines()[-1])):
+        nonlocal told
+        last = json.loads(leg_ledger_path(out).read_bytes().splitlines()[-1])
+        if tells_when is not None and not told and tells_when(last):
+            told = True
+            sys.stdout.buffer.write(b"told\n")
+            sys.stdout.buffer.flush()
+        if parks_when(last):
             sys.stdout.buffer.write(b"parked " + world_half(harness) + b"\n")
             sys.stdout.buffer.flush()
             threading.Event().wait()
 
-    await run_campaign(DATASET, stated(config), stores=stores, readout_sink=parking, budget=Budget(), mode=RunMode())
+    launched = _run_hop(stores) if resumes else DATASET
+    await run_campaign(
+        launched,
+        None if resumes else stated(config),
+        stores=stores,
+        readout_sink=parking,
+        budget=Budget(),
+        mode=RunMode(),
+    )
     raise SystemExit("offline run: the launch ran past the line that parks it")
 
 
 async def lost_child(
-    workspace: Path, parks_when: Callable[[dict[str, Any]], bool], *, rows: int, harness: Harness, stores: Stores
+    workspace: Path,
+    parks_when: Callable[[dict[str, Any]], bool],
+    *,
+    rows: int,
+    harness: Harness,
+    stores: Stores,
+    resumes: bool = False,
+    tells: Callable[[dict[str, Any]], bool] | None = None,
+    on_told: Callable[[], Awaitable[None]] | None = None,
 ) -> CycleHop:
-    """A first launch of `GATE_LOST`'s campaign run in a process of its own (`lost_launch`) and lost: parked as its
-    ledger's last line satisfies *parks_when* (a function of this module, named across the process line), killed, its
-    token handed on by the kernel, and its sends counted into *harness*, as if one world answered both. Returns its
-    cycle's hop. Each wait reads the launch's stdout, so a launch that dies ends it."""
+    """A launch of the leg's campaign run in a process of its own (`lost_launch`) and lost: a first launch, or the
+    resume of its paused cycle where *resumes* is set; parked as its ledger's last line satisfies *parks_when* (a
+    function of this module, named across the process line), killed, its token handed on by the kernel, and its sends
+    counted into *harness*, as if one world answered both. Where *tells* is given, the launch says `told` at the first
+    line satisfying it (also a function of this module) and *on_told* runs then, before the wait for the park. Returns
+    its cycle's hop. Each wait reads the launch's stdout, so a launch that dies ends it."""
     with (workspace / "launch.log").open("w", encoding="utf-8") as log:
         launch = await asyncio.create_subprocess_exec(
-            *child_line(_LOST_LAUNCH, str(workspace), str(rows), parks_when.__name__),
+            *child_line(
+                _LOST_LAUNCH,
+                str(workspace),
+                str(rows),
+                parks_when.__name__,
+                "1" if resumes else "",
+                tells.__name__ if tells else "",
+            ),
             cwd=workspace,
             env=child_env() | leg_env(data_root(workspace)),
             stdout=asyncio.subprocess.PIPE,
@@ -1286,6 +1330,11 @@ async def lost_child(
         )
         assert launch.stdout is not None
         try:
+            if tells is not None:
+                if await launch.stdout.readline() != b"told\n":
+                    raise SystemExit(f"offline run: the launch ended before it told: {log.name}")
+                assert on_told is not None, "a launch told is answered"
+                await on_told()
             said, _, half = (await launch.stdout.readline()).partition(b" ")
             if said != b"parked":
                 raise SystemExit(f"offline run: the launch ended before it parked: {log.name}")
@@ -1342,6 +1391,35 @@ async def run_gate_lost(workspace: Path, *, rows: int) -> None:
     ]:
         raise SystemExit(f"offline run: the resume entered round {below[0]}, below the gate's round {gate_round}")
     await banked(stores, session, result, harness, workspace, name=GATE_LOST, bench_trigger="at_end")
+
+
+async def run_banked_arms(workspace: Path, *, rows: int) -> None:
+    """`BANKED_ARMS`: its origin closed and paused here; resumed in a process of its own (`lost_child`) to round
+    1's arms gate, where the operator keeps the first draft once that launch says its ledger opened the gate; the
+    launch killed as its ledger banks the answer and, once the kernel hands its token on, the cycle resumed here
+    again, which opens no second gate."""
+    config, harness, stores = reviewed_world(workspace, rows)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=0, mode=RunMode()
+    )
+    if result.end.reason != StopReason.PAUSED:
+        raise SystemExit(f"offline run: the origin's launch ended {result.end.reason}, never paused")
+    origin = session.hop
+
+    async def press() -> None:
+        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, keep=[0]))
+
+    hop = await lost_child(
+        workspace, banked_answer, rows=rows, harness=harness, stores=stores, resumes=True, tells=at_gate, on_told=press
+    )
+
+    def gate_shut(line: str) -> None:
+        print(line)
+        if at_gate(json.loads(leg_ledger_path(workspace).read_bytes().splitlines()[-1])):
+            raise SystemExit("offline run: the resume opened the arms gate again, which no press answers")
+
+    session, result = await run_campaign(hop, stores=stores, readout_sink=gate_shut, budget=Budget(), mode=RunMode())
+    await banked(stores, session, result, harness, workspace, name=BANKED_ARMS, bench_trigger="at_end")
 
 
 def mixed_panel(stores: Stores, dataset: str) -> None:
@@ -2573,9 +2651,9 @@ def paused_after(rounds: int) -> int:
 
 
 def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> list[Leg]:
-    """Potter's own legs: its pause inside a bench pass and its refusal there; and where *potter*
-    (rounds past the one they pause at), its fork at every L2, its heals, its L4, its crossover,
-    arrival order, lowered cap and metered account."""
+    """Potter's own legs: its pause inside a bench pass and its refusal there, a first launch lost at its arms gate,
+    and its arms gate answered by a producer lost before its ack; and where *potter* (rounds past the one they pause
+    at), its fork at every L2, its heals, its L4, its crossover, arrival order, lowered cap and metered account."""
     # Potter's warm line adopts past its origin, so its end pass grades a selection to pause in.
     benched = (*warmly, "--pause-in-bench")
     table = [
@@ -2583,6 +2661,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", BENCH_REFUSED, (*benched, "--refuse-in-bench"), "a refusal inside a bench pass"),
         # One round past its origin whatever the run's rounds, as `GATED`'s.
         Leg("potter", GATE_LOST, ("--gate-lost",), "a first launch lost at its arms gate"),
+        Leg("potter", BANKED_ARMS, ("--banked-arms",), "a producer lost between an answer's bank and its ack"),
     ]
     if not potter:
         return table
@@ -2727,6 +2806,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--rebase", {"action": "store_true"}),
         ("--gated", {"action": "store_true"}),
         ("--gate-lost", {"action": "store_true"}),
+        ("--banked-arms", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
@@ -2755,6 +2835,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_gated(args.child, workspace, rows=args.rows))
         elif args.gate_lost:
             asyncio.run(run_gate_lost(workspace, rows=args.rows))
+        elif args.banked_arms:
+            asyncio.run(run_banked_arms(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(run_l4(workspace, args.l4, rows=args.rows))
         else:
