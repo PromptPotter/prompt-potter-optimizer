@@ -4361,7 +4361,7 @@
           },
           "spend_metered": {
             "$ref": "#/components/schemas/MeteredSpend",
-            "description": "The cycle's spend under the campaign's ceiling meter."
+            "description": "The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."
           },
           "stop": {
             "anyOf": [

@@ -87,7 +87,7 @@ export function SpendBuckets({
             prefix: l.kind.sent ? l.kind.prefix : null,
             total: false,
           })),
-          { key: "total", label: "Total", usd: metered, prefix: null, total: true },
+          { key: "total", label: "Line total", usd: metered, prefix: null, total: true },
         ]}
         getRowId={(r) => r.key}
       />

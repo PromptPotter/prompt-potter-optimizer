@@ -401,6 +401,24 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
    band, and its origin has headroom over its constant-answer floor. A standing leaderboard of seats ranks
    each by how much outer signal it returns per dollar. Each panel is drawn from the top of that leaderboard;
    below the top, a seat is retired. Spend on L4 rises only after the gain per dollar is characterized.
+9. **The optimizer's own configuration, searched outward from a published start** (once L4 leaves beta). A
+   preset is one point in potter's configuration space. NPO ([2608.27266](https://arxiv.org/abs/2608.27266)) is
+   the simplest point that matches GEPA: one lineage, a raw window of the last W iterations' traces, every
+   revision kept. That is potter minus its structure. A run starts there and the search widens in three rings:
+   - **Within a run, L2/L3 tune what L1 sees.** The window and fidelity of L1's evidence are one `l1_layout`
+     value ([#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). L2 writes it, so a run
+     started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
+   - **Across runs, L4 learns those parameters.** A layer's steer is a lever
+     (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
+     as the outer origin.
+   - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
+     size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. Today only llm
+     nodes declare levers (`application/optimizer_contract.py::LlmNode.outer_levers`).
+
+   Structure moves across runs only, never within one, so every inner run measures one configuration. The scorer
+   and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
+   default, per dollar. NPO as a preset is
+   [#95](https://github.com/PromptPotter/prompt-potter-optimizer/issues/95).
 
 ## Variation and pools
 

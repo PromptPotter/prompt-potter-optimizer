@@ -60,6 +60,7 @@ from promptpotter.domain.hierarchy import (
     InnerCycleOutline,
     entries_under,
 )
+from promptpotter.domain.money_text import bill_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
 from promptpotter.domain.spend import SPEND_KIND_LABELS
@@ -168,7 +169,8 @@ def stops(lines: Iterable[dict[str, Any]]) -> Iterator[tuple[int, StopReason, in
 class ServedCycle(NamedTuple):
     """A cycle as its two doors serve it, its tree entry and its dashboard, beside the ledger lines
     they are folded from as written: its own, its chain's (its parents' up to each fork's cut, then
-    its own) and those each L4 inner cycle of that chain filed; and the account's book. *paused* is
+    its own) and those each L4 inner cycle of that chain filed (`own_nested`: of its own ledger alone);
+    and the account's book. *paused* is
     the cycle as its dashboard stood at each pause its own ledger declares inside a round, beside its
     lines up to that pause (an L4 outer's none: an inner send has no place in its line order)."""
 
@@ -177,6 +179,7 @@ class ServedCycle(NamedTuple):
     own: list[dict[str, Any]]
     chain: list[dict[str, Any]]
     nested: list[dict[str, Any]]
+    own_nested: list[dict[str, Any]]
     book: WrittenBook
     paused: list[ServedCycle]
 
@@ -270,6 +273,7 @@ class ServedLeg:
                 own = lines(at.ledger)
                 chain = [line for ledger, cut in spans for line in lines(ledger)[:cut]]
                 nested = [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in lines(inner)]
+                own_nested = [line for inner in inner_cycle_ledgers(at.ledger) for line in lines(inner)]
                 paused: list[ServedCycle] = []
                 pauses = [line for line, reason, _, inside in stops(own) if reason == StopReason.PAUSED and inside]
                 for line in [] if nested else pauses:
@@ -283,8 +287,8 @@ class ServedLeg:
                     upto = own[: line + 1]
                     # Its own ledger is the chain's last span, read whole.
                     before = chain[: len(chain) - len(own) + line + 1]
-                    paused.append(ServedCycle(entry, moment, upto, before, [], book, []))
-                cycles.append(ServedCycle(entry, dashboard, own, chain, nested, book, paused))
+                    paused.append(ServedCycle(entry, moment, upto, before, [], [], book, []))
+                cycles.append(ServedCycle(entry, dashboard, own, chain, nested, own_nested, book, paused))
         home = stores.root.projects_root.parent
         on_disk = list(home.glob("**/cycles/*/.runtime/cycle_events.jsonl"))
         assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
@@ -390,6 +394,32 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield f"{where} was billed {tokens} tokens, served {metered.billed_tokens}"
         if metered.bill.startswith("≥") is not unpriced:
             yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.bill}"
+
+
+def row_spend_is_its_own_filed_bill(leg: ServedLeg) -> Iterator[str]:
+    """A cycle's row at the tree serves, as its Spend, the bill its own ledger's sends and its own L4
+    inner ledgers' filed on the account's book: never its parents' prefix, which a fork's chain holds."""
+    judged, nested_billed = 0, False
+    for cycle in leg.cycles:
+        served = next((f for f in cycle.entry.figures if f.key == "spend"), None)
+        if served is None:
+            yield f"{cycle.entry.address} serves no spend figure"
+            continue
+        filed = sum(
+            price["usd"]
+            for line in (*cycle.own, *cycle.own_nested)
+            if line["record_type"] == "token_usage"
+            and (bill := cycle.book.bill(line)) is not None
+            and (price := bill["price"])["read"] == "reported"
+        )
+        judged += filed > 0
+        nested_billed |= bool(cycle.own_nested) and filed > 0
+        if served.value != bill_text(filed, floor=False):
+            yield f"{cycle.entry.address} filed {filed}, row says {served.value}"
+    if leg.stores.root.projects_root.parent.parent.name in (ARRIVED, CAPPED, UNPRICED) and not judged:
+        yield "no cycle of this leg bills in dollars: the rule held vacuously"
+    if any(cycle.own_nested for cycle in leg.cycles) and not nested_billed:
+        yield "no L4 outer's row folds its inner runs: the rule held vacuously"
 
 
 def _near(a: list[float], b: list[float]) -> bool:
@@ -927,7 +957,7 @@ class Invariant(NamedTuple):
 _L4 = ((NESTED, ""), (FULL, f"{L4}-{L4_PIN}"))
 # The walks that press past the record: a press, its resume, and a press under arrival order and a cap.
 _PRESSED = ((FULL, PRESSED), (FULL, PRESSED_RESUMED), (FULL, ARRIVED), (FULL, CAPPED))
-# The legs whose sends are billed in dollars; every other bills none.
+# The legs that press billing's edges: arrival order, a cap, an unpriced model. Other legs bill too (controlled, diverged).
 _BILLED = ((FULL, ARRIVED), (FULL, CAPPED), (FULL, UNPRICED))
 
 INVARIANTS: tuple[Invariant, ...] = (
@@ -940,6 +970,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(read_within_draw, _PRESSED),
     # No leg feeds its `≥` (a send nothing priced): `unpriced/`'s sends are priced off the host's row.
     Invariant(round_bills_as_filed, _BILLED),
+    Invariant(row_spend_is_its_own_filed_bill, (*_BILLED, *_L4, (FULL, REBASED))),
     # No leg feeds its `sends.unknown` branch (an arm's pass filing a send naming no arm): none sends one.
     Invariant(
         arm_bills_as_filed,

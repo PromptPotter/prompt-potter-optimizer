@@ -21,14 +21,13 @@ from promptpotter.domain.campaign import (
     CampaignRunsWith,
     Compare,
     LifecycleFilter,
-    ceiling_meter,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
-from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dashboard_rows import run_said
 from promptpotter.domain.hierarchy import (
     CANDIDATE_STANDING_INFO,
@@ -62,7 +61,6 @@ from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import UserSpend, calls_rate_priced
-from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
@@ -105,16 +103,10 @@ def _state_row(status: RunStatus) -> Figure:
     return Figure(key="state", tone=status.tone, label="State", value=status.label)
 
 
-def _spend_row(spent: MeteredSpend, unreported_usd: float) -> Figure:
-    """An unpriced bill's bound is held on the charge book, not its ledger: said beside the bill."""
-    said = f"up to {usd_text(unreported_usd)} more unreported" if unreported_usd > 0 else None
-    return _figure("spend", "Spend", spent.bill, said or spent.rate_priced_line)
-
-
-def _lifetime_row(spent: UserSpend) -> Figure:
+def _spend_figure(key: FigureKey, label: str, spent: UserSpend) -> Figure:
     return _figure(
-        "spend_lifetime",
-        "Spent",
+        key,
+        label,
         LifetimeSpend.of(spent).bill,
         f"up to {usd_text(spent.unreported_usd)} more unreported"
         if spent.sends_unreported
@@ -151,7 +143,7 @@ def _cycle_figures(
     runs_with: CampaignRunsWith | None,
     *,
     on_live_cycle: bool,
-    unreported_usd: float,
+    spent: UserSpend | None,
     lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
@@ -159,7 +151,11 @@ def _cycle_figures(
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models)))
-    rows.append(_spend_row(facts.spend, unreported_usd))
+    rows.append(
+        _figure("spend", "Spend", "—", "a replay reads no bill")
+        if spent is None
+        else _spend_figure("spend", "Spend", spent)
+    )
     if not on_live_cycle or bench is not None:
         said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench.said
         rows.append(Figure(**dict(said)))
@@ -274,9 +270,8 @@ def cycle_entry(
     limits = binding_run_limits(stores, at, line.value, run)
     # Before its first launch a cycle declares no wiring, so its campaign's declared cap binds.
     cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
-    spent = MeteredSpend.of(
-        stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment).spend, ceiling_meter(campaign.declaration.purpose)
-    )
+    # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
+    spent = None if moment is not None else spent_under(stores.charges, stores.campaigns.cycle_dir(hop)).total
     mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
@@ -297,7 +292,6 @@ def cycle_entry(
         standing=index.standing,
         rounds_closed=index.rounds_closed,
         elects_on=index.elects_on,
-        spend=spent,
         bench=bench,
         verify=None if moment is not None else cycle_verify(stores, at),
         deep=None,
@@ -313,7 +307,7 @@ def cycle_entry(
             cap,
             runs_with,
             on_live_cycle=hop == holder,
-            unreported_usd=spent_under(stores.charges, stores.campaigns.cycle_dir(hop)).total.unreported_usd,
+            spent=spent,
             lives=None
             if (lives := None if line.value is None else line.value.optimization.lives) is None
             else stores.campaigns.standing_rounds(hop, moment=moment).lives(lives),
@@ -446,9 +440,11 @@ def campaign_entry(
         label=campaign_label(campaign),
         tags=_campaign_tags(campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
-        figures=[_state_row(state.status), _lifetime_row(lifetime)]
+        figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]
         if live is None
-        else [_lifetime_row(lifetime) if row.key == "spend" else row for row in live.figures],
+        else [
+            _spend_figure("spend_lifetime", "Spent", lifetime) if row.key == "spend" else row for row in live.figures
+        ],
         lines=[caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)] if live is None else live.lines,
         state=state,
         span=campaign_span(campaign, held),
@@ -484,7 +480,7 @@ def unstarted_entry(stores: Stores, draft: DraftFile, *, start: LaunchStage | No
             HierarchyTag(kind="dataset", value=dataset, label=dataset),
             HierarchyTag(kind="lifecycle", value=lifecycle, label=lifecycle),
         ],
-        figures=[_lifetime_row(spent)],
+        figures=[_spend_figure("spend_lifetime", "Spent", spent)],
         lines=[],
         span=HierarchySpan(opened_at=draft.created_at, last_at=draft.updated_at),
     )

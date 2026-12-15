@@ -719,8 +719,6 @@ export interface CycleEntryFacts {
   rounds_closed: number;
   /** The column its newest election elected on; null before one. */
   elects_on: 'fitness' | 'composite' | null;
-  /** Its line's bill at the moment: fork prefix, then own. */
-  spend: MeteredSpend;
   /** The bench, on the cycle holding the line; null elsewhere. */
   bench: ReadBench | UnreadBench | null;
   /** Whether `verify-candidate` is admitted now; null under a moment. */
@@ -952,49 +950,6 @@ export interface StandingLift {
   level: number;
   /** The measurand the rung it sits on read. */
   measurand: Measurand;
-}
-
-/** What a run's spend caps have counted, in the units they meter, by kind, and
- * its words. */
-export interface MeteredSpend {
-  meter: 'bill' | 'search_incurred';
-  metered_usd: number;
-  billed_usd: number;
-  rate_priced_usd: number;
-  incurred_usd: number;
-  billed_tokens: number;
-  kinds: Record<string, KindSpend>;
-  replay_share: number | null;
-  /** The bill as a person reads it: `≥` where it is a floor. */
-  bill: string;
-  /** What our rate priced, said beside the bill; null where no call was. */
-  rate_priced_line: string | null;
-  /** What share of the search a replay served free. */
-  replay_line: string;
-  /** Each kind in the meter's units: those inside the caps, then those beside. */
-  buckets_line: string;
-}
-
-/** One spend kind as every surface reads it: metered, billed, rate-priced and
- * incurred. */
-export interface KindSpend {
-  counted: boolean;
-  sent: boolean;
-  metered_usd: number;
-  billed_usd: number;
-  rate_priced_usd: number;
-  incurred_usd: number;
-  tokens: number;
-  prefix: PrefixReading;
-}
-
-/** A provider's prefix-cache discount as every surface reads it, served whole. */
-export interface PrefixReading {
-  state: 'discounted' | 'cold' | 'unreported' | 'replayed';
-  /** Null on `unreported` and `replayed`. */
-  share: number | null;
-  /** `c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖. */
-  badge: string;
 }
 
 export interface ReadBench {
@@ -1476,6 +1431,15 @@ export interface TokenAccount {
   cache_write: number | null;
 }
 
+/** A provider's prefix-cache discount as every surface reads it, served whole. */
+export interface PrefixReading {
+  state: 'discounted' | 'cold' | 'unreported' | 'replayed';
+  /** Null on `unreported` and `replayed`. */
+  share: number | null;
+  /** `c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖. */
+  badge: string;
+}
+
 /** What one arm's round decided about it. Built by :meth:`of` alone. */
 export interface ArmElection {
   /** The round has held its election: what tells a crownless round from a scoring
@@ -1709,7 +1673,8 @@ export interface ServedDashboard {
   /** Each anchored dial's level, by term. */
   composite_fitness_anchors: Record<string, number> | null;
   lookahead: SampleLookahead;
-  /** The cycle's spend under the campaign's ceiling meter. */
+  /** The cycle's line's spend under the campaign's ceiling meter: its fork parents'
+   * spend up to each cut, then its own. */
   spend_metered: MeteredSpend;
   spend_by_round: SpendByRound;
   /** This cycle's spend in the campaign's meter, the CLI's stop line. */
@@ -2181,6 +2146,40 @@ export interface LookaheadAbreastStep {
   label: string;
   /** What a press of it sends, a hover away. */
   hint: string;
+}
+
+/** What a run's spend caps have counted, in the units they meter, by kind, and
+ * its words. */
+export interface MeteredSpend {
+  meter: 'bill' | 'search_incurred';
+  metered_usd: number;
+  billed_usd: number;
+  rate_priced_usd: number;
+  incurred_usd: number;
+  billed_tokens: number;
+  kinds: Record<string, KindSpend>;
+  replay_share: number | null;
+  /** The bill as a person reads it: `≥` where it is a floor. */
+  bill: string;
+  /** What our rate priced, said beside the bill; null where no call was. */
+  rate_priced_line: string | null;
+  /** What share of the search a replay served free. */
+  replay_line: string;
+  /** Each kind in the meter's units: those inside the caps, then those beside. */
+  buckets_line: string;
+}
+
+/** One spend kind as every surface reads it: metered, billed, rate-priced and
+ * incurred. */
+export interface KindSpend {
+  counted: boolean;
+  sent: boolean;
+  metered_usd: number;
+  billed_usd: number;
+  rate_priced_usd: number;
+  incurred_usd: number;
+  tokens: number;
+  prefix: PrefixReading;
 }
 
 /** The cycle's bill per round, keyed by kind across rounds, in round order. */
@@ -5491,7 +5490,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4999225c89184143";
+export const SERVED_CONTRACT = "db399d85cef94a93";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

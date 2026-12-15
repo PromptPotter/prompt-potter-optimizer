@@ -21,6 +21,7 @@ from journeys.served_leg import (
     no_closed_round_reentered,
     read_within_draw,
     round_bills_as_filed,
+    row_spend_is_its_own_filed_bill,
     served_cap_is_its_books_count,
     stop_as_declared,
     walked_once,
@@ -60,6 +61,10 @@ def test_a_rounds_arms_and_parent_read_no_row_past_its_draw(otherwise_than_filed
 
 def test_a_rounds_bill_is_what_its_own_sends_filed_as_billed(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, round_bills_as_filed)
+
+
+def test_a_cycle_rows_spend_is_what_its_own_ledgers_sends_filed(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, row_spend_is_its_own_filed_bill)
 
 
 def test_an_arms_bill_is_its_own_sends_and_with_the_remainder_sums_to_its_rounds(

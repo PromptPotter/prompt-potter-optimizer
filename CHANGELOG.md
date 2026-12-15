@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A cycle's row in the tree reads its spend from your account's bill**, so opening the tree no longer re-reads every inner run of a nested run. A forked cycle's row shows what that cycle paid, not its parent's spend before the fork; the campaign row still shows the whole. A replayed moment shows no spend on a row. A run's spend table reads "Line total", for it counts a fork's parents' spend before the cut.
 - **An outer run's tree shows each inner run as one row**: its rounds and candidates open when you expand it, so a self-optimization run's tree loads several times faster.
 - **After an upgrade, a read waits for your data to move**: a read command (or a host assistant's read) on data not yet moved to the new version refuses and names `python -m promptpotter land-data`; starting the server or any command that writes moves the data as before.
 - **The first listing after the server starts no longer waits on re-reading every run**: the server prepares it at start, and `/health` says how far it got.

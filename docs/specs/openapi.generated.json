@@ -5190,10 +5190,6 @@
             ],
             "description": "Null on a root, and on a cut from another tree."
           },
-          "spend": {
-            "$ref": "#/components/schemas/MeteredSpend",
-            "description": "Its line's bill at the moment: fork prefix, then own."
-          },
           "standing": {
             "anyOf": [
               {
@@ -5237,7 +5233,6 @@
           "standing",
           "rounds_closed",
           "elects_on",
-          "spend",
           "bench",
           "verify",
           "deep"
@@ -17830,7 +17825,7 @@
           },
           "spend_metered": {
             "$ref": "#/components/schemas/MeteredSpend",
-            "description": "The cycle's spend under the campaign's ceiling meter."
+            "description": "The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."
           },
           "stop": {
             "anyOf": [

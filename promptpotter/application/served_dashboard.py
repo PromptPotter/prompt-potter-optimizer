@@ -265,7 +265,9 @@ class ServedDashboard(DashboardFacts):
     composite_fitness_weights: dict[str, float] | None = Field(description="An anchored formula's `{term: weight}`.")
     composite_fitness_anchors: dict[str, float] | None = Field(description="Each anchored dial's level, by term.")
     lookahead: SampleLookahead
-    spend_metered: MeteredSpend = Field(description="The cycle's spend under the campaign's ceiling meter.")
+    spend_metered: MeteredSpend = Field(
+        description="The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."
+    )
     spend_by_round: SpendByRound
     metered_line: str = Field(description="This cycle's spend in the campaign's meter, the CLI's stop line.")
     cap_lines: list[str] = Field(
