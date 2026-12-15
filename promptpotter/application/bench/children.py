@@ -173,25 +173,23 @@ def length_failures(child: OptSearchPoint, main: OptSearchPoint, budget: int | N
     ]
 
 
-# The spec's `SKILL.md` limit, 500 lines, less the 5 `connectors/harbor.py::_write_skill` writes
-# above the body (`---`, `name`, `description`, `---`, a blank line).
-SKILL_BODY_MAX_LINES = 500 - 5
-
-
-def skill_body_failures(child: OptSearchPoint, schema: PipelineSchema, delivery: Delivery) -> list[ValidationFailure]:
+def skill_body_failures(
+    child: OptSearchPoint, schema: PipelineSchema, delivery: Delivery, *, max_lines: int | None
+) -> list[ValidationFailure]:
     """The WHOLE body, never the delta: the limit is the file's, crossed by a line grown from 499.
-    Only where the prompt is a skill the agent opens (``on_demand``)."""
-    if visibility_of(delivery) != "on_demand":
+    Only where the prompt is a skill the agent opens (``on_demand``) and its connector bounds the body
+    (`Connector.prompt_body_max_lines`)."""
+    if visibility_of(delivery) != "on_demand" or max_lines is None:
         return []
     return [
         ValidationFailure(
             axis=f"{node.name}.prompt",
             value=f"{lines} lines",
-            allowed=[str(SKILL_BODY_MAX_LINES)],
+            allowed=[str(max_lines)],
             reason=ValidationReason.OVER_CEILING,
         )
         for node in schema.prompt_nodes()
-        if (lines := len(child.render(node).strip().splitlines())) > SKILL_BODY_MAX_LINES
+        if (lines := len(child.render(node).strip().splitlines())) > max_lines
     ]
 
 

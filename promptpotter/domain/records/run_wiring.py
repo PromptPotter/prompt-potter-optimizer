@@ -8,7 +8,7 @@ from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.phases import CampaignPhase
-from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_params import NodeCall, OperatorCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineSchema
 from promptpotter.domain.records import CycleRecord
@@ -121,7 +121,7 @@ class MintLaid(FrozenModel):
     binds keeps (`session.py::Launch.bound`): an account leaving the tier moves no minted run."""
 
     # The free tier's launch defaults (`free_tier.py::free_tier_overlay`).
-    free_tier_overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    free_tier_overlay: dict[str, NodeCall] = Field(default_factory=dict)
     # Per knob by its dotted config path, a bench knob's or an optimizer node's, the last layer
     # that set it; `default` where none did.
     stamps: dict[str, ParamLayer] = Field(default_factory=dict)
@@ -132,7 +132,7 @@ class PipelineRead(FrozenModel):
 
     declaration: dict[str, Any]
     # The definition's half of that read, which a campaign outliving its dataset dir still folds.
-    dataset_overlay: dict[str, NodeCall]
+    dataset_overlay: dict[str, OperatorCall]
     # The connector endpoint it named (`DatasetDefinition.endpoint`); `None`: the connector's one.
     endpoint: str | None = None
     laid: MintLaid = Field(default_factory=MintLaid)
@@ -150,7 +150,7 @@ class ResolvedRunRecord(CycleRecord):
     # The roster a connector only NAMES can move under its name; the one every round measured stands.
     experiment: dict[str, Any] | None
     # What the resolution read of a model card: the floor it laid per node (`Resolution.model_floors`).
-    model_floors: dict[str, dict[str, Any]]
+    model_floors: dict[str, NodeCall]
     # By dotted path, the value of each leaf the defaults laid at the mint (`authored.py::default_laid`),
     # FIRST wins; ``None``: minted before a mint filed them, so a resume's bench drift reads unknown.
     default_laid: dict[str, Any] | None

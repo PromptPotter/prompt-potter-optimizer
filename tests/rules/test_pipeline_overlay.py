@@ -10,6 +10,7 @@ from promptpotter.domain.pipeline_schema import (
     NodeConfigParam,
     NodeKind,
     NodeSearchNarrowing,
+    ParamFacts,
     ParamIntent,
     PipelineNode,
     pickable,
@@ -79,7 +80,9 @@ def test_a_steer_the_campaign_never_sanctioned_cannot_pass_as_a_clean_fork() -> 
     ], "a bound cost lever offered its permitted values, which the verdict refuses"
     # A line's steer reads against the campaign's own narrowing, never its laid one.
     probe = _connector_config(optimizer_narrowing={"solve": {"param_allowed_values": {"model": ["a", "b"]}}})
-    solve = PipelineNode(name="solve", kind=NodeKind.LLM, tunes_llm=False, param_types={"model": "string"})
+    solve = PipelineNode(
+        name="solve", kind=NodeKind.LLM, tunes_llm=False, params={"model": ParamFacts(json_type="string")}
+    )
     steering = LaidSpan(
         start=CycleStart(pipeline_overlay={"solve": {"model": "x"}}),
         scoring_lock=None,

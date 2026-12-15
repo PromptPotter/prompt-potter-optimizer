@@ -4,7 +4,7 @@ from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple, Self, assert_never, get_args
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter import connectors
 from promptpotter.application.config_map import KNOBS
@@ -58,9 +58,17 @@ from promptpotter.domain.pipeline_overlay import (
     pin_default_routes,
     steers_disallowed_model,
 )
-from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams, laid_calls, node_config_path
+from promptpotter.domain.pipeline_params import (
+    NODES_PATH,
+    NodeCall,
+    OperatorCall,
+    PipelineParams,
+    laid_calls,
+    node_config_path,
+)
 from promptpotter.domain.pipeline_parsing import (
     merge_node_blocks,
+    parse_dataset_declaration,
     parse_pipeline_response,
     parse_resolved_schema,
     refuse_unowned_models,
@@ -98,7 +106,7 @@ from promptpotter.infrastructure.store.dataset_access import declared_pipelines,
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import FileKind, FileUnreadableError, OperatorInputError, validation_reason
+from promptpotter.shared.errors import FileKind, FileUnreadableError, InputAuthor, OperatorInputError, validation_reason
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 
 # The layers a target's params fold, in `ParamLayer`'s order.
@@ -137,16 +145,16 @@ class ParamLayers:
 
     def _layer(self, source: ParamLayer, params: PipelineParams) -> Mapping[str, Any]:
         if source == "model_floor":
-            return self._floors(params)
+            return laid_calls(self._floors(params))
         if source == "output_contract":
             return output_contract(params.laid_nodes, self.schema)
         return self.laid.get(source, {})
 
-    def _floors(self, params: PipelineParams) -> dict[str, dict[str, Any]]:
+    def _floors(self, params: PipelineParams) -> dict[str, NodeCall]:
         if not params.nodes:
             return {}
         answering = schema_as_run(self.schema, params)
-        floors: dict[str, dict[str, Any]] = {}
+        floors: dict[str, NodeCall] = {}
         for name in self.schema.running:
             node = answering.get_node(name)
             cfg = params.nodes.get(name)
@@ -156,7 +164,7 @@ class ParamLayers:
                 continue
             floor = answering.effort_floor(node, model=None)
             if floor is not None:
-                floors[name] = {"reasoning_effort": floor}
+                floors[name] = NodeCall(reasoning_effort=floor)
         return floors
 
 
@@ -223,6 +231,14 @@ class ServedPipeline:
     doc: Mapping[str, Any] | None
     # What the connector declares 0/1 of the experiment it was read for.
     two_valued_observations: frozenset[str]
+
+    def declared(self, local: Mapping[str, Any]) -> tuple[dict[str, Any], PipelineSchema]:
+        """*local* laid over what is served, and its parse: the served layer parsed alone first, so a
+        refusal of the fold is the operator's layer's (`None` served: the whole declaration is theirs)."""
+        if self.doc is not None:
+            parse_pipeline_response(dict(self.doc))
+        declaration = self.over(local)
+        return declaration, parse_dataset_declaration(declaration)
 
     def over(self, local: Mapping[str, Any]) -> dict[str, Any]:
         if self.doc is None:
@@ -322,7 +338,11 @@ def resolved_output_schemas(schema: PipelineSchema, params: PipelineParams) -> d
         if not answers_in_json(params.node(node), declared):
             out[node] = None
         else:
-            out[node] = parse_resolved_schema({"json_schema": js}) if isinstance(js, dict) and js else declared
+            out[node] = (
+                parse_resolved_schema({"json_schema": js}, author=InputAuthor.OPERATOR)
+                if isinstance(js, dict) and js
+                else declared
+            )
     return out
 
 
@@ -517,7 +537,7 @@ class Resolution:
         laid: dict[ParamLayer, Mapping[str, Any]] = {
             "dataset": laid_calls(self.read.dataset_overlay),
             "campaign": laid_calls(self.cycle.config.pipeline_overlay),
-            "free_tier": self.read.laid.free_tier_overlay,
+            "free_tier": laid_calls(self.read.laid.free_tier_overlay),
             "start": self.cycle.start_overlay,
             "evolved": self.evolved,
             "origin_prompt": self.rendered_origin(),
@@ -548,11 +568,11 @@ class Resolution:
         return self._laid.fold
 
     @property
-    def model_floors(self) -> dict[str, dict[str, Any]]:
+    def model_floors(self) -> dict[str, NodeCall]:
         """Per node, each key the `model_floor` layer laid and runs: all it read of a card."""
         fold = self.param_fold
         return {
-            node: laid
+            node: NodeCall.model_validate(laid)
             for node, stamps in fold.stamped().items()
             if (laid := {k: fold.document[node][k] for k, s in stamps.items() if s == "model_floor"})
         }
@@ -673,7 +693,7 @@ def pipeline_read(
     for node, block in (local.get("nodes") or {}).items():
         try:
             if block and block.get("config"):
-                overlay[node] = NodeCall.model_validate(block["config"])
+                overlay[node] = TypeAdapter(OperatorCall).validate_python(block["config"])
         except ValidationError as exc:
             path = f"pipeline.nodes.{node}.config"
             reason = validation_reason(exc, shown=1)
@@ -690,8 +710,7 @@ def merge_outside_run(
     *config_layers* over *local* as a mint would lay them, graded as *bank* is (``None``: no bank
     yet, so labelled), opening no session."""
     templated = with_node_templates(local)
-    declaration = served.over(templated)
-    declared = parse_pipeline_response(declaration)
+    declaration, declared = served.declared(templated)
     config, laid = laid_config(stores, config_layers, connector=served.connector, schema=declared)
     read = pipeline_read(declaration, templated, laid=laid)
     return Resolution(

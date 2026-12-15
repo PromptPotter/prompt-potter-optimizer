@@ -10,6 +10,8 @@ from journeys.served_leg import (
     a_cut_reply_is_asked_again,
     an_unread_band_is_filed_unread,
     arm_bills_as_filed,
+    authored_arm_applied,
+    authored_arm_measured_inner,
     banked_answer_applied,
     bench_counts_as_filed,
     candidates_its_own,
@@ -101,6 +103,14 @@ def test_a_dataset_log_grades_under_the_criterion_of_the_campaign_that_bought_it
 
 def test_a_round_closed_on_a_banked_answer_reads_its_press_applied(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, banked_answer_applied)
+
+
+def test_an_arm_the_operator_wrote_is_measured_as_written(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, authored_arm_applied)
+
+
+def test_an_l4_outers_authored_arm_is_measured_in_its_inner_runs(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, authored_arm_measured_inner)
 
 
 def test_a_head_to_head_counts_the_bench_rows_its_archive_files_a_verdict_of(

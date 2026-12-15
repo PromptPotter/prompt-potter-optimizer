@@ -99,9 +99,7 @@ def _bounded_narrowing(schema: PipelineSchema, tier: FreeTier, laid: Mapping[str
     return {"optimizer_narrowing": narrowing}
 
 
-def free_tier_overlay(
-    config: CampaignConfig, schema: PipelineSchema, fence: FreeFence | None
-) -> dict[str, dict[str, Any]]:
+def free_tier_overlay(config: CampaignConfig, schema: PipelineSchema, fence: FreeFence | None) -> dict[str, NodeCall]:
     """The `free_tier` param layer (`pipeline_schema.py::ParamLayer`): per fenced task node of
     *schema*, the model `_bounded_nodes` launches where the node's own is off the tier, and each
     param that model's bounds name and nothing chosen for it sets, launched at the lowest."""
@@ -109,10 +107,12 @@ def free_tier_overlay(
         return {}
     tier = fence.tier
     return {
-        node.name: {
-            **({} if node.current_config.model == model else {"model": model}),
-            **{p: vs[0] for p, vs in bounds.items() if p not in cfg and vs},
-        }
+        node.name: NodeCall.model_validate(
+            {
+                **({} if node.current_config.model == model else {"model": model}),
+                **{p: vs[0] for p, vs in bounds.items() if p not in cfg and vs},
+            }
+        )
         for node, model, cfg, bounds in _bounded_nodes(config, schema, tier)
     }
 

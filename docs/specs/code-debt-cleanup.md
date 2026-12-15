@@ -41,7 +41,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
-| C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 522/126 | L, P (T unless proven) | decided 12-11: the author may edit `answer_format` |
+| C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
 | C 4 | R19 | an identity names what was measured | DONE | shuffle, mtime, module digest 0 · 0 rows | T (moved once, r19) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
@@ -359,64 +359,16 @@ Lane C, first · **PARTLY** · probe: the check's probe, run directly in an empt
 
 ## R21 · One typed node document, parsed layer by layer; knobs are a view on it
 
-Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`) · probe:
-`git grep -c "dict\[str, Any\]" -- promptpotter` 522 / 126 files · keys: L + P (a `fold_basis` step;
-`potter/dispatch/bundle.py` is read), and T unless config keys are proven byte-equal · files:
-`domain/pipeline_schema.py`, `pipeline_parsing.py`, `pipeline_overlay.py`, `layer_fold.py` · needs: the decision
-whether the operator seat may write `answer_format` ([`roadmap.md`](roadmap.md) § Forks left to the operator).
+Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node document, r21) · probe:
+`git grep -c "dict\[str, Any\]" -- promptpotter` 540 / 125 files, the nested bags at 77 · keys: L + P · files:
+`inner/spawn.py`, `optimizer_manifest.py`, `initialization/mint.py`.
 
-- **The node document is typed two ways**: every door now parses a
-  patch through `layer_fold.py::fold_layers` (a null clears), and about 58 of
-  the engine's `dict[str, Any]` sites are node-config bags (`dict[str, NodeCall]` on `CycleStart`,
-  `dict[str, dict[str, Any]]` on `CycleStart`, which carries a null clear and text a `NodeCall` refuses
-  before the schema types it), and schema, parsing, overlay and knobs each hold a view of the document
-  (6 modules define one: `potter/records.py`, `pipeline_overlay`, `pipeline_params`, `pipeline_parsing`,
-  `pipeline_schema`, `search_point`; 22 name `NodeCall`, 31 carry the bag). The untyped edges show it:
-  `pipeline_parsing.py::_registered` answers `None` for a family no registry holds,
-  `ManifestNode.optimizer` is a `dict[str, Any]`, and `layer_fold.py::_laid` ignores a non-list SUBSET value.
-  Action: one typed node document with knobs a view on it.
-  **Rides with:** area 07's chain. w11-config2 counts 24 files naming `NodeCall`, and finds an edge
-  of it: `datasets/ingest.py::_open_checkin_of` cannot tell an origin-opened draft from a plain pick
-  (same `DatasetBasis`), so a plain pick may reopen it; the draft does not record its opener.
-  w11-config3 typed the archive carrier (`NodeChain`) and cut the rest; b5-node made an optimizer
-  node's call the one `NodeCall` (`pipeline_manifest.py::checked_call`). One edge of it: `ArchiveConfig.config_key` is
-  stored beside the `node_configs` it derives from.
-- **`PipelineNode`'s per-key fields are the parse-side copy of the knob table** (x23-knobtable link 2, 12-03):
-  `param_keys`, `param_keys_held`, `prompt_fields_held`, `param_values_narrowed`, `param_types`,
-  `param_descriptions`, `param_allowed_values` compose under `PipelineSchema.narrow` as SUBSET/UNION/REPLACE.
-  Read as one table already (`PipelineNode.param_row`, node-document 12-11); open: the STORED half. Root: one
-  key→facts map with one attribute→composition table, its readers' set views derived; ONE step translates each
-  `fold_basis` line's `basis.chain.declared_nodes` (the landing key moves). Gate: potter's prompt bytes unmoved. **Re-test:** `git grep -cE "param_(keys_held|values_narrowed|types|descriptions|allowed_values): " -- promptpotter/domain/pipeline_schema.py`
-  6 → 1 (`NodeSearchNarrowing.param_allowed_values`, the campaign's own declaration).
-- **One declaration mixes the backend's layer and the operator's** (x13-author, 12-02):
-  `domain/pipeline_parsing.py::_refuse` refuses `served.over(local)` as the operator's. Root: each layer is parsed
-  before the fold, so a refusal names the layer's author. **Re-test:** a malformed served declaration stops
-  `backend_answer_refused`.
-- **An output contract laid in a dataset's overlay is frozen open; an authored one closed** (landing, 12-03):
-  `draft_edit.py::NodeOutputEdit` runs `NodeOutputSchema.authored` (every field said, each object closed), but an
-  `output_schema` a dataset's `pipeline_overlay` lays reaches `NodeCall` as written, so one contract has two frozen
-  shapes by its door. Root: the overlay's `output_schema` takes the same rule where `NodeCall` is validated.
-  **Re-test:** a check-in draft whose overlay spells the bare schema reaches `NodeCall` with every field said.
-- **A skill's channel is read off the session, not the child** (x17-small, 12-03):
-  `bench/node_context.py::BenchTarget.prompt_delivery` reads the session's params while harbor delivers per the
-  child's, so `_r_skill_tiers` tells L1 one channel where a child steering `skill_delivery` ships another, and
-  `children.py::SKILL_BODY_MAX_LINES` ties to `harbor.py::_write_skill`'s frontmatter by a test, not a shared
-  constant. Root: delivery is an individual's param; harbor exports its frontmatter length. **Re-test:** a child
-  steering `skill_delivery` reads its own channel.
-- **Potter's failure panel lists keys the wire withholds** (node-document, 12-11):
-  `injections/l1_failures.py::_writable` takes `node_param_keys()` by kind, not `param_offers`, so a key with an empty
-  menu or a locked lever is named as writable. Root: read `param_offers`. Gate: potter's requests (the operator's
-  word). **Re-test:** `git grep -cE "node_param_keys\(\)" -- promptpotter/application/optimizers/potter` 2 → 1.
 - **An inner seat's selection refusal is typed the operator's** (x13-author, 12-02): an arm's edits laid at an inner
   seat (`inner/spawn.py::_laid_seat`) are refused by `optimizer_manifest.py::select_optimizer` and
   `initialization/mint.py::runnable_partition` as `OperatorInputError` (`optimizer_overlay`), and
   `spawn.py::_open_seat`'s catch tells them the arm's by `code`, banking a `CellUnscoreableError`. Root: the arm's
   layer carries its author into the selection, so the catch reads the type. **Re-test:**
   `git grep -c 'code != "optimizer_overlay"' -- promptpotter` is 0.
-- **A draft patch's versions are checked against every config string** (snipfork, 12-03):
-  `draft_edit.py::EditDraftPatch.prompt_texts` walks every string of `config`, not its prompt fields, so a
-  version's text passes by matching any config value. Root: the check reads the prompt keys alone.
-  **Re-test:** a version whose text matches only a model id is refused.
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 

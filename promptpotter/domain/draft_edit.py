@@ -9,7 +9,8 @@ from pydantic.fields import FieldInfo
 
 from promptpotter.domain.campaign_config import CampaignConfig, Knob, OptimizationConfig
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions
-from promptpotter.domain.pipeline_schema import NodeOutputSchema, ParamIntent
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS, authored_output_schema
+from promptpotter.domain.pipeline_schema import ParamIntent
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
 
@@ -78,7 +79,7 @@ class NodeOutputEdit(StrictModel):
     where the operator named them."""
 
     node: str = Field(min_length=1)
-    output_schema: Annotated[dict[str, Any], AfterValidator(_bounded_schema), AfterValidator(NodeOutputSchema.authored)]
+    output_schema: Annotated[dict[str, Any], AfterValidator(_bounded_schema), AfterValidator(authored_output_schema)]
     answer_fields: list[str] | None = None
 
 
@@ -138,13 +139,15 @@ class EditDraftPatch(CarriesSnippetVersions):
     )
 
     def prompt_texts(self) -> list[str]:
-        config = self.config.model_dump(exclude_unset=True) if self.config else None
-        return [*_strings(self.origin_prompts), *_strings(config)]
-
-
-def _strings(value: object) -> list[str]:
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, dict):
-        return [s for v in value.values() for s in _strings(v)]
-    return []
+        """The prompt text it sets: each origin prompt field, and each optimizer node's prompt fields."""
+        config = self.config.model_dump(exclude_unset=True) if self.config else {}
+        nodes = (config.get("optimization") or {}).get("nodes") or {}
+        return [
+            *(text for fields in (self.origin_prompts or {}).values() for text in fields.values()),
+            *(
+                text
+                for node in nodes.values()
+                for key, text in ((node or {}).get("config") or {}).items()
+                if key in PROMPT_FIELDS and isinstance(text, str)
+            ),
+        ]

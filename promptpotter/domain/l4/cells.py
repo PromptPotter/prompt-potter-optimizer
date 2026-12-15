@@ -10,7 +10,7 @@ from pydantic import Field, JsonValue
 
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.proxies import INNER_RESULT_KEY
-from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE, OptimizerPromptTemplate
+from promptpotter.domain.optimizer_template import INJECTED_FIELD, TEMPLATE_TOKEN_RE, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, NodeKind, NodeRole, PipelineNode
 from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.shared.hashing import stable_hash
@@ -71,11 +71,6 @@ def cell_key(root_cycle_id: str, rounds: int, treatment: str, revisions: Mapping
     reads it keys the outer identity alone (`spawn.py::_identity_config`)."""
     return stable_hash([root_cycle_id, rounds, treatment, *([dict(revisions)] if revisions else [])])
 
-
-# Each inner llm node's prompt fields to the outer; `problem_description` and `answer_format` are
-# absent: they carry the injection slots and the output contract.
-OUTER_PROMPT_FIELDS: tuple[str, ...] = ("persona", "task_intent", "instruction", "thinking_style")
-assert set(OUTER_PROMPT_FIELDS) <= set(OptimizerPromptTemplate.RENDER_ORDER)
 
 _OUTER_KINDS = frozenset({NodeKind.LLM, NodeKind.GATEWAY})
 
@@ -215,17 +210,15 @@ class InnerCells:
                 elif node.kind is NodeKind.LLM:
                     levers = dict(inner.outer_levers.get(node.name, {}))
                     terminal = node.name in terminals
-                    start = {
-                        f: text
-                        for f, text in inner.templates[node.name].prompt_fields().items()
-                        if f in OUTER_PROMPT_FIELDS
-                    }
+                    # The inner node's own prompt fields, less the one carrying its injection slots.
+                    fields = [f for f in node.prompt_fields if f != INJECTED_FIELD]
+                    start = {f: text for f, text in inner.templates[node.name].prompt_fields().items() if f in fields}
                     declared = {
                         "type": node.kind.value,
                         "node_role": NodeRole.RANKER.value if terminal else "",
                         "config": {},
                         "prompt_info": {
-                            "fields": list(OUTER_PROMPT_FIELDS),
+                            "fields": fields,
                             "template_variables": sorted(
                                 {v for text in start.values() for v in TEMPLATE_TOKEN_RE.findall(text)}
                             ),

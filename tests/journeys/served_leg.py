@@ -18,6 +18,9 @@ from last_green import CONTROLLED_KIND, FULL, NESTED
 from leg_store import L4_PIN
 from offline_run import (
     ARRIVED,
+    AUTHORED_ARM,
+    AUTHORED_TEMPERATURE,
+    AUTHORED_TEXT,
     BANKED_ARMS,
     CAPPED,
     CRITERIA,
@@ -726,6 +729,125 @@ def banked_answer_applied(leg: ServedLeg) -> Iterator[str]:
                         yield f"{cycle.entry.address}/r{line['round']} closed on a banked answer, its presses {found}"
 
 
+def authored_arm_applied(leg: ServedLeg) -> Iterator[str]:
+    """Where a press carries `AUTHORED_TEXT` as `llm_only`'s instruction, its arm is measured as written: the round that
+    banked the answer proposes it with no validation failure, its overlay and its text as submitted; its cells are
+    scored, and the archive files the config it sent under, at the temperature it laid, beside that config's cells."""
+    pressed = {
+        line["subject"]
+        for line in _jsonl(leg.stores.commands.path)
+        if line["record_type"] == "command"
+        and line["kind"] == "submit-arms"
+        and any(
+            arm["prompt_fields"].get("llm_only", {}).get("instruction") == AUTHORED_TEXT
+            for arm in line["payload"]["arms"]
+        )
+    }
+    if not pressed:
+        return
+    for cycle in leg.cycles:
+        if Subject.parse_address(cycle.entry.address).key not in pressed:
+            continue
+        where = cycle.entry.address
+        banked = next(
+            (line for line in cycle.own if line["record_type"] == "round_proposed" and line["submitted"]), None
+        )
+        if banked is None:
+            yield f"{where} banks no submitted answer"
+            continue
+        proposals = [p for p in banked["proposals"] if AUTHORED_TEXT in json.dumps(p["individual"])]
+        if len(proposals) != 1:
+            yield f"{where} proposes {len(proposals)} arms holding the operator's text"
+            continue
+        if proposals[0]["validation_failures"]:
+            yield f"{where} refuses the operator's arm: {proposals[0]['validation_failures']}"
+        if proposals[0]["overlay"] != {"llm_only": {"temperature": AUTHORED_TEMPERATURE}}:
+            yield f"{where} proposes the arm under overlay {proposals[0]['overlay']}"
+        arms = {
+            line["arm"]
+            for line in cycle.own
+            if line["record_type"] == "arm"
+            and line["round"] == banked["round"]
+            and MeasurementRole(line["state"]["role"]).is_proposal
+            and AUTHORED_TEXT in json.dumps(line["state"]["individual"])
+        }
+        scored = {line["individual_id"] for line in cycle.own if line["record_type"] == "sample_scored"}
+        if not arms or not arms <= scored:
+            yield f"{where} measures none of the operator's arm {sorted(arms)}"
+    home = leg.stores.root.projects_root.parent
+    measured = home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CONFIG.folder}/*.json")
+    sent = [
+        key
+        for path in measured
+        for key, calls in [(path.stem, json.loads(path.read_text(encoding="utf-8"))["node_configs"])]
+        if any(node == "llm_only" and call["temperature"] == AUTHORED_TEMPERATURE for node, call in calls)
+    ]
+    if not sent:
+        yield f"the archive files no config at temperature {AUTHORED_TEMPERATURE}"
+    for key in sent:
+        if not any(home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/{key}.jsonl")):
+            yield f"the archive files config {key} with no cells"
+
+
+def authored_arm_measured_inner(leg: ServedLeg) -> Iterator[str]:
+    """Where a press carries `AUTHORED_TEXT` as an L4 outer's `l1_generate.answer_format`, its arm is measured in the
+    inner runs: the outer's banked round proposes it with no validation failure, it reaches a scored cell, and some
+    inner run's `l1_generate` sends the text: the arm is laid into the cell's `optimization.nodes` at spawn
+    (`spawn.py::arm_layer`), which files no cycle start, so the request the world answered is the one record of it."""
+    pressed = {
+        line["subject"]
+        for line in _jsonl(leg.stores.commands.path)
+        if line["record_type"] == "command"
+        and line["kind"] == "submit-arms"
+        and any(
+            arm["prompt_fields"].get("l1_generate", {}).get("answer_format") == AUTHORED_TEXT
+            for arm in line["payload"]["arms"]
+        )
+    }
+    if not pressed:
+        return
+    # The world keeps each request it answers beside the leg's data root (`offline_run.py::Harness.installed`); an inner
+    # cell's structured send is named `<schema>_<cell>.<turn>`, the outer's own `<schema>_<turn>`
+    # (`offline_world.py::ByCallIdentity.__call__`).
+    requests = leg.stores.root.projects_root.parent.parent / "requests"
+    laid = [
+        sent.name
+        for sent in sorted(requests.glob("L1GenerateOutput_*.*.json"))
+        if AUTHORED_TEXT
+        in "\n".join(str(m["content"]) for m in json.loads(sent.read_text(encoding="utf-8"))["request"]["messages"])
+    ]
+    for cycle in leg.cycles:
+        if Subject.parse_address(cycle.entry.address).key not in pressed:
+            continue
+        where = cycle.entry.address
+        banked = next(
+            (line for line in cycle.own if line["record_type"] == "round_proposed" and line["submitted"]), None
+        )
+        if banked is None:
+            yield f"{where} banks no submitted answer"
+            continue
+        if len(proposals := banked["proposals"]) != 1:
+            yield f"{where} banks {len(proposals)} proposals on the operator's one arm"
+            continue
+        if proposals[0]["validation_failures"]:
+            yield f"{where} refuses the operator's arm: {proposals[0]['validation_failures']}"
+        if AUTHORED_TEXT not in json.dumps(proposals[0]["individual"]):
+            yield f"{where} proposes the operator's arm without its text"
+        arms = {
+            line["arm"]
+            for line in cycle.own
+            if line["record_type"] == "arm"
+            and line["round"] == banked["round"]
+            and MeasurementRole(line["state"]["role"]).is_proposal
+            and AUTHORED_TEXT in json.dumps(line["state"]["individual"])
+        }
+        scored = {line["individual_id"] for line in cycle.own if line["record_type"] == "sample_scored"}
+        if not arms or not arms <= scored:
+            yield f"{where} measures none of the operator's arm {sorted(arms)}"
+        if not laid:
+            yield f"{where}: no inner run's l1_generate sends the operator's answer_format"
+
+
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A head-to-head counts, for an arm, its pair and each contrast it joins, the bench rows of the
     pass that graded the arm its archive files a verdict of, and serves no campaign so graded unread;
@@ -983,6 +1105,8 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(served_cap_is_its_books_count, ((FULL, CAPPED), (FULL, UNPRICED))),
     Invariant(dataset_log_grades_under_its_buyers, ((FULL, CRITERIA),)),
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
+    Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
+    Invariant(authored_arm_measured_inner, ((FULL, f"{L4}-authored"),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
     Invariant(an_unread_band_is_filed_unread, ((FULL, REPLICATED_UNREAD),)),

@@ -35,6 +35,7 @@ from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
@@ -678,7 +679,7 @@ class CampaignStore:
         read: PipelineRead,
         *,
         experiment: BaseModel | None,
-        model_floors: dict[str, dict[str, Any]],
+        model_floors: dict[str, NodeCall],
         default_laid: dict[str, Any],
     ) -> None:
         """Appended whenever this launch resolves other than the chain holds: a moved panel is

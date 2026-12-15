@@ -176,6 +176,7 @@ from promptpotter.domain.command_payloads import (
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
     SubmitArmsPayload,
+    SubmittedArm,
 )
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
@@ -346,6 +347,11 @@ UNHEALED_LEG = "unhealed"
 # banks the draft the operator keeps at round 1's gate and is killed before it acks the press; the next resume's
 # round takes the banked arms (`runner/round.py::operator_arms`).
 BANKED_ARMS = "banked-arms"
+# Potter's one-round campaign under `arm_gate: review`, paused after its origin: its resume opens round 1's gate and
+# the operator answers it with an arm of their own that EDITS a prompt field and a node's param, measured as written.
+AUTHORED_ARM = "authored-arm"
+AUTHORED_TEMPERATURE = 0.2
+AUTHORED_TEXT = "Quillfeather rule: close every answer with the single word zephyr."
 # Potter's straight campaign with a reply cut at its ceiling or stopped on a provider error (`CUT_HEALS`).
 HEALED_CUT = "healed-cut"
 # `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
@@ -1457,6 +1463,70 @@ async def run_banked_arms(workspace: Path, *, rows: int) -> None:
     await banked(stores, session, result, harness, workspace, name=BANKED_ARMS, bench_trigger="at_end")
 
 
+async def answer_gate(stores: Stores, workspace: Path, origin: CycleHop, arm: SubmittedArm) -> tuple[Any, Any]:
+    """*origin*, paused after its origin, resumed to its end: at round 1's arms gate the operator files *arm*, and
+    keeps the first draft at each gate after; the resume's session and result."""
+    gates: asyncio.Queue[int] = asyncio.Queue()
+    seen: set[int] = set()
+
+    def gate_seen(line: str) -> None:
+        print(line)
+        ledger = leg_ledger_path(workspace).read_bytes().splitlines()
+        if at_gate(json.loads(ledger[-1])) and len(ledger) not in seen:
+            seen.add(len(ledger))
+            gates.put_nowait(len(ledger))
+
+    resume = asyncio.ensure_future(
+        run_campaign(origin, stores=stores, readout_sink=gate_seen, budget=Budget(), mode=RunMode())
+    )
+    answered = 0
+    while True:
+        await asyncio.wait({resume, asyncio.ensure_future(gates.get())}, return_when=asyncio.FIRST_COMPLETED)
+        if resume.done() and gates.empty():
+            break
+        answer = {"arms": [arm]} if answered == 0 else {"keep": [0]}
+        await _pressed(stores, SubmitArmsPayload(campaign_id=origin.campaign_id, cycle_id=origin.cycle_id, **answer))
+        answered += 1
+    if not answered:
+        await resume
+        raise SystemExit("offline run: the resume ended before it opened the arms gate")
+    return await resume
+
+
+async def paused_origin(dataset: str, config: CampaignConfig, stores: Stores) -> CycleHop:
+    """*config*'s campaign launched to the end of its origin, which pauses it."""
+    session, result = await run_campaign(
+        dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=0, mode=RunMode()
+    )
+    if result.end.reason != StopReason.PAUSED:
+        raise SystemExit(f"offline run: the origin's launch ended {result.end.reason}, never paused")
+    return session.hop
+
+
+async def run_authored_arm(workspace: Path, *, rows: int) -> None:
+    """`AUTHORED_ARM`: its origin closed and paused here, then one resume whose round 1 opens the arms gate, where the
+    operator files an arm of their own: `AUTHORED_TEXT` in `llm_only`'s instruction and its temperature laid over."""
+    config, harness, stores = reviewed_world(workspace, rows)
+    origin = await paused_origin(DATASET, config, stores)
+    arm = SubmittedArm(
+        prompt_fields={"llm_only": {"instruction": AUTHORED_TEXT}},
+        pipeline_overlay={"llm_only": {"temperature": AUTHORED_TEMPERATURE}},
+        changes_description="the operator's arm",
+    )
+    session, result = await answer_gate(stores, workspace, origin, arm)
+    await banked(stores, session, result, harness, workspace, name=AUTHORED_ARM, bench_trigger="at_end")
+
+
+async def run_authored_outer(dataset: str, config: CampaignConfig, stores: Stores, workspace: Path) -> tuple[Any, Any]:
+    """An L4 outer paused after its origin and resumed once to round 1's arms gate, where the operator files an arm of
+    their own that rewrites `l1_generate`'s `answer_format` with `AUTHORED_TEXT`."""
+    origin = await paused_origin(dataset, config, stores)
+    arm = SubmittedArm(
+        prompt_fields={"l1_generate": {"answer_format": AUTHORED_TEXT}}, changes_description="the operator's arm"
+    )
+    return await answer_gate(stores, workspace, origin, arm)
+
+
 async def run_criteria(workspace: Path, *, rows: int) -> None:
     """`CRITERIA`: `CRITERION_DIALS`' campaign and `CRITERION_HALVED`'s, each its origin only, on one dataset;
     the second files its trace in `halved/` beside the leg's."""
@@ -1501,9 +1571,9 @@ def mixed_panel(stores: Stores, dataset: str) -> None:
     write_yaml(materialized / MATERIALIZED_PANEL_FILE, panel)
 
 
-async def run_l4(workspace: Path, member: str, *, rows: int) -> None:
-    """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
-    optimizer code a change touches, and the outer trace reads what they measured."""
+def l4_world(workspace: Path, member: str, *, rows: int, gated: bool) -> tuple[str, CampaignConfig, Harness, Stores]:
+    """*member*'s dataset, its knobs, its spend cap lifted and its draws seeded, and the world answering its outer and
+    inner runs; the outer holds its arms gate for review where *gated*."""
     dataset = f"{L4_FAMILY}/{member}"
     stores = build_stores(default_identity(), root=Root.from_env())
     samples = synthetic_rows(rows)
@@ -1512,15 +1582,28 @@ async def run_l4(workspace: Path, member: str, *, rows: int) -> None:
     raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
     opt = raw["optimization"]
     opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
+    if gated:
+        opt["arm_gate"] = "review"
     # A round draws all four search seats, spread by benchmark: its walk interleaves them.
     opt["nodes"]["adaptive_queue"]["config"].update(sp_budget_round=4, strata="dataset")
     config = CampaignConfig.model_validate(raw)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    return dataset, config, harness, stores
+
+
+async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = False) -> None:
+    """*member*'s knobs, its spend cap lifted and its draws seeded: the inner runs execute the
+    optimizer code a change touches, and the outer trace reads what they measured. Where *authored*, the outer holds
+    round 1's arms gate and the operator files an arm of their own that edits `l1_generate`'s `answer_format`."""
+    dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=authored)
     throttled: list[str] = []
     harness.router.llm.says = throttled_once(harness.router.llm.says, throttled)
-    session, result = await run_campaign(
-        dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
-    )
+    if authored:
+        session, result = await run_authored_outer(dataset, config, stores, workspace)
+    else:
+        session, result = await run_campaign(
+            dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+        )
     await banked(stores, session, result, harness, workspace, name=workspace.name, bench_trigger=config.bench_trigger)
     # Each ledger by its sender (`offline_world.py::_asker`: the outer's own, then each inner cell's).
     ledgers = {"": stores.campaigns.layout(session.hop).ledger}
@@ -2731,6 +2814,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         # One round past its origin whatever the run's rounds, as `GATED`'s.
         Leg("potter", GATE_LOST, ("--gate-lost",), "a first launch lost at its arms gate"),
         Leg("potter", BANKED_ARMS, ("--banked-arms",), "a producer lost between an answer's bank and its ack"),
+        Leg("potter", AUTHORED_ARM, ("--authored-arm",), "an arm the operator wrote"),
         Leg("potter", CRITERIA, ("--criteria",), "one dataset, two criteria"),
     ]
     if not potter:
@@ -2751,6 +2835,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", HEALED, ("--heal",), "scripted heals"),
         # The L4 fixture's outer and inner optimizer are potter's.
         Leg("potter", f"{L4}-{L4_PIN}", (f"--l4={L4_PIN}",), "an L4 campaign"),
+        Leg("potter", f"{L4}-authored", (f"--l4={L4_PIN}", "--authored-outer"), "an L4 outer's authored arm"),
         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
         Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
         # On a warm ruler, whose block race catches an early arm up past its own walk.
@@ -2878,6 +2963,8 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--gated", {"action": "store_true"}),
         ("--gate-lost", {"action": "store_true"}),
         ("--banked-arms", {"action": "store_true"}),
+        ("--authored-arm", {"action": "store_true"}),
+        ("--authored-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
@@ -2909,10 +2996,12 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_gate_lost(workspace, rows=args.rows))
         elif args.banked_arms:
             asyncio.run(run_banked_arms(workspace, rows=args.rows))
+        elif args.authored_arm:
+            asyncio.run(run_authored_arm(workspace, rows=args.rows))
         elif args.criteria:
             asyncio.run(run_criteria(workspace, rows=args.rows))
         elif args.l4:
-            asyncio.run(run_l4(workspace, args.l4, rows=args.rows))
+            asyncio.run(run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer))
         else:
             knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
             print(asyncio.run(run_one(args.child, workspace, **knobs))[0])
