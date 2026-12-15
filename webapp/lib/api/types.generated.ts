@@ -911,6 +911,9 @@ export interface Estimate {
   point: string;
   /** SERVED: `point`, then `band` where there is one. */
   text: string;
+  /** SERVED: the standard error alone, in the unit's lift word; null where none was
+   * taken. */
+  se_text: string | null;
 }
 
 /** What moving from member `a` to member `b` did cell by cell, by the sign of
@@ -2516,9 +2519,6 @@ export interface Evidence {
   subjects_read: number;
   /** How many of `subjects` a winner chain stands behind: every non-campaign. */
   branch_subjects: number;
-  /** Points across every subject's `winner_chain`; null where no chain was asked
-   * for. */
-  chain_points: number | null;
   comparability: Comparability;
   head_to_head: HeadToHead | null;
   metric: MetricReading;
@@ -2530,14 +2530,8 @@ export interface Evidence {
   replicates: ArmReplicate[];
   variance: EvidenceVariance | null;
   power: EvidencePower | null;
-  order_confound: OrderConfound | null;
-  environments: EnvironmentReading[];
-  rank_agreement: RankAgreement | null;
-  /** Empty under a metric that is not a delta. */
-  lift_profiles: LiftProfile[];
   ranking_computed: boolean;
   edits: RankedEdit[];
-  spread: EditSpread;
   /** What the readings above settle, in words, each keyed by its reading. */
   said: Said[];
 }
@@ -2574,8 +2568,6 @@ export interface SubjectReading {
    * absent, never 0. */
   cell_means: CellMean[];
   values: Record<string, number>;
-  /** Values on its HELD-OUT bench cells, keyed like `values`; never pooled. */
-  bench_values: Record<string, number>;
   estimate: Estimate | null;
   n_cells: number | null;
   unscorable_cells: string[];
@@ -2589,7 +2581,6 @@ export interface SubjectCycle {
   dataset_hash: string;
   dataset_name: string;
   instrument_id: string;
-  spend_usd: number | null;
   rounds_scored: number;
   spend_to_round: Record<string, number>;
 }
@@ -2624,6 +2615,9 @@ export interface AbilityReading {
   caveat: 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
   unlinked: number;
   pinned_share: number | null;
+  /** SERVED: θ as a level with its 95% band and se; null where the caveat withholds
+   * θ. */
+  level: Estimate | null;
 }
 
 /** The δ scale a reading was taken on: the tenant ruler at ``version`` less
@@ -2675,7 +2669,6 @@ export interface Comparability {
  * them all. */
 export interface HeadToHead {
   rows: HeadToHeadRow[];
-  covers_selection: boolean;
   guard: PairGuard;
   headline: 'fitness' | 'composite';
   /** Null where it gives none: `verdict_line` says why. */
@@ -2685,7 +2678,6 @@ export interface HeadToHead {
   refused_arms: RefusedArm[];
   /** Every two bench-graded treatments, oldest arm as `a`. */
   contrasts: ArmContrast[];
-  ratio_reference: string | null;
   verdict_line: Said;
   notes: string[];
 }
@@ -2697,7 +2689,8 @@ export interface HeadToHeadRow {
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
-  member: GuardMember;
+  purpose: Optimize | Compare;
+  bench_set: BenchSet | null;
   guard: PairGuard;
   treatment_digest: string;
   spend_metered: MeteredSpend | null;
@@ -2709,22 +2702,6 @@ export interface HeadToHeadRow {
   calls: number | null;
   worked_s: number | null;
   rounds: number;
-  incurred_usd_ratio: number | null;
-  optimizer_incurred_usd_ratio: number | null;
-  worked_ratio: number | null;
-}
-
-/** What one campaign ran that the guard compares: its row serves it whole. */
-export interface GuardMember {
-  purpose: Optimize | Compare;
-  bench_set: BenchSet | null;
-  budget: Budget;
-  stopping: StoppingRule;
-  determinism: DeterminismClamp | null;
-  bench_defaults_pin: string;
-  optimizer_models: string[];
-  human_intervened: boolean;
-  left_comparison: ('rewind' | 'fork_on_divergence' | 'no_divergence_check' | 'fork' | 'submit_arms' | 'skip' | 'set_limits')[];
 }
 
 /** Every measurement and steer on disk is admissible. */
@@ -2773,39 +2750,6 @@ export interface DatasetSplit {
    * nothing: a headline over a population other than the one sent is not the
    * bench score. */
   tolerance: number;
-}
-
-/** What stops a run short of its budget, so no arm outlasts another on a stall. */
-export interface StoppingRule {
-  lives: Record<string, number> | null;
-}
-
-/** What a campaign PINS on every optimizer call — how the draw is made and which
- * host makes it. Applied last, so it beats the node's file config and any
- * per-call override alike. */
-export interface DeterminismClamp {
-  /** Sampling temperature EVERY optimizer node runs at, overriding its own —
-   * including `l1_generate`'s `temperature`, the dominant run-to-run noise
-   * source. `None` (default) leaves each node the value its pipeline file
-   * declares. */
-  temperature: number | null;
-  /** The seed each optimizer call's own sampling seed is drawn off, so concurrent
-   * asks stay distinct draws; every call whose provider sends a seed sends
-   * its draw. Temperature 0 pins the distribution and not the draw, so
-   * without a seed the provider is still free to sample differently on
-   * identical input. It rides `hash_call`, so two campaigns differing only
-   * here bank separate replies rather than serving one campaign's answer
-   * under the other's name. `None` (default) draws each call's seed off the
-   * campaign id. */
-  seed: number | null;
-  /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
-   * call to that model is routed to (the gateway's own `provider_name`s —
-   * read them off `served_by` in the ledger, never from a catalogue). A route
-   * names one model's hosts, so a call to a model it does not key keeps its
-   * own. Hosts of one model disagree systematically, so an unpinned route
-   * makes a measurement whose producer nothing can name. `None` (default)
-   * lets the gateway re-rank per call. */
-  route_order: Record<string, string[]> | null;
 }
 
 /** Whether the bench headlines it is taken over are one quantity; it LABELS a
@@ -2877,11 +2821,8 @@ export interface ArmContrast {
   lift: MeasuredLift | null;
   /** Benjamini-Hochberg's q over `lift.family`, never gating; null if none. */
   q_value: number | null;
-  se_clustered: number | null;
-  /** The SE were every replicate pairing independent: what clustering fixes. */
-  se_naive: number | null;
-  /** (`se_clustered` / `se_naive`)²: how far a replicate-blind reading overstates
-   * the evidence. */
+  /** (clustered SE / the SE were every replicate pairing independent)²: how far a
+   * replicate-blind reading overstates the evidence. */
   design_effect: number | null;
 }
 
@@ -3021,50 +2962,6 @@ export interface EvidencePower {
   cells_for_largest_gap: number | null;
 }
 
-/** Run order against outcome: the ruler and caches move with the calendar, so
- * WHEN confounds the subject. */
-export interface OrderConfound {
-  level_vs_order: number | null;
-  spend_vs_order: number | null;
-  n_subjects: number;
-  order_confounded: boolean;
-}
-
-/** One cell as an ENVIRONMENT (block); a held-out cell reads the subjects' bench
- * passes. */
-export interface EnvironmentReading {
-  cell: string;
-  held_out: boolean;
-  n_subjects: number;
-  /** Best subject minus worst at this cell; null below two. */
-  spread: number | null;
-  signal_sd: number | null;
-  /** `signal_sd` over the roster's residual SD; null where no residual was read. */
-  snr: number | null;
-  /** The subject the metric's direction favours here; null where none. */
-  best_subject: string | null;
-}
-
-/** Friedman over shared cells (ties at average rank); a high p: no shared
- * ordering. */
-export interface RankAgreement {
-  n_cells: number;
-  n_subjects: number;
-  statistic: number;
-  p_value: number;
-  /** Mean rank per subject; 1 is the favoured (else lowest) value. */
-  mean_rank: Record<string, number>;
-}
-
-/** A lift's BREADTH: a subject's cells by sign, served only under a delta metric. */
-export interface LiftProfile {
-  key: string;
-  n_cells: number;
-  lifted: number;
-  flat: number;
-  dropped: number;
-}
-
 /** One searchpoint (keyed ``sp_hash``) against its own campaign's origin; never
  * pooled across campaigns. */
 export interface RankedEdit {
@@ -3086,13 +2983,6 @@ export interface EffectProvenance {
   cycle_id: string;
   round: number;
   candidate_id: string;
-}
-
-/** The SD of the ranked edits' lifts, never an SNR (cached cells cannot
- * replicate); ``None`` under two. */
-export interface EditSpread {
-  edit_effect_sd: number | null;
-  n_edits: number;
 }
 
 /** Every arm of every budget point, priced at what the archive says a cell of
@@ -3442,6 +3332,34 @@ export interface _LivesConfigFields {
   /** Bank ceiling — lives never exceed this no matter how long the improving streak
    * runs. */
   cap: number | null;
+}
+
+/** What a campaign PINS on every optimizer call — how the draw is made and which
+ * host makes it. Applied last, so it beats the node's file config and any
+ * per-call override alike. */
+export interface DeterminismClamp {
+  /** Sampling temperature EVERY optimizer node runs at, overriding its own —
+   * including `l1_generate`'s `temperature`, the dominant run-to-run noise
+   * source. `None` (default) leaves each node the value its pipeline file
+   * declares. */
+  temperature: number | null;
+  /** The seed each optimizer call's own sampling seed is drawn off, so concurrent
+   * asks stay distinct draws; every call whose provider sends a seed sends
+   * its draw. Temperature 0 pins the distribution and not the draw, so
+   * without a seed the provider is still free to sample differently on
+   * identical input. It rides `hash_call`, so two campaigns differing only
+   * here bank separate replies rather than serving one campaign's answer
+   * under the other's name. `None` (default) draws each call's seed off the
+   * campaign id. */
+  seed: number | null;
+  /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
+   * call to that model is routed to (the gateway's own `provider_name`s —
+   * read them off `served_by` in the ledger, never from a catalogue). A route
+   * names one model's hosts, so a call to a model it does not key keeps its
+   * own. Hosts of one model disagree systematically, so an unpinned route
+   * makes a measurement whose producer nothing can name. `None` (default)
+   * lets the gateway re-rank per call. */
+  route_order: Record<string, string[]> | null;
 }
 
 /** What one cell of a bank cost on its models, as the archive measured it. */
@@ -5490,7 +5408,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "db399d85cef94a93";
+export const SERVED_CONTRACT = "b979041b414e63df";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5781,6 +5699,9 @@ export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no
 // promptpotter.domain.hierarchy::LensForkWay
 export type LensForkWay = 'parts' | 'held';
 
+// promptpotter.domain.origin_panel::PanelTrigger
+export type PanelTrigger = 'n_min';
+
 // promptpotter.domain.paired_reading::CellSetName
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
 
@@ -5882,6 +5803,11 @@ export interface CandidateSeriesWords {
 export interface ExportTierInfo {
   label: string;
   pasted: boolean;
+}
+
+export interface PanelTriggerInfo {
+  label: string;
+  detail: string;
 }
 
 export interface LiftSideInfo {
@@ -6367,6 +6293,11 @@ export const LOOKAHEAD_WORDS: Record<string, string> = {
   "max_speed_hint": "Both rows at their right end: as many calls per candidate as the backend admits, every candidate at once. The backend's ceiling and the spend limits still bound the calls out.",
 };
 
+// Mirror of domain/origin_panel.py::PANEL_TRIGGER_INFO, in display order.
+export const PANEL_TRIGGER_INFO: Record<PanelTrigger, PanelTriggerInfo> = {
+  "n_min": { label: "triggered", detail: "A proposal off the best-so-far line that walked its whole draw on at least the panel's minimum cells: it is read on the origin panel as a monitor, and no election reads it." },
+};
+
 // Mirror of domain/paired_reading.py::CELL_SET_NAME_WORDS, in display order.
 export const CELL_SET_NAME_WORDS: Record<CellSetName, string> = {
   "origin_panel": "on the origin panel",
@@ -6700,6 +6631,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
+  [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],

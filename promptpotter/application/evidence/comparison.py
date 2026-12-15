@@ -11,13 +11,7 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_f
 from promptpotter.domain.paired_reading import CellSetName, Measurand, MeasurandKind, PairedReading, ReadingState
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.shared.statistics import (
-    friedman,
-    min_detectable_effect,
-    rank_correlation,
-    sample_sd,
-    two_way_effect_sds,
-)
+from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
 
 _ORDER_CONFOUND_RHO = 0.9
 
@@ -146,41 +140,7 @@ class OrderConfound(StrictModel):
     """Run order against outcome: the ruler and caches move with the calendar, so WHEN confounds the subject."""
 
     level_vs_order: float | None
-    spend_vs_order: float | None
-    n_subjects: int
     order_confounded: bool
-
-
-class EnvironmentReading(StrictModel):
-    """One cell as an ENVIRONMENT (block); a held-out cell reads the subjects' bench passes."""
-
-    cell: str
-    held_out: bool
-    n_subjects: int
-    spread: float | None = Field(description="Best subject minus worst at this cell; null below two.")
-    signal_sd: float | None
-    snr: float | None = Field(description="`signal_sd` over the roster's residual SD; null where no residual was read.")
-    best_subject: str | None = Field(description="The subject the metric's direction favours here; null where none.")
-
-
-class RankAgreement(StrictModel):
-    """Friedman over shared cells (ties at average rank); a high p: no shared ordering."""
-
-    n_cells: int
-    n_subjects: int
-    statistic: float
-    p_value: float
-    mean_rank: dict[str, float] = Field(description="Mean rank per subject; 1 is the favoured (else lowest) value.")
-
-
-class LiftProfile(StrictModel):
-    """A lift's BREADTH: a subject's cells by sign, served only under a delta metric."""
-
-    key: str
-    n_cells: int
-    lifted: int
-    flat: int
-    dropped: int
 
 
 def metric_reading(
@@ -374,79 +334,8 @@ def order_confound(rows: list[SubjectReading]) -> OrderConfound | None:
     """*rows* is already oldest-first, so the index IS the chronology."""
     if len(rows) < 3:
         return None
-    order = [float(i) for i in range(len(rows))]
-
-    def rho(values: list[float | None]) -> float | None:
-        if any(v is None for v in values):
-            return None
-        return rank_correlation(order, [float(v) for v in values if v is not None])
-
-    level_rho = rho([None if r.estimate is None else r.estimate.value for r in rows])
-
+    levels = [r.estimate.value for r in rows if r.estimate is not None]
+    level_rho = rank_correlation([float(i) for i in range(len(rows))], levels) if len(levels) == len(rows) else None
     return OrderConfound(
-        level_vs_order=level_rho,
-        spend_vs_order=rho([r.cycle.spend_usd for r in rows]),
-        n_subjects=len(rows),
-        order_confounded=level_rho is not None and abs(level_rho) >= _ORDER_CONFOUND_RHO,
+        level_vs_order=level_rho, order_confounded=level_rho is not None and abs(level_rho) >= _ORDER_CONFOUND_RHO
     )
-
-
-def environments(
-    by_subject: Mapping[str, Mapping[str, float]],
-    held_out_by_subject: Mapping[str, Mapping[str, float]],
-    decomposition: EvidenceVariance | None,
-    *,
-    higher_is_better: bool | None,
-) -> list[EnvironmentReading]:
-    residual = None if decomposition is None else decomposition.residual_sd
-    out: list[EnvironmentReading] = []
-    for held_out, source in ((False, by_subject), (True, held_out_by_subject)):
-        for cell in sorted({c for values in source.values() for c in values}):
-            levels = {key: values[cell] for key, values in source.items() if cell in values}
-            signal = sample_sd(list(levels.values()))
-            pick = max if higher_is_better else min
-            best = pick(levels, key=levels.__getitem__) if higher_is_better is not None and levels else None
-            out.append(
-                EnvironmentReading(
-                    cell=cell,
-                    held_out=held_out,
-                    n_subjects=len(levels),
-                    spread=None if signal is None else max(levels.values()) - min(levels.values()),
-                    signal_sd=signal,
-                    snr=(None if signal is None or residual is None or residual <= 0.0 else signal / residual),
-                    best_subject=best,
-                )
-            )
-    return out
-
-
-def rank_agreement(
-    by_subject: Mapping[str, Mapping[str, float]], *, higher_is_better: bool | None
-) -> RankAgreement | None:
-    keys = list(by_subject)
-    if len(keys) < 2:
-        return None
-    shared = sorted(set.intersection(*(set(by_subject[k]) for k in keys)))
-    sign = -1.0 if higher_is_better else 1.0
-    if (read := friedman([[sign * by_subject[k][cell] for k in keys] for cell in shared])) is None:
-        return None
-    return RankAgreement(
-        n_cells=len(shared),
-        n_subjects=len(keys),
-        statistic=read.statistic,
-        p_value=read.p_value,
-        mean_rank=dict(zip(keys, read.mean_ranks, strict=True)),
-    )
-
-
-def lift_profiles(by_subject: Mapping[str, Mapping[str, float]]) -> list[LiftProfile]:
-    return [
-        LiftProfile(
-            key=key,
-            n_cells=len(values),
-            lifted=sum(1 for v in values.values() if v > 0.0),
-            flat=sum(1 for v in values.values() if v == 0.0),
-            dropped=sum(1 for v in values.values() if v < 0.0),
-        )
-        for key, values in by_subject.items()
-    ]

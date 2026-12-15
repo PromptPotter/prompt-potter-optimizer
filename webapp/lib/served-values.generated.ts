@@ -65,7 +65,8 @@ export const SERVED: ServedValues = {
      "form": "level",
      "band": "[8%, 58%]",
      "point": "29%",
-     "text": "29% [8%, 58%]"
+     "text": "29% [8%, 58%]",
+     "se_text": null
     },
     "composite": {
      "value": 0.419392,
@@ -77,7 +78,8 @@ export const SERVED: ServedValues = {
      "form": "level",
      "band": null,
      "point": "0.42",
-     "text": "0.42"
+     "text": "0.42",
+     "se_text": null
     },
     "n": 14
    },
@@ -123,7 +125,8 @@ export const SERVED: ServedValues = {
      "form": "level",
      "band": "[12%, 74%]",
      "point": "40%",
-     "text": "40% [12%, 74%]"
+     "text": "40% [12%, 74%]",
+     "se_text": null
     },
     "composite": {
      "value": 0.508863,
@@ -135,7 +138,8 @@ export const SERVED: ServedValues = {
      "form": "level",
      "band": "[0.21, 0.80]",
      "point": "0.51",
-     "text": "0.51 [0.21, 0.80]"
+     "text": "0.51 [0.21, 0.80]",
+     "se_text": null
     },
     "n": 10,
     "arm": {
@@ -156,7 +160,8 @@ export const SERVED: ServedValues = {
      "form": "level",
      "band": "[12%, 74%]",
      "point": "40%",
-     "text": "40% [12%, 74%]"
+     "text": "40% [12%, 74%]",
+     "se_text": null
     }
    },
    "verify": null,
@@ -308,7 +313,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[46%, 88%]",
         "point": "70%",
-        "text": "70% [46%, 88%]"
+        "text": "70% [46%, 88%]",
+        "se_text": null
        },
        "composite": {
         "value": 0.738743,
@@ -320,7 +326,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": null,
         "point": "0.74",
-        "text": "0.74"
+        "text": "0.74",
+        "se_text": null
        },
        "n": 20
       },
@@ -427,7 +434,8 @@ export const SERVED: ServedValues = {
          "form": "lift",
          "band": "[-50.7, +0.7]",
          "point": "-25.0 pts",
-         "text": "-25.0 pts [-50.7, +0.7]"
+         "text": "-25.0 pts [-50.7, +0.7]",
+         "se_text": "se 12.3 pts"
         },
         "side": "spans",
         "p_value": 0.125,
@@ -460,7 +468,8 @@ export const SERVED: ServedValues = {
           "form": "lift",
           "band": "[-0.387, +0.013]",
           "point": "-0.187 score",
-          "text": "-0.187 score [-0.387, +0.013]"
+          "text": "-0.187 score [-0.387, +0.013]",
+          "se_text": "se 0.095 score"
          },
          "side": "spans",
          "p_value": 0.065373,
@@ -797,7 +806,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": "[8%, 58%]",
       "point": "29%",
-      "text": "29% [8%, 58%]"
+      "text": "29% [8%, 58%]",
+      "se_text": null
      },
      "composite": {
       "value": 0.419392,
@@ -809,7 +819,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": null,
       "point": "0.42",
-      "text": "0.42"
+      "text": "0.42",
+      "se_text": null
      },
      "n": 14
     },
@@ -855,7 +866,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": "[12%, 74%]",
       "point": "40%",
-      "text": "40% [12%, 74%]"
+      "text": "40% [12%, 74%]",
+      "se_text": null
      },
      "composite": {
       "value": 0.508863,
@@ -867,7 +879,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": "[0.21, 0.80]",
       "point": "0.51",
-      "text": "0.51 [0.21, 0.80]"
+      "text": "0.51 [0.21, 0.80]",
+      "se_text": null
      },
      "n": 10,
      "arm": {
@@ -888,7 +901,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": "[12%, 74%]",
       "point": "40%",
-      "text": "40% [12%, 74%]"
+      "text": "40% [12%, 74%]",
+      "se_text": null
      }
     },
     "verify": null,
@@ -919,7 +933,8 @@ export const SERVED: ServedValues = {
    "form": "lift",
    "band": "[+23.1, +96.9]",
    "point": "+60.0 pts",
-   "text": "+60.0 pts [+23.1, +96.9]"
+   "text": "+60.0 pts [+23.1, +96.9]",
+   "se_text": "se 16.3 pts"
   },
   HierarchyCampaign: {
    "address": "justlogic.d234__000011",
@@ -1248,7 +1263,8 @@ export const SERVED: ServedValues = {
           "form": "lift",
           "band": "[+23.1, +96.9]",
           "point": "+60.0 pts",
-          "text": "+60.0 pts [+23.1, +96.9]"
+          "text": "+60.0 pts [+23.1, +96.9]",
+          "se_text": "se 16.3 pts"
          },
          "side": "above",
          "p_value": 0.03125,
@@ -1281,7 +1297,8 @@ export const SERVED: ServedValues = {
            "form": "lift",
            "band": "[+0.166, +0.744]",
            "point": "+0.455 score",
-           "text": "+0.455 score [+0.166, +0.744]"
+           "text": "+0.455 score [+0.166, +0.744]",
+           "se_text": "se 0.128 score"
           },
           "side": "above",
           "p_value": 0.006115,
@@ -1311,7 +1328,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[12%, 74%]",
          "point": "40%",
-         "text": "40% [12%, 74%]"
+         "text": "40% [12%, 74%]",
+         "se_text": null
         },
         "composite": {
          "value": 0.508863,
@@ -1323,7 +1341,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[0.21, 0.80]",
          "point": "0.51",
-         "text": "0.51 [0.21, 0.80]"
+         "text": "0.51 [0.21, 0.80]",
+         "se_text": null
         },
         "n": 10,
         "arm": {
@@ -1344,7 +1363,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[12%, 74%]",
          "point": "40%",
-         "text": "40% [12%, 74%]"
+         "text": "40% [12%, 74%]",
+         "se_text": null
         }
        },
        "selected": {
@@ -1358,7 +1378,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[69%, 100%]",
          "point": "100%",
-         "text": "100% [69%, 100%]"
+         "text": "100% [69%, 100%]",
+         "se_text": null
         },
         "composite": {
          "value": 0.964041,
@@ -1370,7 +1391,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[0.62, 1.00]",
          "point": "0.96",
-         "text": "0.96 [0.62, 1.00]"
+         "text": "0.96 [0.62, 1.00]",
+         "se_text": null
         },
         "n": 10,
         "arm": {
@@ -1391,7 +1413,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[69%, 100%]",
          "point": "100%",
-         "text": "100% [69%, 100%]"
+         "text": "100% [69%, 100%]",
+         "se_text": null
         }
        }
       },
@@ -1474,7 +1497,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[8%, 58%]",
        "point": "29%",
-       "text": "29% [8%, 58%]"
+       "text": "29% [8%, 58%]",
+       "se_text": null
       },
       "composite": {
        "value": 0.419392,
@@ -1486,7 +1510,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": null,
        "point": "0.42",
-       "text": "0.42"
+       "text": "0.42",
+       "se_text": null
       },
       "n": 14
      },
@@ -1532,7 +1557,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[12%, 74%]",
        "point": "40%",
-       "text": "40% [12%, 74%]"
+       "text": "40% [12%, 74%]",
+       "se_text": null
       },
       "composite": {
        "value": 0.508863,
@@ -1544,7 +1570,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[0.21, 0.80]",
        "point": "0.51",
-       "text": "0.51 [0.21, 0.80]"
+       "text": "0.51 [0.21, 0.80]",
+       "se_text": null
       },
       "n": 10,
       "arm": {
@@ -1565,7 +1592,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[12%, 74%]",
        "point": "40%",
-       "text": "40% [12%, 74%]"
+       "text": "40% [12%, 74%]",
+       "se_text": null
       }
      },
      "verify": null,
@@ -1832,7 +1860,8 @@ export const SERVED: ServedValues = {
         "form": "lift",
         "band": "[+23.1, +96.9]",
         "point": "+60.0 pts",
-        "text": "+60.0 pts [+23.1, +96.9]"
+        "text": "+60.0 pts [+23.1, +96.9]",
+        "se_text": "se 16.3 pts"
        },
        "side": "above",
        "p_value": 0.03125,
@@ -1865,7 +1894,8 @@ export const SERVED: ServedValues = {
          "form": "lift",
          "band": "[+0.166, +0.744]",
          "point": "+0.455 score",
-         "text": "+0.455 score [+0.166, +0.744]"
+         "text": "+0.455 score [+0.166, +0.744]",
+         "se_text": "se 0.128 score"
         },
         "side": "above",
         "p_value": 0.006115,
@@ -1895,7 +1925,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[12%, 74%]",
        "point": "40%",
-       "text": "40% [12%, 74%]"
+       "text": "40% [12%, 74%]",
+       "se_text": null
       },
       "composite": {
        "value": 0.508863,
@@ -1907,7 +1938,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[0.21, 0.80]",
        "point": "0.51",
-       "text": "0.51 [0.21, 0.80]"
+       "text": "0.51 [0.21, 0.80]",
+       "se_text": null
       },
       "n": 10,
       "arm": {
@@ -1928,7 +1960,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[12%, 74%]",
        "point": "40%",
-       "text": "40% [12%, 74%]"
+       "text": "40% [12%, 74%]",
+       "se_text": null
       }
      },
      "selected": {
@@ -1942,7 +1975,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[69%, 100%]",
        "point": "100%",
-       "text": "100% [69%, 100%]"
+       "text": "100% [69%, 100%]",
+       "se_text": null
       },
       "composite": {
        "value": 0.964041,
@@ -1954,7 +1988,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[0.62, 1.00]",
        "point": "0.96",
-       "text": "0.96 [0.62, 1.00]"
+       "text": "0.96 [0.62, 1.00]",
+       "se_text": null
       },
       "n": 10,
       "arm": {
@@ -1975,7 +2010,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[69%, 100%]",
        "point": "100%",
-       "text": "100% [69%, 100%]"
+       "text": "100% [69%, 100%]",
+       "se_text": null
       }
      }
     },
@@ -2065,7 +2101,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[8%, 58%]",
          "point": "29%",
-         "text": "29% [8%, 58%]"
+         "text": "29% [8%, 58%]",
+         "se_text": null
         },
         "composite": {
          "value": 0.419392,
@@ -2077,7 +2114,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": null,
          "point": "0.42",
-         "text": "0.42"
+         "text": "0.42",
+         "se_text": null
         },
         "n": 14
        },
@@ -2123,7 +2161,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[12%, 74%]",
          "point": "40%",
-         "text": "40% [12%, 74%]"
+         "text": "40% [12%, 74%]",
+         "se_text": null
         },
         "composite": {
          "value": 0.508863,
@@ -2135,7 +2174,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[0.21, 0.80]",
          "point": "0.51",
-         "text": "0.51 [0.21, 0.80]"
+         "text": "0.51 [0.21, 0.80]",
+         "se_text": null
         },
         "n": 10,
         "arm": {
@@ -2156,7 +2196,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[12%, 74%]",
          "point": "40%",
-         "text": "40% [12%, 74%]"
+         "text": "40% [12%, 74%]",
+         "se_text": null
         }
        },
        "verify": null,
@@ -2491,7 +2532,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": "[46%, 88%]",
       "point": "70%",
-      "text": "70% [46%, 88%]"
+      "text": "70% [46%, 88%]",
+      "se_text": null
      },
      "composite": {
       "value": 0.738743,
@@ -2503,7 +2545,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": null,
       "point": "0.74",
-      "text": "0.74"
+      "text": "0.74",
+      "se_text": null
      },
      "n": 20
     },
@@ -2610,7 +2653,8 @@ export const SERVED: ServedValues = {
        "form": "lift",
        "band": "[-50.7, +0.7]",
        "point": "-25.0 pts",
-       "text": "-25.0 pts [-50.7, +0.7]"
+       "text": "-25.0 pts [-50.7, +0.7]",
+       "se_text": "se 12.3 pts"
       },
       "side": "spans",
       "p_value": 0.125,
@@ -2643,7 +2687,8 @@ export const SERVED: ServedValues = {
         "form": "lift",
         "band": "[-0.387, +0.013]",
         "point": "-0.187 score",
-        "text": "-0.187 score [-0.387, +0.013]"
+        "text": "-0.187 score [-0.387, +0.013]",
+        "se_text": "se 0.095 score"
        },
        "side": "spans",
        "p_value": 0.065373,
@@ -2936,7 +2981,8 @@ export const SERVED: ServedValues = {
     "form": "level",
     "band": "[8%, 58%]",
     "point": "29%",
-    "text": "29% [8%, 58%]"
+    "text": "29% [8%, 58%]",
+    "se_text": null
    },
    "composite": {
     "value": 0.419392,
@@ -2948,7 +2994,8 @@ export const SERVED: ServedValues = {
     "form": "level",
     "band": null,
     "point": "0.42",
-    "text": "0.42"
+    "text": "0.42",
+    "se_text": null
    },
    "n": 14
   },
@@ -3034,7 +3081,8 @@ export const SERVED: ServedValues = {
      "form": "lift",
      "band": "[+23.1, +96.9]",
      "point": "+60.0 pts",
-     "text": "+60.0 pts [+23.1, +96.9]"
+     "text": "+60.0 pts [+23.1, +96.9]",
+     "se_text": "se 16.3 pts"
     },
     "side": "above",
     "p_value": 0.03125,
@@ -3067,7 +3115,8 @@ export const SERVED: ServedValues = {
       "form": "lift",
       "band": "[+0.166, +0.744]",
       "point": "+0.455 score",
-      "text": "+0.455 score [+0.166, +0.744]"
+      "text": "+0.455 score [+0.166, +0.744]",
+      "se_text": "se 0.128 score"
      },
      "side": "above",
      "p_value": 0.006115,
@@ -3136,7 +3185,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[8%, 58%]",
         "point": "29%",
-        "text": "29% [8%, 58%]"
+        "text": "29% [8%, 58%]",
+        "se_text": null
        },
        "composite": {
         "value": 0.419392,
@@ -3148,7 +3198,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": null,
         "point": "0.42",
-        "text": "0.42"
+        "text": "0.42",
+        "se_text": null
        },
        "n": 14
       },
@@ -3267,7 +3318,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": "[8%, 58%]",
       "point": "29%",
-      "text": "29% [8%, 58%]"
+      "text": "29% [8%, 58%]",
+      "se_text": null
      },
      "composite": {
       "value": 0.419392,
@@ -3279,7 +3331,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": null,
       "point": "0.42",
-      "text": "0.42"
+      "text": "0.42",
+      "se_text": null
      },
      "n": 14
     },
@@ -3428,7 +3481,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": "[8%, 58%]",
       "point": "29%",
-      "text": "29% [8%, 58%]"
+      "text": "29% [8%, 58%]",
+      "se_text": null
      },
      "composite": {
       "value": 0.419392,
@@ -3440,7 +3494,8 @@ export const SERVED: ServedValues = {
       "form": "level",
       "band": null,
       "point": "0.42",
-      "text": "0.42"
+      "text": "0.42",
+      "se_text": null
      },
      "n": 14
     },
@@ -3587,7 +3642,8 @@ export const SERVED: ServedValues = {
           "form": "level",
           "band": "[8%, 58%]",
           "point": "29%",
-          "text": "29% [8%, 58%]"
+          "text": "29% [8%, 58%]",
+          "se_text": null
          },
          "composite": {
           "value": 0.419392,
@@ -3599,7 +3655,8 @@ export const SERVED: ServedValues = {
           "form": "level",
           "band": null,
           "point": "0.42",
-          "text": "0.42"
+          "text": "0.42",
+          "se_text": null
          },
          "n": 14
         },
@@ -3645,7 +3702,8 @@ export const SERVED: ServedValues = {
           "form": "level",
           "band": "[12%, 74%]",
           "point": "40%",
-          "text": "40% [12%, 74%]"
+          "text": "40% [12%, 74%]",
+          "se_text": null
          },
          "composite": {
           "value": 0.508863,
@@ -3657,7 +3715,8 @@ export const SERVED: ServedValues = {
           "form": "level",
           "band": "[0.21, 0.80]",
           "point": "0.51",
-          "text": "0.51 [0.21, 0.80]"
+          "text": "0.51 [0.21, 0.80]",
+          "se_text": null
          },
          "n": 10,
          "arm": {
@@ -3678,7 +3737,8 @@ export const SERVED: ServedValues = {
           "form": "level",
           "band": "[12%, 74%]",
           "point": "40%",
-          "text": "40% [12%, 74%]"
+          "text": "40% [12%, 74%]",
+          "se_text": null
          }
         },
         "verify": null,
@@ -3841,7 +3901,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": "[46%, 88%]",
          "point": "70%",
-         "text": "70% [46%, 88%]"
+         "text": "70% [46%, 88%]",
+         "se_text": null
         },
         "composite": {
          "value": 0.738743,
@@ -3853,7 +3914,8 @@ export const SERVED: ServedValues = {
          "form": "level",
          "band": null,
          "point": "0.74",
-         "text": "0.74"
+         "text": "0.74",
+         "se_text": null
         },
         "n": 20
        },
@@ -3960,7 +4022,8 @@ export const SERVED: ServedValues = {
           "form": "lift",
           "band": "[-50.7, +0.7]",
           "point": "-25.0 pts",
-          "text": "-25.0 pts [-50.7, +0.7]"
+          "text": "-25.0 pts [-50.7, +0.7]",
+          "se_text": "se 12.3 pts"
          },
          "side": "spans",
          "p_value": 0.125,
@@ -3993,7 +4056,8 @@ export const SERVED: ServedValues = {
            "form": "lift",
            "band": "[-0.387, +0.013]",
            "point": "-0.187 score",
-           "text": "-0.187 score [-0.387, +0.013]"
+           "text": "-0.187 score [-0.387, +0.013]",
+           "se_text": "se 0.095 score"
           },
           "side": "spans",
           "p_value": 0.065373,
@@ -4588,7 +4652,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[8%, 58%]",
         "point": "29%",
-        "text": "29% [8%, 58%]"
+        "text": "29% [8%, 58%]",
+        "se_text": null
        },
        "composite": {
         "value": 0.419392,
@@ -4600,7 +4665,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": null,
         "point": "0.42",
-        "text": "0.42"
+        "text": "0.42",
+        "se_text": null
        },
        "n": 14
       },
@@ -4646,7 +4712,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[12%, 74%]",
         "point": "40%",
-        "text": "40% [12%, 74%]"
+        "text": "40% [12%, 74%]",
+        "se_text": null
        },
        "composite": {
         "value": 0.508863,
@@ -4658,7 +4725,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[0.21, 0.80]",
         "point": "0.51",
-        "text": "0.51 [0.21, 0.80]"
+        "text": "0.51 [0.21, 0.80]",
+        "se_text": null
        },
        "n": 10,
        "arm": {
@@ -4679,7 +4747,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[12%, 74%]",
         "point": "40%",
-        "text": "40% [12%, 74%]"
+        "text": "40% [12%, 74%]",
+        "se_text": null
        }
       },
       "verify": null,
@@ -4717,7 +4786,8 @@ export const SERVED: ServedValues = {
        "form": "level",
        "band": "[12%, 74%]",
        "point": "40%",
-       "text": "40% [12%, 74%]"
+       "text": "40% [12%, 74%]",
+       "se_text": null
       },
       "failed_as": null
      },
@@ -4807,7 +4877,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[8%, 58%]",
         "point": "29%",
-        "text": "29% [8%, 58%]"
+        "text": "29% [8%, 58%]",
+        "se_text": null
        },
        "composite": {
         "value": 0.419392,
@@ -4819,7 +4890,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": null,
         "point": "0.42",
-        "text": "0.42"
+        "text": "0.42",
+        "se_text": null
        },
        "n": 14
       },
@@ -4865,7 +4937,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[12%, 74%]",
         "point": "40%",
-        "text": "40% [12%, 74%]"
+        "text": "40% [12%, 74%]",
+        "se_text": null
        },
        "composite": {
         "value": 0.508863,
@@ -4877,7 +4950,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[0.21, 0.80]",
         "point": "0.51",
-        "text": "0.51 [0.21, 0.80]"
+        "text": "0.51 [0.21, 0.80]",
+        "se_text": null
        },
        "n": 10,
        "arm": {
@@ -4898,7 +4972,8 @@ export const SERVED: ServedValues = {
         "form": "level",
         "band": "[12%, 74%]",
         "point": "40%",
-        "text": "40% [12%, 74%]"
+        "text": "40% [12%, 74%]",
+        "se_text": null
        }
       },
       "verify": null,
@@ -5042,7 +5117,8 @@ export const SERVED: ServedValues = {
     "form": "level",
     "band": "[12%, 74%]",
     "point": "40%",
-    "text": "40% [12%, 74%]"
+    "text": "40% [12%, 74%]",
+    "se_text": null
    },
    "failed_as": null
   },

@@ -58,29 +58,20 @@ blocked root is asked before any free chain is picked):
   refuses it as `unknown_param`, not as a held field. **DECIDED 2026-12-11: the operator seat may write the output
   contract's prose.** **Re-test:** an arm editing it measures.
 - **R24 — served fields the browser never reads (DECIDED 2026-12-11: show the acted-on ones, drop the rest)**
-  (narrowed by x18-unread, 12-03): `p_served` counts only the schemas
-  a client is served (`complexity_ledger.py::_served`, never a request body), less what the config map reads by
-  path. Of the 33 fields a person acts on, 13 are shown: the readings that say unknown or refused (the spend count's
-  unreported part, the unpriced-token buckets, a model's efforts, the provider cache, the coverage exclusions). 20
-  wait on the operator's call on their phone rendering, or are deleted at the server: θ and its ruler, an
-  estimate's se, a winner's standing, an overlap's triggers. The rest have an engine reader beyond an echo, so each
-  leaves the served view by a served model of its own or a sentence built server-side:
-  `VerifySaturated.already_measured`, `ProducerReading.silent_for_s`, `RepairAttempt.broke`, `PairGuard.controlled`,
-  `NoiseBand.fresh_fitness`, `PassGradedRecord`'s reserves, and the like (`complexity_ledger.py::_unread_fields`
-  names some by hand). `DashboardFacts.defaults_drift` is served and shown nowhere: a masthead reader. **Rides
+  (narrowed by x18-unread, 12-03; r24, 12-15): `p_served` counts only the schemas a client is served
+  (`complexity_ledger.py::_served`, never a request body), less what the config map reads by path. Shown since r24:
+  θ and its ruler, an estimate's se, a winner's standing, an overlap's triggers; the evidence read's unread readings
+  are gone. 10 stand: recorded or engine-read fields that leave the served view by a served model of its own or a
+  sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
+  `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
-- **R24 — `ProjectionEnvelope.sequence` is served and read by no one; a stream frame's sequence has no client**
-  (x22-tree, 12-03; x18-unread, 12-03, a symptom; one fact, filed twice in the ledger): the step window's
-  description promised that a live frame de-duplicates on (cycle, offset), but no client does this:
-  `useCycleEvents.ts` reads no `sequence`, so the gap recovery `stable-api.md` documents has no client. Root: the
-  stream envelope serves a field no reader uses. Either the webapp de-duplicates on it, or the field goes; served
-  values stay served until the final-shape UI (operator). **Re-test:** `complexity_ledger.py`'s `p_unread_fields`
-  is 0; the hook resumes from the last sequence it read.
-- **R24 — `RankAgreement` serves two fields nothing reads** (x24-readings2b, 12-03, a symptom):
-  `evidence/comparison.py::RankAgreement` serves `df` and `kendall_w`, which no webapp or package reader names; only
-  its constructor's `read.df` / `read.kendall_w` keep `p_unread_fields` from counting them. Root: serve what a
-  reader shows, or show them. **Re-test:** `git grep -n "kendall_w" -- webapp ':!*.generated.ts'` is non-empty, or
-  the fields are gone.
+- **R24 — `StampedEnvelope.sequence` is served and read by no one (DECIDED 2026-12-15: the webapp resumes from it)**
+  (x22-tree, 12-03; x18-unread, 12-03): `useCycleEvents.ts` reads no `sequence`, so the gap recovery `stable-api.md`
+  documents has no client. r24 stopped at the server: the events read takes no resume point
+  (`read_params.py::CycleEventsParams` has no `since`, `cycle_reads.py::cycle_event_frames` opens each tail at a
+  fresh snapshot, and no frame carries an SSE `id:`), so a reopen re-sends the snapshot and drops the record frames
+  between. Root: the events read resumes after a sequence, then the hook reopens from the last one it read.
+  **Re-test:** `complexity_ledger.py`'s `p_unread_fields` is 0; a reopened tail sends no frame twice and skips none.
 - **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
   extras (`dispatch/layout.py::NODE_LAYOUTS["l1_critique"]`) carry neither. It clusters failures without the task's
   framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:

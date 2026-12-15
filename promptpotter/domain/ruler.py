@@ -5,7 +5,7 @@ from enum import StrEnum
 from statistics import NormalDist
 from typing import Literal, NamedTuple, TypeGuard
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.said import Tone
@@ -322,6 +322,16 @@ class AbilityReading(FrozenModel):
     # The two counts `caveat` was decided on, beside it.
     unlinked: int
     pinned_share: float | None
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: θ as a level with its 95% band and se; null where the caveat withholds θ."
+    )
+    @property
+    def level(self) -> Estimate | None:
+        """θ ± se as an estimate, so its words are `Estimate`'s; ``None`` where its caveat withholds θ as ability."""
+        if withheld(self.caveat):
+            return None
+        return Estimate.normal(self.theta, self.se, unit="theta", form="level", n=self.cells)
 
     def comparable_to(self, other: AbilityReading) -> bool:
         """Never on a cold ruler: its id names no cell set, so easy and hard cells read alike."""

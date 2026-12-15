@@ -18,7 +18,7 @@ import {
 } from "@/lib/format";
 
 import { liftOf, readPaired, refusalText } from "@/lib/derivations";
-import { Badge, DataTable, Said, type Column } from "@/components/ui";
+import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
 
 export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId: string }) {
   const line = h2h.verdict_line;
@@ -131,9 +131,9 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
     wrap: true,
     cell: (r) => (
       <span className="ev-badges">
-        {r.member.purpose.kind === "compare" ? r.member.purpose.arm.arm_key : r.optimizer}
+        {r.purpose.kind === "compare" ? r.purpose.arm.arm_key : r.optimizer}
         <GuardBadge guard={r.guard} />
-        {r.member.bench_set === null && <Badge>no headline</Badge>}
+        {r.bench_set === null && <Badge>no headline</Badge>}
         {r.status.stop_reason !== null && STOP_REASON_INFO[r.status.stop_reason].outcome === "failed" && (
           <Badge tone="danger">{STOP_REASON_INFO[r.status.stop_reason].label}</Badge>
         )}
@@ -176,7 +176,9 @@ const CONTRAST_COLUMNS: readonly Column<ArmContrast>[] = [
     width: "minmax(10rem, 2fr)",
     cell: ({ lift }) =>
       lift ? (
-        <span className={sideTone(lift.side)}>{lift.estimate.text}</span>
+        <span className={sideTone(lift.side)}>
+          <EstimateText estimate={lift.estimate} />
+        </span>
       ) : (
         <span className="l4-dim">under two rows</span>
       ),

@@ -1,10 +1,22 @@
 import type { ReactNode } from "react";
-import type { Evidence } from "@/lib/api/types";
-import { Button, DataTable, Empty, FailureLine, ReadState, SegmentedControl, Said, Toolbar, type Column } from "@/components/ui";
+import { THETA_CAVEAT_INFO, type Evidence } from "@/lib/api/types";
+import {
+  Button,
+  DataTable,
+  Details,
+  Empty,
+  EstimateText,
+  FailureLine,
+  ReadState,
+  SegmentedControl,
+  Said,
+  Toolbar,
+  type Column,
+} from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
 import { cx } from "@/lib/cx";
 import { readPaired } from "@/lib/derivations";
-import { fmtUnit } from "@/lib/format";
+import { fmtCompact, fmtLogits, fmtUnit, PLACEHOLDER } from "@/lib/format";
 import type { LeaderEvidence } from "@/lib/hooks/useLeaderEvidence";
 import type { EvidenceAsk } from "@/lib/hooks/useEvidence";
 import type { ReadFailure } from "@/lib/read-cache";
@@ -118,6 +130,11 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
               )}
             </Section>
           )}
+          {evidence.subjects.some((s) => s.ability) && (
+            <Section title="Ability (θ)">
+              <AbilityTable evidence={evidence} />
+            </Section>
+          )}
           <Section title="Pairwise">
             <PairwisePanel evidence={evidence} />
           </Section>
@@ -183,6 +200,66 @@ function Readings({ evidence }: { evidence: Evidence }) {
       <EvidenceSaid evidence={evidence} keys={(k) => k === "power" || k === "order_confound"} />
     </>
   );
+}
+
+type Subject = Evidence["subjects"][number];
+type Ability = NonNullable<Subject["ability"]>;
+type AbilityRow = { key: string; label: string; ability: Ability };
+
+// One row per subject read on a ruler, in served order; a withheld θ reads its caveat, never a level.
+const ABILITY_COLUMNS: readonly Column<AbilityRow>[] = [
+  { id: "subject", label: "Subject", width: "minmax(10ch, 2fr)", cell: (r) => r.label },
+  {
+    id: "theta",
+    label: "θ",
+    width: "minmax(12ch, 2fr)",
+    cell: ({ ability: a }) => (a.level ? <EstimateText estimate={a.level} /> : <Caveat ability={a} />),
+  },
+  { id: "cells", label: "Cells", width: "7ch", align: "end", cell: ({ ability: a }) => fmtCompact(a.cells) },
+  { id: "model", label: "Model", width: "6ch", cell: ({ ability: a }) => a.calibration_model ?? PLACEHOLDER },
+  {
+    id: "caveat",
+    label: "Caveat",
+    width: "minmax(10ch, 2fr)",
+    // A withheld θ says its caveat in place of the level, so it is not said twice.
+    cell: ({ ability: a }) => (a.level ? <Caveat ability={a} /> : PLACEHOLDER),
+  },
+  { id: "ruler", label: "Ruler", width: "minmax(24ch, 3fr)", cell: ({ ability: a }) => <RulerFacts ability={a} /> },
+];
+
+function Caveat({ ability: a }: { ability: Ability }) {
+  if (a.caveat === null) return PLACEHOLDER;
+  const info = THETA_CAVEAT_INFO[a.caveat];
+  return <Said tone={info.tone} label={info.label} detail={info.detail} />;
+}
+
+function RulerFacts({ ability: a }: { ability: Ability }) {
+  const { ruler } = a;
+  return (
+    <Details
+      summary={`ruler ${ruler.id} v${ruler.version}`}
+      facts={[
+        { key: "scorer", label: <>scorer</>, value: ruler.scope.scorer },
+        { key: "dataset", label: <>dataset</>, value: ruler.scope.dataset },
+        { key: "own", label: <>own campaign</>, value: ruler.own?.campaign ?? PLACEHOLDER },
+        { key: "since", label: <>since</>, value: ruler.own ? fmtCompact(ruler.own.since) : PLACEHOLDER },
+        {
+          key: "excluded",
+          label: <>excluded</>,
+          value: ruler.excluded.length ? `${fmtCompact(ruler.excluded.length)}: ${ruler.excluded.join(", ")}` : fmtCompact(0),
+        },
+        { key: "ruler_span", label: <>ruler span</>, value: a.ruler_span === null ? PLACEHOLDER : fmtLogits(a.ruler_span) },
+        { key: "round_span", label: <>round span</>, value: a.round_span === null ? PLACEHOLDER : fmtLogits(a.round_span) },
+        { key: "unlinked", label: <>unlinked</>, value: fmtCompact(a.unlinked) },
+        { key: "pinned_share", label: <>pinned share</>, value: fmtUnit("rate", a.pinned_share) },
+      ]}
+    />
+  );
+}
+
+function AbilityTable({ evidence }: { evidence: Evidence }) {
+  const rows = evidence.subjects.flatMap((s) => (s.ability ? [{ key: s.key, label: s.label, ability: s.ability }] : []));
+  return <DataTable ariaLabel="Each subject's θ on its ruler" columns={ABILITY_COLUMNS} rows={rows} getRowId={(r) => r.key} />;
 }
 
 type RankedEdit = Evidence["edits"][number];

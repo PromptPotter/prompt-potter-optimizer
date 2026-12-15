@@ -1,5 +1,6 @@
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from enum import StrEnum
+from typing import NamedTuple
 
 from pydantic import Field
 
@@ -15,12 +16,30 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.worded import Worded
 
 
 class PanelTrigger(StrEnum):
     """Why an arm off the line is read on the origin panel, a monitor no election reads."""
 
     N_MIN = "n_min"
+
+
+class PanelTriggerInfo(NamedTuple):
+    label: str
+    detail: str
+
+
+PANEL_TRIGGER_INFO: Worded[PanelTrigger, PanelTriggerInfo] = Worded(
+    {
+        PanelTrigger.N_MIN: PanelTriggerInfo(
+            "triggered",
+            "A proposal off the best-so-far line that walked its whole draw on at least the panel's minimum "
+            "cells: it is read on the origin panel as a monitor, and no election reads it.",
+        )
+    }
+)
+assert PANEL_TRIGGER_INFO.keys() == set(PanelTrigger)
 
 
 def panel_trigger(arm: ArmState, rows: CellSheet, n_min: int) -> PanelTrigger | None:

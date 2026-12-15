@@ -20,7 +20,7 @@ import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useViewed } from "@/lib/state/workspace";
 import { selectedCandidateOf } from "@/lib/types";
-import { Button, CopyButton, Empty, FailureLine, ReadState, Said, Term } from "@/components/ui";
+import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import { SteerForkAction } from "./SteerForkAction";
@@ -172,7 +172,17 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
   return (
     <div className="inspector-body">
       <Fact k="label" v={reading.arm.label} />
-      {fitness != null && <Fact k="fitness" v={`${fitness.text}${onPanel(reading.samples)}`} />}
+      {fitness != null && (
+        <Fact
+          k="fitness"
+          v={
+            <>
+              <EstimateText estimate={fitness} />
+              {onPanel(reading.samples)}
+            </>
+          }
+        />
+      )}
       {(benchPass != null || bench != null) && (
         <Fact
           k="bench · held out"
@@ -185,7 +195,9 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
             ) : bench?.level == null ? (
               `${PLACEHOLDER} of ${bench?.n}`
             ) : (
-              `${bench.level.text} of ${bench.n}`
+              <>
+                <EstimateText estimate={bench.level} /> of {bench.n}
+              </>
             )
           }
         />
@@ -203,7 +215,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
           hint="Mean per-cell (candidate − parent) across the cells both measured, Student-t bracketed. Pairing removes the parent's cell-to-cell variation, so this is sharper than the candidate's own mean band."
           v={
             <>
-              {paired.estimate.text}
+              <EstimateText estimate={paired.estimate} />
               <span className={sideTone(paired.side)}> — {LIFT_SIDE_INFO[paired.side].verdict}</span>
             </>
           }

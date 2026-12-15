@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 34 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
+| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 10 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence` |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -592,10 +592,15 @@ The heading stands while R24 cites it.
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** · probe:
-`complexity_ledger.py`'s `p_served` 34 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
+`complexity_ledger.py`'s `p_served` 10 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
-needs: the decisions on the served-unread fields and a frame's `sequence`
-([`roadmap.md`](roadmap.md) § Forks left to the operator).
+needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
+
+- **A phone cuts a long cell and holds a fold inside a scrolling row** (r24's shots, 12-15): `ui/DataTable` lays
+  every row as one grid line and ellipsizes each cell, so on a phone the Ability (θ) table cuts a withheld θ's
+  caveat ("θ is plain fitne…") and its ruler `Details` opens inside a sideways-scrolling cell, not as the details
+  row the 12-13 decision asked for. Root: the table's phone form lays a row's wide cells as a details row under it.
+  **Re-test:** a 390×844 shot of the Ability table shows the whole caveat and the ruler folded under its subject.
 
 - **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
   - Root: the server serves the number, word or body, and the client reads it through the generated contract

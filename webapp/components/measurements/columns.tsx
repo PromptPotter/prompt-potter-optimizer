@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Term, type Column } from "@/components/ui";
+import { EstimateText, Term, type Column } from "@/components/ui";
 import { PairedLift } from "@/components/searchpoint/PairedLift";
 import {
   DISPLAY_METRIC_INFO,
@@ -44,7 +44,7 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
     label: DISPLAY_METRIC_INFO.fitness.label,
     width: "6.5rem",
     cell: (v) => {
-      if ("estimate" in v) return v.estimate?.text ?? PLACEHOLDER;
+      if ("estimate" in v) return <EstimateText estimate={v.estimate} />;
       if ("cell" in v) return v.unit === null ? null : <Verdict cell={v.cell} unit={v.unit} />;
       if (v.mean === null || v.unit === null) return <span className="ms-dim">{HIT_SPREAD_LABELS.unmeasured}</span>;
       return (
@@ -63,7 +63,7 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
     width: "minmax(0, 2fr)",
     cell: ({ reading, reference }) => (
       <>
-        {reading === null ? PLACEHOLDER : <PairedLift reading={reading}>{({ estimate }) => estimate.text}</PairedLift>}
+        {reading === null ? PLACEHOLDER : <PairedLift reading={reading}>{({ estimate }) => <EstimateText estimate={estimate} />}</PairedLift>}
         {reference && <span className="ms-dim"> {reference}</span>}
       </>
     ),

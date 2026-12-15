@@ -1,9 +1,8 @@
 import math
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from functools import cache, lru_cache
 from statistics import NormalDist
-from typing import Literal, NamedTuple, overload
+from typing import Literal, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -286,70 +285,6 @@ def bh_adjusted(p_values: list[float]) -> list[float]:
         running = min(running, m * p_values[idx] / rank)
         out[idx] = running
     return out
-
-
-def _gamma_q(a: float, x: float) -> float:
-    """The regularized upper incomplete gamma Q(a, x): the series below a + 1, Lentz's fraction above."""
-    if x <= 0.0:
-        return 1.0
-    front = math.exp(-x + a * math.log(x) - math.lgamma(a))
-    if x < a + 1.0:
-        term = total = 1.0 / a
-        ap = a
-        for _ in range(500):
-            ap += 1.0
-            term *= x / ap
-            total += term
-            if abs(term) < abs(total) * 1e-15:
-                break
-        return 1.0 - front * total
-    tiny = 1e-300
-    b = x + 1.0 - a
-    c = 1.0 / tiny
-    d = 1.0 / b
-    h = d
-    for i in range(1, 500):
-        an = -i * (i - a)
-        b += 2.0
-        d = an * d + b
-        d = 1.0 / (d if abs(d) > tiny else tiny)
-        c = b + an / c
-        c = c if abs(c) > tiny else tiny
-        delta = d * c
-        h *= delta
-        if abs(delta - 1.0) < 1e-15:
-            break
-    return front * h
-
-
-class FriedmanReading(NamedTuple):
-    statistic: float
-    p_value: float
-    mean_ranks: list[float]
-
-
-def friedman(blocks: Sequence[Sequence[float]]) -> FriedmanReading | None:
-    """Each block holds the SAME treatments in one order; ties share average rank and correct the
-    statistic. ``None`` below two blocks or two treatments, or where every block is one tie."""
-    n = len(blocks)
-    k = len(blocks[0]) if blocks else 0
-    if n < 2 or k < 2:
-        return None
-    if any(len(block) != k for block in blocks):
-        raise ValueError("friedman: every block ranks the same treatments")
-    ranked = [_average_ranks(list(block)) for block in blocks]
-    rank_sum = [sum(ranks[j] for ranks in ranked) for j in range(k)]
-    ties = sum(t**3 - t for block in blocks for t in Counter(block).values())
-    correction = 1.0 - ties / (n * k * (k * k - 1))
-    if correction <= 0.0:
-        return None
-    raw = 12.0 / (n * k * (k + 1)) * sum(s * s for s in rank_sum) - 3.0 * n * (k + 1)
-    statistic = raw / correction
-    return FriedmanReading(
-        statistic=statistic,
-        p_value=_gamma_q((k - 1) / 2.0, statistic / 2.0),  # the chi-square survival function
-        mean_ranks=[s / n for s in rank_sum],
-    )
 
 
 def two_way_effect_sds(cells_by_arm: Mapping[str, Mapping[str, float]]) -> tuple[float, float, float] | None:
