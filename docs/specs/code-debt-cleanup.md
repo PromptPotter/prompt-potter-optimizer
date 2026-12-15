@@ -480,18 +480,10 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
 - **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
   Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
-  - **A steer off an edited origin:** an `origin_forks`-shaped knob. Fact:
-    `tests/edges/test_fork.py::test_an_unmodified_fork_origin_inherits_the_branch_points_reading_and_an_edited_one_rescores`.
   - **A resumed steered fork that drifted:** a knob judged by `resolve_resume`'s drift check. Fact:
     `tests/edges/test_fork_steer.py::test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift`.
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
-  - **A head-to-head arm refused at its mint:** a `controlled/` knob. Fact: `tests/edges/test_job_worker.py`'s arm
-    refused at its mint.
-  - **A definition edited between pause and resume:** a `resumed/` knob. Fact:
-    `tests/edges/test_mint.py::test_a_campaign_runs_the_config_it_froze_whatever_its_dataset_file_says_later`.
   - **A negative or NaN cell cost:** a `capped/` knob. Fact: `tests/edges/test_send_bound.py`'s non-finite cost fact.
-  - **A two-part send billed:** a knob, or a named leg if one bills. Fact:
-    `tests/edges/test_spend_outlives.py::test_a_sends_parts_are_each_read_at_the_bill_its_ledger_line_names`.
 
   **Re-test:** each knob landed and its fact deleted.
 

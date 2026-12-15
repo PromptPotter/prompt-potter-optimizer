@@ -6,38 +6,20 @@ from dataclasses import replace
 
 import pytest
 from factories import fact_root, samples
-from rules.identity_values import _connector_config
 from world import mint_now
 
 from edges.factories import declaration_of
-from edges.identity_world import _DECL, _account_dataset, _DeclaredLaunch, _minted, _opened
+from edges.identity_world import _DeclaredLaunch, _opened
 from promptpotter.application.datasets import loaders
 from promptpotter.application.datasets.authored import effective_config, read_dataset_definition, runnable_definition
 from promptpotter.application.initialization.mint import resolve_cycle_plan
 from promptpotter.application.inner.tasks import InnerTasks
-from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
-from promptpotter.infrastructure.store.io import write_yaml
+from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.identity import default_identity
-
-
-@pytest.mark.usefixtures("offline")
-def test_a_campaign_runs_the_config_it_froze_whatever_its_dataset_file_says_later(built_stores: Stores) -> None:
-    stores = built_stores
-    definition = stores.tenant_datasets.dataset_dir("fz") / DEFINITION_FILE
-    _account_dataset(stores, "fz", samples(4, "TRUE"))
-    write_yaml(definition, {**_DECL, "campaign": {"optimization": {"budget": {"rounds": 12}}}})
-    at = _minted(stores, "fz").at
-    later = _connector_config(optimization={"optimizer": "capo", "budget": {"rounds": 3}})
-    write_yaml(definition, {**_DECL, "campaign": later.model_dump(mode="json")})
-    ran = cycle_config(stores, at).config
-    assert (ran.optimization.optimizer, ran.optimization.budget.rounds) == ("potter", 12), (
-        "a campaign ran its dataset file's later config instead of the one it froze"
-    )
 
 
 def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() -> None:

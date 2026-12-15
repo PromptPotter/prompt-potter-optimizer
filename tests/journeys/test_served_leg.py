@@ -7,7 +7,11 @@ from collections.abc import Callable, Iterator
 
 from journeys.served_leg import (
     ServedLeg,
+    a_campaign_runs_the_config_it_froze,
     a_cut_reply_is_asked_again,
+    a_fork_origin_reads_or_rescores,
+    a_refused_arm_reads_by_its_key,
+    a_sends_parts_are_each_its_bill,
     an_unread_band_is_filed_unread,
     arm_bills_as_filed,
     authored_arm_applied,
@@ -125,3 +129,21 @@ def test_a_reply_stopped_short_is_asked_again_never_repaired(otherwise_than_file
 
 def test_a_noise_floor_files_its_unread_band_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, an_unread_band_is_filed_unread)
+
+
+def test_a_sends_parts_are_each_its_own_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_sends_parts_are_each_its_bill)
+
+
+def test_a_resumed_campaign_runs_the_config_it_froze(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_campaign_runs_the_config_it_froze)
+
+
+def test_a_fork_origin_reads_or_rescores_by_whether_its_start_edited_it(
+    otherwise_than_filed: dict[str, list[str]],
+) -> None:
+    _held(otherwise_than_filed, a_fork_origin_reads_or_rescores)
+
+
+def test_a_refused_arm_is_read_by_its_key_at_every_reader(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_refused_arm_reads_by_its_key)

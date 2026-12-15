@@ -838,6 +838,8 @@ class FakeBackend:
         # A cell asked this many times already is refused as a client error (None: none is).
         self.refuse_from_ask: int | None = None
         self.asks: Counter[tuple[str, str]] = Counter()
+        # A web search's cost each cell bills beside its step, a second part of its send (0.0: none).
+        self.web_usd = 0.0
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
         # Whether every arm answers at the origin's skill, each cell its own draw: an A/A world,
@@ -967,6 +969,7 @@ class FakeBackend:
                     {"candidate": self._said(label, terminal, node_cfg, buried=buried), "relevance_score": 1.0}
                 ],
                 "reasoning_trace": f"offline trace for k={k}",
+                **({"web_cost": {"usd": self.web_usd}} if self.web_usd else {}),
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
                 "step_timings": {terminal: CELL_SECONDS},
                 "step_tokens": {

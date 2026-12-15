@@ -113,7 +113,7 @@ from pydantic import BaseModel
 from promptpotter.application import optimizers
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import fork_cycle, job_act
+from promptpotter.application.commands.launching import fork_cycle, job_act, mint_head_to_head
 from promptpotter.application.commands.measuring import held_out
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
@@ -131,6 +131,7 @@ from promptpotter.application.embedded_run import (
 from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.optimizer_contract import (
@@ -151,6 +152,7 @@ from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.read_params import DatasetCellsParams
 from promptpotter.application.runner.entry import run_job
+from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.served_dashboard import ServedDashboard
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -172,12 +174,14 @@ from promptpotter.domain.command_payloads import (
     HeldOutPayload,
     LookaheadPress,
     MintCampaignPayload,
+    MintHeadToHeadPayload,
     PauseCyclePayload,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
     SubmitArmsPayload,
     SubmittedArm,
 )
+from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
@@ -199,7 +203,7 @@ from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, CycleStart
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import RulerOwn
@@ -214,6 +218,7 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import (
     DEFAULTS_FILE,
+    DEFINITION_FILE,
     FAMILY_FILE,
     MATERIALIZED_PANEL_FILE,
     install_dataset,
@@ -356,6 +361,13 @@ AUTHORED_TEXT = "Quillfeather rule: close every answer with the single word zeph
 HEALED_CUT = "healed-cut"
 # `REPLICATED`'s origin whose second replicate is refused: its noise floor scored cells and reads no band.
 REPLICATED_UNREAD = "replicated-unread"
+# Potter's one-round campaign whose cells each bill a web search beside their step: a send of two parts.
+WEB_PRICED = "web-priced"
+WEB_USD = 0.0005
+# Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
+RESUMED_EDITED = "resumed-edited"
+# Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
+FORKED_ORIGINS = "forked-origins"
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
 # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
 # so each buys its own.
@@ -663,6 +675,8 @@ async def run_one(
     cell_usd: float = 0.0,
     cap_in_walk: int | None = None,
     unpriced: bool = False,
+    web_usd: float = 0.0,
+    edit_definition: bool = False,
     run_seed: int | None = None,
     even: bool = False,
 ) -> tuple[Path, str]:
@@ -678,6 +692,8 @@ async def run_one(
     the cap inside a walk of that round on, its cells landing `CAPPED_LAG` apart (`capping`);
     *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *heal_cut* scripts `CUT_HEALS`;
     *unread_band* refuses each cell asked past the first replicate's (`REPLICATED_UNREAD`);
+    *web_usd* is a web search's cost each cell bills beside its step (`WEB_PRICED`); *edit_definition*
+    runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds (`RESUMED_EDITED`);
     *step* steps every act pressed in
     the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`)."""
     out = workspace if out is None else out
@@ -704,12 +720,17 @@ async def run_one(
     harness.backend.origin_errors = CHARGED if charged else 0
     harness.backend.even = even
     harness.backend.refuse_from_ask = REPLICATES if unread_band else None
+    harness.backend.web_usd = web_usd
     if cap_in_walk is not None:
         harness.backend.lag = CAPPED_LAG
     if unhealed:
         harness.llm.unhealed = {key: sent for key, (sent, _) in UNHEALED[optimizer].items()}
 
-    stores = build_stores(default_identity(), root=Root.from_env())
+    if edit_definition and pause_after is None:
+        raise SystemExit("offline run: --edit-definition edits a paused run's definition, so it needs --pause-after")
+    tier = owned_install_tier(workspace) if edit_definition else None
+    root = Root.from_env() if tier is None else replace(Root.from_env(), install_datasets_root=tier)
+    stores = build_stores(default_identity(), root=root)
     stand_in_fetch(stores, samples)
     acts = [
         *([pressing(stores)] if press else []),
@@ -747,6 +768,14 @@ async def run_one(
         # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
         shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
         paused = session.hop
+        if tier is not None:
+            # The operator raises the rounds in the dataset's file; the paused campaign froze its own.
+            definition = tier / DATASET / DEFINITION_FILE
+            held = read_yaml(definition)
+            held.setdefault("campaign", {}).setdefault("optimization", {}).setdefault("budget", {})["rounds"] = (
+                rounds + 5
+            )
+            write_yaml(definition, held)
         if refuse_in_bench:
             # A cell the paused pass banked replays off the archive: only the rest are refused.
             said = {"detail": "Unsupported value: 'reasoning_effort' does not support 'high' here."}
@@ -962,7 +991,11 @@ async def banked(
         line.add(cycle.parent / at)
         at = _cycle_index(cycle.parent / at).parent_cycle_id
     sends = sum(usd for payer, usd in harness.router.llm.billed if payer and payer.parents[1] in line)
-    if not isclose(billed := spend.total_used_usd, priced := backend.cells * backend.cell_usd + sends, abs_tol=1e-9):
+    if not isclose(
+        billed := spend.total_used_usd,
+        priced := backend.cells * (backend.cell_usd + backend.web_usd) + sends,
+        abs_tol=1e-9,
+    ):
         raise SystemExit(
             f"offline run billed ${billed}: its backend answered ${priced - sends} of cells, its LLM ${sends} of sends"
         )
@@ -1052,6 +1085,15 @@ class BehaviourTrace:
         return [self.decisions["inner"], self.inner_requests]
 
 
+def owned_install_tier(workspace: Path) -> Path:
+    """The install tier a leg may edit: *DATASET*'s family and the defaults as the wheel ships them,
+    copied into the workspace, never the checkout's."""
+    family = DATASET.split("/")[0]
+    tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family).parent
+    shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, tier / DEFAULTS_FILE)
+    return tier
+
+
 async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     """Potter resumed with `--from` under an L2 proposing the same fork at every fire: only the
     first changes something, and the line's forks spend one round budget between them."""
@@ -1066,8 +1108,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     router.backend.nodes = {"llm_only": RENAMING_NODE}
     install_network(router)
     # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
-    family = DATASET.split("/")[0]
-    tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family)
+    tier = owned_install_tier(workspace) / DATASET.split("/")[0]
     held = read_yaml(tier / FAMILY_FILE)
     lever = RENAMING_NODE["optimizer"]
     held["pipeline"]["nodes"]["llm_only"]["optimizer"] |= {
@@ -1075,7 +1116,6 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         "param_types": lever["param_types"],
     }
     write_yaml(tier / FAMILY_FILE, held)
-    shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, tier.parent / DEFAULTS_FILE)
     stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier.parent))
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
@@ -1553,6 +1593,42 @@ async def run_criteria(workspace: Path, *, rows: int) -> None:
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
 
 
+async def run_forked_origins(workspace: Path, *, rows: int) -> None:
+    """`FORKED_ORIGINS`: potter's two rounds, steered off round 1's crown twice, its origin unmodified then
+    edited, each fork its origin only."""
+    config = campaign_config("potter", 2, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
+    )
+    hop = session.hop
+    branch = closed_round(stores, hop, 1, session.scoring.scorer, moment=None)
+    if branch is None:
+        raise SystemExit("offline run: the forked line closed no round 1")
+    key = branch.election.ended_on
+    [(node, prompt)] = list(branch.arms[key].individual.prompts.items())[:1]
+    field, text = next(iter(prompt.fields.items()))
+    edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})}
+    for start in (CycleStart(), CycleStart(origin_prompts=edited)):
+        asked = ForkCyclePayload(
+            campaign_id=hop.campaign_id,
+            cycle_id=hop.cycle_id,
+            round=1,
+            candidate_id=str(key),
+            start=start,
+            budget=Budget(rounds=0),
+        )
+        forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
+        (launch,) = forked.result.launches
+        await run_job(launch.job_id, stores, job_act(), readout_sink=print)
+    await banked(stores, session, result, harness, workspace, name=FORKED_ORIGINS, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
 def mixed_panel(stores: Stores, dataset: str) -> None:
     """The fixture's panel as a source recipe would materialize it into the tenant tier, two search
     seats on each of `L4_BENCHMARKS`: a round's draw spreads over them, its walk interleaves them
@@ -1681,9 +1757,11 @@ def interrupted(spawn_terminal: Callable[[Path, str, int], int], workspace: Path
             shutil.copytree(data_root(workspace), data_root(workspace / "new"))
 
 
-async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int) -> dict[str, tuple[Path, str]]:
-    """Every arm minted in one act on one shared declaration, as `head-to-head` mints them, each
-    laying its own optimizer and node knobs over it; then run one after another."""
+def asked_arms(
+    workspace: Path, names: list[str], *, rounds: int, rows: int
+) -> tuple[Stores, Harness, CampaignLayer, HeadToHeadRequest]:
+    """Every arm of one head-to-head asked on one shared declaration, as `head-to-head` asks them,
+    each laying its own optimizer and node knobs over it: its stores, its world, what the arms share."""
     configs = {name: campaign_config(name, rounds, bench_trigger="at_end") for name in names}
     samples = synthetic_rows(rows)
     templates = {node: t for config in configs.values() for node, t in text_templates(config).items()}
@@ -1707,15 +1785,59 @@ async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int)
     shared = sent[names[0]]
     for knob in ("optimizer", "nodes"):
         shared["optimization"].pop(knob, None)
-    ran = await run_head_to_head(
-        DATASET, CampaignLayer.model_validate(shared), request, stores=stores, readout_sink=print
-    )
+    return stores, harness, CampaignLayer.model_validate(shared), request
+
+
+async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int) -> dict[str, tuple[Path, str]]:
+    """Every arm minted in one act, as `head-to-head` mints them; then run one after another."""
+    stores, harness, shared, request = asked_arms(workspace, names, rounds=rounds, rows=rows)
+    ran = await run_head_to_head(DATASET, shared, request, stores=stores, readout_sink=print)
     arms = {}
     for name, armed, result in ran:
         out = workspace / f"arm-{name}"
         cycle = await banked(stores, armed, result, harness, out, name=name, bench_trigger="at_end")
         arms[name] = (cycle, armed.campaign_id)
     return arms
+
+
+async def run_refused_arm(workspace: Path, *, rows: int) -> None:
+    """A head-to-head's origins asked in two acts, its second arm meeting a dead backend at its mint and
+    a third joining the group after it; the first act retried under its key before any arm minted."""
+    stores, harness, shared, request = asked_arms(workspace, list(ARMS), rounds=0, rows=rows)
+    dispatcher, refused, ran = await host_dispatcher(stores), list[str](), []
+    for taken in (request.arms[:2], request.arms[2:]):
+        ask = MintHeadToHeadPayload(
+            dataset_name=DATASET, head_to_head=request.model_copy(update={"arms": taken}), campaign_config=shared
+        )
+        # The first act retried under its key before any arm minted answers the jobs it asked.
+        first = taken[0] == request.arms[0]
+        acts = [
+            await dispatcher.answer(
+                mint_head_to_head,
+                CommandCall(ask, f"h2h-{'ask' if first else 'join'}", door=Door.HOST, here=True, slot="host"),
+            )
+            for _ in range(1 + first)
+        ]
+        answer = acts[0].result
+        if any(act.result.launches != answer.launches for act in acts):
+            raise SystemExit("offline run: a retried mint answered other jobs")
+        async with contextlib.AsyncExitStack() as unrun:
+            for launch in answer.launches:
+                unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, launch.job_id))
+            for arm, launch in zip(taken, answer.launches, strict=True):
+                if arm == request.arms[1]:
+                    harness.backend.faults["/pipeline"] = [httpx.ConnectError("offline: the backend is dead")] * 8
+                try:
+                    ran.append((arm.arm_key, *await run_job(launch.job_id, stores, job_act(), readout_sink=print)))
+                except BackendUnreachableError:
+                    refused.append(arm.arm_key)
+                finally:
+                    harness.backend.faults.clear()
+    for name, session, result in ran:
+        await banked(stores, session, result, harness, workspace / f"arm-{name}", name=name, bench_trigger="at_end")
+    file_read(workspace, refused_arms=refused)
+    if refused != [request.arms[1].arm_key]:
+        raise SystemExit(f"offline run: the arms refused at their mint were {refused}")
 
 
 async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bool) -> None:
@@ -1960,13 +2082,19 @@ def _fork_labels(cycle: Path) -> dict[str, str]:
     """Each fork of *cycle*'s campaign by the rounds its line was cut at: its id hashes the clock.
     Off each written `index.json`, so a home whose ledgers this build cannot read still labels."""
     parents: dict[str, tuple[str | None, int | None]] = {}
+    offsets: dict[str, int | None] = {}
     for minted in cycle.parent.iterdir():
         index = json.loads((minted / "index.json").read_text(encoding="utf-8"))
         parents[minted.name] = (sibling_cycle_id(index["parent"]), index["cut_round"])
+        offsets[minted.name] = index["forked_at_offset"]
+    # Forks of one parent at one round (steers off its origin) apart by the parent's line each was cut at.
+    cuts = Counter(parents.values())
 
     def label(cycle_id: str) -> str:
         parent, cut = parents[cycle_id]
-        return "<cycle>" if parent is None else f"{label(parent)}/R{cut}"
+        if parent is None:
+            return "<cycle>"
+        return f"{label(parent)}/R{cut}" + (f"@{offsets[cycle_id]}" if cuts[parent, cut] > 1 else "")
 
     labels = {c: label(c) for c, (parent, _) in parents.items() if parent is not None}
     if len(set(labels.values())) < len(labels):
@@ -2826,7 +2954,8 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     # Its cells billed, so its cap binds: lowered where `--pause-in-walk` pauses, which a resume's
     # reread walk would never read.
     capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
-    paused = (l1_host, "--charged", f"--pause-after={pause_after}")
+    paused_at = f"--pause-after={pause_after}"
+    paused = (l1_host, "--charged", paused_at)
     return [
         *table,
         # Only potter's L2 proposes a fork.
@@ -2846,6 +2975,9 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", CAPPED, capped, "a cap lowered under calls out"),
         Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account"),
         Leg("potter", HEALED_CUT, ("--heal-cut",), "a cut or errored reply re-asked"),
+        Leg("potter", WEB_PRICED, ("--rounds=1", f"--web-usd={WEB_USD}"), "cells billing a web search"),
+        Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
+        Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
     ]
 
 
@@ -2966,6 +3098,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--authored-arm", {"action": "store_true"}),
         ("--authored-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
+        ("--forked-origins", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
@@ -2984,7 +3117,9 @@ def run_child_leg(args: argparse.Namespace) -> None:
                 args.child, workspace, args.terminal, rounds=args.rounds, rows=args.rows, interrupts=args.interrupts
             )
             return
-        if args.child in CONTROLLED:
+        if args.child == CONTROLLED[2]:
+            asyncio.run(run_refused_arm(workspace, rows=args.rows))
+        elif args.child in CONTROLLED:
             asyncio.run(
                 run_controlled(workspace, rounds=args.rounds, rows=args.rows, foreign=args.child == CONTROLLED[0])
             )
@@ -3000,6 +3135,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_authored_arm(workspace, rows=args.rows))
         elif args.criteria:
             asyncio.run(run_criteria(workspace, rows=args.rows))
+        elif args.forked_origins:
+            asyncio.run(run_forked_origins(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer))
         else:

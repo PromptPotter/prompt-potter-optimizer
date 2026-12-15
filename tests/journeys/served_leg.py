@@ -15,7 +15,7 @@ from statistics import fmean
 from typing import Any, NamedTuple
 
 from last_green import CONTROLLED_KIND, FULL, NESTED
-from leg_store import L4_PIN
+from leg_store import CONTROLLED, L4_PIN
 from offline_run import (
     ARRIVED,
     AUTHORED_ARM,
@@ -26,6 +26,7 @@ from offline_run import (
     CRITERIA,
     CROSSED,
     DIVERGED,
+    FORKED_ORIGINS,
     GATE_LOST,
     GATED,
     HEALED_CUT,
@@ -37,21 +38,26 @@ from offline_run import (
     REPLICATED_UNREAD,
     REPLICATES,
     RESUMED,
+    RESUMED_EDITED,
     SKIPPED,
     STEPPED,
     UNPRICED,
     WARM,
+    WEB_PRICED,
     _jsonl,
 )
 
 from promptpotter.application.caller import Caller
-from promptpotter.application.command_reading import owned_command
+from promptpotter.application.command_reading import owned_command, read_command, refused_arms
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
-from promptpotter.application.evidence.read import subject_evidence
+from promptpotter.application.evidence.read import select_evidence, subject_evidence
+from promptpotter.application.initialization.mint import standing_arms
+from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
+from promptpotter.domain.command_payloads import MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dashboard_rows import DashboardCandidate
 from promptpotter.domain.hierarchy import (
@@ -1066,6 +1072,117 @@ def an_unread_band_is_filed_unread(leg: ServedLeg) -> Iterator[str]:
         yield "held vacuously: the leg filed no unread band"
 
 
+def a_sends_parts_are_each_its_bill(leg: ServedLeg) -> Iterator[str]:
+    """Each part of a send its ledger files is read at its own part of the call's bill: its tokens are that
+    bill's, and a call's parts are numbered once each from 0, never one part read at another's bill."""
+    parts: defaultdict[str, list[int]] = defaultdict(list)
+    tokens: defaultdict[str, set[int]] = defaultdict(set)
+    for cycle in leg.cycles:
+        # Each ledger once, as its own cycle's: an inner run's is a cycle of the leg too.
+        for send in cycle.own:
+            if send["record_type"] != "token_usage" or (bill := cycle.book.bill(send)) is None:
+                continue
+            hold, filed = send["money"]["hold_id"], send["input_tokens"] + send["output_tokens"]
+            parts[hold].append(send["money"]["part"])
+            tokens[hold].add(filed)
+            if bill["tokens"] != filed:
+                yield f"{cycle.entry.address} part {send['money']['part']} of {hold} filed {filed}, its bill {bill['tokens']}"
+    for hold, numbers in parts.items():
+        if sorted(numbers) != list(range(len(numbers))):
+            yield f"hold {hold} filed parts {sorted(numbers)}"
+    if leg.stores.root.projects_root.parent.parent.name == WEB_PRICED and not any(
+        len(parts[hold]) > 1 and len(seen) > 1 for hold, seen in tokens.items()
+    ):
+        yield "held vacuously: no send filed two parts of distinct tokens"
+
+
+def a_campaign_runs_the_config_it_froze(leg: ServedLeg) -> Iterator[str]:
+    """A campaign runs the rounds its declaration froze, whatever its dataset's file says later: no cycle of
+    it closes a round past them."""
+    resumed = False
+    for held in leg.stores.campaigns.list_campaigns(lifecycle="all"):
+        declared = leg.stores.campaigns.campaign(held.campaign_id).model_dump(mode="json")["declaration"]
+        frozen = declared["spec"]["budget"].get("rounds")
+        if frozen is None:
+            continue
+        paths = [(c, Subject.parse_address(c.entry.address).path) for c in leg.cycles]
+        cycles = [c for c, path in paths if len(path) == 1 and path[0].campaign_id == held.campaign_id]
+        closed = max(
+            (line["round"] for c in cycles for line in c.own if line["record_type"] == "round_closed"), default=0
+        )
+        if closed > frozen:
+            yield f"{held.campaign_id} froze {frozen} rounds and closed round {closed}"
+        paused = any(reason == StopReason.PAUSED for c in cycles for _, reason, _, _ in stops(c.own))
+        resumed |= paused and closed == frozen
+    if leg.stores.root.projects_root.parent.parent.name == RESUMED_EDITED and not resumed:
+        yield "held vacuously: no campaign paused and resumed to its frozen rounds"
+
+
+def a_fork_origin_reads_or_rescores(leg: ServedLeg) -> Iterator[str]:
+    """An operator's steer off a measured arm, its origin unmodified, reads that arm's answers cell by cell, never
+    rescoring what its parent paid for; one whose start edits the origin re-measures it, inheriting nothing. A steer
+    laying a pipeline overlay re-draws by design (`origin.py::edge_cells`), so it is not judged."""
+    judged = Counter[bool]()
+    for cycle in leg.cycles:
+        mint = next(line for line in cycle.own if line["record_type"] == "cycle_minted")
+        fork, start = mint["fork"], mint["start"] or {}
+        if fork is None or fork["trigger"] != "operator_steered" or start.get("pipeline_overlay"):
+            continue
+        own, _ = filed_arms(cycle.own)
+        origin = [arm.cells for (n, _), arm in own.items() if n == 0]
+        stand, displaced = filed_arms(cycle.chain)
+        at = (mint["from_candidate"]["round"], mint["from_candidate"]["arm"])
+        paid = {**displaced, **stand}.get(at)
+        edited, where = bool(start.get("origin_prompts")), cycle.entry.address
+        if len(origin) != 1 or paid is None:
+            yield f"{where} files {len(origin)} origin arms, its parent's arm at {at} {'none' if paid is None else 'one'}"
+            continue
+        judged[edited] += 1
+        (cells,) = origin
+        if edited and (not cells or any(cached for _, cached in cells.values())):
+            yield f"{where}'s edited origin inherited {sum(c for _, c in cells.values())} of {len(cells)} cells"
+        elif not edited and {k: answer for k, (answer, _) in cells.items()} != {
+            k: answer for k, (answer, _) in paid.cells.items()
+        }:
+            yield f"{where}'s unmodified origin rescored what its parent's arm {at} paid for"
+    if leg.stores.root.projects_root.parent.parent.name == FORKED_ORIGINS and not (judged[True] and judged[False]):
+        yield f"held vacuously: judged {dict(judged)} forks (edited: count)"
+
+
+def a_refused_arm_reads_by_its_key(leg: ServedLeg) -> Iterator[str]:
+    """Every arm a head-to-head asked either stands minted or reads refused by its key, never both, never
+    neither; a refused one is named at `evidence`, which gives no verdict short of it, and in the act's end text."""
+    book, jobs = leg.stores.commands.book(), JobRegistry.attach(leg.stores.jobs_dir)
+    asked: defaultdict[str, set[str]] = defaultdict(set)
+    for _, filed in book.lines():
+        if isinstance(filed.payload, MintHeadToHeadPayload):
+            h2h = filed.payload.head_to_head
+            asked[h2h.head_to_head_id] |= {arm.arm_key for arm in h2h.arms}
+    vacuous = leg.stores.root.projects_root.parent.parent.name == CONTROLLED[2]
+    for h2h_id, keys in asked.items():
+        minted = standing_arms(leg.stores, h2h_id)
+        refused = {arm.arm_key: arm for arm in refused_arms(leg.stores, [h2h_id])}
+        vacuous &= not refused
+        if keys != set(minted) | set(refused) or set(minted) & set(refused):
+            yield f"{h2h_id} asked {sorted(keys)}: minted {sorted(minted)}, refused {sorted(refused)}"
+        if not refused:
+            continue
+        table = select_evidence(leg.stores, subjects=[Subject(c.campaign_id) for c in minted.values()]).head_to_head
+        if table is None or {arm.arm_key for arm in table.refused_arms} != set(refused) or table.verdict is not None:
+            yield f"{h2h_id}: evidence reads refused {table and [a.arm_key for a in table.refused_arms]} of {sorted(refused)}"
+        said = {arm.command_id: read_command(leg.stores, jobs, arm.command_id) for arm in refused.values()}
+        for key, arm in refused.items():
+            read = said[arm.command_id]
+            if (
+                read.status != "failed"
+                or f"arm {key} on" not in read.said
+                or ": backend_unreachable: " not in read.said
+            ):
+                yield f"{h2h_id}: the act asking {key} ended {read.status}, its end text {read.said!r}"
+    if vacuous:
+        yield "held vacuously: no head-to-head arm read refused"
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1110,4 +1227,8 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
     Invariant(an_unread_band_is_filed_unread, ((FULL, REPLICATED_UNREAD),)),
+    Invariant(a_sends_parts_are_each_its_bill, ((FULL, WEB_PRICED),)),
+    Invariant(a_campaign_runs_the_config_it_froze, ((FULL, RESUMED_EDITED),)),
+    Invariant(a_fork_origin_reads_or_rescores, ((FULL, FORKED_ORIGINS),)),
+    Invariant(a_refused_arm_reads_by_its_key, ((CONTROLLED_KIND, ""),)),
 )
