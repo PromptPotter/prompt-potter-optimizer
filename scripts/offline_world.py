@@ -835,6 +835,12 @@ class FakeBackend:
         self.out: list[object] = []
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
         self.lag = 1
+        # Each cell reports, by its draw of six, a cost that is no measurement on one of five doors (the sixth as
+        # any cell): a step's negative cost, its negative rate price alone, a zero-token step's negative cost, a
+        # web search's negative cost or its NaN.
+        self.unmeasured_cost = False
+        # What the cells answered reported as a measured cost: all of them at `cell_usd` but those reporting none.
+        self.measured_usd = 0.0
         # A cell asked this many times already is refused as a client error (None: none is).
         self.refuse_from_ask: int | None = None
         self.asks: Counter[tuple[str, str]] = Counter()
@@ -961,6 +967,21 @@ class FakeBackend:
             wrong = [lab for lab in labels if lab != gt] or [gt]
             label = wrong[draw("wrong", prompt, query) % len(wrong)]
         buried = self.formless and draw("form", prompt, query) % 2 == 0
+        row = draw("cost", prompt, query) % 6 if self.unmeasured_cost else 5
+        self.measured_usd += (0.0 if row in (0, 1, 2) else self.cell_usd) + (0.0 if row in (3, 4) else self.web_usd)
+        step: dict[str, Any] = {
+            "input": 0 if row == 2 else 400 + len(prompt) // 4,
+            "output": 0 if row == 2 else 200 + draw("out", prompt) % 400,
+            **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else self.cell_usd}),
+            "model": str(node_cfg["model"]),
+            "served_by": "OfflineHost",
+            "finish_reason": "stop",
+            "reasoning": 0,
+            "cache_write": 0,
+        }
+        web = {3: {"web_cost": {"usd": -0.5}}, 4: {"web_cost": {"usd": float("nan")}}}.get(
+            row, {"web_cost": {"usd": self.web_usd}} if self.web_usd else {}
+        )
         return {
             "status": "success",
             "message": "ok",
@@ -969,21 +990,10 @@ class FakeBackend:
                     {"candidate": self._said(label, terminal, node_cfg, buried=buried), "relevance_score": 1.0}
                 ],
                 "reasoning_trace": f"offline trace for k={k}",
-                **({"web_cost": {"usd": self.web_usd}} if self.web_usd else {}),
+                **web,
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
                 "step_timings": {terminal: CELL_SECONDS},
-                "step_tokens": {
-                    terminal: {
-                        "input": 400 + len(prompt) // 4,
-                        "output": 200 + draw("out", prompt) % 400,
-                        "cost_usd": self.cell_usd,
-                        "model": str(node_cfg["model"]),
-                        "served_by": "OfflineHost",
-                        "finish_reason": "stop",
-                        "reasoning": 0,
-                        "cache_write": 0,
-                    }
-                },
+                "step_tokens": {terminal: step},
                 "total_time": 1.0,
                 "terminal_node": terminal,
             },

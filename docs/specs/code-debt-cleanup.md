@@ -483,7 +483,6 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   - **A resumed steered fork that drifted:** a knob judged by `resolve_resume`'s drift check. Fact:
     `tests/edges/test_fork_steer.py::test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift`.
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
-  - **A negative or NaN cell cost:** a `capped/` knob. Fact: `tests/edges/test_send_bound.py`'s non-finite cost fact.
 
   **Re-test:** each knob landed and its fact deleted.
 

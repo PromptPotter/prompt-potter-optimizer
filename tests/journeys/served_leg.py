@@ -23,6 +23,7 @@ from offline_run import (
     AUTHORED_TEXT,
     BANKED_ARMS,
     CAPPED,
+    CAPPED_UNMEASURED,
     CRITERIA,
     CROSSED,
     DIVERGED,
@@ -606,6 +607,43 @@ def served_cap_is_its_books_count(leg: ServedLeg) -> Iterator[str]:
     parts = count.billed.usd_amount + count.unreported.usd_amount + count.set_aside.usd_amount
     if cap.used is None or not isclose(cap.used, parts, abs_tol=1e-6):
         yield f"{address} serves {cap.used} used, its served parts sum to {parts}"
+
+
+def a_cost_no_bill_can_be_is_kept_unread(leg: ServedLeg) -> Iterator[str]:
+    """A cost a reply said that is no measurement (below zero, not finite) is kept as said and never counted:
+    its bill is unread, or priced at our rate where one prices its model, never reported; no bill counts a
+    negative or non-finite dollar; and a cap lowered under such cells still stops the run."""
+    said: Counter[str] = Counter()
+    for cycle in leg.cycles:
+        for line in cycle.own:
+            if line["record_type"] != "token_usage" or (bill := cycle.book.bill(line)) is None:
+                continue
+            price, where = bill["price"], f"{cycle.entry.address} {line['money']['hold_id']} part {bill['part']}"
+            usd = price["usd"]
+            if usd is not None and not (isinstance(usd, float | int) and 0 <= usd < float("inf")):
+                yield f"{where} counts {usd!r} USD"
+            if price["said"] is None:
+                # A cell's rate price said alone is no figure a reply billed: priced at our rate, nothing kept.
+                said["step rate-priced, nothing said"] += price["kind"] == "backend" and price["read"] == "rate_priced"
+                continue
+            step = "step" if bill["tokens"] else "zero-token step"
+            said[f"{'web' if bill['part'] else step} said {price['said']}"] += 1
+            if price["read"] == "reported" or (usd is not None and repr(float(usd)) == price["said"]):
+                yield f"{where} counts the cost {price['said']} it said as {price['read']} {usd!r}"
+    if leg.stores.root.projects_root.parent.parent.name != CAPPED_UNMEASURED:
+        return
+    stop = [reason for cycle in leg.cycles for _, reason, _, _ in stops(cycle.own)][-1:]
+    if stop != [StopReason.SPEND_BUDGET]:
+        yield f"a cap lowered under cells reporting no cost stopped on {stop}"
+    rows = (
+        "step said -0.5",
+        "step rate-priced, nothing said",
+        "zero-token step said -0.5",
+        "web said -0.5",
+        "web said nan",
+    )
+    if not all(said[row] for row in rows):
+        yield f"held vacuously: the bills said {dict(said)}"
 
 
 def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
@@ -1231,4 +1269,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_campaign_runs_the_config_it_froze, ((FULL, RESUMED_EDITED),)),
     Invariant(a_fork_origin_reads_or_rescores, ((FULL, FORKED_ORIGINS),)),
     Invariant(a_refused_arm_reads_by_its_key, ((CONTROLLED_KIND, ""),)),
+    Invariant(a_cost_no_bill_can_be_is_kept_unread, ((FULL, CAPPED_UNMEASURED),)),
 )

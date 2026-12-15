@@ -297,6 +297,8 @@ CAPPED_AFTER_ARMS = "capped-after-arms"
 # Potter's campaign on a metered account: its OpenRouter sends report tokens and no cost, as a key
 # no rate prices does, beside cells billed at `CELL_USD`, so its bill is a floor.
 UNPRICED = "unpriced"
+# `CAPPED`'s run, its cells reporting a cost that is no measurement: the cap still stops it, on its bound.
+CAPPED_UNMEASURED = "capped-unmeasured"
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
@@ -677,6 +679,7 @@ async def run_one(
     unpriced: bool = False,
     web_usd: float = 0.0,
     edit_definition: bool = False,
+    unmeasured_cost: bool = False,
     run_seed: int | None = None,
     even: bool = False,
 ) -> tuple[Path, str]:
@@ -690,7 +693,8 @@ async def run_one(
     times into its noise band; *pause_in_bench* pauses inside the bench pass (`pausing_in_bench`)
     and resumes; *cell_usd* is what each cell the backend answers is billed; *cap_in_walk* lowers
     the cap inside a walk of that round on, its cells landing `CAPPED_LAG` apart (`capping`);
-    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *heal_cut* scripts `CUT_HEALS`;
+    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`); *unmeasured_cost* has its cells report a
+    cost that is no measurement on each of the backend's doors (`CAPPED_UNMEASURED`); *heal_cut* scripts `CUT_HEALS`;
     *unread_band* refuses each cell asked past the first replicate's (`REPLICATED_UNREAD`);
     *web_usd* is a web search's cost each cell bills beside its step (`WEB_PRICED`); *edit_definition*
     runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds (`RESUMED_EDITED`);
@@ -719,6 +723,7 @@ async def run_one(
         harness.llm.heals = CUT_HEALS
     harness.backend.origin_errors = CHARGED if charged else 0
     harness.backend.even = even
+    harness.backend.unmeasured_cost = unmeasured_cost
     harness.backend.refuse_from_ask = REPLICATES if unread_band else None
     harness.backend.web_usd = web_usd
     if cap_in_walk is not None:
@@ -991,11 +996,9 @@ async def banked(
         line.add(cycle.parent / at)
         at = _cycle_index(cycle.parent / at).parent_cycle_id
     sends = sum(usd for payer, usd in harness.router.llm.billed if payer and payer.parents[1] in line)
-    if not isclose(
-        billed := spend.total_used_usd,
-        priced := backend.cells * (backend.cell_usd + backend.web_usd) + sends,
-        abs_tol=1e-9,
-    ):
+    # A cell reporting no measured cost is billed at our rate where one prices its model, else not at all.
+    billed, priced = spend.total_used_usd, backend.measured_usd + sends
+    if not (billed >= priced - 1e-9 if backend.unmeasured_cost else isclose(billed, priced, abs_tol=1e-9)):
         raise SystemExit(
             f"offline run billed ${billed}: its backend answered ${priced - sends} of cells, its LLM ${sends} of sends"
         )
@@ -2974,6 +2977,9 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", STEPPED, (*warmly, walked, "--step"), "a cell landed inside a pause"),
         Leg("potter", CAPPED, capped, "a cap lowered under calls out"),
         Leg("potter", UNPRICED, ("--unpriced", f"--cell-usd={CELL_USD}"), "a metered account"),
+        Leg(
+            "potter", CAPPED_UNMEASURED, (*capped, "--unmeasured-cost"), "a cap lowered under cells that report no cost"
+        ),
         Leg("potter", HEALED_CUT, ("--heal-cut",), "a cut or errored reply re-asked"),
         Leg("potter", WEB_PRICED, ("--rounds=1", f"--web-usd={WEB_USD}"), "cells billing a web search"),
         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
