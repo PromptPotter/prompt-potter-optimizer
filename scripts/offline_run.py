@@ -409,6 +409,48 @@ FORKED_ORIGINS = "forked-origins"
 # Potter's origin steered through the fork door, resumed past an edit of its dataset's `origin.yaml`: the resume
 # refuses its root's drift, then runs on the restored definition (`run_forked_drifted`).
 FORKED_DRIFTED = "forked-drifted"
+# Potter's manifest laid as `potter-rows`, every row named apart from the member it runs by `ROW_RENAMES`, and row
+# `gen` laying `ROWS_LAID_LAYOUT` (`lay_renamed_rows`): each row runs its member and renders the layout laid on it.
+RENAMED_ROWS = "renamed-rows"
+RENAMED_OPTIMIZER = "potter-rows"
+ROW_RENAMES = {
+    "l1_generate": "gen",
+    "l1_critique": "crit",
+    "l2_context": "steer",
+    "l3_plan": "plan",
+    "pobb": "cut",
+    "adaptive_queue": "draw",
+    "paired_election": "elect",
+    "escalation": "ladder",
+    "mating": "mate",
+    "locus_crossover": "cross",
+    "block_pool": "blocks_in",
+    "demo_pool": "shots_in",
+    "l1_score": "grade",
+}
+# `l1_generate`'s floor `problem_description` with `budget_state` moved first: stated whole, in the order its member
+# resolves the edit to, so the layout laid is the layout read.
+ROWS_LAID_LAYOUT = {
+    "problem_description": [
+        "budget_state",
+        "rendered_prompt",
+        "pipeline_param_catalogue",
+        "measurand",
+        "detectable_move",
+        "confounds",
+        "block_pool",
+        "demo_pool",
+        "recombination_pool",
+        "plan",
+        "answer_distribution",
+        "critique",
+        "failing_samples",
+        "mutation_memory",
+        "l1_failures",
+        "escalation_panel",
+        "sample_transcripts",
+    ]
+}
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
 # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
 # so each buys its own.
@@ -574,6 +616,26 @@ def campaign_config(
     return CampaignConfig.model_validate(raw)
 
 
+def lay_renamed_rows(config: CampaignConfig) -> CampaignConfig:
+    """Potter's manifest as it reads, laid at the data root as `RENAMED_OPTIMIZER`: every row renamed by
+    `ROW_RENAMES` in `nodes`, `pipelines` and `main`, each `member:` kept, and row `gen` laying `ROWS_LAID_LAYOUT`;
+    then *config*, potter's, answered on it, its node overlay re-keyed by the same map."""
+    root = Root.from_env()
+    authored = yaml.safe_load(manifest_file(root, optimizer_directory(root, "potter")).read_text(encoding="utf-8"))
+    authored["name"] = RENAMED_OPTIMIZER
+    authored["nodes"] = {ROW_RENAMES[row]: block for row, block in authored["nodes"].items()}
+    authored["pipelines"] = {line: [ROW_RENAMES[row] for row in rows] for line, rows in authored["pipelines"].items()}
+    authored["main"] = [f"{ROW_RENAMES[row]}.{knob}" for row, _, knob in (m.partition(".") for m in authored["main"])]
+    authored["nodes"]["gen"]["config"]["layout"] = ROWS_LAID_LAYOUT
+    laid = root.home / "optimizers" / RENAMED_OPTIMIZER / "pipeline.yaml"
+    laid.parent.mkdir(parents=True, exist_ok=True)
+    laid.write_text(yaml.safe_dump(authored, sort_keys=False, allow_unicode=True), "utf-8")
+    opt = config.optimization
+    nodes = {ROW_RENAMES[row]: block for row, block in opt.nodes.items()}
+    renamed = opt.model_copy(update={"optimizer": RENAMED_OPTIMIZER, "nodes": nodes})
+    return config.model_copy(update={"optimization": renamed})
+
+
 def stated(config: CampaignConfig) -> CampaignLayer:
     """*config* as a door states it: the layer `ConfigLayers.stating` lays over `defaults.yaml`."""
     layer: CampaignLayer = CampaignLayer.model_validate(config.model_dump(mode="json", exclude_unset=True))
@@ -721,6 +783,7 @@ async def run_one(
     unmeasured_cost: bool = False,
     run_seed: int | None = None,
     even: bool = False,
+    renamed_rows: bool = False,
 ) -> tuple[Path, str]:
     """The archive is the workspace's, never *out*'s: campaigns in one process share it.
     *pause_after* pauses at that round's boundary; *pause_in_walk* at the first cell that round
@@ -738,11 +801,14 @@ async def run_one(
     *web_usd* is a web search's cost each cell bills beside its step (`WEB_PRICED`); *edit_definition*
     runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds (`RESUMED_EDITED`);
     *step* steps every act pressed in
-    the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`)."""
+    the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`); *renamed_rows* runs
+    potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its `READ`, untraced."""
     out = workspace if out is None else out
     config = campaign_config(
         optimizer, rounds, bench_trigger=bench_trigger, crossover=crossover, knobs=ARRIVAL if arrival else None
     )
+    if renamed_rows:
+        config = lay_renamed_rows(config)
     if not framing:
         config = config.model_copy(update={"task_framing": "off"})
     if origin_replicates is not None:
@@ -835,6 +901,9 @@ async def run_one(
             if diverge:
                 forked_at_init(stores, paused, session.hop)
                 await forked_twice(stores, session.hop, rounds)
+    if renamed_rows and stop_reason_outcome(result.end.reason).exit_code:
+        file_read(out, end=result.end.reason, detail=result.end.detail)
+        return Path(stores.campaigns.cycle_dir(session.hop)), session.campaign_id
     cycle = await banked(stores, session, result, harness, out, name=optimizer, bench_trigger=bench_trigger)
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
@@ -3343,6 +3412,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
+        Leg("potter", RENAMED_ROWS, ("--renamed-rows",), "rows named apart from their members"),
     ]
 
 
