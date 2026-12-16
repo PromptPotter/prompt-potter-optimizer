@@ -13,6 +13,7 @@ sys.path.insert(0, str(_REPO))
 
 from matcher_verdicts import matcher_verdicts
 
+from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.cycle_reads import StampedEnvelope
 from promptpotter.application.maintenance.landing import shipped_members
@@ -25,6 +26,7 @@ from promptpotter.infrastructure.landed import SHIPPED_KEY
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
 from promptpotter.main import app
 from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.plugin_registry import BUILT_IN
 
 _SPECS = _REPO / "docs" / "specs"
 _OPENAPI_PATH = _SPECS / "openapi.generated.json"
@@ -58,7 +60,8 @@ _DATA_ROOT_DESCRIPTION = f"""\
 Every SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns
 under the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops
 loading is dropped by the landing, which says so. Beside them, each shipped member's knob model
-(and a row-built one's data model), which a manifest shadow's row holds as open dicts.
+(and a row-built one's data model), which a manifest shadow's row holds as open dicts, and the
+report each shipped connector holds its rows to, which a cell row holds as an open dict.
 """
 
 
@@ -79,7 +82,12 @@ def row_schema(kind: Kind) -> dict[str, Any]:
 def data_root() -> dict[str, Any]:
     """The shapes a release must keep loading, or rewrite on every box first."""
     pinned = {k.name: row_schema(k) for k in KINDS if k.fate in (Fate.SURVIVOR, Fate.CACHE)}
-    return {"description": _DATA_ROOT_DESCRIPTION, "kinds": pinned, "members": member_models(shipped_members())}
+    return {
+        "description": _DATA_ROOT_DESCRIPTION,
+        "kinds": pinned,
+        "members": member_models(shipped_members()),
+        "reports": report_models(),
+    }
 
 
 def member_models(registered: Iterable[tuple[str, object]]) -> dict[str, Any]:
@@ -91,6 +99,16 @@ def member_models(registered: Iterable[tuple[str, object]]) -> dict[str, Any]:
         member.name: {"config": member.knobs.model_json_schema()}
         | ({"member_data": member.made_of.model_json_schema()} if member.made_of is not None else {})
         for member in members
+    }
+
+
+def report_models() -> dict[str, Any]:
+    """The report each shipped connector holds its rows to (`Connector.cell_report_model`), which a row's own
+    schema leaves an open dict (`PipelineData.cell_report`)."""
+    return {
+        name: connector.cell_report_model.model_json_schema()
+        for name, connector in connectors.CONNECTORS.table.items()
+        if connector.cell_report_model is not None and connectors.CONNECTORS.origins[name].startswith(BUILT_IN)
     }
 
 
@@ -118,14 +136,16 @@ def _wordless(node: object) -> object:
 
 def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
     """The landing key beside a digest of each part it hashes: every row's patterns, fate and shape, a
-    ledger's every record kind's, each shipped member's models and each command kind's recorded payload and
-    kept answer. A move in any is what a landing has
+    ledger's every record kind's, each shipped member's models, each command kind's recorded payload and
+    kept answer and each shipped connector's cell report. A move in any is what a landing has
     to land, an added knob with a default as much as a required one, and two revisions' tables name the
     rows that moved between their keys. Words are not shape, so a reworded description moves neither."""
     rows = {kind.name: row_schema(kind) for kind in KINDS}
     hashed = cast(
         dict[str, dict[str, object]],
-        _wordless({"kinds": rows, "members": member_models(members), "commands": command_models()}),
+        _wordless(
+            {"kinds": rows, "members": member_models(members), "commands": command_models(), "reports": report_models()}
+        ),
     )
     digests = {part: {name: stable_hash(one, length=16) for name, one in of.items()} for part, of in hashed.items()}
     return {"key": stable_hash(hashed, length=16), **digests}

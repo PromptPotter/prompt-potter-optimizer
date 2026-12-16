@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY | `not phase.cancels` 0 · 3 rows (r02b's and r16's sightings) | L, B unv. | — |
 | B | R14 | a fault is a filed fact | PARTLY | 1 row (h16d's θ) | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2, 12-16) | none yet · 7 rows | B unv. | R15; next r16e, r16c |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3's key by r16e link A, 12-16) | none yet · 9 rows | B unv. | R15; next r16e2, r16c, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row (cold archive) | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
@@ -266,7 +266,8 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 
 Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (limits are holds, `2449b2be2`; r16b's D1,
-D2 with r16b2, 12-16) · next: r16e, r16c · probe: none yet; 7 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes the report an L4 outer cell is held
+to) · next: r16e2, r16c, r16f · probe: none yet; 9 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -288,7 +289,7 @@ held out only by others' holds waits for its book's next write, a node's send an
 (`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows in its own
 order, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
 `context_limit` holds its episode), judged by h16c's `potter/capped-room` legs; the replayed outer cell (D3) is
-chain r16e's, judged by `scn/r16e`; D5 and D6 are chain r16c's, judged by `scn/r16b` and h16d. Decisions in [`roadmap.md`](roadmap.md) § Forks
+chain r16e2's (r16e link A landed its key half), judged by `scn/r16e`; D5 and D6 are chain r16c's, judged by `scn/r16b` and h16d. Decisions in [`roadmap.md`](roadmap.md) § Forks
 left to the operator. Standing by design: rule 4 waits only on the book's own level, so a nested send asking past
 its job's hold is refused on sibling runs' holds with settled room left at its spawner's level (a wait there could
 wait on a sibling that waits on it), as is a send asking past its own cell's reservation.
@@ -318,9 +319,21 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   twice", though `backend.py` ~:459–464 bills no reply of a connector that holds its own sends, and
   `connectors/harbor.py`, `dspy_module.py` and `dbllmbench.py` rows return it), so its replay files no part
   (`scoring/walk.py` ~:405–408). Root: the outer row records what its inner run billed. **Re-test:** a campaign's
-  first read of a banked L4 outer cell files a replay part and its incurred meter counts it. Chain r16e (WAITS-ON
-  r24f landed; r16b link 4's stop: the inner report's shape enters the landing key, so a step can reach it, and an
-  old row's steps are rebuilt from its inner run's ledger where the home holds it, else read unknown).
+  first read of a banked L4 outer cell files a replay part and its incurred meter counts it. r16e link A (12-16) put
+  the inner report's shape in the landing key (`Connector.cell_report_model`, `proxies.py::InnerCellReport`), so a
+  step can reach it; the rest, an old row's steps rebuilt from its inner run's ledger where the home holds it, else
+  read unknown, is chain r16e2's, after the two rows below.
+- **The unpriced mark a floor's `≥` reads lives on a stored ledger shape** (r16e's stop, 12-16): `RunStopped` banks
+  `StopSpend.spent`, a whole `SpendRollup` with its `by_kind` `SpendBucket`s (`domain/records/run_phase.py:61`), and
+  the charges and workspace ledgers hold the same buckets, so a mark for a part at no price and no token reshapes six
+  `kinds` (charges, cycle export, cycle ledger, draft export, draft ledger, workspace ledger). Suspected root: a
+  served fold's value filed as a record. Chain r16e2 decides between the stop filing what it read and a translator
+  for every banked stop. **Re-test:** a floor's mark moves the `reports` digest alone, or every banked stop lands.
+- **An inner send that closed unread and counted no token leaves no mark** (r16e's report, 12-16):
+  `spend_rollup.py:96-112` marks an unread or unpriced part only by its tokens (`unpriced_tokens`,
+  `incurred_unpriced_tokens`), so a zero-token one vanishes and an outer step built off the bucket cannot say its
+  `cost_usd` is short (0 of 365 inner sends on `potter/l4-replayed` at base). Root: an unpriced part is counted as a
+  part. Chain r16e2. **Re-test:** a bucket with one zero-token unread part reads its sum unknown.
 - **A judge's send parks its cell in `running`** (r16b2's report, 12-16): `scoring/sample_measurement.py::measure_sample`
   sends its judges inside the cell's task after the cell's hold closed, so a judge send held out waits at its door
   while `_ScoringPhase.out()` counts its cell and `affordable()` falls for the turn's next row. Root: a judge's send
