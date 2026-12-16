@@ -274,7 +274,9 @@ class ServedDashboard(DashboardFacts):
         description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds or on a replay."
     )
     caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
-    overshot: ServedOvershoot | None = Field(description="The cycle's calls billed past their hold; null on a replay.")
+    overshot: ServedOvershoot | None = Field(
+        description="The cycle's calls and its inner runs' calls billed past their hold; null on a replay."
+    )
     fork_remainder: ForkRemainder | None = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")

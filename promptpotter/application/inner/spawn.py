@@ -36,7 +36,7 @@ from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
 from promptpotter.application.preflight import refuse_unreachable
-from promptpotter.application.run_phase_control import RunControl
+from promptpotter.application.run_phase_control import RunControl, run_control
 from promptpotter.application.runner.entry import JobAct, run_job
 from promptpotter.application.scoring.formula.compiler import scoring_revisions
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
@@ -46,8 +46,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
-from promptpotter.domain.cycle_paths import CycleHop, sibling_cycle_id
-from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
 from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
@@ -121,7 +120,6 @@ def _spawn_provenance(cell: _InnerCell, round_num: int, query: str) -> dict[str,
         "round": round_num,
         "individual_id": cand.individual_id if cand else None,
         "role": cand.role if cand else None,
-        "cycle_id": cell.ctx.enclosing[-1].cycle_id if cand else None,
         "task": query,
     }
 
@@ -133,9 +131,15 @@ def inner_campaign_id(dataset: str, cell: Seat, overrides: Overrides, inner: Man
 
 
 class _InnerCell(NamedTuple):
-    """Resolved in the OUTER task, which alone carries the role."""
+    """Resolved in the OUTER task, which alone carries the role and the asking run's control."""
 
     ctx: InnerSpawnContext
+    # The asking cycle's inner tree: the cell's campaign lies and bills there.
+    tree: Stores
+    # The runs around the cell, outermost first, ending at the asking cycle: a pause on any of them stops it.
+    around: tuple[Subject, ...]
+    # The commands the asking run's passes act for: a `cancel` of one stops the cell.
+    acting: tuple[str, ...]
     cell: Seat
     dataset: str
     overrides: Overrides
@@ -159,7 +163,11 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     dataset = cells.dataset(pinned.cell)
     inner = select_optimizer(cells.held(pinned.cell).campaign.optimization, ctx.stores.root)
     campaign_id = inner_campaign_id(dataset, pinned.cell, arm, inner)
-    return _InnerCell(ctx, pinned.cell, dataset, arm, campaign_id, run_scope().measured)
+    control = run_control()
+    if not (around := control.around_spawn):
+        raise RuntimeError("promptpotter connector: no armed run's cycle asks this cell")
+    tree = inner_tree(ctx.stores, around[-1].path[-1:])
+    return _InnerCell(ctx, tree, around, control.acting, pinned.cell, dataset, arm, campaign_id, run_scope().measured)
 
 
 def _seated(
@@ -167,7 +175,7 @@ def _seated(
 ) -> tuple[_InnerCell, CampaignStore, Campaign | None]:
     """Through this connector's OWN adapter, so what reads a cell and the run spending it read one payload."""
     cell = _resolve_inner_cell(workload, sample, promptpotter_wire_adapter(sample, pipeline_params))
-    store = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:]).campaigns
+    store = cell.tree.campaigns
     return cell, store, store.load_campaign(cell.campaign_id)
 
 
@@ -248,7 +256,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
 
 @asynccontextmanager
 async def _open_seat(
-    cell: _InnerCell, store: Stores, spawner: Spawner, minted: list[CycleHop], spawned_by: dict[str, Any]
+    cell: _InnerCell, store: Stores, spawner: Spawner, spawned_by: dict[str, Any]
 ) -> AsyncIterator[tuple[str, JobAct]]:
     """The seat's job, asked at the one door (`request_jobs`), and the act its run does on it (`run_job`): admitted
     on its spawner's book and held on its cycle, the session it runs on its own: its layers are its spawn context's,
@@ -296,38 +304,25 @@ async def _open_seat(
             else:
                 seated = resumed_session(plan)
             seated.store.campaigns.append(seated.hop, SpawnedRecord(spawned_by=SpawnedBy.model_validate(spawned_by)))
-            minted.append(seated.hop)
             yield seated
 
         yield asked.job_id, act
 
 
-async def _run_inner_campaign(
-    cell: _InnerCell, minted: list[CycleHop], spawned_by: dict[str, Any]
-) -> tuple[CycleResult, list[Round]]:
+async def _run_inner_campaign(cell: _InnerCell, spawned_by: dict[str, Any]) -> tuple[CycleResult, list[Round]]:
     """Runs in a FRESH task, so every ContextVar bound below is this cell's alone; the rounds its
     LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included."""
-    store = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:])
+    store = cell.tree
     # Over the seat too: its init reads what this cell remembers.
     memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id, cell.host)
     # Its own control and gauge over the spawner's this task copied: its pause hears every run enclosing it.
-    control = RunControl(commands=store.commands, enclosing=cell.ctx.enclosing, acting=cell.ctx.acting)
+    control = RunControl(commands=store.commands, enclosing=cell.around, acting=cell.acting)
     with scoped(memory=memory, spawner=spawner, pause=control, flight=None):
-        async with _open_seat(cell, store, spawner, minted, spawned_by) as (job_id, act):
+        async with _open_seat(cell, store, spawner, spawned_by) as (job_id, act):
             # The seat's run ends inside: its exit is its END.
             ended, result = await run_job(job_id, store, act)
             spans = line_spans(ended.store, ended.scoring.scorer, ended.hop)
     return result, [rr for span in spans for rr in span.own]
-
-
-def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
-    """A fork's cell reclaims its abandoned inner campaign: it lies in the parent's inner tree, which
-    no sweep reclaims while the parent stands."""
-    if cell.ctx.enclosing[-1].cycle_id == cell.ctx.inside[-1].cycle_id:
-        return
-    store = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:]).campaigns
-    if store.holder(hop) is None:
-        store.delete_campaign(cell.campaign_id, keep_results=False)
 
 
 async def run_inner_cycle(
@@ -336,8 +331,6 @@ async def run_inner_cycle(
     """One cell: an inner hop in the asker's inner tree, read by one law."""
     query = sample.query
     cell = _resolve_inner_cell(workload, sample, payload)
-    minted: list[CycleHop] = []
-    fresh = inner_tree(cell.ctx.stores, cell.ctx.inside[-1:]).campaigns.load_campaign(cell.campaign_id) is None
     # Captured in the OUTER task: the inner task's context copy rebinds the round.
     spawned_by = _spawn_provenance(cell, bound_round(), query)
 
@@ -346,9 +339,7 @@ async def run_inner_cycle(
         asks += 1
         # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
         # The context binds no OUTER candidate, or inner optimizer calls bill under the outer cell's role.
-        inner_task = asyncio.create_task(
-            _run_inner_campaign(cell, minted, spawned_by), context=scope_context(measured=None)
-        )
+        inner_task = asyncio.create_task(_run_inner_campaign(cell, spawned_by), context=scope_context(measured=None))
         try:
             result, rounds = await inner_task
         except asyncio.CancelledError:
@@ -356,8 +347,6 @@ async def run_inner_cycle(
                 inner_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await inner_task
-            if fresh and minted:
-                _reclaim_forks_partial(cell, minted[0])
             raise
         if not isinstance(refused := inner_end(result.end.reason, asks), Again):
             break
@@ -419,29 +408,18 @@ def promptpotter_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -
     return payload
 
 
-def _forked_from(campaigns: CampaignStore, hop: CycleHop) -> CycleHop | None:
-    minted = campaigns.read(hop, CYCLE_FACTS, moment=None).minted
-    parent = None if minted is None or minted.parent is None else sibling_cycle_id(minted.parent)
-    return None if parent is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent)
-
-
 def _ran_where(
     stores: Stores, buyer: CycleHop | None, campaign_id: str | None
 ) -> tuple[CampaignStore, CycleHop] | TranscriptUnread:
-    """The inner run the buying cycle's cell ran, named by its row (*campaign_id*): in its own inner tree or, a fork
-    minted in its asker's process, in the tree of the cycle up its sibling chain that process entered
-    (`session.py::retarget_inner_spawn`)."""
+    """The inner run the buying cycle's cell ran, named by its row (*campaign_id*), in that cycle's own inner tree."""
     if campaign_id is None:
         return TranscriptUnread.UNNAMED
     if buyer is None:
         return TranscriptUnread.NO_BUYER
-    while buyer is not None:
-        campaigns = inner_tree(stores, (buyer,)).campaigns
-        if (campaign := campaigns.load_campaign(campaign_id)) is not None:
-            deleted = campaign.lifecycle_status == "deleted"
-            return TranscriptUnread.GONE if deleted else (campaigns, campaigns.live_cycle(campaign.root_hop))
-        buyer = _forked_from(stores.campaigns, buyer)
-    return TranscriptUnread.GONE
+    campaigns = inner_tree(stores, (buyer,)).campaigns
+    if (campaign := campaigns.load_campaign(campaign_id)) is None or campaign.lifecycle_status == "deleted":
+        return TranscriptUnread.GONE
+    return campaigns, campaigns.live_cycle(campaign.root_hop)
 
 
 def _cell_transcript(workload: InProcessWorkload, buyer: CycleHop | None, pipeline: PipelineData) -> str | None:

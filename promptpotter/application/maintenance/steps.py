@@ -19,18 +19,36 @@ from promptpotter.application.datasets.prompts import held_form
 from promptpotter.application.maintenance.migration import Step, StepRefusedError, StepTree
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.campaign_config import LaidSpan
-from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_paths import (
+    ID_COMPONENT_RE,
+    INNER_TREES_DIR,
+    PROJECTS_DIR,
+    SUBJECT_ARITY,
+    CycleHop,
+    CyclePath,
+    Subject,
+)
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, lay_nodes
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, config_key, reply_slot
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records.run_wiring import ResolvedRunRecord
 from promptpotter.domain.records.workspace import BankedStop, TombstoneRecord
-from promptpotter.infrastructure.data_root import archive_glob
+from promptpotter.infrastructure.data_root import ACCOUNT_KINDS, CHARGES, INSTALL_KINDS, archive_glob
 from promptpotter.infrastructure.holders import producer_alive
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, origin_layer, tenant_dataset
-from promptpotter.infrastructure.store.file_kinds import Scope
-from promptpotter.infrastructure.store.io import parse_yaml, probe_lock, rmtree_robust, yaml_text
-from promptpotter.infrastructure.store.layout import inner_tree_owner
+from promptpotter.infrastructure.store.file_kinds import Fate, Scope
+from promptpotter.infrastructure.store.io import (
+    CAMPAIGNS_DIR,
+    CYCLES_DIR,
+    STAMP_FILE,
+    parse_yaml,
+    probe_lock,
+    prune_empty_dirs,
+    remove_bare_dir,
+    rmtree_robust,
+    yaml_text,
+)
+from promptpotter.infrastructure.store.layout import inner_tree_dir, inner_tree_owner
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.shared.errors import FILED_STATUS, OperatorInputError, PotterError, is_error_result
 from promptpotter.shared.hashing import stable_hash
@@ -2350,6 +2368,230 @@ def _params_are_one_map(tree: StepTree) -> None:
             tree.did["archive index line(s) keyed by their chain"] += sum(moved)
 
 
+# ---- 88d7a519 → r02b: an inner campaign lies in its asker's tree; a spawn line names no cycle ----------------------
+
+# An inner tree's path in a stored line's text, and the campaign under it where the line names one.
+_INNER_PATH = re.compile(
+    rf"{re.escape(INNER_TREES_DIR)}/(?P<tree>[^/\\\"]+)/(?P<tenant>[^/\\\"]+)(?:/{CAMPAIGNS_DIR}/(?P<campaign>[^/\\\"]+))?"
+)
+# The install and account kinds a moved place's spelling is translated in; every other is read for one and refuses
+# on it, but a MACHINE row (a lock or marker, never parsed) and the fetch cache (another tool's tree).
+_SPELLINGS_TRANSLATED = frozenset({"box log", "charges", "fold checkpoint", "command log"})
+_ANOTHER_TOOLS = "dataset fetch cache"
+_CLEARS = "delete its outer campaign (`delete-campaign`), whose inner trees go with it"
+_Lying = tuple[str, str, str]
+
+
+def _spawn_asker(ledger: Path, line: dict[str, Any]) -> str | None:
+    """The cycle a `spawned` line names as its asker, ``None`` where it names none; one not readable as a spawn line,
+    or naming no cycle id, refuses with the act that clears it."""
+    if not isinstance(by := line.get("spawned_by"), dict):
+        raise StepRefusedError(ledger, f"a spawn line is not readable as one; {_CLEARS}")
+    if (asker := by.get("cycle_id")) is not None and not (isinstance(asker, str) and ID_COMPONENT_RE.fullmatch(asker)):
+        raise StepRefusedError(ledger, f"a spawn line names {asker!r}, no cycle id; {_CLEARS}")
+    return asker
+
+
+def _asked_by(owner: CyclePath, asker: str) -> CyclePath:
+    """*owner* with its last cycle the *asker*, a cycle of the same campaign: the tree that cycle owns."""
+    return (*owner[:-1], CycleHop(campaign_id=owner[-1].campaign_id, cycle_id=asker))
+
+
+class _Placing:
+    """Where each inner campaign lies once every borrowed one lies in its asker's tree, read off the names the key it
+    leaves wrote (`layout.py::inner_tree_dir`, `inner_tree_owner`). *moved* is each borrowed campaign's asker, by the
+    tree name, tenant and campaign it lay in: a tree a moved campaign's cycle owns is renamed with it."""
+
+    def __init__(self, tree: StepTree, moved: dict[_Lying, str]) -> None:
+        self._projects, self.moved = tree.home / PROJECTS_DIR, moved
+
+    def name(self, owner: CyclePath) -> str:
+        return inner_tree_dir(self._projects, owner).name
+
+    def tree_of(self, name: str, tenant: str) -> str:
+        """Tree *name* once each campaign on its owner path lies where it moved."""
+        if (owner := inner_tree_owner(Path(name))) is None:
+            return name
+        placed: CyclePath = ()
+        for at, hop in enumerate(owner):
+            if at and (asker := self.moved.get((self.name(owner[:at]), tenant, hop.campaign_id))) is not None:
+                placed = _asked_by(placed, asker)
+            placed = (*placed, hop)
+        return self.name(placed)
+
+    def campaign(self, name: str, tenant: str, campaign_id: str) -> str:
+        """The tree *campaign_id*, of tree *name*, lies in."""
+        placed = self.tree_of(name, tenant)
+        if (asker := self.moved.get((name, tenant, campaign_id))) is None:
+            return placed
+        return self.name(_asked_by(inner_tree_owner(Path(placed)) or (), asker))
+
+    def inside(self, above: CyclePath, tenant: str, campaign_id: str) -> CyclePath:
+        """The owner path of the tree *campaign_id*, of the tree *above* owns, lies in."""
+        if not above:
+            return above
+        return inner_tree_owner(Path(self.campaign(self.name(above), tenant, campaign_id))) or above
+
+    def text(self, text: str) -> str:
+        """*text* with each inner tree path it spells where that tree or campaign lies now."""
+
+        def placed(match: re.Match[str]) -> str:
+            name, tenant, campaign = match["tree"], match["tenant"], match["campaign"]
+            now = self.tree_of(name, tenant) if campaign is None else self.campaign(name, tenant, campaign)
+            return f"{INNER_TREES_DIR}/{now}{match[0][len(INNER_TREES_DIR) + 1 + len(name) :]}"
+
+        return _INNER_PATH.sub(placed, text)
+
+
+def _spawns_name_no_cycle(tree: StepTree) -> None:
+    """Each spawn line, on a ledger or a cycle's `index.json` (the fold written out), loses its `cycle_id` key."""
+
+    def dropped(ledger: Path, line: dict[str, Any]) -> bool:
+        if line["record_type"] != "spawned" or "cycle_id" not in line["spawned_by"]:
+            return False
+        _spawn_asker(ledger, line)
+        del line["spawned_by"]["cycle_id"]
+        tree.did["spawn line(s) that named their asker"] += 1
+        return True
+
+    _mend_lines(tree, _LEDGER, dropped)
+    for index in tree.files(*(f"{ws}/{CAMPAIGNS_DIR}/*/{CYCLES_DIR}/*/index.json" for ws in _WORKSPACES)):
+        if isinstance(by := (doc := tree.json(index)).get("spawned_by"), dict) and "cycle_id" in by:
+            del by["cycle_id"]
+            tree.write_json(index, doc)
+            tree.did["cycle index(es) whose spawn names no cycle"] += 1
+
+
+def _borrowed(tree: StepTree, files: list[Path]) -> dict[_Lying, str]:
+    """Each inner campaign a cycle other than its tree's owner asked last, by its spawn lines' time, keyed by the
+    tree name, tenant and campaign it lies in: that asker. One whose asker's tree holds its id stays."""
+    askers: dict[_Lying, list[tuple[str, str | None]]] = {}
+    lying: dict[_Lying, set[str]] = {}
+    for path in files:
+        parts = path.relative_to(tree.home).parts
+        if len(parts) < 6 or parts[3] != CAMPAIGNS_DIR:
+            continue
+        lying.setdefault(at := (parts[1], parts[2], parts[4]), set()).add(parts[5])
+        if len(parts) == 9 and parts[5] == CYCLES_DIR and parts[7:] == (_RUNTIME, _LEDGER):
+            spawns = (line for line in tree.lines(path) if line["record_type"] == "spawned")
+            askers.setdefault(at, []).extend((line["timestamp"], _spawn_asker(path, line)) for line in spawns)
+    moved: dict[_Lying, str] = {}
+    placing = _Placing(tree, moved)
+    for (name, tenant, campaign_id), asked in sorted(askers.items()):
+        last = next((asker for _, asker in sorted(asked, reverse=True, key=lambda one: one[0]) if asker), None)
+        if (owner := inner_tree_owner(Path(name))) is None or last is None or last == owner[-1].cycle_id:
+            continue
+        target = placing.name(_asked_by(owner, last))
+        if "campaign.json" in (held := lying.get((target, tenant, campaign_id), set())):
+            tree.did["inner campaign(s) left where they lie: their asker holds that id"] += 1
+            continue
+        if held:
+            at_target = tree.home / INNER_TREES_DIR / target / tenant / CAMPAIGNS_DIR / campaign_id
+            raise StepRefusedError(at_target, f"holds files but no campaign of that id (a torn move); {_CLEARS}")
+        moved[(name, tenant, campaign_id)] = last
+        if len({asker for _, asker in asked if asker}) > 1:
+            tree.did["inner campaign(s) two cycles ran, moved to the last"] += 1
+        else:
+            tree.did["inner campaign(s) moved to their asker's tree"] += 1
+    return moved
+
+
+def _campaigns_lie_with_their_asker(tree: StepTree) -> None:
+    """An inner campaign lies in the tree of the cycle whose cell asked it, and a spawn line names no cycle. The key it
+    leaves ran a fork's cells in its parent's tree, so each campaign a cycle other than its tree's owner asked moves,
+    every file under it, to the same path under its asker's tree, a tree its cycles own renamed with it; where two
+    cycles asked one, the last asked. One whose asker's tree holds its id, that names no asker, or that lies in a tree
+    spelling no owner stays. Then each stored spelling of a moved place is re-pointed (`_place_spellings`). A second
+    walk finds no asker named, so moves nothing."""
+    files = tree.files(f"{INNER_TREES_DIR}/**")
+    moved = _borrowed(tree, files)
+    _spawns_name_no_cycle(tree)
+    if not moved:
+        return
+    placing = _Placing(tree, moved)
+    emptied: set[Path] = set()
+    # A subject's stamp first, which every write under it grows; then locks, since a file's move takes the one beside it.
+    for path in sorted(files, key=lambda path: (path.name != STAMP_FILE, not path.name.endswith(".lock"))):
+        name, tenant, *under = path.relative_to(tree.home / INNER_TREES_DIR).parts
+        owns = len(under) > 2 and under[0] == CAMPAIGNS_DIR
+        if (now := placing.campaign(name, tenant, under[1]) if owns else placing.tree_of(name, tenant)) == name:
+            continue
+        if (to := tree.home / INNER_TREES_DIR / now / tenant / Path(*under)).exists():
+            raise StepRefusedError(to, f"a moved campaign's file lies there already (a torn move); {_CLEARS}")
+        tree.move(path, to)
+        tree.did["file(s) moved with their campaign or tree"] += 1
+        tree_dir = tree.home / INNER_TREES_DIR / name
+        emptied.add(tree_dir / tenant / CAMPAIGNS_DIR / under[1] if owns else tree_dir)
+    for gone in sorted(emptied, reverse=True):
+        prune_empty_dirs(gone)
+        remove_bare_dir(gone)
+    _place_spellings(tree, placing)
+
+
+def _place_spellings(tree: StepTree, placing: _Placing) -> None:
+    """Each stored spelling of a moved campaign's or tree's place, where it lies now: the box log's asked workspace
+    (by its job's hop), the account book's ledgers and hold ids, the command log's addresses. A file of any other
+    install or account kind spelling one refuses the landing, named."""
+    for box in tree.files(f"{_JOBS}/box.jsonl"):
+        rows = list(_raw_rows(tree, box))
+        hops = {
+            row["job_id"]: row["hop"]["campaign_id"] for _, _, row in rows if isinstance(row, dict) and row.get("hop")
+        }
+        lines = [line for _, line, _ in rows]
+        for at, line, row in rows:
+            if not isinstance(row, dict):
+                continue
+            placed = json.loads(placing.text(line))
+            if (ws := _INNER_PATH.fullmatch(row.get("workspace") or "")) and (campaign := hops.get(row["job_id"])):
+                placed["workspace"] = (
+                    f"{INNER_TREES_DIR}/{placing.campaign(ws['tree'], ws['tenant'], campaign)}/{ws['tenant']}"
+                )
+            if placed != row:
+                lines[at - 1] = json.dumps(placed, separators=(",", ":"), ensure_ascii=False)
+                tree.did["box line(s) re-pointed to their campaign's tree"] += 1
+        if lines != [line for _, line, _ in rows]:
+            tree.write(box, "\n".join(lines).encode("utf-8"))
+    for book in tree.files(*CHARGES.patterns):
+        lines = tree.read(book).decode("utf-8").split("\n")
+        if (placed_lines := [placing.text(line) for line in lines]) != lines:
+            tree.did["book line(s) re-pointed"] += sum(one != two for one, two in zip(lines, placed_lines, strict=True))
+            tree.write(book, "\n".join(placed_lines).encode("utf-8"))
+    for log in tree.files(*(f"{ws}/.workspace/commands.jsonl" for ws in _WORKSPACES)):
+        tenant, rows = log.parent.parent.name, list(_raw_rows(tree, log))
+        lines = [line for _, line, _ in rows]
+        for at, _line, row in rows:
+            if isinstance(row, dict) and row.get("record_type") == "command" and _readdressed(placing, tenant, row):
+                lines[at - 1] = json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+                tree.did["command(s) re-addressed to their campaign's tree"] += 1
+        if lines != [line for _, line, _ in rows]:
+            tree.write(log, "\n".join(lines).encode("utf-8"))
+    spellings = [
+        f"{name}{sep}{tenant}{sep}{CAMPAIGNS_DIR}{sep}{campaign_id}".encode()
+        for name, tenant, campaign_id in placing.moved
+        for sep in ("/", "\\")
+    ]
+    for kind in (*INSTALL_KINDS, *ACCOUNT_KINDS):
+        if kind.name in _SPELLINGS_TRANSLATED or kind.name == _ANOTHER_TOOLS or kind.fate is Fate.MACHINE:
+            continue
+        for path in tree.files(*kind.patterns):
+            if any(spelled in tree.read(path) for spelled in spellings):
+                raise StepRefusedError(path, f"its {kind.name} spells a moved inner campaign's place: no step reads it")
+
+
+def _readdressed(placing: _Placing, tenant: str, row: dict[str, Any]) -> bool:
+    """A command's subject and its payload's address, where the campaign it names moved: whether either did."""
+    was = json.dumps(row)
+    # A campaign's or a cycle's address; the workspace's (empty) and a draft's name no tree.
+    if row["subject"].partition(":")[0] in SUBJECT_ARITY:
+        subject = Subject.parse(row["subject"])
+        if (inside := placing.inside(subject.inside, tenant, subject.campaign_id)) != subject.inside:
+            row["subject"] = subject._replace(inside=inside).key
+    if isinstance(payload := row.get("payload"), dict) and payload.get("descend"):
+        *above, leaf = Subject.below(payload["campaign_id"], payload["cycle_id"], payload["descend"]).path
+        payload.update(Subject.of((*placing.inside(tuple(above), tenant, leaf.campaign_id), leaf)).command_fields)
+    return json.dumps(row) != was
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2500,4 +2742,10 @@ STEPS: tuple[Step, ...] = (
         _params_are_one_map,
     ),
     Step("dafe383017228e10", "88d7a519e9b05eae", "r21 link 2: a node document at rest is a NodeCall", translate=None),
+    Step(
+        "88d7a519e9b05eae",
+        "0502274c00ecab27",
+        "r02b: an inner campaign lies in its asker's tree; a spawn line names no cycle",
+        _campaigns_lie_with_their_asker,
+    ),
 )

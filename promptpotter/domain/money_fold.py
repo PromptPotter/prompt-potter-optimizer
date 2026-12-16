@@ -153,7 +153,7 @@ class Money(NamedTuple):
     worked_s: float
     # By (open job hold, node): what a call of the node holds at with `overshoot` on.
     by_node: dict[tuple[str, str], NodeCalls]
-    # By the ledger a call's sends land on (`Hold.ledger`).
+    # By each ledger a call's bill is filed on: its own and each spawner's above it (`MoneyFold._filings`).
     overshot: dict[str, Overshoot]
     # A nested run's ledger's sends as its root files them (`TokenUsageRecord.filed_by_root`).
     enclosed: Money | None
@@ -448,16 +448,17 @@ class MoneyFold:
             above = self._holds[above].parent
 
     def _cost_of(self, call: Hold, part: UserSpend) -> None:
-        """*part* of what *call* drew, by node under its job, and on its ledger past its hold."""
+        """*part* of what *call* drew, by node under its job, and past its hold on each ledger its bill is filed on."""
         before = self._cost.get(call.hold_id)
         first = before is None
         cost = part if before is None else before.plus(part)
         self._cost[call.hold_id] = cost
-        if (held := call.bound.usd) is not None and call.ledger is not None:
+        if (held := call.bound.usd) is not None:
             was = 0.0 if before is None else max(0.0, usd_sum(before.at_most_usd, -held))
             if (past := max(0.0, usd_sum(cost.at_most_usd, -held))) > was:
-                overshot = self._overshot.get(call.ledger, NO_OVERSHOOT)
-                self._overshot = {**self._overshot, call.ledger: overshot.past(was, past)}
+                for ledger, _ in self._filings(call.ledger, call.resource, call.parent):
+                    if ledger is not None:
+                        self._overshot[ledger] = self._overshot.get(ledger, NO_OVERSHOOT).past(was, past)
         job = call.parent
         # A cell between a call and its job names a node; a job's hold names none.
         while job in self._holds and self._holds[job].node is not None:
@@ -528,7 +529,7 @@ class MoneyFold:
                 self._calls,
                 self._worked_s,
                 dict(self._by_node),
-                self._overshot,
+                dict(self._overshot),
                 None if self._enclosed is None else self._enclosed.value(),
             )
         return self._view

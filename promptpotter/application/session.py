@@ -20,7 +20,7 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, RUN_LIMITS
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells
@@ -250,18 +250,13 @@ def run_stop_record(session: Session, end: RunEnd, *, job_id: str | None) -> Run
 
 @dataclass(frozen=True)
 class InnerSpawnContext:
-    """An L4 outer's spawn: the session's scope lays it on its client's workload
-    (`scoring_scope.py::session_scope`), which hands it each cell the connector runs."""
+    """An L4 outer's spawn, the session's and constant over its line: the session's scope lays it on its client's
+    workload (`scoring_scope.py::session_scope`), which hands it each cell the connector runs. Which cycle asks is
+    the scope's control's, read at the cell (`RunControl.around_spawn`), so a fork moves it by re-arming."""
 
     # The spawner's, so a cell resolves its dataset where the spawner does and its inner tree is built
     # by the one builder (`stores.py::inner_tree`), on the REAL shared root.
     stores: Stores
-    # The chain the cell's inner tree sits in, ending at its owner: the spawner's cycle.
-    inside: CyclePath
-    # Outermost first, ending at the asker's: a pause filed on any of them stops the cell.
-    enclosing: tuple[Subject, ...]
-    # The commands the spawner's passes act for: a `cancel` of one stops the cell.
-    acting: tuple[str, ...]
     # What the spawner is FOR: each cell declares it, so withholds what the spawner would.
     purpose: Purpose
     # The ruler version every cell of the spawner's cycle reads, plus its own lines since: the
@@ -280,12 +275,8 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
     client = session.backend_client
     panel = client.workload.experiment if client.connector.self_optimization else None
     cells, definitions = (None, {}) if panel is None else panel.resolved(session.store)
-    control = run_control()
     return InnerSpawnContext(
         stores=session.store,
-        inside=(*session.store.campaigns.inside, session.hop),
-        enclosing=(*control.enclosing, session.store.campaigns.subject(session.hop)),
-        acting=control.acting,
         purpose=session.purpose,
         ruler=_round_zero_ruler(session),
         cells=cells,
@@ -298,17 +289,6 @@ def _round_zero_ruler(session: Session) -> int:
     one the first launch did; until round 0 closes, the clock the origin opens on."""
     held = session.store.campaigns.standing_rounds(session.hop, moment=None).series.get(0)
     return session.store.ruler.version() if held is None else held.stamp.version
-
-
-def retarget_inner_spawn(session: Session) -> None:
-    """A fork's: it moves only the asker; the inner tree owner never follows a fork."""
-    client = session.backend_client
-    if (ctx := client.workload.spawn) is None:
-        return
-    asking = session.store.campaigns.subject(session.hop)
-    if ctx.enclosing[-1] != asking:
-        spawn = replace(ctx, enclosing=(*ctx.enclosing[:-1], asking))
-        client.workload = replace(client.workload, spawn=spawn)
 
 
 # What every cycle a run enters projects past its dashboard's checkout, in the order its line reaches them, the
