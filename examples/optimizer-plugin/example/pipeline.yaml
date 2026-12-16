@@ -26,6 +26,22 @@ nodes:
       variants: 2
       # The reply replaces the instruction alone; every other locus is the parent's.
       rewrites: instruction
+  reword:
+    type: llm
+    member: reword
+    description: Rewords the parent's instruction, answering in its own reply model.
+    makes: rewordings
+    config:
+      prompt_family: reword
+      prompt_version: 1
+      # Its member's own reply model (`members.py::Reworded`), which no shipped optimizer registers.
+      schema_family: reword
+      schema_version: 1
+      temperature: 1.0
+      max_tokens: 8000
+      provider: openrouter
+      model: openai/gpt-oss-20b:nitro
+      rewrites: instruction
   score:
     type: measurement
     config: {}
@@ -38,6 +54,7 @@ pipelines:
   default:
     - draw
     - rephrase
+    - reword
     - score
     - keep
 resolved_prompts:
@@ -48,3 +65,7 @@ resolved_prompts:
 
       Return the new prompt in the following format:
       <prompt>new prompt</prompt>
+  reword/1:
+    instruction: |-
+      Reword this prompt for the task: {{task_description}}
+      Prompt: {{instruction}}

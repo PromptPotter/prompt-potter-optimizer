@@ -2,14 +2,14 @@
 
 The smallest optimizer the bench runs from outside the package: its node members registered through
 entry points, its manifest a folder in the install — nothing under `promptpotter/` names it. Copy
-the directory, rename `example`, and replace the three members.
+the directory, rename `example`, and replace the four members.
 
 | File | What it is |
 |---|---|
 | `pyproject.toml` | The registration: one `promptpotter.optimizer_nodes` entry per member, under the name a manifest row's `member` says. |
-| `example/pipeline.yaml` | The manifest. `default` walks the rows `draw`, `rephrase`, `score` and `keep`: a sampler, the proposing member `propose`, the bench's measurement and a selector, each row named apart from its `member` — the least a round takes. Its folder's name is what `optimization.optimizer` selects. |
-| `example_optimizer/members.py` | The three members. Every arm the `rephrase` row makes carries the variation `example:rephrase` in its lineage: a row's name, never its member's. |
-| `example_optimizer/prompts.py` | What `propose` sends. |
+| `example/pipeline.yaml` | The manifest. `default` walks the rows `draw`, `rephrase`, `reword`, `score` and `keep`: a sampler, the proposing member `propose`, the member `reword` adding one arm answered in its own reply model (`schema_family`), the bench's measurement and a selector, each row named apart from its `member` — the least a round takes. Its folder's name is what `optimization.optimizer` selects. |
+| `example_optimizer/members.py` | The four members. Every arm the `rephrase` row makes carries the variation `example:rephrase` in its lineage: a row's name, never its member's. |
+| `example_optimizer/prompts.py` | What `propose` and `reword` send. |
 
 ## Install and check
 

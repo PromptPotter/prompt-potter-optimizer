@@ -13,6 +13,7 @@ dependencies = ["promptpotter"]
 [project.entry-points."promptpotter.optimizer_nodes"]
 example_draw = "example_optimizer.members:DRAW"
 propose = "example_optimizer.members:PROPOSE"
+reword = "example_optimizer.members:REWORD"
 example_keep = "example_optimizer.members:KEEP"
 
 [tool.setuptools]
