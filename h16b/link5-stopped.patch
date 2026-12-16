@@ -1,0 +1,89 @@
+diff --git a/scripts/offline_run.py b/scripts/offline_run.py
+index 4d7846934..015b87995 100644
+--- a/scripts/offline_run.py
++++ b/scripts/offline_run.py
+@@ -374,6 +374,9 @@ FORKED_ORIGINS = "forked-origins"
+ # Potter's origin steered through the fork door, resumed past an edit of its dataset's `origin.yaml`: the resume
+ # refuses its root's drift, then runs on the restored definition (`run_forked_drifted`).
+ FORKED_DRIFTED = "forked-drifted"
++# Potter's one round, its first send dropped before its reply was read and sent again, then a second campaign replaying
++# what the first's sends bought (`run_dropped_replayed`).
++DROPPED_REPLAYED = "dropped-replayed"
+ # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
+ # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
+ # so each buys its own.
+@@ -1767,6 +1770,44 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
+     )
+ 
+ 
++def dropped_once(
++    says: Callable[[dict[str, Any]], Any], dropped: list[dict[str, Any]]
++) -> Callable[[dict[str, Any]], Any]:
++    """*says*, its first send let leave and its connection dropped before any reply is read (a transport error,
++    `offline_world.py::FakeLLM`): the body is filed into *dropped*, and the client's resend is answered."""
++
++    def said(body: dict[str, Any]) -> Any:
++        if dropped:
++            return says(body)
++        dropped.append(body)
++        raise httpx.RemoteProtocolError("offline: the connection dropped before the reply")
++
++    return said
++
++
++async def run_dropped_replayed(workspace: Path, *, rows: int) -> None:
++    """`DROPPED_REPLAYED`: potter's one round, its first send dropped once and sent again, then a second campaign on
++    the same dataset and config replaying what the first's sends bought, a reply its dropped send fed among them."""
++    config = campaign_config("potter", 1, bench_trigger="at_end")
++    samples = synthetic_rows(rows)
++    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
++    dropped: list[dict[str, Any]] = []
++    harness.router.llm.says = dropped_once(harness.router.llm.says, dropped)
++    stores = build_stores(default_identity(), root=Root.from_env())
++    stand_in_fetch(stores, samples)
++    session, result = await run_campaign(
++        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
++    )
++    if not dropped:
++        raise SystemExit("offline run: no send was dropped")
++    await banked(stores, session, result, harness, workspace, name=DROPPED_REPLAYED, bench_trigger="at_end")
++    _, again = await run_campaign(
++        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
++    )
++    if stop_reason_outcome(again.end.reason).exit_code:
++        raise SystemExit(f"offline run: the replaying campaign ended {again.end.reason}")
++
++
+ def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
+     config = campaign_config(optimizer, rounds, bench_trigger="at_end")
+     samples = synthetic_rows(rows)
+@@ -3043,6 +3084,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
+             (f"--l4={L4_PIN}", "--replayed-outer"),
+             "a second L4 campaign replaying the first's outer cells",
+         ),
++        Leg(
++            "potter",
++            DROPPED_REPLAYED,
++            ("--dropped-replayed",),
++            "a second campaign replaying a reply its send was dropped under",
++        ),
+         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
+         Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
+         # On a warm ruler, whose block race catches an early arm up past its own walk.
+@@ -3183,6 +3230,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
+         ("--criteria", {"action": "store_true"}),
+         ("--forked-origins", {"action": "store_true"}),
+         ("--forked-drifted", {"action": "store_true"}),
++        ("--dropped-replayed", {"action": "store_true"}),
+         ("--terminal", {"choices": ("new", "resume")}),
+         ("--interrupts", {"type": int, "default": 0}),
+         ("--worker", {"action": "store_true"}),
+@@ -3221,6 +3269,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
+             asyncio.run(run_criteria(workspace, rows=args.rows))
+         elif args.forked_origins:
+             asyncio.run(run_forked_origins(workspace, rows=args.rows))
++        elif args.dropped_replayed:
++            asyncio.run(run_dropped_replayed(workspace, rows=args.rows))
+         elif args.forked_drifted:
+             asyncio.run(run_forked_drifted(workspace, rows=args.rows))
+         elif args.l4:
