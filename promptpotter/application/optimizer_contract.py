@@ -194,6 +194,9 @@ class SelectedOptimizer(Protocol):
     def member(self, name: str) -> NodeMember: ...
     def knobs(self, name: str) -> StrictModel: ...
     def knobs_of[T: StrictModel](self, name: str, kind: type[T]) -> T: ...
+    def roster_one(self, member: type) -> str:
+        """The row of the ONE roster member of class *member* (`NodeContext.row`)."""
+
     def knob_owner(self, member: NodeMember, kind: type[StrictModel]) -> str: ...
     def declared_knobs(self, name: str) -> StrictModel:
         """*name*'s knobs as its manifest declares them, before any overlay."""
@@ -441,8 +444,11 @@ class NodeContext(Protocol):
     def knobs[T: StrictModel](self, kind: type[T]) -> T:
         """Its own where they are a *kind*, else the ONE consulted member's."""
 
-    def fire(self, member: type) -> NodeContext:
-        """The context a fired member runs under, its own, declared by this controller's ``fires``."""
+    def fire[M](self, member: type[M]) -> tuple[M, NodeContext]:
+        """The roster's member of class *member*, declared by this controller's ``fires``, and the context it runs under, its own."""
+
+    def row(self, member: type) -> str:
+        """The row of the ONE roster member of class *member*, which this member declares (``consults``, ``steers``)."""
 
     def slice[S: StateSlice](self, kind: type[S]) -> S: ...
     def put(self, value: StateSlice) -> None: ...
@@ -485,7 +491,7 @@ class NodeMember(Protocol):
 
     @property
     def consults(self) -> frozenset[type]:
-        """The members whose knobs it reads (`NodeContext.knobs`), and nothing else of theirs."""
+        """The members whose knobs it reads (`NodeContext.knobs`) or whose row it addresses (`NodeContext.row`)."""
         return frozenset()
 
     def limits(self, _selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
@@ -559,7 +565,6 @@ class ClosingRound:
 @dataclass(frozen=True)
 class OptimizerPhase:
     phase: str
-    node: str
     activity: str
 
 
@@ -580,8 +585,9 @@ class LlmNode(NodeMember):
     response_model: ClassVar[type[BaseModel] | None] = None
     # Set where its call runs outside the manifest's ``default``.
     phase: ClassVar[OptimizerPhase | None] = None
-    # The steer's roster: the config keys it lays mid-run (`Steer`), by the node it lays them on.
-    steers: ClassVar[Mapping[str, frozenset[str]]] = {}
+    # The steer's roster: the config keys it lays mid-run (`Steer`), by the class of the member it lays them on,
+    # whose ONE row the roster holds (`NodeContext.row`).
+    steers: ClassVar[Mapping[type, frozenset[str]]] = {}
     # Config keys beyond the call keys and prompt fields an overlay of this node may lay, by JSON type.
     outer_levers: ClassVar[Mapping[str, str]] = {}
 

@@ -258,7 +258,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     def arms(self, selected: SelectedOptimizer) -> int:
         knobs = selected.knobs_of(self.name, L1GenerateKnobs)
         # An unfired host writes no child.
-        ladder = selected.knobs_of(Escalation.name, EscalationKnobs).escalation_ladder
+        ladder = selected.knobs_of(selected.roster_one(Escalation), EscalationKnobs).escalation_ladder
         hosted = knobs.recombination_host == self.name or ladder.fires_l2
         return knobs.n_variants + (knobs.recombine if hosted else 0)
 
@@ -365,7 +365,7 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
         return critique_facts(closing.round)
 
     async def adapt(self, ctx: NodeContext) -> None:
-        ctx.emit(await distil_critique(ctx))
+        ctx.emit(await distil_critique(ctx, ctx.row(L1Generate)))
 
 
 class L2Context(LayoutNode):
@@ -375,13 +375,9 @@ class L2Context(LayoutNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory, Steer})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
-    phase: ClassVar[OptimizerPhase] = OptimizerPhase(
-        phase=PotterPhase.REFINE_STRATEGY, node="l2_context", activity="refining strategy"
-    )
+    phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.REFINE_STRATEGY, activity="refining strategy")
     # `l1_generate`'s empty manifest `param_keys` say L1 does not search its own config; L2 does.
-    steers: ClassVar[Mapping[str, frozenset[str]]] = {
-        L1Generate.name: frozenset({"temperature", "n_variants", "layout"})
-    }
+    steers: ClassVar[Mapping[type, frozenset[str]]] = {L1Generate: frozenset({"temperature", "n_variants", "layout"})}
 
     @property
     def consults(self) -> frozenset[type]:
@@ -397,7 +393,7 @@ class L2Context(LayoutNode):
         )
 
     def parse(self, ctx: NodeContext, raw: L2ContextOutput) -> TransitionResult:
-        steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(L1Generate.name))
+        steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(ctx.row(L1Generate)))
         named = raw.recombinations if isinstance(raw, L2RecombiningOutput) else []
         return TransitionResult(
             rationale=raw.rationale,
@@ -418,7 +414,7 @@ class L2Context(LayoutNode):
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
         if result.steer:
-            ctx.put(ctx.slice(Steer).onto("l1_generate", result.steer))
+            ctx.put(ctx.slice(Steer).onto(ctx.row(L1Generate), result.steer))
         ctx.put(
             ctx.slice(L2Memory).model_copy(
                 update={
@@ -433,7 +429,7 @@ class L2Context(LayoutNode):
         return l2_fired(ladder, fire.ask.l2)
 
     def enter_act(self, ctx: NodeContext, fire: Fire) -> StepOpened:
-        steered = l1_overrides(ctx.slice(Steer))
+        steered = l1_overrides(ctx.slice(Steer), ctx.row(L1Generate))
         stalled = rounds_without_advance(ctx.read(Lineage).rounds)
         return StepOpened(
             node=self.name,
@@ -450,7 +446,7 @@ class L2Context(LayoutNode):
     def exit_act(self, ctx: NodeContext, result: TransitionResult) -> StepClosed:
         return StepClosed(
             facts={
-                "param changes": CountFact(value=len(l1_overrides(ctx.slice(Steer)))),
+                "param changes": CountFact(value=len(l1_overrides(ctx.slice(Steer), ctx.row(L1Generate)))),
                 # An edit's whole layout, as the panels it places.
                 "l1_layout panels": None
                 if result.l1_layout is None
@@ -470,7 +466,7 @@ def l2_steer(
     steer: dict[str, Any] = {
         key: value
         for key, value in raw.l1_overrides.model_dump(exclude_none=True).items()
-        if key in L2Context.steers[L1Generate.name]
+        if key in L2Context.steers[L1Generate]
     }
     layout, result = steered_layout(L1Generate.name, raw.l1_layout, levers)
     if layout is not None:
@@ -486,9 +482,7 @@ class L3Plan(LayoutNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L3Memory})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L3PlanOutput
-    phase: ClassVar[OptimizerPhase] = OptimizerPhase(
-        phase=PotterPhase.MODIFY_PLAN, node="l3_plan", activity="replanning"
-    )
+    phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.MODIFY_PLAN, activity="replanning")
 
     @property
     def consults(self) -> frozenset[type]:
@@ -543,7 +537,8 @@ async def _run_transition[L: (L2Context, L3Plan)](
     why none may; ``None`` when the output never parsed."""
     ctx.read(Progress).phase(layer.phase.phase, "enter", layer.enter_act(ctx, fire))
     # The prompt reports the verdict that asked for it, which lands only if this fire does.
-    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask))
+    generate = ctx.row(L1Generate)
+    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), generate)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
     try:
@@ -568,7 +563,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
 
     layer.land(ctx, result)
     proposal = result.fork_proposal
-    fork = rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer) if proposal is not None else None
+    fork = None if proposal is None else rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer, generate)
     closed = layer.exit_act(ctx, result)
     if isinstance(fork, Declined):
         assert proposal is not None
@@ -579,10 +574,11 @@ async def _run_transition[L: (L2Context, L3Plan)](
     return result, fork
 
 
-async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, layer: L, fire: Fire) -> TransitionResult | None:
+async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, fired: type[L], fire: Fire) -> TransitionResult | None:
     """The ladder is the controller's: it banks the fire once the layer landed, before the
     layer-control channel, where terminate outranks rebase."""
-    landed = await _run_transition(layer, ctx.fire(type(layer)), fire)
+    layer, layer_ctx = ctx.fire(fired)
+    landed = await _run_transition(layer, layer_ctx, fire)
     if landed is None:
         return None
     result, fork = landed
@@ -659,7 +655,7 @@ class Escalation(optimizer_contract.Controller):
 
         breaches: list[str] = []
         if ask.next_action == NextAction.FIRE_L2:
-            result = await _fire_layer(ctx, L2, Fire(cause, ask))
+            result = await _fire_layer(ctx, L2Context, Fire(cause, ask))
             refused = result is not None and result.l1_layout_refused
             heal = decide_heal(opt.escalation_ladder, l1_layout_refused=refused)
             if heal.next_action is not NextAction.FIRE_L3:
@@ -676,12 +672,18 @@ class Escalation(optimizer_contract.Controller):
         fires = fire.ask.next_action == NextAction.FIRE_L3
         replay.decide(L3EscalationTrigger(reading=reading, heal=fire.heal, l2_guard_breaches=breaches), fires)
         if fires:
-            await _fire_layer(ctx, L3, fire)
+            await _fire_layer(ctx, L3Plan, fire)
         elif stop := ask.stop_reason:
             raise StopLoop(stop)
 
 
-L2 = L2Context()
-L3 = L3Plan()
-
-MEMBERS = (AdaptiveQueue(), L1Generate(), Race("pobb", PBestTest), PairedElection(), L1Critique(), Escalation(), L2, L3)
+MEMBERS = (
+    AdaptiveQueue(),
+    L1Generate(),
+    Race("pobb", PBestTest),
+    PairedElection(),
+    L1Critique(),
+    Escalation(),
+    L2Context(),
+    L3Plan(),
+)

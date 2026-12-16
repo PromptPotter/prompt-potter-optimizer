@@ -413,7 +413,7 @@ class ManifestSelection:
         return knobs
 
     def roster_one(self, member: type) -> str:
-        """The load held every consulted edge to one roster member."""
+        """The load held every class a member addresses (`_edges_of`) to one roster member."""
         (name,) = (n for n in self.member_nodes if isinstance(self.member(n), member))
         return name
 
@@ -616,12 +616,14 @@ class ManifestSelection:
 
 
 def _steered_axes(members: Mapping[str, NodeMember], nodes: Iterable[str]) -> dict[str, set[str]]:
-    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the node it lays on."""
+    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the row of the member it lays on
+    (`_open_edges` refuses a roster holding none or two of a steered class)."""
     stated = _llm_members(members)
     out: dict[str, set[str]] = {}
     for node in nodes:
         for target, keys in (stated[node].steers if node in stated else {}).items():
-            out.setdefault(target, set()).update(keys)
+            for row in (n for n, m in members.items() if isinstance(m, target)):
+                out.setdefault(row, set()).update(keys)
     return out
 
 
@@ -980,8 +982,9 @@ def _fires(member: NodeMember) -> frozenset[type[NodeMember]]:
 
 
 def _edges_of(member: NodeMember) -> frozenset[type]:
-    """The members it reaches: those it consults, and a controller's those it fires."""
-    return member.consults | _fires(member)
+    """The members it reaches: those it consults or steers, and a controller's those it fires."""
+    steers = member.steers.keys() if isinstance(member, LlmNode) else ()
+    return member.consults | _fires(member) | frozenset(steers)
 
 
 def _reach(schema: PipelineSchema, members: Mapping[str, NodeMember]) -> dict[str, set[str]]:
@@ -1036,7 +1039,7 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
         for edge in _edges_of(member):
             held = sorted(n for n, m in members.items() if isinstance(m, edge))
             if len(held) != 1:
-                open_.append(f"{node!r} reaches {edge.__name__}, which the roster holds as {held}")
+                open_.append(f"{node!r} addresses {edge.__name__} by class, which the roster holds as {held}")
     if open_:
         return open_
     # One closure: a part that holds no value until written is written earlier in the walk than

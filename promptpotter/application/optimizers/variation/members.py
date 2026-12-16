@@ -156,6 +156,10 @@ class LocusCrossover(optimizer_contract.Proposer):
     variation_mode: ClassVar[VariationMode] = "deterministic"
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Children, Lineage, Replay, Target})
 
+    @property
+    def consults(self) -> frozenset[type]:
+        return frozenset({Mating})
+
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         rng = ctx.read(Replay).rng()
         lineage, children = ctx.read(Lineage), ctx.read(Children)
@@ -165,7 +169,7 @@ class LocusCrossover(optimizer_contract.Proposer):
             # Only a child `mating` drew and nothing has written since: a recombination it receives
             # (a host's, a measured member rejoining) keeps its id.
             written = [v.node.rpartition(":")[2] for v in proposal.individual.lineage.variations]
-            if written != [Mating.name]:
+            if written != [ctx.row(Mating)]:
                 out.append(proposal)
                 continue
             cross = Cross(*lineage.parents(proposal.individual))

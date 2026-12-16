@@ -698,11 +698,14 @@ class BenchContext(NodeContext):
     def knobs[T: StrictModel](self, kind: type[T]) -> T:
         return self._round.optimizer.reached_knobs(self._member, kind)
 
-    def fire(self, member: type) -> NodeContext:
+    def fire[M](self, member: type[M]) -> tuple[M, NodeContext]:
         if member not in cast("Controller", self._member).fires:
             raise KeyError(f"{self.node!r} fires {member.__name__} and does not declare it")
-        selected = self._round.optimizer
-        return BenchContext(self._round, selected.member(selected.roster_one(member)))
+        fired = self._round.optimizer.member(self.row(member))
+        return cast("M", fired), BenchContext(self._round, fired)
+
+    def row(self, member: type) -> str:
+        return self._round.optimizer.roster_one(member)
 
     def _declares(self, kind: type[StatePart], *, writes: bool) -> None:
         member = self._member
