@@ -21,6 +21,7 @@ from journeys.served_leg import (
     a_sends_parts_are_each_its_bill,
     a_waiting_send_names_holds_that_were_open,
     an_unread_band_is_filed_unread,
+    an_unread_replay_meters_at_its_bound,
     arm_bills_as_filed,
     authored_arm_applied,
     authored_arm_measured_inner,
@@ -189,3 +190,7 @@ def test_an_l4_fork_leaves_its_parents_inner_tree_and_replays_what_it_scored(
 
 def test_a_replayed_outer_cell_is_metered_at_its_inner_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_replayed_outer_cell_is_metered)
+
+
+def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, an_unread_replay_meters_at_its_bound)
