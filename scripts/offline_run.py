@@ -167,6 +167,7 @@ from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PR
 from promptpotter.application.read_params import (
     PARAMS_FOR_READ,
     CampaignPipelineParams,
+    CycleEventsParams,
     DatasetCellsParams,
     ForkPreviewParams,
     ReadParams,
@@ -391,6 +392,11 @@ WEB_PRICED = "web-priced"
 WEB_USD = 0.0005
 # The bodies the fork preview and a draft's start preview serve, asked and filed, nothing pressed.
 SERVED_PRESSES = "served-presses"
+# A finished cycle's events read asked with no cursor, then resumed on cursors of its landing and of another.
+RESUMED_TAIL = "resumed-tail"
+# The offsets below the head each resumed on, and how long an ask waits for a frame a right answer would serve.
+RESUMED_CURSORS = 10
+TAIL_WAIT_S = 5.0
 # Potter's warm run paused, its dataset's definition then edited to more rounds: the resume runs what it froze.
 RESUMED_EDITED = "resumed-edited"
 # Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
@@ -2193,6 +2199,66 @@ async def run_served_presses(workspace: Path, *, rows: int) -> None:
     )
 
 
+async def tailed_answer(body: dict[str, Any], head: int, stores: Stores) -> dict[str, Any]:
+    """*body* asked of the events read at a host's door: its frames (the snapshot's dashboard left out) taken until a
+    snapshot, one at or past *head*, as many as its cursor leaves due, or `TAIL_WAIT_S` with none (`stalled`), so no
+    ask waits a tick for a frame a right answer never serves; or the refusal's text. Never judged."""
+    try:
+        frames = await answer_read(CycleEventsParams.model_validate(body), stores)
+    except (ValidationError, PotterError) as refused:
+        return {"asked": body, "refused": f"{type(refused).__name__}: {refused}"}
+    assert isinstance(frames, collections.abc.AsyncGenerator)
+    due, taken, stalled = head - body.get("since", head) or 1, list[dict[str, Any]](), False
+    async with contextlib.aclosing(frames):
+        try:
+            async with asyncio.timeout(TAIL_WAIT_S):
+                async for frame in frames:
+                    taken.append(frame.model_dump(mode="json", exclude={"payload"}))
+                    if frame.kind == "stream_snapshot" or frame.sequence >= head or len(taken) == due:
+                        break
+        except TimeoutError:
+            stalled = True
+    return {"asked": body, "frames": taken, "stalled": stalled}
+
+
+async def run_resumed_tail(workspace: Path, *, rows: int) -> None:
+    """`RESUMED_TAIL`: potter's one round, then its cycle's events read asked with no cursor, resumed on each of the
+    `RESUMED_CURSORS` offsets below the head under the landing its first frame names, on one with no landing and on
+    one of another landing; each body and its frames or refusal filed beside the ledger's line count. Nothing landed,
+    minted or deleted after the run."""
+    config = campaign_config("potter", 1, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=None, mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=RESUMED_TAIL, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+    # Asked after the run's every write, so the ledger the facts read raw is the one the asks met.
+    at = {"campaign_id": session.hop.campaign_id, "cycle_id": session.hop.cycle_id}
+    lines = len(leg_ledger(workspace))
+    head = lines - 1
+    opened = await tailed_answer(at, head, stores)
+    first: list[dict[str, Any]] = opened.get("frames", [])[:1]
+    landing = first[0].get("landing") if first else None
+    resumes = [
+        await tailed_answer(at | {"since": k, "landing": landing}, head, stores)
+        for k in range(max(head - RESUMED_CURSORS, 0), head)
+    ]
+    file_read(
+        workspace,
+        addressed=at,
+        ledger_lines=lines,
+        opened=opened,
+        resumes=resumes,
+        unlanded=await tailed_answer(at | {"since": head - 1}, head, stores),
+        other_landing=await tailed_answer(at | {"since": head - 3, "landing": f"other-than-{landing}"}, head, stores),
+    )
+
+
 FLOAT_DP = 6
 
 
@@ -3155,6 +3221,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         # One round past its origin whatever the run's rounds, as `GATED`'s.
         Leg("potter", GATE_LOST, ("--gate-lost",), "a first launch lost at its arms gate"),
         Leg("potter", SERVED_PRESSES, ("--served-presses",), "the fork and start bodies the server serves"),
+        Leg("potter", RESUMED_TAIL, ("--resumed-tail",), "a finished cycle's tail resumed on cursors"),
         Leg("potter", BANKED_ARMS, ("--banked-arms",), "a producer lost between an answer's bank and its ack"),
         Leg("potter", AUTHORED_ARM, ("--authored-arm",), "an arm the operator wrote"),
         Leg("potter", CRITERIA, ("--criteria",), "one dataset, two criteria"),
@@ -3313,6 +3380,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--gated", {"action": "store_true"}),
         ("--gate-lost", {"action": "store_true"}),
         ("--served-presses", {"action": "store_true"}),
+        ("--resumed-tail", {"action": "store_true"}),
         ("--banked-arms", {"action": "store_true"}),
         ("--authored-arm", {"action": "store_true"}),
         ("--authored-outer", {"action": "store_true"}),
@@ -3351,6 +3419,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_gate_lost(workspace, rows=args.rows))
         elif args.served_presses:
             asyncio.run(run_served_presses(workspace, rows=args.rows))
+        elif args.resumed_tail:
+            asyncio.run(run_resumed_tail(workspace, rows=args.rows))
         elif args.banked_arms:
             asyncio.run(run_banked_arms(workspace, rows=args.rows))
         elif args.authored_arm:
