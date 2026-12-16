@@ -221,8 +221,9 @@ def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
 
 
 def rebase_request(
-    ctx: NodeContext, layer_id: str, proposal: ForkProposal, offer: Mapping[str, StandOn]
+    ctx: NodeContext, layer_id: str, proposal: ForkProposal, offer: Mapping[str, StandOn], generate: str
 ) -> RebaseRequest | Declined:
+    """*generate* is `l1_generate`'s row, whose rename an unlock lays."""
     lineage = ctx.read(Lineage)
     # The round it fired off, closed before the opening it fires in.
     round_num = lineage.rounds[-1].round
@@ -252,7 +253,7 @@ def rebase_request(
         fork_from_round=branch + 1,
         ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, issued_by=issued_by),
         config_overrides=(
-            ConfigOverrides(nodes={"l1_generate": ManifestNodeOverlay(config={"schema_field_rename": True})})
+            ConfigOverrides(nodes={generate: ManifestNodeOverlay(config={"schema_field_rename": True})})
             if unlock
             else None
         ),

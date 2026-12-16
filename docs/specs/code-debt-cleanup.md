@@ -43,7 +43,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
-| C 4 | R19 | an identity names what was measured | DONE | shuffle, mtime, module digest 0 · 0 rows | T (moved once, r19) | — |
+| C 4 | R19 | an identity names what was measured | PARTLY | shuffle, mtime, module digest 0 · 1 row (r19b) | T (moved once, r19) | r02b |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -355,7 +355,9 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
-Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed) · probe:
+Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
+under its row's name, a race is three entries of one `Race`) · rows 1, 3, 4, 5 are chain r10b's behind judges h10b and
+h10c; row 6 is r10c's · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
@@ -364,13 +366,12 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
   (`optimizer_manifest.py::row_members`), so the yaml states one fact twice. Root: derive `type` from the member,
   keeping it where the bench runs the row. Moves the landing key, one step. **Re-test:**
   `git grep -c "entry.kind is not row.type" -- promptpotter/application/optimizer_manifest.py` 1 → 0.
-- **Every member but `rewrite` is one instance under its own name** (kind-row, 12-11): `row_members` refuses a row
-  naming it under another name. Root: potter's code names its own nodes (`potter/escalation.py`,
-  `potter/validators.py`); once it does not, every member takes its row's name. Moves potter's fingerprint.
-  **Re-test:** `git grep -c "one instance under its own name" -- promptpotter/application/optimizer_manifest.py` 1 → 0.
-- **A race is an instance by name whose datum is a class** (kind-row, 12-11): `Race("paired_t", …)`,
-  `Race("pobb", …)`, `Race("minibatch_gate", …)`. Root: a `race` library entry built of `member_data`. **Re-test:**
-  `git grep -cE "Race\(\"" -- promptpotter/*.py` 3 → 0.
+- **A renamed potter row dies at render; a lever read by library name gets the floor layout** (r10, 12-16): potter's
+  layouts are keyed by library name (`dispatch/facade.py::PotterView.layout`, `DispatchHub.fill`,
+  `l1_wire_schema.py`) and its levers by row, so a row named apart from its member KeyErrors at render, and
+  `view.layout("l1_generate")` (`l1.py`, `injections/layer_state.py`) reads the floor layout silently. Root: the
+  layout spec lives on the member class (`injections/registry.py::LayoutNode`) and `NODE_LAYOUTS` goes. Chain r10b
+  link 1, judged by h10c's `potter/renamed-rows` leg. **Re-test:** that leg's `l1_layout` clause green.
 - **A plugin node's reply model has no schema registry** (rewrite-kind, 12-10): `build_optimizer_schemas.py` covers
   shipped folders only, so an install folder's node binding its own response model is refused at selection. Root: a
   folder carries its own registry, generated. **Re-test:** a folder node with a plugin model selects.
@@ -388,13 +389,18 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C, after R10 · **DONE** (r19, 12-13) · probe: `git grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
+Lane C, after R10 · **PARTLY** (r19 DONE 12-13; one row found 12-16) · probe: `git grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
 promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
-0 rows stand · keys: T (every stratified bank re-cut; every cut identity moved once) · each stratum is drawn under the
+1 row stands · keys: T (every stratified bank re-cut; every cut identity moved once) · each stratum is drawn under the
 seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
+
+- **A field's presence in a yaml is part of an L4 outer's identity** (r10's report, 12-16): `inner/tasks.py::_lever`
+  dumps a row with `exclude_unset`, so a row that states a field at its default keys apart from one that omits it,
+  though both decide the same. Root: the identity reads the row's resolved values. Chain r19b, WAITS-ON r02b landed
+  (it owns `application/inner/**` now). **Re-test:** two outer rows equal but for a default stated have one key.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 

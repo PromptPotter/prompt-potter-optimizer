@@ -239,9 +239,9 @@ def _recombined(
     return out
 
 
-async def distil_critique(ctx: NodeContext) -> Critique:
+async def distil_critique(ctx: NodeContext, generate_row: str) -> Critique:
     """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path."""
-    view = PotterView(ctx, ctx.slice(Ladder))
+    view = PotterView(ctx, ctx.slice(Ladder), generate_row)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
     # A cluster an edit could fix whole and still not separate from its parent is noise to target.
@@ -304,7 +304,7 @@ def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
 
 
 async def propose_l1_population(ctx: NodeContext) -> Proposals:
-    view = PotterView(ctx, ctx.slice(Ladder))
+    view = PotterView(ctx, ctx.slice(Ladder), ctx.node)
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)

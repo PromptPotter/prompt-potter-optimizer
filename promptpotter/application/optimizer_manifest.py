@@ -24,7 +24,6 @@ from promptpotter.application.optimizer_contract import (
     NodeMember,
     Proposer,
     RoundWalk,
-    RowBuilt,
     Sampler,
     Selector,
     Steer,
@@ -183,8 +182,8 @@ def _walk_refused(name: str, why: str) -> PayloadInvalidError:
 
 
 def row_members(name: str, rows: Mapping[str, ManifestNode]) -> dict[str, NodeMember]:
-    """Each of optimizer *name*'s *rows* by the member it instantiates: the library's entry its `member` names, built
-    of its `member_data` (`RowBuilt`). A row naming none is the bench's to run, which no llm row here is."""
+    """Each of optimizer *name*'s *rows* by the member it runs: the library's entry its `member` names, built under
+    the row's name of its `member_data` (`NodeMember.built`). A row naming none is the bench's to run, which no llm row here is."""
     members: dict[str, NodeMember] = {}
     for node, row in rows.items():
         if row.member is None:
@@ -196,15 +195,7 @@ def row_members(name: str, rows: Mapping[str, ManifestNode]) -> dict[str, NodeMe
             raise _walk_refused(
                 name, f"node {node!r} is typed {row.type}, and its member {row.member!r} is {entry.kind}."
             )
-        if isinstance(entry, RowBuilt):
-            entry = entry.built(node, row.member_data)
-        elif node != entry.name or row.member_data is not None:
-            raise _walk_refused(
-                name,
-                f"node {node!r} names member {entry.name!r}, one instance under its own name and made of no "
-                f"`member_data`: name the row {entry.name!r} and state none.",
-            )
-        members[node] = entry
+        members[node] = entry.built(node, row.member_data)
     return members
 
 
@@ -413,7 +404,7 @@ class ManifestSelection:
         return knobs
 
     def roster_one(self, member: type) -> str:
-        """The load held every consulted edge to one roster member."""
+        """The load held every class a member addresses (`_edges_of`) to one roster member."""
         (name,) = (n for n in self.member_nodes if isinstance(self.member(n), member))
         return name
 
@@ -616,12 +607,14 @@ class ManifestSelection:
 
 
 def _steered_axes(members: Mapping[str, NodeMember], nodes: Iterable[str]) -> dict[str, set[str]]:
-    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the node it lays on."""
+    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the row of the member it lays on
+    (`_open_edges` refuses a roster holding none or two of a steered class)."""
     stated = _llm_members(members)
     out: dict[str, set[str]] = {}
     for node in nodes:
         for target, keys in (stated[node].steers if node in stated else {}).items():
-            out.setdefault(target, set()).update(keys)
+            for row in (n for n, m in members.items() if isinstance(m, target)):
+                out.setdefault(row, set()).update(keys)
     return out
 
 
@@ -980,8 +973,9 @@ def _fires(member: NodeMember) -> frozenset[type[NodeMember]]:
 
 
 def _edges_of(member: NodeMember) -> frozenset[type]:
-    """The members it reaches: those it consults, and a controller's those it fires."""
-    return member.consults | _fires(member)
+    """The members it reaches: those it consults or steers, and a controller's those it fires."""
+    steers = member.steers.keys() if isinstance(member, LlmNode) else ()
+    return member.consults | _fires(member) | frozenset(steers)
 
 
 def _reach(schema: PipelineSchema, members: Mapping[str, NodeMember]) -> dict[str, set[str]]:
@@ -1034,9 +1028,9 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
             open_.append(f"{kind.kind!r} is written by {writers or 'no member'} (read by {readers})")
     for node, member in members.items():
         for edge in _edges_of(member):
-            held = sorted(n for n, m in members.items() if isinstance(m, edge))
+            held = sorted(n for n, m in selected.node_members.items() if isinstance(m, edge))
             if len(held) != 1:
-                open_.append(f"{node!r} reaches {edge.__name__}, which the roster holds as {held}")
+                open_.append(f"{node!r} addresses {edge.__name__} by class, which the roster holds as {held}")
     if open_:
         return open_
     # One closure: a part that holds no value until written is written earlier in the walk than

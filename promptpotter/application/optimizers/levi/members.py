@@ -197,7 +197,7 @@ class ProxySelected(Replayed, ProxyCssKnobs, kind="proxy_selected"):
 class ProxyCss(optimizer_contract.Sampler):
     """The same cells in the same order every round, resume and fork."""
 
-    name: ClassVar[str] = "proxy_css"
+    name: str = "proxy_css"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = ProxyCssKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration})
@@ -326,7 +326,7 @@ def _calibrate(
 
 
 class MapElites(optimizer_contract.RankingSelector):
-    name: ClassVar[str] = "map_elites"
+    name: str = "map_elites"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = MapElitesKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})

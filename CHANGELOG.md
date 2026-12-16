@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **Cells measured before this update are measured again**: every optimizer's identity moves with this update, so a new campaign does not reuse a cell banked before it. A campaign you already ran resumes with a note that its optimizer changed since; the first head-to-head arm of each optimizer started after the update counts as replicate 1.
 - **The Leader pane shows a winner's standing** (rounds without an advance, candidates tested, search spend, worked time) and each subject's θ with its se and ruler; every estimate shows its standard error; the Candidates pane lists the arms triggered onto the origin panel; on a phone each set folds into a details row. The evidence read no longer serves the environment table, rank agreement, lift profiles, edit spread, spend-vs-order, a head-to-head arm's guard inputs or its cost ratios, so `promptpotter evidence` no longer prints them.
 - **A hand-written arm can now edit an optimizer's `answer_format`**: an arm you submit for a self-optimization run may change the output-format text of the inner optimizer's `l1_generate` node, where it was refused as an unknown param. **Self-optimization campaigns you already ran can no longer be resumed; start a fresh one.**
 - **A malformed pipeline declaration from a backend is reported as the backend's, not as your input**: the run stops as a refused backend answer and says which node and field.

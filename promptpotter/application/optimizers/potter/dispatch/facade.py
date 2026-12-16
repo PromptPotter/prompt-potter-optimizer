@@ -180,9 +180,9 @@ VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, L
 VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Parent, Ruler, Bounds, Target})
 
 
-def l1_overrides(steer: Steer) -> dict[str, Any]:
-    """L2's call settings on ``l1_generate`` (the rest of its `Steer`), its ``layout`` apart."""
-    held = steer.nodes.get("l1_generate")
+def l1_overrides(steer: Steer, generate: str) -> dict[str, Any]:
+    """L2's call settings on ``l1_generate``'s row *generate* (the rest of its `Steer`), its ``layout`` apart."""
+    held = steer.nodes.get(generate)
     return {} if held is None else {k: v for k, v in held.config.items() if k != "layout"}
 
 
@@ -231,10 +231,12 @@ class PotterView:
     a renderer first asks, so no snapshot stands between the run's state and the prompt. The round
     under render is the cycle's last on every node: the bench folds a round in before any node reads it."""
 
-    def __init__(self, ctx: NodeContext, ladder: Ladder) -> None:
+    def __init__(self, ctx: NodeContext, ladder: Ladder, generate_row: str) -> None:
         self.ctx = ctx
         # The controller's ladder as this fire reads it (`escalation.py::as_read_by`).
         self.ladder = ladder
+        # The row of `l1_generate`, the member L2 steers, as the roster holds it (`NodeContext.row`).
+        self.generate_row = generate_row
         self._renders: dict[str, tuple[list[Item], RoundWarningRecord | None]] = {}
         self._facts: dict[Callable[[PotterView], Any], Any] = {}
 
