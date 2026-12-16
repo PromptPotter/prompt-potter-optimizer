@@ -31,7 +31,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A 3 | R01 | a command is decided by its handler | PARTLY | `Applier(` 0 · `inner_refusal` 0 · `slot == "spawner"` 0 · `-> str` refusal defs 0 · `def for_hold(` 0 | L (moved by r01c, r01f) | a skip's searchpoint, held on S3; a job's ending files its code |
 | A 4 | R06 | `Stores` is the opened account | OPEN | `Stores` 491/78 · `type_cycles` 6 | none | R01; alone, last |
 | A | R03 | every holder is a job; one gate per jobs dir | PARTLY | `hold_cycle`, `hold_pass` 0 · 1 row | none | rides the link moving `ring`'s bells beside their subject |
-| A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 6 rows | L | rides the first link opening `inner/` |
+| A | R02 | an inner run differs in values | PARTLY | four retired names 0 · 3 rows (overshoot, fork's tree, nested walk: r02b) | L | rides the first link opening `inner/` |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
@@ -139,19 +139,11 @@ Lane A, its rest rides the link that moves `ring`'s bells beside their subject �
 ## R02 · An inner run differs from a run in values, never in mechanism
 
 Lane A, its rest rides the first link that opens `inner/` · **PARTLY** (mostly done) · probe:
-`git grep -cE "sandbox_store|descend_store|slotless_opening|InnerRun" -- promptpotter` 0; 6 rows stand · keys: L if
-the fork's owner is filed · files: `inner/`, `store/io.py::stamp`, `storage_report.py`, `money_fold.py`.
+`git grep -cE "sandbox_store|descend_store|slotless_opening|InnerRun" -- promptpotter` 0; 3 rows stand, all chain
+r02b's (judge `scn/r02b`) · keys: L if the fork's owner is filed · files: `inner/`, `store/io.py::stamp`,
+`storage_report.py`, `money_fold.py`. r02 (12-16) closed the storage total, an inner run's steps and the unseen
+inner tree's feed half.
 
-- **A new inner tree is unseen until its owner moves; evidence locates its subject twice** (x15-feed, 12-03):
-  `cycle_reads.py::_Owned.stores_found` re-walks an owner's inner trees only when its version moves, because
-  `io.py::stamp` stamps no owner for a write under `.inner/`; `evidence/read.py::evidence_version` runs `_at` per
-  subject and `subject_evidence` runs it again (`_Located` is not carried from the validator to the body). Root: a
-  write under `.inner/` stamps its owner; the validator hands its location to the body. **Re-test:** a new inner tree
-  under an unmoved owner is found; a spy on `_at` counts one call per subject per read.
-- **The storage total omits the inner trees an account owns** (x16-acct, 12-03; its unlisted half closed by
-  s1-store-walk): `storage_report.py::workspace_storage`'s `total_bytes` leaves out the inner trees an account owns.
-  Root: every inner tree is a row counted under its owner. **Re-test:** a minted inner tree's bytes are in its
-  owner's `total_bytes`.
 - **An outer's served overshoot shows its own calls alone** (wr4-money, 11-29): `domain/money_fold.py` keys
   `overshot` by `call.ledger`, and `served_dashboard.py` reads the cycle's own ledger key, so an inner call
   that passes its hold shows only on the inner's dashboard. Its money is counted; only the display misses it.
@@ -163,16 +155,13 @@ the fork's owner is filed · files: `inner/`, `store/io.py::stamp`, `storage_rep
   chain, and `domain/connector.py::CellHop`'s comment still says "the measuring cycle's own inner tree". No leg or
   edge world forks an L4 outer, so the fork cases hold no fact. Root: the owner is filed, or it follows the asker
   (a step). **Re-test:** an L4 outer forked in-process and later resumed reads each of its cells' transcripts
-  with no chain walk.
+  with no chain walk. h02 (12-16) measured it: a fork's round-1 cells sit in its PARENT's tree and bill the
+  PARENT's spend (+$0.00576 on `l4-forked` smoke), so `banked`'s bill check refuses the leg; the leg builder is
+  frozen on `scn/r02b`, and r02b is done on this row when that leg builds.
 - **A nested address's walk is spelled twice** (land/v2-a, 12-05): `hierarchy_subtree.py::_Build.holding` and the
   descent through `_inners` each spell an inner campaign's host → asker → cycle order. Root: one walk of a nested
   address's hops, owned by `_Hang`, read by both. **Re-test:** `holding` places an inner campaign through the call
   the descent uses; `tests/journeys/served_leg.py::nested_reads_as_top` stays green.
-- **An inner run's steps read as the outer's rounds** (12-04, an L4 run on :8001): the outer cycle's steps read
-  (`GET /hierarchy/{cycle}/@`) interleaves 86 of 200 inner-cycle steps worded "Round 0/1/2", their inner
-  ledger's rounds, among the outer's own; the candidates' time lane hangs them under their host by the served
-  `parent` chain, but their words name no host. Root: an inner step's served activity names its host arm and
-  its inner round. **Re-test:** no step on an outer cycle's read says "Round N" for a round the outer did not run.
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
@@ -531,6 +520,10 @@ Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
+- **A `Validated` hands its body what it located** (x15-feed, 12-03; refiled from R02 by r02, 12-16):
+  `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
+  carried from the validator to the body). Root: the validator hands its location to the body. **Re-test:** a spy on
+  `_at` counts one call per subject per read.
 - **A phone cuts a long cell and holds a fold inside a scrolling row** (r24's shots, 12-15): `ui/DataTable` lays
   every row as one grid line and ellipsizes each cell, so on a phone the Ability (θ) table cuts a withheld θ's
   caveat ("θ is plain fitne…") and its ruler `Details` opens inside a sideways-scrolling cell, not as the details

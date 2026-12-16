@@ -20,6 +20,7 @@ from promptpotter.domain.phases import (
     stop_mark,
     stop_said,
 )
+from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import CellBeatRecord, FoldBasisRecord, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
@@ -188,6 +189,26 @@ def _joined(bits: Iterable[str | None]) -> str | None:
     return " · ".join(b for b in bits if b) or None
 
 
+def _round_lead(n: int) -> str:
+    """A round's row's lead: its composers write it, an enclosing ray reads it back off an inner line."""
+    return f"Round {n}"
+
+
+def on_enclosing_ray(line: Narrated, by: SpawnedBy) -> Said:
+    """An inner run's line as its enclosing cycle's ray says it: led by the cell it measures (its task whole: two
+    cells of one arm share a tail) and the outer arm and round that bought it, its own round named the inner's."""
+    host = (
+        "outside a measured pass"
+        if by.role is None or by.individual_id is None
+        else f"{by.role} of outer round {by.round}, arm {by.individual_id}"
+    )
+    said, own = line.said, line.said.label
+    if line.round is not None and own.startswith(lead := _round_lead(line.round)):
+        own = f"inner round {line.round}{own.removeprefix(lead)}"
+    # Every field `Narration` composes a line's `Said` from, the label alone re-said.
+    return Said(key=said.key, tone=said.tone, label=f"{by.task} · {host} · {own}", detail=said.detail)
+
+
 def _restated(record: RoundClosedRecord) -> _Line | None:
     """A close of a round already closed, worded as the round it restates: only a re-election
     says anything (a member banking its state restates the round in silence)."""
@@ -196,7 +217,7 @@ def _restated(record: RoundClosedRecord) -> _Line | None:
         return None
     picked = arm_name(election.selected, record.arms[election.selected], record.round).label
     said = f"re-elected {picked} by {stated.by.display}: {stated.reason}"
-    return _Line("quiet", f"Round {record.round} restated", said, round=record.round)
+    return _Line("quiet", f"{_round_lead(record.round)} restated", said, round=record.round)
 
 
 def _lead(closes: Closes) -> str | None:
@@ -286,12 +307,12 @@ class Narration:
                 if self.restates(record, closes, live):
                     return _restated(record)
                 lead = _lead({**closes, record.round: record})
-                return _Line("success", f"Round {record.round}", lead, round=record.round)
+                return _Line("success", _round_lead(record.round), lead, round=record.round)
             case RoundProposedRecord():
                 if not record.submitted:
                     return None
                 said = f"{len(record.proposals)} arm(s) answered the hold"
-                return _Line("success", f"Round {record.round} · your arms", said, round=record.round)
+                return _Line("success", f"{_round_lead(record.round)} · your arms", said, round=record.round)
             case RoundWarningRecord():
                 tone: Tone = "danger" if record.severity == "error" else "warn"
                 label = record.message or "round degraded"

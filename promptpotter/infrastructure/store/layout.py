@@ -145,6 +145,14 @@ def inner_trees(projects_root: Path) -> Iterator[tuple[Path, CyclePath | None]]:
             yield tree, inner_tree_owner(tree)
 
 
+def inner_parts(projects_root: Path, tenant_id: str) -> Iterator[tuple[Path, CyclePath]]:
+    """The tenant's part of each inner tree (`.inner/<owner>/<tenant>`) and the owner path it names; a tree whose name
+    spells no owner is no tenant's: only a reset of every tenant takes it."""
+    for tree, owner in inner_trees(projects_root):
+        if owner is not None and (part := tree / tenant_id).is_dir():
+            yield part, owner
+
+
 def inner_cycle_ledgers(ledger: Path) -> list[Path]:
     """Each ledger of the L4 inner cycles the cycle holding *ledger* spawned, read off its inner tree; none for a
     ledger of no campaign cycle, or of one inside an inner tree (L4 is one level deep)."""
