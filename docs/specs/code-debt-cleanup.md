@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | DONE | `not phase.cancels` 0 · 0 rows | L, B unv. | — |
 | B | R14 | a fault is a filed fact | DONE | 0 rows | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done) | none yet · 4 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done) | none yet · 5 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | DONE | fates decided 5 · no row | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
@@ -260,7 +260,7 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
 ## R16 · One book; a hold is what the node's declared caps can spend; a door reads money once
 
 Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (limits are holds, `2449b2be2`) · probe:
-none yet; 4 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+none yet; 5 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -268,7 +268,8 @@ payer reads the account only past `holds_own_sends`; an unknown part makes a USD
 
 - **A round recounts the spend book per send**: below, under its **Waits**.
 
-**R16β · a hold is what the node's declared caps can spend**: rows 1, 2 and the replayed outer cell below, closed by
+**R16β · a hold is what the node's declared caps can spend**: rows 1, 2, the replayed outer cell and the set-aside
+row below, closed by
 chain r16b behind holdout h16b (`scn/r16b`), with decisions D1-D6 in [`roadmap.md`](roadmap.md) § Forks left to the
 operator.
 
@@ -311,6 +312,11 @@ operator.
   `connectors/harbor.py`, `dspy_module.py` and `dbllmbench.py` rows return it), so its replay files no part
   (`scoring/walk.py` ~:405–408). Root: the outer row records what its inner run billed. **Re-test:** a campaign's
   first read of a banked L4 outer cell files a replay part and its incurred meter counts it.
+- **A send admitted past a lowered cap while the bench's set-aside is held** (h16b link 3, 12-16): on
+  `potter/capped`, after the cap moved to $0.22072, two `backend_cell` sends were admitted with $0.19472 billed +
+  $0.022 set-aside + their own $0.019284 hold = $0.236 and $0.238, past the cap. The admission does not count the
+  set-aside that the stop counts, or the judge's clause (d) must leave it out; r16b decides which from the code.
+  **Re-test:** h16b link 3's clause (d) over `potter/capped` (`h16b/link3-stopped.patch` on `out/h16b-report`).
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -468,8 +474,6 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   arm's served bill is the sum of its nested sends, and no line is filed after its round's close.
 - **An admitted loss no leg reaches yet is held by an edge fact until its knob lands** (the suite cut, 12-12).
   Each knob is a holdout change: briefed apart, landed before code. Each landing deletes the fact it names.
-  - **A resumed steered fork that drifted:** a knob judged by `resolve_resume`'s drift check. Fact:
-    `tests/edges/test_fork_steer.py::test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift`.
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.

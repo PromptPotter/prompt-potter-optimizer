@@ -131,6 +131,7 @@ from promptpotter.application.embedded_run import (
 from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
+from promptpotter.application.initialization.mint import ConfigDriftError
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
@@ -370,6 +371,9 @@ WEB_USD = 0.0005
 RESUMED_EDITED = "resumed-edited"
 # Potter's two rounds forked off round 1's crown, its origin unmodified and edited (`run_forked_origins`).
 FORKED_ORIGINS = "forked-origins"
+# Potter's origin steered through the fork door, resumed past an edit of its dataset's `origin.yaml`: the resume
+# refuses its root's drift, then runs on the restored definition (`run_forked_drifted`).
+FORKED_DRIFTED = "forked-drifted"
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
 # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
 # so each buys its own.
@@ -1628,6 +1632,57 @@ async def run_forked_origins(workspace: Path, *, rows: int) -> None:
         (launch,) = forked.result.launches
         await run_job(launch.job_id, stores, job_act(), readout_sink=print)
     await banked(stores, session, result, harness, workspace, name=FORKED_ORIGINS, bench_trigger="at_end")
+    if strayed := harness.llm.off_script():
+        raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
+
+
+async def run_forked_drifted(workspace: Path, *, rows: int) -> None:
+    """`FORKED_DRIFTED`: potter's origin, steered through the fork door onto its own overlay, then resumed after its
+    dataset's `origin.yaml` gained a sentence: the resume refuses its root's drift (on the box log), and on the
+    restored definition runs whole."""
+    config = campaign_config("potter", 0, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    tier = owned_install_tier(workspace)
+    stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier))
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    hop = session.hop
+    steer = ForkCyclePayload(
+        campaign_id=hop.campaign_id,
+        cycle_id=hop.cycle_id,
+        start=CycleStart(pipeline_overlay={"llm_only": {"temperature": 0.3}}),
+        budget=Budget(rounds=0),
+    )
+    forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(steer, door=Door.TERMINAL, here=True))
+    (launch,) = forked.result.launches
+    await run_job(launch.job_id, stores, job_act(), readout_sink=print)
+    steered = JobRegistry.attach(stores.jobs_dir).known(launch.job_id).hop
+    if steered is None or steered == hop:
+        raise SystemExit(f"offline run: the steered fork's job held {steered}, no fork of {hop}")
+    origin = tier / DATASET / "origin.yaml"
+    kept = origin.read_text(encoding="utf-8")
+    try:
+        held = read_yaml(origin)
+        held["llm_only"]["persona"] = f"{held['llm_only']['persona']} Anew."
+        write_yaml(origin, held)
+        refused = False
+        try:
+            await run_campaign(steered, stores=stores, readout_sink=print, budget=Budget(), mode=RunMode())
+        except ConfigDriftError:
+            refused = True
+    finally:
+        origin.write_text(kept, encoding="utf-8")
+    if refused:
+        try:
+            await run_campaign(steered, stores=stores, readout_sink=print, budget=Budget(rounds=0), mode=RunMode())
+        except Exception as exc:
+            raise SystemExit(
+                f"offline run: the steered fork's resume on its restored definition raised {exc!r}"
+            ) from exc
+    await banked(stores, session, result, harness, workspace, name=FORKED_DRIFTED, bench_trigger="at_end")
     if strayed := harness.llm.off_script():
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
 
@@ -2984,6 +3039,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", WEB_PRICED, ("--rounds=1", f"--web-usd={WEB_USD}"), "cells billing a web search"),
         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
+        Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
     ]
 
 
@@ -3105,6 +3161,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--authored-outer", {"action": "store_true"}),
         ("--criteria", {"action": "store_true"}),
         ("--forked-origins", {"action": "store_true"}),
+        ("--forked-drifted", {"action": "store_true"}),
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
@@ -3143,6 +3200,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_criteria(workspace, rows=args.rows))
         elif args.forked_origins:
             asyncio.run(run_forked_origins(workspace, rows=args.rows))
+        elif args.forked_drifted:
+            asyncio.run(run_forked_drifted(workspace, rows=args.rows))
         elif args.l4:
             asyncio.run(run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer))
         else:
