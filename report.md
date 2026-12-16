@@ -18,11 +18,11 @@ Keys. L once, link 3: `key` `88d7a519e9b05eae` → `3864f0423cbbe499`, `optimize
 
 Decided in-run: the folded landing item was closed at base (Appendix); no code. `fca3f95` is gone from origin: the draft applied as `git diff 462ccb4^ 462ccb4`.
 
-Script C: `parsed: Source(recipe='card_tasks', …)` · `harbor parsed: harbor_tasks` · `refused: the definition's source: names no suit: recipe card_tasks reads it.` · `refused: panel recipe 'card_tasks' is declared twice: by connector 'stand_in' and by connector 'stand_in_2'`.
-
-Step tallies (throwaway on a scratch manifest): agreed 1 · contradicted 1 named (`row 'cut' stated type selector, and its member 'pobb' is eliminator: refused at selection before, it now selects as its member's kind`) · kind unread 1.
-
 Gate at the tip: `gate.py` 31 checks, 30 green, 1 red: `doc-claims` on the ledger citation (For the lander); `gate.py --against 4a86a9fbe` equals-main green, every leg UNMOVED, derived UNMOVED.
+
+## Throwaway proofs
+- Script C: `parsed: Source(recipe='card_tasks', …)` · `harbor parsed: harbor_tasks` · `refused: the definition's source: names no suit: recipe card_tasks reads it.` · `refused: panel recipe 'card_tasks' is declared twice: by connector 'stand_in' and by connector 'stand_in_2'`.
+- Step tallies (scratch manifest): agreed 1 · contradicted 1 named (`row 'cut' stated type selector, and its member 'pobb' is eliminator: refused at selection before, it now selects as its member's kind`) · kind unread 1.
 
 ## Rows closed
 - **A plugin node's reply model has no schema registry** (link 2): `_select` builds each row's entry off its member's `response_model` (`optimizer_manifest.py::reply_schema`); the four registries and `_schemas` go; the frozen example selects and runs.
