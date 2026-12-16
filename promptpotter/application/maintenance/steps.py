@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 
 from pydantic import TypeAdapter
 
@@ -31,7 +31,7 @@ from promptpotter.domain.cycle_paths import (
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, lay_nodes
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, NodeOutputSchema, config_key, reply_slot
 from promptpotter.domain.record_kinds import RECORDS
-from promptpotter.domain.records.run_wiring import ResolvedRunRecord
+from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord
 from promptpotter.domain.records.workspace import BankedStop, TombstoneRecord
 from promptpotter.infrastructure.data_root import ACCOUNT_KINDS, CHARGES, INSTALL_KINDS, archive_glob
 from promptpotter.infrastructure.holders import producer_alive
@@ -1896,7 +1896,9 @@ def _start_as_asked(fork: _MintedCycle, payload: dict[str, Any], stood: list[dic
         {"start": payload["start"], "scoring_lock": None, "cut": cut, "candidate": candidate}
     )
     assert held.start is not None and held.cut is not None
-    ran_on = None if resolved is None else ResolvedRunRecord.model_validate(resolved)
+    # `at_cut` reads the run's `read` alone; the line whole would be held to every later record's shape.
+    read = None if resolved is None else PipelineRead.model_validate(resolved["read"])
+    ran_on = None if read is None else ResolvedRunRecord.model_construct(read=read, experiment=None, model_floors={})
     span = LaidSpan.at_cut(held.start, held.cut, held.candidate, ran_on)
     try:
         typed = {n: call.model_dump(mode="json", exclude_unset=True) for n, call in span.typed.items()}
@@ -2645,6 +2647,147 @@ def _kind_stated_once(tree: StepTree) -> None:
     )
 
 
+# ---- r19c link B: a roster is filed whole ----------------------------------------------------------------------------
+
+# Each built-in panel's defaulted fields at the key this step leaves, by connector and where the model sits in a
+# roster (`*`: each item or value), as a roster filed unset ran them: spelled here, never read off a live model, as
+# the step replays under later code. DbllmbenchPanel, ResolvedInnerPanel: none.
+_SEAT = dict.fromkeys(("inner_dataset", "inner_model", "inner_provider", "inner_route_order")) | {"run_seed": 0}
+_PANEL_DEFAULTS: dict[str, dict[tuple[str, ...], dict[str, Any]]] = {
+    "dbllmbench": {},
+    "harbor": {(): {"reward_key": None, "binary_reward": False, "package_cache": None}},
+    "promptpotter": {
+        ("inner_panel",): {"inner_nodes": {}},  # InnerTasks
+        ("inner_panel", "tasks", "*"): _SEAT | {"held_out": False},  # Seat
+        ("inner_panel", "inner_nodes", "*", "*"): {"config": {}},  # ManifestNodeOverlay
+    },
+}
+
+
+def _laid_whole(doc: dict[str, Any] | list[Any], at: tuple[str, ...], defaults: dict[str, Any]) -> int:
+    """Each of *defaults* the model at *at* in *doc* lacks, laid; a key it holds is never overwritten."""
+    model = cast("dict[str, Any]", doc)  # wherever *at* names a key or ends
+    if at:
+        subs = (doc.values() if isinstance(doc, dict) else doc) if at[0] == "*" else [model.get(at[0])]
+        return sum(_laid_whole(sub, at[1:], defaults) for sub in subs if sub is not None)
+    lacked = {key: copy.deepcopy(value) for key, value in defaults.items() if key not in model}
+    model.update(lacked)
+    return len(lacked)
+
+
+def _rosters_filed_whole(tree: StepTree) -> None:
+    """A resolved run's roster and moved panel are filed whole: each default the key it leaves left unsaid, by its
+    campaign's connector; a moved panel equal to the roster once both are whole is no move. A roster of a connector
+    the table does not hold (a plugin's) refuses: its defaults are on no file."""
+    named: dict[Path, str | None] = {}
+
+    def connector_of(ledger: Path) -> str | None:
+        campaign = ledger.parents[3] / "campaign.json"
+        if campaign not in named:
+            held = tree.json(campaign) if campaign.is_file() else {}
+            named[campaign] = held.get("declaration", {}).get("spec", {}).get("environment", {}).get("connector")
+        return named[campaign]
+
+    def whole(ledger: Path, line: dict[str, Any]) -> bool:
+        held = [key for key in ("experiment", "moved_panel") if line["record_type"] == "resolved_run" and line.get(key)]
+        if not held:
+            return False
+        if (table := _PANEL_DEFAULTS.get(connector := connector_of(ledger) or "")) is None:
+            raise StepRefusedError(ledger, f"a roster of connector {connector!r}, whose panel defaults no file holds")
+        laid = sum(_laid_whole(line[key], at, defaults) for key in held for at, defaults in table.items())
+        cleared = line.get("moved_panel") is not None and line["moved_panel"] == line["experiment"]
+        if laid:
+            tree.did["roster(s) filed whole"] += 1
+            tree.did["roster leaves laid at the default they ran under"] += laid
+        if cleared:
+            line["moved_panel"] = None
+            tree.did["false moves cleared: a stated default, the standing roster once both are whole"] += 1
+        return bool(laid) or cleared
+
+    _mend_lines(tree, _LEDGER, whole)
+
+
+# ---- r19c link C: a launch files what it ran -------------------------------------------------------------------------
+
+
+class _LaunchFiled:
+    """One chain's launches, read in order: each `run_wiring` line files its treatment and bench leaves, and its drift
+    re-reads the launch before. The key this step leaves filed a drift against the mint's treatment: `None` when equal,
+    else the two treatments and the mint's bench leaves moved (`null`: moved, unknown). A bench unknown on both lines
+    but equal to the mint's on both is unmoved; the manifest's leaves were never filed, so a moved hash reads unknown."""
+
+    _OLD_DRIFT = frozenset({"bench", "declared", "running"})
+
+    def __init__(self, tree: StepTree, ledger: Path) -> None:
+        self._tree, self._ledger = tree, ledger
+        campaign = ledger.parents[3] / "campaign.json"
+        self._treatment: dict[str, Any] | None = tree.json(campaign).get("treatment") if campaign.is_file() else None
+        self._mint: dict[str, Any] | None = None
+        self._minted = False
+        self._before: tuple[dict[str, Any], dict[str, Any] | None, object] | None = None
+
+    def forked(self, ledger: Path, /) -> _LaunchFiled:
+        fork = copy.copy(self)
+        fork._ledger = ledger
+        return fork
+
+    def mended(self, line: dict[str, Any]) -> bool:
+        if line["record_type"] == "resolved_run" and "default_laid" in line:
+            laid = line.pop("default_laid")
+            if not self._minted:  # the chain's first: the mint's
+                self._mint, self._minted = laid, True
+            return True
+        if line["record_type"] != "run_wiring" or "treatment" in line:
+            return False
+        drift = line.get("defaults_drift")
+        if drift is not None and set(drift) != self._OLD_DRIFT:
+            raise StepRefusedError(
+                self._ledger, f"a drift of fields {sorted(drift)}, which the key it leaves never wrote"
+            )
+        if drift is not None:
+            treatment: dict[str, Any] = drift["running"]
+        elif self._treatment is None:
+            raise StepRefusedError(self._ledger.parents[3] / "campaign.json", "a campaign that files no treatment")
+        else:
+            treatment = self._treatment
+        moved = None if drift is None else drift["bench"]
+        default = None if self._mint is None or (drift is not None and moved is None) else dict(self._mint)
+        for leaf in moved or ():
+            if default is not None and leaf["now"] is None:
+                default.pop(leaf["path"], None)
+            elif default is not None:
+                default[leaf["path"]] = leaf["now"]
+        # What this line's bench equals when its values are unknown: the mint's where it did not move, else itself.
+        bench_as: object = default if default is not None else ("mint" if drift is None or moved == [] else object())
+        line |= {"treatment": treatment, "default_laid": default, "manifest_laid": None, "defaults_drift": None}
+        if (before := self._before) is not None:
+            was, filed, filed_as = before
+            if filed is not None and default is not None:
+                bench: list[dict[str, Any]] | None = [
+                    {"path": p, "filed": filed.get(p), "now": default.get(p)}
+                    for p in sorted(filed.keys() | default.keys())
+                    if filed.get(p) != default.get(p)
+                ]
+            else:
+                bench = [] if filed_as == bench_as else None
+            parts = [p for p in treatment if p != "manifest" and treatment.get(p) != was.get(p)]
+            manifest: list[Any] | None = [] if was.get("manifest") == treatment.get("manifest") else None
+            if bench != [] or manifest != [] or parts:
+                line["defaults_drift"] = {"bench": bench, "manifest": manifest, "parts": parts}
+                self._tree.did["drifts whose manifest leaves read unknown: its old hash moved"] += manifest is None
+        if drift is not None and line["defaults_drift"] is None:
+            self._tree.did["drifts cleared: they repeated a move an earlier launch filed"] += 1
+        self._tree.did["launch(es) given the treatment they ran"] += 1
+        self._before = (treatment, default, bench_as)
+        return True
+
+
+def _launches_file_what_they_ran(tree: StepTree) -> None:
+    """Each launch files its treatment, bench leaves and an unknown manifest; its drift reads the launch before, and a
+    resolved run no longer files the mint's bench leaves (its `run_wiring` holds them)."""
+    _mend_ledgers(tree, _LEDGER, functools.partial(_LaunchFiled, tree))
+
+
 STEPS: tuple[Step, ...] = (
     Step("6d8b3a3bc9e89b5a", "3a9f387d3da5c08b", "walk: a walk is a filed subject", _walks_are_filed),
     Step("3a9f387d3da5c08b", "a85d789f6dd0228e", "reply: the form is the scorer's", _reply_form_is_the_scorers),
@@ -2813,5 +2956,9 @@ STEPS: tuple[Step, ...] = (
         "c9db3e7966ec41bb",
         "r16e link A: the key hashes the report a connector's rows are held to; no file's shape",
         translate=None,
+    ),
+    Step("c9db3e7966ec41bb", "b30351b114a063b9", "r19c link B: a roster is filed whole", _rosters_filed_whole),
+    Step(
+        "b30351b114a063b9", "4b04b9f57002b621", "r19c link C: a launch files what it ran", _launches_file_what_they_ran
     ),
 )

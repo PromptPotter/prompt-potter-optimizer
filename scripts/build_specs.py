@@ -1,11 +1,13 @@
 import json
 import sys
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, cast
 
 from processes import replace_changed
 from pydantic import TypeAdapter
+from pydantic.json_schema import GenerateJsonSchema
+from pydantic_core import core_schema
 
 # ruff: noqa: E402 -- we import from promptpotter after adjusting sys.path
 _REPO = Path(__file__).resolve().parents[1]
@@ -87,6 +89,7 @@ def data_root() -> dict[str, Any]:
         "kinds": pinned,
         "members": member_models(shipped_members()),
         "reports": report_models(),
+        "panels": panel_models(),
     }
 
 
@@ -109,6 +112,25 @@ def report_models() -> dict[str, Any]:
         name: connector.cell_report_model.model_json_schema()
         for name, connector in connectors.CONNECTORS.table.items()
         if connector.cell_report_model is not None and connectors.CONNECTORS.origins[name].startswith(BUILT_IN)
+    }
+
+
+class _FactoryDefaults(GenerateJsonSchema):
+    """A default a factory makes is stated as one, so a moved factory moves the schema."""
+
+    def get_default_value(self, schema: core_schema.WithDefaultSchema) -> Any:
+        if "default_factory" in schema and not schema.get("default_factory_takes_data"):
+            return cast(Callable[[], Any], schema["default_factory"])()
+        return super().get_default_value(schema)
+
+
+def panel_models() -> dict[str, Any]:
+    """The panel each shipped connector files a roster in (`Connector.experiment_model`), which a roster's own
+    record leaves an open dict (`ResolvedRunRecord.experiment`): a moved default on it owes a step."""
+    return {
+        name: connector.experiment_model.model_json_schema(schema_generator=_FactoryDefaults)
+        for name, connector in connectors.CONNECTORS.table.items()
+        if connector.experiment_model is not None and connectors.CONNECTORS.origins[name].startswith(BUILT_IN)
     }
 
 
@@ -137,15 +159,13 @@ def _wordless(node: object) -> object:
 def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
     """The landing key beside a digest of each part it hashes: every row's patterns, fate and shape, a
     ledger's every record kind's, each shipped member's models, each command kind's recorded payload and
-    kept answer and each shipped connector's cell report. A move in any is what a landing has
+    kept answer and each shipped connector's cell report and panel. A move in any is what a landing has
     to land, an added knob with a default as much as a required one, and two revisions' tables name the
     rows that moved between their keys. Words are not shape, so a reworded description moves neither."""
     rows = {kind.name: row_schema(kind) for kind in KINDS}
+    parts = {"kinds": rows, "members": member_models(members), "commands": command_models()}
     hashed = cast(
-        dict[str, dict[str, object]],
-        _wordless(
-            {"kinds": rows, "members": member_models(members), "commands": command_models(), "reports": report_models()}
-        ),
+        dict[str, dict[str, object]], _wordless(parts | {"reports": report_models(), "panels": panel_models()})
     )
     digests = {part: {name: stable_hash(one, length=16) for name, one in of.items()} for part, of in hashed.items()}
     return {"key": stable_hash(hashed, length=16), **digests}

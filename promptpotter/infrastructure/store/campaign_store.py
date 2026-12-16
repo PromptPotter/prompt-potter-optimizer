@@ -6,8 +6,6 @@ from itertools import groupby
 from pathlib import Path, PurePosixPath
 from typing import Any, NamedTuple, Unpack
 
-from pydantic import BaseModel
-
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, Group, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -678,23 +676,20 @@ class CampaignStore:
         hop: CycleHop,
         read: PipelineRead,
         *,
-        experiment: BaseModel | None,
+        experiment: dict[str, Any] | None,
+        moved_panel: dict[str, Any] | None,
         model_floors: dict[str, NodeCall],
-        default_laid: dict[str, Any],
     ) -> None:
-        """Appended whenever this launch resolves other than the chain holds: a moved panel is
-        banked as such, the landed roster standing (the readout says it at INIT's exit), as the
-        mint's laid defaults do."""
-        doc = None if experiment is None else filed_dump(experiment, exclude_unset=True)
+        """Appended whenever this launch resolves other than the chain holds: the launch decides
+        whether its panel moved (`Session.record_resolved_run`), and the landed roster stands (the
+        readout says a move at INIT's exit)."""
         standing = self.read(hop, STANDING_ROSTER)
-        held = None if standing is None else standing.experiment
         last = self.read(hop, RESOLVED_RUN)
         record = ResolvedRunRecord(
             read=read,
-            experiment=doc if held is None else held,
+            experiment=experiment if standing is None else standing.experiment,
             model_floors=model_floors,
-            default_laid=default_laid if last is None else last.default_laid,
-            moved_panel=doc if held is not None and doc not in (None, held) else None,
+            moved_panel=moved_panel,
         )
         if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(exclude={"timestamp"}):
             self.append(hop, record)

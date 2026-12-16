@@ -34,16 +34,16 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | PARTLY (r02b: overshoot, fork's tree, nested walk; the fork rule, h02b with r13f, 12-16) | five retired names 0 · 1 row | L (moved by r02b) | next r02c |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 4 rows | L, B unv. | next r13g |
-| B | R14 | a fault is a filed fact | PARTLY | 1 row (h16d's θ) | L unv. | — |
+| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 6 rows | L, B unv. | next r13g |
+| B | R14 | a fault is a filed fact | PARTLY | 2 rows (h16d's θ, r19c's roster) | L unv. | next r14b |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3's key by r16e link A, 12-16) | none yet · 11 rows | B unv. | R15; next r16e2, r16c, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row (cold archive) | L (moved r18c, r18d) | — |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 3 rows (cold archive; r19c's two) | L (moved r18c, r18d) | next r18e |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 · 2 rows | L, T, P, B | next r10e (+ h10d), r10c |
-| C 4 | R19 | an identity names what was measured | PARTLY | shuffle, mtime, module digest 0 · 2 rows (r19c) | T (moved by r19, r19b) | — |
+| C 4 | R19 | an identity names what was measured | DONE (r19c, 12-16) | shuffle, mtime, module digest 0 · 0 rows | T (moved by r19, r19b, r19c), L (r19c) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -197,7 +197,7 @@ has one exit, so no call outlives its phase; r13e: a walk ended ahead of its tur
 arm serves the empty bill only where every launch line of it was answered replayed; r13f, 12-16: a launch displaces
 no round, so a cycle forked at run init from a pause inside a round serves that round's arms, judged by h02b's
 `potter/l4-forked-in-walk`) · next: r13g · probe: `git grep -c "not
-phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 4 rows stand, sighted by r02b, r16 and r13f (12-16) · keys: none
+phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 6 rows stand, sighted by r02b, r16, r13f and r19c (12-16) · keys: none
 moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`,
 `bench/node_context.py`, `inner/spawn.py`.
 
@@ -223,11 +223,20 @@ moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `
   served row's bank slot, which a `GradedCell` does not carry. Chain r13g (`dashboard_fold.py`, `narration.py`,
   `dashboard_rows.py::served_rounds`), which also takes this root's three rows above. **Re-test:** `git grep -c
   "self._samples" -- promptpotter/domain/dashboard_fold.py` prints nothing, every leg unmoved but r13g's named moves.
+- **The standing roster is first only because every record re-files it** (r19c, 12-16):
+  `cycle_state.py::STANDING_ROSTER` keeps the first `resolved_run` roster, which holds only because
+  `campaign_store.py::write_resolved_run` carries the standing roster into every later record. Root: the standing
+  roster is the first-of fold over the launch lines, filed once. Chain r13g. **Re-test:** a relaunch's record holds
+  its own roster alone, and every L4 relaunch still reads the mint's as standing.
+- **A resume's drift reads the root hop's wiring, not its fork's** (r19c, 12-16): `initialization/mint.py::resolve_resume`
+  (`:294`) takes the root hop's last `RunWiringRecord` for its drift detail, not the resumed fork's own chain. Root: a
+  resume reads the wiring of the run it resumes. Chain r13g. **Re-test:** a fork resumed after its root relaunched
+  names the drift against its own last launch.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
-Lane B, beside R13 where files allow · **PARTLY** (its rows went with r13 and r04; one found by h16d, 12-16) ·
-probe: none yet; 1 row stands · keys: L unv. · files: `campaign_store.py`,
+Lane B, beside R13 where files allow · **PARTLY** (its rows went with r13 and r04; found by h16d and r19c, 12-16) ·
+next: r14b · probe: none yet; 2 rows stand · keys: L unv. · files: `campaign_store.py`,
 `jobs/launcher/opening.py`, `run_stop.py`.
 
 - **A parent whose cells a warm ruler does not carry has no θ, and nothing says so** (h16d, 12-16): on a second
@@ -235,7 +244,12 @@ probe: none yet; 1 row stands · keys: L unv. · files: `campaign_store.py`,
   (first campaign θ −0.288, information 3.43; second θ `None`, a δ ruler of 20 cells carrying 0 of the round's 14
   rows), so `DETECTABLE MOVE` and the θ caveat drop with no `domain/ruler.py::ThetaCaveat` naming why
   (`UNMEASURED_DELTA` words the partial case only). Root: a missing θ is a caveat the panel states, as a partial
-  one is. **Re-test:** that campaign's L1 panel names why its parent has no θ.
+  one is. Chain r14b. **Re-test:** that campaign's L1 panel names why its parent has no θ.
+- **A standing roster that no longer resolves is banked as a moved panel** (r19c, 12-16): when the standing
+  roster's `resolved(stores)` raises `OperatorInputError` (a seat dataset no tier holds), `Session.record_resolved_run`
+  banks a `moved_panel` indistinguishable on file from a panel the operator moved. Root: an unresolvable standing
+  roster is a filed fault the launch reports, apart from a move. Chain r14b. **Re-test:** a relaunch whose standing
+  roster's dataset was removed files that fact, and its readout names the missing dataset.
 
 ## R15 · A stop is declared at one door and owns its cut
 
@@ -373,8 +387,8 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
-Lane B, last · **PARTLY** (r18d) · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · keys: L moved once (r18d's
+Lane B, last · **PARTLY** (r18d) · next: r18e · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 3 rows stand · keys: L moved once (r18d's
 empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Unrun until the operator's first deploy of the
 release layout: `update.sh`'s `flock -w` riding out a probe's shared lock, `land-data` under the held lock on Linux,
 and the release's SELinux `bin_t` label under `Enforcing`.
@@ -383,6 +397,15 @@ and the release's SELinux `bin_t` label under `Enforcing`.
   archive row a step reshapes keeps its old shape in the cold tier until something reads it there. Root: the cold
   tier is a `KINDS` row a step reaches like the warm one. **Re-test:** a step home holding a cold archive file walks
   its rows to the shape the warm ones reach.
+- **An old step reads its lines through today's models** (r19c, 12-16): `maintenance/steps.py:1899` (r05's
+  `_start_as_asked`) validates `LaidSpan`, and until r19c a whole `ResolvedRunRecord`, through the live models, so a
+  later reshape of either record refuses old homes at that step (r19c hit it on home `437e5045`). Root: a step is
+  pure, spelling the shape it reads, never a live model's. Chain r18e. **Re-test:** `git grep -c "model_validate" --`
+  over each step's body prints nothing for records a later key reshaped, and every step home lands.
+- **A factory default moves no landing key** (r19c, 12-16): `scripts/build_specs.py::landing_key_table` hashes
+  pydantic's JSON schema, which omits a `default_factory`'s value; r19c fixed the `panels` part alone, so a factory
+  default moving in the members, reports or kinds parts moves no key and owes no step. Root: one schema generator for
+  every hashed part. Chain r18e. **Re-test:** a factory default moved on a member model moves the landing key.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
@@ -449,27 +472,17 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C, after R10 · **PARTLY** (r19 DONE 12-13; a lever and a prompt hash read resolved values, by r19b, 12-16) ·
-next: r19c · probe: `git grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
+Lane C · **DONE** (r19 12-13; a lever and a prompt hash read resolved values, by r19b, 12-16; r19c, 12-16: a
+treatment hashes each row's resolved values once, a roster is filed whole and compared as its seats resolve, and a
+launch files what it ran, so a drift is said once, where it moved) · probe: `git grep -cE
+"random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
 promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
-2 rows stand · keys: T (every stratified bank re-cut; every cut identity moved once) · each stratum is drawn under the
+0 rows stand · keys: T (every stratified bank re-cut; every cut identity moved once; every optimizer's treatment
+moved once more by r19c), L (r19c's two steps) · each stratum is drawn under the
 seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
-
-- **A panel's stated default reads as a moved panel, and the standing roster is filed as stated** (r19b's report,
-  12-16): `infrastructure/store/campaign_store.py::write_resolved_run` files the panel `exclude_unset` and compares
-  that dump with the standing roster's, so a default spelled in a yaml banks a `moved_panel` though no seat moved,
-  and a roster re-read takes the defaults the code holds that day. Root: the record holds the panel's resolved
-  values, and one step re-files the stored ones. Chain r19c, WAITS-ON r19b, r16c and r10d landed. **Re-test:** a
-  panel re-launched with one default stated banks no `moved_panel`.
-- **A knob stated at its code default is part of a treatment digest** (r19b's report, 12-16):
-  `application/optimizer_manifest.py::ManifestSelection.treatment` hashes each laid row's `config` by its set keys
-  beside the knobs it resolves, so `optimization.nodes.l1_generate.config.n_variants_steer_cap: 3` is another
-  treatment than potter as shipped, under equal knobs. Root: the treatment hashes a row's call settings and its
-  resolved knobs, each once. Keys: T, every optimizer, once. Chain r19c. **Re-test:** the two selections have one
-  digest.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 

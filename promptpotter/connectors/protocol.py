@@ -197,7 +197,7 @@ class Connector:
     Every experiment hook is handed the ``experiment_model`` instance."""
 
     experiment_model: type[BaseModel] | None = None
-    """What a panel parses to; an owned panel needs one. A pinned panel is its unset-free dump."""
+    """What a panel parses to; an owned panel needs one. A pinned panel is its whole dump."""
 
     declared_panel_model: type[BaseModel] | None = None
     """What a dataset's ``panel`` layers fold by, where ``resolve_experiment`` reads the declared

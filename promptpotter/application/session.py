@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, Self
 
-from promptpotter.application.datasets.authored import RunnableDefinition, default_laid
+from promptpotter.application.datasets.authored import RunnableDefinition
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import run_control
@@ -21,7 +21,7 @@ from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, RUN_LIMITS
+from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.paired_reading import instrument_of
@@ -36,12 +36,13 @@ from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.domain.stop import RunEnd
+from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.validators import StopRule
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError
+from promptpotter.shared.errors import ConflictError, OperatorInputError
 
 
 @dataclass(frozen=True)
@@ -168,12 +169,27 @@ class Session(Launch):
     drawn: BankPartition
 
     def record_resolved_run(self) -> None:
+        """The launch's roster, filed whole, and whether it moved off the standing one: equal documents
+        did not; an L4 panel's is read as its seats resolve, the standing one read back through its model
+        (a ledger its model refuses raises), and one that no longer resolves moved."""
+        client = self.backend_client
+        panel = client.workload.experiment
+        doc = None if panel is None else filed_dump(panel)
+        standing = self.store.campaigns.read(self.hop, STANDING_ROSTER)
+        moved = None if standing is None or doc in (None, standing.experiment) else doc
+        if moved is not None and standing is not None and client.connector.self_optimization:
+            held: Any = client.connector.pinned(standing.experiment)
+            try:
+                was = held.measured_values(self.store)
+            except OperatorInputError:
+                was = None
+            moved = None if was == panel.measured_values(self.store) else moved
         self.store.campaigns.write_resolved_run(
             self.hop,
             self.pipeline_read,
-            experiment=self.backend_client.workload.experiment,
+            experiment=doc,
+            moved_panel=moved,
             model_floors=self.bound_resolution.model_floors,
-            default_laid=default_laid(self.campaign.declaration.spec, self.store.root),
         )
 
     def act(self, act: ArmAct) -> None:
