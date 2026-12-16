@@ -8,7 +8,7 @@ Base `184fae1f325d`; `arc/r10c` = `cbd848b`, `5f7a827`, `800af68`; all three lin
 | 2 | `5f7a827` | +114 −31 | +84 −22 | +1 −1 | →`51b9095d…` | →`a77b87dc` | →`b8b5d5f9` |
 | 3 | `800af68` | +151 −33 | +163 −38 | +2 −1 | →`e1c020f8…` | →`8c759aa2` | →`513417ca` |
 
-Test code: none changed (link 3 adds 4 lines to `examples/`). `test_lines` 17726→17726, `test_facts` 237→237, `p_served` 5→5, `p_unread_fields` 1→1. `package_lines` rose 108421→108858 and `piece_edges` 400→401; each commit body gives the reason.
+Test code unchanged. `test_lines` 17726→17726, `test_facts` 237→237, `p_served` 5→5, `p_unread_fields` 1→1. `package_lines` rose 108421→108858 and `piece_edges` 400→401; each commit body gives the reason.
 
 **Steps on the committed homes:**
 - `437e5045`: 3 L1 replies, 3 critiques.
@@ -29,7 +29,7 @@ Test code: none changed (link 3 adds 4 lines to `examples/`). `test_lines` 17726
 **Measured:**
 - The filed read validates and heals: at `VARIANT_PROSE_MAX=12`, 0/11 round-trip.
 - A refused reply stays in the reuse cache. Only deleting `<reuse>/<key>.json` or changing the request clears it.
-- No offline leg runs a check-in; it is proven on constructed lines.
+- No offline leg runs a check-in: proven on constructed lines.
 - Plugin: its registration moves the key `e1c020f8…`→`fac44836…`, with no domain change.
 
 **Offered states:** base legs witnessed L2 fork not offered / made / none (`rebased`), L2 recombinations made (`crossed-l2`) and L1 recombinations made (`crossed`); before equals after on each. No line witnessed any recombination offered with none made, terminate offered, or an L3 fork.
