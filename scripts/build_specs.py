@@ -16,7 +16,7 @@ from matcher_verdicts import matcher_verdicts
 from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.cycle_reads import StampedEnvelope
 from promptpotter.application.maintenance.landing import shipped_members
-from promptpotter.application.optimizer_contract import NodeMember, RowBuilt
+from promptpotter.application.optimizer_contract import NodeMember
 from promptpotter.domain.command_events import recorded_shape
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.kinds import KindTable
@@ -89,7 +89,7 @@ def member_models(registered: Iterable[tuple[str, object]]) -> dict[str, Any]:
     members = [cast(NodeMember, member) for _, member in registered]
     return {
         member.name: {"config": member.knobs.model_json_schema()}
-        | ({"member_data": member.made_of.model_json_schema()} if isinstance(member, RowBuilt) else {})
+        | ({"member_data": member.made_of.model_json_schema()} if member.made_of is not None else {})
         for member in members
     }
 

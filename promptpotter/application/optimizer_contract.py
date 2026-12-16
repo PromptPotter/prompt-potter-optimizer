@@ -2,6 +2,7 @@
 node type the bench walks a manifest through (`docs/developer/node-standard.md`), the round types and
 knob types they trade. The built-in optimizers register from above (`optimizers/__init__.py`)."""
 
+import copy
 import functools
 import json
 import typing
@@ -55,6 +56,7 @@ from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.plugin_registry import Registry
@@ -474,7 +476,9 @@ class NodeMember(Protocol):
     """Every edge to another member is declared here, and ``optimizer_manifest.py::_open_edges`` closes them before a mint; a member subclassing it states only what it holds."""
 
     @property
-    def name(self) -> str: ...
+    def name(self) -> str:
+        """Its row's name on a built member (`built`), its library name on the registered entry (its class's)."""
+
     @property
     def kind(self) -> NodeKind: ...
 
@@ -488,6 +492,19 @@ class NodeMember(Protocol):
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
     # `{row: count}` of declared surface no manifest shows, which `complexity_ledger` sums.
     priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
+    # What a row's `member_data` is, where the entry is made of data: `built` validates by it, the landing key hashes it.
+    made_of: ClassVar[type[StrictModel] | None] = None
+
+    def built(self, node: str, data: Mapping[str, Any] | None) -> NodeMember:
+        """This member under row *node*'s name; a row stating `member_data` for a member made of none is refused by its path."""
+        if data is not None:
+            raise OperatorInputError(
+                f"nodes.{node}.member_data: member {self.name!r} is made of no data; state none.",
+                code="optimizer_roster_open",
+            )
+        built = copy.copy(self)
+        vars(built)["name"] = node
+        return built
 
     @property
     def consults(self) -> frozenset[type]:
@@ -509,17 +526,6 @@ class NodeMember(Protocol):
     def complete(self) -> None:
         """Run where every registry completes (``maintenance/landing.py::complete_registries``)."""
         return None
-
-
-@runtime_checkable
-class RowBuilt(Protocol):
-    """A library entry made of data: each row naming it runs an instance of its own, under the row's name."""
-
-    # What a row's `member_data` is: `built` validates by it, and the landing key hashes it.
-    made_of: ClassVar[type[StrictModel]]
-
-    def built(self, node: str, data: Mapping[str, Any] | None) -> NodeMember:
-        """The member row *node* runs, its `member_data` validated by `made_of`, refused by the row's path."""
 
 
 @dataclass(frozen=True)

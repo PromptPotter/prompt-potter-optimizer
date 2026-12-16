@@ -71,7 +71,7 @@ class Mating(optimizer_contract.Proposer):
     """Parent choice: each child is its main's copy naming the main, then the donor, added after the
     arms it is handed; the recombining nodes after it write it."""
 
-    name: ClassVar[str] = "mating"
+    name: str = "mating"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     proposes: ClassVar[Proposing] = "adds"
     variation_mode: ClassVar[VariationMode] = "deterministic"
@@ -149,7 +149,7 @@ class LocusCrossover(optimizer_contract.Proposer):
     """Crossover of each child naming a main and a donor, every other passed on untouched: the donor
     gives a minority of loci (`donor_take`), each value a parent's, so it invents nothing."""
 
-    name: ClassVar[str] = "locus_crossover"
+    name: str = "locus_crossover"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     prompt_arity: ClassVar[PromptArity] = "each"
     proposes: ClassVar[Proposing] = "edits"
@@ -190,7 +190,7 @@ class SurvivalKnobs(StrictModel):
 class Survival(optimizer_contract.Survivor):
     """Top-μ survival over whatever the selector ranks: the selector orders, this node cuts."""
 
-    name: ClassVar[str] = "survival"
+    name: str = "survival"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     knobs: ClassVar[type[StrictModel]] = SurvivalKnobs
 

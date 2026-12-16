@@ -158,7 +158,7 @@ def unseen_prefix(ordered: Sequence[Sample], read: Mapping[str, int], budget: in
 class AdaptiveQueue(optimizer_contract.Sampler):
     """ONE order every arm walks: shared prefixes keep paired stats comparable."""
 
-    name: ClassVar[str] = "adaptive_queue"
+    name: str = "adaptive_queue"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = AdaptiveQueueKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Replay})
@@ -195,7 +195,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
 
 
 class L1Generate(LayoutNode, optimizer_contract.Proposer):
-    name: ClassVar[str] = "l1_generate"
+    name: str = "l1_generate"
     prompt_arity: ClassVar[PromptArity] = "each"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "llm"
@@ -259,7 +259,8 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         knobs = selected.knobs_of(self.name, L1GenerateKnobs)
         # An unfired host writes no child.
         ladder = selected.knobs_of(selected.roster_one(Escalation), EscalationKnobs).escalation_ladder
-        hosted = knobs.recombination_host == self.name or ladder.fires_l2
+        # The knob names the hosting member by its library name.
+        hosted = knobs.recombination_host == L1Generate.name or ladder.fires_l2
         return knobs.n_variants + (knobs.recombine if hosted else 0)
 
     def opening(self, ctx: NodeContext, bench: optimizer_contract.RoundOpening) -> optimizer_contract.RoundOpening:
@@ -326,7 +327,7 @@ def review_stat_fact(key: str, stat: ReviewStat) -> OptimizerFact:
 
 
 class PairedElection(optimizer_contract.Selector):
-    name: ClassVar[str] = "paired_election"
+    name: str = "paired_election"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
@@ -350,7 +351,7 @@ class PairedElection(optimizer_contract.Selector):
 class L1Critique(LayoutNode, optimizer_contract.Adapter):
     """The round's critique of the round before; a malformed response is re-run (`round.py::open_round`)."""
 
-    name: ClassVar[str] = "l1_critique"
+    name: str = "l1_critique"
     knobs: ClassVar[type[StrictModel]] = TranscriptKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Critique})
@@ -369,7 +370,7 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
 
 
 class L2Context(LayoutNode):
-    name: ClassVar[str] = "l2_context"
+    name: str = "l2_context"
     layer_id: ClassVar[Literal["L2", "L3"]] = "L2"
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory, Steer})
@@ -386,7 +387,7 @@ class L2Context(LayoutNode):
     def reply_model(self, view: PotterView) -> type[L2ContextOutput]:
         return build_l2_response_model(
             view.silent_l1_panels,
-            view.recombination_offer(self.name),
+            view.recombination_offer(L2Context.name),
             terminating=view.terminate_offer is not None,
             forking=view.rebase_offered,
             stand_on=tuple(view.reelect_offer),
@@ -476,7 +477,7 @@ def l2_steer(
 
 
 class L3Plan(LayoutNode):
-    name: ClassVar[str] = "l3_plan"
+    name: str = "l3_plan"
     layer_id: ClassVar[Literal["L2", "L3"]] = "L3"
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L3Memory})
@@ -594,7 +595,7 @@ async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, fired: type[L], 
 
 
 class Escalation(optimizer_contract.Controller):
-    name: ClassVar[str] = "escalation"
+    name: str = "escalation"
     kind: ClassVar[NodeKind] = NodeKind.CONTROLLER
     knobs: ClassVar[type[StrictModel]] = EscalationKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout, Ladder})
@@ -680,7 +681,7 @@ class Escalation(optimizer_contract.Controller):
 MEMBERS = (
     AdaptiveQueue(),
     L1Generate(),
-    Race("pobb", PBestTest),
+    Race(PBestTest),
     PairedElection(),
     L1Critique(),
     Escalation(),
