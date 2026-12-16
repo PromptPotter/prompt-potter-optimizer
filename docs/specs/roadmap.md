@@ -74,13 +74,6 @@ blocked root is asked before any free chain is picked):
   sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
   `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
-- **R24 — `StampedEnvelope.sequence` is served and read by no one (DECIDED 2026-12-15: the webapp resumes from it)**
-  (x22-tree, 12-03; x18-unread, 12-03): `useCycleEvents.ts` reads no `sequence`, so the gap recovery `stable-api.md`
-  documents has no client. r24 stopped at the server: the events read takes no resume point
-  (`read_params.py::CycleEventsParams` has no `since`, `cycle_reads.py::cycle_event_frames` opens each tail at a
-  fresh snapshot, and no frame carries an SSE `id:`), so a reopen re-sends the snapshot and drops the record frames
-  between. Root: the events read resumes after a sequence, then the hook reopens from the last one it read.
-  **Re-test:** `complexity_ledger.py`'s `p_unread_fields` is 0; a reopened tail sends no frame twice and skips none.
 - **R27 — `l1_critique` sees neither `task_context` nor `rendered_prompt`** (trec C0 diagnosis, 12-10): its floor and
   extras (`dispatch/layout.py::NODE_LAYOUTS["l1_critique"]`) carry neither. It clusters failures without the task's
   framing or the prompt that produced them, while `l1_generate`, which acts on its clusters, holds both. Root:

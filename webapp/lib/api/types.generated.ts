@@ -1086,8 +1086,6 @@ export interface CycleDeep {
 }
 
 export interface LensShift {
-  /** The lens ranks another candidate first. */
-  top_changed: boolean;
   /** The first by composite and by `lens_value`, worded. */
   top: Said;
   /** Per rank move, keyed by it: its glyph and count, then its word. */
@@ -1310,8 +1308,9 @@ export interface CandidateFacts {
    * leaves its numbers describing a setup nothing would run; null is unknown
    * (a producer this read does not hold). */
   rests_on: string[] | null;
-  /** The loci the donor gave and none later rewrote. */
-  donated_loci: string[];
+  /** SERVED: the loci the donor gave and none later rewrote, worded; null without a
+   * donor. */
+  donor_note: string | null;
   /** Per other moved locus, the earlier candidate closest to it, as its proposal
    * filed; null where it filed none. */
   gene_sources: GeneSource[] | null;
@@ -1387,7 +1386,8 @@ export interface ArmReading {
   on_origin_panel: LineRate | null;
   /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
   vs_reference_name: string | null;
-  /** SERVED: it holds less than its panel: still measuring, or `walked_short`. */
+  /** SERVED: it holds less than its panel: still measuring, or its own walks drew
+   * fewer cells than asked. */
   partial_panel: boolean;
 }
 
@@ -1506,13 +1506,12 @@ export interface MainLineStep {
 
 /** A candidate one locus of a child may have come from, other than its main. */
 export interface GeneSource {
-  /** The locus the child moved off its parent, as `node.key`. */
-  locus: string;
   /** The address of the candidate whose value it resembles; null where the tree
    * lists none. */
   source: string | null;
-  /** 0 to 1, above the child's similarity to its parent. */
-  similarity: number;
+  /** SERVED: which locus resembles the source and how alike, above its parent; null
+   * where `source` is. */
+  note: string | null;
 }
 
 export interface LineageDivergence {
@@ -2430,10 +2429,13 @@ export interface StampedEnvelope {
   /** Target cycle the frame describes; redundant with the channel address but
    * stamped per-frame for fan-in demux. */
   cycle_id: string;
-  /** Ledger offset at append. Live-tail frames carry the record's offset; the
-   * leading stream_snapshot frame carries the offset captured at subscribe
-   * time. */
-  sequence: number;
+  /** The offset of the last ledger line the frame stands on: a record frame's own,
+   * a stream_snapshot's the head it read; null where the ledger holds no
+   * line. */
+  sequence: number | null;
+  /** The landing the root stood under when this frame was read: a landing may
+   * rewrite any ledger, so a `sequence` is valid within one. */
+  landing: string;
   /** The run's current state as of this frame — what it is doing and what still
    * holds. Whole on every frame, so a client renders the newest one and folds
    * nothing. */
@@ -2986,7 +2988,7 @@ export interface EffectProvenance {
  * this bank costs. */
 export interface HeadToHeadPrice {
   /** Per budget point: dispatched, it mints its arms. */
-  heads: MintHeadToHeadPayload[];
+  heads: (MintHeadToHeadPayload | StartCheckinPayload)[];
   dataset_hash: string;
   search_rows: number;
   bench_rows: number;
@@ -3357,6 +3359,21 @@ export interface DeterminismClamp {
    * makes a measurement whose producer nothing can name. `None` (default)
    * lets the gateway re-rank per call. */
   route_order: Record<string, string[]> | null;
+}
+
+/** The draft says what the campaign IS; ``budget`` bounds what THIS launch
+ * spends, and no draft field holds it. Acked at admission, so it lands with
+ * the draft on the root cycle. */
+export interface StartCheckinPayload {
+  draft_id: string;
+  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
+   * lookahead`. */
+  lookahead: LookaheadPress | null;
+  budget: Budget;
+  /** Start the draft as these arms of one head-to-head, its origin every arm's, in
+   * place of one campaign. Its own `budget` binds each arm, so `budget` is
+   * refused beside it. */
+  head_to_head: HeadToHeadRequest | null;
 }
 
 /** What one cell of a bank cost on its models, as the archive measured it. */
@@ -4280,15 +4297,36 @@ export interface HeldStart {
   command_id: string;
 }
 
-/** What `POST /commands/fork-cycle` would decide about this steer, asked without
+/** A draft's Start as its form holds it: the `start-checkin` press it posts,
+ * priced on the arms that press mints. */
+export interface StartPreview {
+  /** Posted as served: the launch as asked, or its arms as one head-to-head on the
+   * launch's bound; null where run init refuses a config it lays (`refusal`). */
+  press: StartCheckinPayload | null;
+  /** Each launch field the press leaves out, and why. */
+  unsent: Said[];
+  /** The press's arms priced; null with no arm or no priced cell. */
+  price: HeadToHeadPrice | null;
+  /** `cell_unpriced`: no archive row prices a cell of the press's arms, so the
+   * price is unknown and the press stands. */
+  unpriced: Refusal | null;
+  /** Run init's refusal of a config the press lays: no press is served. */
+  refusal: Refusal | null;
+}
+
+/** What `POST /commands/fork-cycle` would decide about this ask, asked without
  * forking. */
 export interface ForkPreviewResponse {
   /** `clean` inside what each node permits; `babysat` or `refused` outside it */
   steer: 'clean' | 'babysat' | 'refused';
   /** Each node's permitted models */
   permitted: Record<string, string[]>;
-  /** What the fork's launch is refused with, or null */
+  /** What the fork is refused with, its steer's or its launch's money, or null */
   refusal: Refusal | null;
+  /** The `fork-cycle` press of this ask, posted as served: every field as asked,
+   * its `start` cut to what moved off what the fork starts from; null where
+   * `steer` is `refused`. */
+  press: ForkCyclePayload | null;
 }
 
 /** Off the couplings the preflight warning reads, so no surface disagrees on
@@ -5092,21 +5130,6 @@ export interface SkipSearchpointPayload {
   cycle_id: string;
 }
 
-/** The draft says what the campaign IS; ``budget`` bounds what THIS launch
- * spends, and no draft field holds it. Acked at admission, so it lands with
- * the draft on the root cycle. */
-export interface StartCheckinPayload {
-  draft_id: string;
-  /** The look-ahead this launch's walk starts at, pressed as `set-sample-
-   * lookahead`. */
-  lookahead: LookaheadPress | null;
-  budget: Budget;
-  /** Start the draft as these arms of one head-to-head, its origin every arm's, in
-   * place of one campaign. Its own `budget` binds each arm, so `budget` is
-   * refused beside it. */
-  head_to_head: HeadToHeadRequest | null;
-}
-
 /** A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and
  * the shape it takes (``mode``). */
 export interface StartRunPayload {
@@ -5384,6 +5407,7 @@ export const READ_ROUTES = {
   "dataset-pipeline": "/datasets/{name:path}/pipeline",
   "datasets": "/datasets",
   "draft": "/drafts/{draft_id}",
+  "draft-start-preview": "/drafts/{draft_id}/start-preview",
   "evidence": "/evidence",
   "feed": "/feed",
   "head-to-head-price": "/head-to-head/price",
@@ -5406,7 +5430,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a3f33b92be517257";
+export const SERVED_CONTRACT = "2121a36535af42cb";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5432,6 +5456,12 @@ export interface ReadQueries {
     series?: string | null;
     /** A comma-separated sample-id set each arm's overlap is read on */
     samples?: string | null;
+  };
+  "cycle-events": {
+    /** The `sequence` of the last frame the asker read. */
+    since?: number | null;
+    /** The `landing` that frame named; asked with `since` alone. */
+    landing?: string | null;
   };
   "cycle-export": {
     /** chat: Chat — the candidates as compact text; report: Report — that text under
@@ -5609,6 +5639,7 @@ export interface ReadAnswers {
   "dataset-pipeline": DatasetPipelineResponse;
   "datasets": DatasetIndexResponse;
   "draft": DraftReopenResponse;
+  "draft-start-preview": StartPreview;
   "evidence": Evidence;
   "head-to-head-price": HeadToHeadPrice;
   "hierarchy": HierarchyResponse;
@@ -5817,6 +5848,7 @@ export interface CycleMintInfo {
 export interface RankMoveInfo {
   glyph: string;
   word: string;
+  tone: Tone;
 }
 
 export interface PanelTriggerInfo {
@@ -6267,9 +6299,9 @@ export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
 
 // Mirror of domain/hierarchy.py::RANK_MOVE_INFO, in display order.
 export const RANK_MOVE_INFO: Record<RankMove, RankMoveInfo> = {
-  "up": { glyph: "▲", word: "moved up" },
-  "down": { glyph: "▼", word: "moved down" },
-  "unchanged": { glyph: "·", word: "unchanged" },
+  "up": { glyph: "▲", word: "moved up", tone: "success" },
+  "down": { glyph: "▼", word: "moved down", tone: "warn" },
+  "unchanged": { glyph: "·", word: "unchanged", tone: "quiet" },
 };
 
 // Mirror of domain/hierarchy.py::REFUSED_WITH_WORDS, in display order.

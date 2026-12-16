@@ -25,8 +25,9 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.draft_build import checkin_provider, draft_launch_refusal
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
-from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
+from promptpotter.application.datasets.startability import campaign_dataset, draft_bank, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
+from promptpotter.application.head_to_head_price import StartPreview, arm_resolutions, price_head_to_head
 from promptpotter.application.initialization.mint import (
     OpenedSource,
     arm_plans,
@@ -68,6 +69,7 @@ from promptpotter.application.pipeline_resolve import (
     permitted_narrowing,
     source_served,
     steer_verdict,
+    unrunnable_refusal,
 )
 from promptpotter.application.pipeline_responses import ForkPreviewResponse, resolve_pipeline_for_campaign
 from promptpotter.application.preflight import refuse_unreachable
@@ -81,6 +83,7 @@ from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
+    ArmRequest,
     CancelQueuedRunPayload,
     CommandPayload,
     ForkCyclePayload,
@@ -96,18 +99,20 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand
+from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.money_admit import LaunchAsk, declare_run_budget, launch_refusal
-from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing
-from promptpotter.domain.pipeline_schema import NodeConfigParam
+from promptpotter.domain.pipeline_overlay import SteerVerdict, permitted_models_from_narrowing
+from promptpotter.domain.pipeline_schema import NodeConfigParam, ParamIntent, narrowing_of
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
+from promptpotter.domain.said import Said
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, SendRefusedError
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, SendRefusedError
 from promptpotter.shared.identity import Asker, acting_principal
 
 
@@ -123,16 +128,86 @@ def cut_read(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> Cu
     return CutRead(candidate=named_candidate(payload), rows=rows, rounds=rounds)
 
 
-def fork_laid(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> tuple[CutRead, CycleConfig]:
-    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`): its cut's reads
-    and what it runs. Every refusal its start owes is raised here, by the lay itself and what only the door reads:
-    a steer its asker may not babysit, a knob its optimizer does not take."""
-    if steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid) == "refused":
-        raise NotFoundError("Not found", code="not_found")
+def fork_lay(
+    stores: Stores, at: CampaignCycle, payload: ForkCyclePayload
+) -> tuple[SteerVerdict, NotFoundError | tuple[CutRead, CycleConfig]]:
+    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`): its steer's verdict
+    (decisions.md § 0005), then that steer's refusal, answered, where its asker may not babysit, else its cut's reads
+    and what it runs. A refusal past the steer is the lay's own, raised: an unknown candidate, a knob its optimizer
+    does not take."""
+    steer = steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid)
+    if steer == "refused":
+        return steer, NotFoundError("Not found", code="not_found")
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
     select_optimizer(laid.config.optimization, stores.root)
-    return cut, laid
+    return steer, (cut, laid)
+
+
+def fork_laid(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> tuple[CutRead, CycleConfig]:
+    """The act's `fork_lay`: its steer's refusal raised."""
+    _, lay = fork_lay(stores, at, payload)
+    if isinstance(lay, NotFoundError):
+        raise lay
+    return lay
+
+
+def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> ForkCyclePayload:
+    """*payload* as asked, its start cut to what moved off what the fork of *at* starts from: the named candidate's
+    own start (its prompts, and each row its pipeline read serves at it), or with none named what the cut lays with
+    no arm under it (`campaign_config.py::LaidSpan.at_cut`: no prompt, and each row *at* serves). A prompt node rides
+    where its fields differ, an overlay key where its value differs in its row's type, a snippet version where a
+    prompt that rides holds its text, a node's narrowing where it lays other than its rows' own intents."""
+    start, named = payload.start, named_candidate(payload)
+    subject, own = Subject.of((at.hop,)), {}
+    if named is not None:
+        subject = subject._replace(candidate_id=named.arm, round=named.round)
+        arm = stores.campaigns.standing_rounds(at.hop, moment=None).arms.get((named.round, named.arm))
+        own = {} if arm is None else arm.state.individual.prompts
+    prompts = {n: p for n, p in start.origin_prompts.items() if n not in own or p.fields != own[n].fields}
+    overlay: dict[str, dict[str, Any]] = {}
+    if start.pipeline_overlay:
+        rows = resolve_pipeline_for_campaign(stores, at.campaign, at=subject).node_config_schema
+        for node, keys in start.pipeline_overlay.items():
+            served = {row.key: row for row in rows.get(node, [])}
+            if moved := {key: value for key, value in keys.items() if _moved(value, served.get(key))}:
+                overlay[node] = moved
+    narrowing = start.node_narrowing
+    if narrowing:
+        read = cut_read(stores, at, payload).rows
+        narrowing = {node: asked for node, asked in narrowing.items() if _narrows(read.get(node, []), asked)}
+    texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
+    versions = [v for v in start.snippet_versions or () if any(v.text in text for text in texts)]
+    cut = CycleStart(
+        origin_prompts=prompts,
+        pipeline_overlay=overlay,
+        config_overrides=start.config_overrides,
+        node_narrowing=narrowing,
+        snippet_versions=versions or None,
+    )
+    return ForkCyclePayload(**{**dict(payload), "start": cut})
+
+
+def _moved(asked: object, row: NodeConfigParam | None) -> bool:
+    """Whether *asked* differs from what *row* serves, read in the row's type: a word typed at a door is read as every
+    door reads it (`layer_fold.py::wire_value`) where the row holds no text."""
+    if row is None:
+        return True
+    if isinstance(asked, str) and row.value is not None and not isinstance(row.value, str):
+        try:
+            asked = wire_value(asked, text=False)
+        except ValueError:
+            return True
+    return bool(asked != row.value)
+
+
+def _narrows(rows: list[NodeConfigParam], asked: list[ParamIntent]) -> bool:
+    """Whether *asked* lays other than *rows*' own intents: each row's padlock as served, its menu whole."""
+    own = [ParamIntent(key=row.key, open=bool(row.movable_by), allowed=row.options) for row in rows]
+    try:
+        return narrowing_of(rows, asked) != narrowing_of(rows, own)
+    except ValueError:
+        return True
 
 
 def _fork_ask(stores: Stores, parent: CampaignCycle, payload: ForkCyclePayload, config: CampaignConfig) -> LaunchAsk:
@@ -154,21 +229,59 @@ def fork_refusal(
     return launch_refusal(account_wallet(stores), asked, ask.sends, tier=tier_ceiling(stores), refusing=None)
 
 
-def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
-    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight
-    (`fork_refusal`)."""
-    at = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
-    narrowing = permitted_narrowing(stores, at)
-    steer = steer_verdict(stores, narrowing, overlay)
-    refused = None
-    if steer != "refused":
-        payload = ForkCyclePayload(**dict(hop), start=CycleStart(pipeline_overlay=overlay))
-        refused = fork_refusal(stores, at, payload, fork_laid(stores, at, payload)[1].config)
+def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> ForkPreviewResponse:
+    """What *payload*, a fork cut at *hop*, would meet, asked without forking: its press (`fork_press`), the press's
+    steer and lay (`fork_lay`), then the press's preflight (`fork_refusal`)."""
+    at = stores.campaigns.campaign_cycle(hop)
+    press = fork_press(stores, at, payload)
+    steer, lay = fork_lay(stores, at, press)
+    permitted = permitted_models_from_narrowing(permitted_narrowing(stores, at))
+    if isinstance(lay, NotFoundError):
+        return ForkPreviewResponse(steer=steer, permitted=permitted, refusal=Refusal.of(lay), press=None)
+    refused = fork_refusal(stores, at, press, lay[1].config)
     return ForkPreviewResponse(
-        steer=steer,
-        permitted=permitted_models_from_narrowing(narrowing),
-        refusal=None if refused is None else Refusal.of(refused),
+        steer=steer, permitted=permitted, refusal=None if refused is None else Refusal.of(refused), press=press
     )
+
+
+async def start_preview(
+    stores: Stores, asked: StartCheckinPayload, arms: Sequence[ArmRequest], head_to_head_id: str | None
+) -> StartPreview:
+    """The `start-checkin` press of a draft's Start as *asked*, refused where its Start's read refuses
+    (`_checkin_served`): no arm, the launch as asked; arms, one head-to-head on the launch's bound, priced on the source
+    its Start opens. Run init's refusal of a config it lays withholds the press; an unpriced cell only the price."""
+    draft, served, pipeline = await _checkin_served(stores, asked.draft_id)
+    source = draft_source(stores, draft)
+    if head_to_head_id is None:
+        refused = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
+        if refused is not None:
+            return StartPreview(press=None, unsent=[], price=None, unpriced=None, refusal=Refusal.of(refused))
+        return StartPreview(press=asked, unsent=[], price=None, unpriced=None, refusal=None)
+    request = HeadToHeadRequest(head_to_head_id=head_to_head_id, arms=list(arms), budget=asked.budget)
+    launch = {name: value for name, value in dict(asked).items() if name not in ("budget", "lookahead")}
+    press = StartCheckinPayload(**{**launch, "head_to_head": request})
+    unsent = [] if asked.lookahead is None else [UNSENT_LOOKAHEAD]
+    bank = draft_bank(stores, draft, source.dataset)
+    assert bank is not None, "a draft its Start's read passed holds its bank: its open cut it, its columns confirmed"
+    try:
+        merges = arm_resolutions(stores, [press], source, served, bank, name=draft.dataset_name)
+    except OperatorInputError as refused:
+        return StartPreview(press=None, unsent=unsent, price=None, unpriced=None, refusal=Refusal.of(refused))
+    try:
+        price = price_head_to_head(stores, [press], merges, source, bank, name=draft.dataset_name)
+    except OperatorInputError as unpriced:
+        if unpriced.code != "cell_unpriced":
+            raise
+        return StartPreview(press=press, unsent=unsent, price=None, unpriced=Refusal.of(unpriced), refusal=None)
+    return StartPreview(press=press, unsent=unsent, price=price, unpriced=None, refusal=None)
+
+
+UNSENT_LOOKAHEAD = Said(
+    key="lookahead",
+    tone="attention",
+    label="Look-ahead not sent",
+    sub="A head-to-head's arms start one at a time: press each arm's own look-ahead once it runs.",
+)
 
 
 async def _asked[P: CommandPayload](

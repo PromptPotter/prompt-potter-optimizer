@@ -84,9 +84,7 @@ def _rank_moves(kids: list[HierarchyCandidate]) -> tuple[dict[str, RankMove | No
     changed = None not in (top_composite, top_lens) and top_composite != top_lens
     tally = Counter(moves[a] for a in live)
     return moves, LensShift(
-        top_changed=changed,
-        top=lens_top(live.get(top_composite or ""), live.get(top_lens or ""), changed=changed),
-        moves=rank_moves(tally),
+        top=lens_top(live.get(top_composite or ""), live.get(top_lens or ""), changed=changed), moves=rank_moves(tally)
     )
 
 

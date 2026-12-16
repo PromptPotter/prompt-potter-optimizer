@@ -27,7 +27,7 @@ from promptpotter.application.hierarchy_listing import (
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
-from promptpotter.domain.arms import donated_loci
+from promptpotter.domain.arms import GeneMatch, donated_loci
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import CommandKind, filable, refused_kinds
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
@@ -56,7 +56,7 @@ from promptpotter.domain.hierarchy import (
     map_entries,
 )
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
-from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.paired_reading import ArmKey, RoundArm, level_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
@@ -181,6 +181,11 @@ class _Read:
         o = self.owner.candidates.get(arm.round)
         return None if o is None else o.cycle.at_round(arm.round, arm.arm)
 
+    def held(self, arm: RoundArm) -> CycleArm | None:
+        """The arm a record names by round and arm on this line, as the read that ran its round holds it."""
+        o = self.owner.candidates.get(arm.round)
+        return None if o is None else o.arms.get((arm.round, arm.arm))
+
     def crown(self, round_: int) -> str | None:
         election = self.owner.elections[round_].elections[round_]
         selected = None if election is None else election.selected
@@ -201,7 +206,7 @@ class _Candidate:
     inner: list[InnerCampaignOutline] = field(default_factory=list)
     descends_from: _Candidate | None = None
     donor: _Candidate | None = None
-    donated_loci: list[str] = field(default_factory=list)
+    donor_note: str | None = None
     # Read off its round's proposal line, matched nowhere here; `None` where that line filed none (unread).
     gene_sources: list[GeneSource] | None = None
     # Every candidate its numbers rest on (`CandidateFacts.rests_on`), set by `_descents`.
@@ -214,6 +219,15 @@ class _Candidate:
     @property
     def individual(self) -> OptSearchPoint:
         return self.arm.state.individual
+
+    @property
+    def label(self) -> str:
+        return _label(self.arm)
+
+
+def _label(arm: CycleArm) -> str:
+    """A candidate's label, read off its arm's reading: its node's and every note's that names it."""
+    return arm.reading.arm.label
 
 
 def _descents(cycles: list[_ListedCycle], everyone: list[_Candidate]) -> None:
@@ -285,11 +299,19 @@ def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
         return
     c.donor = earlier.get(parent_ids[1]) if len(parent_ids) > 1 else None
     if c.donor is not None:
-        c.donated_loci = donated_loci(c.individual, candidate_delta(c.individual, parent.individual))
+        gave = donated_loci(c.individual, candidate_delta(c.individual, parent.individual))
+        c.donor_note = f"donor {c.donor.label} gave {', '.join(gave) if gave else 'no locus verbatim'}"
     if (filed := c.arm.gene_sources) is not None:
-        c.gene_sources = [
-            GeneSource(locus=m.locus, source=c.read_in.address(m.source), similarity=m.similarity) for m in filed
-        ]
+        c.gene_sources = [_gene_source(c.read_in, m) for m in filed]
+
+
+def _gene_source(line: _Read, match: GeneMatch) -> GeneSource:
+    """A gene source names its candidate by the line's address and words it by that candidate's label."""
+    source, held = line.address(match.source), line.held(match.source)
+    if source is None or held is None:
+        return GeneSource(source=source, note=None)
+    alike = level_text(match.similarity, "rate")
+    return GeneSource(source=source, note=f"{match.locus} resembles {_label(held)} ({alike} alike)")
 
 
 @dataclass
@@ -645,7 +667,7 @@ class _Build:
             descends_from=None if c.descends_from is None else c.descends_from.address,
             donor=None if c.donor is None else c.donor.address,
             rests_on=c.rests_on,
-            donated_loci=c.donated_loci,
+            donor_note=c.donor_note,
             gene_sources=c.gene_sources,
             lens_value=None,
             lens_rank_move=None,
@@ -655,7 +677,7 @@ class _Build:
         return HierarchyCandidate(
             address=c.address,
             parent=cycle.at_round(c.round),
-            label=reading.arm.label,
+            label=c.label,
             tags=tags,
             figures=candidate_figures(reading),
             lines=candidate_lines(standing, reading.end),

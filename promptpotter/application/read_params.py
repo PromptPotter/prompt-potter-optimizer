@@ -9,9 +9,9 @@ import inspect
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Literal, get_args
+from typing import Any, ClassVar, Literal, Self, get_args
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from promptpotter.application import account, cycle_files
 from promptpotter.application.account_activity import (
@@ -29,7 +29,7 @@ from promptpotter.application.backend_listing import (
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading, read_command
-from promptpotter.application.commands.launching import fork_preview
+from promptpotter.application.commands.launching import fork_preview, start_preview
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
 from promptpotter.application.cycle_reads import (
@@ -49,9 +49,10 @@ from promptpotter.application.cycle_reads import (
     view_cycle,
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
+from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.evidence.read import Evidence, evidence_version, select_evidence
 from promptpotter.application.exhibit import read_stores
-from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_head_to_head
+from promptpotter.application.head_to_head_price import HeadToHeadPrice, StartPreview, dataset_price
 from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.launcher.admission import account_wallet
@@ -87,9 +88,18 @@ from promptpotter.application.read_workers import off_loop
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
 from promptpotter.application.views.measurement_log import CellsScope, cells_scope, measurement_log, open_cell
 from promptpotter.application.views.render.export import ExportFiles
+from promptpotter.domain.campaign import ArmName
 from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.command_kinds import ReadKind
-from promptpotter.domain.command_payloads import CampaignAddressed, CommandAddressed, CycleAddressed, DraftAddressed
+from promptpotter.domain.command_payloads import (
+    ArmRequest,
+    CampaignAddressed,
+    CommandAddressed,
+    CycleAddressed,
+    DraftAddressed,
+    ForkCyclePayload,
+    StartCheckinPayload,
+)
 from promptpotter.domain.cycle_paths import CyclePath, Subject, decode_cycle_path, parse_lens, parse_sample_ids
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.hierarchy import (
@@ -664,14 +674,25 @@ class CycleEventsParams(
     """Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.
 
     Not found only for an unknown cycle; a running, paused or finished one answers one
-    ``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the offset the
-    tail picks up at), then every later record as a bodiless frame (``kind`` = its record_type,
-    ``sequence`` = its ledger offset), with a heartbeat comment every 15 s. It ends at the
-    first tick its caller's session or token no longer stands.
+    ``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it
+    read), then every later record as a bodiless frame (``kind`` = its record_type,
+    ``sequence`` = its ledger offset), with a heartbeat comment every 15 s; every frame names
+    its ``landing``. Resumed on a frame's ``since`` and ``landing``, it answers only the lines
+    past it; on a cursor of another landing, a snapshot first. It ends at the first tick its
+    caller's session or token no longer stands.
     """
 
+    since: int | None = Field(default=None, ge=0, description="The `sequence` of the last frame the asker read.")
+    landing: str | None = Field(default=None, description="The `landing` that frame named; asked with `since` alone.")
+
+    @model_validator(mode="after")
+    def _cursor_whole(self) -> Self:
+        if (self.since is None) != (self.landing is None):
+            raise ValueError("a cursor is `since` and `landing` together")
+        return self
+
     def answer(self, caller: Caller) -> AsyncIterator[CycleFrame]:
-        return cycle_event_frames(caller, self.viewed(caller))
+        return cycle_event_frames(caller, self.viewed(caller), self.since, self.landing)
 
 
 class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFeedFrame):
@@ -749,7 +770,8 @@ class HeadToHeadPriceParams(
     """
 
     async def answer(self, caller: Caller) -> HeadToHeadPrice:
-        return await price_head_to_head(caller.stores, self.plan)
+        dataset = offered_dataset(caller.stores, self.plan.dataset_name)
+        return await dataset_price(caller.stores, self.plan, dataset)
 
 
 class DraftParams(DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}"):
@@ -758,6 +780,38 @@ class DraftParams(DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/draft
 
     async def answer(self, caller: Caller) -> DraftReopenResponse:
         return await reopen_draft(caller.stores, self.draft_id)
+
+
+class StartPreviewParams(
+    StartCheckinPayload,
+    ReadParams,
+    read=ReadKind.DRAFT_START_PREVIEW,
+    route="/drafts/{draft_id}/start-preview",
+    method="POST",
+):
+    """The `start-checkin` press of this ask and what it costs: the launch's own fields, and the arms it starts as
+    one head-to-head in place of one campaign, priced on the source its Start opens. Refused where the Start's read
+    refuses.
+
+    A read despite the POST: no LLM call is made and nothing is started.
+    """
+
+    arms: list[ArmRequest] = Field(
+        default_factory=list, max_length=16, description="Empty: one campaign. Each arm runs the launch's bound."
+    )
+    head_to_head_id: ArmName | None = Field(default=None, description="The head-to-head the arms join; with an arm.")
+
+    @model_validator(mode="after")
+    def _arms_join_one_head_to_head(self) -> StartPreviewParams:
+        if self.head_to_head is not None:
+            raise ValueError("ask the arms as `arms` and `head_to_head_id`: the press is served")
+        if bool(self.arms) != (self.head_to_head_id is not None):
+            raise ValueError("arms join a head-to-head: name `head_to_head_id` with an arm, and only then")
+        return self
+
+    async def answer(self, caller: Caller) -> StartPreview:
+        asked = StartCheckinPayload(**{name: getattr(self, name) for name in StartCheckinPayload.model_fields})
+        return await start_preview(caller.stores, asked, self.arms, self.head_to_head_id)
 
 
 class CampaignPipelineParams(
@@ -780,24 +834,23 @@ class CampaignPipelineParams(
 
 
 class ForkPreviewParams(
+    ForkCyclePayload,
     _CycleRead,
     read=ReadKind.CYCLE_FORK_PREVIEW,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/fork-preview",
     method="POST",
 ):
-    """Whether this steer takes the babysit path: the gate's own verdict on a fork cut at this
-    cycle, asked without forking.
+    """The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the
+    babysit path and its launch's refusal, asked without forking. The ask is the press's own field
+    set, its `start` as the editor holds it, whole.
 
     A read despite the POST: nothing is written, and no capability is needed to ask.
     """
 
-    pipeline_overlay: dict[str, dict[str, Any]] = Field(
-        description="The `nodes.*.config` overlay the fork would carry, as its `CycleStart` sends it"
-    )
-
     def answer(self, caller: Caller) -> ForkPreviewResponse:
         cycle = self.viewed(caller)
-        return fork_preview(cycle.stores, cycle.hop, self.pipeline_overlay)
+        asked = ForkCyclePayload(**{name: getattr(self, name) for name in ForkCyclePayload.model_fields})
+        return fork_preview(cycle.stores, cycle.hop, asked)
 
 
 class ConfigMapParams(

@@ -322,7 +322,7 @@
             "description": "Its own level on its round's cells; null before a grade, or `invalid`."
           },
           "partial_panel": {
-            "description": "SERVED: it holds less than its panel: still measuring, or `walked_short`.",
+            "description": "SERVED: it holds less than its panel: still measuring, or its own walks drew fewer cells than asked.",
             "readOnly": true,
             "title": "Partial Panel",
             "type": "boolean"
@@ -4850,6 +4850,11 @@
             "title": "Kind",
             "type": "string"
           },
+          "landing": {
+            "description": "The landing the root stood under when this frame was read: a landing may rewrite any ledger, so a `sequence` is valid within one.",
+            "title": "Landing",
+            "type": "string"
+          },
           "payload": {
             "anyOf": [
               {
@@ -4865,10 +4870,17 @@
             "title": "Payload"
           },
           "sequence": {
-            "description": "Ledger offset at append. Live-tail frames carry the record's offset; the leading stream_snapshot frame carries the offset captured at subscribe time.",
-            "minimum": 0,
-            "title": "Sequence",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The offset of the last ledger line the frame stands on: a record frame's own, a stream_snapshot's the head it read; null where the ledger holds no line.",
+            "title": "Sequence"
           }
         },
         "required": [
@@ -4876,6 +4888,7 @@
           "kind",
           "cycle_id",
           "sequence",
+          "landing",
           "activity",
           "payload"
         ],

@@ -1,13 +1,13 @@
 import {
-  headToHeadPriceRead,
   optimizerRosterRead,
-  type HeadToHeadPlan,
+  startPreviewRead,
+  type StartAsk,
   type StartCheckinOptions,
 } from "@/lib/api";
-import type { ManifestNodeOverlay, OptimizerSetup } from "@/lib/api/types";
+import type { HeadToHeadPrice, ManifestNodeOverlay, OptimizerSetup } from "@/lib/api/types";
 import { fmtDuration, fmtUsd } from "@/lib/format";
 import { useRead } from "@/lib/hooks/useRead";
-import { Button, CommitInput, ReadState, SegmentedControl } from "@/components/ui";
+import { Button, CommitInput, ReadState, Said, SegmentedControl } from "@/components/ui";
 import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
 
 /** One arm as declared: what it runs unlike the setup above, and nothing else. */
@@ -30,55 +30,49 @@ const optimizationOf = (a: ArmDraft) => ({
   ...(Object.keys(a.nodes).length > 0 ? { nodes: a.nodes } : {}),
 });
 
-// No arm is one campaign; arms carry the launch's bound as the one budget each arm runs.
-export function startOptions(launch: StartCheckinOptions, h2h: HeadToHeadDraft): StartCheckinOptions {
-  if (h2h.arms.length === 0) return launch;
-  return {
-    head_to_head: {
-      head_to_head_id: h2h.id,
-      arms: h2h.arms.map((a) => ({ arm_key: a.key, optimization: optimizationOf(a) })),
-      ...(launch.budget ? { budget: launch.budget } : {}),
-    },
-  };
-}
-
-// What Start would mint, as the price read asks it: one replicate, the launch's bound the one
-// budget point; none under two arms, which mint no head-to-head.
-export function pricePlan(
-  dataset: string,
-  launch: StartCheckinOptions,
-  h2h: HeadToHeadDraft,
-): HeadToHeadPlan | null {
-  if (h2h.arms.length < 2) return null;
-  return {
-    head_to_head_id: h2h.id,
-    dataset_name: dataset,
-    arms: Object.fromEntries(h2h.arms.map((a) => [a.key, optimizationOf(a)])),
-    replicates: 1,
-    budgets: { point: launch.budget ?? {} },
-  };
+// The form as it stands, asked of the draft's start preview, whose `press` is what Start posts.
+export function startAsk(launch: StartCheckinOptions, h2h: HeadToHeadDraft): StartAsk {
+  if (h2h.arms.length === 0) return { ...launch, arms: [] };
+  const arms = h2h.arms.map((a) => ({ arm_key: a.key, optimization: optimizationOf(a) }));
+  return { ...launch, arms, head_to_head_id: h2h.id };
 }
 
 // The one figure a head-to-head has before it spends: dollars and wall clock, each arm's refusal.
-function ArmsPrice({ plan }: { plan: HeadToHeadPlan }) {
-  const priced = useRead(headToHeadPriceRead(plan));
+function ArmsPrice({ price }: { price: HeadToHeadPrice }) {
   return (
-    <ReadState read={priced} subject="what these arms cost" className="mech-empty">
-      {(price) => (
-        <div className="mech-row-desc" aria-label="Head-to-head price">
-          <p>
-            {price.usd === null ? "Unpriced: an arm's optimizer has no round here" : fmtUsd(price.usd)}
-            {" · "}
-            {price.wall_clock_s === null ? "wall clock unknown" : fmtDuration(price.wall_clock_s)}
+    <div className="mech-row-desc" aria-label="Head-to-head price">
+      <p>
+        {price.usd === null ? "Unpriced: an arm's optimizer has no round here" : fmtUsd(price.usd)}
+        {" · "}
+        {price.wall_clock_s === null ? "wall clock unknown" : fmtDuration(price.wall_clock_s)}
+      </p>
+      {price.arms
+        .filter((a) => a.refused !== null)
+        .map((a) => (
+          <p key={a.arm_key}>
+            {a.arm_key}: {a.refused}
           </p>
-          {price.arms
-            .filter((a) => a.refused !== null)
-            .map((a) => (
-              <p key={a.arm_key}>
-                {a.arm_key}: {a.refused}
-              </p>
-            ))}
-        </div>
+        ))}
+    </div>
+  );
+}
+
+// What the draft's Start would post for this form, served: its refusal, what it leaves unsent, its price.
+function StartPreviewLines({ draftId, ask }: { draftId: string; ask: StartAsk }) {
+  const previewed = useRead(startPreviewRead(draftId, ask));
+  return (
+    <ReadState read={previewed} subject="what Start would send" className="mech-empty">
+      {(preview) => (
+        <>
+          {preview.refusal ? <Said tone="warn" label={preview.refusal.message} /> : null}
+          {preview.unsent.map((row) => (
+            <Said key={row.key} tone={row.tone} label={row.label} sub={row.sub} detail={row.detail} />
+          ))}
+          {preview.unpriced ? (
+            <Said tone="attention" label="Price unknown" detail={preview.unpriced.message} />
+          ) : null}
+          {preview.price ? <ArmsPrice price={preview.price} /> : null}
+        </>
       )}
     </ReadState>
   );
@@ -237,21 +231,20 @@ export function HeadToHeadArms({
 }
 
 export function HeadToHeadSection({
-  dataset,
+  draftId,
   launch,
   ...props
 }: Omit<Parameters<typeof HeadToHeadArms>[0], "optimizers"> & {
-  dataset: string;
+  draftId: string;
   launch: StartCheckinOptions;
 }) {
   const rosterRead = useRead(optimizerRosterRead());
-  const plan = pricePlan(dataset, launch, props.value);
   return (
     <ReadState read={rosterRead} subject="the optimizers this install runs" className="mech-empty">
       {(roster) => (
         <>
           <HeadToHeadArms {...props} optimizers={roster.optimizers.map((o) => o.name)} />
-          {plan ? <ArmsPrice plan={plan} /> : null}
+          <StartPreviewLines draftId={draftId} ask={startAsk(launch, props.value)} />
         </>
       )}
     </ReadState>

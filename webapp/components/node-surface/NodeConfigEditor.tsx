@@ -171,7 +171,7 @@ export function NodeConfigEditor(props: {
         const values = [...(r.text ? [r.text] : []), ...served.map((a) => a.value), ...added];
         const inert = r.axis.filter((a) => a.inert).map((a) => a.value);
         const userAdded = [...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added];
-        // Only what the editor may OFFER; the verdict is `POST /campaigns/{id}/cycles/{id}/fork-preview`'s.
+        // Only what the editor may OFFER; the verdict and the press are `POST …/cycles/{id}/fork-preview`'s.
         const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
         const barred = values.filter((v) => !pickable.includes(v));
         return (
