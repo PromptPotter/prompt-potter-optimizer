@@ -16,7 +16,7 @@ from promptpotter.domain.failures import (
 )
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.round_audit import RepairAttempt
-from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.spend import TokenAccount, usd_sum
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import (
     WIRE_TIMEOUT_S,
@@ -46,7 +46,7 @@ from promptpotter.infrastructure.llm.send_pacing import (
     raise_if_request_too_large,
     window_slot,
 )
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, booked_sum, replied
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, replied
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, validation_reason
 
@@ -247,7 +247,7 @@ class _ParsedReply:
     response: ChatReply
     content: str
     parsed: Any
-    # What every send of the call booked, *response*'s included.
+    # What every send of the call booked, *response*'s included: unknown where one send's bill is.
     booked_usd: float | None
     # What the rungs before *response* billed.
     earlier: TokenAccount | None = field(default_factory=TokenAccount)
@@ -368,7 +368,7 @@ class OpenAICompatibleClient:
         bound = send_bound(ceiling, sent=sent, max_tokens=max_tokens)
         backpressure = self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}"))
         budget = drawn_budget()
-        booked: float | None = None
+        booked: float | None = 0.0
         while True:
             # Queued for the window BEFORE it is held: one cancelled while it waits holds nothing.
             async with (
@@ -384,7 +384,7 @@ class OpenAICompatibleClient:
                     except Exception as exc:
                         outcome = failed_send(exc)
                         admission.close(outcome)
-                        booked = booked_sum(booked, admission.booked_usd)
+                        booked = usd_sum(booked, admission.booked_usd)
                         if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
                             raise SendRefusedError(
                                 f"{self._provider_name} refused the call for lack of credit: {outcome.detail[:300]}",
@@ -412,7 +412,7 @@ class OpenAICompatibleClient:
                         admission.close(answered(spent))
                         if spent is not None:
                             slot.billed(spent.usage.total)
-                        return reply, booked_sum(booked, admission.booked_usd)
+                        return reply, usd_sum(booked, admission.booked_usd)
             await send_pacing.held_wait(wait, f"{label.node} {self._provider_name}")
 
     async def _post(self, body: dict[str, Any]) -> httpx.Response:
@@ -554,7 +554,7 @@ class OpenAICompatibleClient:
             response, content, validation_err, parsed, rung = await self._one_attempt(
                 retry_params, response_model, label, ceiling
             )
-            booked = booked_sum(booked, rung)
+            booked = usd_sum(booked, rung)
             if validation_err is None:
                 break
             if attempt_no == len(ladder):

@@ -56,7 +56,7 @@ from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import BankedSpend
-from promptpotter.domain.spend import ZERO_SPEND
+from promptpotter.domain.spend import ZERO_SPEND, usd_sum
 from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.infrastructure import producer_lock, projections
 from promptpotter.infrastructure.data_root import (
@@ -195,10 +195,7 @@ class Refunded(NamedTuple):
     @property
     def said(self) -> str:
         spent = self.refunded
-        return (
-            f"refund {self.book.account_dir.name} ${spent.used_usd + spent.rate_priced_usd:.4f}"
-            f" ({spent.used_tokens:,} tokens) for {self.unit}"
-        )
+        return f"refund {self.book.account_dir.name} ${spent.spend.sent_usd:.4f} ({spent.used_tokens:,} tokens) for {self.unit}"
 
 
 class LandingRefusal(NamedTuple):
@@ -338,7 +335,7 @@ def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
     for one in refunds:
         spent = one.refunded
         name = one.book.account_dir.name
-        by[name] = by.get(name, 0.0) + spent.used_usd + spent.rate_priced_usd
+        by[name] = usd_sum(by.get(name, 0.0), spent.spend.sent_usd)
     return by
 
 

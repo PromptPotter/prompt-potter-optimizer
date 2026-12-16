@@ -73,6 +73,7 @@ from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, ScoringFormulaError
+from promptpotter.domain.spend import usd_sum
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
@@ -669,7 +670,7 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
 
 def _spend_to_round(by_round: Mapping[int, SpendRollup]) -> dict[str, float]:
     spent = (by_round[r].total_used_usd if r in by_round else 0.0 for r in range(max(by_round, default=-1) + 1))
-    return {str(rnd): round(total, 6) for rnd, total in enumerate(accumulate(spent))}
+    return {str(rnd): total for rnd, total in enumerate(accumulate(spent, usd_sum))}
 
 
 def _cycle_basis(stores: Stores, at: CampaignCycle) -> tuple[SubjectCycle, JudgingRuler | None]:

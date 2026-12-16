@@ -52,6 +52,14 @@ blocked root is asked before any free chain is picked):
   the runner laid it once at each round boundary, so a budget raised mid-round now binds inside that round. No leg
   moved. **Re-test:** `tests/edges/test_campaign_ceiling.py::test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop`:
   the next round's entry reads the round cap, the next send the money caps.
+- **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
+  12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send
+  blocked only by others' holds waits. **D2:** an agent episode's context limit is declared in its node config,
+  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries its inner run's bill as
+  `step_tokens`; older banked rows replay unread. **D5:** a replay of unknown price under a Compare campaign's cap
+  meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
+  unread, and the reuse cache's older entries are cleared at that landing (the operator's word). Judged by holdout
+  h16b (frozen as `scn/r16b`), closed by chain r16b.
 - **R21 — an authored arm reaches `l1_generate.answer_format` (DONE; DECIDED 2026-12-11: the operator seat may write
   the output contract's prose)** (authored trec round 1, 12-10): an L4 outer's levers are the inner node's own
   `prompt_fields` less `optimizer_template.py::INJECTED_FIELD`, so `bench/children.py::carried_writes` admits the
@@ -215,6 +223,11 @@ a security review. Its own issuer sentinel, `is_anonymous` asked before the oper
 (`shared/identity.py::IdentityContext.host` reads a missing issuer as the box operator) · no capability but upload and
 preview · one shared quarantine tenant, the upload held under an unguessable claim token that sign-in
 claims · a global daily pool and size and row caps · no trustworthy origin signal ⇒ refused.
+
+#### local — privacy+ and the tinkerer
+
+Every model call, the check-in's included, reaches a provider; a run that keeps its rows on the machine needs
+backends served by local models (the operator, 2026-12-16: middle priority, no hosting package chosen yet).
 
 ### Lanes
 
@@ -514,8 +527,9 @@ path; a caller over MCP, itself an agent, may take the role; the built-in check-
 with tools, the first fetching a dataset given by a link or a reference; the chat answers what MCP
 answers (a campaign's status and the like); and the chat embraces L1, L2, L3 and L4.
 
-**Proposed, not yet confirmed: seats.** Who fills a decision is configuration, one mechanism for all of
-them. Today three answer it apart: the `checkin` node's one-shot call, `optimization.arm_gate` (a round
+**Seats (CONFIRMED 2026-12-16).** The operator: the check-in is agnostic and smart, with as few indirections as
+possible; tools or several turns are a user setting; the default is the simplest form, and a user may switch to a
+more capable model. Who fills a decision is configuration, one mechanism for all of them. Today three answer it apart: the `checkin` node's one-shot call, `optimization.arm_gate` (a round
 held for `submit-arms`), and this assistant, planned. They become one:
 
 - **A seat is an llm node whose answer is its output schema**: `checkin`, `l1_generate`, `l1_critique`,
@@ -553,7 +567,7 @@ through `bench/llm_call.py::llm_call` under the session's identity, the composer
 tool call one `step` on the account's workspace ledger, a write fired only by the user's click on one
 proposal shape. **Closes when** a new account's CSV starts its campaign from the webapp's chat, the same
 steps from Claude Code reach the same draft, and an authored round runs from both. **Open (operator),
-in switch terms:** each seat's default occupant (proposed: `model` everywhere, as today); the `agent`
+in switch terms:** each seat's default occupant (decided 2026-12-16: `model`, the simplest form); the `agent`
 loop in-house over `llm_call` (proposed: fewest dependencies, one billing path) or an agent SDK, and
 its model; which writes skip the click (proposed: none at first); where threads persist, a SURVIVOR,
 **decided 2026-11-27** to come first.
