@@ -3,15 +3,15 @@ version: v1.0
 available_models:
   - openai/gpt-oss-20b:nitro
 main:
-  - example_draw.size
-  - propose.variants
+  - draw.size
+  - rephrase.variants
 nodes:
-  example_draw:
+  draw:
     type: sampler
     member: example_draw
     config:
       size: 8
-  propose:
+  rephrase:
     type: llm
     member: propose
     description: Rephrases the parent's instruction.
@@ -29,17 +29,17 @@ nodes:
   score:
     type: measurement
     config: {}
-  example_keep:
+  keep:
     type: selector
     member: example_keep
     description: Keeps the best-scoring arm when it beats its parent.
     config: {}
 pipelines:
   default:
-    - example_draw
-    - propose
+    - draw
+    - rephrase
     - score
-    - example_keep
+    - keep
 resolved_prompts:
   propose/1:
     instruction: |-

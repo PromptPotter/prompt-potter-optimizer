@@ -47,7 +47,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 3 rows | B | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
@@ -356,8 +356,8 @@ Lane C, after R23 · **PARTLY** (the read half, `10ea7c5f6`; the typed node docu
 ## R10 · An optimizer is a manifest of library members; a plugin completes every registry
 
 Lane C, after R21 · **PARTLY** (the `rewrite` kind and workspace folders landed; r10, 12-16: every member runs
-under its row's name, a race is three entries of one `Race`) · rows 1, 3, 4, 5 are chain r10b's behind judges h10b and
-h10c; row 6 is r10c's · probe:
+under its row's name, a race is three entries of one `Race`) · rows 1 to 4 are chain r10b's: judge h10b landed
+(12-16; its plugin-model leg is frozen as `scn/r10b`), and h10c judges row 2; row 5 is r10c's · probe:
 `git grep -cE "optimizer_contract\.Proposer\)" -- promptpotter` 7 / 4 files (`Proposer` subclasses) · keys: L + T +
 P + B (every shipped manifest is rewritten; potter's own node names move) · files: `optimizer_manifest.py`,
 `optimizers/*`, `assets/optimizers/*/pipeline.yaml`, `landing.py::complete_registries`.
@@ -373,8 +373,11 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
   layout spec lives on the member class (`injections/registry.py::LayoutNode`) and `NODE_LAYOUTS` goes. Chain r10b
   link 1, judged by h10c's `potter/renamed-rows` leg. **Re-test:** that leg's `l1_layout` clause green.
 - **A plugin node's reply model has no schema registry** (rewrite-kind, 12-10): `build_optimizer_schemas.py` covers
-  shipped folders only, so an install folder's node binding its own response model is refused at selection. Root: a
-  folder carries its own registry, generated. **Re-test:** a folder node with a plugin model selects.
+  shipped folders only, so an install folder's node binding its own response model is refused at selection, and an
+  install folder reads every shipped `resolved_schemas.json` (`optimizer_manifest.py::_schemas`) that its reach
+  (`offline_run.py::unreached`) never names, so an edit there rebuilds none of its legs (h10b, 12-16). Root: a
+  folder carries its own registry, generated. **Re-test:** `optimizer-plugin` green on `scn/r10b`, and with a scratch
+  `potter-rows` folder (potter's manifest, every row renamed) `unreached["potter-rows"] == unreached["potter"]`.
 - **A connector's recipe keys are core's** (definitions-open, 12-10): `dataset_source.py::RECIPES` names
   `harbor_tasks`'s keys, so a plugin connector's `Connector.panel_recipes` entry refuses at parse until core holds
   its row. Root: the parse reaches the recipe roster without a lookup, for example a registry completed at landing
@@ -428,7 +431,7 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D, first (every other chain pays its price per link) · **PARTLY** (`32ca7e080`, `16fc042db`, `b3dc65bf3`,
-r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
+r29, r29b) · probe: none yet; 4 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files:
 `scripts/offline_world.py`, `offline_run.py`, `tests/world.py`, `tests/edges/`. Its readings:
 [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -472,6 +475,12 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
   - **CAPO under an L4 outer with an edit:** an `l4/` knob. Fact: `tests/edges/test_inner_tasks.py`'s mixed-panel edit fact.
 
   **Re-test:** each knob landed and its fact deleted.
+- **Two step facts rebuild older run data from today's run** (h10b, 12-16):
+  `tests/edges/test_landing_steps.py::_as_v091_wrote_it` and `_as_window_c_found_it` rework today's ledgers into
+  the shape an older key wrote, so the "older" input is fiction and a reshape of today's run moves what the step is
+  judged on. Root: an as-written input is a literal or a step home at the key that wrote it (as h10b link 1 did for
+  manifests). **Rides with:** R29's next chain. **Re-test:**
+  `git grep -cE "_as_v091_wrote_it|_as_window_c_found_it" -- tests/edges` is 0.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 

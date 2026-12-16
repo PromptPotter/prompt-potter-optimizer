@@ -139,7 +139,7 @@ scenario they run.
 
 ## Step homes
 
-**A landing step is proven on a home the code at the key it leaves wrote**: `edges/step_homes/<key>/`, filed by that landing key, walked by `edges/test_step_homes.py` through every step after it (it loads, and a second walk counts nothing and moves no byte). Every step with a translator from the oldest home's key on must count something over some home, so every later L-chain owes one where none bites: check out the commit at the key its step leaves, run the world there, and commit the smallest tree the step reads, bytes untouched after. A step's own facts keep only what it translates TO.
+**A landing step is proven on a home the code at the key it leaves wrote**: `edges/step_homes/<key>/`, filed by that landing key, walked by `edges/test_step_homes.py` through every step after it (it loads, and a second walk counts nothing and moves no byte). Every step with a translator from the oldest home's key on must count something over some home, so every later L-chain owes one where none bites: check out the commit at the key its step leaves, run the world there, and commit the smallest tree the step reads, bytes untouched after. A home may stand at the key the code is at, before any step leaves it: it walks no step and loads, and the next L-chain's step then bites on a home its author did not write. A step's own facts keep only what it translates TO.
 
 ## Structural invariants live in production, not tests
 

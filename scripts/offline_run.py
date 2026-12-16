@@ -2887,14 +2887,13 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
         full = directory.resolve()
         return f"{full.relative_to(REPO).as_posix()}/" if full.is_relative_to(REPO) else None
 
-    # A toolkit kind's module is no member package: every optimizer reaches the toolkit (`shared`).
-    packages = {
-        node: owned(source.parent)
-        for node, member in NODE_MEMBERS.table.items()
-        if (source := Path(inspect.getfile(type(member)))).parent != _OPTIMIZERS
-    }
+    def package(member: object) -> str | None:
+        # A toolkit kind's module is no member package: every optimizer reaches the toolkit (`shared`).
+        source = Path(inspect.getfile(type(member))).parent
+        return None if source == _OPTIMIZERS else owned(source)
+
     root = Root.from_env()
-    owners = {d for d in packages.values() if d} | {
+    owners = {d for member in NODE_MEMBERS.table.values() if (d := package(member))} | {
         d for n in optimizer_names(root) if (d := owned(optimizer_directory(root, n)))
     }
 
@@ -2910,7 +2909,8 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     out = {}
     for name in names:
         selected = select_optimizer(bench_choice(root, name), root)
-        named = [packages.get(n) for n in selected.member_nodes] + [owned(d) for d in selected.directories]
+        # A row's member by its class, never by the row's name: a manifest names its rows freely.
+        named = [package(m) for m in selected.members] + [owned(d) for d in selected.directories]
         reached = shared | {d for d in named if d}
         todo = list(reached)
         while todo:
@@ -3293,7 +3293,9 @@ def main() -> int:
     check_every_treatment(root)
     if (tree := LastGreen.of_tree()) is None:
         raise SystemExit("offline run: git lists no tree, so no leg has a key to stand under")
-    names = optimizer_names(Root.from_env())
+    names = optimizer_names(home := Root.from_env())
+    if strays := sorted(set(args.optimizer or ()) - set(names)):
+        ap.error(f"--optimizer {', '.join(strays)}: no such optimizer under {home.home / 'optimizers'}")
     # The one fact a key needs from the engine, filed for every reader of this tree (`leg_store.py`).
     file_reach(tree, reach := Reach(tuple(names), unreached(names)))
     plan = planned(tree, asked_of(args), reach)
