@@ -5077,8 +5077,158 @@
       ],
       "shape": {
         "$defs": {
-          "ManifestNode": {
+          "AuthoredBenchRow": {
             "additionalProperties": false,
+            "description": "An authored row naming no member: it states the `type` the bench runs it as.",
+            "properties": {
+              "config": {
+                "$ref": "#/$defs/NodeCall"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Description"
+              },
+              "makes": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Makes"
+              },
+              "optimizer": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/NodeOptimizerBlock"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "type": {
+                "$ref": "#/$defs/NodeKind"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "title": "AuthoredBenchRow",
+            "type": "object"
+          },
+          "AuthoredManifest": {
+            "additionalProperties": false,
+            "description": "A whole optimizer `pipeline.yaml` as its file states it, each row authored.",
+            "properties": {
+              "available_models": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Available Models",
+                "type": "array"
+              },
+              "initial_population_walks": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "alone",
+                      "before_default"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Initial Population Walks"
+              },
+              "main": {
+                "items": {
+                  "type": "string"
+                },
+                "title": "Main",
+                "type": "array"
+              },
+              "name": {
+                "title": "Name",
+                "type": "string"
+              },
+              "nodes": {
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/AuthoredMemberRow"
+                    },
+                    {
+                      "$ref": "#/$defs/AuthoredBenchRow"
+                    }
+                  ]
+                },
+                "title": "Nodes",
+                "type": "object"
+              },
+              "paper": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Paper"
+              },
+              "pipelines": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "title": "Pipelines",
+                "type": "object"
+              },
+              "resolved_prompts": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/OptimizerPromptTemplate"
+                },
+                "title": "Resolved Prompts",
+                "type": "object"
+              },
+              "version": {
+                "title": "Version",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "version",
+              "available_models",
+              "nodes",
+              "pipelines",
+              "main"
+            ],
+            "title": "AuthoredManifest",
+            "type": "object"
+          },
+          "AuthoredMemberRow": {
+            "additionalProperties": false,
+            "description": "An authored row naming its member, whose kind is the row's: it states no `type`.",
             "properties": {
               "config": {
                 "$ref": "#/$defs/NodeCall"
@@ -5108,16 +5258,8 @@
                 "title": "Makes"
               },
               "member": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Member"
+                "title": "Member",
+                "type": "string"
               },
               "member_data": {
                 "anyOf": [
@@ -5142,15 +5284,12 @@
                   }
                 ],
                 "default": null
-              },
-              "type": {
-                "$ref": "#/$defs/NodeKind"
               }
             },
             "required": [
-              "type"
+              "member"
             ],
-            "title": "ManifestNode",
+            "title": "AuthoredMemberRow",
             "type": "object"
           },
           "ManifestSwap": {
@@ -5417,101 +5556,11 @@
             },
             "title": "OptimizerPromptTemplate",
             "type": "object"
-          },
-          "PipelineManifest": {
-            "additionalProperties": false,
-            "description": "A `pipeline.yaml` typed at load — an optimizer's, or the bench's check-in.",
-            "properties": {
-              "available_models": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Available Models",
-                "type": "array"
-              },
-              "initial_population_walks": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "alone",
-                      "before_default"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Initial Population Walks"
-              },
-              "main": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Main",
-                "type": "array"
-              },
-              "name": {
-                "title": "Name",
-                "type": "string"
-              },
-              "nodes": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/ManifestNode"
-                },
-                "title": "Nodes",
-                "type": "object"
-              },
-              "paper": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Paper"
-              },
-              "pipelines": {
-                "additionalProperties": {
-                  "items": {
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                "title": "Pipelines",
-                "type": "object"
-              },
-              "resolved_prompts": {
-                "additionalProperties": {
-                  "$ref": "#/$defs/OptimizerPromptTemplate"
-                },
-                "title": "Resolved Prompts",
-                "type": "object"
-              },
-              "version": {
-                "title": "Version",
-                "type": "string"
-              }
-            },
-            "required": [
-              "name",
-              "version",
-              "available_models",
-              "nodes",
-              "pipelines",
-              "main"
-            ],
-            "title": "PipelineManifest",
-            "type": "object"
           }
         },
         "anyOf": [
           {
-            "$ref": "#/$defs/PipelineManifest"
+            "$ref": "#/$defs/AuthoredManifest"
           },
           {
             "$ref": "#/$defs/ManifestSwitch"

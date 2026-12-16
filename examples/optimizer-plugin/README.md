@@ -54,7 +54,7 @@ Everything `members.py` and `prompts.py` use, and nothing else:
 | The state a round banks | The population is the bench's and needs no code. |
 | What else a round banks | A `StateSlice` subclass per kind of state (`promptpotter/domain/optimizer_state.py`), registered under its `kind`. A member declares the parts it `reads` and `writes` (here none) and reaches them as `ctx.slice(Kind)` / `ctx.put(value)`; the roster's members ARE the declaration, and a roster leaving a read kind unwritten, or written twice, is refused at load. A member reaching another's knobs or decisions names its class under `consults`. |
 | What the harness asks a member | The proposer's `arms`, here; `limits`, `round_facts` and the rest default on `nodes.NodeMember`, a proposer's `arms` and `opening` on `nodes.Proposer`. |
-| The manifest | A folder holding `pipeline.yaml`, laid at `<home>/optimizers/<name>/` (`optimizer_manifest.py::optimizer_directory`). |
+| The manifest | A folder holding `pipeline.yaml`, laid at `<home>/optimizers/<name>/` (`optimizer_manifest.py::optimizer_directory`). A row naming its `member` states no `type`: the member's `kind` is the row's. |
 
 A plugin is trusted code loaded into the process, it may not take a name a built-in holds, and one
 that fails to import stops PromptPotter at startup.

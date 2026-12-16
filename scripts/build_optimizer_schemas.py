@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from promptpotter.application.bench.task_context import CheckinOutput
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_contract import LlmNode
-from promptpotter.application.optimizer_manifest import authored_manifest, row_members
+from promptpotter.application.optimizer_manifest import manifest_at, row_members
 from promptpotter.config.paths import checkin_assets_root, optimizers_root
 from promptpotter.domain.pipeline_manifest import ManifestSwitch
 from promptpotter.infrastructure.store.io import read_yaml
@@ -19,7 +19,7 @@ def _manifests() -> dict[Path, Mapping[str, type[BaseModel]]]:
     """Each shipped folder's: an install's own folder binds only what these register."""
     out: dict[Path, Mapping[str, type[BaseModel]]] = {checkin_assets_root(): {"checkin": CheckinOutput}}
     for directory in sorted(d for d in optimizers_root().iterdir() if (d / "pipeline.yaml").is_file()):
-        authored = authored_manifest(directory / "pipeline.yaml")
+        authored = manifest_at(directory / "pipeline.yaml")
         # A switch writes none: its schemas are those of the manifests it reads its nodes from.
         if isinstance(authored, ManifestSwitch):
             continue

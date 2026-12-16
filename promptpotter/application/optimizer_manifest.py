@@ -44,6 +44,8 @@ from promptpotter.domain.pipeline_manifest import (
     AUTHORED_MANIFEST,
     CHECKIN_MANIFEST,
     CHECKIN_NODE,
+    AuthoredBenchRow,
+    AuthoredMemberRow,
     CheckinPipelineManifest,
     ManifestNode,
     ManifestSwitch,
@@ -96,10 +98,24 @@ def _read_manifest(path: Path, _sig: Signature | None) -> PipelineManifest | Man
     # Keyed on path AND its validator: an operator's edit or tenant shadow lands without a restart.
     if not path.is_file():
         raise FileNotFoundError(f"no optimizer manifest at {path}")
-    return AUTHORED_MANIFEST.validate_python(read_yaml(path))
+    authored = AUTHORED_MANIFEST.validate_python(read_yaml(path))
+    if isinstance(authored, ManifestSwitch):
+        return authored
+    stated = {field: getattr(authored, field) for field in authored.model_fields_set}
+    nodes = {node: _resolved_row(row) for node, row in authored.nodes.items()}
+    return PipelineManifest.model_validate({**stated, "nodes": nodes})
 
 
-def authored_manifest(path: Path) -> PipelineManifest | ManifestSwitch:
+def _resolved_row(row: AuthoredMemberRow | AuthoredBenchRow) -> ManifestNode:
+    """The one door from an authored row to a resolved one: a member row's kind is its member's."""
+    stated = {field: getattr(row, field) for field in row.model_fields_set}
+    if isinstance(row, AuthoredMemberRow):
+        stated["type"] = NODE_MEMBERS.get(row.member).kind
+    return ManifestNode.model_validate(stated)
+
+
+def manifest_at(path: Path) -> PipelineManifest | ManifestSwitch:
+    """The manifest file at *path*, a whole one resolved row by row (`_resolved_row`), a switch as stated."""
     return _read_manifest(path, file_sig(path))
 
 
@@ -190,12 +206,7 @@ def row_members(name: str, rows: Mapping[str, ManifestNode]) -> dict[str, NodeMe
             if row.type is NodeKind.LLM:
                 raise _walk_refused(name, f"llm node {node!r} names no `member`: the bench runs no llm row of its own.")
             continue
-        entry = NODE_MEMBERS.get(row.member)
-        if entry.kind is not row.type:
-            raise _walk_refused(
-                name, f"node {node!r} is typed {row.type}, and its member {row.member!r} is {entry.kind}."
-            )
-        members[node] = entry.built(node, row.member_data)
+        members[node] = NODE_MEMBERS.get(row.member).built(node, row.member_data)
     return members
 
 
@@ -773,7 +784,7 @@ def manifest_file(root: Root, shipped: Path) -> Path:
 
 def _located(root: Root, name: str) -> tuple[Path, PipelineManifest | ManifestSwitch]:
     directory = optimizer_directory(root, name)
-    return directory, authored_manifest(manifest_file(root, directory))
+    return directory, manifest_at(manifest_file(root, directory))
 
 
 def _schemas(directory: Path) -> dict[str, Any]:
