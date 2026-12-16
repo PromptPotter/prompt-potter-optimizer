@@ -31,6 +31,7 @@ from offline_run import (
     CRITERIA,
     CROSSED,
     DIVERGED,
+    DROPPED_REPLAYED,
     FORKED_DRIFTED,
     FORKED_ORIGINS,
     GATE_LOST,
@@ -1515,6 +1516,56 @@ def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
         )
 
 
+def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
+    """A second campaign's replays of *kind* read `unread` as many times as its first campaign's sends of that kind
+    were dropped (D6): a send that left and was never read may have been billed, so a replay of what it bought files
+    no known price. **Dropped** is a first-campaign hold of that resource closed with no priced bill part, a `release`
+    or `unread` parts alone (the book holds a `release`), its cycle's and its set-aside's holds left out. A replay line
+    names no cell and no call, so the rule counts lines, one per send only on a world whose cell bills one step
+    (`run_dropped_replayed` checks it). The control: one replay of *kind* at least reads priced. `DROPPED_REPLAYED`."""
+    if leg.stores.root.projects_root.parent.parent.name != DROPPED_REPLAYED:
+        return
+    first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
+    book = _jsonl(leg.stores.charges.path)
+    parts: defaultdict[str, list[str]] = defaultdict(list)
+    for line in book:
+        if line["record_type"] == "bill":
+            parts[line["hold_id"]].append(line["price"]["read"])
+    released = {line["hold_id"] for line in book if line["record_type"] == "release"}
+    dropped = [
+        hold
+        for hold in book
+        if hold["record_type"] == "hold"
+        and hold["resource"] == kind
+        and f"/{first.campaign_id}/" in f"/{hold['ledger']}"
+        and (set(parts[hold["hold_id"]]) == {"unread"} or (hold["hold_id"] in released and not parts[hold["hold_id"]]))
+    ]
+    reads = Counter(
+        line["price"]["read"]
+        for line in book
+        if line["record_type"] == "replay_metered"
+        and line["price"]["kind"] == kind
+        and f"/{later.campaign_id}/" in f"/{line['ledger']}"
+    )
+    if not dropped or reads.total() < 2:
+        yield f"held vacuously: {len(dropped)} {kind} sends dropped, {reads.total()} replayed"
+        return
+    if reads["unread"] != len(dropped):
+        yield f"{later.campaign_id} read {reads['unread']} {kind} replays unread of {len(dropped)} dropped: {dict(reads)}"
+    if not reads["reported"] + reads["rate_priced"]:
+        yield f"{later.campaign_id} read no {kind} replay priced: {dict(reads)}"
+
+
+def a_replay_of_a_dropped_send_reads_unread(leg: ServedLeg) -> Iterator[str]:
+    """An optimizer reply a dropped send fed, replayed by a second campaign, reads `unread` (D6's reply half)."""
+    yield from _dropped_replays_read_unread(leg, "optimizer")
+
+
+def a_replay_of_a_dropped_cell_reads_unread(leg: ServedLeg) -> Iterator[str]:
+    """A cell whose POST was dropped once and sent again, replayed by a second campaign, reads `unread` (D6's cell)."""
+    yield from _dropped_replays_read_unread(leg, "backend")
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1574,4 +1625,6 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_waiting_send_names_holds_that_were_open, ((FULL, CAPPED_GRADED),)),
     Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_RESUMED), (FULL, L4_FORKED_IN_WALK))),
     Invariant(an_unread_replay_meters_at_its_bound, ((FULL, ARMS_UNREAD),)),
+    Invariant(a_replay_of_a_dropped_send_reads_unread, ((FULL, DROPPED_REPLAYED),)),
+    Invariant(a_replay_of_a_dropped_cell_reads_unread, ((FULL, DROPPED_REPLAYED),)),
 )

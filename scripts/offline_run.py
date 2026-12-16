@@ -251,6 +251,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 )
 from promptpotter.infrastructure.store.io import await_lock, read_yaml, rmtree_robust, rung_until, write_yaml
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, round_number
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, inner_tree
@@ -472,6 +473,9 @@ ROWS_LAID_LAYOUT = {
 # first's cells priced, so one replay no rate prices, counted at its bound, stops it (`run_arms`'s *unread*).
 ARMS_UNREAD = "arms-unread"
 UNREAD_ARMS = ("potter", "capo")
+# The CLI host's one round, its first optimizer send and its first cell POST each dropped before a reply was read and
+# sent again, then a second campaign replaying what the first's sends bought (`run_dropped_replayed`).
+DROPPED_REPLAYED = "dropped-replayed"
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
 # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
 # so each buys its own.
@@ -2039,6 +2043,65 @@ async def run_l4_forked(workspace: Path, member: str, *, rows: int, pause_in_wal
         raise SystemExit(f"offline run: the scripted calls {strayed} were not sent as scripted")
 
 
+def dropped_once(
+    says: Callable[[dict[str, Any]], Any], dropped: list[dict[str, Any]]
+) -> Callable[[dict[str, Any]], Any]:
+    """*says*, its first send let leave and its connection dropped before any reply is read (a transport error,
+    `offline_world.py::FakeLLM`): the body is filed into *dropped*, and the client's resend is answered."""
+
+    def said(body: dict[str, Any]) -> Any:
+        if dropped:
+            return says(body)
+        dropped.append(body)
+        raise httpx.RemoteProtocolError("offline: the connection dropped before the reply")
+
+    return said
+
+
+async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) -> None:
+    """`DROPPED_REPLAYED`: *optimizer*'s one round, its first optimizer send and its first cell POST each dropped
+    once and sent again, then a second campaign on the same dataset and config replaying what the first's sends
+    bought, the dropped ones' among them. Refuses a world whose drops are not the book's only `release`s of their
+    kind, or whose dropped cell billed more than one step (a replay files one line per billed step)."""
+    config = campaign_config(optimizer, 1, bench_trigger="at_end")
+    samples = synthetic_rows(rows)
+    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    dropped: list[dict[str, Any]] = []
+    harness.router.llm.says = dropped_once(harness.router.llm.says, dropped)
+    cut = httpx.RemoteProtocolError("offline: the connection dropped before the reply")
+    harness.backend.faults["/matches"] = [cut]
+    stores = build_stores(default_identity(), root=Root.from_env())
+    stand_in_fetch(stores, samples)
+    session, result = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    await banked(stores, session, result, harness, workspace, name=DROPPED_REPLAYED, bench_trigger="at_end")
+    if len(dropped) != 1 or harness.backend.faults["/matches"]:
+        unfired = len(harness.backend.faults["/matches"])
+        raise SystemExit(f"offline run: {len(dropped)} optimizer sends dropped, {unfired} cell drops unfired")
+    asked = len(harness.router.llm.sent)
+    _, again = await run_campaign(
+        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
+    )
+    if len(harness.router.llm.sent) != asked:
+        raise SystemExit("offline run: the replaying campaign sent an optimizer call")
+    if stop_reason_outcome(again.end.reason).exit_code:
+        raise SystemExit(f"offline run: the replaying campaign ended {again.end.reason}")
+    book = _jsonl(stores.charges.path)
+    holds = {line["hold_id"]: line for line in book if line["record_type"] == "hold"}
+    closed = Counter(
+        hold["resource"]
+        for line in book
+        if line["record_type"] == "release"
+        and f"/{session.campaign_id}/" in f"/{(hold := holds[line['hold_id']])['ledger']}"
+    )
+    if closed["optimizer"] != 1 or closed["backend"] != 1:
+        raise SystemExit(f"offline run: the first campaign's sends released {dict(closed)}, not one per drop")
+    cells = stores.archive.folder(ArchiveFile.CELLS).glob("*.jsonl")
+    if steps := {n for path in cells for row in _jsonl(path) if (n := len(row["pipeline_data"]["step_tokens"])) != 1}:
+        raise SystemExit(f"offline run: a banked cell billed {sorted(steps)} steps, so a replay line is no send")
+
+
 def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
     config = campaign_config(optimizer, rounds, bench_trigger="at_end")
     samples = synthetic_rows(rows)
@@ -3498,6 +3561,8 @@ def leg_table(
         table.append(Leg(first, REPLICATED, replicas, "a replicated origin"))
         unread = (*replicas, "--unread-band")
         table.append(Leg(first, REPLICATED_UNREAD, unread, "a replicated origin whose second replicate stops"))
+        why = "a second campaign replaying a reply and a cell whose send was dropped once"
+        table.append(Leg(first, DROPPED_REPLAYED, ("--dropped-replayed",), why))
     if "potter" in due:
         table += potter_legs(potter=potter, warmly=warmly, pause_after=pause_after)
     return table
@@ -3725,6 +3790,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
         ("--arms-unread", {"action": "store_true"}),
+        ("--dropped-replayed", {"action": "store_true"}),
     ]
 
 
@@ -3774,6 +3840,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             )
         elif args.arms_unread:
             asyncio.run(run_arms(workspace, list(UNREAD_ARMS), rounds=1, rows=args.rows, unread=True))
+        elif args.dropped_replayed:
+            asyncio.run(run_dropped_replayed(args.child, workspace, rows=args.rows))
         else:
             knobs = {knob: getattr(args, knob) for knob in RUN_KNOBS}
             print(asyncio.run(run_one(args.child, workspace, **knobs))[0])

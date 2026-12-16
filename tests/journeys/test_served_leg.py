@@ -16,6 +16,8 @@ from journeys.served_leg import (
     a_fork_origin_reads_or_rescores,
     a_refused_arm_reads_by_its_key,
     a_renamed_row_runs_its_member,
+    a_replay_of_a_dropped_cell_reads_unread,
+    a_replay_of_a_dropped_send_reads_unread,
     a_replayed_outer_cell_is_metered,
     a_send_never_bills_past_its_hold,
     a_sends_parts_are_each_its_bill,
@@ -194,3 +196,11 @@ def test_a_replayed_outer_cell_is_metered_at_its_inner_bill(otherwise_than_filed
 
 def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, an_unread_replay_meters_at_its_bound)
+
+
+def test_a_replay_of_a_dropped_send_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replay_of_a_dropped_send_reads_unread)
+
+
+def test_a_replay_of_a_dropped_cell_reads_unread(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replay_of_a_dropped_cell_reads_unread)
