@@ -17,6 +17,7 @@ from journeys.served_leg import (
     a_renamed_row_runs_its_member,
     a_send_never_bills_past_its_hold,
     a_sends_parts_are_each_its_bill,
+    a_waiting_send_names_holds_that_were_open,
     an_unread_band_is_filed_unread,
     arm_bills_as_filed,
     authored_arm_applied,
@@ -172,3 +173,7 @@ def test_a_bill_is_what_its_world_answered(otherwise_than_filed: dict[str, list[
 
 def test_a_renamed_row_runs_its_member_on_its_own_levers(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_renamed_row_runs_its_member)
+
+
+def test_a_waiting_send_names_holds_that_were_open(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_waiting_send_names_holds_that_were_open)

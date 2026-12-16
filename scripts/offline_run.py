@@ -105,6 +105,7 @@ from offline_world import (
     Heal,
     Router,
     draw,
+    graded_correct,
     inner_cell,
     install_network,
     rendered,
@@ -217,6 +218,7 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
+from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
@@ -331,6 +333,9 @@ CAPPED_UNMEASURED = "capped-unmeasured"
 CAPPED_ROOM = "capped-room"
 # `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
 CAPPED_ROOM_APART = "capped-room-apart"
+# `CAPPED`'s run under one `simpleqa` judge the world answers CORRECT (`graded_correct`): a judge's send, made in its
+# cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
+CAPPED_GRADED = "capped-graded"
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
@@ -795,6 +800,7 @@ async def run_one(
     run_seed: int | None = None,
     even: bool = False,
     renamed_rows: bool = False,
+    graded: bool = False,
 ) -> tuple[Path, str]:
     """The archive is the workspace's, never *out*'s: campaigns in one process share it.
     *pause_after* pauses at that round's boundary; *pause_in_walk* at the first cell that round
@@ -813,7 +819,8 @@ async def run_one(
     runs on a leg-owned install tier whose dataset definition, paused, is edited to more rounds (`RESUMED_EDITED`);
     *step* steps every act pressed in
     the run (`stepping`) and files the cells that landed inside each (`READ`'s `stepped`); *renamed_rows* runs
-    potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its `READ`, untraced."""
+    potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its `READ`, untraced; *graded* lays one `simpleqa`
+    judge on the world's cell model, its grader answered CORRECT (`graded_correct`)."""
     out = workspace if out is None else out
     config = campaign_config(
         optimizer, rounds, bench_trigger=bench_trigger, crossover=crossover, knobs=ARRIVAL if arrival else None
@@ -830,6 +837,11 @@ async def run_one(
     harness = Harness.installed(
         out, text_templates(config), samples, crossing=crossover is not None, hardness=hardness, cell_usd=cell_usd
     )
+    # A measurement banked beside the row: the formula reads no `graded` term, so no decision reads it.
+    grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+    judges = {"graded": JudgeSpec(name="simpleqa", stages=[grade])}
+    config = config.model_copy(update={"judges": judges}) if graded else config
+    harness.router.llm.says = graded_correct(harness.router.llm.says) if graded else harness.router.llm.says
     harness.router.llm.openrouter_reports = not unpriced
     if heal and heal_cut:
         raise SystemExit("offline run: --heal and --heal-cut script the same calls")
@@ -3448,6 +3460,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
         Leg("potter", RENAMED_ROWS, ("--renamed-rows",), "rows named apart from their members"),
+        Leg("potter", CAPPED_GRADED, (*capped, "--graded"), "a graded run under a lowered cap"),
     ]
 
 

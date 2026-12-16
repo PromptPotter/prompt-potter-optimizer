@@ -38,6 +38,7 @@ from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
@@ -251,6 +252,23 @@ def throttled_once(
             return says(body)
         throttled.append(_asker())
         return held.pop()
+
+    return said
+
+
+def graded_correct(
+    says: Callable[[dict[str, Any]], Said | Awaitable[Said]],
+) -> Callable[[dict[str, Any]], Said | Awaitable[Said]]:
+    """*says*, a `simpleqa` grader's call answered CORRECT: told by the rubric's head, which its prompt
+    opens on (`simpleqa.py::_rater`'s `rubric.format`); every other call goes to *says*. Its request is
+    kept in no capture: `ByCallIdentity` never sees it."""
+    head = SIMPLEQA.rubric.split("{question}")[0]
+
+    def said(body: dict[str, Any]) -> Said | Awaitable[Said]:
+        if str(body["messages"][0]["content"]).startswith(head):
+            # The rubric's letter for CORRECT (`simpleqa.py::_LETTER_TO_LABEL`); the word parses to no verdict.
+            return "A"
+        return says(body)
 
     return said
 

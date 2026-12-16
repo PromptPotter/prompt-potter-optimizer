@@ -37,7 +37,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY | `not phase.cancels` 0 · 3 rows (r02b's and r16's sightings) | L, B unv. | — |
 | B | R14 | a fault is a filed fact | PARTLY | 1 row (h16d's θ) | L unv. | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3's key by r16e link A, 12-16) | none yet · 9 rows | B unv. | R15; next r16e2, r16c, r16f |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3's key by r16e link A, 12-16) | none yet · 10 rows | B unv. | R15; next r16e2, r16c, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 1 row (cold archive) | L (moved r18c, r18d) | — |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,594 · `test_facts` 234 · 3 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,682 · `test_facts` 236 · 4 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 5 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
@@ -267,7 +267,7 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
 
 Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (limits are holds, `2449b2be2`; r16b's D1,
 D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes the report an L4 outer cell is held
-to) · next: r16e2, r16c, r16f · probe: none yet; 9 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+to; the first leg filing a `SendWaiting`, h16e, 12-16) · next: r16e2, r16c, r16f · probe: none yet; 10 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -337,12 +337,23 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
 - **A judge's send parks its cell in `running`** (r16b2's report, 12-16): `scoring/sample_measurement.py::measure_sample`
   sends its judges inside the cell's task after the cell's hold closed, so a judge send held out waits at its door
   while `_ScoringPhase.out()` counts its cell and `affordable()` falls for the turn's next row. Root: a judge's send
-  is ordered by its phase, as its cell is. **Re-test:** a judged dataset's capped leg scores the cells its uncapped
-  twin scores up to the cap.
-- **No leg files a `SendWaiting`** (r16b2's report, 12-16): neither a node send held out by cells' holds nor a phase
-  stalled on another's holds is a leg, so `SendWaiting.waits_on` has no reader yet (`p_unread_fields` 1) and r24f-2
-  link 2, its reader, waits on it. Root: a judge chain files both scenarios. **Re-test:** both legs file one and
-  r24f-2's reader reads it.
+  is ordered by its phase, as its cell is. **Re-test:** a judged dataset's capped leg (`potter/capped-graded`, h16e)
+  scores the cells its uncapped twin scores up to the cap.
+- **A wait closes on a sibling's answer, never knowingly its own** (h16e, 12-16; h16e's `potter/capped-graded` is
+  the first leg filing a `SendWaiting`, 3 waits of `simpleqa:grade` judges on `backend_cell` holds):
+  `domain/cycle_state.py::CycleState.feed` closes the oldest `SendWaiting` of a kind at the next answered part of
+  that kind, and `spend_book.py::file_wait` mints a `send_id` no hold carries; on that leg all three close on
+  another waiter's answer. Root: the wait names the hold its send then takes and closes on it (`room` → its two
+  callers → `admitted` → `SpendBook.hold`), the field renamed for what it holds (L, one step). Chain r16f, which
+  owns the `SendWaiting` record whole with its reader (r24f-2's link 2: `p_unread_fields` 1, `waits_on`).
+  **Re-test:** `a_waiting_send_names_holds_that_were_open` gains "each wait a hold closes is closed by the hold it
+  names", green on `potter/capped-graded`, and a surface reads `waits_on`.
+- **`_ScoringPhase.wait`'s stall branch is entered by no leg** (h16e, 12-16; six legs instrumented, L4, forks,
+  crossover and resumed not): `application/scoring/turns.py:599-618` needs a hold under the run's job that is no
+  call of the phase while the phase has none out, which by reading nothing opens. Root: delete the branch and
+  `_ScoringPhase.waited`, unless r16f's first step, counting its entries over the whole offline run, finds one: then
+  that sender is the leg to add. Chain r16f. **Re-test:** `git grep -c "self.waited" --
+  promptpotter/application/scoring/turns.py` prints nothing, every leg UNMOVED.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -535,7 +546,7 @@ names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check cl
 cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
 process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
 selects the plugin check, by r30i, 12-16; a leg's bill against its world is a rule, by h02b link 1, 12-16) · next:
-r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 3 rows stand · keys: none · files: `tests/`,
+r30j · probe: `complexity_ledger.py` rows `test_lines` and `test_facts`; 4 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
@@ -558,6 +569,12 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   that leaves no leg to read when it fires. Root: a builder checks its script, a rule judges the engine. Chain r30j
   (`scripts/offline_run.py`, `tests/journeys/served_leg.py`). **Re-test:** `banked` raises only on its two script
   checks.
+- **The grader's call is answered beside `ByCallIdentity`, uncaptured** (h16e, 12-16): `scripts/offline_world.py`'s
+  `graded_correct` wrapper is a second "whose call is this" beside `ByCallIdentity._text_node`, and its request lands
+  in no `requests/` file. Root: the grader is a `prefixes` row of `ByCallIdentity`, captured as every call is; and
+  `scripts/offline_run.py::run_one` sits at its C901 limit because it lays each knob inline, where each knob would
+  lay itself onto the harness and config. Chain r30j. **Re-test:** `potter/capped-graded/requests/` holds a
+  grader's request and `--against` reads it; `run_one` holds no knob's branch.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
