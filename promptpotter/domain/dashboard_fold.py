@@ -306,13 +306,12 @@ class DashboardFold:
         self._rows_ran: dict[int, RowsRan] = {}
         # Each arm's launch lines not answered replayed: no launch resets it, no entry displaces it.
         self._sends = ArmSends()
+        # The live round's scored cells by arm: no launch resets them, an entry displaces them (`enter`).
+        self._samples: dict[ArmKey, list[WalkedSample]] = {}
         self.state: LiveDashboard
         self._launch()
 
     def _launch(self) -> None:
-        # The arms this launch announced, by round: a launch shows none its own records never named.
-        self._announced: set[tuple[int, ArmKey]] = set()
-        self._samples: dict[ArmKey, list[WalkedSample]] = {}
         # By (individual, position): each open cell's query, arm, and whether it went out armed.
         self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None, bool]] = {}
         # The launch declared its end: no phase it enters past that moves the loop.
@@ -456,7 +455,6 @@ class DashboardFold:
         self._mark(ended)
 
     def _arm(self, record: ArmRecord, live: int) -> None:
-        self._announced.add((record.round, record.arm))
         if record.round != live:
             return
         # A walk ending: its sample launched INTO an armed window is a discard; one left open
@@ -494,11 +492,8 @@ class DashboardFold:
                 self._mark(held.scored_one(level_band(sheet, "fitness")))
                 return
 
-    def _live_arms(self, narration: Narration, live: int) -> list[ArmKey]:
-        return [k for k in narration.announced(live) if (live, k) in self._announced]
-
     def _label(self, key: ArmKey, narration: Narration, live: int) -> str:
-        if key not in self._live_arms(narration, live):
+        if key not in narration.announced(live):
             return ""
         return arm_name(key, narration.state(live, key), live).label
 
@@ -552,7 +547,7 @@ class DashboardFold:
             inner=self._inner,
             candidates=build_candidate_rows(
                 narration,
-                self._live_arms(narration, live),
+                narration.announced(live),
                 live,
                 self._samples,
                 None if (close := rounds.get(live)) is None else close.election,

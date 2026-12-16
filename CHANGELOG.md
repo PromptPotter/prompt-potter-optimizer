@@ -82,6 +82,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A candidate's fitness, composite and verify difference read in their own unit** on every pane and in the terminal: a rate's fitness reads `62%`, not `0.62`, and a verify difference `+5.0 pts`, not `+0.05`.
+- **A run resumed and stopped before its next round keeps showing the round it stood in**, such as a resume that continued on a fork or a held-out pass on a finished run: its arms and cells stay on the dashboard, where before that round showed empty.
 - **An optimizer whose rows you renamed in your own manifest now runs**: each row shows and steers the layout laid on it.
 - **A panel mixing two optimizers is no longer refused** because one manifest spells out a default the other leaves unsaid.
 - **On a phone, the Ability table's caveats and rulers fold under their row instead of being cut.**
