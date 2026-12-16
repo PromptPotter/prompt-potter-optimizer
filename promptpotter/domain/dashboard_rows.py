@@ -488,14 +488,13 @@ def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Co
 
 class SampleRounds(FrozenModel):
     sample_id: int
-    rounds: int = Field(description="How many of the measuring rounds measured it")
     in_every_round: bool = Field(description="Whether every measuring round measured it")
+    said: Said = Field(description="How many of the measuring rounds measured it, and what a bar reads on it.")
 
 
 class SampleCoverage(FrozenModel):
     """Every sample a closed round measured, in id order: the set a sample-set picker offers."""
 
-    measuring_rounds: int = Field(description="The closed rounds that measured any sample")
     samples: list[SampleRounds]
     first_measured: list[int] = Field(description="The same samples in the order the rounds first measured them.")
 
@@ -504,13 +503,16 @@ class SampleCoverage(FrozenModel):
         measuring = [set(r.selection) for r in rounds if r.selection]
         counts = Counter(sample_id for ids in measuring for sample_id in ids)
         return cls(
-            measuring_rounds=len(measuring),
-            samples=[
-                SampleRounds(sample_id=s, rounds=n, in_every_round=n == len(measuring))
-                for s, n in sorted(counts.items())
-            ],
+            samples=[_sample_rounds(s, n, len(measuring)) for s, n in sorted(counts.items())],
             first_measured=list(dict.fromkeys(s for r in rounds for s in r.selection)),
         )
+
+
+def _sample_rounds(sample_id: int, rounds: int, of: int) -> SampleRounds:
+    every = rounds == of
+    clause = "every bar can be read on it." if every else "a bar for a round that never bought it is blank, not zero."
+    said = Said(key="sample_rounds", tone="quiet", label=f"Measured in {rounds}/{of} rounds — {clause}")
+    return SampleRounds(sample_id=sample_id, in_every_round=every, said=said)
 
 
 def _selection(close: RoundClosedRecord) -> list[int]:

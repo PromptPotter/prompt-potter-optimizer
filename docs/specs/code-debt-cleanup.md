@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY | `p_served` 10 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence` |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d: phone fold, served verdict/lens/mint words, 12-16) | `p_served` 10 · `p_unread_fields` 2 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence`; next r24e, then r24f/r24g |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -527,18 +527,12 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `evidence/read.py::evidence_version` runs `_at` per subject and `subject_evidence` runs it again (`_Located` is not
   carried from the validator to the body). Root: the validator hands its location to the body. **Re-test:** a spy on
   `_at` counts one call per subject per read.
-- **A phone cuts a long cell and holds a fold inside a scrolling row** (r24's shots, 12-15): `ui/DataTable` lays
-  every row as one grid line and ellipsizes each cell, so on a phone the Ability (θ) table cuts a withheld θ's
-  caveat ("θ is plain fitne…") and its ruler `Details` opens inside a sideways-scrolling cell, not as the details
-  row the 12-13 decision asked for. Root: the table's phone form lays a row's wide cells as a details row under it.
-  **Re-test:** a 390×844 shot of the Ability table shows the whole caveat and the ruler folded under its subject.
 
 - **A derivation the browser runs holds a fact that serving it would delete** (the suite cut, 12-12).
   - Root: the server serves the number, word or body, and the client reads it through the generated contract
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - `candidates/series.ts::partialPanel`.
     - The `lib/ids.ts` parsers.
     - `node-surface/L1Variants.tsx`'s quote join.
   - **Command bodies (R01's served bodies):**
@@ -562,17 +556,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
-- **The tree's crown sentences are client-worded** (x15-candui, 12-03): `DendrogramStrip.tsx` and `Forest.tsx`
-  hand-word a crown ("round winner…", "the round's only arm…", "selected — its round has not closed yet"). Root: a
-  crown `Said` served on `CandidateFacts`. **Re-test:** `git grep -c "the round's only arm" -- webapp/components` is 0.
-- **The lens movement line and rank marks are client-worded** (x15-candui, 12-03): `FitnessRankSummary.tsx` builds
-  "moved up/down/unchanged" and the `MOVE_MARK` Record over served counts, and `SampleSetControl.tsx` writes
-  "Measured in n/of rounds" itself. Root: `LensShift` and `SampleRounds` serve their sentences as `Said` parts.
-  **Re-test:** `git grep -cE "MOVE_MARK|Measured in" -- webapp/components` is 0.
-- **A lane title prints `undefined` on a missing state figure; the mint's glyph is client-side** (x15-candui,
-  12-03): `Forest.tsx` reads `figureOf(cycle, "state")?.value` into its title, and `lineage-tree.ts::KIND_GLYPH`
-  words the mint. Root: the state figure is a typed field (or its miss is said), and the `mint` tag serves its glyph.
-  **Re-test:** `git grep -cE 'figureOf\(cycle, "state"\)\?\.value|KIND_GLYPH' -- webapp/components` is 0.
 - **Candidates and node-surface keep words for served sets** (w11-web census, 11-27; x15-candui served the lens
   labels): `SnippetLibrary.tsx`'s `FACET_LABEL` Record and `lineage-tree.ts`'s hand-written link-note words. Action:
   the words are `Worded` rows. **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" --

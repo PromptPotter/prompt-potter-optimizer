@@ -168,7 +168,8 @@ export const SERVED: ServedValues = {
    "launches_unreplayed": null,
    "spend": null,
    "on_origin_panel": null,
-   "vs_reference_name": null
+   "vs_reference_name": null,
+   "partial_panel": false
   },
   ArmedCaps: {
    "caps": [
@@ -500,7 +501,8 @@ export const SERVED: ServedValues = {
        "reading": "$0.00 · connector $0.00"
       },
       "on_origin_panel": null,
-      "vs_reference_name": "vs parent on the round's cells"
+      "vs_reference_name": "vs parent on the round's cells",
+      "partial_panel": false
      },
      "rank": null,
      "prompts": {
@@ -915,7 +917,8 @@ export const SERVED: ServedValues = {
      "reading": "$0.00 · connector $0.00 · bench $0.00"
     },
     "on_origin_panel": null,
-    "vs_reference_name": null
+    "vs_reference_name": null,
+    "partial_panel": false
    }
   },
   DeleteAct: {
@@ -1600,11 +1603,11 @@ export const SERVED: ServedValues = {
      "launches_unreplayed": null,
      "spend": null,
      "on_origin_panel": null,
-     "vs_reference_name": null
+     "vs_reference_name": null,
+     "partial_panel": false
     },
     "selected": true,
     "crown": "uncontested",
-    "fate": "origin",
     "stands": false,
     "main_line": [
      {
@@ -2204,11 +2207,11 @@ export const SERVED: ServedValues = {
        "launches_unreplayed": null,
        "spend": null,
        "on_origin_panel": null,
-       "vs_reference_name": null
+       "vs_reference_name": null,
+       "partial_panel": false
       },
       "selected": true,
       "crown": "uncontested",
-      "fate": "origin",
       "stands": false,
       "main_line": [
        {
@@ -2719,7 +2722,8 @@ export const SERVED: ServedValues = {
      "reading": "$0.00 · connector $0.00"
     },
     "on_origin_panel": null,
-    "vs_reference_name": "vs parent on the round's cells"
+    "vs_reference_name": "vs parent on the round's cells",
+    "partial_panel": false
    },
    "rank": null,
    "prompts": {
@@ -3239,7 +3243,8 @@ export const SERVED: ServedValues = {
       "launches_unreplayed": null,
       "spend": null,
       "on_origin_panel": null,
-      "vs_reference_name": null
+      "vs_reference_name": null,
+      "partial_panel": false
      },
      "rank": 1,
      "prompts": {
@@ -3372,7 +3377,8 @@ export const SERVED: ServedValues = {
     "launches_unreplayed": null,
     "spend": null,
     "on_origin_panel": null,
-    "vs_reference_name": null
+    "vs_reference_name": null,
+    "partial_panel": false
    },
    "unfiled": false
   },
@@ -3535,7 +3541,8 @@ export const SERVED: ServedValues = {
     "launches_unreplayed": null,
     "spend": null,
     "on_origin_panel": null,
-    "vs_reference_name": null
+    "vs_reference_name": null,
+    "partial_panel": false
    },
    "rank": 1,
    "prompts": {
@@ -3751,7 +3758,8 @@ export const SERVED: ServedValues = {
          "reading": "$0.00 · connector $0.00 · bench $0.00"
         },
         "on_origin_panel": null,
-        "vs_reference_name": null
+        "vs_reference_name": null,
+        "partial_panel": false
        }
       }
      ],
@@ -4088,7 +4096,8 @@ export const SERVED: ServedValues = {
         "reading": "$0.00 · connector $0.00"
        },
        "on_origin_panel": null,
-       "vs_reference_name": "vs parent on the round's cells"
+       "vs_reference_name": "vs parent on the round's cells",
+       "partial_panel": false
       },
       "rank": null,
       "prompts": {
@@ -4361,12 +4370,18 @@ export const SERVED: ServedValues = {
     }
    },
    "sample_coverage": {
-    "measuring_rounds": 5,
     "samples": [
      {
       "sample_id": 1,
-      "rounds": 1,
-      "in_every_round": false
+      "in_every_round": false,
+      "said": {
+       "key": "sample_rounds",
+       "tone": "quiet",
+       "label": "Measured in 1/5 rounds — a bar for a round that never bought it is blank, not zero.",
+       "value": null,
+       "sub": null,
+       "detail": null
+      }
      }
     ],
     "first_measured": [
@@ -4761,7 +4776,8 @@ export const SERVED: ServedValues = {
        "reading": "$0.00 · connector $0.00 · bench $0.00"
       },
       "on_origin_panel": null,
-      "vs_reference_name": null
+      "vs_reference_name": null,
+      "partial_panel": false
      },
      "address": "justlogic.d234__000013::cycle_000000000014/r0/0000000000000001",
      "in_flight": false,
@@ -4986,7 +5002,8 @@ export const SERVED: ServedValues = {
        "reading": "$0.00 · connector $0.00 · bench $0.00"
       },
       "on_origin_panel": null,
-      "vs_reference_name": null
+      "vs_reference_name": null,
+      "partial_panel": false
      }
     }
    ],

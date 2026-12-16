@@ -4,8 +4,9 @@ import { useWidth } from "@/lib/hooks/useWidth";
 import { cx } from "@/lib/cx";
 import { pressable } from "@/components/ui";
 import { pathLeaf, pathOfAddress } from "@/lib/ids";
-import { figureOf, roundLabel } from "@/lib/derivations";
+import { figureOf, roundLabel, tagLabel } from "@/lib/derivations";
 import {
+  CYCLE_MINT_INFO,
   type CycleMint,
   type CycleSpawn,
   type HierarchyCampaign,
@@ -14,7 +15,6 @@ import {
 } from "@/lib/api/types";
 import {
   HEADER_H,
-  KIND_GLYPH,
   LANE_H,
   NODE_R,
   TOP_PAD,
@@ -43,7 +43,7 @@ export interface CladogramCtx {
 function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null }) {
   return (
     <>
-      {KIND_GLYPH[kind]}
+      {CYCLE_MINT_INFO[kind].glyph}
       {spawn === null ? "" : spawn.said.label}
     </>
   );
@@ -75,6 +75,7 @@ const CandidateNode = memo(function CandidateNode({
   d: Density;
 }) {
   const retiredBy = n.retiredBy;
+  const verdict = tagLabel(n.node, "verdict");
   // served: its count caption, where its walk took less than asked or was caught up.
   const count = n.node.facts.reading.samples.count;
   return (
@@ -91,7 +92,7 @@ const CandidateNode = memo(function CandidateNode({
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}`}${n.crown === "elected" ? ", round winner" : ""}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${DISPLAY_METRIC_INFO[metric].label} ${fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
@@ -106,13 +107,7 @@ const CandidateNode = memo(function CandidateNode({
         {invalidated
           ? "\na setting was changed here or above — nothing ran at that value, so this point's numbers describe a searchpoint it no longer is"
           : ""}
-        {n.crown === "elected"
-          ? "\nround winner"
-          : n.crown === "uncontested"
-            ? "\nthe round's only arm — it advances without an election"
-            : n.isWinner
-              ? "\nselected — its round has not closed yet"
-              : ""}
+        {verdict === null ? "" : `\n${verdict}`}
         {retiredBy
           ? `\n${retiredBy} — the run branched there and continued; kept as the record of what ran`
           : ""}
@@ -295,11 +290,11 @@ export function Forest({
               >
                 <title>
                   {pathLeaf(pathOfAddress(cycle.address)).cycleId}
-                  {`\n${cycle.facts.mint}`}
+                  {`\n${CYCLE_MINT_INFO[cycle.facts.mint].word}`}
                   {cycle.facts.task ? ` · ${cycle.facts.task}` : ""}
                   {spawn?.said.value ? ` · ${spawn.said.value}` : ""}
                   {spawn?.said.detail ? `\n${spawn.said.detail}` : ""}
-                  {` · ${figureOf(cycle, "state")?.value}`}
+                  {` · ${cycle.state.status.label}`}
                   {selection ? ` · ${selection.label}: ${selection.value}` : ""}
                   {isEmpty
                     ? "\nNo post-divergence rounds — use Clean up in the header to prune"

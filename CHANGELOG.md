@@ -73,6 +73,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **On a phone, the Ability table's caveats and rulers fold under their row instead of being cut.**
 - **Storage counts self-optimization runs.** The storage page left out the inner runs a self-optimization campaign holds, so a campaign could show far less than deleting it frees. A campaign's size and the account total now include them.
 - **A self-optimization run's steps say which inner run they belong to.** On the outer run's step list an inner run's rounds read "Round 1", as if they were the outer run's. Each now names its task, the outer candidate it measures and its own inner round.
 - **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.

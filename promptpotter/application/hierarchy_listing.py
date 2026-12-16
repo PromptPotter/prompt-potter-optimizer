@@ -31,6 +31,7 @@ from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dashboard_rows import run_said
 from promptpotter.domain.hierarchy import (
     CANDIDATE_STANDING_INFO,
+    CYCLE_MINT_INFO,
     CampaignFacts,
     CandidateStanding,
     CycleEntryFacts,
@@ -71,13 +72,12 @@ from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError
 
-_MINT_WORDS: dict[CycleMint, str] = {"root": "root", "fork": "fork", "inner": "inner run"}
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
 _UNSCORED = "Its config did not resolve, so its limits and bench are unread."
 
 
 def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
-    return f"{_MINT_WORDS[mint]} ·{cycle_id.rpartition('_')[2][:6]}"
+    return f"{CYCLE_MINT_INFO[mint].word} ·{cycle_id.rpartition('_')[2][:6]}"
 
 
 def campaign_short_label(campaign: Campaign) -> str:
@@ -275,7 +275,7 @@ def cycle_entry(
     mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
-        HierarchyTag(kind="mint", value=mint, label=_MINT_WORDS[mint]),
+        HierarchyTag(kind="mint", value=mint, label=CYCLE_MINT_INFO[mint].word),
     ]
     if supersede.ahead:
         # Only a fork's take files a supersede: its successor is a fork.

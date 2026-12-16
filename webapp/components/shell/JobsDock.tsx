@@ -4,7 +4,6 @@ import { cx } from "@/lib/cx";
 import { decodeCyclePath, encodeCyclePath } from "@/lib/ids";
 import { fmtAgo } from "@/lib/format";
 import { RUN_PHASE_INFO, type HierarchyCycle, type MachineJob } from "@/lib/api/types";
-import { figureOf } from "@/lib/derivations";
 import { readyData } from "@/lib/hooks/useRead";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
 import { Menu, MenuCheck, MenuItem } from "@/components/ui";
@@ -51,14 +50,14 @@ export function JobsDock() {
       const label = wordsOf(c)
         .filter((w) => w !== null)
         .join(", ");
-      const state = figureOf(c, "state");
+      const state = c.state.status;
       return (
         <div className="jobs-dock">
           <button
             type="button"
-            className={cx("jobs-dock-btn", state && `tone-${state.tone}`)}
-            aria-label={`1 active job — ${label} (${state?.value}). Go to it.`}
-            title={`${state?.value}: ${label}`}
+            className={cx("jobs-dock-btn", `tone-${state.tone}`)}
+            aria-label={`1 active job — ${label} (${state.label}). Go to it.`}
+            title={`${state.label}: ${label}`}
             onClick={() => pick(c)}
           >
             {POTTER_GLYPH}
@@ -149,11 +148,11 @@ export function JobsDock() {
 }
 
 function StateChip({ cycle }: { cycle: HierarchyCycle }) {
-  const state = figureOf(cycle, "state");
+  const state = cycle.state.status;
   return (
-    <span className={cx("phase-chip", state && `tone-${state.tone}`)}>
+    <span className={cx("phase-chip", `tone-${state.tone}`)}>
       <span className="phase-dot" aria-hidden="true" />
-      {state?.value}
+      {state.label}
     </span>
   );
 }

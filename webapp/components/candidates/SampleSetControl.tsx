@@ -34,20 +34,15 @@ export function SampleSetControl({
   const universe = coverage.samples.map((s) => s.sample_id);
   const measuring = rounds.filter((r) => r.measured.length > 0);
   const inSet = new Set(sampleSet);
-  const of = coverage.measuring_rounds;
   const shared = new Set(overlap?.positions ?? []);
 
   return (
     <div className="ss-control">
       <div className="ss-strip">
-        {coverage.samples.map(({ sample_id: sid, rounds: seen, in_every_round: inEveryRound }) => {
+        {coverage.samples.map(({ sample_id: sid, in_every_round: inEveryRound, said }) => {
           const on = inSet.has(sid);
-          const note =
-            `Measured in ${seen}/${of} rounds` +
-            (inEveryRound
-              ? " — every bar can be read on it."
-              : " — a bar for a round that never bought it is blank, not zero.") +
-            (shared.has(sid) ? " On the served set: C0 and each new best since answered it." : "");
+          // The served set is another read's fact (`overlap`): its clause joins the served sentence here.
+          const note = said.label + (shared.has(sid) ? " On the served set: C0 and each new best since answered it." : "");
           return (
             // Three facts, three channels (fill, opacity, underline) — more than a `Chip` carries.
             <HoverCard

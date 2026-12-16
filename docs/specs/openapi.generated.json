@@ -1055,6 +1055,12 @@
             ],
             "description": "Its own level on its round's cells; null before a grade, or `invalid`."
           },
+          "partial_panel": {
+            "description": "SERVED: it holds less than its panel: still measuring, or `walked_short`.",
+            "readOnly": true,
+            "title": "Partial Panel",
+            "type": "boolean"
+          },
           "prefix": {
             "anyOf": [
               {
@@ -1192,7 +1198,8 @@
           "launches_unreplayed",
           "spend",
           "on_origin_panel",
-          "vs_reference_name"
+          "vs_reference_name",
+          "partial_panel"
         ],
         "title": "ArmReading",
         "type": "object"
@@ -2914,11 +2921,6 @@
             "description": "Its crossover donor, last measured before it; null without one.",
             "title": "Donor"
           },
-          "fate": {
-            "description": "How it ended: its walk's short `end` label where one stands, else its verdict's.",
-            "title": "Fate",
-            "type": "string"
-          },
           "gene_sources": {
             "anyOf": [
               {
@@ -3018,7 +3020,6 @@
           "reading",
           "selected",
           "crown",
-          "fate",
           "stands",
           "main_line",
           "descends_from",
@@ -9767,13 +9768,13 @@
       "LensShift": {
         "additionalProperties": false,
         "properties": {
-          "moved_down": {
-            "title": "Moved Down",
-            "type": "integer"
-          },
-          "moved_up": {
-            "title": "Moved Up",
-            "type": "integer"
+          "moves": {
+            "description": "Per rank move, keyed by it: its glyph and count, then its word.",
+            "items": {
+              "$ref": "#/components/schemas/Said"
+            },
+            "title": "Moves",
+            "type": "array"
           },
           "top": {
             "$ref": "#/components/schemas/Said",
@@ -9783,18 +9784,12 @@
             "description": "The lens ranks another candidate first.",
             "title": "Top Changed",
             "type": "boolean"
-          },
-          "unchanged": {
-            "title": "Unchanged",
-            "type": "integer"
           }
         },
         "required": [
           "top_changed",
           "top",
-          "moved_up",
-          "moved_down",
-          "unchanged"
+          "moves"
         ],
         "title": "LensShift",
         "type": "object"
@@ -16414,11 +16409,6 @@
             "title": "First Measured",
             "type": "array"
           },
-          "measuring_rounds": {
-            "description": "The closed rounds that measured any sample",
-            "title": "Measuring Rounds",
-            "type": "integer"
-          },
           "samples": {
             "items": {
               "$ref": "#/components/schemas/SampleRounds"
@@ -16428,7 +16418,6 @@
           }
         },
         "required": [
-          "measuring_rounds",
           "samples",
           "first_measured"
         ],
@@ -16605,10 +16594,9 @@
             "title": "In Every Round",
             "type": "boolean"
           },
-          "rounds": {
-            "description": "How many of the measuring rounds measured it",
-            "title": "Rounds",
-            "type": "integer"
+          "said": {
+            "$ref": "#/components/schemas/Said",
+            "description": "How many of the measuring rounds measured it, and what a bar reads on it."
           },
           "sample_id": {
             "title": "Sample Id",
@@ -16617,8 +16605,8 @@
         },
         "required": [
           "sample_id",
-          "rounds",
-          "in_every_round"
+          "in_every_round",
+          "said"
         ],
         "title": "SampleRounds",
         "type": "object"
