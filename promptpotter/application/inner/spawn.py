@@ -56,6 +56,7 @@ from promptpotter.domain.l4.proxies import (
     INNER_CELL_TERMS,
     INNER_REPORTED_KEYS,
     INNER_RESULT_KEY,
+    InnerCellReport,
     compute_outer_proxies,
     inner_cell_facts,
     inner_cell_report,
@@ -453,6 +454,7 @@ CONNECTOR = Connector(
     required_observation_keys=(INNER_RESULT_KEY,),
     cell_terms=INNER_CELL_TERMS,
     reported_keys=INNER_REPORTED_KEYS,
+    cell_report_model=InnerCellReport,
     resolve_experiment=ResolvedInnerPanel.read,
     # The outer's graph IS the inner optimizer's, so it is served here, never copied into a file.
     pipeline_declaration=lambda stores, experiment: _inner_cells(stores, experiment).pipeline(),

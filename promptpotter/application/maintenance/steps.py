@@ -2808,4 +2808,10 @@ STEPS: tuple[Step, ...] = (
         _kind_stated_once,
     ),
     Step("2cabee657cab06b5", "034ec823d1dd4519", "r16b link 1: a ledger files a send waiting for room", translate=None),
+    Step(
+        "034ec823d1dd4519",
+        "c9db3e7966ec41bb",
+        "r16e link A: the key hashes the report a connector's rows are held to; no file's shape",
+        translate=None,
+    ),
 )

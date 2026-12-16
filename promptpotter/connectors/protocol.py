@@ -285,6 +285,10 @@ class Connector:
     def cell_report_keys(self) -> frozenset[str]:
         return frozenset({*(t.name for t in self.cell_terms), *self.reported_keys})
 
+    cell_report_model: type[BaseModel] | None = None
+    """The report its rows are held to, where a stored row's reader holds them to one: the landing key
+    hashes it (`scripts/build_specs.py::landing_key_table`), so a reshape of it lands as one step."""
+
     answer_key: str | None = None
     """The ``data`` key holding the answer TEXT; ``None``: ``predicted`` is the terminal ranker's."""
 

@@ -1,5 +1,5 @@
 {
-  "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nEvery SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns\nunder the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops\nloading is dropped by the landing, which says so. Beside them, each shipped member's knob model\n(and a row-built one's data model), which a manifest shadow's row holds as open dicts.\n",
+  "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.\n\nEvery SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns\nunder the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops\nloading is dropped by the landing, which says so. Beside them, each shipped member's knob model\n(and a row-built one's data model), which a manifest shadow's row holds as open dicts, and the\nreport each shipped connector holds its rows to, which a cell row holds as an open dict.\n",
   "kinds": {
     "api keys": {
       "fate": "SURVIVOR",
@@ -7261,6 +7261,257 @@
         "title": "SurvivalKnobs",
         "type": "object"
       }
+    }
+  },
+  "reports": {
+    "promptpotter": {
+      "$defs": {
+        "InnerFacts": {
+          "additionalProperties": false,
+          "properties": {
+            "calibration_model": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1PL",
+                    "2PL"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The model its level series' scale was fitted under; null where the series is absent or its ruler is cold",
+              "title": "Calibration Model"
+            },
+            "mean_round_delta": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The mean level less the origin's, the last level held forward to the round budget: the in-sample θ lift, a column, never a ranked term; null where `series_reason` names why",
+              "title": "Mean Round Delta"
+            },
+            "nodes_called": {
+              "description": "Sorted, each node its run's ledger banked a call of: the nodes that ran",
+              "items": {
+                "type": "string"
+              },
+              "title": "Nodes Called",
+              "type": "array"
+            },
+            "origin_level": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The origin's θ on the search split's level series; null where `series_reason` names why",
+              "title": "Origin Level"
+            },
+            "series_reason": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ThetaCaveat"
+                },
+                {
+                  "$ref": "#/$defs/SeriesGap"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why the level series differences nothing; null where it does",
+              "title": "Series Reason"
+            }
+          },
+          "required": [
+            "origin_level",
+            "mean_round_delta",
+            "series_reason",
+            "calibration_model",
+            "nodes_called"
+          ],
+          "title": "InnerFacts",
+          "type": "object"
+        },
+        "SeriesGap": {
+          "description": "Why a level series differences nothing where no `ThetaCaveat` says so.",
+          "enum": [
+            "never_started",
+            "unread_round",
+            "no_l1_round"
+          ],
+          "title": "SeriesGap",
+          "type": "string"
+        },
+        "ThetaCaveat": {
+          "description": "A state in which θ is NOT ability, read off the cells a θ was read on.",
+          "enum": [
+            "prior_dominated",
+            "cold_ruler",
+            "flat_ruler",
+            "collapsed_band",
+            "prior_pinned",
+            "unmeasured_delta"
+          ],
+          "title": "ThetaCaveat",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "bench_rows": {
+          "default": null,
+          "title": "Bench Rows"
+        },
+        "cost": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dollars sent, cumulative across attempts; reporting only, billed per call and entering no ledger",
+          "title": "Cost"
+        },
+        "final_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last round's pick on the paired-lift ladder (`run_standing.py::lift_levels`, origin 0), in fitness units; null where no round past the origin closed or a rung was never read",
+          "title": "Final Lift"
+        },
+        "floored": {
+          "enum": [
+            0,
+            1
+          ],
+          "title": "Floored",
+          "type": "integer"
+        },
+        "held_out_final_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last standing selection's held-out headline less the origin's",
+          "title": "Held Out Final Lift"
+        },
+        "held_out_lift": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": -1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Out Lift"
+        },
+        "held_out_lift_se": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Out Lift Se"
+        },
+        "held_out_origin": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The origin's headline on the held-out rows",
+          "title": "Held Out Origin"
+        },
+        "inner": {
+          "$ref": "#/$defs/InnerFacts"
+        },
+        "inner_campaign": {
+          "default": null,
+          "title": "Inner Campaign"
+        },
+        "peak_lift": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The best round's pick on the paired-lift ladder, in fitness units; null as `final_lift`",
+          "title": "Peak Lift"
+        },
+        "round_budget": {
+          "description": "The round budget, never below the rounds it ran",
+          "title": "Round Budget",
+          "type": "integer"
+        },
+        "rounds": {
+          "description": "The rounds the inner cycle closed past its origin",
+          "title": "Rounds",
+          "type": "integer"
+        },
+        "tokens": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Tokens used, cumulative across attempts; reporting only, as `sent_usd`",
+          "title": "Tokens"
+        }
+      },
+      "required": [
+        "floored",
+        "rounds",
+        "round_budget",
+        "inner"
+      ],
+      "title": "InnerCellReport",
+      "type": "object"
     }
   }
 }
