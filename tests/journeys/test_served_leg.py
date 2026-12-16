@@ -13,6 +13,7 @@ from journeys.served_leg import (
     a_drifted_fork_resume_is_refused,
     a_fork_origin_reads_or_rescores,
     a_refused_arm_reads_by_its_key,
+    a_replayed_outer_cell_is_metered,
     a_send_never_bills_past_its_hold,
     a_sends_parts_are_each_its_bill,
     an_unread_band_is_filed_unread,
@@ -162,3 +163,7 @@ def test_no_send_bills_past_its_hold(otherwise_than_filed: dict[str, list[str]])
 
 def test_a_steered_forks_resume_refuses_its_roots_drift(otherwise_than_filed: dict[str, list[str]]) -> None:
     _held(otherwise_than_filed, a_drifted_fork_resume_is_refused)
+
+
+def test_a_replayed_outer_cell_is_metered_at_its_inner_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replayed_outer_cell_is_metered)
