@@ -2,23 +2,23 @@
 
 Arc `arc/r16b` = links 1-3 (green prefix). Link 4 STOPPED; links 5-6 are successor **r16c**'s.
 
-1. NOT RUN: link 4 stopped before its edit landed; the frozen red (`l4-replayed`) stays the only journey red at link 3.
+1. NOT RUN: link 4 stopped; the frozen red stays the only journey red at link 3.
 2. run: base `spend_budget | backend_cell was not sent: the $0.221 cycle's share … ($0.191 billed …, $0.0220 set aside for the bench, $0.0386 in calls still out)`; link 1 `spend_budget | the cycle's $0.221 share counted $0.219 billed + priced at our rate`. token_usage 113 = 113.
-3. run: waiter pending on 2 holds; close $0.10 → admitted; close $0.50 → refused; race `['w4 admitted','w3 HeldOut, waits again']`; reservation sends admitted beside the waiter; fold `waiting {id} → []`. SendWaiting lines: capped 4. One-ticket backpressure variant NOT RUN (the waiter waits before any ticket by construction). Dead holder NOT RUN (keeps base's `money.holding` skip).
+3. run: waiter waits on 2 holds; close $0.10 → admitted, $0.50 → refused; race `['w4 admitted','w3 HeldOut, waits again']`; fold `waiting {id} → []`; capped files 4 SendWaiting. Backpressure variant and dead holder NOT RUN (wait precedes tickets; base's `money.holding` skip kept).
 4. run: inner `fits` 50 → 0. money_on count NOT RUN: legs run in child processes, cProfile counted 0.
 5. run: offline card (131072, OPENROUTER_RATE) 4 turns/4096: $0.2367 → $0.0526 at 16000. Past window → ValueError. 80,559-token request → CellHaltedError HALTED, 0 sends.
 6. run (read): 5 rows × $0.00072 = $0.0036, EQUAL to the judge's book. Step home NOT RUN: the link stopped.
 7. run: h16c's two rules count 0 on `origin/scn/r16c` → links 5-6 to r16c. terminus-2 (harbor 0.22.0) reads the limit only via `get_model_context_limit` (:573, :965): stop-if clear.
 8. run: L 88d7a519e9b05eae→b599664af0e83d62 (link 1), unmoved at 2-3; P b979041b414e63df→a5e2ce66faf06d78 (link 1), unmoved at 2-3.
-9. NOT RUN/red: `gate.py --against ea9473a9c` reports offline-run FAIL and equals-main FAIL, "ea9473a9c's offline run filed no base". The base worktree's potter gate-lost/banked-arms legs refuse "data root was written under landing key b599664af0e83d62, which no step leaves". This is a desk defect: the base tree shares the clone's editable venv and leg store with the tip. It is outside my set, so I did not touch it.
-10. Link 4 stopped. Green prefix = links 1-3. Patch kept off-tree.
+9. red: `gate.py --against ea9473a9c`: offline-run and equals-main FAIL, "ea9473a9c's offline run filed no base"; base potter legs refuse "landing key b599664af0e83d62, which no step leaves". Desk defect (base shares the clone's editable venv and leg store); judge's files, untouched.
+10. Link 4 stopped; green prefix links 1-3.
 
 **Link 1** c5ab99aa2: pkg 10 files +331/−146, tests +1/−3; test_lines 17612→17610, test_facts 232→232; digests both sides equal. Decisions unmoved everywhere; potter/capped requests and derived moved (terminal above, +SendWaiting lines).
 **Link 2** 666177e04: pkg +18/−9; tests 0; ledger 17610/232; all unmoved.
 **Link 3** 047d34f5c: pkg 2 files +54/−18, tests +13/−9 (`test_send_bound` `_seam` re-point); 17610→17614, 232→232; probe `context_limit` harbor 1→12, capabilities 0→6; all unmoved.
 Digests both sides: estimator e0fa60466fbdbb3b, capo 0a6ea75d84178122, capo-pobb 44d724e3ee2a5d44, gepa d3748ff6df94af4d, levi 17e3ff89e80866a3, potter 10e1bcb7f16170d4.
 
-**Link 4 stop:** with its edits, `build_specs.py` printed "unchanged … landing_key.json" (b599664af0e83d62). `_ARCHIVE_SHAPES` files cells as `Parsed(answer_of, FILED_ROW)` with an open `cell_report` Mapping, so no key hashes the recursion's report. Meanwhile `read_inner_report` is strict, so every old row's `cost`/`tokens` would refuse, and no step can go b599→b599. Root, outside the set: the inner report's shape must enter the archive row's hashed shape.
+**Link 4 stop:** with its edits `build_specs.py` printed "unchanged … landing_key.json": `_ARCHIVE_SHAPES` keeps `cell_report` an open Mapping, so no key hashes the inner report, yet `read_inner_report` is strict: old rows refuse and no step can go b599→b599. Root (outside the set): the inner report's shape enters the archive row's hashed shape.
 
 ## Rows closed
 - **A cell is held far above its bill** (links 1-2). Re-test, reworded: "`potter/capped` stops on the stop read (its terminal detail names no call still out), at `FakeBackend.lag` 1 as at 40".
