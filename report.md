@@ -12,13 +12,11 @@ BASE `dfe47d0cb` (origin/main last dated Sat Dec 12 01:54 2026 +0100). Arc `arc/
 | C | `b0da68fb4` | +56/−23 | +1/−1 | 0 |
 | C2 | `b34ea3f59` | +5/−3 | 0 | 0 |
 
-`test_lines` 17576 → 17576, `test_facts` 231 → 231, `test_files` 89 → 89; no fact added, none deleted. Store key moved at A, B1, B2 (every entry rebuilt); C and C2 moved check keys only. L, T, P and behaviour keys unmoved: `--digests` equal at base, A, B1, B2 and tip; `behaviour_keys.json`, `estimator_corpus.json` untouched.
+`test_lines` 17576, `test_facts` 231, `test_files` 89: unchanged; no fact added or deleted. Store key moved at A, B1, B2; C, C2 check keys only. `--digests` equal at base, A, B1, B2, tip; key files untouched.
 
-**Tip:** `gate.py --py --web --against dfe47d0cb`: 31 green, equals-main red only by B1's design (the 4 legs, residual 0 again against BASE); 83 UNMOVED; no `gone`, no `new leg`. `gate.py --changed` green (23 checks).
+**Tip** `--against dfe47d0cb`: only B1's designed red (same 4 legs, residual 0); 83 UNMOVED; no `gone`/`new leg`. `--changed` green.
 
-**Decided in-run:** link A reads `sys.path[0]` after the insert (a named constant broke ruff's E402 allowance). Link C adds a red `no trace` verdict, the mirror of `no base`, where this tree holds a leg's directory and no trace: `gone` there would hide a loss. C walks each side's workspace, since the controlled entries share one home. Falsifier (ii)'s field went on `operator notices` (`outbound.py::FiledNotice`): a command payload or `CycleStart` field trips a spelling check, and a `CycleIndex` field moves no landing key. Link A's proofs ran on `b7ae8e1fd`, whose tree is the arc's `88376f06f`.
-
-**What A does not fix:** a base older than link A is still built by its own older builder, so its lost children import the invoking tree. The tip's BASE `full/potter` entry was rebuilt that way. Wipes: none. The by-hand evictions removed only my own scratch entries.
+**Decided in-run:** C adds a red `no trace`, `no base`'s mirror (see Appendix D). A base predating A still runs the invoking tree in its lost children. Wipes: none.
 
 ## Appendices
 
@@ -27,6 +25,8 @@ BASE `dfe47d0cb` (origin/main last dated Sat Dec 12 01:54 2026 +0100). Arc `arc/
 **Rows closed:** **A base build's lost child runs the gate tree's engine** · **A world's child process imports the venv's tree** · r16b item 9 · **h10b Symptom E** · **`ansi.py:68`'s string cut** (and the canon's cut) · **h16d's `_traces` one level deep** · **h16d's any-`no base` red** · **h10b Symptom D**. None is filed in the ledger, so there is nothing to strike.
 
 **Rows to file:** none. Census note: `journeys` alone runs most of `tests/journeys/` (test_straight, test_spend, test_resume, test_landing, test_terminal, leg_reads, conftest), and its `changed_paths` do not name them. These are judge facts, not a scenario, and selecting `journeys` under `--changed` pulls `offline-run`'s every default entry (160–185 s cold here). C2's stop-if leaves that cost for the lead to decide, so `journeys` was not edited.
+
+**Appendix D, decided in-run:** link A reads `sys.path[0]` after the insert (a named constant broke ruff's E402 allowance). Link C's `no trace` verdict is red where this tree holds a leg's directory and no trace: `gone` there would hide a loss. C walks each side's workspace, since the controlled entries share one home. Falsifier (ii)'s field went on `operator notices` (`outbound.py::FiledNotice`): a command payload or `CycleStart` field trips a spelling check, and a `CycleIndex` field moves no landing key. Link A's proofs ran on `b7ae8e1fd`, whose tree is the arc's `88376f06f`. The tip's BASE `full/potter` entry was rebuilt by the pre-A builder (lander's check 2); the by-hand evictions removed only this run's scratch entries.
 
 **Symptoms:** `scripts/gate.py` has no dry-run listing, so C2's selections were read by calling `graph.query` directly (`c2_select.py` below).
 
