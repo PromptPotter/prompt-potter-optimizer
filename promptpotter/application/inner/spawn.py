@@ -61,6 +61,7 @@ from promptpotter.domain.l4.proxies import (
     inner_cell_facts,
     inner_cell_report,
     inner_facts_of,
+    inner_step_tokens,
     outer_proxies_of,
 )
 from promptpotter.domain.layer_fold import Layer
@@ -372,7 +373,7 @@ async def run_inner_cycle(
         INNER_CAMPAIGN_KEY: cell.campaign_id,
         # An inner campaign consumes its optimizer's ENTIRE outer config, so the stamp is its terminal.
         "terminal_node": _cells(cell.ctx).terminal(cell.cell),
-        # No `step_tokens`: every call was billed as it settled, and returning it bills the cell twice.
+        "step_tokens": {node: usage.wire() for node, usage in inner_step_tokens(result).items()},
     }
     return {"data": data}
 

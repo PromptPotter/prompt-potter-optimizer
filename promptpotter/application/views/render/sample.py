@@ -60,15 +60,15 @@ def fmt_query_result(
         groups = []
         for node_name, usage in pd.step_tokens.items():
             mark = "~" if usage.estimated else ""
-            io_seg = f"io={mark}{usage.tokens.input}/{mark}{usage.tokens.output}"
-            if badge := usage.tokens.prefix(replayed=cached).badge:
+            io_seg = "" if usage.reported_no_count else f"io={mark}{usage.tokens.input}/{mark}{usage.tokens.output}"
+            if io_seg and (badge := usage.tokens.prefix(replayed=cached).badge):
                 io_seg += f" {badge}"
             if single_node:
                 groups.append(io_seg)
             else:
                 tag_name = display_tags.get(node_name, node_name[:4])
-                groups.append(f"[{tag_name}] {io_seg}")
-        tok_col = " " + " ".join(groups)
+                groups.append(f"[{tag_name}] {io_seg}".rstrip())
+        tok_col = " ".join(["", *filter(None, groups)])
 
     step = "" if (single_node and not cached) else f"{step}{cache_marker}"
 

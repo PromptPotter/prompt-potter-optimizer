@@ -1,8 +1,7 @@
-from pydantic import Field, computed_field
+from pydantic import Field
 
 from promptpotter.domain.arms import ArmStateKind
 from promptpotter.domain.cycle_paths import SUBJECT_ARITY, SubjectKind
-from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.said import Said
@@ -130,6 +129,9 @@ class SubjectReading(StrictModel):
     ability: AbilityReading | None
     round: int
     spend_to_round: float | None = Field(description="Its cycle's bill through `round`; null past the last billed.")
+    spend_to_round_text: str | None = Field(
+        description="`spend_to_round` in dollars, `≥` where a round's bill is a floor; null beside it."
+    )
     cell_means: list[CellMean] = Field(
         description="Each side channel's mean over the point's cells, display order; uncarried = absent, never 0."
     )
@@ -138,8 +140,3 @@ class SubjectReading(StrictModel):
     n_cells: int | None
     unscorable_cells: list[str]
     levels: dict[str, str] = Field(default_factory=dict)
-
-    @computed_field(description="SERVED: `spend_to_round` in dollars; null beside it.")  # type: ignore[prop-decorator]
-    @property
-    def spend_to_round_text(self) -> str | None:
-        return None if self.spend_to_round is None else usd_text(self.spend_to_round)

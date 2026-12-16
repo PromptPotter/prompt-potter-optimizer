@@ -34,12 +34,12 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | PARTLY (r02b: overshoot, fork's tree, nested walk; the fork rule, h02b with r13f, 12-16) | five retired names 0 · 1 row | L (moved by r02b) | next r02c |
 | A 5 | R07 | who an account is, is a log | PARTLY | `_append_audit` 5/1 | L | the one confirmed box step |
 | A 6 | R08 | a box fact is a box line | OPEN | `NOTICES_FILE`, `bulletin_board` 14/5 | L | decided 12-11: notices stay; its two rows |
-| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 6 rows | L, B unv. | next r13g |
+| B 1 | R13 | a fact is filed once; state is its fold | PARTLY (r13f, 12-16) | `not phase.cancels` 0 · 7 rows | L, B unv. | next r13g |
 | B | R14 | a fault is a filed fact | PARTLY | 2 rows (h16d's θ, r19c's roster) | L unv. | next r14b |
 | B 2 | R15 | a stop is declared at one door | PARTLY | none yet · 3 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3's key by r16e link A, 12-16) | none yet · 11 rows | B unv. | R15; next r16e2, r16c, r16f |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16) | none yet · 13 rows | B unv. | R15; next r16c, r16g, r16f |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 3 rows (cold archive; r19c's two) | L (moved r18c, r18d) | next r18e |
+| B 5 | R18 | every file one `KINDS` row; a landing waits on what it reads | PARTLY | fates decided 5 · 4 rows (cold archive; r19c's two; r16e2's folded key) | L (moved r18c, r18d) | next r18e |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY (r10c, 12-16) | `Proposer` subclasses 7/4 · 4 rows | L, T, P, B | next r10e (+ h10d), r10f |
@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,743 · `test_facts` 237 · 5 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 5 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 8 · `p_unread_fields` 1 (R16's `SendWaiting.waits_on`) · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -197,7 +197,7 @@ has one exit, so no call outlives its phase; r13e: a walk ended ahead of its tur
 arm serves the empty bill only where every launch line of it was answered replayed; r13f, 12-16: a launch displaces
 no round, so a cycle forked at run init from a pause inside a round serves that round's arms, judged by h02b's
 `potter/l4-forked-in-walk`) · next: r13g · probe: `git grep -c "not
-phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 6 rows stand, sighted by r02b, r16, r13f and r19c (12-16) · keys: none
+phase.cancels" -- promptpotter/application/scoring/turns.py` 0; 7 rows stand, sighted by r02b, r16, r13f, r19c and r16e2 (12-16) · keys: none
 moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `scoring/turns.py`,
 `bench/node_context.py`, `inner/spawn.py`.
 
@@ -232,6 +232,10 @@ moved · files: `domain/records/`, `domain/cycle_state.py`, `scoring/walk.py`, `
   (`:294`) takes the root hop's last `RunWiringRecord` for its drift detail, not the resumed fork's own chain. Root: a
   resume reads the wiring of the run it resumes. Chain r13g. **Re-test:** a fork resumed after its root relaunched
   names the drift against its own last launch.
+- **`evidence` refuses a campaign whose every cell replayed** (r16e2, 12-16): `evidence <replaying outer>` answers
+  "None of the subjects named has scored rows" (`evidence/read.py:377`), though each replayed cell's score is a row
+  the archive filed under the dataset it measured. Root: a replayed cell is a scored row of the run that read it.
+  Chain r13g. **Re-test:** `evidence` on `potter/l4-replayed`'s replaying campaign serves its cells.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
@@ -286,7 +290,9 @@ mid-round binds at once, read live ([`roadmap.md`](roadmap.md) § Forks left to 
 
 Lane B, after R15 (`scoring/turns.py` makes the three serial) · **PARTLY** (limits are holds, `2449b2be2`; r16b's D1,
 D2 with r16b2, 12-16; D3's key half, r16e link A, 12-16: the landing key hashes the report an L4 outer cell is held
-to; the first leg filing a `SendWaiting`, h16e, 12-16) · next: r16e2, r16c, r16f · probe: none yet; 11 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+to; the first leg filing a `SendWaiting`, h16e, 12-16; r16e2, 12-16: a stop files what it read, a part at no price
+is counted as a part and reads `≥`, an L4 outer row carries its inner run's bill) · next: r16c, r16g, r16f · probe:
+none yet; 13 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 - **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
@@ -307,8 +313,8 @@ payer reads the account only past `holds_own_sends`; an unknown part makes a USD
 held out only by others' holds waits for its book's next write, a node's send and a cell's resend at its door
 (`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows in its own
 order, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
-`context_limit` holds its episode), judged by h16c's `potter/capped-room` legs; the replayed outer cell (D3) is
-chain r16e2's (r16e link A landed its key half), judged by `scn/r16e`; D5 and D6 are chain r16c's, judged by `scn/r16b` and h16d. Decisions in [`roadmap.md`](roadmap.md) § Forks
+`context_limit` holds its episode), judged by h16c's `potter/capped-room` legs; the replayed outer cell (D3)
+landed by r16e2 (12-16) on r16e link A's key half, judged by `scn/r16e`; D5 and D6 are chain r16c's, judged by `scn/r16b` and h16d. Decisions in [`roadmap.md`](roadmap.md) § Forks
 left to the operator. Standing by design: rule 4 waits only on the book's own level, so a nested send asking past
 its job's hold is refused on sibling runs' holds with settled room left at its spawner's level (a wait there could
 wait on a sibling that waits on it), as is a send asking past its own cell's reservation.
@@ -332,27 +338,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
   launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
   **Re-test:** cProfile of `line`: `money_on` calls per send at most 6.
-- **A replayed L4 outer cell files no replay part, so it meters no incurred ceiling** (moved from R13 by r13c, whose
-  link 1 closed its served half: an arm whose whole walk replayed serves the empty bill, `arm_reading.py::arm_bill`):
-  the outer row carries no `step_tokens` (`inner/spawn.py` ~:366, whose comment says returning it "bills the cell
-  twice", though `backend.py` ~:459–464 bills no reply of a connector that holds its own sends, and
-  `connectors/harbor.py`, `dspy_module.py` and `dbllmbench.py` rows return it), so its replay files no part
-  (`scoring/walk.py` ~:405–408). Root: the outer row records what its inner run billed. **Re-test:** a campaign's
-  first read of a banked L4 outer cell files a replay part and its incurred meter counts it. r16e link A (12-16) put
-  the inner report's shape in the landing key (`Connector.cell_report_model`, `proxies.py::InnerCellReport`), so a
-  step can reach it; the rest, an old row's steps rebuilt from its inner run's ledger where the home holds it, else
-  read unknown, is chain r16e2's, after the two rows below.
-- **The unpriced mark a floor's `≥` reads lives on a stored ledger shape** (r16e's stop, 12-16): `RunStopped` banks
-  `StopSpend.spent`, a whole `SpendRollup` with its `by_kind` `SpendBucket`s (`domain/records/run_phase.py:61`), and
-  the charges and workspace ledgers hold the same buckets, so a mark for a part at no price and no token reshapes six
-  `kinds` (charges, cycle export, cycle ledger, draft export, draft ledger, workspace ledger). Suspected root: a
-  served fold's value filed as a record. Chain r16e2 decides between the stop filing what it read and a translator
-  for every banked stop. **Re-test:** a floor's mark moves the `reports` digest alone, or every banked stop lands.
-- **An inner send that closed unread and counted no token leaves no mark** (r16e's report, 12-16):
-  `spend_rollup.py:96-112` marks an unread or unpriced part only by its tokens (`unpriced_tokens`,
-  `incurred_unpriced_tokens`), so a zero-token one vanishes and an outer step built off the bucket cannot say its
-  `cost_usd` is short (0 of 365 inner sends on `potter/l4-replayed` at base). Root: an unpriced part is counted as a
-  part. Chain r16e2. **Re-test:** a bucket with one zero-token unread part reads its sum unknown.
 - **A judge's send parks its cell in `running`** (r16b2's report, 12-16): `scoring/sample_measurement.py::measure_sample`
   sends its judges inside the cell's task after the cell's hold closed, so a judge send held out waits at its door
   while `_ScoringPhase.out()` counts its cell and `affordable()` falls for the turn's next row. Root: a judge's send
@@ -379,6 +364,37 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   where `domain/spend.py::usd_sum` is exact only over one call's parts. Root: a served sum is `usd_sum` over its
   parts, never a sum of sums. Chain r16f (`spend_rollup.py`, `served_dashboard.py`), after r16e2. **Re-test:** one
   ledger read cold and read over checkpoints another read wrote serves equal `spend_metered` digits.
+- **An account's `≥` keys on tokens: a bill at no price that counts no token marks nothing** (r16e2, 12-16):
+  `money_fold.py::bill_paid` files a no-price bill as `UserSpend(0.0, tokens, tokens)`, so its mark is its token
+  count; its readers are `money_text.py` (the spend line), `money_admit.py:211,277` and `account_activity.py`, which
+  folds bills itself (`unpriced[i] += bill.tokens`, a second spelling of `bill_paid`'s test); a `refund` line's
+  `records/money.py::BankedSpend` is read back by `money_fold.py::_refund` into `UserSpend.plus` / `less`. The
+  question: `money_admit.py:277` lends a coupon at most `grace_usd` wherever the same mark is set, and
+  `preflight.py::check_cap_funds_round` refuses a mint on `held.usd`, a floor wherever a round it read is
+  one: what does an admission do with a lower bound? Recommended: the wording reads the count (a part, or not
+  counted, reads `≥`); the admission keeps reading what bounds money (`Money.unpriced`, `UserSpend.unreported_usd`
+  inside `at_most_usd`), so a zero-token bill and a not-counted refund move no lending; measure first on a real book
+  how many accounts hold either. Chain r16g, before r16f (which holds `records/money.py`). `capped-unmeasured` reads
+  `Spend $0.0947 (up to $0.675 more unreported)` on its tree row against `billed ≥$0.0947` on its run. **Re-test:**
+  an account whose only no-price bill counts no token reads `≥` on its spend line and is lent what it was lent before.
+- **A cost per lift's absence names tokens where it means parts** (r16e2, 12-16):
+  `domain/bench.py::CostAbsence.UNPRICED_TOKENS` is a banked value (`unpriced_tokens`) its words now read as "search
+  parts unpriced"; the value stands because a result filed it. Root: the value names parts (L, one step over banked
+  results). Chain r16g. **Re-test:** `git grep -c "UNPRICED_TOKENS" -- promptpotter` prints nothing.
+- **Three rollup fields are served and read nowhere** (r16e2, 12-16): `SpendRollup.total_tokens_used` (its one
+  reader, `InnerCellFacts.tokens`, went with r16e2 link 3), `incurred_unpriced_tokens` (its browser reader,
+  `HeadToHeadVerdict.tsx`, went with link 2) and `incurred_unpriced_parts` (served with no webapp reader); `p_served`
+  5 → 8. Root: a served field has a reader, or it leaves the wire (moves `SERVED_CONTRACT` and the export and charges
+  kinds: L, one step). Chain r16f. **Re-test:** `p_served` back to 5.
+- **A bucket's token parts read 0 where none was reported** (r16e2, 12-16): `SpendBucket`'s token parts are `int`,
+  default 0, so a fresh L4 row's reasoning and cache 0 cannot be told from unreported. Root: an unreported part is
+  `None`, never a 0. Chain r16f (`spend_rollup.py`). **Re-test:** a bucket with no reasoning part reported serves
+  `null` there.
+- **An unknown older row's floor sits in a field named for a rate price** (r16e2, 12-16): an L4 outer row banked
+  before r16e2 whose inner ledger is gone carries one step `{"rate_priced_usd": <old cost>, "unreported_attempts":
+  1}`, and `measurement_log.py` and `_step_cost` read `StepUsage.reported_no_count` and serve none, so a reader
+  telling the floor from a rate price needs `left_unreported` beside it. Root: a floor is its own field. Chain r16c
+  (D6's unread sends). **Re-test:** no `rate_priced_usd` holds a value no rate priced.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
@@ -388,7 +404,7 @@ stands · keys: L moved once (a kept refusal is its refusal alone).
 ## R18 · Every file is one `KINDS` row with a decided fate; a step is pure and repeatable; a landing and a deploy wait on nothing they do not read
 
 Lane B, last · **PARTLY** (r18d) · next: r18e · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 3 rows stand · keys: L moved once (r18d's
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 4 rows stand · keys: L moved once (r18d's
 empty step) · files: `data_root.py`, `maintenance/`, `deploy-linux/`. Unrun until the operator's first deploy of the
 release layout: `update.sh`'s `flock -w` riding out a probe's shared lock, `land-data` under the held lock on Linux,
 and the release's SELinux `bin_t` label under `Enforcing`.
@@ -406,6 +422,10 @@ and the release's SELinux `bin_t` label under `Enforcing`.
   pydantic's JSON schema, which omits a `default_factory`'s value; r19c fixed the `panels` part alone, so a factory
   default moving in the members, reports or kinds parts moves no key and owes no step. Root: one schema generator for
   every hashed part. Chain r18e. **Re-test:** a factory default moved on a member model moves the landing key.
+- **A folded kind's key moves with no byte moved** (r16e2, 12-16): `infrastructure/data_root.py::CHARGES` folds
+  `Money.banked` rollups, so r16e2 link 2's rollup fields moved the `charges` key though no stored line changed.
+  Root: a folded kind hashes the shape it stores, never the shape it folds to. Chain r18e (`build_specs.py`,
+  `data_root.py`). **Re-test:** a field added to `SpendRollup` alone leaves the `charges` digest as it was.
 
 ## R23 · One `Resolution` reads a run: its scorer's proof, its route roster, its served graph, its laid leaves
 
@@ -644,8 +664,8 @@ The heading stands while R24 cites it.
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** (r24e, 12-16: the event
 stream resumes on a cursor, the fork and start previews serve the press, the descent notes are served; r24f,
 12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
-served field has a reader) · next: r24f-2, r24g · probe: `complexity_ledger.py`'s `p_served` 5 (survivors
-`NodeConfigParam.permitted_stated` r24h (the row below), `SpendRollup.total_incurred_usd` r24f-2, and
+served field has a reader) · next: r24f-2, r24g · probe: `complexity_ledger.py`'s `p_served` 8 (survivors
+`NodeConfigParam.permitted_stated` r24h (the row below), `SpendRollup.total_incurred_usd` r24f-2, R16's three rollup fields r16f, and
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and `p_unread_fields` 1 (`SendWaiting.waits_on`,
 r24f-2 link 2's reader); `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
@@ -680,7 +700,8 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `incurred_usd`/`rate_priced_usd` where `*_usd_text` is served (r24f-2); `ansi.py:67` and
   `views/render/answers.py:281-294` word origin fitness and a price cell (r24i). Root: a surface words nothing; the
   terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
-  holds no served figure.
+  holds no served figure. `presentation/cli/commands/launch.py` dumps `ended.spend.model_dump()`, the raw rollup,
+  with r16e2's counts in it (r24i).
 - **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `fitness_terms`
   by `fmtSigned`. Root: each term is served with its word. **Re-test:** `git grep -n fmtSigned --
   webapp/components` prints nothing.

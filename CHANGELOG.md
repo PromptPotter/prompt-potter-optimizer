@@ -13,6 +13,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A spend figure that leaves out a call nothing priced now reads `≥`**, even where that call counted no token: a run's bill, incurred, per-kind, per-round and head-to-head figures, and `export.json`, now version 10, which counts such calls (`unpriced_parts`, `incurred_unpriced_parts`). Older exports are translated at the update; one whose run's ledger is gone reads `≥`. An account's own spend line does not yet.
+- **A cost per lift reads unknown** where a search call went unpriced.
+- **An L4 outer's optimizer prompt shows each cell's token count**, and its readout each inner node's `io=`. A cell banked before this release carries its inner run's bill where that run's ledger is still on disk, and replays at it; where the ledger is gone it shows no cost, and its replay's incurred reads `≥`.
+- **A stopped run's ledger line no longer carries a copy of its spend**; every screen reads spend from the run's own sends.
 - **A round's generated candidates, critiques, steers and plans are filed in a typed record** with what each call was offered; the candidate view lists the round's grounded arms instead of guessing a candidate's panel from its quote.
 - **The live event stream resumes where it left off.** `events:subscribe?since=<sequence>&landing=<landing>` sends only what came after, and the app reopens a dropped stream from the last frame it read. A snapshot's `sequence` is now the last line it holds (one less than before).
 - **A run's readout names its cycle by the whole id** on its `Initialized` line, as every other page does.

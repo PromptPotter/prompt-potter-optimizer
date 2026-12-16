@@ -16,6 +16,7 @@ from journeys.served_leg import (
     a_fork_origin_reads_or_rescores,
     a_refused_arm_reads_by_its_key,
     a_renamed_row_runs_its_member,
+    a_replayed_outer_cell_is_metered,
     a_send_never_bills_past_its_hold,
     a_sends_parts_are_each_its_bill,
     a_waiting_send_names_holds_that_were_open,
@@ -184,3 +185,7 @@ def test_an_l4_fork_leaves_its_parents_inner_tree_and_replays_what_it_scored(
     otherwise_than_filed: dict[str, list[str]],
 ) -> None:
     _held(otherwise_than_filed, a_fork_leaves_its_parent_and_replays_its_cells)
+
+
+def test_a_replayed_outer_cell_is_metered_at_its_inner_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
+    _held(otherwise_than_filed, a_replayed_outer_cell_is_metered)

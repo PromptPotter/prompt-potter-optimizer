@@ -2982,6 +2982,18 @@
                 "title": "Cache Write Tokens",
                 "type": "integer"
               },
+              "incurred_unpriced_parts": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": 0,
+                "title": "Incurred Unpriced Parts"
+              },
               "incurred_unpriced_tokens": {
                 "default": 0,
                 "title": "Incurred Unpriced Tokens",
@@ -3011,6 +3023,18 @@
                 "default": 0,
                 "title": "Reasoning Tokens",
                 "type": "integer"
+              },
+              "unpriced_parts": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": 0,
+                "title": "Unpriced Parts"
               },
               "unpriced_tokens": {
                 "default": 0,
@@ -3059,6 +3083,18 @@
                 "default": 0.0,
                 "title": "Total Used Usd",
                 "type": "number"
+              },
+              "unpriced_parts": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": 0,
+                "title": "Unpriced Parts"
               },
               "unpriced_tokens": {
                 "default": 0,
@@ -7604,19 +7640,6 @@
           "default": null,
           "title": "Bench Rows"
         },
-        "cost": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Dollars sent, cumulative across attempts; reporting only, billed per call and entering no ledger",
-          "title": "Cost"
-        },
         "final_lift": {
           "anyOf": [
             {
@@ -7720,19 +7743,6 @@
           "description": "The rounds the inner cycle closed past its origin",
           "title": "Rounds",
           "type": "integer"
-        },
-        "tokens": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "Tokens used, cumulative across attempts; reporting only, as `sent_usd`",
-          "title": "Tokens"
         }
       },
       "required": [

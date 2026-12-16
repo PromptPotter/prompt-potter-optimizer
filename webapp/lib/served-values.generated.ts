@@ -2900,10 +2900,10 @@ export const SERVED: ServedValues = {
       "badge": "c?",
       "share_text": null
      },
-     "metered_usd_text": "$0.00162",
      "billed_usd_text": "$0.00162",
-     "rate_priced_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00162"
+     "incurred_usd_text": "$0.00162",
+     "metered_usd_text": "$0.00162",
+     "rate_priced_usd_text": "$0.00"
     },
     "backend": {
      "counted": true,
@@ -2919,10 +2919,10 @@ export const SERVED: ServedValues = {
       "badge": "c?",
       "share_text": null
      },
-     "metered_usd_text": "$0.00",
      "billed_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00"
+     "incurred_usd_text": "$0.00",
+     "metered_usd_text": "$0.00",
+     "rate_priced_usd_text": "$0.00"
     },
     "judge": {
      "counted": true,
@@ -2938,10 +2938,10 @@ export const SERVED: ServedValues = {
       "badge": "c?",
       "share_text": null
      },
-     "metered_usd_text": "$0.00",
      "billed_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00"
+     "incurred_usd_text": "$0.00",
+     "metered_usd_text": "$0.00",
+     "rate_priced_usd_text": "$0.00"
     },
     "diagnostic": {
      "counted": true,
@@ -2957,10 +2957,10 @@ export const SERVED: ServedValues = {
       "badge": "c?",
       "share_text": null
      },
-     "metered_usd_text": "$0.00",
      "billed_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00"
+     "incurred_usd_text": "$0.00",
+     "metered_usd_text": "$0.00",
+     "rate_priced_usd_text": "$0.00"
     },
     "bench": {
      "counted": true,
@@ -2976,20 +2976,20 @@ export const SERVED: ServedValues = {
       "badge": "c?",
       "share_text": null
      },
-     "metered_usd_text": "$0.00",
      "billed_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00"
+     "incurred_usd_text": "$0.00",
+     "metered_usd_text": "$0.00",
+     "rate_priced_usd_text": "$0.00"
     }
    },
    "bill": "$0.00162",
    "rate_priced_line": null,
    "replay_line": "0% of the search replayed",
    "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
-   "metered_usd_text": "$0.00162",
    "billed_usd_text": "$0.00162",
-   "rate_priced_usd_text": "$0.00",
-   "incurred_usd_text": "$0.00162"
+   "incurred_usd_text": "$0.00162",
+   "metered_usd_text": "$0.00162",
+   "rate_priced_usd_text": "$0.00"
   },
   NodeConfigParam: {
    "key": "persona",
@@ -4665,10 +4665,10 @@ export const SERVED: ServedValues = {
        "badge": "c?",
        "share_text": null
       },
-      "metered_usd_text": "$0.00162",
       "billed_usd_text": "$0.00162",
-      "rate_priced_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00162"
+      "incurred_usd_text": "$0.00162",
+      "metered_usd_text": "$0.00162",
+      "rate_priced_usd_text": "$0.00"
      },
      "backend": {
       "counted": true,
@@ -4684,10 +4684,10 @@ export const SERVED: ServedValues = {
        "badge": "c?",
        "share_text": null
       },
-      "metered_usd_text": "$0.00",
       "billed_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00"
+      "incurred_usd_text": "$0.00",
+      "metered_usd_text": "$0.00",
+      "rate_priced_usd_text": "$0.00"
      },
      "judge": {
       "counted": true,
@@ -4703,10 +4703,10 @@ export const SERVED: ServedValues = {
        "badge": "c?",
        "share_text": null
       },
-      "metered_usd_text": "$0.00",
       "billed_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00"
+      "incurred_usd_text": "$0.00",
+      "metered_usd_text": "$0.00",
+      "rate_priced_usd_text": "$0.00"
      },
      "diagnostic": {
       "counted": true,
@@ -4722,10 +4722,10 @@ export const SERVED: ServedValues = {
        "badge": "c?",
        "share_text": null
       },
-      "metered_usd_text": "$0.00",
       "billed_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00"
+      "incurred_usd_text": "$0.00",
+      "metered_usd_text": "$0.00",
+      "rate_priced_usd_text": "$0.00"
      },
      "bench": {
       "counted": true,
@@ -4741,20 +4741,20 @@ export const SERVED: ServedValues = {
        "badge": "c?",
        "share_text": null
       },
-      "metered_usd_text": "$0.00",
       "billed_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00"
+      "incurred_usd_text": "$0.00",
+      "metered_usd_text": "$0.00",
+      "rate_priced_usd_text": "$0.00"
      }
     },
     "bill": "$0.00162",
     "rate_priced_line": null,
     "replay_line": "0% of the search replayed",
     "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
-    "metered_usd_text": "$0.00162",
     "billed_usd_text": "$0.00162",
-    "rate_priced_usd_text": "$0.00",
-    "incurred_usd_text": "$0.00162"
+    "incurred_usd_text": "$0.00162",
+    "metered_usd_text": "$0.00162",
+    "rate_priced_usd_text": "$0.00"
    },
    "spend_by_round": {
     "rounds": [

@@ -278,8 +278,8 @@ class Connector:
     offer them."""
 
     reported_keys: tuple[str, ...] = ()
-    """Answer keys beyond its terms that land on ``PipelineData.cell_report``: a core channel no
-    node usage answers (an L4 cell's inner spend), or the facts its tape reads."""
+    """Answer keys beyond its terms that land on ``PipelineData.cell_report``: the facts its tape
+    reads, never a core channel's name."""
 
     @property
     def cell_report_keys(self) -> frozenset[str]:

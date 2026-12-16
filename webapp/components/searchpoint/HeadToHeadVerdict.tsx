@@ -114,8 +114,7 @@ function Tokens({ row }: { row: HeadToHeadRow }) {
   if (row.spend === null) return PLACEHOLDER;
   return Object.entries(row.spend.by_kind).map(([kind, b]) => (
     <span key={kind} className="l4-dim">
-      {kind}: {fmtCompact(b.reasoning_tokens)} reasoning · {fmtCompact(b.cache_write_tokens)} cache write
-      {b.incurred_unpriced_tokens > 0 ? ` · ${fmtCompact(b.incurred_unpriced_tokens)} at no price: cost unknown` : ""}{" "}
+      {kind}: {fmtCompact(b.reasoning_tokens)} reasoning · {fmtCompact(b.cache_write_tokens)} cache write{" "}
     </span>
   ));
 }

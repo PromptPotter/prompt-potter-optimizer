@@ -66,8 +66,10 @@ class TokenAccount(FrozenModel):
 
     @classmethod
     def from_step_tokens(cls, step_tokens: Mapping[str, StepUsage]) -> TokenAccount | None:
-        """``None`` where the row carries no entries: "reported nothing" is not "reported zero"."""
-        if not step_tokens:
+        """``None`` where the row carries no entries, or where a step reported no count (`reported_no_count`), mixed
+        with counted steps or not: "reported nothing" is not "reported zero", and a sum with an unknown part is
+        unknown, never the partial sum."""
+        if not step_tokens or any(usage.reported_no_count for usage in step_tokens.values()):
             return None
         return reduce(operator.add, (usage.tokens for usage in step_tokens.values()))
 
@@ -105,6 +107,16 @@ class StepUsage:
     reasked_stops: tuple[str, ...] = ()
     # The counts above sum every request the node sent; these left and reported no usage (a 5xx).
     unreported_attempts: int = 0
+
+    @property
+    def left_unreported(self) -> bool:
+        """An attempt of this step left and reported no usage: its bill is short."""
+        return self.unreported_attempts > 0
+
+    @property
+    def reported_no_count(self) -> bool:
+        """Every attempt left unreported: its zero counts are no count, never a measured zero."""
+        return self.left_unreported and not self.tokens.total
 
     @classmethod
     def from_wire(cls, entry: Mapping[str, object]) -> StepUsage:
@@ -491,8 +503,9 @@ class HeldBudget(FrozenModel):
     share: Budget
 
 
-def bill_is_floor(unpriced_tokens: int) -> bool:
-    return unpriced_tokens > 0
+def bill_is_floor(unpriced: int | None) -> bool:
+    """A sum leaving out *unpriced* parts (or tokens) nothing priced is a floor; ``None``, not counted, is one too."""
+    return unpriced is None or unpriced > 0
 
 
 def bill_or_rate_usd(cost_usd: float | None, rate_priced_usd: float | None) -> float | None:

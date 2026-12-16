@@ -75,6 +75,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.said import GLYPH
+from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
@@ -270,8 +271,10 @@ class ReadoutProjection(Projection):
 
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
         if record.spend is not None:
-            self._write(render_run_spend(record.spend))
-            self._stop_digest()
+            # The stop's ledger, folded once: its line and its digest read one rollup.
+            spent = self._campaigns.spend(self._bound.hop, LEDGER_SPEND).spend
+            self._write(render_run_spend(record.spend, MeteredSpend.of(spent, record.spend.meter)))
+            self._stop_digest(spent)
         state = record.state
         if not isinstance(state, Paused | Ended):
             # The arms gate is its narration row, then the act that answers it.
@@ -296,11 +299,11 @@ class ReadoutProjection(Projection):
         for line in rest:
             self._write(f"    {line}")
 
-    def _stop_digest(self) -> None:
+    def _stop_digest(self, spent: SpendRollup) -> None:
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
         hop, config = self._bound.hop, cycle_config(self._stores, self._bound.at).config
-        for line in render_spend_breakdown(self._campaigns.spend(hop, LEDGER_SPEND).spend):
+        for line in render_spend_breakdown(spent):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round and may have no scorer either.
         standing = self._cycle.standing

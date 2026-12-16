@@ -2353,8 +2353,7 @@
             "type": "number"
           },
           "billed_usd_text": {
-            "description": "SERVED: `billed_usd` in dollars.",
-            "readOnly": true,
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
             "title": "Billed Usd Text",
             "type": "string"
           },
@@ -2367,8 +2366,7 @@
             "type": "number"
           },
           "incurred_usd_text": {
-            "description": "SERVED: `incurred_usd` in dollars.",
-            "readOnly": true,
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
             "title": "Incurred Usd Text",
             "type": "string"
           },
@@ -2413,10 +2411,10 @@
           "incurred_usd",
           "tokens",
           "prefix",
-          "metered_usd_text",
           "billed_usd_text",
-          "rate_priced_usd_text",
-          "incurred_usd_text"
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "KindSpend",
         "type": "object"
@@ -3106,8 +3104,7 @@
             "type": "number"
           },
           "billed_usd_text": {
-            "description": "SERVED: `billed_usd` in dollars.",
-            "readOnly": true,
+            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
             "title": "Billed Usd Text",
             "type": "string"
           },
@@ -3121,8 +3118,7 @@
             "type": "number"
           },
           "incurred_usd_text": {
-            "description": "SERVED: `incurred_usd` in dollars.",
-            "readOnly": true,
+            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
             "title": "Incurred Usd Text",
             "type": "string"
           },
@@ -3194,10 +3190,10 @@
           "rate_priced_line",
           "replay_line",
           "buckets_line",
-          "metered_usd_text",
           "billed_usd_text",
-          "rate_priced_usd_text",
-          "incurred_usd_text"
+          "incurred_usd_text",
+          "metered_usd_text",
+          "rate_priced_usd_text"
         ],
         "title": "MeteredSpend",
         "type": "object"

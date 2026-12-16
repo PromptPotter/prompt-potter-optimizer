@@ -14,6 +14,7 @@ from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outc
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
+from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import CellUnscoreableError
@@ -66,7 +67,6 @@ INNER_CELL_TERMS: tuple[CellTerm, ...] = (
 )
 
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.
-# `cost` and `tokens` answer the core channels of those names: no node usage prices an inner run.
 _FACT_OF_KEY: dict[str, str] = {
     "held_out_origin": "bench_origin_level",
     "held_out_final_lift": "bench_final_lift",
@@ -74,8 +74,6 @@ _FACT_OF_KEY: dict[str, str] = {
     "peak_lift": "peak_lift",
     "rounds": "rounds_ran",
     "round_budget": "round_budget",
-    "cost": "sent_usd",
-    "tokens": "tokens",
 }
 
 # The per-row matrix the held-out area reads (`BenchCurve.rows`), banked whole on the cell's row.
@@ -86,14 +84,7 @@ BENCH_ROWS_KEY = "bench_rows"
 INNER_CAMPAIGN_KEY = "inner_campaign"
 
 # What the connector reports beside its terms (`Connector.reported_keys`).
-INNER_REPORTED_KEYS: tuple[str, ...] = (
-    INNER_FACTS_KEY,
-    BENCH_ROWS_KEY,
-    INNER_CAMPAIGN_KEY,
-    "held_out_lift_se",
-    "cost",
-    "tokens",
-)
+INNER_REPORTED_KEYS: tuple[str, ...] = (INNER_FACTS_KEY, BENCH_ROWS_KEY, INNER_CAMPAIGN_KEY, "held_out_lift_se")
 
 
 class _HoldsItsProxies(FrozenModel):
@@ -224,8 +215,6 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         round_budget=result.final.round_budget,
         bench_origin_level=bench_origin,
         bench_final_lift=(None if bench_origin is None or bench_last is None else bench_last - bench_origin),
-        sent_usd=result.spend.sent_usd,
-        tokens=result.spend.total_tokens_used,
         # One scale for every level (`LevelSeries.stamp`): its first fitted reading names it.
         calibration_model=next(
             (
@@ -237,6 +226,31 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         ),
         nodes_called=sorted(result.spend.by_node),
     )
+
+
+def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
+    """The inner run's bill, one step per node that sent: its counts as its bucket holds them; its cost where every
+    call reported one; none where any was priced at our rate or at no price, and each no-price call that counted no
+    token an attempt that left unreported."""
+    steps: dict[str, StepUsage] = {}
+    for node, bucket in result.spend.by_node.items():
+        unpriced = bucket.unpriced_parts or 0
+        if not (bucket.sent or unpriced):
+            continue
+        tokens = TokenAccount(
+            input=bucket.input_tokens,
+            output=bucket.output_tokens,
+            reasoning=bucket.reasoning_tokens or None,
+            cache_read=bucket.cache_read_tokens or None,
+            cache_write=bucket.cache_write_tokens or None,
+        )
+        reported = not bucket.bill_floor and bucket.rate_priced_usd == 0
+        steps[node] = StepUsage(
+            tokens=tokens,
+            cost_usd=bucket.used_usd if reported else None,
+            unreported_attempts=unpriced if unpriced and not bucket.unpriced_tokens else 0,
+        )
+    return steps
 
 
 def _held_forward(levels: Sequence[float], result: CycleResult) -> list[float]:

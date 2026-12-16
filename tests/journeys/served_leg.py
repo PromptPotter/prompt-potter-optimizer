@@ -73,6 +73,7 @@ from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.command_payloads import MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.dashboard_rows import DashboardCandidate
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
@@ -83,6 +84,7 @@ from promptpotter.domain.hierarchy import (
     InnerCycleOutline,
     entries_under,
 )
+from promptpotter.domain.l4.proxies import INNER_CAMPAIGN_KEY
 from promptpotter.domain.money_text import bill_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason, stop_reason_outcome
@@ -399,7 +401,7 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
                 price, sent = bill["price"], send["input_tokens"] + send["output_tokens"]
                 billed[n, kind] += price["usd"] if price["read"] == "reported" else 0.0
                 tokens += sent
-                unpriced |= sent > 0 and price["read"] == "unread"
+                unpriced |= price["read"] == "unread"
         by_round, metered = cycle.dashboard.spend_by_round, cycle.dashboard.spend_metered
         served: dict[tuple[int, str], float] = {
             (n, kind): usd
@@ -700,6 +702,57 @@ def a_drifted_fork_resume_is_refused(leg: ServedLeg) -> Iterator[str]:
     index = None if job is None or job.hop is None else leg.stores.campaigns.load(job.hop, moment=None)
     if index is None or index.parent_cycle_id is None:
         yield f"the refused job {line['job_id']} held {job and job.hop}, no fork's cycle"
+
+
+def a_replayed_outer_cell_is_metered(leg: ServedLeg) -> Iterator[str]:
+    """A second L4 campaign replaying the first's outer cells files a `replayed` part for each, each metered on the
+    account book, and its incurred spend is what those meters priced: the bills of the inner campaigns its replayed
+    rows name, at their prices (D3). Judged on `l4-replayed` alone, whose cached cells are its vacuity guard."""
+    if leg.stores.root.projects_root.parent.parent.name != f"{L4}-replayed":
+        return
+    first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
+    scored = {
+        c.campaign_id: [
+            line["result"]
+            for line in _jsonl(leg.stores.campaigns.layout(c.root_hop).ledger)
+            if line["record_type"] == "sample_scored"
+        ]
+        for c in (first, later)
+    }
+    if any(cell["cached"] for cell in scored[first.campaign_id]):
+        yield f"{first.campaign_id}, the first, replayed a cell"
+    cached = [cell for cell in scored[later.campaign_id] if cell["cached"]]
+    if not cached:
+        yield f"held vacuously: {later.campaign_id} replayed no cell"
+        return
+    lines = _jsonl(leg.stores.campaigns.layout(later.root_hop).ledger)
+    parts = [line["money"] for line in lines if line["record_type"] == "token_usage"]
+    replays = [part["replay_id"] for part in parts if part["record_type"] == "replayed"]
+    book = _jsonl(leg.stores.charges.path)
+    meters = {line["replay_id"]: line for line in book if line["record_type"] == "replay_metered"}
+    keys = {cell["sample_key"] for cell in cached}
+    if len(replays) < len(keys) or not set(replays) <= set(meters):
+        yield (
+            f"{later.campaign_id} replayed {len(keys)} cells, filed {len(replays)} replayed parts, "
+            f"{len(set(replays) & set(meters))} of them metered on the book"
+        )
+    priced = sum(meters[r]["price"]["usd"] for r in replays if r in meters and meters[r]["price"]["usd"] is not None)
+    spent = leg.stores.campaigns.spend(later.root_hop, LEDGER_SPEND).spend
+    incurred = sum(kind.incurred_usd for kind in spent.by_kind.values())
+    if incurred <= 0 or not isclose(incurred, priced, abs_tol=1e-9):
+        yield f"{later.campaign_id} serves ${incurred} incurred, its replays metered ${priced}"
+    # What the cells it replayed cost at their prices: the bills of the inner campaigns its rows name.
+    inner = {cell["pipeline_data"]["cell_report"][INNER_CAMPAIGN_KEY] for cell in cached}
+    holds = {line["hold_id"]: line["ledger"] or "" for line in book if line["record_type"] == "hold"}
+    billed = sum(
+        line["price"]["usd"]
+        for line in book
+        if line["record_type"] == "bill"
+        and line["price"]["read"] in ("reported", "rate_priced")
+        and any(f"/campaigns/{c}/" in holds[line["hold_id"]] for c in inner)
+    )
+    if not isclose(priced, billed, abs_tol=1e-9):
+        yield f"{later.campaign_id}'s replays metered ${priced}, the inner campaigns its rows name billed ${billed}"
 
 
 def dataset_log_grades_under_its_buyers(leg: ServedLeg) -> Iterator[str]:
@@ -1463,6 +1516,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
     Invariant(authored_arm_measured_inner, ((FULL, f"{L4}-authored"),)),
+    Invariant(a_replayed_outer_cell_is_metered, ((FULL, f"{L4}-replayed"),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
     Invariant(an_unread_band_is_filed_unread, ((FULL, REPLICATED_UNREAD),)),
