@@ -253,7 +253,7 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line,
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, inner_tree
 from promptpotter.presentation.cli import main as cli_main
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import NotFoundError, PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.import_walk import imported_files
@@ -370,6 +370,8 @@ L4_FAMILY = "promptpotter-self"
 L4_BENCHMARKS = (DATASET, "justlogic/d234-held")
 # An L4 outer paused after round 1, its diverged resume forked at run init, paused after a round and resumed.
 L4_FORKED_RESUMED = f"{L4}-forked-resumed"
+# Its twin paused inside round 1, an inner run of it unfinished, whose cells the fork's fresh run replays.
+L4_FORKED_IN_WALK = f"{L4}-forked-in-walk"
 # That outer's rounds: the fork's first round runs before its pause, the rest after.
 L4_FORKED_ROUNDS = 3
 HEALED = "healed"
@@ -1885,6 +1887,60 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
     )
 
 
+async def pausing_inside_l4_round(stores: Stores, round_num: int) -> None:
+    """The pause an operator presses on an L4 outer once it has entered *round_num* and an inner run spawned
+    in it has scored a cell. A watcher beside the launch, not a `before_answer` act: that round's inner runs
+    replay their cells off the archive, so no backend answer would ever ask it."""
+    hop, before, size = None, None, -1
+    while True:
+        await asyncio.sleep(0)
+        if hop is None:
+            if not stores.campaigns.list_campaigns(lifecycle="all"):
+                continue
+            hop = _run_hop(stores)
+        if before is None:
+            ledger = stores.campaigns.layout(hop).ledger
+            if not ledger.is_file() or ledger.stat().st_size == size:
+                continue
+            size = ledger.stat().st_size
+            if not any(r["record_type"] == "round_entered" and r["round"] == round_num for r in _jsonl(ledger)):
+                continue
+        try:
+            runs = _inner_runs(stores)
+        except NotFoundError:
+            continue  # an inner campaign read between its directory and its record: the next turn reads it
+        if before is None:
+            before = {cell for cell, _ in runs}
+        elif any(cells_scored(cycle) for cell, cycle in runs if cell not in before):
+            await _pressed(stores, _paused(hop, "offline: inside an L4 round"))
+            return
+
+
+def cells_scored(cycle: Path) -> int:
+    """The cells *cycle*'s own ledger filed scored."""
+    return sum(r["record_type"] == "sample_scored" for r in _jsonl(CycleLayout(cycle).ledger))
+
+
+def inside_walk(stores: Stores, hop: CycleHop, round_num: int) -> None:
+    """The builder's own check of a launch paused inside *round_num*: the round entered and not closed, an
+    inner run unfinished and one with a scored cell; it prints each inner run's last stop and scored cells."""
+    outer = _jsonl(stores.campaigns.layout(hop).ledger)
+    entered = {r["round"] for r in outer if r["record_type"] == "round_entered"}
+    closed = {r["round"] for r in outer if r["record_type"] == "round_closed"}
+    runs: dict[str, tuple[str | None, int]] = {}
+    for cell, cycle in _inner_runs(stores):
+        ledger = _jsonl(CycleLayout(cycle).ledger)
+        stopped = [r["state"].get("stop_reason") for r in ledger if r["record_type"] == "run_phase"]
+        runs[cell] = (stopped[-1] if stopped else None, cells_scored(cycle))
+    unfinished = [stop for stop, _ in runs.values() if stop in (None, StopReason.PAUSED)]
+    if round_num not in entered or round_num in closed or not unfinished or not any(n for _, n in runs.values()):
+        raise SystemExit(
+            f"offline run: the L4 outer paused inside round {round_num} entered {sorted(entered)}, closed"
+            f" {sorted(closed)}, its inner runs {runs}"
+        )
+    print(f"paused inside round {round_num}: entered {sorted(entered)}, closed {sorted(closed)}; inner runs {runs}")
+
+
 def inner_ledger_lines(stores: Stores, hop: CycleHop) -> dict[str, int]:
     """*hop*'s inner tree: per campaign, the lines its cycles' ledgers hold."""
     campaigns = inner_tree(stores, (hop,)).campaigns
@@ -1894,19 +1950,33 @@ def inner_ledger_lines(stores: Stores, hop: CycleHop) -> dict[str, int]:
     return dict(held)
 
 
-async def run_l4_forked(workspace: Path, member: str, *, rows: int) -> None:
+async def run_l4_forked(workspace: Path, member: str, *, rows: int, pause_in_walk: int | None = None) -> None:
     """`L4_FORKED_RESUMED`: *member*'s outer paused after round 1 and resumed under an edited proposer, which forks at
     run init; the fork pauses after its first round of its own and a second call, a new session, resumes it. Its read
-    files both cycles and the parent's inner tree as the fork found it."""
+    files both cycles and the parent's inner tree as the fork found it. *pause_in_walk* (`L4_FORKED_IN_WALK`) pauses the
+    outer inside that round instead, an inner run of it left unfinished."""
     dataset, config, harness, stores = l4_world(workspace, member, rows=rows, gated=False)
     raw = config.model_dump(mode="json", exclude_unset=True)
     raw["optimization"]["budget"]["rounds"] = L4_FORKED_ROUNDS
     config = CampaignConfig.model_validate(raw)
+    watching = None if pause_in_walk is None else asyncio.create_task(pausing_inside_l4_round(stores, pause_in_walk))
     session, result = await run_campaign(
-        dataset, stated(config), stores=stores, readout_sink=print, budget=Budget(), step_rounds=1, mode=RunMode()
+        dataset,
+        stated(config),
+        stores=stores,
+        readout_sink=print,
+        budget=Budget(),
+        step_rounds=1 if watching is None else None,
+        mode=RunMode(),
     )
+    if watching is not None and watching.done():
+        watching.result()  # a watcher that died raises here, never into a log
+    elif watching is not None:
+        watching.cancel()
     if result.end.reason != StopReason.PAUSED:
         raise SystemExit(f"offline run: the L4 outer ended {result.end.reason}, never paused")
+    if pause_in_walk is not None:
+        inside_walk(stores, session.hop, pause_in_walk)
     shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
     paused = session.hop
     parent_inner = inner_ledger_lines(stores, paused)
@@ -3448,6 +3518,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
         Leg("potter", RENAMED_ROWS, ("--renamed-rows",), "rows named apart from their members"),
+        Leg(
+            "potter",
+            L4_FORKED_IN_WALK,
+            (f"--l4-forked={L4_SMOKE}", "--pause-in-walk=1"),
+            "an L4 outer paused inside a round, its fork resumed",
+        ),
     ]
 
 
@@ -3598,7 +3674,7 @@ def run_child_leg(args: argparse.Namespace) -> None:
                 run_controlled(workspace, rounds=args.rounds, rows=args.rows, foreign=args.child == CONTROLLED[0])
             )
         elif args.l4_forked:
-            asyncio.run(run_l4_forked(workspace, args.l4_forked, rows=args.rows))
+            asyncio.run(run_l4_forked(workspace, args.l4_forked, rows=args.rows, pause_in_walk=args.pause_in_walk))
         elif args.rebase:
             asyncio.run(run_rebasing(workspace, rounds=args.rounds, rows=args.rows))
         elif args.gated:
