@@ -18304,6 +18304,7 @@
               "sample_scored",
               "sample_started",
               "scoring_locked",
+              "send_waiting",
               "spawned",
               "standing_budget",
               "token_usage",

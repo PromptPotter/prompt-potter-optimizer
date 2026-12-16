@@ -38,7 +38,7 @@ from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
 from promptpotter.infrastructure.store.io import rung_until
-from promptpotter.shared.errors import SendRefusedError
+from promptpotter.shared.errors import HostAllowanceExhaustedError, SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -585,14 +585,30 @@ class _ScoringPhase[K: Hashable]:
     async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
         calls = self.outstanding()
         full = self.client.room(self) <= 0
-        if not calls and not full:
-            if self.book is not None and self.cell is not None and self.affordable() == 0:
-                # Raises the refusal `hold` would, naming the ceiling that binds, and holds nothing.
-                self.book.refuse_unless_room((self.cell, self.cell), self.label.kind, NEXT_CELL, self.payer)
-            at = f"{len(walk.results)}/{walk.budget}"
-            raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
-        watched = set[asyncio.Future[Any]](calls)
         polls: list[asyncio.Future[object]] = []
+        if not calls and not full:
+            # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds (a full
+            # enclosing level included: no wait on a sibling run); where only other holds fill this book's room,
+            # the phase waits for the book's next write to change what it reads.
+            book, cell, payer = self.book, self.cell, self.payer
+            if (
+                book is None
+                or cell is None
+                or self.affordable() != 0
+                or not (waits_on := book.reading(cell, self.label, what=NEXT_CELL, paid_by=payer))
+            ):
+                at = f"{len(walk.results)}/{walk.budget}"
+                raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
+
+            def read_moved() -> bool | None:
+                try:
+                    return None if book.reading(cell, self.label, what=NEXT_CELL, paid_by=payer) == waits_on else True
+                except SendRefusedError, HostAllowanceExhaustedError:
+                    # The phase's next wait raises it.
+                    return True
+
+            polls.append(asyncio.ensure_future(rung_until(read_moved, book.charges.path)))
+        watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:
             # A press is a command on its control's log, whose append rings this wait.

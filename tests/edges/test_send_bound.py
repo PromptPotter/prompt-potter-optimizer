@@ -26,6 +26,16 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.shared.errors import CellInfrastructureError, ErrorCategory
 
 
+def _seam() -> Any:
+    from promptpotter.connectors import harbor  # extras: harbor
+
+    call = NodeCall(model="gpt-x", provider="openai", max_tokens=100)
+    episode: tuple[Any, ...] = (
+        "q", {}, Path(), "reward", "terminus-2", {}, call, 1000, None, "docker", False, None, False, (), (),
+    )  # fmt: skip
+    return harbor._AgentModel(harbor._Episode(*episode))
+
+
 @pytest.mark.usefixtures("run_bound")
 def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_retried(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -132,8 +142,6 @@ class _AgentCells(NamedTuple):
 def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
     """A cell billed send by send through the agent's model seam; its fourth turn hangs while
     `cut_short` holds."""
-    from promptpotter.connectors import harbor  # extras: harbor
-
     wire = _priced_wire(offline)
     jobs = tmp_path / "jobs"
     turns: list[Any] = []
@@ -142,7 +150,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
     three_answered = asyncio.Event()
 
     async def episode_run(*_args: Any) -> dict[str, Any]:
-        seams.append(seam := harbor._AgentModel(NodeCall(model="gpt-x", provider="openai", max_tokens=100), 1000))
+        seams.append(seam := _seam())
         for n in range(4):
             wire.hang = cut_short[0] and n == 3
             turns.append(await seam.call(f"turn {n}"))
@@ -210,13 +218,11 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
 
 @pytest.mark.usefixtures("run_bound")
 def test_an_agent_whose_sends_died_on_a_5xx_never_measured_the_prompt(offline: Router) -> None:
-    from promptpotter.connectors import harbor  # extras: harbor
-
     wire = _priced_wire(offline)
     wire.down = True
 
     async def downed_turn() -> Any:
-        seam = harbor._AgentModel(NodeCall(model="gpt-x", provider="openai", max_tokens=100), 1000)
+        seam = _seam()
         with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)), pytest.raises(FailedSendError):
             await seam.call("turn")
         return seam
@@ -233,13 +239,11 @@ def test_an_agent_whose_sends_died_on_a_5xx_never_measured_the_prompt(offline: R
 
 @pytest.mark.usefixtures("run_bound")
 def test_an_agents_own_retries_resend_nothing_past_the_one_send_budget(offline: Router) -> None:
-    from promptpotter.connectors import harbor  # extras: harbor
-
     wire = _priced_wire(offline)
     wire.down = True
 
     async def retried_turn() -> None:
-        seam = harbor._AgentModel(NodeCall(model="gpt-x", provider="openai", max_tokens=100), 1000)
+        seam = _seam()
         with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
             # terminus-2's `_query_llm` tries a failed query three times.
             for _try in range(3):

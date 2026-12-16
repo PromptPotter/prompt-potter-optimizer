@@ -58,7 +58,7 @@ from promptpotter.infrastructure.docker_host import (
     machine_step,
     producer_scratch,
 )
-from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
+from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, send_bound
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
 from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
@@ -71,6 +71,7 @@ from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yam
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     BackendAnswerError,
+    CellHaltedError,
     CellInfrastructureError,
     CellUnscoreableError,
     ConflictError,
@@ -117,8 +118,11 @@ INSTRUMENT_KEY = "harbor_instrument"
 _SEND_KEYS = ("temperature", "top_p", "reasoning_effort", "max_tokens")
 # What terminus-2 itself reads.
 _TERMINUS_KEYS = ("max_turns", "parser_name", "enable_summarize", "store_all_messages")
+# The most input one send may carry: the hold is sized on it, terminus-2 reads it off
+# `get_model_context_limit`, never its kwargs, and `_AgentModel` halts a send past it.
+_CONTEXT_LIMIT_KEY = "context_limit"
 # Owned by `nodes.agent.config`, so a panel's `agent.kwargs` may set none of them.
-AGENT_KWARG_KEYS = frozenset((*_SEND_KEYS, *_TERMINUS_KEYS))
+AGENT_KWARG_KEYS = frozenset((*_SEND_KEYS, *_TERMINUS_KEYS, _CONTEXT_LIMIT_KEY))
 # What terminus-2 hands its own sender, which `_AgentModel` replaces: set, each would reach no wire.
 _DISCARDED_SENDER_KEYS = frozenset(
     {
@@ -439,9 +443,11 @@ def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: Ha
         raise OperatorInputError(f"{where} declares no `max_turns`, so its sends have no bound")
     summarized = _TERMINUS_SUMMARY_CALLS if backend.get("enable_summarize", True) else 0
     # Our client holds each send at the dearest host: its gateway route falls back, capped.
+    limit = backend.get(_CONTEXT_LIMIT_KEY)
     return sent_llm_bound(
         where, pair, cfg.max_tokens,
         attempts=int(turns) * (1 + summarized),
+        context_limit=None if limit is None else int(limit),
     )  # fmt: skip
 
 
@@ -924,8 +930,9 @@ class _Episode:
     agent_kwargs: dict[str, Any]
     # The agent node's config: what `_AgentModel` sends on.
     call: NodeCall
-    # The model's input window off its card, which terminus-2 summarizes against.
-    window: int | None
+    # The input limit the episode runs under, which terminus-2 summarizes against and `_AgentModel`
+    # halts past: the `context_limit` the node declares, else the model's window off its card.
+    context_limit: int | None
     declared: _AgentDeclares | None
     environment: str
     cached: bool
@@ -972,7 +979,9 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
         agent_name=agent_name,
         agent_kwargs=agent_kwargs,
         call=call,
-        window=context_window(call.model, call.provider),
+        context_limit=int(limit)
+        if (limit := backend.get(_CONTEXT_LIMIT_KEY)) is not None
+        else context_window(call.model, call.provider),
         declared=declared,
         environment=agent_cfg["environment"],
         cached=panel.package_cache in PACKAGE_CACHE_SCOPES,
@@ -1035,22 +1044,24 @@ class _AgentModel:
     """terminus-2's model (``agent._llm``): each of its sends goes out on the wallet door's client
     (`keyed_client`), admitted, paced and billed there, on the account's own key first."""
 
-    def __init__(self, call: NodeCall, window: int | None) -> None:
+    def __init__(self, episode: _Episode) -> None:
+        call, limit = episode.call, episode.context_limit
         model, provider = call.model, call.provider
-        if not model or not provider or window is None:
+        if not model or not provider or limit is None:
             raise RuntimeError(
                 f"harbor connector: a trial reached its agent naming model {model!r} on provider "
-                f"{provider!r} with window {window!r}, which `_sent_spend_bound` refuses before a "
+                f"{provider!r} with context limit {limit!r}, which `_sent_spend_bound` refuses before a "
                 "cell is bought."
             )
         self._client = keyed_client(provider)
-        self._call, self._model, self._provider, self._window = call, model, provider, window
+        self._episode, self._call, self._model, self._provider = episode, call, model, provider
+        self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
         self._answered = 0
         self._cost: float | None = 0.0
-        # A refusal, or a fault its send budget closed, is raised again on every later call:
+        # A refusal, a halt, or a fault its send budget closed, is raised again on every later call:
         # terminus-2 retries a failed query (`_query_llm`) past the one budget, unsent.
-        self._ended: SendRefusedError | FailedSendError | None = None
+        self._ended: SendRefusedError | FailedSendError | CellHaltedError | None = None
 
     async def call(
         self,
@@ -1075,6 +1086,16 @@ class _AgentModel:
             top_p=call.top_p,
             route_order=call.route_order,
         )
+        # Counted as the client's hold counts it (`send_bound`), so the halt and the hold read one number.
+        sized = send_bound(None, sent={"messages": request.messages}, max_tokens=call.max_tokens).input_tokens
+        if sized > self._context_limit:
+            self._ended = CellHaltedError(
+                f"harbor task {self._episode.query!r} was stopped: its agent asked to send about {sized} "
+                f"input tokens, past the `{_CONTEXT_LIMIT_KEY}: {self._context_limit}` its spend bound was "
+                f"sized on (nodes.{AGENT_NODE}.config); nothing was sent.",
+                spent=_sum_spend([_step_tokens(self.spent, self.cost_usd, self._episode)]),
+            )
+            raise self._ended
         try:
             reply = await self._client.chat(request, label=_AGENT_SEND)
         except ContextOverflowError as exc:
@@ -1111,7 +1132,7 @@ class _AgentModel:
         )
 
     def get_model_context_limit(self) -> int:
-        return self._window
+        return self._context_limit
 
     def get_model_output_limit(self) -> int | None:
         return self._call.max_tokens
@@ -1125,8 +1146,10 @@ class _AgentModel:
         return self._cost if self._answered else None
 
     def failure(self, result: TrialResult) -> tuple[str, ErrorCategory] | None:
-        """What ended the episode that was never the prompt's doing; our own refusal raises."""
-        if isinstance(ended := self._ended, SendRefusedError):
+        """What ended the episode that was never the prompt's doing; our own refusal or halt raises."""
+        if isinstance(ended := self._ended, CellHaltedError):
+            raise ended
+        if isinstance(ended, SendRefusedError):
             if ended.category not in NOT_THE_PROMPT:
                 raise ended
             return str(ended)[:300], ended.category
@@ -1170,7 +1193,7 @@ async def _attempt(episode: _Episode) -> _Ran:
 
     prompt, in_system_prompt = episode.prompt, episode.in_system_prompt
     seamed = episode.declared is not None and episode.declared.model_seam
-    model = _AgentModel(episode.call, episode.window) if seamed else None
+    model = _AgentModel(episode) if seamed else None
     if episode.cached:
         with machine_step():
             await ensure_package_cache()
