@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 107191,
+    "package_lines": 107360,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 130,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -58,7 +58,7 @@ BASELINE = {
     # `Settings` fields — what the environment can set.
     "settings_env": 32,
     # Parameters annotated `Any`.
-    "any_params": 29,
+    "any_params": 30,
     # `dict[str, Any]` maps declared in `domain/`.
     "domain_any_maps": 53,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.

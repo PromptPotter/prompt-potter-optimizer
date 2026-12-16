@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **An optimizer plugin's node can answer in its own structured reply**: the reply schema is read from the member that declares it, and the `resolved_schemas.json` files beside the shipped manifests are gone.
+- **A manifest row that names a member no longer states a `type`**; manifests you keep in your install are rewritten by the update.
+- **A connector plugin declares its own `source:` recipe**: its keys are checked from the connector's declaration, where a recipe the core did not list was refused.
 - **Cells measured before this update are measured again**: every optimizer's identity moves with this update, so a new campaign does not reuse a cell banked before it. A campaign you already ran resumes with a note that its optimizer changed since; the first head-to-head arm of each optimizer started after the update counts as replicate 1.
 - **The Leader pane shows a winner's standing** (rounds without an advance, candidates tested, search spend, worked time) and each subject's θ with its se and ruler; every estimate shows its standard error; the Candidates pane lists the arms triggered onto the origin panel; on a phone each set folds into a details row. The evidence read no longer serves the environment table, rank agreement, lift profiles, edit spread, spend-vs-order, a head-to-head arm's guard inputs or its cost ratios, so `promptpotter evidence` no longer prints them.
 - **A hand-written arm can now edit an optimizer's `answer_format`**: an arm you submit for a self-optimization run may change the output-format text of the inner optimizer's `l1_generate` node, where it was refused as an unknown param. **Self-optimization campaigns you already ran can no longer be resumed; start a fresh one.**

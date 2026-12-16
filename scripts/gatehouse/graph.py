@@ -441,7 +441,7 @@ CHECKS: tuple[Check, ...] = (
         "optimizer-plugin",
         "py",
         optimizer_plugin,
-        mb=275,  # 218 Windows
+        mb=348,  # 278 Windows (the desk, r10b's landing, 2026-12-16; 245-272 at the landings before it)
         tier="landing",
         reads=(
             *OFFLINE_RUN_READS,

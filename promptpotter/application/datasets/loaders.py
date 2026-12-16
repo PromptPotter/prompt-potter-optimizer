@@ -15,7 +15,7 @@ from promptpotter.application.datasets.tabular_ingest import materialize_samples
 from promptpotter.connectors.protocol import PanelRecipe
 from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.dataset_source import BANK_SEED, Source, SourceKind, stratified
+from promptpotter.domain.dataset_source import BANK_SEED, PANEL_RECIPES, Recipe, Source, SourceKind, stratified
 from promptpotter.domain.dataset_start import StartBlock, unstartable
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import JobSearchPoint
@@ -187,9 +187,11 @@ def _repo_file(src: Source, out_dir: Path) -> None:
     write_bytes(out_dir / MATERIALIZED_PANEL_FILE, source_file(src, src["path"]).encode("utf-8"))
 
 
-PANEL_RECIPES: dict[str, PanelRecipe] = {"repo_file": PanelRecipe(_repo_file, lambda _src: None)}
+CORE_PANEL_RECIPES: dict[str, PanelRecipe] = {
+    "repo_file": PanelRecipe(_repo_file, lambda _src: None, Recipe(("path", "tasks")))
+}
 """A recipe that BUILDS a connector-owned panel and the task directories it names, into the tenant
-tier; a connector declares its own beside these (`Connector.panel_recipes`)."""
+tier; a connector declares its own beside these (`Connector.panel_recipes`), one roster (`PANEL_RECIPES`)."""
 
 
 def _annotated(annotation: object) -> list[type]:
@@ -264,16 +266,15 @@ def builds_bank(dataset: DatasetDefinition) -> bool:
     if dataset.owner is not None and dataset.owner.owns_panel:
         return True
     src = dataset.source
-    return src is not None and (src.recipe in BANK_RECIPES or src.recipe in PANEL_RECIPES)
+    return src is not None and (src.recipe in BANK_RECIPES or src.recipe in PANEL_RECIPES.rows)
 
 
 def build_panel(stores: Stores, dataset: DatasetDefinition) -> None:
     """A panel recipe materializes into the tenant tier, never beside the definition — on demand,
     per account, so no account depends on another having built it. A panel is laid again unless its
     stamp (the code the recipe calls, its `source:`, what it reads beside it) is the one beside it."""
-    src, connector = dataset.source, dataset.owner
-    recipes = {**PANEL_RECIPES, **(connector.panel_recipes if connector else {})}
-    if src is None or (recipe := recipes.get(src.recipe)) is None:
+    src = dataset.source
+    if src is None or (recipe := PANEL_RECIPES.rows.get(src.recipe)) is None:
         return
     panel_dir = stores.tenant_datasets.materialized_panel_dir(dataset.name)
     stamp = stable_hash([_source_identity(recipe.lay, src), recipe.reads(src)]).encode()

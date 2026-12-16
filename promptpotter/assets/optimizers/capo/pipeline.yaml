@@ -27,13 +27,11 @@ main:
 nodes:
   # Run init's: the demo rows `capo_init` and `few_shot` draw shots from, the whole partition.
   demo_pool:
-    type: algorithm
     member: demo_pool
     config:
       active: ['*']
   # b = 30, z_max = 10 (App. C.4); the blocks are the pool's first, never shuffled (App. C.4).
   blocks:
-    type: sampler
     member: blocks
     config:
       block_size: 30
@@ -42,7 +40,6 @@ nodes:
   # population: a tournament of 1 draws by no score. The paper's merge is symmetric, so which one
   # is main is only the order `capo_crossover` names them in.
   mating:
-    type: algorithm
     member: mating
     makes: crossovers
     config:
@@ -53,7 +50,6 @@ nodes:
   # target's to match it. The paper states no decoding temperature; 1.0 is the vLLM sampling default it ran
   # under (App. C.1).
   capo_crossover:
-    type: llm
     member: rewrite
     member_data:
       form: tag
@@ -69,12 +65,10 @@ nodes:
       rewrites: prompt
   # A child's shots are a sample of its parents' union, as many as their mean count (§4).
   shot_crossover:
-    type: algorithm
     member: shot_crossover
     makes: mixed examples
     config: {}
   capo_mutate:
-    type: llm
     member: rewrite
     member_data:
       form: tag
@@ -89,20 +83,17 @@ nodes:
       rewrites: prompt
   # k_max = 5 (App. C.4); the shot mutation adds, drops or keeps one shot, then shuffles (§4).
   few_shot:
-    type: algorithm
     member: few_shot
     makes: example tweaks
     config:
       k_max: 5
   # The race runs over the population and its offspring together (Alg. 1 line 12).
   population_rejoin:
-    type: algorithm
     member: population_rejoin
     makes: the standing population
     config: {}
   # α = 0.2 (App. C.4); a paired t-test, uncorrected (§4).
   paired_t:
-    type: eliminator
     member: paired_t
     config:
       alpha: 0.2
@@ -111,12 +102,10 @@ nodes:
     config: {}
   # The race's survivors ranked on CAPO's objective (§4), best first.
   population:
-    type: selector
     member: population
     config: {}
   # μ = 10 (App. C.4): the population kept, and the arms the `paired_t` race keeps.
   survival:
-    type: algorithm
     member: survival
     config:
       size: 10
@@ -124,7 +113,6 @@ nodes:
   # them, each given 0..k_max shots (Alg. 1 lines 3-8). γ = 0.05 (App. C.4) prices the length in
   # CAPO's objective, which `paired_t` and `population` both rank on; this node sets it.
   capo_init:
-    type: llm
     member: capo_init
     config:
       prompt_family: capo_init

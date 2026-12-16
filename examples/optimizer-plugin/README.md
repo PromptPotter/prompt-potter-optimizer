@@ -2,14 +2,14 @@
 
 The smallest optimizer the bench runs from outside the package: its node members registered through
 entry points, its manifest a folder in the install — nothing under `promptpotter/` names it. Copy
-the directory, rename `example`, and replace the three members.
+the directory, rename `example`, and replace the four members.
 
 | File | What it is |
 |---|---|
 | `pyproject.toml` | The registration: one `promptpotter.optimizer_nodes` entry per member, under the name a manifest row's `member` says. |
-| `example/pipeline.yaml` | The manifest. `default` walks the rows `draw`, `rephrase`, `score` and `keep`: a sampler, the proposing member `propose`, the bench's measurement and a selector, each row named apart from its `member` — the least a round takes. Its folder's name is what `optimization.optimizer` selects. |
-| `example_optimizer/members.py` | The three members. Every arm the `rephrase` row makes carries the variation `example:rephrase` in its lineage: a row's name, never its member's. |
-| `example_optimizer/prompts.py` | What `propose` sends. |
+| `example/pipeline.yaml` | The manifest. `default` walks the rows `draw`, `rephrase`, `reword`, `score` and `keep`: a sampler, the proposing member `propose`, the member `reword` adding one arm answered in its own reply model (`schema_family`), the bench's measurement and a selector, each row named apart from its `member` — the least a round takes. Its folder's name is what `optimization.optimizer` selects. |
+| `example_optimizer/members.py` | The four members. Every arm the `rephrase` row makes carries the variation `example:rephrase` in its lineage: a row's name, never its member's. |
+| `example_optimizer/prompts.py` | What `propose` and `reword` send. |
 
 ## Install and check
 
@@ -21,9 +21,9 @@ python -c "from promptpotter.application.optimizer_manifest import optimizer_nam
 
 It lists `example` beside the shipped optimizers: a folder `<home>/optimizers/<name>/` holding a
 `pipeline.yaml` is an optimizer, under any name none ships (a shipped name's folder there is that
-manifest's shadow). `GET /optimizers` serves it with its folder as its `origin`. A node of it may
-bind only a reply schema a shipped optimizer registers (`resolved_schemas.json`); any other is
-refused at selection. A row whose `member` is the library's `rewrite` needs no code at all: its
+manifest's shadow). `GET /optimizers` serves it with its folder as its `origin`. A node's reply
+schema is the `response_model` its member declares, as `reword`'s is; a row binding a
+`schema_family` its member declares no model for is refused at selection. A row whose `member` is the library's `rewrite` needs no code at all: its
 `member_data` states the reply's `form`, its template's `slots` and the child's `changes`
 (`promptpotter/application/optimizers/rewrite.py::RewriteData`), as CAPO's two rewrites do.
 
@@ -54,7 +54,7 @@ Everything `members.py` and `prompts.py` use, and nothing else:
 | The state a round banks | The population is the bench's and needs no code. |
 | What else a round banks | A `StateSlice` subclass per kind of state (`promptpotter/domain/optimizer_state.py`), registered under its `kind`. A member declares the parts it `reads` and `writes` (here none) and reaches them as `ctx.slice(Kind)` / `ctx.put(value)`; the roster's members ARE the declaration, and a roster leaving a read kind unwritten, or written twice, is refused at load. A member reaching another's knobs or decisions names its class under `consults`. |
 | What the harness asks a member | The proposer's `arms`, here; `limits`, `round_facts` and the rest default on `nodes.NodeMember`, a proposer's `arms` and `opening` on `nodes.Proposer`. |
-| The manifest | A folder holding `pipeline.yaml`, laid at `<home>/optimizers/<name>/` (`optimizer_manifest.py::optimizer_directory`). |
+| The manifest | A folder holding `pipeline.yaml`, laid at `<home>/optimizers/<name>/` (`optimizer_manifest.py::optimizer_directory`). A row naming its `member` states no `type`: the member's `kind` is the row's. |
 
 A plugin is trusted code loaded into the process, it may not take a name a built-in holds, and one
 that fails to import stops PromptPotter at startup.
