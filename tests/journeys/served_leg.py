@@ -39,6 +39,7 @@ from offline_run import (
     L4,
     L4_FORKED_IN_WALK,
     L4_FORKED_RESUMED,
+    L4_RENAMED_ROWS,
     PRESSED,
     PRESSED_RESUMED,
     READ,
@@ -53,6 +54,7 @@ from offline_run import (
     SERVED,
     SKIPPED,
     STEPPED,
+    TWICE_PLACED,
     UNPRICED,
     WARM,
     WEB_PRICED,
@@ -67,6 +69,7 @@ from promptpotter.application.embedded_run import CycleDashboardParams, answer_r
 from promptpotter.application.evidence.read import select_evidence, subject_evidence
 from promptpotter.application.initialization.mint import standing_arms
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.read_params import DatasetCellsParams, HierarchySubtreeParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.config.paths import BOX_LOG_FILE, MEASUREMENTS_DIR
@@ -1422,6 +1425,75 @@ def _inner_scored(stores: Stores, outer: CycleHop) -> Iterator[tuple[str, str | 
         yield hop.campaign_id, stops[-1] if stops else None, scored
 
 
+def _offered(schema: Any, *keys: str) -> Any:
+    """The JSON Schema *schema* offers down *keys* (`items` steps into an array), through each nullable `anyOf`."""
+    for key in keys:
+        held = [schema, *(schema.get("anyOf") or ())] if isinstance(schema, dict) else []
+        found = [s.get(key) if key == "items" else s.get("properties", {}).get(key) for s in held]
+        found = [s for s in found if s is not None]
+        if not found:
+            return None
+        schema = found[0]
+    return schema
+
+
+def an_outer_reads_a_renamed_rows_lever(leg: ServedLeg) -> Iterator[str]:
+    """The loss: an outer steering an inner optimizer whose rows an operator renamed is offered none of its levers and
+    searches a smaller space than it reports, and an edit laid on such a row is paid for as a broken arm, never
+    convicted. On `L4_RENAMED_ROWS`'s outer (`offline_run.py::run_l4_renamed_rows`): the run ends with an exit code;
+    its inner runs file `gen` and `crit` and no library name; each `l1_generate` call past the origin renders a
+    PIPELINE PARAM CATALOGUE line for `crit` listing `layout` (none for `l1_critique`) and its reply schema offers
+    `pipeline_overlay.crit.layout` over the panels `crit`'s member may place; and the operator's arm laying
+    `TWICE_PLACED` there files a `crit.layout` validation failure on each of its lines and no cell."""
+    if leg.stores.root.projects_root.parent.parent.name != L4_RENAMED_ROWS:
+        return
+    member = next(name for name, row in ROW_RENAMES.items() if row == "crit")
+    may_place = sorted(llm_nodes()[member].layout_spec.possible)  # type: ignore[attr-defined]
+    for cycle in leg.cycles:
+        if len(Subject.parse_address(where := cycle.entry.address).path) != 1:
+            continue
+        phases = [line["state"] for line in cycle.own if line["record_type"] == "run_phase"]
+        ended = next((s for s in reversed(phases) if s.get("stop_reason") is not None), None)
+        if ended is None or stop_reason_outcome(StopReason(ended["stop_reason"])).exit_code:
+            yield f"{where} ended {(ended or {}).get('stop_reason')}: {(ended or {}).get('detail')}"
+            continue
+        inner = {line["node"] for line in cycle.own_nested if line.get("node")}
+        if not {"gen", "crit"} <= inner or inner & ROW_RENAMES.keys():
+            yield f"{where}'s inner runs filed nodes {sorted(inner)}, not `gen` and `crit` alone of their renames"
+        for line in cycle.own:
+            if line["record_type"] != "llm_call" or line["node"] != "l1_generate" or not (line.get("round") or 0):
+                continue
+            at = f"{where} l1_generate r{line['round']} at {line['timestamp']}"
+            shown = line["payload"]["template_fields"]["problem_description"].partition("PIPELINE PARAM CATALOGUE")
+            rows = shown[2].splitlines() if shown[1] else []
+            lever = _offered(line["payload"]["response_schema"], "variants", "items", "pipeline_overlay", "crit")
+            enum = _offered(lever, "layout", "problem_description", "items") or {}
+            listed = any(r.startswith("  crit:") and "layout" in r for r in rows)
+            listed &= not any(r.startswith("  l1_critique:") for r in rows)
+            if not listed or sorted(enum.get("enum") or ()) != may_place:
+                yield (
+                    f"{at}: catalogue {'lists' if listed else 'renders no'} `  crit: layout` (panel shown:"
+                    f" {bool(shown[1])}); reply schema offers `pipeline_overlay.crit.layout` as"
+                    f" {enum.get('enum') or lever}, not {member}'s panels {may_place}"
+                )
+        arms = [
+            line for line in cycle.own if line["record_type"] == "arm" and "crit" in (line["state"]["overlay"] or {})
+        ]
+        stand, displaced = filed_arms(cycle.own)
+        for key in sorted({line["arm"] for line in arms if "layout" in line["state"]["overlay"]["crit"]}) or [None]:
+            if key is None:
+                yield f"{where} files no arm laying {TWICE_PLACED} on `crit.layout`"
+                continue
+            for line in (held := [line for line in arms if line["arm"] == key]):
+                if not any(vf.get("axis") == "crit.layout" for vf in line["state"]["validation_failures"]):
+                    yield f"{where} arm {key} r{line['round']} {line['state']['state']} files no `crit.layout` failure"
+            if not any(line["state"]["state"] == "proposed" for line in held):
+                yield f"{where} arm {key} files no `proposed` line"
+            filed = [arm for at, arm in (*stand.items(), *displaced.items()) if at[1] == key]
+            if cells := sum(len(arm.cells) for arm in filed):
+                yield f"{where} arm {key} laying `crit.layout` files {cells} cells: paid before it was judged"
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1479,4 +1551,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_renamed_row_runs_its_member, ((FULL, RENAMED_ROWS),)),
     Invariant(a_waiting_send_names_holds_that_were_open, ((FULL, CAPPED_GRADED),)),
     Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_RESUMED), (FULL, L4_FORKED_IN_WALK))),
+    Invariant(an_outer_reads_a_renamed_rows_lever, ((FULL, L4_RENAMED_ROWS),)),
 )
