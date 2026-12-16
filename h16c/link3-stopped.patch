@@ -1,0 +1,227 @@
+diff --git a/scripts/offline_run.py b/scripts/offline_run.py
+index 2e3a8110b..fdf914cf3 100644
+--- a/scripts/offline_run.py
++++ b/scripts/offline_run.py
+@@ -381,6 +381,11 @@ FORKED_ORIGINS = "forked-origins"
+ # Potter's origin steered through the fork door, resumed past an edit of its dataset's `origin.yaml`: the resume
+ # refuses its root's drift, then runs on the restored definition (`run_forked_drifted`).
+ FORKED_DRIFTED = "forked-drifted"
++# A head-to-head of `UNREAD_ARMS` whose cells report a cost that is no measurement from a host no listing names: the
++# first arm asked alone, the second asked apart under a ceiling of half a cell's hold past what its replays of the
++# first's cells priced, so one replay no rate prices, counted at its bound, stops it (`run_arms`'s *unread*).
++ARMS_UNREAD = "arms-unread"
++UNREAD_ARMS = ("potter", "capo")
+ # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
+ # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
+ # so each buys its own.
+@@ -1848,14 +1853,17 @@ def interrupted(spawn_terminal: Callable[[Path, str, int], int], workspace: Path
+ 
+ 
+ def asked_arms(
+-    workspace: Path, names: list[str], *, rounds: int, rows: int
++    workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
+ ) -> tuple[Stores, Harness, CampaignLayer, HeadToHeadRequest]:
+     """Every arm of one head-to-head asked on one shared declaration, as `head-to-head` asks them,
+-    each laying its own optimizer and node knobs over it: its stores, its world, what the arms share."""
++    each laying its own optimizer and node knobs over it: its stores, its world, what the arms share. Where
++    *unread*, its cells report a cost that is no measurement from a host no listing names (`ARMS_UNREAD`)."""
+     configs = {name: campaign_config(name, rounds, bench_trigger="at_end") for name in names}
+     samples = synthetic_rows(rows)
+     templates = {node: t for config in configs.values() for node, t in text_templates(config).items()}
+     harness = Harness.installed(workspace / "arms", templates, samples, crossing=False)
++    if unread:
++        harness.backend.unmeasured_cost = harness.backend.unlisted_host = True
+     stores = build_stores(default_identity(), root=Root.from_env())
+     stand_in_fetch(stores, samples)
+     sent = {name: c.model_dump(mode="json", exclude_unset=True) for name, c in configs.items()}
+@@ -1878,10 +1886,21 @@ def asked_arms(
+     return stores, harness, CampaignLayer.model_validate(shared), request
+ 
+ 
+-async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int) -> dict[str, tuple[Path, str]]:
+-    """Every arm minted in one act, as `head-to-head` mints them; then run one after another."""
+-    stores, harness, shared, request = asked_arms(workspace, names, rounds=rounds, rows=rows)
+-    ran = await run_head_to_head(DATASET, shared, request, stores=stores, readout_sink=print)
++async def run_arms(
++    workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
++) -> dict[str, tuple[Path, str]]:
++    """Every arm minted in one act, as `head-to-head` mints them; then run one after another. Where *unread*
++    (`ARMS_UNREAD`), the first arm is asked alone, and the rest apart once it ran, under `unread_ceiling`."""
++    stores, harness, shared, request = asked_arms(workspace, names, rounds=rounds, rows=rows, unread=unread)
++    if unread:
++        first, *rest = request.arms
++        alone = request.model_copy(update={"arms": [first]})
++        ran = await run_head_to_head(DATASET, shared, alone, stores=stores, readout_sink=print)
++        capped = Budget(usd=unread_ceiling(stores))
++        apart = HeadToHeadRequest(head_to_head_id=f"{request.head_to_head_id}-apart", arms=rest, budget=capped)
++        ran += await run_head_to_head(DATASET, shared, apart, stores=stores, readout_sink=print)
++    else:
++        ran = await run_head_to_head(DATASET, shared, request, stores=stores, readout_sink=print)
+     arms = {}
+     for name, armed, result in ran:
+         out = workspace / f"arm-{name}"
+@@ -1890,6 +1909,23 @@ async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int)
+     return arms
+ 
+ 
++def unread_ceiling(stores: Stores) -> float:
++    """What the cells on *stores*' book priced, and half the least hold one of them took: a ceiling a later arm's
++    replays of them, its replays no rate prices counted at that hold, pass at the first such replay."""
++    book = _jsonl(stores.charges.path)
++    cells = {
++        line["hold_id"]: line
++        for line in book
++        if line["record_type"] == "hold" and line["resource"] in ("backend", "bench")
++    }
++    priced = (
++        line["price"]["usd"]
++        for line in book
++        if line["record_type"] == "bill" and line["hold_id"] in cells and line["price"]["usd"] is not None
++    )
++    return sum(priced) + min(hold["bound"]["usd"] for hold in cells.values()) / 2
++
++
+ async def run_refused_arm(workspace: Path, *, rows: int) -> None:
+     """A head-to-head's origins asked in two acts, its second arm meeting a dead backend at its mint and
+     a third joining the group after it; the first act retried under its key before any arm minted."""
+@@ -3090,6 +3126,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
+         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
+         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
+         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
++        Leg("potter", ARMS_UNREAD, ("--arms-unread",), "a head-to-head arm replaying cells no rate prices, capped"),
+     ]
+ 
+ 
+@@ -3216,6 +3253,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
+         ("--terminal", {"choices": ("new", "resume")}),
+         ("--interrupts", {"type": int, "default": 0}),
+         ("--worker", {"action": "store_true"}),
++        ("--arms-unread", {"action": "store_true"}),
+     ]
+ 
+ 
+@@ -3253,6 +3291,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
+             asyncio.run(run_forked_origins(workspace, rows=args.rows))
+         elif args.forked_drifted:
+             asyncio.run(run_forked_drifted(workspace, rows=args.rows))
++        elif args.arms_unread:
++            asyncio.run(run_arms(workspace, list(UNREAD_ARMS), rounds=1, rows=args.rows, unread=True))
+         elif args.l4:
+             asyncio.run(
+                 run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer, replayed=args.replayed_outer)
+diff --git a/scripts/offline_world.py b/scripts/offline_world.py
+index 7725012c8..40d98919d 100644
+--- a/scripts/offline_world.py
++++ b/scripts/offline_world.py
+@@ -780,6 +780,8 @@ type Fault = httpx.Response | httpx.RequestError | Hang
+ 
+ 
+ CELL_SECONDS = 1.0
++# A host no OpenRouter listing names (`FakeBackend.unlisted_host`).
++UNLISTED_HOST = "UnlistedHost"
+ 
+ 
+ class FakeBackend:
+@@ -839,6 +841,9 @@ class FakeBackend:
+         # any cell): a step's negative cost, its negative rate price alone, a zero-token step's negative cost, a
+         # web search's negative cost or its NaN.
+         self.unmeasured_cost = False
++        # Whether a cell reporting a cost that is no measurement names a host OpenRouter's listing does not: no
++        # rate prices its bill, while its hold, priced at the dearest listed host, stays in dollars.
++        self.unlisted_host = False
+         # What the cells answered reported as a measured cost: all of them at `cell_usd` but those reporting none.
+         self.measured_usd = 0.0
+         # A cell asked this many times already is refused as a client error (None: none is).
+@@ -974,7 +979,7 @@ class FakeBackend:
+             "output": 0 if row == 2 else 200 + draw("out", prompt) % 400,
+             **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else self.cell_usd}),
+             "model": str(node_cfg["model"]),
+-            "served_by": "OfflineHost",
++            "served_by": UNLISTED_HOST if self.unlisted_host and row != 5 else "OfflineHost",
+             "finish_reason": "stop",
+             "reasoning": 0,
+             "cache_write": 0,
+diff --git a/tests/journeys/served_leg.py b/tests/journeys/served_leg.py
+index aeff9a362..12bd5c826 100644
+--- a/tests/journeys/served_leg.py
++++ b/tests/journeys/served_leg.py
+@@ -17,6 +17,7 @@ from typing import Any, NamedTuple
+ from last_green import CONTROLLED_KIND, FULL, NESTED
+ from leg_store import CONTROLLED, L4_PIN
+ from offline_run import (
++    ARMS_UNREAD,
+     ARRIVED,
+     AUTHORED_ARM,
+     AUTHORED_TEMPERATURE,
+@@ -1318,6 +1319,45 @@ def a_refused_arm_reads_by_its_key(leg: ServedLeg) -> Iterator[str]:
+         yield "held vacuously: no head-to-head arm read refused"
+ 
+ 
++def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
++    """A Compare arm replaying cells no rate prices stops `spend_budget` under its ceiling, which counts at least its
++    priced replays and, for each unread one, the bound the first arm's hold of that cell took (D5): an unknown price
++    is never read as a smaller one. A replay line names no cell, and the cells of one kind hold one node's bound, so
++    each joins the first arm's holds by its kind. Judged on `ARMS_UNREAD` alone; an unread replay is its guard."""
++    if leg.stores.root.projects_root.parent.parent.name != ARMS_UNREAD:
++        return
++    first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
++    book = _jsonl(leg.stores.charges.path)
++    bounds: defaultdict[str, set[float]] = defaultdict(set)
++    for hold in book:
++        if hold["record_type"] == "hold" and f"/{first.campaign_id}/" in f"/{hold['ledger']}":
++            bounds[hold["resource"]].add(hold["bound"]["usd"])
++    replays = [
++        line["price"]
++        for line in book
++        if line["record_type"] == "replay_metered" and f"/{later.campaign_id}/" in f"/{line['ledger']}"
++    ]
++    unread = [price for price in replays if price["read"] == "unread"]
++    if not unread:
++        yield f"held vacuously: {later.campaign_id} replayed {len(replays)} cells, none unread"
++        return
++    priced = sum(price["usd"] for price in replays if price["usd"] is not None)
++    held = sum(min(bounds[price["kind"]], default=0.0) for price in unread)
++    stop = [reason for _, reason, _, _ in stops(_jsonl(leg.stores.campaigns.layout(later.root_hop).ledger))][-1:]
++    (cycle,) = [
++        c for c in leg.cycles if Subject.parse_address(c.entry.address).path[0].campaign_id == later.campaign_id
++    ]
++    caps = [] if isinstance(cycle.dashboard, WarmingDashboard) else cycle.dashboard.caps.caps
++    cap = next((c for c in caps if c.axis == "usd"), None)
++    counted = None if cap is None else cap.used
++    if stop != [StopReason.SPEND_BUDGET] or counted is None or counted < priced + held - 1e-9:
++        yield (
++            f"{later.campaign_id} stopped {stop}, its ceiling ${cap and cap.armed} counting ${counted}, under its "
++            f"{len(replays) - len(unread)} priced replays' ${priced} and its {len(unread)} unread replays' bounds "
++            f"${held:.6f} (the first arm's holds by kind: {dict(bounds)})"
++        )
++
++
+ class Invariant(NamedTuple):
+     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
+     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
+@@ -1371,4 +1411,5 @@ INVARIANTS: tuple[Invariant, ...] = (
+     Invariant(a_cost_no_bill_can_be_is_kept_unread, ((FULL, CAPPED_UNMEASURED),)),
+     # The full potter legs that bill, web-priced's sends in two parts, and the L4 runs'.
+     Invariant(a_send_never_bills_past_its_hold, (*_BILLED, (FULL, CAPPED_UNMEASURED), (FULL, WEB_PRICED), *_L4)),
++    Invariant(an_unread_replay_meters_at_its_bound, ((FULL, ARMS_UNREAD),)),
+ )
+diff --git a/tests/journeys/test_served_leg.py b/tests/journeys/test_served_leg.py
+index 4b0923b98..adb4231d6 100644
+--- a/tests/journeys/test_served_leg.py
++++ b/tests/journeys/test_served_leg.py
+@@ -17,6 +17,7 @@ from journeys.served_leg import (
+     a_send_never_bills_past_its_hold,
+     a_sends_parts_are_each_its_bill,
+     an_unread_band_is_filed_unread,
++    an_unread_replay_meters_at_its_bound,
+     arm_bills_as_filed,
+     authored_arm_applied,
+     authored_arm_measured_inner,
+@@ -167,3 +168,7 @@ def test_a_steered_forks_resume_refuses_its_roots_drift(otherwise_than_filed: di
+ 
+ def test_a_replayed_outer_cell_is_metered_at_its_inner_bill(otherwise_than_filed: dict[str, list[str]]) -> None:
+     _held(otherwise_than_filed, a_replayed_outer_cell_is_metered)
++
++
++def test_an_unread_replay_meters_at_its_bound(otherwise_than_filed: dict[str, list[str]]) -> None:
++    _held(otherwise_than_filed, an_unread_replay_meters_at_its_bound)

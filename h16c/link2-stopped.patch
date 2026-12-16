@@ -1,0 +1,113 @@
+diff --git a/scripts/offline_run.py b/scripts/offline_run.py
+index 2e3a8110b..dd4092ae3 100644
+--- a/scripts/offline_run.py
++++ b/scripts/offline_run.py
+@@ -381,6 +381,9 @@ FORKED_ORIGINS = "forked-origins"
+ # Potter's origin steered through the fork door, resumed past an edit of its dataset's `origin.yaml`: the resume
+ # refuses its root's drift, then runs on the restored definition (`run_forked_drifted`).
+ FORKED_DRIFTED = "forked-drifted"
++# Potter's one round, its first send dropped before its reply was read and sent again, then a second campaign replaying
++# what the first's sends bought (`run_dropped_replayed`).
++DROPPED_REPLAYED = "dropped-replayed"
+ # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
+ # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
+ # so each buys its own.
+@@ -1785,6 +1788,68 @@ async def run_l4(workspace: Path, member: str, *, rows: int, authored: bool = Fa
+     )
+ 
+ 
++def dropped_once(
++    says: Callable[[dict[str, Any]], Any], dropped: list[dict[str, Any]]
++) -> Callable[[dict[str, Any]], Any]:
++    """*says*, its first send let leave and its connection dropped before any reply is read (a transport error,
++    `offline_world.py::FakeLLM`): the body is filed into *dropped*, and the client's resend is answered."""
++
++    def said(body: dict[str, Any]) -> Any:
++        if dropped:
++            return says(body)
++        dropped.append(body)
++        raise httpx.RemoteProtocolError("offline: the connection dropped before the reply")
++
++    return said
++
++
++async def run_dropped_replayed(workspace: Path, *, rows: int) -> None:
++    """`DROPPED_REPLAYED`: potter's one round, its first send dropped once and sent again, then a second campaign on
++    the same dataset and config replaying what the first's sends bought, a reply its dropped send fed among them."""
++    config = campaign_config("potter", 1, bench_trigger="at_end")
++    samples = synthetic_rows(rows)
++    harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
++    dropped: list[dict[str, Any]] = []
++    harness.router.llm.says = dropped_once(harness.router.llm.says, dropped)
++    stores = build_stores(default_identity(), root=Root.from_env())
++    stand_in_fetch(stores, samples)
++    session, result = await run_campaign(
++        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
++    )
++    if not dropped:
++        raise SystemExit("offline run: no send was dropped")
++    first_n = len(harness.router.llm.sent)
++    await banked(stores, session, result, harness, workspace, name=DROPPED_REPLAYED, bench_trigger="at_end")
++    mid_n = len(harness.router.llm.sent)
++    _, again = await run_campaign(
++        DATASET, stated(config), stores=stores, readout_sink=print, budget=Budget(), mode=RunMode()
++    )
++    sent = harness.router.llm.sent
++    print("TRIAL sent", first_n, mid_n, len(sent))
++    a, b = sent[0], (sent[mid_n] if len(sent) > mid_n else None)
++    print("TRIAL dropped body == first sent:", dropped[0] is a)
++    if b is None:
++        print("TRIAL second campaign sent no optimizer call")
++    else:
++        from promptpotter.shared.hashing import stable_hash as _sh  # noqa: PLC0415
++        print("TRIAL keys", _sh(a, length=16), _sh(b, length=16))
++        for n, body in enumerate(sent):
++            (workspace / f"body{n}.json").write_text(json.dumps(body, indent=1), encoding="utf-8")
++        for k in sorted(set(a) | set(b)):
++            if a.get(k) != b.get(k):
++                if k == "messages":
++                    for i, (x, y) in enumerate(zip(a[k], b[k])):
++                        if x != y:
++                            xs, ys = str(x.get("content")), str(y.get("content"))
++                            j = next((n for n in range(min(len(xs), len(ys))) if xs[n] != ys[n]), min(len(xs), len(ys)))
++                            print(f"TRIAL differs messages[{i}] at {j}: {xs[max(0,j-80):j+80]!r} VS {ys[max(0,j-80):j+80]!r}")
++                            break
++                else:
++                    print("TRIAL differs", k, repr(a.get(k))[:200], repr(b.get(k))[:200])
++    if stop_reason_outcome(again.end.reason).exit_code:
++        raise SystemExit(f"offline run: the replaying campaign ended {again.end.reason}")
++
++
+ def run_terminal(optimizer: str, workspace: Path, verb: str, *, rounds: int, rows: int, interrupts: int) -> None:
+     config = campaign_config(optimizer, rounds, bench_trigger="at_end")
+     samples = synthetic_rows(rows)
+@@ -3061,6 +3126,12 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
+             (f"--l4={L4_PIN}", "--replayed-outer"),
+             "a second L4 campaign replaying the first's outer cells",
+         ),
++        Leg(
++            "potter",
++            DROPPED_REPLAYED,
++            ("--dropped-replayed",),
++            "a second campaign replaying a reply its send was dropped under",
++        ),
+         Leg("potter", CROSSED, (l1_host, "--charged"), "crossover on"),
+         Leg("potter", f"{CROSSED}-{RESUMED}", paused, "crossover resumed"),
+         # On a warm ruler, whose block race catches an early arm up past its own walk.
+@@ -3213,6 +3284,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
+         ("--criteria", {"action": "store_true"}),
+         ("--forked-origins", {"action": "store_true"}),
+         ("--forked-drifted", {"action": "store_true"}),
++        ("--dropped-replayed", {"action": "store_true"}),
+         ("--terminal", {"choices": ("new", "resume")}),
+         ("--interrupts", {"type": int, "default": 0}),
+         ("--worker", {"action": "store_true"}),
+@@ -3251,6 +3323,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
+             asyncio.run(run_criteria(workspace, rows=args.rows))
+         elif args.forked_origins:
+             asyncio.run(run_forked_origins(workspace, rows=args.rows))
++        elif args.dropped_replayed:
++            asyncio.run(run_dropped_replayed(workspace, rows=args.rows))
+         elif args.forked_drifted:
+             asyncio.run(run_forked_drifted(workspace, rows=args.rows))
+         elif args.l4:
