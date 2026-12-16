@@ -17,6 +17,7 @@ from typing import Any, NamedTuple
 from last_green import CONTROLLED_KIND, FULL, NESTED
 from leg_store import CONTROLLED, L4_PIN
 from offline_run import (
+    ARMS_UNREAD,
     ARRIVED,
     AUTHORED_ARM,
     AUTHORED_TEMPERATURE,
@@ -1318,6 +1319,45 @@ def a_refused_arm_reads_by_its_key(leg: ServedLeg) -> Iterator[str]:
         yield "held vacuously: no head-to-head arm read refused"
 
 
+def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
+    """A Compare arm replaying cells no rate prices stops `spend_budget` under its ceiling, which counts at least its
+    priced replays and, for each unread one, the bound the first arm's hold of that cell took (D5): an unknown price
+    is never read as a smaller one. A replay line names no cell, and the cells of one kind hold one node's bound, so
+    each joins the first arm's holds by its kind. Judged on `ARMS_UNREAD` alone; an unread replay is its guard."""
+    if leg.stores.root.projects_root.parent.parent.name != ARMS_UNREAD:
+        return
+    first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
+    book = _jsonl(leg.stores.charges.path)
+    bounds: defaultdict[str, set[float]] = defaultdict(set)
+    for hold in book:
+        if hold["record_type"] == "hold" and f"/{first.campaign_id}/" in f"/{hold['ledger']}":
+            bounds[hold["resource"]].add(hold["bound"]["usd"])
+    replays = [
+        line["price"]
+        for line in book
+        if line["record_type"] == "replay_metered" and f"/{later.campaign_id}/" in f"/{line['ledger']}"
+    ]
+    unread = [price for price in replays if price["read"] == "unread"]
+    if not unread:
+        yield f"held vacuously: {later.campaign_id} replayed {len(replays)} cells, none unread"
+        return
+    priced = sum(price["usd"] for price in replays if price["usd"] is not None)
+    held = sum(min(bounds[price["kind"]], default=0.0) for price in unread)
+    stop = [reason for _, reason, _, _ in stops(_jsonl(leg.stores.campaigns.layout(later.root_hop).ledger))][-1:]
+    (cycle,) = [
+        c for c in leg.cycles if Subject.parse_address(c.entry.address).path[0].campaign_id == later.campaign_id
+    ]
+    caps = [] if isinstance(cycle.dashboard, WarmingDashboard) else cycle.dashboard.caps.caps
+    cap = next((c for c in caps if c.axis == "usd"), None)
+    counted = None if cap is None else cap.used
+    if stop != [StopReason.SPEND_BUDGET] or counted is None or counted < priced + held - 1e-9:
+        yield (
+            f"{later.campaign_id} stopped {stop}, its ceiling ${cap and cap.armed} counting ${counted}, under its "
+            f"{len(replays) - len(unread)} priced replays' ${priced} and its {len(unread)} unread replays' bounds "
+            f"${held:.6f} (the first arm's holds by kind: {dict(bounds)})"
+        )
+
+
 class Invariant(NamedTuple):
     """A rule every leg is held to, and the legs that feed it a case it can fail on, each by its entry
     kind and its directory under its workspace (`journeys/conftest.py::Legs.leg_of`; `""`, the run
@@ -1371,4 +1411,5 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(a_cost_no_bill_can_be_is_kept_unread, ((FULL, CAPPED_UNMEASURED),)),
     # The full potter legs that bill, web-priced's sends in two parts, and the L4 runs'.
     Invariant(a_send_never_bills_past_its_hold, (*_BILLED, (FULL, CAPPED_UNMEASURED), (FULL, WEB_PRICED), *_L4)),
+    Invariant(an_unread_replay_meters_at_its_bound, ((FULL, ARMS_UNREAD),)),
 )

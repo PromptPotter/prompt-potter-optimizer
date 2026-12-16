@@ -381,6 +381,11 @@ FORKED_ORIGINS = "forked-origins"
 # Potter's origin steered through the fork door, resumed past an edit of its dataset's `origin.yaml`: the resume
 # refuses its root's drift, then runs on the restored definition (`run_forked_drifted`).
 FORKED_DRIFTED = "forked-drifted"
+# A head-to-head of `UNREAD_ARMS` whose cells report a cost that is no measurement from a host no listing names: the
+# first arm asked alone, the second asked apart under a ceiling of half a cell's hold past what its replays of the
+# first's cells priced, so one replay no rate prices, counted at its bound, stops it (`run_arms`'s *unread*).
+ARMS_UNREAD = "arms-unread"
+UNREAD_ARMS = ("potter", "capo")
 # Two origin-only campaigns of potter on one dataset, each locking its own criterion: a dataset scope's log grades
 # a cell under the campaign that bought it. Each is a (scoring, temperature) pair; the temperature keys its cells,
 # so each buys its own.
@@ -1848,14 +1853,17 @@ def interrupted(spawn_terminal: Callable[[Path, str, int], int], workspace: Path
 
 
 def asked_arms(
-    workspace: Path, names: list[str], *, rounds: int, rows: int
+    workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
 ) -> tuple[Stores, Harness, CampaignLayer, HeadToHeadRequest]:
     """Every arm of one head-to-head asked on one shared declaration, as `head-to-head` asks them,
-    each laying its own optimizer and node knobs over it: its stores, its world, what the arms share."""
+    each laying its own optimizer and node knobs over it: its stores, its world, what the arms share. Where
+    *unread*, its cells report a cost that is no measurement from a host no listing names (`ARMS_UNREAD`)."""
     configs = {name: campaign_config(name, rounds, bench_trigger="at_end") for name in names}
     samples = synthetic_rows(rows)
     templates = {node: t for config in configs.values() for node, t in text_templates(config).items()}
     harness = Harness.installed(workspace / "arms", templates, samples, crossing=False)
+    if unread:
+        harness.backend.unmeasured_cost = harness.backend.unlisted_host = True
     stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
     sent = {name: c.model_dump(mode="json", exclude_unset=True) for name, c in configs.items()}
@@ -1878,16 +1886,44 @@ def asked_arms(
     return stores, harness, CampaignLayer.model_validate(shared), request
 
 
-async def run_arms(workspace: Path, names: list[str], *, rounds: int, rows: int) -> dict[str, tuple[Path, str]]:
-    """Every arm minted in one act, as `head-to-head` mints them; then run one after another."""
-    stores, harness, shared, request = asked_arms(workspace, names, rounds=rounds, rows=rows)
-    ran = await run_head_to_head(DATASET, shared, request, stores=stores, readout_sink=print)
+async def run_arms(
+    workspace: Path, names: list[str], *, rounds: int, rows: int, unread: bool = False
+) -> dict[str, tuple[Path, str]]:
+    """Every arm minted in one act, as `head-to-head` mints them; then run one after another. Where *unread*
+    (`ARMS_UNREAD`), the first arm is asked alone, and the rest apart once it ran, under `unread_ceiling`."""
+    stores, harness, shared, request = asked_arms(workspace, names, rounds=rounds, rows=rows, unread=unread)
+    if unread:
+        first, *rest = request.arms
+        alone = request.model_copy(update={"arms": [first]})
+        ran = await run_head_to_head(DATASET, shared, alone, stores=stores, readout_sink=print)
+        capped = Budget(usd=unread_ceiling(stores))
+        apart = HeadToHeadRequest(head_to_head_id=f"{request.head_to_head_id}-apart", arms=rest, budget=capped)
+        ran += await run_head_to_head(DATASET, shared, apart, stores=stores, readout_sink=print)
+    else:
+        ran = await run_head_to_head(DATASET, shared, request, stores=stores, readout_sink=print)
     arms = {}
     for name, armed, result in ran:
         out = workspace / f"arm-{name}"
         cycle = await banked(stores, armed, result, harness, out, name=name, bench_trigger="at_end")
         arms[name] = (cycle, armed.campaign_id)
     return arms
+
+
+def unread_ceiling(stores: Stores) -> float:
+    """What the cells on *stores*' book priced, and half the least hold one of them took: a ceiling a later arm's
+    replays of them, its replays no rate prices counted at that hold, pass at the first such replay."""
+    book = _jsonl(stores.charges.path)
+    cells = {
+        line["hold_id"]: line
+        for line in book
+        if line["record_type"] == "hold" and line["resource"] in ("backend", "bench")
+    }
+    priced = (
+        line["price"]["usd"]
+        for line in book
+        if line["record_type"] == "bill" and line["hold_id"] in cells and line["price"]["usd"] is not None
+    )
+    return sum(priced) + min(hold["bound"]["usd"] for hold in cells.values()) / 2
 
 
 async def run_refused_arm(workspace: Path, *, rows: int) -> None:
@@ -3090,6 +3126,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         Leg("potter", RESUMED_EDITED, (*warmly, paused_at, "--edit-definition"), "a definition edited, paused"),
         Leg("potter", FORKED_ORIGINS, ("--forked-origins",), "forks off a crown, origin unmodified and edited"),
         Leg("potter", FORKED_DRIFTED, ("--forked-drifted",), "a steered fork resumed past a drift"),
+        Leg("potter", ARMS_UNREAD, ("--arms-unread",), "a head-to-head arm replaying cells no rate prices, capped"),
     ]
 
 
@@ -3216,6 +3253,7 @@ def leg_flags() -> list[tuple[str, dict[str, Any]]]:
         ("--terminal", {"choices": ("new", "resume")}),
         ("--interrupts", {"type": int, "default": 0}),
         ("--worker", {"action": "store_true"}),
+        ("--arms-unread", {"action": "store_true"}),
     ]
 
 
@@ -3253,6 +3291,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
             asyncio.run(run_forked_origins(workspace, rows=args.rows))
         elif args.forked_drifted:
             asyncio.run(run_forked_drifted(workspace, rows=args.rows))
+        elif args.arms_unread:
+            asyncio.run(run_arms(workspace, list(UNREAD_ARMS), rounds=1, rows=args.rows, unread=True))
         elif args.l4:
             asyncio.run(
                 run_l4(workspace, args.l4, rows=args.rows, authored=args.authored_outer, replayed=args.replayed_outer)
