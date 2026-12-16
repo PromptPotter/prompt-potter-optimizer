@@ -43,7 +43,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | its last row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY | `dict[str, Any]` 540/125 | L, P | one row open: an inner seat's selection refusal |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 | L, T, P, B | — |
-| C 4 | R19 | an identity names what was measured | PARTLY | shuffle, mtime, module digest 0 · 1 row (r19b) | T (moved once, r19) | — |
+| C 4 | R19 | an identity names what was measured | PARTLY | shuffle, mtime, module digest 0 · 2 rows (r19c) | T (moved by r19, r19b) | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | DONE | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
@@ -391,18 +391,27 @@ P + B (every shipped manifest is rewritten; potter's own node names move) · fil
 
 ## R19 · An identity names what was measured or decided, never bytes, mtimes, a control or a monitor
 
-Lane C, after R10 · **PARTLY** (r19 DONE 12-13; one row found 12-16) · probe: `git grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
+Lane C, after R10 · **PARTLY** (r19 DONE 12-13; a lever and a prompt hash read resolved values, by r19b, 12-16) ·
+next: r19c · probe: `git grep -cE "random\.Random\(seed\)\.shuffle|st_mtime_ns|module_source_digest" --
 promptpotter/domain/dataset_source.py promptpotter/application/datasets/loaders.py promptpotter/shared/hashing.py` 0;
-1 row stands · keys: T (every stratified bank re-cut; every cut identity moved once) · each stratum is drawn under the
+2 rows stand · keys: T (every stratified bank re-cut; every cut identity moved once) · each stratum is drawn under the
 seed and its key; a cut's identity and a panel's stamp digest the defs the recipe's code reaches, within its own
 package. Closed at base: `origin_panel_cells` keys only the panel's addresses (`mint.py:97`). Refuted: the trec
 origin's C0 did not replay because each seat's `source_pin.instrument` moved (the two cycles' banks `d5a16f9c…` and
 `bddf487e…` differ in that one field on all 13 seats), and the seat pins `arm_gate: off` (`inner/tasks.py:148`).
 
-- **A field's presence in a yaml is part of an L4 outer's identity** (r10's report, 12-16): `inner/tasks.py::_lever`
-  dumps a row with `exclude_unset`, so a row that states a field at its default keys apart from one that omits it,
-  though both decide the same. Root: the identity reads the row's resolved values. Chain r19b, WAITS-ON r02b landed
-  (it owns `application/inner/**` now). **Re-test:** two outer rows equal but for a default stated have one key.
+- **A panel's stated default reads as a moved panel, and the standing roster is filed as stated** (r19b's report,
+  12-16): `infrastructure/store/campaign_store.py::write_resolved_run` files the panel `exclude_unset` and compares
+  that dump with the standing roster's, so a default spelled in a yaml banks a `moved_panel` though no seat moved,
+  and a roster re-read takes the defaults the code holds that day. Root: the record holds the panel's resolved
+  values, and one step re-files the stored ones. Chain r19c, WAITS-ON r19b, r16c and r10d landed. **Re-test:** a
+  panel re-launched with one default stated banks no `moved_panel`.
+- **A knob stated at its code default is part of a treatment digest** (r19b's report, 12-16):
+  `application/optimizer_manifest.py::ManifestSelection.treatment` hashes each laid row's `config` by its set keys
+  beside the knobs it resolves, so `optimization.nodes.l1_generate.config.n_variants_steer_cap: 3` is another
+  treatment than potter as shipped, under equal knobs. Root: the treatment hashes a row's call settings and its
+  resolved knobs, each once. Keys: T, every optimizer, once. Chain r19c. **Re-test:** the two selections have one
+  digest.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that prices and keys nothing
 

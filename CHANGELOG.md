@@ -18,7 +18,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **An optimizer plugin's node can answer in its own structured reply**: the reply schema is read from the member that declares it, and the `resolved_schemas.json` files beside the shipped manifests are gone.
 - **A manifest row that names a member no longer states a `type`**; manifests you keep in your install are rewritten by the update.
 - **A connector plugin declares its own `source:` recipe**: its keys are checked from the connector's declaration, where a recipe the core did not list was refused.
-- **Cells measured before this update are measured again**: every optimizer's identity moves with this update, so a new campaign does not reuse a cell banked before it. A campaign you already ran resumes with a note that its optimizer changed since; the first head-to-head arm of each optimizer started after the update counts as replicate 1.
+- **Cells measured before this update are measured again**: every optimizer's identity moves with this update, and potter's prompt identity now reads the text its nodes run, so a new campaign does not reuse a cell banked before it. Resuming a campaign that closed a round before the update stops with "Resume divergence … optimizer_identity" and offers `resume --on-divergence fork`; the first head-to-head arm of each optimizer started after the update counts as replicate 1.
 - **The Leader pane shows a winner's standing** (rounds without an advance, candidates tested, search spend, worked time) and each subject's θ with its se and ruler; every estimate shows its standard error; the Candidates pane lists the arms triggered onto the origin panel; on a phone each set folds into a details row. The evidence read no longer serves the environment table, rank agreement, lift profiles, edit spread, spend-vs-order, a head-to-head arm's guard inputs or its cost ratios, so `promptpotter evidence` no longer prints them.
 - **A hand-written arm can now edit an optimizer's `answer_format`**: an arm you submit for a self-optimization run may change the output-format text of the inner optimizer's `l1_generate` node, where it was refused as an unknown param. **Self-optimization campaigns you already ran can no longer be resumed; start a fresh one.**
 - **A malformed pipeline declaration from a backend is reported as the backend's, not as your input**: the run stops as a refused backend answer and says which node and field.
@@ -79,6 +79,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A panel mixing two optimizers is no longer refused** because one manifest spells out a default the other leaves unsaid.
 - **On a phone, the Ability table's caveats and rulers fold under their row instead of being cut.**
 - **Storage counts self-optimization runs.** The storage page left out the inner runs a self-optimization campaign holds, so a campaign could show far less than deleting it frees. A campaign's size and the account total now include them.
 - **Starting a head-to-head from a draft is priced on the arms it will run**, one arm and an uploaded dataset included, and the form says when a look-ahead is not sent or a price is unknown.

@@ -262,9 +262,8 @@ def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
 
 
 def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dict[str, Any]:
-    """What an arm's edit to *node* lands on, beside what makes two cells' measurands one: the
-    measurement node's scoring and the controller's ladder (`InnerCells.owners` refuses a split)."""
-    declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude_unset=True, exclude={"config"})
+    """*node*'s row as resolved, less its prose, beside what makes two cells' measurands one (`InnerCells.owners`)."""
+    declared = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_PROSE})
     lever = {**declared, "config": inner.call_settings(node.name)}
     if node.name == inner.plan.measurement:
         lever["scoring"] = scoring

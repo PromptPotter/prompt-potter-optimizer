@@ -331,6 +331,7 @@ class ManifestSelection:
     directories: tuple[Path, ...]
     # The install it was selected under, whose manifests and templates it reads.
     root: Root
+    ROW_PROSE = frozenset({"description", "makes"})  # A row's prose: no `treatment` nor L4 lever reads it.
 
     def _carried(self) -> frozenset[type[StatePart]]:
         return frozenset(kind for member in self.members for kind in member.reads | member.writes)
@@ -554,7 +555,7 @@ class ManifestSelection:
             schema_key = resolved_key(config.schema_family, config.schema_version)
             hashes[node] = stable_hash(
                 [
-                    None if prompt is None else prompt.model_dump(exclude_unset=True),
+                    None if prompt is None else prompt.prompt_fields(),
                     self.levers(node),
                     self.resolved_schemas.get(schema_key) if schema_key else None,
                     # Laid as `bench/llm_call.py::_merged_config` sends it.
@@ -605,7 +606,7 @@ class ManifestSelection:
                             "version": True,
                             "paper": True,
                             "main": True,
-                            "nodes": {"__all__": {"description", "makes"}},
+                            "nodes": {"__all__": {*self.ROW_PROSE}},
                         },
                     ),
                     {n: self.knobs(n).model_dump(mode="json") for n in self.member_nodes},
@@ -638,8 +639,7 @@ def _resolved_levers(member: NodeMember | None, declared: Mapping[str, Any]) -> 
 
 
 def running_prompt(node: str, config: NodeCall, manifest: PipelineManifest) -> OptimizerPromptTemplate:
-    """The one text *node* runs, which its prompt hash reads: the template under the config's
-    field edits (an L4 cell's laid last), set only where authored or edited."""
+    """The one text *node* runs, its prompt hash's read: the template under its config's field edits (an L4 cell's last)."""
     key = prompt_key(config)
     if key is None or key not in manifest.resolved_prompts:
         raise KeyError(
