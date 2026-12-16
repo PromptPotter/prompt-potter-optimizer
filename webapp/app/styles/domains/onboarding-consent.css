@@ -1,2 +1,0 @@
-.consent-check{display:flex;gap:var(--space-10);align-items:flex-start;margin-bottom:var(--space-16);font-size:var(--text-base);line-height:1.5;color:var(--color-text-secondary);cursor:pointer}
-.consent-check input{margin-top:3px;flex:0 0 auto;cursor:pointer}

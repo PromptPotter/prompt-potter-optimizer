@@ -1,9 +1,0 @@
-#!/bin/sh
-# Block a push to main whose tip CI has not passed: `scripts/gate.py --push` reads the refs git
-# hands on stdin and asks `gh` for the CI workflow's newest run on each tip pushed to main. Only
-# `success` passes (its Linux and `windows` jobs cover both platforms); red, cancelled, pending, no
-# run, an unreachable GitHub or no `gh` refuses. Nothing runs here; any other branch pushes unproven.
-#
-# Enabled with pre-commit, by `git config core.hooksPath .githooks`.
-
-exec "$(dirname "$0")/pinned-python" scripts/gate.py --push

@@ -1,9 +1,0 @@
-"""No field reaches mint while ``UNSET`` or ``PROPOSED``: the ``origin_readiness`` checklist gates on it."""
-
-from enum import StrEnum
-
-
-class Provenance(StrEnum):
-    UNSET = "unset"
-    PROPOSED = "proposed"
-    CONFIRMED = "confirmed"
