@@ -1,34 +1,27 @@
 # r24f report: served words read as served
 
-Base `a5a57159b52952abecf0e32a2aef003cfb70ee67` (origin/release/next at claim); `git log -1 --format=%cd origin/main`:
-Sat Dec 12 01:54:04 2026 +0100. Arc `arc/r24f` = `f873a33c4` (6 commits, links 6, 1, 2, 3, 4, 5). `wip/r24f` holds the
-same trees; its link 5 commit (`d171df995`) and link 6 subject (73 chars) were reworded before the arc push, trees identical.
+Base `a5a57159b`; origin/main dated Sat Dec 12 01:54:04 2026 +0100. `arc/r24f` = `f873a33c4`, links 6,1,2,3,4,5.
+`wip/r24f` has the same trees; two subjects were reworded for the arc.
 
 ## Census
-- **(a)** 52 formatter lines at base. Estimates (link 1): FitnessRankSummary:53, RoundFileView:68, MeasurementRun:123,216,
-  SearchpointDocument:224, SubjectHeadline:24, VerifyReading:32,46, paired-reading.ts:26. Plotted (link 5, `fmtPlotted`):
-  AccountActivityTab:85, CandidatesPane:317, Forest:95,102,144,353,357, EvidenceCharts:58, candidate-views.ts:24.
-  Scalars (links 2-4): the other 33. Survivor: `RoundFileView.tsx:65` `fmtSigned(value, 3)` over `headline.fitness_terms`
-  (a formula's unitless terms; no unit row words it).
-- **(b)** Recorded: MeasuredLift, AbilityReading, ReadBench/UnreadBench, BackendWarningRecord, TokenAccount → computed words.
-  Not recorded: EvidenceVariance, CellRow, Cell, DatasetItem (built words); the rest computed. Terminal: answers.py mean
-  fitness and narration.py prefix share read the word; `ansi.py:289,302-303` (r24f-2), `ansi.py:67` and
-  `answers.py:281-294`'s price cell (r24i) still format by hand.
-- **(c)** Base p_served 9 / p_unread 1 matched link 6's table; the counter takes no test file as a reading site.
+- **(a)** 52 formatter lines at base: 9 estimates (link 1), 9 plotted (link 5, `fmtPlotted`), 33 scalars (links 2-4),
+  1 survivor (`RoundFileView.tsx:65`, unitless `fitness_terms`). Lines: appendix Census (a).
+- **(b)** Recorded models take computed words (appendix). Terminal
+  sites still formatting by hand: `ansi.py:289,302-303` (r24f-2), `ansi.py:67`, `answers.py:281-294` (r24i).
+- **(c)** Base lists (9 / 1) match link 6's table; no test file counts as a reader.
 - **(d)** No: the head-to-head read serves no `ClimbRate`; `_BenchScore.lift_per_usd_text` is served (link 2).
-- **(e)** Every word rides its model to all five entry points; terminal lines as (b).
-- **(f)** Chromium present (`chromium-1243`); shots are the lander's (Shots owed).
+- **(e)** Each word rides its model to all five entry points.
+- **(f)** Chromium present; shots owed.
 
 ## Checklist
-- Link 1 moved words: run (CHANGELOG appendix). Link 3 body sizes: NOT RUN (no served cells body captured at base).
+- Link 1 moved words: run (CHANGELOG appendix). Link 3 body sizes: NOT RUN (no cells body captured).
 - Raw homes byte-equal per leg: run, 89/89 legs `UNMOVED`. `--against a5a57159b`: run; every moved entry is a derived
   `served.json` addition `audits[].nodes.<node>.prefix.share_text` (l1_critique 40, capo_crossover 27, gepa_reflect 12,
-  levi_seed 10, capo_init 1 served files); 0 entries only in base. equals-main reads red on that move alone, as designed.
-- `--digests` both sides: run, line-equal (estimator e0fa60466fbdbb3b, potter 283d96c52150a752 …). No optimizer's
-  decisions, requests or digests moved.
+  levi_seed 10, capo_init 1 served files); 0 entries only in base. equals-main red on that alone.
+- `--digests` both sides: run, line-equal; no optimizer's decisions, requests or digests moved.
 - L `2cabee657cab06b5` unmoved at every link. SERVED_CONTRACT: 6, 1 `2121a36535af42cb`; 2 → `06f0e0700c1637ac`;
   3 → `e63e15d2c48e5320`; 4 → `7f762e008f2ec4a4`; 5 unmoved. p_served: 6: 9 → 5; 1-5: 5.
-- Full gate at tip: 31 checks green. Shots owed (all four of link 5's, 390×844 first).
+- Full gate at tip: 31 checks green. Shots: owed (link 5's four, 390×844 first).
 
 ## Per link (+/- under promptpotter/; test code)
 | Link | Commit | promptpotter | tests | test_lines | test_facts |
@@ -40,11 +33,18 @@ same trees; its link 5 commit (`d171df995`) and link 6 subject (73 chars) were r
 | 4 | 0a3d88031 | +82 -17 | 0 | 17521 | 233 |
 | 5 | f873a33c4 | +2 -2 | -360 | 17499 | 232 |
 
-LEAN: promptpotter +255 -43, the words' own substance (each a computed/built field); webapp hand code +126 -212.
-No fact added. Wipes: none. Decided in-run: `measured_datasets` ×3 stays a survivor (serving its why needs a stored
-field on the recorded BenchReading, moving L); `MeteredSpend.replay_share` deleted (unread once its word served).
+LEAN: promptpotter +255 -43, each line a word's field; webapp hand code +126 -212.
+No fact added. Wipes: none. Decided in-run: `measured_datasets` ×3 stays a survivor (its why needs a stored
+BenchReading field, moving L); `MeteredSpend.replay_share` deleted (unread).
 
 ## Appendices
+### Census (a)
+Estimates (link 1): FitnessRankSummary:53, RoundFileView:68, MeasurementRun:123,216,
+  SearchpointDocument:224, SubjectHeadline:24, VerifyReading:32,46, paired-reading.ts:26. Plotted (link 5, `fmtPlotted`):
+  AccountActivityTab:85, CandidatesPane:317, Forest:95,102,144,353,357, EvidenceCharts:58, candidate-views.ts:24.
+  Scalars (links 2-4): the other 33. Survivor: `RoundFileView.tsx:65` `fmtSigned(value, 3)` over `headline.fitness_terms`
+  (a formula's unitless terms; no unit row words it).
+
 ### Words added
 Computed: MeasuredLift.rate_a_text/rate_b_text (paired-reading.ts, SearchpointDocument, OverlapTriggers);
 AbilityReading.pinned_share_text (EvidenceDetail); CandidateFacts.lens_value_text (FitnessRankSummary);
