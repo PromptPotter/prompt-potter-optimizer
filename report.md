@@ -1,4 +1,4 @@
-# r10d report: a layout is its member class's declaration
+# r10d report
 
 [base `fe749377e062dc485da7c9ff7c58e1414680e79b` TAKEN (`origin/scn/r10d`; parent `a866de0d4` = release/next; `origin/main` last commit Sat Dec 12 01:54:04 2026 +0100)] [census TAKEN: class 1 41 lines (31 in 10 package files); class 2 6 hits, 2 this root; class 3 2 literals, 7 call sites; no new hit, no cut; `roster_one(L2Context)`'s raise: `L1Generate.round_facts` takes the L2 row as `next(...)` over `selected.member_nodes` / `selected.member`, `None` where none, so no L2 block is read] [probes, seven, TAKEN] [rule TAKEN: base red, tip green] [review read TAKEN] [`--against`: 90 legs `UNMOVED; derived UNMOVED`; `potter/renamed-rows: no base`] [keys TAKEN: potter `f896d8b1067b169b` → `4544ae90bb20fa73`, no other; `estimator` unmoved] [`--digests` TAKEN: `treatment:potter` `b9df6d98f1c1b213` → `22aada3276381376`, the others equal] [landing key unchanged] [`doc-claims`: its one red, `docs/specs/roadmap.md` § R27 → `dispatch/layout.py::L1_CRITIQUE_LAYOUT`] [tip diff: § File set plus `BASELINE` and `behaviour_keys.json`; judge files and `optimizer_manifest.py` empty]
 
@@ -6,7 +6,7 @@
 
 **Probes** (base → tip): `NODE_LAYOUTS` in promptpotter tests docs/concepts 12 files → 0; `layout("l1_generate")` 2 → 0; `node.name not in NODE_LAYOUTS` 1 → 0; `class LayoutNode` 1 → 1; `build_optimizer_schemas` in schemas.py 1 → 0; the four `_LAYOUT = ` 0 → 4; `nodes.get("l[12]_` 2 → 0.
 
-**Rule** `a_renamed_row_runs_its_member`, leg `potter/renamed-rows`. Base: `…justlogic.d234__df9008::cycle_a64b155c228a ended adapter_output_owed: round 1 crit, run 3x: 'crit'` (1 failed, 43 passed). Tip: `journeys` ok, 44 passed, the `l1_layout` clause included.
+**Rule** `a_renamed_row_runs_its_member`, leg `potter/renamed-rows`. Base: `…justlogic.d234__df9008::cycle_a64b155c228a ended adapter_output_owed: round 1 crit, run 3x: 'crit'` (1 failed, 43 passed). Tip: `journeys` ok, 44 passed, `l1_layout` clause included.
 
 **Review read** (renamed leg, tip `readout.log`): rounds 1–3 `behaviour check targets_a_cluster: ✓ 3/3 …` … `mechanism_english: ✓`, `behavior_pass_rate: 1.00`, read at `gen`; round 4 `l2_behavior_pass_rate: 0.67`, `l2_fires: 1`, read at `steer`. The base cannot run it: the leg ends owed in round 1.
 
