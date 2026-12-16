@@ -30,7 +30,7 @@ from promptpotter.infrastructure.store.command_log import CommandBook, CommandLo
 from promptpotter.infrastructure.store.io import read_lines
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-from promptpotter.shared.errors import ConflictError, ErrorCategory, HostAllowanceExhaustedError, SendRefusedError
+from promptpotter.shared.errors import ConflictError, ErrorCategory, HostAllowanceExhaustedError
 from promptpotter.shared.identity import SYSTEM_PRINCIPAL
 
 _CELL = CallLabel("cell", "backend")
@@ -153,8 +153,6 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
         own = spend_book(0.5, usd_reserve=reserve)
         assert own.fits(worst, paid_by="host") == 4, f"reserve {reserve}: the bound holds"
         held = [own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl") for _ in range(4)]
-        with pytest.raises(SendRefusedError):
-            own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl")
         for hold in held:
             booked(own.charges, _bill(hold, worst.usd or 0.0))
         assert own.exhausted() is ErrorCategory.SPEND_CEILING, f"reserve {reserve}: billed, no stop"

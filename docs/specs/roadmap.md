@@ -58,8 +58,14 @@ blocked root is asked before any free chain is picked):
   enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries its inner run's bill as
   `step_tokens`; older banked rows replay unread. **D5:** a replay of unknown price under a Compare campaign's cap
   meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
-  unread, and the reuse cache's older entries are cleared at that landing (the operator's word). Judged by holdout
-  h16b (frozen as `scn/r16b`), closed by chain r16b.
+  unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
+  (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
+  reply's does, and one step marks older such rows unknown. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
+  **D1 and D2 DONE** (r16b with r16b2, 12-16): a send held out only by others' holds waits for its book's next
+  write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
+  door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3: chain r16e** (an
+  older row's steps are rebuilt from its inner run's own ledger where the home holds it, measured; only the rest
+  replay unread). **D5, D6: chain r16c.**
 - **R21 — an authored arm reaches `l1_generate.answer_format` (DONE; DECIDED 2026-12-11: the operator seat may write
   the output contract's prose)** (authored trec round 1, 12-10): an L4 outer's levers are the inner node's own
   `prompt_fields` less `optimizer_template.py::INJECTED_FIELD`, so `bench/children.py::carried_writes` admits the
