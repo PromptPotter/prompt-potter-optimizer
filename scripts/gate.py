@@ -75,9 +75,6 @@ def _parser() -> argparse.ArgumentParser:
         help="a landing's parity (`equals-main`): the offline run's traces against this revision's, "
         "out of the leg store, which builds them where it lacks them",
     )
-    parser.add_argument(
-        "--derived", action="store_true", help="under --against: `equals-main` fails on a moved derived file too"
-    )
     parser.add_argument("--commit-msg", metavar="FILE", help="the commit-msg hook: a subject opening on ASCII")
     return parser
 
@@ -129,8 +126,6 @@ def main() -> int:
         parser.error("--platform-bound names its own checks: no --only, --py, --web or --release")
     if args.platform_bound and args.platform_bound not in PLATFORM_JOBS:
         parser.error(f"--platform-bound names one of CI's windows jobs: {', '.join(PLATFORM_JOBS)}")
-    if args.derived and args.against is None:
-        parser.error("--derived judges equals-main, which reads the revision `--against` names")
 
     sel = selected(args.staged, args.changed)
     checks = query(args, sel)
@@ -167,7 +162,7 @@ def main() -> int:
     # `--staged` checks less than any key names, so it neither reads nor records a green, and CI
     # keeps none.
     store = None if args.staged else LastGreen.open()
-    sel = dataclasses.replace(sel, unqueued=unqueued, against=args.against, derived=args.derived)
+    sel = dataclasses.replace(sel, unqueued=unqueued, against=args.against)
     started = time.monotonic()
     # CI's configuration, never the desk's: no `.env` and no workspace, or a verdict reads either.
     with tempfile.TemporaryDirectory(prefix="pp-gate-", ignore_cleanup_errors=True) as home:

@@ -4,19 +4,22 @@ served values, and `equals-main`, which reads a base revision's entries out of t
 store builds a leg once, by the content it reaches; each other check reads what `offline-run` filed
 before it, in process (`leg_store.py::where`), and `tests/journeys/` judges it (the `journeys` check)."""
 
+import gzip
 import json
 import sys
 import tempfile
-from collections.abc import Mapping
+from collections import Counter
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from last_green import CONTROLLED_KIND, DERIVED, FULL, NESTED, TRACE
+from last_green import CONTROLLED_KIND, DERIVED, DERIVED_VALUES, FULL, NESTED, TRACE
 from leg_store import NESTED_ASKED, EntriesAsked, stands, where, workspace_of
 from processes import LEG_STORE, REPO, Outcome, clone_cache, git, long_path, run
 
 from gatehouse.kit import rewrote
 from gatehouse.selection import Selection
+from promptpotter.shared.hashing import stable_hash
 
 LEGS = Path(long_path(clone_cache() / LEG_STORE))
 # The entries `offline-run` builds, each kind its own directory, so a reader names the product it
@@ -78,8 +81,8 @@ def served_values(_: Selection) -> Outcome:
 
 def equals_main(sel: Selection) -> Outcome:
     """Every default entry this tree's store holds, against a base revision's (`sel.against`), a line
-    per leg, which the gate prints green or red: red unless each leg's decisions and requests, and
-    under `--derived` its derived files, read `UNMOVED`, and where an entry holds no trace to compare."""
+    per leg, which the gate prints green or red: red unless each leg's decisions and requests and its
+    derived files read `UNMOVED`, and where an entry holds no trace to compare."""
     if sel.against is None:
         return 1, "equals-main reads a base revision: pass --against"
     try:
@@ -93,10 +96,11 @@ def equals_main(sel: Selection) -> Outcome:
         return code, why
     compared = moved_against(legs, bases)
     said = [
-        f"{leg}: against {sel.against}: {_verdict(moved)}; derived {_verdict(files)}" for leg, moved, files in compared
+        line
+        for leg, moved, files, told in compared
+        for line in (f"{leg}: against {sel.against}: {_verdict(moved)}; derived {_verdict(files)}", *told)
     ]
-    judged = [verdicts[: 1 + sel.derived] for _, *verdicts in compared]
-    return int(any(moved != [] for verdicts in judged for moved in verdicts)), "\n".join(said)
+    return int(any(verdict != [] for _, *verdicts, _ in compared for verdict in verdicts)), "\n".join(said)
 
 
 def _verdict(moved: list[str] | None) -> str:
@@ -133,26 +137,27 @@ def _traces(workspace: Path) -> list[Path]:
 
 def moved_against(
     workspaces: Mapping[str, Path], bases: Mapping[str, Path]
-) -> list[tuple[str, list[str] | None, list[str] | None]]:
+) -> list[tuple[str, list[str] | None, list[str] | None, list[str]]]:
     """Per trace each entry's workspace holds (*workspaces*, by the entry's name), the fields of it
     that moved against the same leg of that entry's base home (*bases*), then the derived files that
-    did, each side as its run filed them; `None` where no base holds it. The nested entry's are its
-    owner's copied straight run and the L4 leg nested in it, which no other entry runs."""
-    compared: list[tuple[str, list[str] | None, list[str] | None]] = []
+    did, each side as its run filed them, and the lines naming each moved file's first moved entry
+    (`moved_entries`); `None` where no base holds it. The nested entry's are its owner's copied
+    straight run and the L4 leg nested in it, which no other entry runs."""
+    compared: list[tuple[str, list[str] | None, list[str] | None, list[str]]] = []
     for name, workspace in workspaces.items():
         for trace in _traces(workspace):
             at = trace.parent.relative_to(workspace.parent).as_posix()
             leg = at if workspace.name == name else f"{name}/{at}"
             if name not in bases or not (then := bases[name] / at / TRACE).is_file():
-                compared.append((leg, None, None))
+                compared.append((leg, None, None, []))
                 continue
             moved = trace_moved(*(json.loads(p.read_text(encoding="utf-8")) for p in (trace, then)))
-            files = None
-            if (filed := then.parent / DERIVED).is_file():
-                files = derived_moved(
-                    *(json.loads(p.read_text(encoding="utf-8")) for p in (trace.parent / DERIVED, filed))
-                )
-            compared.append((leg, moved, files))
+            files, told = None, []
+            if (then.parent / DERIVED).is_file():
+                now, was = (json.loads((p / DERIVED).read_text(encoding="utf-8")) for p in (trace.parent, then.parent))
+                if files := derived_moved(now, was):
+                    told = moved_entries(now, was, trace.parent, then.parent)
+            compared.append((leg, moved, files, told))
     return compared
 
 
@@ -203,3 +208,68 @@ def derived_moved(now: dict[str, dict[str, str]], then: dict[str, dict[str, str]
             if now.get(label, {}).get(name) != then.get(label, {}).get(name)
         }
     )
+
+
+def moved_entries(now: dict[str, dict[str, str]], then: dict[str, dict[str, str]], mine: Path, base: Path) -> list[str]:
+    """Per derived file whose digest moved in a cycle both sides hold, read off each side's
+    `DERIVED_VALUES` (*mine* this tree's leg, *base* the base's): a side whose values disagree with
+    its digest, then how many entries only one side holds and the first of each (`entries`)."""
+    sides = {"the base": (then, _values(base)), "this tree": (now, _values(mine))}
+    told = [f"  ({side} kept no values)" for side, (_, values) in sides.items() if values is None]
+    for label in sorted(now.keys() & then.keys()):
+        for name in sorted(now[label].keys() & then[label].keys()):
+            if now[label][name] == then[label][name]:
+                continue
+            told += [
+                f"  {label} {name}: values disagree with the digest ({side})"
+                for side, (digests, values) in sides.items()
+                if values is not None and stable_hash(values.get(label, {}).get(name)) != digests[label][name]
+            ]
+            kept = [values for _, values in sides.values() if values is not None]
+            if len(kept) < len(sides):
+                continue
+            theirs, ours = (entries(values.get(label, {}).get(name)) for values in kept)
+            only_base, only_tip = Counter(theirs) - Counter(ours), Counter(ours) - Counter(theirs)
+            if not only_base and not only_tip:
+                told.append(f"  {label} {name}: the digests differ and no entry does: the rendering lost the move")
+                continue
+            words = " (an entry is a line's sorted words)" if name == "readout.log" else ""
+            told += [
+                f"  {label} {name}: {only_base.total()} entries only in the base, "
+                f"{only_tip.total()} only in this tree{words}:",
+                f"    - {_first(theirs, only_base)}",
+                f"    + {_first(ours, only_tip)}",
+            ]
+    return told
+
+
+def entries(value: Any) -> list[str]:
+    """A derived file's canonical value as entries: the readout's lines as they are (each its sorted
+    words), anything else one `path: value` per leaf, dict keys sorted, an empty dict or list one entry."""
+    if isinstance(value, list) and all(isinstance(line, str) for line in value):
+        return value
+    return list(_leaves(value, ""))
+
+
+def _leaves(o: Any, path: str) -> Iterator[str]:
+    if isinstance(o, dict) and o:
+        for key in sorted(o):
+            yield from _leaves(o[key], f"{path}.{key}" if path else key)
+    elif isinstance(o, list) and o:
+        for i, v in enumerate(o):
+            yield from _leaves(v, f"{path}[{i}]")
+    else:
+        yield f"{path}: {json.dumps(o, ensure_ascii=False)}"
+
+
+def _first(side: list[str], only: Counter[str]) -> str:
+    """The first entry of *side* among *only*, cut at 300 characters."""
+    return next((entry[:300] for entry in side if only[entry]), "(no entry)")
+
+
+def _values(leg: Path) -> dict[str, dict[str, Any]] | None:
+    """The derived values a leg filed beside its trace, or `None` where its run kept none."""
+    if not (filed := leg / DERIVED_VALUES).is_file():
+        return None
+    values: dict[str, dict[str, Any]] = json.loads(gzip.decompress(filed.read_bytes()))
+    return values

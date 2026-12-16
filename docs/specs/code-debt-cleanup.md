@@ -471,7 +471,9 @@ r29, r29b) · probe: none yet; 3 rows stand · keys: B (`WORLD` bumps once per l
 
 Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the suite cut to its charter 12-12,
 `test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted; the suite's wall read as work
-and the judge given seven edge facts' losses by r30f, 12-13) · probe:
+and the judge given seven edge facts' losses by r30f, 12-13; every leg files its derived values and a moved file
+names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check clean twice on one tree, the second
+cold) · probe:
 `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -482,19 +484,14 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads` stands.
   Root: a leg whose world reports no usage for a call, so the judge reads that part. **Rides with:** R29's next chain
   (the world's doors). **Re-test:** the fact deleted, the invariant red on a falsifying edit of the unreported part.
-- **`equals-main` leaves derived files out unless `--derived`** (the suite cut, 12-12): a landing proves decisions
-  and requests and reads its derived files only on request. Root: the landing proof always reads them, `--derived`
-  and `Selection.derived` deleted (`gate.py`, `gatehouse/selection.py`, `gatehouse/offline_legs.py::equals_main`,
-  `offline-run.md` § Proving parity). Applied and backed out at r30f's landing (12-13): against `ffcb2e14a` the two
-  L4 legs' `readout.log` moved. Not by latency (`lat=` was masked then, and since r29e a cell's seconds are the
-  world's and compared). It moved again at r15b's landing (12-13) and not
-  at the two between, so it is intermittent. That time both homes were copied out: their raw readouts match line for
-  line apart from ids and clocks (no `📖`), and `_inner_ids` walks a sorted, equal set of inner campaigns. So the
-  move is in the labels `Canon` gives (`_inner_ids`, `_id_map`), and `derived.json` keeps only each file's digest
-  while the kept home drops the inner `.runtime` it was built from. A derived move cannot be named. **Root:** the leg
-  keeps each derived file's canonical lines beside its digest, and `equals-main` prints the first moved line; then
-  this bullet's edit lands. **Re-test:** `git grep -n "\-\-derived" -- scripts docs` prints nothing, and a landing's
-  `--against` reads every leg's derived files `UNMOVED` twice running on one tree.
+- **The readout prints a root cycle id that `Canon` leaves unlabelled** (r30g, 12-16):
+  `views/render/ansi.py::_render_init_exit` prints `cycle_id[:12]`, a content-addressed id
+  (`initialization/mint.py::root_cycle_id_of`), so a landing that moves the L4 outer's origin or measured knobs reads
+  `derived MOVED readout.log` on `nested/potter/l4` and `potter/l4-pin` (r15b's and r30f's two sightings were this).
+  Root (decided by the lead): the canon labels a whole cycle id, or exactly the cut the readout prints, and
+  another campaign's id apart from the campaign's own; judge chain r30h, landed alone in its compared range.
+  **Re-test:** a landing that moves only the root id reads `derived UNMOVED`, and a falsifying edit of the cut
+  still reads `MOVED`.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
