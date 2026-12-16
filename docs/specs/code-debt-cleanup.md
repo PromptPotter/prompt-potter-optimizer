@@ -48,7 +48,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | DONE | hostile-gold rule 0 · 0 rows | T (moved once) | `roadmap.md` and `induced-judge.md` cite its heading |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 4 rows | B | first: every chain pays it |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,558 · `test_facts` 227 · 2 rows | none | first: every chain pays it |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,576 · `test_facts` 231 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d: phone fold, served verdict/lens/mint words, 12-16) | `p_served` 10 · `p_unread_fields` 2 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; 12-15: resume from `sequence`; next r24e, then r24f/r24g |
@@ -488,7 +488,9 @@ Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the sui
 `test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted; the suite's wall read as work
 and the judge given seven edge facts' losses by r30f, 12-13; every leg files its derived values and a moved file
 names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check clean twice on one tree, the second
-cold) · probe:
+cold; the canon labels a cycle id whole or in the readout's cut, by r30h, 12-16) · next: r30i (a base build runs
+its own tree's engine, the readout prints the whole id, equals-main reads every trace, `--changed` selects the
+plugin check), then r30j · probe:
 `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
@@ -499,14 +501,13 @@ cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operati
   `tests/edges/test_admission_holds.py::test_the_served_spend_cap_reads_the_count_its_books_stop_reads` stands.
   Root: a leg whose world reports no usage for a call, so the judge reads that part. **Rides with:** R29's next chain
   (the world's doors). **Re-test:** the fact deleted, the invariant red on a falsifying edit of the unreported part.
-- **The readout prints a root cycle id that `Canon` leaves unlabelled** (r30g, 12-16):
-  `views/render/ansi.py::_render_init_exit` prints `cycle_id[:12]`, a content-addressed id
-  (`initialization/mint.py::root_cycle_id_of`), so a landing that moves the L4 outer's origin or measured knobs reads
-  `derived MOVED readout.log` on `nested/potter/l4` and `potter/l4-pin` (r15b's and r30f's two sightings were this).
-  Root (decided by the lead): the canon labels a whole cycle id, or exactly the cut the readout prints, and
-  another campaign's id apart from the campaign's own; judge chain r30h, landed alone in its compared range.
-  **Re-test:** a landing that moves only the root id reads `derived UNMOVED`, and a falsifying edit of the cut
-  still reads `MOVED`.
+- **A judge's cost has no guard: a leg kept for a world switch, two spend clauses no leg feeds, the served presses
+  outside `INVARIANTS`** (r30h's links 2 to 4, unbuilt, 12-16): leg `capo-pobb/a-a` exists only for
+  `FakeBackend.even`; `row_spend_is_its_own_filed_bill` and `round_bills_as_filed` each spell "a send that sent
+  tokens and whose bill reads `unread`" and no leg feeds either clause; `test_served_presses.py` holds two facts
+  beside the rule roster. Root: a judge's every part is fed by a leg and listed once. Judge chain r30j, WAITS-ON
+  r30i and h16d landed (links 3-4 also h02b, h10b's scenario, r24e/h24e). **Re-test:** r30h's brief § Links 2-4
+  probes, as amended in r30j's.
 
 ## R20 · The environment, the home and the install's public host are read once, at the edge
 
