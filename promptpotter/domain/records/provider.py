@@ -2,9 +2,10 @@
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator
+from pydantic import AfterValidator, computed_field
 
 from promptpotter.domain.backend import BackpressureReading
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel
 
@@ -22,6 +23,11 @@ class BackendWarningRecord(CycleRecord):
     final: bool = False
     query: Annotated[str, AfterValidator(lambda q: q[:80])] = ""
     detail: Annotated[str, AfterValidator(lambda d: d[:400])] = ""
+
+    @computed_field(description="SERVED: `wait_s` worded.")  # type: ignore[prop-decorator]
+    @property
+    def wait_s_text(self) -> str:
+        return level_text(self.wait_s, "seconds")
 
 
 class ProviderHoldRecord(CycleRecord):

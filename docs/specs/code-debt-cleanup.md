@@ -51,7 +51,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY | `test_lines` 17,576 · `test_facts` 231 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, 12-16) | `p_served` 9 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f/r24g |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16) | `p_served` 5 · `p_unread_fields` 0 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest; next r24f-2/r24g |
 
 Done, no heading: R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 402, a count that only falls) · R12 the browser's command door is generated · R26
@@ -537,8 +537,11 @@ The heading stands while R24 cites it.
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
 Lane D, after R25 (its offers after R01, its record-backed rows after R13) · **PARTLY** (r24e, 12-16: the event
-stream resumes on a cursor, the fork and start previews serve the press, the descent notes are served) · probe:
-`complexity_ledger.py`'s `p_served` 9 and `p_unread_fields` 1; `git ls-files webapp/lib/derivations` 25 files ·
+stream resumes on a cursor, the fork and start previews serve the press, the descent notes are served; r24f,
+12-16: every rate, price, token count, duration and fitness a person reads is worded once by the server, and every
+served field has a reader) · next: r24f-2, r24g · probe: `complexity_ledger.py`'s `p_served` 5 (survivors
+`NodeConfigParam.permitted_stated` r10c, `SpendRollup.total_incurred_usd` r24f-2, and
+`BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`) and `p_unread_fields` 0; `git ls-files webapp/lib/derivations` 25 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 
@@ -556,13 +559,23 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
     ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists, rung 2). The fact pinning it goes when it
     is served.
   - **Numbers and words:**
-    - `lib/format.ts`'s unit formatters: split to r24f (WAITS-ON r24e, r16b).
     - The `lib/ids.ts` parsers: split to r24g (the route takes the served address).
     - `node-surface/L1Variants.tsx`'s quote join: r10c.
   - The command bodies went with r24e (12-16: the fork and start previews serve the press). Unjudged: the
     terminal door's own wiring (`cmd_resume` dispatching the press it was handed), and the narrowing half of the
     webapp fact r24e deleted.
   - **Re-test:** each one served, and its webapp fact gone.
+- **The terminal words a served value by hand** (r24f, 12-16): `views/render/ansi.py:289,302-303` words
+  `incurred_usd`/`rate_priced_usd` where `*_usd_text` is served (r24f-2); `ansi.py:67` and
+  `views/render/answers.py:281-294` word origin fitness and a price cell (r24i). Root: a surface words nothing; the
+  terminal reads the served word. **Re-test:** `git grep -nE "_usd:|:\.[0-9]f" -- promptpotter/application/views/render`
+  holds no served figure.
+- **A round file's fitness terms carry no served word** (r24f, 12-16): `RoundFileView.tsx:65` prints `fitness_terms`
+  by `fmtSigned`. Root: each term is served with its word. **Re-test:** `git grep -n fmtSigned --
+  webapp/components` prints nothing.
+- **A dashboard's stamp hashes its computed words** (r24f, 12-16): `served_dashboard.py:613-615` stamps from
+  `model_dump(mode="json")`, so a reworded figure moves the stamp though no fact moved. Root: the stamp hashes the
+  filed dump. **Re-test:** a word's change leaves the stamp unmoved.
 - **A cap-ended arm serves no end** (r24e, 12-16): `domain/arm_reading.py::ArmReading.end` is null for an arm whose
   walk a cap ended, so its served description is false for it, and `count`'s "a partial panel, not a verdict" is
   said of a locked-in arm. Root: the cap's end is served on the arm. **Re-test:** an arm a cap ended on

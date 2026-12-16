@@ -3,7 +3,7 @@
 from collections.abc import Collection, Mapping
 from typing import get_args
 
-from pydantic import Field, PrivateAttr, field_validator
+from pydantic import Field, PrivateAttr, computed_field, field_validator
 
 from promptpotter.domain.money_text import (
     CEILING_METER_LABELS,
@@ -276,6 +276,26 @@ class KindSpend(StrictModel):
     tokens: int
     prefix: PrefixReading
 
+    @computed_field(description="SERVED: `metered_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def metered_usd_text(self) -> str:
+        return usd_text(self.metered_usd)
+
+    @computed_field(description="SERVED: `billed_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def billed_usd_text(self) -> str:
+        return usd_text(self.billed_usd)
+
+    @computed_field(description="SERVED: `rate_priced_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def rate_priced_usd_text(self) -> str:
+        return usd_text(self.rate_priced_usd)
+
+    @computed_field(description="SERVED: `incurred_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def incurred_usd_text(self) -> str:
+        return usd_text(self.incurred_usd)
+
     @classmethod
     def of(cls, bucket: SpendBucket, meter: CeilingMeter, *, counted: bool) -> KindSpend:
         return cls(
@@ -302,13 +322,32 @@ class MeteredSpend(StrictModel):
     incurred_usd: float
     billed_tokens: int
     kinds: dict[TokenUsageKind, KindSpend]
-    replay_share: float | None
     bill: str = Field(description="The bill as a person reads it: `≥` where it is a floor.")
     rate_priced_line: str | None = Field(
         description="What our rate priced, said beside the bill; null where no call was."
     )
     replay_line: str = Field(description="What share of the search a replay served free.")
     buckets_line: str = Field(description="Each kind in the meter's units: those inside the caps, then those beside.")
+
+    @computed_field(description="SERVED: `metered_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def metered_usd_text(self) -> str:
+        return usd_text(self.metered_usd)
+
+    @computed_field(description="SERVED: `billed_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def billed_usd_text(self) -> str:
+        return usd_text(self.billed_usd)
+
+    @computed_field(description="SERVED: `rate_priced_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def rate_priced_usd_text(self) -> str:
+        return usd_text(self.rate_priced_usd)
+
+    @computed_field(description="SERVED: `incurred_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def incurred_usd_text(self) -> str:
+        return usd_text(self.incurred_usd)
 
     @classmethod
     def of(cls, spend: SpendRollup, meter: CeilingMeter) -> MeteredSpend:
@@ -323,7 +362,6 @@ class MeteredSpend(StrictModel):
             incurred_usd=spend.total_incurred_usd,
             billed_tokens=spend.total_tokens_used,
             kinds=kinds,
-            replay_share=share,
             bill=bill_text(spend.total_used_usd, floor=bill_is_floor(spend.unpriced_tokens)),
             rate_priced_line=rate_priced_text(
                 spend.total_rate_priced_usd, priced=calls_rate_priced(spend.total_rate_priced_usd)
@@ -338,7 +376,7 @@ class MeteredSpend(StrictModel):
 def _buckets_line(meter: CeilingMeter, kinds: Mapping[TokenUsageKind, KindSpend]) -> str:
     def said(inside: bool) -> str:
         return " · ".join(
-            f"{label.lower()} {usd_text(kinds[key].metered_usd)}"
+            f"{label.lower()} {kinds[key].metered_usd_text}"
             for key, label in SPEND_KIND_LABELS.items()
             if kinds[key].counted is inside
         )

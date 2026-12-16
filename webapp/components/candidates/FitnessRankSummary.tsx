@@ -1,7 +1,7 @@
 import { CANDIDATES_EMPTY_WORDS, RANK_MOVE_INFO, type LensShift } from "@/lib/api/types";
 import type { CandidateBar } from "@/lib/types";
 import { cx } from "@/lib/cx";
-import { fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { PLACEHOLDER } from "@/lib/format";
 
 export function FitnessRankSummary({
   views,
@@ -50,7 +50,7 @@ export function FitnessRankSummary({
           return (
             <span key={b.key}>
               {i > 0 && " · "}
-              {b.label} {fmtUnit("score", b.reading?.own?.composite?.value)}→{fmtUnit("score", b.reading ? b.node.facts.lens_value : null)}{" "}
+              {b.label} {b.reading?.own?.composite?.point ?? PLACEHOLDER}→{(b.reading ? b.node.facts.lens_value_text : null) ?? PLACEHOLDER}{" "}
               {move ? <span className={cx("rank-mark", `tone-${RANK_MOVE_INFO[move].tone}`)}>{RANK_MOVE_INFO[move].glyph}</span> : PLACEHOLDER}
             </span>
           );

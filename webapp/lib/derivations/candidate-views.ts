@@ -9,7 +9,7 @@ import {
 } from "@/lib/api/types";
 import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
-import { fmtUnit } from "@/lib/format";
+import { fmtPlotted } from "@/lib/format";
 import { metricLevel } from "./headline-stats";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
 
@@ -21,7 +21,7 @@ export function barLevel(metric: DisplayMetric, bar: CandidateBar): number | nul
 }
 
 export function barValueLabel(metric: DisplayMetric, bar: CandidateBar): string {
-  return fmtUnit(DISPLAY_METRIC_INFO[metric].unit, barLevel(metric, bar));
+  return fmtPlotted(DISPLAY_METRIC_INFO[metric].unit, barLevel(metric, bar));
 }
 
 export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {

@@ -21,7 +21,7 @@ import { useObserveSubject } from "@/lib/hooks/useObserveSubject";
 import { useSearchpointRead, type SearchpointRead } from "@/lib/hooks/useSearchpointRead";
 import { useRound } from "@/lib/hooks/useRound";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
-import { fmtSecs, fmtUnit, fmtValue, PLACEHOLDER } from "@/lib/format";
+import { fmtSecs, fmtValue, PLACEHOLDER } from "@/lib/format";
 import {
   CopyButton,
   Empty,
@@ -411,7 +411,7 @@ function CallRun({
         prefix?.state === "unreported"
           ? "not reported"
           : prefix?.share != null
-            ? `${fmtUnit("rate", prefix.share)} of prompt`
+            ? `${prefix.share_text} of prompt`
             : "",
     },
     { label: "template", value: block?.input.template_name ?? "" },

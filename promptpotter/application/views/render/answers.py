@@ -159,7 +159,7 @@ def dashboard(
 
 
 def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) -> CommandResult:
-    level = "ungraded" if log.mean_fitness is None else f"mean fitness {log.mean_fitness:.3f} {log.fitness_unit}"
+    level = "ungraded" if log.mean_fitness_text is None else f"mean fitness {log.mean_fitness_text}"
     lines = [
         f"{log.name} ({log.scope}, by {log.order}): {log.total_measurements} graded measurement(s), {level}; "
         f"{log.ungraded_measurements} ungraded",

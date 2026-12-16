@@ -5,11 +5,19 @@ from dataclasses import dataclass, field
 from functools import reduce
 from typing import Annotated, Literal, NamedTuple, get_args, overload
 
-from pydantic import Field, GetJsonSchemaHandler, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    Field,
+    GetJsonSchemaHandler,
+    SerializerFunctionWrapHandler,
+    computed_field,
+    model_serializer,
+    model_validator,
+)
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
 from promptpotter.domain.wire_record import ALWAYS, FLAT, WireRecord
 from promptpotter.shared.worded import Worded
@@ -32,6 +40,16 @@ class TokenAccount(FrozenModel):
     reasoning: int | None = None
     cache_read: int | None = None
     cache_write: int | None = None
+
+    @computed_field(description="SERVED: `input` in tokens.")  # type: ignore[prop-decorator]
+    @property
+    def input_text(self) -> str:
+        return level_text(self.input, "tokens")
+
+    @computed_field(description="SERVED: `output` in tokens.")  # type: ignore[prop-decorator]
+    @property
+    def output_text(self) -> str:
+        return level_text(self.output, "tokens")
 
     @property
     def total(self) -> int:
@@ -128,6 +146,11 @@ class PrefixReading(FrozenModel):
     state: PrefixState
     share: float | None = Field(description="Null on `unreported` and `replayed`.")
     badge: str = Field(description="`c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖.")
+
+    @computed_field(description="SERVED: `share` as a rate; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def share_text(self) -> str | None:
+        return None if self.share is None else level_text(self.share, "rate")
 
 
 def prefix_reading(share: float | None, *, replayed: bool) -> PrefixReading:

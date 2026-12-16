@@ -127,7 +127,9 @@ def _open_checkin_of(stores: Stores, dataset_name: str) -> DraftFile | None:
         (
             draft
             for draft in owned_drafts(stores)
-            if draft.basis == DatasetBasis(dataset=dataset_name) and draft.draft_id not in held
+            if isinstance(b := draft.basis, DatasetBasis)
+            and (b.dataset, b.opened_from_origin) == (dataset_name, None)
+            and draft.draft_id not in held
         ),
         key=lambda draft: draft.created_at,
         default=None,

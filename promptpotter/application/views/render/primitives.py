@@ -4,7 +4,7 @@ from typing import Any
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
-from promptpotter.domain.paired_reading import Coverage, level_text, lift_text
+from promptpotter.domain.paired_reading import Coverage, level_text
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.said import Said, pins
@@ -202,8 +202,8 @@ def _scoreboard(ranked: Sequence[ArmReading]) -> str:
                 s.samples.scored or 0 if count is None else count.value,
                 "—" if fitness is None else fitness.point,
                 (None if fitness is None else fitness.band) or "—",
-                level_text(None if composite is None else composite.value, "score"),
-                "---" if lift is None else lift_text(lift.estimate.value, lift.measurand.unit),
+                "—" if composite is None else composite.point,
+                "---" if lift is None else lift.estimate.point,
                 f"  {YELLOW}({s.end}){RESET}"
                 if s.state == "cut"
                 else f"  {GREEN}{BOLD}*{RESET}"

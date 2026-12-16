@@ -20,8 +20,8 @@ interface Values {
   // A cell's verdict with its grade, a sample's mean over its graded cells, or an arm's estimate;
   // a cell of unknown unit draws nothing, a sample's mean without one reads unmeasured.
   fitness:
-    | { cell: Pick<CellRow, "status" | "fitness">; unit: MeasurandUnit | null }
-    | { mean: number | null; graded: number; unit: MeasurandUnit | null }
+    | { cell: Pick<CellRow, "status" | "fitness" | "fitness_text">; unit: MeasurandUnit | null }
+    | { mean: number | null; text: string | null; graded: number; unit: MeasurandUnit | null }
     | { estimate: Estimate | null | undefined };
   // `reference` is said beside the lift where the column's rows do not share one.
   lift: { reading: PairedReading | null; reference: string | null };
@@ -45,11 +45,11 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
     width: "6.5rem",
     cell: (v) => {
       if ("estimate" in v) return <EstimateText estimate={v.estimate} />;
-      if ("cell" in v) return v.unit === null ? null : <Verdict cell={v.cell} unit={v.unit} />;
+      if ("cell" in v) return v.unit === null ? null : <Verdict cell={v.cell} />;
       if (v.mean === null || v.unit === null) return <span className="ms-dim">{HIT_SPREAD_LABELS.unmeasured}</span>;
       return (
         <>
-          <Fitness value={v.mean} unit={v.unit} /> <span className="ms-dim">of {v.graded}</span>
+          <Fitness value={v.mean} text={v.text} /> <span className="ms-dim">of {v.graded}</span>
         </>
       );
     },

@@ -5,7 +5,7 @@ import {
   type StartCheckinOptions,
 } from "@/lib/api";
 import type { HeadToHeadPrice, ManifestNodeOverlay, OptimizerSetup } from "@/lib/api/types";
-import { fmtDuration, fmtUsd } from "@/lib/format";
+import { fmtDuration } from "@/lib/format";
 import { useRead } from "@/lib/hooks/useRead";
 import { Button, CommitInput, ReadState, Said, SegmentedControl } from "@/components/ui";
 import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
@@ -42,7 +42,7 @@ function ArmsPrice({ price }: { price: HeadToHeadPrice }) {
   return (
     <div className="mech-row-desc" aria-label="Head-to-head price">
       <p>
-        {price.usd === null ? "Unpriced: an arm's optimizer has no round here" : fmtUsd(price.usd)}
+        {price.usd_text ?? "Unpriced: an arm's optimizer has no round here"}
         {" · "}
         {price.wall_clock_s === null ? "wall clock unknown" : fmtDuration(price.wall_clock_s)}
       </p>

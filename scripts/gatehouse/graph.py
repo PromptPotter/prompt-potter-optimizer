@@ -61,7 +61,6 @@ _ENGINE = ("!webapp/",)
 _PYTHON = ("*.py", "*.pyi", "pyproject.toml")
 _GENERATED_TYPES = "webapp/lib/api/types.generated.ts"
 _SERVED_VALUES = "webapp/lib/served-values.generated.ts"
-_ESTIMATE_WORDS = "webapp/lib/__tests__/estimate-words.generated.json"
 _SERVED_CONTRACT = "promptpotter/presentation/api/served_contract.py"
 _GENERATED_MARKS = "webapp/components/ui/vendor-marks.generated.ts"
 _WEBAPP_READS = ("webapp/",)
@@ -338,8 +337,8 @@ CHECKS: tuple[Check, ...] = (
         ts_types,
         mb=0,
         tier="commit",
-        reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_ts_types.py"), _GENERATED_TYPES, _ESTIMATE_WORDS),
-        writes=(_GENERATED_TYPES, _ESTIMATE_WORDS, _SERVED_CONTRACT),
+        reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_ts_types.py"), _GENERATED_TYPES),
+        writes=(_GENERATED_TYPES, _SERVED_CONTRACT),
     ),
     # "web", unlike its siblings: it reads `simple-icons` out of `webapp/node_modules`.
     Check(

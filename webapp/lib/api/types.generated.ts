@@ -170,6 +170,8 @@ export interface LifetimeSpend {
   billed_tokens: number;
   /** What the allowance draws beyond the bill, a line each. */
   caveats: string[];
+  /** SERVED: `billed_tokens` in tokens. */
+  billed_tokens_text: string;
 }
 
 /** Who pays this account's sends on one provider. */
@@ -765,6 +767,8 @@ export interface RunStanding {
   search_usd: number | null;
   /** Worked seconds of the line's launches; null where none parsed. */
   worked_s: number | null;
+  /** SERVED: `search_usd` in dollars; null beside it. */
+  search_usd_text: string | null;
 }
 
 /** One arm of the run: its key, and where it was walked (a re-read: its latest
@@ -878,6 +882,10 @@ export interface MeasuredLift {
   p_floor: number;
   flips: FlipCounts;
   family: TestFamily | null;
+  /** SERVED: `rate_a` in its measurand's unit. */
+  rate_a_text: string;
+  /** SERVED: `rate_b` in its measurand's unit. */
+  rate_b_text: string;
 }
 
 /** What is read off each cell, and under which scorer. */
@@ -984,6 +992,8 @@ export interface ReadBench {
   origin: BenchReading;
   /** The selection's level, the headline. */
   selected: BenchReading;
+  /** SERVED: `cost.lift_per_usd` in its lift's word; null beside it. */
+  lift_per_usd_text: string | null;
 }
 
 /** Why a bench pass holds fewer rows than it was sent on. */
@@ -1051,6 +1061,8 @@ export interface UnreadBench {
   origin: BenchReading | null;
   /** The selection's level; `None` where its pass read nothing. */
   selected: BenchReading | null;
+  /** SERVED: `cost.lift_per_usd` in its lift's word; null beside it. */
+  lift_per_usd_text: string | null;
 }
 
 /** Whether asking for a pass on the cycle would be admitted now: a verify's
@@ -1322,6 +1334,8 @@ export interface CandidateFacts {
   divergence: LineageDivergence | null;
   /** Inside the counterfactual below a divergence. */
   divergent: boolean;
+  /** SERVED: `lens_value` as a score; null beside it. */
+  lens_value_text: string | null;
 }
 
 /** One variation node's act: which node ran, whether it asked a model, and the
@@ -1430,6 +1444,10 @@ export interface TokenAccount {
   reasoning: number | null;
   cache_read: number | null;
   cache_write: number | null;
+  /** SERVED: `input` in tokens. */
+  input_text: string;
+  /** SERVED: `output` in tokens. */
+  output_text: string;
 }
 
 /** A provider's prefix-cache discount as every surface reads it, served whole. */
@@ -1439,6 +1457,8 @@ export interface PrefixReading {
   share: number | null;
   /** `c39%` / `c0%` / `c?`, and empty on a replay, whose line already carries 📖. */
   badge: string;
+  /** SERVED: `share` as a rate; null beside it. */
+  share_text: string | null;
 }
 
 /** What one arm's round decided about it. Built by :meth:`of` alone. */
@@ -1844,6 +1864,8 @@ export interface BackendWarningRecord {
   final: boolean;
   query: string;
   detail: string;
+  /** SERVED: `wait_s` worded. */
+  wait_s_text: string;
 }
 
 /** A provider hold as served: the banked reading's clocks read at the response,
@@ -2120,6 +2142,8 @@ export interface SampleLookahead {
   scope: string | null;
   /** The look-ahead now in one line. */
   flight: string;
+  /** SERVED: `cell_reserve_usd` in dollars; null beside it. */
+  cell_reserve_usd_text: string | null;
 }
 
 /** One depth the look-ahead control offers: that many calls held in flight per
@@ -2157,7 +2181,6 @@ export interface MeteredSpend {
   incurred_usd: number;
   billed_tokens: number;
   kinds: Record<string, KindSpend>;
-  replay_share: number | null;
   /** The bill as a person reads it: `≥` where it is a floor. */
   bill: string;
   /** What our rate priced, said beside the bill; null where no call was. */
@@ -2166,6 +2189,14 @@ export interface MeteredSpend {
   replay_line: string;
   /** Each kind in the meter's units: those inside the caps, then those beside. */
   buckets_line: string;
+  /** SERVED: `metered_usd` in dollars. */
+  metered_usd_text: string;
+  /** SERVED: `billed_usd` in dollars. */
+  billed_usd_text: string;
+  /** SERVED: `rate_priced_usd` in dollars. */
+  rate_priced_usd_text: string;
+  /** SERVED: `incurred_usd` in dollars. */
+  incurred_usd_text: string;
 }
 
 /** One spend kind as every surface reads it: metered, billed, rate-priced and
@@ -2179,6 +2210,14 @@ export interface KindSpend {
   incurred_usd: number;
   tokens: number;
   prefix: PrefixReading;
+  /** SERVED: `metered_usd` in dollars. */
+  metered_usd_text: string;
+  /** SERVED: `billed_usd` in dollars. */
+  billed_usd_text: string;
+  /** SERVED: `rate_priced_usd` in dollars. */
+  rate_priced_usd_text: string;
+  /** SERVED: `incurred_usd` in dollars. */
+  incurred_usd_text: string;
 }
 
 /** The cycle's bill per round, keyed by kind across rounds, in round order. */
@@ -2563,6 +2602,8 @@ export interface SubjectReading {
   cached_samples: number | null;
   ability: AbilityReading | null;
   round: number;
+  /** Its cycle's bill through `round`; null past the last billed. */
+  spend_to_round: number | null;
   /** Each side channel's mean over the point's cells, display order; uncarried =
    * absent, never 0. */
   cell_means: CellMean[];
@@ -2571,6 +2612,8 @@ export interface SubjectReading {
   n_cells: number | null;
   unscorable_cells: string[];
   levels: Record<string, string>;
+  /** SERVED: `spend_to_round` in dollars; null beside it. */
+  spend_to_round_text: string | null;
 }
 
 /** The cycle a subject's point was read in, shared by every subject of that
@@ -2581,7 +2624,6 @@ export interface SubjectCycle {
   dataset_name: string;
   instrument_id: string;
   rounds_scored: number;
-  spend_to_round: Record<string, number>;
 }
 
 /** The mask echoed back, so a legend says what a channel IS without re-splitting
@@ -2614,6 +2656,8 @@ export interface AbilityReading {
   caveat: 'prior_dominated' | 'cold_ruler' | 'flat_ruler' | 'collapsed_band' | 'prior_pinned' | 'unmeasured_delta' | null;
   unlinked: number;
   pinned_share: number | null;
+  /** SERVED: `pinned_share` as a rate; null beside it. */
+  pinned_share_text: string | null;
   /** SERVED: θ as a level with its 95% band and se; null where the caveat withholds
    * θ. */
   level: Estimate | null;
@@ -2945,6 +2989,9 @@ export interface EvidenceVariance {
   cell_effect_sd: number;
   subject_effect_sd: number;
   residual_sd: number;
+  cell_effect_sd_text: string;
+  subject_effect_sd_text: string;
+  residual_sd_text: string;
   null_subject_scatter: number;
   subject_sd_below_noise: boolean;
   n_cells: number;
@@ -3003,6 +3050,8 @@ export interface HeadToHeadPrice {
   /** Every arm minted after the last, in turn. */
   wall_clock_s: number | null;
   serial_s: number | null;
+  /** SERVED: `usd` in dollars; null beside it. */
+  usd_text: string | null;
 }
 
 /** Mint arms of one head-to-head on a dataset in one act and launch each — every
@@ -3918,6 +3967,14 @@ export interface ModelCapability {
   output_usd_per_mtok: number | null;
   modality: string;
   fetched_at: string;
+  /** SERVED: `context_length` in tokens; null beside it. */
+  context_length_text: string | null;
+  /** SERVED: `max_output_tokens` in tokens; null beside it. */
+  max_output_tokens_text: string | null;
+  /** SERVED: `input_usd_per_mtok` in dollars; null beside it. */
+  input_usd_per_mtok_text: string | null;
+  /** SERVED: `output_usd_per_mtok` in dollars; null beside it. */
+  output_usd_per_mtok_text: string | null;
 }
 
 /** The prompt an optimizer node runs under a config, before any L4 override. */
@@ -4516,6 +4573,8 @@ export interface CellsResponse {
   measured_samples: number;
   /** `samples` whose `hit_spread` is `unmeasured`. */
   unmeasured_samples: number;
+  /** SERVED: `mean_fitness` in `fitness_unit`; null beside either. */
+  mean_fitness_text: string | null;
 }
 
 /** Whether a scope has a δ ruler, and on what model. */
@@ -4546,6 +4605,8 @@ export interface DatasetItem {
   n_measured: number;
   /** Mean graded fitness over those cells; null when none. */
   mean_fitness: number | null;
+  /** `mean_fitness` in its scorer's unit. */
+  mean_fitness_text: string | null;
   /** How often the headline's graded cells got it right, or `unmeasured`. */
   hit_spread: 'unmeasured' | 'never' | 'partly' | 'always';
 }
@@ -4579,6 +4640,8 @@ export interface CellRow {
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
   /** The graded per-cell score. Null on an ungraded row. */
   fitness: number | null;
+  /** `fitness` in its scorer's unit; null beside it. */
+  fitness_text: string | null;
   cached: boolean;
   /** Trimmed for display. */
   predicted: string;
@@ -4604,6 +4667,8 @@ export interface Cell {
   predicted: string;
   status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
   fitness: number | null;
+  /** `fitness` in its scorer's unit; null beside it. */
+  fitness_text: string | null;
   error: string | null;
   terminal_node: string | null;
   seconds: number | null;
@@ -4613,6 +4678,8 @@ export interface Cell {
   spans: CellSpan[];
   /** Everything else the row banked, keyed as stored; no node declares it. */
   other_outputs: Record<string, unknown>;
+  /** SERVED: `seconds` worded; null beside it. */
+  seconds_text: string | null;
 }
 
 /** One pipeline node's part in a cell — the span of the trace. */
@@ -4637,6 +4704,12 @@ export interface CellSpan {
   rate_priced_usd: number | null;
   /** Token counts from the chars/4 fallback, not the provider. */
   estimated: boolean;
+  /** SERVED: `seconds` worded; null beside it. */
+  seconds_text: string | null;
+  /** SERVED: `cost_usd` in dollars; null beside it. */
+  cost_usd_text: string | null;
+  /** SERVED: `rate_priced_usd` in dollars; null beside it. */
+  rate_priced_usd_text: string | null;
 }
 
 export interface OriginListResponse {
@@ -4666,6 +4739,8 @@ export interface OriginEntry {
   origin_fitness: number | null;
   /** ISO 8601 — earliest campaign on this origin */
   created_at: string;
+  /** SERVED: `origin_fitness` as a score; null beside it. */
+  origin_fitness_text: string | null;
 }
 
 /** A feed frame as the stream serves it. */
@@ -5430,7 +5505,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2121a36535af42cb";
+export const SERVED_CONTRACT = "7f762e008f2ec4a4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

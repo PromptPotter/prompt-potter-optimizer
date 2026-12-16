@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 107657,
+    "package_lines": 107869,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 130,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -80,16 +80,16 @@ BASELINE = {
     "ladder_edges": 8,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 398,
+    "piece_edges": 399,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 12,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
-    "p_served": 9,
+    "p_served": 5,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
-    "p_unread_fields": 1,
+    "p_unread_fields": 0,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 14,
     # The rows each file naming most of them leaves out.
@@ -103,8 +103,8 @@ BASELINE = {
     "test_files": 91,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 17521,
-    "test_facts": 233,
+    "test_lines": 17499,
+    "test_facts": 232,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -529,16 +529,25 @@ def _readers(sites: dict[str, dict[str, Any]]) -> dict[str, set[str]]:
 def _served_unread(readers: dict[str, set[str]], package: dict[str, dict[str, Any]], contract: dict[str, Any]) -> int:
     """A served schema's properties no site outside its declaring module reads, by NAME, not by
     schema (a name read on any type counts on every schema declaring it), nor the config map by path
-    (`_knob_names`)."""
+    (`_knob_names`), nor a `_READ_UNSEEN` door; a property whose word `<prop>_text` on the same schema
+    is read outside is read through it."""
     declaring: collections.defaultdict[str, set[str]] = collections.defaultdict(set)
     for rel, facts in package.items():
         for name in facts["classes"]:
             declaring[name].add(rel)
     knobs = _knob_names()
+    schemas = contract["schemas"]
+
+    def read(name: str, prop: str) -> bool:
+        return bool(readers.get(prop, set()) - declaring[name])
+
     return sum(
-        prop not in knobs and not readers.get(prop, set()) - declaring[name]
+        prop not in knobs
+        and (name, prop) not in _READ_UNSEEN
+        and not read(name, prop)
+        and not (f"{prop}_text" in schemas[name] and read(name, f"{prop}_text"))
         for name in contract["served"]
-        for prop in contract["schemas"][name]
+        for prop in schemas[name]
     )
 
 
@@ -640,6 +649,7 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("VerifySaturated", "already_measured"): "its sentence, `command_effects.py::VERIFY_WORDS`",
     ("ErrorRecord", "traceback"): "the operator, reading the ledger line",
     ("MemberAddress", "pass_role"): "`scoring/paired.py::RoundPairs.read`'s address equality",
+    ("UnreadPair", "ranked_by"): "its sentence, `paired_reading.py::UnreadPair.decided_text`",
     ("PromptExport", "artifact_version"): "`export.py::parse_prompt_export`, by `raw.get`",
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
     ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",

@@ -1,9 +1,10 @@
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.application.datasets.startability import dataset_reading, offered
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.dataset_start import StartBlock
 from promptpotter.domain.hierarchy import UnreadableEntry
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.dataset_access import DatasetTier, list_readable_datasets
@@ -55,6 +56,11 @@ class OriginEntry(StrictModel):
     n_campaigns: int = Field(description="Active campaigns minted from this origin")
     origin_fitness: float | None = Field(default=None, description="The origin's C0 score, as its round 0 closed")
     created_at: str = Field(description="ISO 8601 — earliest campaign on this origin")
+
+    @computed_field(description="SERVED: `origin_fitness` as a score; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def origin_fitness_text(self) -> str | None:
+        return None if self.origin_fitness is None else level_text(self.origin_fitness, "score")
 
 
 class OriginListResponse(StrictModel):

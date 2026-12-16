@@ -1,6 +1,6 @@
 import { PANEL_TRIGGER_INFO, READING_STATE_INFO, type OverlapReading } from "@/lib/api/types";
 import { Details, HoverCard } from "@/components/ui";
-import { fmtCells, fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { fmtCells, PLACEHOLDER } from "@/lib/format";
 
 // The arms off the line a trigger read onto the origin panel, and why: a monitor no election reads.
 export function OverlapTriggers({ overlap }: { overlap: OverlapReading }) {
@@ -17,7 +17,7 @@ export function OverlapTriggers({ overlap }: { overlap: OverlapReading }) {
           value: (
             <>
               {reading.state === "read"
-                ? `${fmtUnit(reading.headline.measurand.unit, reading.headline.rate_b)} on ${fmtCells(reading.b.n)}`
+                ? `${reading.headline.rate_b_text} on ${fmtCells(reading.b.n)}`
                 : READING_STATE_INFO[reading.state].label}{" "}
               <HoverCard content={why.detail} focusable>
                 <span>{why.label}</span>

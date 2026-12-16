@@ -11,7 +11,7 @@ import {
   READING_STATE_INFO,
 } from "@/lib/api/types";
 import { COPY_WITHOUT_CELLS, liftOf } from "@/lib/derivations";
-import { fmtUnit, PLACEHOLDER, sideTone } from "@/lib/format";
+import { PLACEHOLDER, sideTone } from "@/lib/format";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import { useRound } from "@/lib/hooks/useRound";
 import { useSearchpointCopy } from "@/lib/hooks/useSearchpointCopy";
@@ -165,7 +165,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
   if (reading === null) return null;
   const own = reading.own;
   const fitness = own?.fitness ?? null;
-  const composite = own?.composite?.value ?? null;
+  const composite = own?.composite?.point ?? null;
   const bench = reading.bench;
   const paired = liftOf(reading.vs_reference);
   const overParent = reading.vs_reference_name;
@@ -205,7 +205,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
       {paired != null && overParent != null && (
         <Fact
           k={overParent}
-          v={fmtUnit(paired.measurand.unit, paired.rate_a)}
+          v={paired.rate_a_text}
           hint="The candidate's PARENT — the origin at round 0, the prior round's winner after — re-scored on the samples THIS candidate measured, and the floor the promotion gate compared it against. Under elimination a candidate may run only part of the round's samples, so the parent's full-set rate is the wrong comparison and would read as a phantom lift."
         />
       )}
@@ -221,7 +221,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
           }
         />
       )}
-      {composite != null && <Fact k="composite" v={fmtUnit("score", composite)} />}
+      {composite != null && <Fact k="composite" v={composite} />}
       <Fact
         k="winner"
         v={
@@ -238,7 +238,7 @@ function ArmFacts({ reading, benchPass }: { reading: ArmReading | null; benchPas
       {reading.tokens != null && (
         <Fact
           k="measured on"
-          v={`${fmtUnit("tokens", reading.tokens.input)} in · ${fmtUnit("tokens", reading.tokens.output)} out${
+          v={`${reading.tokens.input_text} in · ${reading.tokens.output_text} out${
             reading.samples.cached ? ` · ${reading.samples.cached} replayed` : ""
           }`}
           hint={PREFIX_STATE_TITLES.replayed}

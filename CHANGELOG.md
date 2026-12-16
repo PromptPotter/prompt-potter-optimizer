@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **The live event stream resumes where it left off.** `events:subscribe?since=<sequence>&landing=<landing>` sends only what came after, and the app reopens a dropped stream from the last frame it read. A snapshot's `sequence` is now the last line it holds (one less than before).
 - **A run's readout names its cycle by the whole id** on its `Initialized` line, as every other page does.
+- **Every rate, price, token count, duration and fitness you read is worded once by the server**, so the app, the terminal and the API say the same thing.
 - **Steer & fork sends exactly what the server says changed**: Confirm posts the server's press, and a `--steer` equal to the candidate's own value is no longer recorded as an edit.
 - **An optimizer plugin's node can answer in its own structured reply**: the reply schema is read from the member that declares it, and the `resolved_schemas.json` files beside the shipped manifests are gone.
 - **A manifest row that names a member no longer states a `type`**; manifests you keep in your install are rewritten by the update.
@@ -79,6 +80,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A candidate's fitness, composite and verify difference read in their own unit** on every pane and in the terminal: a rate's fitness reads `62%`, not `0.62`, and a verify difference `+5.0 pts`, not `+0.05`.
 - **A panel mixing two optimizers is no longer refused** because one manifest spells out a default the other leaves unsaid.
 - **On a phone, the Ability table's caveats and rulers fold under their row instead of being cut.**
 - **Storage counts self-optimization runs.** The storage page left out the inner runs a self-optimization campaign holds, so a campaign could show far less than deleting it frees. A campaign's size and the account total now include them.

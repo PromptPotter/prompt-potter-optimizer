@@ -7,7 +7,7 @@ from typing import Literal, NamedTuple, TypeGuard
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import Estimate
+from promptpotter.domain.paired_reading import Estimate, level_text
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
@@ -322,6 +322,11 @@ class AbilityReading(FrozenModel):
     # The two counts `caveat` was decided on, beside it.
     unlinked: int
     pinned_share: float | None
+
+    @computed_field(description="SERVED: `pinned_share` as a rate; null beside it.")  # type: ignore[prop-decorator]
+    @property
+    def pinned_share_text(self) -> str | None:
+        return None if self.pinned_share is None else level_text(self.pinned_share, "rate")
 
     @computed_field(  # type: ignore[prop-decorator]
         description="SERVED: θ as a level with its 95% band and se; null where the caveat withholds θ."

@@ -4,39 +4,32 @@ import {
   type Cell,
   type CellRow,
   type CellSpan,
-  type MeasurandUnit,
   RATE_PRICED_LABEL,
   SAMPLE_STATUS_LABELS,
 } from "@/lib/api/types";
-import { fmtUnit, PLACEHOLDER } from "@/lib/format";
+import { PLACEHOLDER } from "@/lib/format";
 import { fitnessStyle } from "@/lib/derivations";
 import { useRead } from "@/lib/hooks/useRead";
 import { cx } from "@/lib/cx";
 import { CopyButton, ReadState, SegmentedControl } from "@/components/ui";
 
-export function Fitness({ value, unit }: { value: number | null | undefined; unit: MeasurandUnit }) {
-  if (value == null) return <span className="ms-dim">—</span>;
+export function Fitness({ value, text }: { value: number | null | undefined; text: string | null | undefined }) {
+  if (value == null || text == null) return <span className="ms-dim">—</span>;
   return (
     <span className="ms-fit" style={fitnessStyle(value)}>
-      {fmtUnit(unit, value)}
+      {text}
     </span>
   );
 }
 
 // A row and the opened cell say a cell's verdict one way: its word, then the grade it is the verdict of.
-export function Verdict({
-  cell,
-  unit,
-}: {
-  cell: Pick<CellRow, "status" | "fitness">;
-  unit: MeasurandUnit;
-}) {
+export function Verdict({ cell }: { cell: Pick<CellRow, "status" | "fitness" | "fitness_text"> }) {
   return (
     <span className="ms-verdict">
       <span className={cx("ms-status", `is-${cell.status.toLowerCase()}`)}>
         {SAMPLE_STATUS_LABELS[cell.status]}
       </span>
-      {cell.fitness != null && <Fitness value={cell.fitness} unit={unit} />}
+      {cell.fitness != null && <Fitness value={cell.fitness} text={cell.fitness_text} />}
     </span>
   );
 }
@@ -72,7 +65,7 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
         <dt>Provider</dt>
         <dd>{span.provider ?? PLACEHOLDER}</dd>
         <dt>Seconds</dt>
-        <dd>{fmtUnit("seconds", span.seconds)}</dd>
+        <dd>{span.seconds_text ?? PLACEHOLDER}</dd>
         <dt>Config</dt>
         <dd>
           <pre className="cell-pre">{show(span.config)}</pre>
@@ -88,11 +81,11 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
       <dt>Provider cache</dt>
       <dd>{span.cache_read_tokens ?? PLACEHOLDER}</dd>
       <dt>Billed</dt>
-      <dd>{fmtUnit("usd", span.cost_usd)}</dd>
+      <dd>{span.cost_usd_text ?? PLACEHOLDER}</dd>
       {span.rate_priced_usd != null && (
         <>
           <dt>{RATE_PRICED_LABEL}</dt>
-          <dd>{fmtUnit("usd", span.rate_priced_usd)}</dd>
+          <dd>{span.rate_priced_usd_text ?? PLACEHOLDER}</dd>
         </>
       )}
       {span.estimated && (
@@ -105,15 +98,15 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
   );
 }
 
-function CellBody({ cell, unit }: { cell: Cell; unit: MeasurandUnit }) {
+function CellBody({ cell }: { cell: Cell }) {
   const [spanIdx, setSpanIdx] = useState(0);
   const [tab, setTab] = useState<SpanTab>("input");
   const span = cell.spans[spanIdx];
   return (
     <div className="cell-body">
       <div className="cell-summary">
-        <Verdict cell={cell} unit={unit} />
-        <span className="ms-dim">{fmtUnit("seconds", cell.seconds)}</span>
+        <Verdict cell={cell} />
+        <span className="ms-dim">{cell.seconds_text ?? PLACEHOLDER}</span>
         {cell.cached && <span className="cell-tag">replayed</span>}
         <span className="ms-dim">{cell.role}</span>
         <CopyButton data={cell} title="Copy this cell as JSON" />
@@ -151,7 +144,7 @@ function CellBody({ cell, unit }: { cell: Cell; unit: MeasurandUnit }) {
                 >
                   <span className="cell-span-name">{sp.node}</span>
                   <span className="ms-dim">
-                    {sp.model ?? "no model"} · {fmtUnit("seconds", sp.seconds)}
+                    {sp.model ?? "no model"} · {sp.seconds_text ?? PLACEHOLDER}
                   </span>
                 </button>
               </li>
@@ -174,11 +167,11 @@ function CellBody({ cell, unit }: { cell: Cell; unit: MeasurandUnit }) {
 }
 
 // The Samples pane's detail: the opened cell, read by its archive answer.
-export function OpenedCell({ answer, unit }: { answer: string; unit: MeasurandUnit }) {
+export function OpenedCell({ answer }: { answer: string }) {
   return (
     <ReadState read={useRead(cellRead(answer))} subject="this sample">
       {/* Keyed by the address, so a J/K step starts on the first span again. */}
-      {(data) => <CellBody key={answer} cell={data} unit={unit} />}
+      {(data) => <CellBody key={answer} cell={data} />}
     </ReadState>
   );
 }
