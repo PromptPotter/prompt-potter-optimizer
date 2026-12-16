@@ -298,18 +298,34 @@ Read, never edited: `domain/pipeline_manifest.py`, `domain/pipeline_params.py`, 
 - **Not trialled:** `gate.py` in any form, so `--against`, `surface-ledger`, `layering`, `doc-claims`,
   `served-contract`; either step as code, and the `panels` key part; `test_step_homes.py` (the scratch path is too
   long for that home on Windows); any leg on link B's or link C's code; the forked, resumed and `--l4 pin` legs; a
-  fork's first launch under link C; a standing L4 OUTER resumed across link A (read, not run); a memberless
-  `tool` row with a `config` (§ Link A, stop-if 2).
+  fork's first launch under link C; a standing L4 OUTER resumed across link A (read, not run); link A's
+  memberless-row edit (the first run measured the defect it mends, § Link A proof 4).
 
 ## Link A [T: every optimizer, once]. A treatment hashes a row's call settings and its resolved knobs, each once
 
+**RESUME, do not rebuild.** A first run built this link and stopped at its old stop-if 2: `origin/wip/r19c` holds
+it at `a070dd50f` (a `wip:` commit, +24/−18 under `promptpotter/`: `ManifestSelection.manifest_values`, `treatment`
+hashing it, the `treatment.py` comment), and `git show origin/out/r19c-report:report.md` holds its census, probes,
+proof 1 and digests, each `TAKEN`. Continue from that commit, re-based on your `<BASE>` where it moved; rerun
+proofs 1 and 2 after the edit below (the numbers must not move), and run proofs 3 to 5, which it did not reach.
+
 **The decision.**
-- **One new def on `ManifestSelection` returns what `Treatment.manifest` hashes** (name it for what it returns):
-  the manifest as resolved, less its prose, `main`, `version`, `paper`, `resolved_prompts` and each row's
-  `config`, and each walked member's resolved knobs: `self.manifest.model_dump(mode="json", exclude={…, "nodes":
-  {"__all__": {*self.ROW_PROSE, "config"}}})` and `{n: self.knobs(n).model_dump(mode="json") for n in
-  self.member_nodes}`, both whole dumps. `treatment` hashes them as the same two-item list it hashes at base (the
-  planned digests depend on it), and `.laid_over(self.overlay)` goes (Symptom 3).
+- **One def on `ManifestSelection` (`manifest_values`, built) returns what `Treatment.manifest` hashes: the values
+  a run reads, each once.** The manifest as resolved, less its prose, `main`, `version`, `paper`,
+  `resolved_prompts` and each row's `config`: `self.manifest.model_dump(mode="json", exclude={…, "nodes":
+  {"__all__": {*self.ROW_PROSE, "config"}}})`; and, by node, each row's resolved values: `{n:
+  self.knobs(n).model_dump(mode="json") for n in self.member_nodes}`, both whole dumps. `treatment` hashes them as
+  the same two-item list it hashes at base (the planned digests depend on it).
+- **A row outside `node_members` keeps its laid `config`** (the lead's decision on the first run's stop). A
+  memberless row that is no gateway (kind `agent`, `retriever`, `tool`, `cache`; `row_members`,
+  `optimizer_manifest.py:193-203`, skips it) has no resolver and no code default, so the keys laid on it, the
+  overlay's over the manifest's, ARE its resolved values. `manifest_values` holds them in the same by-node dict
+  as the members' knobs (the two key sets are disjoint), read off `self.manifest.laid_over(self.overlay)` for
+  those rows alone, and **only where a key is laid**: an empty `config` is no value, so every shipped manifest
+  keeps the planned digest (proof 2). So `.laid_over(self.overlay)` and `ManifestSelection.overlay` keep one
+  reader, and the first run's symptom (`overlay` read by nothing) dissolves. Never the parser's refusal: a
+  dataset pipeline's backend `tool` and `retriever` rows carry tunables through the same parse
+  (`domain/pipeline_parsing.py:376`).
 - Links B and C read that def, so what a treatment reads is spelled once. `treatment()` itself needs the run's
   admission and a pack shelf, which neither a panel nor a default can move: that is why they read the def and
   `prompt_hashes()`, never a `Treatment`.
@@ -322,8 +338,8 @@ Read, never edited: `domain/pipeline_manifest.py`, `domain/pipeline_params.py`, 
 `Treatment.digest`, `DefaultsDrift.moved`, the second edited by link C).
 **Probes (before → after):** `git grep -c '{\*self.ROW_PROSE}}' -- promptpotter/application/optimizer_manifest.py`
 1 → nothing; `git grep -c 'ROW_PROSE, "config"' -- promptpotter/application/optimizer_manifest.py` nothing → 1;
-`git grep -c "laid_over(self.overlay)" -- promptpotter` 1 → nothing; `git grep -c "laid_over(" --
-promptpotter/application/optimizer_manifest.py` 5 → 4.
+`git grep -c "laid_over(self.overlay)" -- promptpotter` 1 → 1, now inside `manifest_values` and read for rows
+outside `node_members` alone (print the line).
 **Proof:**
 1. § Proof scripts 1 at base and at the link, both outputs in the report: the stated-knob line reads 3 unequal →
    none (the row's re-test is its potter line); the moved line reads the same count both sides and **no silent
@@ -338,15 +354,21 @@ promptpotter/application/optimizer_manifest.py` 5 → 4.
    step_rounds=1)` (`tests/world.py`), unpatch, `World.resume(hop)`. Print the run's end and the chain's last
    `RunWiringRecord.defaults_drift.moved()`. Expected at link A: it resumes to its end, no divergence, and the
    drift reads `['manifest']`, the false line link C removes (its proof 1 reruns this).
-4. `python scripts/gate.py --changed` green.
+4. **A memberless row's `config` moves the treatment** (the first run's scratch probe, `probe_tool.py` in its
+   report: potter's `pipeline.yaml` in a scratch copy given `probe_tool: {type: tool, description: probe, config:
+   {x: 1}}` beside `l1_score`, then `optimization.nodes.probe_tool.config.x` laid at 1 and at 2): the two digests
+   differ at the link, as at base (`4aab90b3ad7737b2` vs `c7bd5913080c6208` there; the first run's link read
+   `90cd42c96d0a0a38` twice). Also print: the digest with `x: 1` laid through the overlay equals the one with
+   `x: 1` in the manifest alone, and potter with no such row keeps `2f830b2272ae8efb`.
+5. `python scripts/gate.py --changed` green.
+**One report line, no stop:** does any code EXECUTE a memberless non-gateway row of an optimizer manifest? Read
+from `row_members` outward (`git grep -n "node_members\|member_nodes\|\.nodes\[" --
+promptpotter/application/optimizer_manifest.py promptpotter/application/bench`). If none does, name the def where
+such a row is read or dropped. Build nothing on the answer: the lead decides it apart.
 **Stop-if:** (1) a silent key: a config key whose move changed the digest at base and not at the link. Stop, name
-it; the root's premise (Symptom 2) is false for it. (2) **A memberless row that is no gateway (kind `agent`,
-`retriever`, `tool` or `cache`; `row_members`, `optimizer_manifest.py:193-203`, skips it) holds a `config` a
-selection accepts**, shipped, or built in the probe (ONE attempt: lay `{x: 1}` on such a row of a scratch copy of
-a shipped manifest; none ships one, so the attempt may find no row to lay it on: say so). Its `config` has no
-resolver and no code default, so its laid keys are its only form, and this link would drop it from every hash.
-Stop, name it: keeping `config` and the overlay for rows outside `node_members` is the lead's decision, never an
-in-run one. (3) A prompt hash moves. (4) Proof 3 diverges or refuses: print it, stop. (5) A check compares an old
+it; the root's premise (Symptom 2) is false for it. (2) A shipped manifest's digest differs from the planned new
+one after the memberless-row edit: an empty `config` entered the hash; fix that, never report new numbers.
+(3) A prompt hash moves. (4) Proof 3 diverges or refuses: print it, stop. (5) A check compares an old
 digest as a constant: name it, stop (a step home holds old digests as data and is left).
 **Keys.** L, P, B unmoved. **T: every optimizer's `Treatment.manifest`, so its digest; no prompt hash.** With it,
 for every optimizer, each named for the operator in the report with old → new:
@@ -668,7 +690,8 @@ report leg, file and both lines, push `wip/r19c`, stop. (3) The behaviour keys f
 First line, a checklist, each `TAKEN` with its number or `STOPPED: <the stop-if>` or `NOT RUN: <why>`: [base sha;
 the three WAITS-ON lines; the `dashboard_fold.py` anchor] [census 1-5: counts, new hits classed] [A probes] [A proof 1: stated
 3 → none; moved, silent, untried, unwalked] [A `--digests`: five old → new, equal to planned or named] [A proof 3]
-[A stop-if 2's one attempt] [B the default span, each hunk classed; the table against the live models] [B probes]
+[A proof 4: the memberless row at 1 and at 2] [A: is a memberless non-gateway row executed, or the def that drops
+it] [B the default span, each hunk classed; the table against the live models] [B probes]
 [B proof 1: three launches base → link] [B proof 2: eight relaunches, and by which door] [B proof 3: the step's
 line over `88d7a519e9b05eae`] [B proof 4: three cases, key before → after] [C probes] [C proof 1: four launches]
 [C proof 2: unknown once] [C proof 3: a bench leaf once] [C proof 4: the step's lines] [C proof 5] [landing key:
