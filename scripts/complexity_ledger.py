@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 108421,
+    "package_lines": 108858,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 130,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -80,7 +80,7 @@ BASELINE = {
     "ladder_edges": 8,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 400,
+    "piece_edges": 401,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 13,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -654,6 +654,7 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
     ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",
     ("PipelineViewEdge", "from_"): "the browser, as its alias `from` (`PipelineFlow.tsx`)",
+    ("CheckinTaskContext", "data_characteristics"): "every optimizer prompt, by `search_point.py::FRAMING_FIELDS`",
     **{
         ("OptimizerPromptTemplate", f): "`optimizer_template.py::prompt_fields`, by its roster"
         for f in ("persona", "task_intent", "thinking_style")

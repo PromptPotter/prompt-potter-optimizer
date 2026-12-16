@@ -3,15 +3,23 @@
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from promptpotter.application.optimizer_contract import CheckResult
 from promptpotter.application.optimizers.potter.dispatch.bundle import WIDE_REBUT
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import HELD_PROMPT_FIELD_MARK
-from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTER_ROWS_MIN
+from promptpotter.application.optimizers.potter.dispatch.schemas import (
+    CLUSTER_ROWS_MIN,
+    L1_REPLY_KIND,
+    L2_REPLY_KIND,
+    L1GenerateOutput,
+    L1Variant,
+    L2ContextReply,
+)
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
+from promptpotter.domain.records.llm_calls import FiledReply
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit
 
 
@@ -44,12 +52,13 @@ def _l1_block(audit: RoundAudit, row: str) -> NodeBlock | None:
     return audit.nodes.get(row)
 
 
-def extract_l1_variants(audit: RoundAudit, row: str) -> list[dict[str, Any]]:
+def _l1_variants(audit: RoundAudit, row: str) -> list[L1Variant]:
+    """The variants the row's call filed under potter's L1 kind; none where it filed no such reply."""
     block = _l1_block(audit, row)
-    response = None if block is None else block.output.response
-    if isinstance(response, dict):
-        return [v for v in (response.get("variants") or []) if isinstance(v, dict)]
-    return []
+    reply = None if block is None else block.output.reply
+    if reply is None or reply.kind != L1_REPLY_KIND:
+        return []
+    return cast(L1GenerateOutput, reply.said).variants
 
 
 def _shown_l1_prompt(audit: RoundAudit, row: str) -> str:
@@ -65,21 +74,21 @@ _ROW_MARK_RE = re.compile(r"\[#(\d+)\]")
 _PHRASE_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z_\-]{2,}")
 
 
-def _variant_prose_written(variant: dict[str, Any]) -> dict[str, str]:
+def _variant_prose_written(variant: L1Variant) -> dict[str, str]:
     """Prose rides two carriers by campaign kind: reading one answers inverted on the other. A
     delete writes its locus too, its text empty."""
     written: dict[str, str] = {}
-    for edit in variant.get("edits") or []:
-        written[edit["at"]] = "\n".join(t for t in (written.get(edit["at"]), edit["text"]) if t)
-    for n, cfg in (variant.get("pipeline_overlay") or {}).items():
-        for p, v in cfg.items() if isinstance(cfg, dict) else ():
+    for edit in variant.edits:
+        written[edit.at] = "\n".join(t for t in (written.get(edit.at), edit.text) if t)
+    for n, cfg in variant.pipeline_overlay.items():
+        for p, v in cfg.items():
             if p in OptimizerPromptTemplate.model_fields and v:
                 written[Locus(n, p).name] = str(v)
     return written
 
 
-def _variant_text_blob(variant: dict[str, Any]) -> str:
-    parts = [str(variant.get("mechanism") or "")]
+def _variant_text_blob(variant: L1Variant) -> str:
+    parts = [variant.mechanism]
     parts.extend(_variant_prose_written(variant).values())
     return "\n".join(parts).lower()
 
@@ -96,7 +105,7 @@ def _key_phrases(text: str, *, min_len: int = 4, max_phrases: int = 6) -> list[s
     return seen
 
 
-Variants = list[dict[str, Any]]
+Variants = list[L1Variant]
 
 
 def _check_context_object_honored(variants: Variants, _audit: RoundAudit, ctx: ValidatorContext) -> tuple[bool, str]:
@@ -118,7 +127,7 @@ def _check_param_scope_discipline(variants: Variants, audit: RoundAudit, ctx: Va
     stale_field = _stale_prompt_field(ctx, _shown_prompt_loci(audit, ctx.l1_row))
     if stale_field is None:
         return True, "unlocked: no stale prompt field"
-    offenders = [f"C{i + 1}" for i, v in enumerate(variants) if _touches_param_scope(v.get("pipeline_overlay") or {})]
+    offenders = [f"C{i + 1}" for i, v in enumerate(variants) if _touches_param_scope(v.pipeline_overlay)]
     if offenders:
         return False, (
             f"{len(offenders)} variant(s) touched param scope (prompt field {stale_field!r} "
@@ -134,11 +143,10 @@ def _check_evidence_grounding_present(
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
         label = f"C{i + 1}"
-        eg = v.get("evidence_grounding")
-        if not isinstance(eg, dict):
+        if (eg := v.evidence_grounding) is None:
             offenders.append((label, "missing"))
             continue
-        citation = str(eg.get("citation") or "").strip()
+        citation = eg.citation.strip()
         peaked_hit = _cited_peaked_axis(v, citation, ctx)
         if peaked_hit and not _has_peaked_rebut(v, citation, ctx):
             offenders.append((label, f"axis_memory_peaked={peaked_hit}"))
@@ -161,7 +169,7 @@ def _check_not_only_param_variants(variants: Variants, audit: RoundAudit, ctx: V
 def _check_mechanism_english(variants: Variants, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
     offenders: list[str] = []
     for i, v in enumerate(variants):
-        letters = [c for c in str(v.get("mechanism") or "") if c.isalpha()]
+        letters = [c for c in v.mechanism if c.isalpha()]
         if letters and sum(1 for c in letters if not c.isascii()) * 2 > len(letters):
             offenders.append(f"C{i + 1}")
     if offenders:
@@ -174,8 +182,8 @@ def _check_targets_a_cluster(variants: Variants, audit: RoundAudit, ctx: Validat
     marked = {int(m) for m in _ROW_MARK_RE.findall(_shown_l1_prompt(audit, ctx.l1_row))}
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
-        rows = {r for r in v.get("targets_rows") or [] if isinstance(r, int)}
-        cited = (v.get("evidence_grounding") or {}).get("row")
+        rows = set(v.targets_rows)
+        cited = None if v.evidence_grounding is None else v.evidence_grounding.row
         if len(rows) < CLUSTER_ROWS_MIN:
             offenders.append((f"C{i + 1}", f"{len(rows)}_rows"))
         elif not rows <= marked:
@@ -202,7 +210,7 @@ CHECK_REGISTRY: dict[str, CheckFn[Variants]] = {
 
 def run_all_checks(audit: RoundAudit, ctx: ValidatorContext) -> list[CheckResult]:
     """Empty on no variants: every check passes on none, and "nothing to check" is not a pass."""
-    variants = extract_l1_variants(audit, ctx.l1_row)
+    variants = _l1_variants(audit, ctx.l1_row)
     return judged(CHECK_REGISTRY, variants, audit, ctx) if variants else []
 
 
@@ -218,18 +226,15 @@ _REBUT_SIGNALS: tuple[str, ...] = (
 )
 
 
-def _cited_peaked_axis(variant: dict[str, Any], citation: str, ctx: ValidatorContext) -> str | None:
+def _cited_peaked_axis(variant: L1Variant, citation: str, ctx: ValidatorContext) -> str | None:
     """Whatever panel holds the citation: the audit banks no panel's own text to find it in."""
     if not ctx.peaked_axes:
         return None
-    pp = variant.get("pipeline_overlay") or {}
     flat_pp_axes: set[str] = set()
-    if isinstance(pp, dict):
-        for node, params in pp.items():
-            if isinstance(params, dict):
-                for p in params:
-                    flat_pp_axes.add(f"{node}.{p}")
-                    flat_pp_axes.add(str(p))
+    for node, params in variant.pipeline_overlay.items():
+        for p in params:
+            flat_pp_axes.add(f"{node}.{p}")
+            flat_pp_axes.add(p)
     for axis in ctx.peaked_axes:
         if axis in citation or axis in flat_pp_axes:
             return axis
@@ -239,10 +244,10 @@ def _cited_peaked_axis(variant: dict[str, Any], citation: str, ctx: ValidatorCon
     return None
 
 
-def _has_peaked_rebut(variant: dict[str, Any], citation: str, ctx: ValidatorContext) -> bool:
+def _has_peaked_rebut(variant: L1Variant, citation: str, ctx: ValidatorContext) -> bool:
     if ctx.exploration_budget == "wide":
         return True
-    blob = " ".join([citation, str(variant.get("mechanism") or "")]).lower()
+    blob = " ".join([citation, variant.mechanism]).lower()
     return any(sig in blob for sig in _REBUT_SIGNALS)
 
 
@@ -277,7 +282,7 @@ def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, bool]) -> str | 
     recent_two = ctx.prior_rounds[-2:]
     mutated: set[str] = set()
     for r in recent_two:
-        for v in extract_l1_variants(r, ctx.l1_row):
+        for v in _l1_variants(r, ctx.l1_row):
             mutated.update(_variant_prose_written(v))
     return next((locus for locus, held in shown.items() if not held and locus not in mutated), None)
 
@@ -288,43 +293,49 @@ L2_RATIONALE_FLOOR_CHARS = 40
 _EVIDENCE_RE = re.compile(r"#\d+|\d+\.\d+|\d+\s*%|\d+\s*/\s*\d+")
 
 
-def extract_l2_output(audit: RoundAudit, row: str | None) -> dict[str, Any]:
+def _l2_reply(audit: RoundAudit, row: str | None) -> FiledReply | None:
+    """The reply the row's call filed under potter's L2 kind; none where L2 did not fire."""
     block = None if row is None else audit.nodes.get(row)
-    response = None if block is None else block.output.response
-    return response if isinstance(response, dict) else {}
+    reply = None if block is None else block.output.reply
+    return reply if reply is not None and reply.kind == L2_REPLY_KIND else None
 
 
-L2Output = dict[str, Any]
+def _steer(reply: FiledReply) -> L2ContextReply:
+    return cast(L2ContextReply, reply.said)
 
 
-def _check_rationale_substantive(out: L2Output, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
-    rationale = str(out.get("rationale") or "").strip()
+def _check_rationale_substantive(reply: FiledReply, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
+    rationale = _steer(reply).rationale.strip()
     if len(rationale) >= L2_RATIONALE_FLOOR_CHARS:
         return True, f"rationale {len(rationale)} chars"
     return False, f"rationale {len(rationale)} chars < floor {L2_RATIONALE_FLOOR_CHARS}"
 
 
-def _check_evidence_anchored(out: L2Output, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
-    if axis := str(out.get("axis_targeted") or "").strip():
+def _check_evidence_anchored(reply: FiledReply, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
+    steer = _steer(reply)
+    if axis := steer.axis_targeted.strip():
         return True, f"axis_targeted={axis!r}"
-    if _EVIDENCE_RE.search(str(out.get("rationale") or "")):
+    if _EVIDENCE_RE.search(steer.rationale):
         return True, "rationale cites a sample/number"
     return False, "no axis_targeted and rationale cites no sample/axis/number"
 
 
-def _pulled(lever: object) -> bool:
-    # A record dumps its unset members as null: `l1_overrides` is pulled where one knob is set.
-    return any(v is not None for v in lever.values()) if isinstance(lever, dict) else bool(lever)
-
-
-def _check_targets_l1_surface(out: L2Output, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
-    """``axis_targeted`` is not a surface: it is prose, and L1 reads its axes from measurement."""
-    if touched := [name for name in ("l1_layout", "l1_overrides", "recombinations") if _pulled(out.get(name))]:
+def _check_targets_l1_surface(reply: FiledReply, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
+    """``axis_targeted`` is not a surface: it is prose, and L1 reads its axes from measurement. A recombination
+    counts only where the call offered the field."""
+    steer = _steer(reply)
+    pulled = {
+        "l1_layout": bool(steer.l1_layout),
+        # An override is pulled where one knob is set.
+        "l1_overrides": any(v is not None for v in steer.l1_overrides.model_dump().values()),
+        "recombinations": "recombinations" in reply.offered and bool(steer.recombinations),
+    }
+    if touched := [name for name, held in pulled.items() if held]:
         return True, f"L2 touched: {touched}"
     return False, "L2 fired but changed nothing L1 reads"
 
 
-L2_CHECK_REGISTRY: dict[str, CheckFn[L2Output]] = {
+L2_CHECK_REGISTRY: dict[str, CheckFn[FiledReply]] = {
     "l2_rationale_substantive": _check_rationale_substantive,
     "l2_evidence_anchored": _check_evidence_anchored,
     "l2_targets_l1_surface": _check_targets_l1_surface,
@@ -333,5 +344,5 @@ L2_CHECK_REGISTRY: dict[str, CheckFn[L2Output]] = {
 
 def run_all_l2_checks(audit: RoundAudit, ctx: ValidatorContext) -> list[CheckResult]:
     """EMPTY when L2 did not fire: an absent fire is not a conformance failure."""
-    out = extract_l2_output(audit, ctx.l2_row)
-    return judged(L2_CHECK_REGISTRY, out, audit, ctx) if out else []
+    reply = _l2_reply(audit, ctx.l2_row)
+    return [] if reply is None else judged(L2_CHECK_REGISTRY, reply, audit, ctx)

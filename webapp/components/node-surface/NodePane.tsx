@@ -36,7 +36,7 @@ import {
 import { NodeSurface } from "./NodeSurface";
 import type { EditSubject } from "./PromptFieldsEditor";
 import { MeasurementRun } from "./MeasurementRun";
-import { L1Variants, variantsOf } from "./L1Variants";
+import { L1Variants } from "./L1Variants";
 
 interface NodeAuthoring {
   overlay: Record<string, unknown>;
@@ -378,13 +378,15 @@ function CallRun({
   inFlight: boolean;
 }) {
   const templateFields = Object.entries(block?.input.template_fields ?? {});
-  const response = block?.output.response;
+  const reply = block?.output.reply ?? null;
+  // The reply as read by its kind, else the reply as sent.
+  const response = reply ? reply.said : block?.output.content;
   const reasoning = block?.output.reasoning;
   const usage = block?.usage;
-  const variants = variantsOf(response);
+  const l1 = reply?.kind === "potter.l1_generate" ? reply : null;
   const viewed = useViewed();
   // The round's own arms: the server lists no parent it re-read.
-  const { arms } = useRound(variants ? (viewed?.path ?? null) : null, round);
+  const { arms } = useRound(l1 ? (viewed?.path ?? null) : null, round);
   const prefix = block?.prefix;
 
   const chips = [
@@ -435,7 +437,7 @@ function CallRun({
         <Empty className="opt-detail-empty">This node has not fired in any cached round yet.</Empty>
       ) : (
         <>
-          {variants && variants.length > 0 && <L1Variants variants={variants} arms={arms} />}
+          {l1 && l1.said.variants.length > 0 && <L1Variants said={l1.said} offered={l1.offered} arms={arms} />}
 
           <div className="opt-detail-cols">
             <section className="opt-detail-col opt-detail-col-fields" aria-label="Template fields">
@@ -463,7 +465,7 @@ function CallRun({
               </div>
             </section>
 
-            {!variants && (
+            {!l1 && (
               <section className="opt-detail-col opt-detail-col-response" aria-label="Response">
                 <div className="opt-detail-col-head">
                   <span>Response</span>

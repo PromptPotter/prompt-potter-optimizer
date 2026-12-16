@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **A round's generated candidates, critiques, steers and plans are filed in a typed record** with what each call was offered; the candidate view lists the round's grounded arms instead of guessing a candidate's panel from its quote.
 - **The live event stream resumes where it left off.** `events:subscribe?since=<sequence>&landing=<landing>` sends only what came after, and the app reopens a dropped stream from the last frame it read. A snapshot's `sequence` is now the last line it holds (one less than before).
 - **A run's readout names its cycle by the whole id** on its `Initialized` line, as every other page does.
 - **Every rate, price, token count, duration and fitness you read is worded once by the server**, so the app, the terminal and the API say the same thing.
