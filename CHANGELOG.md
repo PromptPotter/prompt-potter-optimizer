@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **The live event stream resumes where it left off.** `events:subscribe?since=<sequence>&landing=<landing>` sends only what came after, and the app reopens a dropped stream from the last frame it read. A snapshot's `sequence` is now the last line it holds (one less than before).
+- **A run's readout names its cycle by the whole id** on its `Initialized` line, as every other page does.
 - **Steer & fork sends exactly what the server says changed**: Confirm posts the server's press, and a `--steer` equal to the candidate's own value is no longer recorded as an edit.
 - **An optimizer plugin's node can answer in its own structured reply**: the reply schema is read from the member that declares it, and the `resolved_schemas.json` files beside the shipped manifests are gone.
 - **A manifest row that names a member no longer states a `type`**; manifests you keep in your install are rewritten by the update.

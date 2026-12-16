@@ -49,9 +49,10 @@ from typing import (
     get_type_hints,
 )
 
-# Its own tree, never the venv's editable one: a child's cwd is its workspace, so a relative
-# PYTHONPATH falls through to whichever tree installed the venv.
+# Its own tree, never the venv's editable one nor its caller's, in this process and every process it
+# starts: each child copies this environment, so its absolute path heads the PYTHONPATH they import by.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ["PYTHONPATH"] = os.pathsep.join(filter(None, (sys.path[0], os.environ.get("PYTHONPATH"))))
 # No release check: an offline world sends nothing, and every leg's process inherits it.
 os.environ["RELEASE_CHECK"] = "false"
 
@@ -2329,11 +2330,10 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 _EMBEDDED_HEX32 = re.compile(r"[0-9a-f]{32}")
 _EMBEDDED_HEX16 = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 _SHORT_HEX = re.compile(r"\b[0-9a-f]{6,12}\b")
-# A cycle id (`mint.py::root_cycle_id_of`'s 12 hex, a fork's 8 after it), or the one cut of it a
-# render prints (`ansi.py::_render_init_exit`'s `cycle_id[:12]`: `cycle_` and 6 hex); bounded on
-# both sides, so `cycle_final` is none. `Canon.cycle` labels it by lookup.
+# A cycle id (`mint.py::root_cycle_id_of`'s 12 hex, a fork's 8 after it), whole wherever a render
+# prints it; 6 to 12 hex, so a cut is seen and refused, never passed unlabelled; bounded on both
+# sides, so `cycle_final` is none. `Canon.cycle` labels it by lookup.
 _CYCLE = re.compile(r"(?<![a-z0-9_])cycle_[0-9a-f]{6,12}(?:_fork_[0-9a-f]{8})?(?![a-z0-9_])")
-_CUT = len("cycle_") + 6
 # Any dataset's campaign (`layout.py::dataset_id_prefix`, then `__`): a root's 6 hex, an inner
 # one's 12 (`spawn.py::inner_campaign_id`).
 _CAMPAIGN_ID = re.compile(r"(?<![a-z0-9_.-])[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*__[0-9a-f]{6}(?:[0-9a-f]{6})?")
@@ -2377,15 +2377,12 @@ class Canon:
         raise SystemExit(f"offline run: the canon places no minted id at {short!r} in {line!r}")
 
     def cycle(self, token: str, line: str) -> str:
-        """A cycle id's label, by the campaign's cycles (`_cycle_labels`): a whole id it holds; the
-        6-hex cut a render prints, as the shortest id it prefixes (a fork's cut holds its root's part
-        alone); a whole id it does not hold is another campaign's (a head-to-head's paired origin).
-        Any other cut no code prints fails the canon, as `minted` fails an id no run minted."""
+        """A whole cycle id's label, by the campaign's cycles (`_cycle_labels`): one it holds; one it
+        does not hold is another campaign's (a head-to-head's paired origin). A cut fails the canon,
+        since no code prints one, as `minted` fails an id no run minted."""
         if (label := self.cycles.get(token)) is not None:
             return label
-        if len(token) == _CUT and (held := sorted((c for c in self.cycles if c.startswith(token)), key=len)):
-            return self.cycles[held[0]]
-        if len(token.partition("_fork_")[0]) == _CUT + 6:
+        if len(token.partition("_fork_")[0]) == len("cycle_") + 12:
             return "<other cycle>"
         raise SystemExit(f"offline run: the canon places no cycle at {token!r} in {line!r}")
 
@@ -2435,9 +2432,8 @@ def _cycle_index(cycle: Path) -> CycleIndex:
 
 def _cycle_labels(cycle: Path) -> dict[str, str]:
     """Each cycle of *cycle*'s campaign by its label: a root `<cycle>`, a fork by the rounds its
-    line was cut at (its id hashes the clock). `Canon.cycle` reads a whole id, or the 6-hex cut
-    the readout prints, through it. Off each written `index.json`, so a home whose ledgers this
-    build cannot read still labels."""
+    line was cut at (its id hashes the clock). `Canon.cycle` reads a whole id through it. Off
+    each written `index.json`, so a home whose ledgers this build cannot read still labels."""
     parents: dict[str, tuple[str | None, int | None]] = {}
     offsets: dict[str, int | None] = {}
     for minted in cycle.parent.iterdir():

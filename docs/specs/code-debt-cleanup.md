@@ -487,9 +487,9 @@ Lane D, first, beside R29 · **PARTLY** (the gate's half `DONE` at r30c; the sui
 `test_lines` 53,528 → 17,742 and `test_facts` 1,719 → 224, the browser walk deleted; the suite's wall read as work
 and the judge given seven edge facts' losses by r30f, 12-13; every leg files its derived values and a moved file
 names its first moved entry, `--derived` gone, by r30g, 12-16, its desk check clean twice on one tree, the second
-cold; the canon labels a cycle id whole or in the readout's cut, by r30h, 12-16) · next: r30i (a base build runs
-its own tree's engine, the readout prints the whole id, equals-main reads every trace, `--changed` selects the
-plugin check), then r30j · probe:
+cold; the canon labels a cycle id whole, by r30h and r30i, 12-16; a base build runs its own tree's engine in every
+process, the readout prints the whole id, equals-main reads every trace and names a leg one side holds, `--changed`
+selects the plugin check, by r30i, 12-16) · next: r30j · probe:
 `complexity_ledger.py` rows `test_lines` and `test_facts`; 2 rows stand · keys: none · files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).

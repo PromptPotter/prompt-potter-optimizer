@@ -109,9 +109,9 @@ class Check:
     # only these never queues; `landing` proves a landing: `--changed` leaves the product it reads
     # to the landing, but for an edit under `changed_paths`.
     tier: Literal["commit", "edit", "landing"] = "edit"
-    # The path prefixes whose edit keeps a landing check under `--changed` (`query`): a script it
-    # reads, as each names its own module and that module's imports (`import_closure.py::code`), so a
-    # break there shows nowhere else.
+    # The path prefixes whose edit keeps a landing check under `--changed` (`query`): a script or a
+    # scenario it alone runs (a script as each names its own module and that module's imports,
+    # `import_closure.py::code`), so a break there shows nowhere else.
     changed_paths: tuple[str, ...] = ("scripts/",)
     # The cores it keeps busy, its CPU-s over its wall measured alone (`time gate.py --only NAME`,
     # after `#`); the schedule starts none while the running ones keep every core busy. Kept: with no
@@ -443,6 +443,8 @@ CHECKS: tuple[Check, ...] = (
         optimizer_plugin,
         mb=348,  # 278 Windows (the desk, r10b's landing, 2026-12-16; 245-272 at the landings before it)
         tier="landing",
+        # The example plugin is the scenario it alone installs and runs.
+        changed_paths=("scripts/", f"{EXAMPLE_PLUGIN_DIR}/"),
         reads=(
             *OFFLINE_RUN_READS,
             *(f"-{p}" for p in LEG_OUTPUTS),
